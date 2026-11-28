@@ -2,7 +2,7 @@
 
 ## 职责
 
-`Event`基类 + 34个具体事件子类。事件有两种身份：里程碑`triggers`里的**触发条件**（字段是表达式，留空=不限），和运行时由
+`Event`基类 + 39个具体事件子类(40种`type`，`PartyLeaderEvent`一个类两个名字)。事件有两种身份：里程碑`triggers`里的**触发条件**（字段是表达式，留空=不限），和运行时由
 C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent`用触发条件的`Match(运行时事件, context)`判断是否命中。
 
 ## 关键设计
@@ -18,13 +18,11 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 - `condition`（`SetCondition`/`GetCondition`）：事件级控制条件，`BuildEvent`统一从JSON的`condition`读入。
 - 类型字符串和成员命名的坑：`GetAssetEvent`/`LoseAssetEvent`的资产类型getter叫`GetAssetType()`，因为`GetType()`已是事件类型。
 
-## 没有字段逻辑的12种
+## 脚本里能用的触发条件（`Script::BuildEvent`认全部40种）
 
-`transaction_result`/`npc_meet`/`citizen_born`/`player_injured`/`player_cured`/`player_ill`/`player_recover`/`player_rest`/`player_sleep`/
-`wanted_change`/`player_arrested`/`player_released`只搬运了字段和getter/setter，继承默认`Match`，没有`GetLocalValue`，
-`Script::BuildEvent`也没有分支（遇到会`THROW_EXCEPTION`，不是静默跳过）。等被点名实现时三者一起补。
-
-## 脚本里能用的触发条件（`Script::BuildEvent`识别的22种）
+2026-11-28删掉了从没实现过的11种(`transaction_result`/`npc_meet`/`citizen_born`/`player_injured`/`player_cured`/`player_ill`/
+`player_recover`/`player_rest`/`wanted_change`/`player_arrested`/`player_released`)，`player_sleep`实现了。不认识的`type`加载时抛`DataException`。
+这一节只列一部分，其余见后面各小节。
 
 - `game_start`：无字段。
 - `option_dialog`(name/option)：玩家点了某个对象的某个选项。脚本里`local.name`/`local.option`读被点对象名和选项文字。
@@ -41,8 +39,8 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
   脚本里`local.weather`读变化后的天气名。读档不广播。天气名见`Core/player/weather.md`。
 - `enter_zone`/`leave_zone`(zone)、`enter_building`/`leave_building`(zone/building)、`enter_room`/`leave_room`(zone/building/room)：
   只认玩家本人(当前操控的Pawn，开车时就是车)进出园区/建筑/房间的Trigger碰撞盒，字段都是表达式、留空不限。字段值是
-  `Zone/Building/Room::GetName()`，不在园区里的建筑zone为空。由`UForeverStoryFrameworkComponent::BroadcastPlayerLocation`广播给所有挂了Script
-  的东西(含主线)，同时更新系统变量`system.player.zone`/`building`/`room`(离开时只有当前值还是这个名字才清空)。脚本里`local.zone`/
+  `Zone/Building/Room::GetName()`，不在园区里的建筑zone为空。由`UForeverStoryFrameworkComponent::BroadcastPlayerLocation`**只发给被进出的那个
+  园区/建筑/房间自己的Script**(没挂脚本就谁也不发)，同时更新系统变量`system.player.zone`/`building`/`room`(离开时只有当前值还是这个名字才清空)。脚本里`local.zone`/
   `local.building`/`local.room`。园区碰撞盒只有带内部建筑的园区才有。
 - `enter_stop`/`leave_stop`(stop，留空=不限站点)：公交(公共交通载具)停稳进站/启动离站。Core的`Route::Update`检测停靠边沿产出队列，
   `AForeverFrameworkActor::Tick`在`traffic->Tick`之后取走(`Traffic::ConsumeStopEvents`)，**只发给这辆载具自己的Script**
@@ -62,7 +60,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 - `npc_arrive`(name/address，留空不比较)：`address`是房间地址(`Room::GetAddress()`)。`local.name`/`local.address`。
 - `vehicle_arrive`(vehicle/address，留空不比较)：车辆Controller导航到房间后由`UForeverTrafficFrameworkComponent`只发给这辆车自己的script；`address`是房间地址。`local.vehicle`/`local.address`。
 - `puzzle_result`：没有过滤字段，`Match`只比类型。`SetFromJson(root)`把小游戏`Loop`返回的json展平进事件(root必须是object，否则返回false、
-  不写任何字段)：object成员用点号连接(`a.b`)，数组项用`[idx]`(`items[0]`、`items[1].x`)，int/double/bool/string直接写，null忽略。
+  不写任何字段)：object成员用点号连接(`a.b`)，数组项用`[idx]`(`items[0]`、`items[1].x`)，数组名本身是长度(`items`，2026-11-28起)，int/double/bool/string直接写，null忽略(`FlattenJson`，见`expression.md`)。
   `GetLocalValue(展平名)`读出，脚本里写`$$local.a.b`、`$$local.items[0]`(分词器把紧跟变量名的`[数字]`并进变量token)。
 - `citizen_decease`(name/reason/killer/weapon/part，留空=不限)：市民死亡时由`UForeverStoryFrameworkComponent::BroadcastCitizenDecease`广播给主线脚本和
   死者自己的Scheduler脚本(按name找，和`option_dialog`同一个模式)。`local.name`/`local.reason`读死者姓名和死因。
@@ -160,7 +158,16 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 ## 短信与党首事件(2026-11-28)
 - `receive_sms`：非玩家操控的市民收到短信时，发给他自己的Scheduler/Job脚本；玩家回复带选项的短信时，还发给发出原短信的那个脚本(`send_sms`执行时记下的稳定键)。玩家自己收短信不发事件。过滤字段`from`/`to`/`label`可省略。
   `$$local`：`from`、`to`、`content`、`label`、`id`、`option`(回复选的第几个，从0开始；不是回复为-1)、`reply_to`(被回复的原短信id，不是回复为-1)、`original`(原短信内容)。投递规则见`Core/player/sms.md`。
-- `party_leader_elected`/`party_leader_ended`(`PartyLeaderEvent`，构造时`elected`决定类型名)：党首换了人时先发前任的ended(`reason=replaced`)再发新人的elected；党首死亡/离城发ended(`reason=dead/departed`)。连任、到场不足2人沿用都不发。
+- `party_leader_elected`/`party_leader_ended`(`PartyLeaderEvent`，构造时`elected`决定类型名)：党首换了人时先发前任的ended(`reason=replaced`)再发新人的elected；党首死亡/离城/被移除发ended(`reason=dead/departed/removed`)。连任、到场不足2人沿用都不发。
   发给主线剧情脚本，这个人不是玩家操控的市民时也发给他自己的Scheduler脚本。过滤字段`party`(党派id)、`name`可省略。
   `$$local`：`party`、`party_name`(`PartyMod::GetDisplay()`，返回空退回`GetName()`；内置两党是"共和党"/"民主党")、`name`、`reason`(当选时为空)、`other`(当选时=前任，卸任时=继任，没有为空)。
 - 示例：`Forever_Mod/Test/Resource/test.script`的`test_leader_elected`(新党首给玩家发带"恭喜/无所谓"的短信)、`test_leader_ended`(被换下的党首发不带选项的短信)、`test_sms_reply`(收到玩家回复后后台对话)。
+
+## player_sleep(2026-11-28)
+玩家操控的市民睡下时发给**所有脚本(含主线)**，范围同`weather_change`。`player_sleep` Change执行(床的"睡觉"选项、瞌睡值掉到0的强制睡觉)、
+`Citizen::BeginSleep`并开始跳时间之后由`AForeverFrameworkActor`发出——这时脚本里再`jump_time`/`player_sleep`会被正在进行的跳时间拒掉。
+不困(瞌睡值80%以上)没睡成的不发。过滤字段`name`可省略。`$$local`：`name`(睡觉的市民)、`hour`(要睡的游戏小时数，浮点)、`wake`(醒来时刻`YYYY-MM-DD HH:mm:ss`)。
+
+## 离城和被移除的市民不再响应事件(2026-11-28)
+`Script::MatchEvent`入口：脚本的所有者是市民(`ScriptOwnerKind::Citizen`，即市民的日程脚本)且这个市民已离城或被`remove_npc`移除时，
+直接返回空——广播、定向事件、计时器(`time_up`)一律不触发。死亡的市民照常响应(`citizen_common.script`靠计时器复活自己)。岗位脚本属于岗位不属于人，不受影响。

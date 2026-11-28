@@ -23,10 +23,17 @@
 #include "story/event.h"
 #include "common/config.h"
 #include "common/path.h"
+#include "common/registry.h"
+#include "society/emigration.h"
+#include "society/job.h"
+#include "society/ledger.h"
+#include "story/script.h"
+#include "story/story.h"
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -762,6 +769,273 @@ namespace {
 }
 
 namespace {
+	// remove_value / deactivate_milestone / player_sleep事件 / remove_npc(removed状态) / teleport_player(只测解析)。
+	void CheckScriptChangesAndRemoval(TestWorld& world, const TestOptions& options) {
+		TestRun& run = TestRun::Get();
+		error_code ec;
+		const filesystem::path dir = filesystem::absolute(filesystem::path(options.outDir) / "save");
+		filesystem::create_directories(dir, ec);
+		const filesystem::path path = dir / "coretest_changes.script";
+		{
+			ofstream out(path, ios::binary);
+			out << R"({ "milestones": [
+	{ "milestone": "start", "triggers": [ { "type": "game_start" } ], "visible": false, "drop": "false", "description": "", "goal": "",
+	  "changes": [
+		{ "type": "set_value", "variable": "self.coretest_a", "value": "1" },
+		{ "type": "set_value", "variable": "self.coretest_a.x", "value": "1" },
+		{ "type": "set_value", "variable": "self.coretest_a[0].y", "value": "1" },
+		{ "type": "set_value", "variable": "self.coretest_a_keep", "value": "1" },
+		{ "type": "set_value", "variable": "self.coretest_b", "value": "1" },
+		{ "type": "set_value", "variable": "self.coretest_b.x", "value": "1" },
+		{ "type": "set_value", "variable": "coretest_global", "value": "2" },
+		{ "type": "remove_value", "variable": "self.coretest_a", "recursive": true },
+		{ "type": "remove_value", "variable": "self.coretest_b" },
+		{ "type": "remove_value", "variable": "coretest_global" },
+		{ "type": "deactivate_milestone", "milestone": "sleep" }
+	  ], "dialogs": [], "subsequences": [] },
+	{ "milestone": "sleep", "triggers": [ { "type": "player_sleep", "name": "\"coretest_sleeper\"" } ], "visible": false, "drop": "false", "description": "", "goal": "",
+	  "changes": [ { "type": "set_value", "variable": "self.slept", "value": "$$local.hour" } ], "dialogs": [], "subsequences": [] },
+	{ "milestone": "parse", "triggers": [ { "type": "player_revive" } ], "visible": false, "drop": "false", "description": "", "goal": "",
+	  "changes": [ { "type": "teleport_player", "destination": "\"nowhere\"" }, { "type": "remove_npc", "name": "\"nobody\"" } ],
+	  "dialogs": [], "subsequences": [] }
+] })";
+		}
+		ScriptContext context;
+		context.system = world.story->GetSystemScript();
+		context.global = world.story->GetGlobalScript();
+		auto apply = [&](Script& script, Event& event) {
+			ScriptContext local = context;
+			local.local = &event;
+			const vector<ScriptAction> actions = script.MatchEvent(&event, local, nullptr);
+			local.self = &script;
+			int changes = 0;
+			for (const ScriptAction& action : actions) {
+				if (const Change* const* change = get_if<const Change*>(&action)) {
+					world.story->ApplyChange(*change, local);
+					changes++;
+				}
+			}
+			return changes;
+		};
+
+		Script script(&Registry::Get().GetScriptFactory(), "");
+		script.ReadMilestones(path.string());
+		PlayerSleepEvent otherSleeper("someone_else", 8.0, "2100-01-01 08:00:00");
+		run.Check(apply(script, otherSleeper) == 0, "player_sleep: the name filter skips other sleepers");
+		PlayerSleepEvent sleep("coretest_sleeper", 7.5, "2100-01-01 08:00:00");
+		const int sleptChanges = apply(script, sleep);
+		const ValueType* slept = script.FindValue("slept");
+		run.Check(sleptChanges == 1 && slept && ToString(*slept) == "7.5", "player_sleep: parsed, matched by name, $$local.hour readable",
+			slept ? ToString(*slept) : string("missing"));
+		PlayerReviveEvent revive("x");
+		ScriptContext reviveContext = context;
+		reviveContext.local = &revive;
+		const vector<ScriptAction> parsed = script.MatchEvent(&revive, reviveContext, nullptr);
+		run.Check(parsed.size() == 2 && get_if<const Change*>(&parsed[0]) && ChangeCast<TeleportPlayerChange>(*get_if<const Change*>(&parsed[0])) &&
+			get_if<const Change*>(&parsed[1]) && ChangeCast<RemoveNpcChange>(*get_if<const Change*>(&parsed[1])),
+			"teleport_player and remove_npc parse from JSON");
+
+		GameStartEvent start;
+		apply(script, start);
+		run.Check(script.FindValue("coretest_a") == nullptr && world.story->GetGlobalScript()->FindValue("coretest_global") == nullptr,
+			"remove_value: self. and global variables are gone after set_value + remove_value");
+		run.Check(script.FindValue("coretest_a.x") == nullptr && script.FindValue("coretest_a[0].y") == nullptr && script.FindValue("coretest_a_keep") != nullptr,
+			"remove_value recursive: variables under it (.x, [0].y) go too, a same-prefix variable stays");
+		run.Check(script.FindValue("coretest_b") == nullptr && script.FindValue("coretest_b.x") != nullptr,
+			"remove_value without recursive: only the variable itself goes");
+		run.Check(apply(script, sleep) == 0, "deactivate_milestone: the deactivated milestone no longer triggers");
+
+		// remove_npc：挑一个在场、有工作的非党员市民(党员被移除会触发党首通知，和这里无关)。
+		Citizen* target = nullptr;
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (citizen && citizen->IsActive() && citizen->GetJob()) { target = citizen; break; }
+		}
+		if (!target) return;
+		const string targetName = target->GetName();
+		Script owned(&Registry::Get().GetScriptFactory(), "");
+		owned.ReadMilestones(path.string());
+		owned.SetOwner(ScriptOwnerKind::Citizen, target);
+		PlayerSleepEvent ownedSleep("coretest_sleeper", 1.0, "");
+		const bool respondedBefore = apply(owned, ownedSleep) == 1;
+
+		vector<Room*> rooms;
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			if (!building) continue;
+			for (Room* room : building->GetRooms()) rooms.push_back(room);
+		}
+		Job* job = target->GetJob();
+		Emigration::Remove(*world.society, rooms, target);
+		bool ownsRoom = false;
+		for (Room* room : rooms) if (room && room->GetOwner() == target) ownsRoom = true;
+		run.Check(target->IsRemoved() && !target->IsActive() && !target->IsDead() && !target->IsDeparted(), "remove_npc: removed is its own state, not dead or departed");
+		run.Check(target->GetJob() == nullptr && job->GetOccupant() != target && !ownsRoom &&
+			world.society->GetLedger().Balance(Holder::Of(target)) == 0, "remove_npc: settled like emigration (job freed, rooms given up, balance zero)");
+		run.Check(respondedBefore && apply(owned, ownedSleep) == 0, "a removed citizen's scripts no longer respond to events");
+
+		SaveArchive archive;
+		MapSaveCodec::Save(*world.map, archive);
+		PopulaceSaveCodec::Save(*world.populace, *world.map, nullptr, archive);
+		string error;
+		Map* map2 = MapSaveCodec::Load(archive, error);
+		vector<pair<JobExperience*, int>> pending;
+		Populace* populace2 = map2 ? PopulaceSaveCodec::Load(archive, *map2, pending, error) : nullptr;
+		Citizen* loaded = populace2 ? populace2->FindCitizenByName(targetName) : nullptr;
+		run.Check(loaded && loaded->IsRemoved() && !loaded->IsActive(), "remove_npc: the removed state survives a save round trip", error);
+		delete populace2;
+		delete map2;
+	}
+
+	// 固定返回一份响应、记下收到的请求的RequestHandle，测展平和清旧结果用。
+	class RecordingRequest : public RequestHandle {
+	public:
+		using RequestHandle::Get;
+		using RequestHandle::Post;
+		RequestStatus Get(const char* type, const JsonValue& params) override { return Record(false, type, params); }
+		RequestStatus Post(const char* type, const JsonValue& params) override { return Record(true, type, params); }
+		const JsonValue& GetResponse() const override { return response; }
+
+		RequestStatus status = RequestStatus::Ok;
+		JsonValue response;
+		bool lastPost = false;
+		string lastType;
+		JsonValue lastParams;
+
+	private:
+		RequestStatus Record(bool post, const char* type, const JsonValue& params) {
+			lastPost = post;
+			lastType = type;
+			lastParams = params;
+			return status;
+		}
+	};
+
+	JsonValue ParseJson(const string& text) {
+		JsonValue value;
+		JsonReader reader;
+		reader.Parse(text, value);
+		return value;
+	}
+
+	// request_get / request_post(Dependence/story/change.md)：载入时校验请求类型和方法，params求值，结果展平进接收变量。
+	void CheckScriptRequests(TestWorld& world, const TestOptions& options) {
+		TestRun& run = TestRun::Get();
+		error_code ec;
+		const filesystem::path dir = filesystem::absolute(filesystem::path(options.outDir) / "save");
+		filesystem::create_directories(dir, ec);
+		auto writeScript = [&](const string& file, const string& changes) {
+			const filesystem::path path = dir / file;
+			ofstream out(path, ios::binary);
+			out << R"({ "milestones": [ { "milestone": "start", "triggers": [ { "type": "game_start" } ], "visible": false, "drop": "false",
+  "description": "", "goal": "", "changes": [ )" << changes << R"( ], "dialogs": [], "subsequences": [] } ] })";
+			return path.string();
+		};
+
+		// 载入时校验：不存在的类型、方法用错、params不是对象都直接抛DataException。
+		auto loadFails = [&](const string& file, const string& changes) {
+			const string path = writeScript(file, changes);
+			try {
+				Script script(&Registry::Get().GetScriptFactory(), "");
+				script.ReadMilestones(path);
+			}
+			catch (const DataException&) {
+				return true;
+			}
+			return false;
+		};
+		run.Check(loadFails("coretest_request_unknown.script", R"({ "type": "request_get", "request": "no such", "variable": "self.x" })"),
+			"request_get: an unknown request type fails at load time");
+		run.Check(loadFails("coretest_request_method.script", R"({ "type": "request_get", "request": "sms read", "variable": "self.x" })"),
+			"request_get: a Post-only request type fails at load time");
+		run.Check(loadFails("coretest_request_params.script", R"({ "type": "request_get", "request": "game time", "params": "x" })"),
+			"request_get: params that is not an object fails at load time");
+
+		// 真实请求：同一个里程碑里后面的change能读到前面请求写进去的结果(执行时才求值)。
+		const string path = writeScript("coretest_request.script", R"(
+	{ "type": "request_get", "request": "random citizen", "variable": "self.r" },
+	{ "type": "request_get", "request": "citizen home", "params": { "name": "$$self.r.name" }, "variable": "self.home" },
+	{ "type": "request_get", "request": "citizen home", "params": { "name": "'no such person'" }, "variable": "self.missing" },
+	{ "type": "request_get", "request": "game time", "variable": "coretest_time" },
+	{ "type": "request_get", "request": "game time", "variable": "system.coretest_time" },
+	{ "type": "request_get", "request": "game time" },
+	{ "type": "request_get", "request": "global setting", "params": { "key": "'time_flow_ratio'" }, "variable": "self.g0" },
+	{ "type": "request_post", "request": "global setting", "params": { "key": "'time_flow_ratio'", "value": "$$self.g0.value" }, "variable": "self.p" },
+	{ "type": "request_get", "request": "global setting", "params": { "key": "'time_flow_ratio'" }, "variable": "self.g1" })");
+		Script script(&Registry::Get().GetScriptFactory(), "");
+		script.ReadMilestones(path);
+		ScriptContext context;
+		context.system = world.story->GetSystemScript();
+		context.global = world.story->GetGlobalScript();
+		GameStartEvent start;
+		context.local = &start;
+		const vector<ScriptAction> actions = script.MatchEvent(&start, context, nullptr);
+		context.self = &script;
+		RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+		int requests = 0;
+		for (const ScriptAction& action : actions) {
+			const Change* const* change = get_if<const Change*>(&action);
+			if (!change || !*change) continue;
+			if ((*change)->GetKind() == ChangeKind::RequestGet || (*change)->GetKind() == ChangeKind::RequestPost) {
+				Story::ApplyRequest(*static_cast<const RequestChange*>(*change), context, request);
+				requests++;
+			}
+		}
+		run.Check(requests == 9, "request_get/request_post parse from JSON", to_string(requests));
+		auto value = [&](Container* container, const string& name) {
+			const ValueType* found = container ? container->FindValue(name) : nullptr;
+			return found ? ToString(*found) : string("<missing>");
+		};
+		const string picked = value(&script, "r.name");
+		const Citizen* citizen = world.populace->FindCitizenByName(picked);
+		run.Check(value(&script, "r") == "200" && citizen && citizen->IsActive() && citizen->GetRoom(),
+			"request_get random citizen: status 200 and an active citizen with a home", picked);
+		run.Check(value(&script, "home") == "200" && !value(&script, "home.address").empty() && value(&script, "home.address") != "<missing>",
+			"request_get citizen home: params evaluated from the previous request's result", value(&script, "home.address"));
+		run.Check(value(&script, "missing") == "404" && value(&script, "missing.error") != "<missing>",
+			"request_get: a failed request writes its status and the error text", value(&script, "missing.error"));
+		run.Check(value(context.global, "coretest_time") == "200" && value(context.global, "coretest_time.date") != "<missing>",
+			"request_get: a receiver without prefix is a global variable");
+		run.Check(context.system->FindValue("coretest_time") == nullptr && context.system->FindValue("coretest_time.date") == nullptr,
+			"request_get: a system. receiver is not written");
+		run.Check(value(&script, "p") == "200" && value(&script, "g1.value") == value(&script, "g0.value") && value(&script, "g0") == "200",
+			"request_post global setting: written and read back through script variables", value(&script, "g0.value"));
+		context.global->RemoveValue("coretest_time", true);
+
+		// 展平规则和清旧结果：固定响应，检查对象/数组/嵌套数组/长度/null，以及params的求值。
+		Script flat(&Registry::Get().GetScriptFactory(), "");
+		ScriptContext flatContext;
+		flatContext.self = &flat;
+		flat.SetValue("k", ValueType(string("bgm")));
+		flat.SetValue("s.old", ValueType(1));
+		flat.SetValue("s.list[5].x", ValueType(1));
+		flat.SetValue("s_other", ValueType(1));
+		RecordingRequest recording;
+		recording.response = ParseJson(R"({"a": 1, "list": [{"x": "p"}, {"x": "q"}], "nested": [[1, 2]], "n": null, "f": 1.5, "b": true})");
+		RequestPostChange post("music track", R"({"track": "$$self.k", "n": 3, "arr": ["'a'", 2], "obj": {"z": "1 + 1"}})", "self.s");
+		Story::ApplyRequest(post, flatContext, recording);
+		run.Check(recording.lastPost && recording.lastType == "music track" && recording.lastParams["track"].AsString() == "bgm" &&
+			recording.lastParams["n"].AsInt() == 3 && recording.lastParams["arr"][0u].AsString() == "a" && recording.lastParams["arr"][1u].AsInt() == 2 &&
+			recording.lastParams["obj"]["z"].AsInt() == 2, "request_post: string leaves of params are evaluated, numbers kept", recording.lastParams.WriteCompact());
+		run.Check(value(&flat, "s") == "200" && value(&flat, "s.a") == "1" && value(&flat, "s.list") == "2" && value(&flat, "s.list[1].x") == "q" &&
+			value(&flat, "s.nested") == "1" && value(&flat, "s.nested[0]") == "2" && value(&flat, "s.nested[0][1]") == "2" &&
+			value(&flat, "s.f") == "1.5" && flat.FindValue("s.b") && ToBool(*flat.FindValue("s.b")) && flat.FindValue("s.n") == nullptr,
+			"request: the response is flattened under the receiver, arrays store their length");
+		run.Check(flat.FindValue("s.old") == nullptr && flat.FindValue("s.list[5].x") == nullptr && value(&flat, "s_other") == "1",
+			"request: the previous result is cleared first, a same-prefix variable is kept");
+		recording.status = RequestStatus::Conflict;
+		recording.response = ParseJson(R"({"error": "busy"})");
+		RequestGetChange get("music track", "", "self.s");
+		Story::ApplyRequest(get, flatContext, recording);
+		run.Check(!recording.lastPost && value(&flat, "s") == "409" && value(&flat, "s.error") == "busy" && flat.FindValue("s.a") == nullptr,
+			"request: a failure replaces the old result with the status and error");
+
+		// puzzle_result用同一个展平函数，数组名本身也是长度。
+		PuzzleResultEvent puzzle;
+		puzzle.SetFromJson(ParseJson(R"({"profit": [3, -3], "completed": true})"));
+		const auto& fields = puzzle.GetFields();
+		run.Check(fields.count("profit") && ToString(fields.at("profit")) == "2" && fields.count("profit[1]") && ToString(fields.at("profit[1]")) == "-3",
+			"puzzle_result: arrays flatten with their length");
+	}
+
 	// 请求路由表(Core/common/implement.md)：每种type都是两个小写英文词；未知类型404、方法不对405、缺域503、缺参数400。
 	void CheckRequestRoutes(TestWorld& world) {
 		TestRun& run = TestRun::Get();
@@ -822,6 +1096,8 @@ void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckSms(world);
 	CheckGlobalSettings(world);
 	CheckRequestRoutes(world);
+	CheckScriptChangesAndRemoval(world, options);
+	CheckScriptRequests(world, options);
 	RecordMemory("save: after round trips"); // 回环重建的域如果没释放会在这里涨
 	CheckSleepiness(world); // 会推进世界时间，放最后
 }

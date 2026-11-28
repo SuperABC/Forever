@@ -85,6 +85,13 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
   对话展示期间`MeetOptionWidget`临时`Collapsed`，前台对话播完恢复`Visible`。
 - `IsDialogActive()`（队列非空）为真时不允许存档，对话队列的中间状态不进存档。
 
+### 玩家死亡期间(2026-11-28)
+
+`IsPlayerDead()`(问`UForeverDeathFrameworkComponent`，慢镜头/结算界面/跳时间复活都算)为真时：
+- 死亡接管时`AbortDialogsForDeath()`：清空`pendingQueue`和`backgroundQueue`、停后台计时器和两条语音、收起三个对话控件；前台对话正在显示的话把输入还给游戏(`GameOnly`+隐藏鼠标+视口焦点)，`savedFocus`作废(对话前开着的手机等面板已经被`CloseGameplayPanels`关掉)。被丢掉的台词不广播`speaking_finish`。
+- 死亡期间`EnqueueDialog`直接丢掉后台台词；前台的照常入队，但`ShowCurrentItem`一进来就返回，不显示。复活后`ResumeDialogsAfterRevive()`从队首开始显示。
+- `ApplyStartPuzzle`/`ApplyOpenShop`打Warning后不执行，`OptionDialog`直接返回。
+
 ### 后台对话
 
 对话list里普通台词可写`"background": 秒数`(大于0)：屏幕上方的`UBackgroundSpeakingWidget`显示，不抢操控（不切输入模式、不显示鼠标、不藏MeetOption），只靠计时结束。和前台是两个独立显示槽，可同时显示。

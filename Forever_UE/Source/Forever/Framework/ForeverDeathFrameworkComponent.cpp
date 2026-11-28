@@ -8,6 +8,7 @@
 #include "Player/ForeverPlayerController.h"
 #include "UI/DeathWidget.h"
 #include "UI/FadeSubsystem.h"
+#include "UI/MeetOptionWidget.h"
 #include "UI/PausePanelWidget.h"
 
 #include "Engine/GameInstance.h"
@@ -47,9 +48,14 @@ bool UForeverDeathFrameworkComponent::HandlePlayerDeath(ACitizenElement* element
 	bCorpseRemoved = false;
 
 	AForeverPlayerController* controller = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(this, 0));
+	UForeverStoryFrameworkComponent* storyFramework = framework->GetStoryFramework();
 	if (controller) {
-		// 先关掉开着的面板(投掷物列表关的时候会把它的慢放还原)，再上死亡慢镜头。
+		// 先关掉开着的面板(投掷物列表、商店、小游戏关的时候会把它们改过的时间缩放还原)，再上死亡慢镜头。
 		controller->CloseGameplayPanels();
+		// 正在播的剧情对话(前台/后台)中止；死亡期间新来的前台对话压到复活以后，见ForeverStoryFrameworkComponent.md"玩家死亡期间"。
+		if (storyFramework) storyFramework->AbortDialogsForDeath();
+		// 交互选项列表收起来：尸体还站在市民/门/车旁边，列表还在，死了不能再点。复活时重新露出。
+		if (UMeetOptionWidget* meetOption = controller->GetMeetOptionWidget()) meetOption->SetVisibility(ESlateVisibility::Collapsed);
 		// 不再响应移动/开火/切枪等Pawn上的按键(Controller上的全局热键由它自己按IsPlayerDead屏蔽)。
 		if (APawn* pawn = controller->GetPawn()) pawn->DisableInput(controller);
 		// 玩家开着车死的：死者是藏起来的那个市民，镜头留在车上，只有慢镜头和渐暗。
@@ -59,7 +65,7 @@ bool UForeverDeathFrameworkComponent::HandlePlayerDeath(ACitizenElement* element
 	if (UDeathWidget* widget = GetWidget()) widget->BeginDeath();
 	else UE_LOG(LogTemp, Warning, TEXT("UForeverDeathFrameworkComponent: deathWidgetClass未设置，死亡界面不会显示，慢镜头结束后直接继续游戏。"));
 
-	if (UForeverStoryFrameworkComponent* storyFramework = framework->GetStoryFramework()) {
+	if (storyFramework) {
 		PlayerDeceaseEvent event(deadName, killer, weapon, part, location);
 		storyFramework->BroadcastToEveryone(event);
 	}
@@ -153,7 +159,7 @@ void UForeverDeathFrameworkComponent::Revive() {
 	const FString name = UTF8_TO_TCHAR(deadName.c_str());
 
 	ACitizenElement* element = nullptr;
-	if (!citizen || citizen->IsDeparted() || !populaceFramework || !storyFramework) {
+	if (!citizen || citizen->IsDeparted() || citizen->IsRemoved() || !populaceFramework || !storyFramework) {
 		UE_LOG(LogTemp, Warning, TEXT("死亡复活：找不到市民\"%s\"(或已离城)，没法复活。"), *name);
 	}
 	else {
@@ -184,6 +190,12 @@ void UForeverDeathFrameworkComponent::Revive() {
 	state = EState::None;
 	deadCitizen = nullptr;
 	corpse.Reset();
+
+	// 死亡时收起来的交互选项列表重新露出(新Pawn的重叠回调会把身边的选项加进去)，再播死亡期间压着的前台对话。
+	if (AForeverPlayerController* controller = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(this, 0))) {
+		if (UMeetOptionWidget* meetOption = controller->GetMeetOptionWidget()) meetOption->SetVisibility(ESlateVisibility::Visible);
+	}
+	if (storyFramework) storyFramework->ResumeDialogsAfterRevive();
 
 	if (storyFramework && element) {
 		PlayerReviveEvent event(deadName, framework->DescribeLocation(element->GetActorLocation()));

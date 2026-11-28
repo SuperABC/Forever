@@ -474,70 +474,12 @@ bool PuzzleResultEvent::GetLocalValue(const string& key, const ValueReceiver& re
 bool PuzzleResultEvent::SetFromJson(const JsonValue& root) {
 	fields.clear();
 	if (!root.IsObject()) return false;
-	Flatten("", root);
+	FlattenJson("", root, [this](const string& name, const ValueType& value) { fields[name] = value; });
 	return true;
 }
 
 const std::map<std::string, ValueType>& PuzzleResultEvent::GetFields() const {
 	return fields;
-}
-
-void PuzzleResultEvent::Flatten(const string& name, const JsonValue& value) {
-	if (value.IsObject()) {
-		for (const string& member : value.GetMembers()) {
-			Flatten(name.empty() ? member : name + "." + member, value[member]);
-		}
-	}
-	else if (value.IsArray()) {
-		for (unsigned int i = 0; i < value.size(); i++) {
-			Flatten(name + "[" + to_string(i) + "]", value[i]);
-		}
-	}
-	else if (name.empty()) {
-		return;
-	}
-	else if (value.IsBool()) {
-		fields[name] = ValueType(value.AsBool());
-	}
-	else if (value.IsIntegral()) {
-		fields[name] = ValueType(value.AsInt());
-	}
-	else if (value.IsDouble()) {
-		fields[name] = ValueType(value.AsDouble());
-	}
-	else if (value.IsString()) {
-		fields[name] = ValueType(value.AsString());
-	}
-}
-
-TransactionResultEvent::TransactionResultEvent(std::string result, std::string name) :
-	result(move(result)), name(move(name)) {
-
-}
-
-TransactionResultEvent::~TransactionResultEvent() {
-
-}
-
-const string& TransactionResultEvent::GetType() const {
-	static const string type = "transaction_result";
-	return type;
-}
-
-void TransactionResultEvent::SetResult(std::string result) {
-	this->result = move(result);
-}
-
-const std::string& TransactionResultEvent::GetResult() const {
-	return result;
-}
-
-void TransactionResultEvent::SetName(std::string name) {
-	this->name = move(name);
-}
-
-const std::string& TransactionResultEvent::GetName() const {
-	return name;
 }
 
 TimeUpEvent::TimeUpEvent(std::string name) :
@@ -757,50 +699,6 @@ const std::string& VehicleArriveEvent::GetAddress() const {
 	return address;
 }
 
-NPCMeetEvent::NPCMeetEvent(std::string npc) :
-	npc(move(npc)) {
-
-}
-
-NPCMeetEvent::~NPCMeetEvent() {
-
-}
-
-const string& NPCMeetEvent::GetType() const {
-	static const string type = "npc_meet";
-	return type;
-}
-
-void NPCMeetEvent::SetNPC(std::string npc) {
-	this->npc = move(npc);
-}
-
-const std::string& NPCMeetEvent::GetNPC() const {
-	return npc;
-}
-
-CitizenBornEvent::CitizenBornEvent(std::string name) :
-	name(move(name)) {
-
-}
-
-CitizenBornEvent::~CitizenBornEvent() {
-
-}
-
-const string& CitizenBornEvent::GetType() const {
-	static const string type = "citizen_born";
-	return type;
-}
-
-void CitizenBornEvent::SetName(std::string name) {
-	this->name = move(name);
-}
-
-const std::string& CitizenBornEvent::GetName() const {
-	return name;
-}
-
 CitizenDeceaseEvent::CitizenDeceaseEvent(std::string name, std::string reason) :
 	name(move(name)), reason(move(reason)) {
 
@@ -910,118 +808,13 @@ const std::string& CitizenDeceaseEvent::GetLocation() const {
 	return location;
 }
 
-PlayerInjuredEvent::PlayerInjuredEvent(std::string wound) :
-	wound(move(wound)) {
+PlayerSleepEvent::PlayerSleepEvent(std::string name) :
+	name(move(name)) {
 
 }
 
-PlayerInjuredEvent::~PlayerInjuredEvent() {
-
-}
-
-const string& PlayerInjuredEvent::GetType() const {
-	static const string type = "player_injured";
-	return type;
-}
-
-void PlayerInjuredEvent::SetWound(std::string wound) {
-	this->wound = move(wound);
-}
-
-const std::string& PlayerInjuredEvent::GetWound() const {
-	return wound;
-}
-
-PlayerCuredEvent::PlayerCuredEvent(std::string wound) :
-	wound(move(wound)) {
-
-}
-
-PlayerCuredEvent::~PlayerCuredEvent() {
-
-}
-
-const string& PlayerCuredEvent::GetType() const {
-	static const string type = "player_cured";
-	return type;
-}
-
-void PlayerCuredEvent::SetWound(std::string wound) {
-	this->wound = move(wound);
-}
-
-const std::string& PlayerCuredEvent::GetWound() const {
-	return wound;
-}
-
-PlayerIllEvent::PlayerIllEvent(std::string illness) :
-	illness(move(illness)) {
-
-}
-
-PlayerIllEvent::~PlayerIllEvent() {
-
-}
-
-const string& PlayerIllEvent::GetType() const {
-	static const string type = "player_ill";
-	return type;
-}
-
-void PlayerIllEvent::SetIllness(std::string illness) {
-	this->illness = move(illness);
-}
-
-const std::string& PlayerIllEvent::GetIllness() const {
-	return illness;
-}
-
-PlayerRecoverEvent::PlayerRecoverEvent(std::string illness) :
-	illness(move(illness)) {
-
-}
-
-PlayerRecoverEvent::~PlayerRecoverEvent() {
-
-}
-
-const string& PlayerRecoverEvent::GetType() const {
-	static const string type = "player_recover";
-	return type;
-}
-
-void PlayerRecoverEvent::SetIllness(std::string illness) {
-	this->illness = move(illness);
-}
-
-const std::string& PlayerRecoverEvent::GetIllness() const {
-	return illness;
-}
-
-PlayerRestEvent::PlayerRestEvent(std::string minute) :
-	minute(move(minute)) {
-
-}
-
-PlayerRestEvent::~PlayerRestEvent() {
-
-}
-
-const string& PlayerRestEvent::GetType() const {
-	static const string type = "player_rest";
-	return type;
-}
-
-void PlayerRestEvent::SetMinute(std::string minute) {
-	this->minute = move(minute);
-}
-
-const std::string& PlayerRestEvent::GetMinute() const {
-	return minute;
-}
-
-PlayerSleepEvent::PlayerSleepEvent(std::string hour) :
-	hour(move(hour)) {
+PlayerSleepEvent::PlayerSleepEvent(std::string name, double hour, std::string wake) :
+	name(move(name)), hour(hour), wake(move(wake)) {
 
 }
 
@@ -1034,87 +827,24 @@ const string& PlayerSleepEvent::GetType() const {
 	return type;
 }
 
-void PlayerSleepEvent::SetHour(std::string hour) {
-	this->hour = move(hour);
+bool PlayerSleepEvent::Match(Event* e, const ScriptContext& context) {
+	if (!Event::Match(e, context)) return false;
+
+	auto* other = static_cast<PlayerSleepEvent*>(e);
+	if (!name.empty() && ToString(EvaluateExpression(name, context)) != other->name) return false;
+	return true;
 }
 
-const std::string& PlayerSleepEvent::GetHour() const {
-	return hour;
+bool PlayerSleepEvent::GetLocalValue(const string& key, const ValueReceiver& receive) const {
+	if (key == "name") { receive(ValueType(name)); return true; }
+	if (key == "hour") { receive(ValueType(hour)); return true; }
+	if (key == "wake") { receive(ValueType(wake)); return true; }
+	return false;
 }
 
-WantedChangeEvent::WantedChangeEvent(std::string reason, std::string level) :
-	reason(move(reason)), level(move(level)) {
-
-}
-
-WantedChangeEvent::~WantedChangeEvent() {
-
-}
-
-const string& WantedChangeEvent::GetType() const {
-	static const string type = "wanted_change";
-	return type;
-}
-
-void WantedChangeEvent::SetReason(std::string reason) {
-	this->reason = move(reason);
-}
-
-const std::string& WantedChangeEvent::GetReason() const {
-	return reason;
-}
-
-void WantedChangeEvent::SetLevel(std::string level) {
-	this->level = move(level);
-}
-
-const std::string& WantedChangeEvent::GetLevel() const {
-	return level;
-}
-
-PlayerArrestedEvent::PlayerArrestedEvent(std::string reason) :
-	reason(move(reason)) {
-
-}
-
-PlayerArrestedEvent::~PlayerArrestedEvent() {
-
-}
-
-const string& PlayerArrestedEvent::GetType() const {
-	static const string type = "player_arrested";
-	return type;
-}
-
-void PlayerArrestedEvent::SetReason(std::string reason) {
-	this->reason = move(reason);
-}
-
-const std::string& PlayerArrestedEvent::GetReason() const {
-	return reason;
-}
-
-PlayerReleasedEvent::PlayerReleasedEvent(std::string reason) :
-	reason(move(reason)) {
-
-}
-
-PlayerReleasedEvent::~PlayerReleasedEvent() {
-
-}
-
-const string& PlayerReleasedEvent::GetType() const {
-	static const string type = "player_released";
-	return type;
-}
-
-void PlayerReleasedEvent::SetReason(std::string reason) {
-	this->reason = move(reason);
-}
-
-const std::string& PlayerReleasedEvent::GetReason() const {
-	return reason;
-}
+const std::string& PlayerSleepEvent::GetName() const { return name; }
+double PlayerSleepEvent::GetHour() const { return hour; }
+const std::string& PlayerSleepEvent::GetWake() const { return wake; }
 
 WeatherChangeEvent::WeatherChangeEvent(std::string weather) :
 	weather(move(weather)) {

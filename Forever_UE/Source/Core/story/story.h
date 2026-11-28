@@ -8,6 +8,9 @@
 #include <map>
 #include <functional>
 
+class RequestChange;
+class RequestHandle;
+
 // 一个计时器：到target时刻(游戏时间)给ownerKey指向的那个Script发一次time_up，然后删除。
 // ownerKey是ScriptSaveCodec::CollectScripts的稳定键(story.main/scheduler:<i>/vehicle:<名>/...)，
 // 不存Script*：持有者可能被销毁/读档重建，到时再按键查，查不到就丢弃。
@@ -40,6 +43,11 @@ public:
 
 	// 返回是不是本域认识的类型(目前只认SetValueChange)，见story.md。
 	bool ApplyChange(const Change* change, const ScriptContext& context);
+
+	// 执行request_get/request_post：params的字符串叶子按context求值，按种类发Get/Post，然后把结果写进接收变量——
+	// 先RemoveValue(递归)清掉上一次的结果，变量本身写状态码，响应体用FlattenJson展平在它下面。接收变量为空只发不写，
+	// system./local.警告后不写。请求由调用方给(UE层/测试现场构造RequestImplement)，见story.md"脚本发请求"。
+	static void ApplyRequest(const RequestChange& change, const ScriptContext& context, RequestHandle& request);
 
 	// 占位：保持"每个Core域都有Tick"的形状，目前没有每帧逻辑。
 	void Tick(const Time& currentTime, bool crossedDay, RequestHandle* request);

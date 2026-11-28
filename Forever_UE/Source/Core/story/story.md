@@ -57,6 +57,7 @@ BroadcastGameStart`现场构造一个`RequestImplement`传进来，见`Core/comm
 context)`——`GetValue()`返回的是`std::string`（DSL源码文本，不是预先解析好的`Expression`
 对象），`EvaluateExpression`现场`Parse`+求值一步到位，原因见`Dependence/story/change.md`
 "字段类型是`std::string`"一节。
+`RemoveValueChange`同一套前缀规则，`recursive`为真时连同展平出来的子变量一起删；`DeactivateMilestoneChange`停用执行脚本自己的里程碑。
 其余类型返回`false`(不认识)。这个分派函数是`Story`的方法而不是`Change`类自己的虚方法——`Change`是
 纯数据类。`AForeverFrameworkActor::ApplyChange`是统一的Change消费入口，转发给`map`/`populace`/`society`/
 `industry`/`traffic`/`story`/`player`七个域各自的`ApplyChange`，每个域返回自己认不认识这个类型，七个域都不
@@ -138,3 +139,8 @@ relative/real/next的time由`ParseTimerOffset`解析(`[Y年]M月D日[ H:M:S或H�
 把游戏时钟快进到目标时刻，期间到时的计时器(game型，real型不推进)、Job/Scheduler/组织计划、每日经济/工业/移民、月结、天气、公交都按顺序发生。
 目标解析与`create_timer`共用(`ResolveTimerTarget`)：过去的absolute、relative偏移<=0、next恰好等于此刻，都静默不执行。
 写脚本注意：跳期间会话/小游戏等UI被黑屏盖住，别在会被跳过的timer里弹对话；循环计时器的间隔不要小于1游戏小时(单步上限)。
+
+## 脚本发请求(`ApplyRequest`，2026-11-28)
+`static void ApplyRequest(const RequestChange&, const ScriptContext&, RequestHandle&)`执行`request_get`/`request_post`：params源码里的字符串叶子按`context`求值 → 按种类`Get`/`Post` →
+接收变量可写时`RemoveValue(key, true)`清掉上一次的结果、`SetValue(key, 状态码)`、`FlattenJson(key, 响应)`逐个`SetValue`。请求句柄由调用方给(UE层现场构造`RequestImplement`，CoreTest也可以给一个假的)，
+所以不放进`ApplyChange`(那里只有`change`和`context`)。字段和展平规则见`Dependence/story/change.md`"request_get / request_post"。

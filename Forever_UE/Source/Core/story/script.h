@@ -56,7 +56,7 @@ public:
 
 	void SetValue(const std::string& name, const ValueType& value) override;
 
-	void RemoveValue(const std::string& name);
+	void RemoveValue(const std::string& name, bool recursive) override;
 
 	std::string GetTask() const;
 

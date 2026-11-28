@@ -21,7 +21,14 @@ public:
 	// 离城和自然死亡(遗产，见populace/demography.md)共用。
 	static void Liquidate(Society& society, Citizen* citizen);
 
+	// 剧情移除一个市民(remove_npc)：按离城结算(Settle)，打上removed，移出住户。只移这一个人，不连带整户；
+	// 已经不在场(死亡/离城/已移除)的什么都不做。rooms是全城房间(放弃名下房间用)。
+	static void Remove(Society& society, const std::vector<Room*>& rooms, Citizen* citizen);
+
 private:
-	// 一个市民离开：清算股票/存款/国债，余额归零（负的核销、正的带走），放弃名下房产，打上departed。
+	// 离城和被移除共用的结算：清算股票/存款/国债，余额归零(负的核销、正的带走)，放弃名下房间。
+	static void Settle(Society& society, const std::vector<Room*>& rooms, Citizen* citizen);
+
+	// 一个市民离开：Settle，打上departed，移出住户。
 	static void Depart(Society& society, const std::vector<Room*>& rooms, Citizen* citizen);
 };

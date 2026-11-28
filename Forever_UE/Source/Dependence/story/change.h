@@ -14,17 +14,15 @@
 // 变化的种类：每个Change子类一个，顺序和下面类的声明顺序一致。执行处按它switch，一步跳到对应分支，
 // 不用逐个dynamic_cast。数值不稳定(中间插入新种类后面的都会变)，不要写进存档，持久化用GetType()的名字。
 enum class ChangeKind : int {
-	ForRange, PlaceHolder, GlobalMessage, DebugPrint, GameEnd, SetValue,
-	GlobalSetting, RemoveValue, DeactivateMilestone, AddOption, RemoveOption, SpawnNpc,
-	RemoveNpc, NPCRevive, NPCTeleport, NPCNavigate, AssignTask, TeleportPlayer,
-	OpenShop, StartPuzzle, PayWage, EnterVehicle, ShowRoute, VisualizeNavigation,
-	VehicleCommand, VehicleNavigate, LeaveVehicle, BoardVehicle, ForceLeave, SetDoor,
-	RecordObject, RegisterDoor, JumpTime, CreateTimer, RemoveTimer, LaunchElevator,
-	PlayVideo, Music, BankTransaction, GiveEstate, RemoveEstate,
-	GiveVehicle, RemoveVehicle, PlayerInjured, PlayerCured, PlayerIll, PlayerRecover,
-	PlayerSleep, ChangeTime, ChangeWanted, ChangeWeather, ChangeControl, PickAsset,
-	GrantAsset, DeductAsset, DropAsset, SpawnEffect, SoundEffect, SpawnActor,
-	DestroyAsset, SingleDamage, AddSatiety, AreaDamage, CitizenFlee, SendSms,
+	ForRange, PlaceHolder, GlobalMessage, DebugPrint, SetValue, GlobalSetting,
+	RemoveValue, DeactivateMilestone, AddOption, RemoveOption, SpawnNpc, RemoveNpc,
+	NPCRevive, NPCTeleport, NPCNavigate, AssignTask, TeleportPlayer, OpenShop,
+	StartPuzzle, PayWage, EnterVehicle, ShowRoute, VisualizeNavigation, VehicleCommand,
+	VehicleNavigate, LeaveVehicle, BoardVehicle, ForceLeave, SetDoor, RecordObject,
+	RegisterDoor, JumpTime, CreateTimer, RemoveTimer, LaunchElevator, Music,
+	PlayerSleep, ChangeWeather, ChangeControl, PickAsset, GrantAsset, DeductAsset,
+	DropAsset, SpawnEffect, SoundEffect, SpawnActor, DestroyAsset, SingleDamage,
+	AddSatiety, AreaDamage, CitizenFlee, SendSms, RequestGet, RequestPost,
 };
 
 // 种类 <-> 脚本里的类型名("set_value"这种)，全工程只有这一张表(change.cpp)。名字不认识返回false。
@@ -167,18 +165,6 @@ private:
 
 };
 
-// 游戏结束
-class GameEndChange : public Change {
-public:
-	GameEndChange();
-
-	virtual ~GameEndChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::GameEnd;
-
-private:
-};
-
 // 变量赋值
 class SetValueChange : public Change {
 public:
@@ -235,12 +221,12 @@ private:
 
 };
 
-// 移除变量
+// 移除变量。recursive是布尔表达式源码，为真时连同变量下面展平出来的x.a、x[0].b一起删，空=false(只删它自己)。
 class RemoveValueChange : public Change {
 public:
 	RemoveValueChange();
 
-	RemoveValueChange(std::string variable);
+	RemoveValueChange(std::string variable, std::string recursive = std::string());
 
 	virtual ~RemoveValueChange();
 
@@ -250,9 +236,13 @@ public:
 
 	std::string GetVariable() const;
 
+	const std::string& GetRecursive() const;
+
 private:
 	// 变量名
 	std::string variable;
+	// 是否递归(布尔表达式源码，空=false)
+	std::string recursive;
 
 };
 
@@ -1086,27 +1076,6 @@ private:
 
 };
 
-// 播放视频
-class PlayVideoChange : public Change {
-public:
-	PlayVideoChange();
-
-	PlayVideoChange(std::string path);
-
-	virtual ~PlayVideoChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::PlayVideo;
-
-	void SetPath(std::string path);
-
-	const std::string& GetPath() const;
-
-private:
-	// 视频文件路径
-	std::string path;
-
-};
-
 // 音乐音轨：按轨道名播放/暂停/继续/停止/跳转(op="play|pause|resume|stop|seek")，和Post "music track"请求同一套，
 // 由Player::ApplyChange改Core的音轨状态(MusicTracks)，UE层对照着播，见Core/player/music.md。全部字段都是表达式。
 // asset：'/'开头=UE声音资产路径，否则=resource_paths里的.wav/.ogg/.mp3文件名(同对话语音)，只有play要；
@@ -1135,244 +1104,6 @@ private:
 	std::string position;
 };
 
-// 存款收支
-class BankTransactionChange : public Change {
-public:
-	BankTransactionChange();
-
-	BankTransactionChange(std::string name, std::string amount);
-
-	virtual ~BankTransactionChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::BankTransaction;
-
-	void SetName(std::string name);
-
-	const std::string& GetName() const;
-
-	void SetAmount(std::string amount);
-
-	const std::string& GetAmount() const;
-
-private:
-	// 收款人姓名（空字符串表示玩家）
-	std::string name;
-
-	// 金额
-	std::string amount;
-
-};
-
-// 给予房产
-class GiveEstateChange : public Change {
-public:
-	GiveEstateChange();
-
-	GiveEstateChange(std::string estate, std::string name, std::string force);
-
-	virtual ~GiveEstateChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::GiveEstate;
-
-	void SetEstate(std::string estate);
-
-	const std::string& GetEstate() const;
-
-	void SetName(std::string name);
-
-	const std::string& GetName() const;
-
-	void SetForce(std::string force);
-
-	const std::string& GetForce() const;
-
-private:
-	// 房产名称
-	std::string estate;
-
-	// 接收者姓名（空字符串表示玩家）
-	std::string name;
-
-	// 是否强制覆盖已有归属
-	std::string force;
-
-};
-
-// 移除房产
-class RemoveEstateChange : public Change {
-public:
-	RemoveEstateChange();
-
-	RemoveEstateChange(std::string estate, std::string name);
-
-	virtual ~RemoveEstateChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::RemoveEstate;
-
-	void SetEstate(std::string estate);
-
-	const std::string& GetEstate() const;
-
-	void SetName(std::string name);
-
-	const std::string& GetName() const;
-
-private:
-	// 房产名称
-	std::string estate;
-
-	// 当前所有者姓名（空字符串表示玩家）
-	std::string name;
-
-};
-
-// 给予载具
-class GiveVehicleChange : public Change {
-public:
-	GiveVehicleChange();
-
-	GiveVehicleChange(std::string vehicle, std::string name, std::string force);
-
-	virtual ~GiveVehicleChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::GiveVehicle;
-
-	void SetVehicle(std::string vehicle);
-
-	const std::string& GetVehicle() const;
-
-	void SetName(std::string name);
-
-	const std::string& GetName() const;
-
-	void SetForce(std::string force);
-
-	const std::string& GetForce() const;
-
-private:
-	// 载具名称
-	std::string vehicle;
-
-	// 接收者姓名（空字符串表示玩家）
-	std::string name;
-
-	// 是否强制覆盖已有归属
-	std::string force;
-
-};
-
-// 移除载具
-class RemoveVehicleChange : public Change {
-public:
-	RemoveVehicleChange();
-
-	RemoveVehicleChange(std::string vehicle, std::string name);
-
-	virtual ~RemoveVehicleChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::RemoveVehicle;
-
-	void SetVehicle(std::string vehicle);
-
-	const std::string& GetVehicle() const;
-
-	void SetName(std::string name);
-
-	const std::string& GetName() const;
-
-private:
-	// 载具名称
-	std::string vehicle;
-
-	// 当前所有者姓名（空字符串表示玩家）
-	std::string name;
-
-};
-
-// 受伤
-class PlayerInjuredChange : public Change {
-public:
-	PlayerInjuredChange();
-
-	PlayerInjuredChange(std::string wound);
-
-	virtual ~PlayerInjuredChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::PlayerInjured;
-
-	void SetWound(std::string wound);
-
-	const std::string& GetWound() const;
-
-private:
-	// 伤势描述
-	std::string wound;
-
-};
-
-// 痊愈
-class PlayerCuredChange : public Change {
-public:
-	PlayerCuredChange();
-
-	PlayerCuredChange(std::string wound);
-
-	virtual ~PlayerCuredChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::PlayerCured;
-
-	void SetWound(std::string wound);
-
-	const std::string& GetWound() const;
-
-private:
-	// 痊愈的伤势
-	std::string wound;
-
-};
-
-// 生病
-class PlayerIllChange : public Change {
-public:
-	PlayerIllChange();
-
-	PlayerIllChange(std::string illness);
-
-	virtual ~PlayerIllChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::PlayerIll;
-
-	void SetIllness(std::string illness);
-
-	const std::string& GetIllness() const;
-
-private:
-	// 病症描述
-	std::string illness;
-
-};
-
-// 康复
-class PlayerRecoverChange : public Change {
-public:
-	PlayerRecoverChange();
-
-	PlayerRecoverChange(std::string illness);
-
-	virtual ~PlayerRecoverChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::PlayerRecover;
-
-	void SetIllness(std::string illness);
-
-	const std::string& GetIllness() const;
-
-private:
-	// 康复的病症
-	std::string illness;
-
-};
-
 // 强制睡眠
 class PlayerSleepChange : public Change {
 public:
@@ -1391,55 +1122,6 @@ public:
 private:
 	// 睡眠时长（小时）
 	std::string hour;
-
-};
-
-// 变化时间
-class ChangeTimeChange : public Change {
-public:
-	ChangeTimeChange();
-
-	ChangeTimeChange(std::string delta);
-
-	virtual ~ChangeTimeChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::ChangeTime;
-
-	void SetDelta(std::string delta);
-
-	const std::string& GetDelta() const;
-
-private:
-	// 时间偏移量表达式，求值后交给Time解析
-	std::string delta;
-
-};
-
-// 变化通缉
-class ChangeWantedChange : public Change {
-public:
-	ChangeWantedChange();
-
-	ChangeWantedChange(std::string reason, std::string level);
-
-	virtual ~ChangeWantedChange();
-
-	static constexpr ChangeKind Kind = ChangeKind::ChangeWanted;
-
-	void SetReason(std::string reason);
-
-	const std::string& GetReason() const;
-
-	void SetLevel(std::string level);
-
-	const std::string& GetLevel() const;
-
-private:
-	// 通缉原因
-	std::string reason;
-
-	// 通缉等级
-	std::string level;
 
 };
 
@@ -1820,6 +1502,49 @@ private:
 	std::string content;
 	std::vector<std::string> options;
 	std::string label;
+};
+
+// 脚本向Core发一次请求(和mod用的RequestHandle是同一套，全部请求类型见Core/common/implement.md)，响应展平写进variable。
+// request是请求类型字面量(两个词)；params是参数对象的JSON源码(字符串叶子是表达式，执行时求值)，空=没有参数；
+// variable是接收变量名(前缀规则同set_value)，空=不写结果。variable本身写状态码，响应体展平在它下面，
+// 写之前先清掉上一次的结果，见change.md"request_get / request_post"。由Story::ApplyRequest执行(UE层构造RequestImplement)。
+class RequestChange : public Change {
+public:
+	RequestChange(ChangeKind kind, std::string request, std::string params, std::string variable);
+
+	virtual ~RequestChange();
+
+	// true=Post，false=Get。
+	bool IsPost() const;
+
+	const std::string& GetRequest() const;
+
+	const std::string& GetParams() const;
+
+	const std::string& GetVariable() const;
+
+private:
+	std::string request;
+	std::string params;
+	std::string variable;
+};
+
+class RequestGetChange : public RequestChange {
+public:
+	RequestGetChange();
+
+	RequestGetChange(std::string request, std::string params, std::string variable);
+
+	static constexpr ChangeKind Kind = ChangeKind::RequestGet;
+};
+
+class RequestPostChange : public RequestChange {
+public:
+	RequestPostChange();
+
+	RequestPostChange(std::string request, std::string params, std::string variable);
+
+	static constexpr ChangeKind Kind = ChangeKind::RequestPost;
 };
 
 // 按种类转型：种类对得上返回子类指针，否则nullptr。用法和dynamic_cast一样，但只比较一个整数

@@ -128,6 +128,15 @@ void Polit::Init(RequestHandle& request, const Time& now) {
 	}
 }
 
+namespace {
+	// 党员不在场的原因：离城departed、被剧情移除removed、其余(死亡)dead。
+	std::string GoneReason(const Citizen* member) {
+		if (member && member->IsDeparted()) return "departed";
+		if (member && member->IsRemoved()) return "removed";
+		return "dead";
+	}
+}
+
 void Polit::RemoveGoneMembers(Party& party, const Time& now) {
 	vector<Citizen*> kept;
 	for (Citizen* member : party.members) {
@@ -136,11 +145,11 @@ void Polit::RemoveGoneMembers(Party& party, const Time& now) {
 			continue;
 		}
 		PolitLog(now, "member_removed", "party=" + party.GetId() + " citizen=" + (member ? member->GetName() : string("?")) +
-			" reason=" + (member && member->IsDeparted() ? "departed" : "dead"));
+			" reason=" + GoneReason(member));
 		if (party.leader == member) {
 			party.leader = nullptr;
 			PolitLog(now, "leader_cleared", "party=" + party.GetId());
-			PushLeaderNotice(party, member, false, member && member->IsDeparted() ? "departed" : "dead", nullptr, now);
+			PushLeaderNotice(party, member, false, GoneReason(member), nullptr, now);
 		}
 		party.powers.erase(remove_if(party.powers.begin(), party.powers.end(),
 			[member](const pair<string, Citizen*>& entry) { return entry.second == member; }), party.powers.end());

@@ -76,3 +76,8 @@ struct ScriptContext {
 括号按配平匹配(可嵌套，跳过引号里的括号)。例：`$$self.delivery[$$($$local.i)].address`、`$$self.stock.$$($$self.kind)`。
 实现：`Tokenize`在以`$$`开头的变量token里遇到`$$(`/`[$$(`时把整段并进同一个token，`VariableExpression::Evaluate`先`ExpandNameExpressions`再`ResolveVariableName`。
 字面数字下标`[0]`的旧行为不变。改了Dependence，外部mod需要重编。
+
+## FlattenJson(2026-11-28)
+`FlattenJson(name, value, setter)`把一个json值按脚本变量名的写法展平，每个标量叶子调一次`setter(展平名, ValueType)`：
+对象成员`name.member`，数组项`name[i]`，**数组名本身的值是长度**(展平后数组名原本没有值，不会撞名)，null跳过。`name`为空时根对象的成员直接用成员名、根本身不写。
+用的地方：`puzzle_result`事件把小游戏结果展平进`$$local.*`；`request_get`/`request_post`把响应展平进接收变量(见`change.md`)。展平出来的名字正好是`$$x.a`、`$$x.items[0]`能读的形式。

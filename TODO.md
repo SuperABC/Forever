@@ -22,10 +22,28 @@
 - [ ] **市民动态上学**：新出生的孩子不会上学（入学只在开局 `GenerateEducations` 分配），长大成年后也不会有同学关系（`Core/populace/demography.md`）。
 - [ ] **夫妻分居与团聚**：开局就分居的夫妻（约 10%）一直分居，不会自动团聚；运行时也没有离异、分居、婚外情（`Core/populace/demography.md`）。
 - [ ] **武器状态与市民绑定**：现在身上的武器、弹匣余量、激活的是哪把都记在全局唯一的 `Player` 身上，不属于某个市民，切换操控别的市民后用的还是同一套。要改成每个市民各有一份，切换操控时跟着换（`ForeverWeaponComponent.md`、`ForeverCharacter.md`）。
+- [ ] **在医院复活和在警局释放**：现在还没有医院，死亡后"继续游戏"跳 15 天，在随机一个路口（人行道转角，`Map::PickJunctionRespawn`）复活。有医院以后改成：城里没有医院就不能复活（结算界面只剩退出游戏），有医院就在医院门口复活。被捕以后同理在警局门口释放（通缉、警察还没做）（`ForeverDeathFrameworkComponent.md`）。
+- [ ] **玩家受伤、康复、生病、痊愈**：要有对应的 event 和 change（2026-11-28 把从没实现过的 `player_injured`/`player_cured`/`player_ill`/`player_recover` 删了，做这个功能时重新设计）（`event.md`、`change.md`）。
+- [ ] **房屋与车辆的交易**：买卖、过户名下的房产和车辆，以及对应的 event 和 change（原来没实现的 `give_estate`/`remove_estate`/`give_vehicle`/`remove_vehicle` 已删）（`Core/player/asset.md`、`change.md`）。
+- [ ] **转账**：个人、组织、政府之间互相转账的 event 和 change（原来没实现的 `bank_transaction` change 和 `transaction_result` 事件已删）（`Core/society/ledger.md`、`event.md`、`change.md`）。
+- [ ] **mod 在自己的 UE plugin 里提供 UI 蓝图**（2026-11-28 讨论）：mod plugin 已能挂载，WBP 作为普通资产也能放进去，但主程序没有入口显示它，蓝图也碰不到游戏数据——现在所有界面都是 `ForeverPlayerController` 上写死的 `TSubclassOf`，mod 做界面只能走小游戏/手机 app 的 Dependence `canvas` 自绘。要做的：
+  - `open_widget`(path)/`close_widget` 两个 Change，UE 层按路径 `LoadClass<UUserWidget>`（同 `spawn_actor`/`spawn_effect` 的路径加载）显示到屏幕，统一切换输入模式/鼠标/焦点；打开它的脚本是这个 widget 的所有者。
+  - 主程序里的 C++ 父类（如 `UModWidget`）暴露给蓝图：读写所有者脚本变量、给所有者脚本发事件（新增如 `widget_message` 事件带字段）、关闭自己。游戏逻辑仍全在脚本里，蓝图只管显示和收集输入，不直接改 Core 状态。
+  - 迷你工程挂 Forever 模块才能建父类在主程序里的蓝图，步骤同载具蓝图（`Forever_Mod/README.md`）。打包版 pak 挂载这条路径还没实测过。
 
 ## 资产
 
 ## Bug
+
+## 安全
+
+- [ ] **原生 mod DLL 签名认证**（2026-11-28 讨论定的路线）：原生 DLL 一旦加载就有和游戏进程相同的权限（写满硬盘、读写任意文件、联网），在进程内做导入表扫描或 API hook 都能被绕过，所以靠"签名 + 审核 + 用户知情"兜底，不做沙盒。
+  - 自建签名：Ed25519 之类的密钥对签 DLL 的 SHA-256（多个 DLL 和配套文件合成一份 manifest 整体签），公钥编进主程序；签名格式预留 key id，以后能换密钥。不用 Authenticode。先只由官方签（审过源码才签），以后需要再考虑给可信作者发子证书。签名工具放 `Tools/` 下。
+  - 校验必须在 `LoadLibrary` 之前（加载时 `DllMain` 就执行了）：两处加载点 [config.cpp:363](Forever_UE/Source/Core/common/config.cpp:363)、[loader.cpp:22](Forever_UE/Source/Core/common/loader.cpp:22)；可以参考 `ProbeModDll` 只读文件不执行代码的做法（[mod.cpp:264](Forever_UE/Source/Dependence/common/mod.cpp:264)）。哈希和加载要针对同一份内容，避免校验完、加载前文件被换（拷到临时目录再加载，或加载期间独占打开）。
+  - 未签名的不一律拒绝（mod 作者要开发调试）：首次加载弹窗直白提示"含未认证的原生代码，可访问你电脑上的任何文件"，用户确认后记住哈希，DLL 变了要重新确认；另加开发者模式开关。
+  - 吊销：启动时联网拉黑名单（哈希/签名 id），离线用上次缓存；可以晚于签名本身做。
+  - 分层原则：`.script`/layout/资产是数据，本身安全，不需要签名；能力尽量往 Change/Event 里补，减少必须写 DLL 的 mod。
+- [ ] **不可信代码 mod 走 WASM 沙盒**（远期，签名之后再议）：进程内嵌 WASM 运行时，只导出宿主给的接口，同时能用 fuel/epoch 中断死循环、限制线性内存。需要宿主侧代理类把 `XxxMod` 虚调用转到 wasm 导出并序列化参数，热路径（Scheduler、交通）有开销，所以先从接口窄、调用少的 concept（puzzle、app）开始，已有 `Tools/ModWeb` 的 Emscripten 编译可以借鉴。
 
 ---
 
@@ -33,14 +51,8 @@
 
 ## 一、架构
 
-### 玩家
-
-- [ ] #14 **死亡复活改成医院**（用户 2026-11-27 要求记下）：现在还没有医院，"继续游戏"跳 15 天后在随机一个路口（人行道转角，`Map::PickJunctionRespawn`）复活。有医院以后改成：城里没有医院就不能复活（结算界面只剩退出游戏），有医院就在医院门口复活（`ForeverDeathFrameworkComponent.md`）。
-- [ ] #15 **死亡流程的边角情况**（`ForeverDeathFrameworkComponent.md`）：开车时被打死，车留在原地没人开；死亡时正开着的剧情对话、商店界面不会被关掉。
-
 ### 剧情脚本
 
-- [ ] #16 **没实现的 Change 和事件**：还有 19 种 Change 没有 JSON 解析分支，13 种事件没有字段级逻辑。被点名实现时，解析分支和某个域/UE 层的执行分支要一起补（`change.md`、`event.md`、`script.md`）。
 - [ ] #17 **嵌套 Option 里的 Change 本体没有回收机制**（`change.md`、`dialog.md`）。
 - [ ] #18 **分支选项的嵌套内容不能引用 `local.` 变量**；暂无脚本用到（`ForeverStoryFrameworkComponent.md`）。
 - [ ] #19 多剧情共享同一份里程碑缓存时的命名冲突机制，真需要时再加（`script.md`）。

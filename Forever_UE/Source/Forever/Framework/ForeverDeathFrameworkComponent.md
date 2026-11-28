@@ -9,7 +9,8 @@
 
 1. **接管**：`FForeverDamage::DamageCitizen`把市民打死、发完`citizen_decease`后调`HandlePlayerDeath`。死者是`GetPlayerCitizen()`(开车时是车里藏着的那个)才接管，
    返回true时调用方**不撤Actor**(尸体留着演慢镜头)。接管时：
-   - `AForeverPlayerController::CloseGameplayPanels`关掉手机/背包/地图/投掷物列表/识别模式；Pawn上的按键`DisableInput`；Controller上的热键按`IsPlayerDead()`屏蔽。
+   - `AForeverPlayerController::CloseGameplayPanels`关掉手机/背包/地图/投掷物列表/识别模式/商店，取消正在进行的小游戏(不发`puzzle_result`)；Pawn上的按键`DisableInput`；Controller上的热键按`IsPlayerDead()`屏蔽。
+   - `UForeverStoryFrameworkComponent::AbortDialogsForDeath`中止正在播的前台/后台剧情对话；交互选项列表(`MeetOptionWidget`)收起。
    - Pawn就是死者时`AForeverCharacter::BeginDeathPresentation`：第一人称切第三人称、布娃娃、镜头拉远绕圈、褪色(见`Player/ForeverCharacter.md`"死亡镜头")。开车死的只有慢镜头和渐暗。
    - 全局时间缩放=`slowMotionDilation`(0.2)，`UDeathWidget::BeginDeath`。
    - 发`player_decease`(给所有脚本含主线，字段同citizen_decease)。
@@ -22,7 +23,15 @@
 5. **Revive**(`FinishTimeSkip`里、黑屏渐隐之前调)：按名字重新找到市民；跳时间期间脚本可能已经把他复活并放到别处(市民Scheduler的`npc_revive`+`npc_teleport`)，
    所以先撤掉他现有的Actor，没复活就`Citizen::Revive`(满血)，清掉房间/绿化/行走，位置设成`Map::PickJunctionRespawn`(随机路口的人行道转角)，
    再`UForeverStoryFrameworkComponent::PossessCitizenByName`(和change_control同一套：生成Actor、Possess、激活动态属性、冻结世界等建筑LOD)。
-   地图上没有路口就在家里复活。最后发`player_revive`(name、location=复活地址)。
+   地图上没有路口就在家里复活。然后交互选项列表重新露出、`ResumeDialogsAfterRevive`播死亡期间压着的前台对话，最后发`player_revive`(name、location=复活地址)。
+
+## 死亡期间的界面(2026-11-28)
+
+从接管到复活(`IsPlayerDead()`为真)这段时间：
+- 手机/背包/地图/投掷物列表/识别模式/暂停界面的热键不响应(`AForeverPlayerController`按`IsPlayerDead()`屏蔽)。
+- 剧情对话：死时正在播的前台、后台对话直接中止(剩下的台词和分支丢掉，不广播`speaking_finish`)；死亡期间脚本新弹的前台对话(比如`player_decease`的处理、跳时间里的计时器)先压在队列里，复活后再播；后台台词直接丢。
+- 脚本的`open_shop`/`start_puzzle`不执行(打Warning，小游戏也不发`puzzle_result`)；交互选项收起，`OptionDialog`不响应。
+- 短信照常存进短信库，收件人是玩家时只在左上角提示。
 
 ## 关键设计
 

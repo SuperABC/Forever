@@ -268,7 +268,16 @@ public:
 	// @index: 入队时过滤condition之后的选项数组下标
 	void SelectDialogOption(int32 index);
 
+	// 玩家死了(UForeverDeathFrameworkComponent::HandlePlayerDeath)：中止正在播的前台/后台对话(剩下的台词和分支都丢掉，
+	// 不广播speaking_finish)，收起对话控件、停掉语音，前台对话抢过去的输入还给游戏。见.md"玩家死亡期间"。
+	void AbortDialogsForDeath();
+	// 复活之后(UForeverDeathFrameworkComponent::Revive)：显示死亡期间压着没播的前台对话。
+	void ResumeDialogsAfterRevive();
+
 private:
+	// 玩家扮演的市民正处在死亡流程里(慢镜头/结算界面/跳时间复活)。
+	bool IsPlayerDead() const;
+
 	// 弹出并发送最多maxCount个到时计时器，返回是否有过到时的(FireExpiredTimers/DrainExpiredTimers共用)。
 	bool FireTimerBatch(size_t maxCount);
 

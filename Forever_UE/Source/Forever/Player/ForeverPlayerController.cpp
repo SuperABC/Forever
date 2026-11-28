@@ -236,6 +236,10 @@ void AForeverPlayerController::CloseGameplayPanels() {
 	if (mapWidget && mapWidget->IsVisible()) mapWidget->CloseMap();
 	if (throwListWidget && throwListWidget->IsOpen()) throwListWidget->Close();
 	if (identifyComponent && identifyComponent->IsActive()) identifyComponent->Exit();
+	// 商店和小游戏打开时把世界时间缩放置0，关掉时还原成打开前的值——必须在死亡慢镜头设时间缩放之前关。
+	// 小游戏是取消(不发puzzle_result)，不是正常结束。
+	if (shopWidget && shopWidget->IsOpen()) shopWidget->CloseShop();
+	if (puzzleWidget && puzzleWidget->IsRunning()) puzzleWidget->CancelPuzzle();
 }
 
 void AForeverPlayerController::EnterIdentify() {

@@ -4,7 +4,7 @@
 
 `Change`是纯数据类——没有`Apply`之类的虚方法，执行逻辑在调用方按**种类**(`GetKind()`)分派。基类有
 `kind`（`ChangeKind`，构造时由子类传入、之后不变）+ `condition`（控制条件，`std::string`，`GetCondition`/`SetCondition`）。
-目前共65个具体子类，每个子类只有字段 + getter/setter + 一个静态常量`Kind`。`GetType()`返回的snake_case字符串就是JSON里的`type`，
+目前共54个具体子类(另有`request_get`/`request_post`共用的中间基类`RequestChange`)，每个子类只有字段 + getter/setter + 一个静态常量`Kind`。`GetType()`返回的snake_case字符串就是JSON里的`type`，
 由种类查表得到。
 
 ## 种类(`ChangeKind`，2026-11-25)
@@ -16,7 +16,7 @@
   `static constexpr ChangeKind Kind = ChangeKind::X;`，构造函数的初始化列表第一项是`Change(Kind)`。标签和类在这里绑死，
   所以执行处`case ChangeKind::X:`之后`static_cast<const XChange*>`是安全的。
 - **名字表只有一张**：`change.cpp`的`kChangeKindNames`，下标就是枚举数值。`GetType()`=`ChangeKindName(kind)`(不再是虚函数，
-  65个子类各自的`GetType`都删了)；解析时`FindChangeKind(name, kind)`把JSON的`type`换成种类。个数由`static_assert`核对，
+  子类各自的`GetType`都删了)；解析时`FindChangeKind(name, kind)`把JSON的`type`换成种类。个数由`static_assert`核对，
   **顺序要自己保证和枚举一致**(新种类加在两边的末尾)。
 - **两种用法**：要处理多种的地方用`switch`(`AForeverFrameworkActor::ApplyChange`、`Map`/`Player`/`Populace`/`Traffic`的
   `ApplyChange`、`Script::BuildChanges`)；只认一两种的地方用`ChangeCast<XChange>(change)`(种类对得上返回子类指针，否则nullptr，
@@ -35,17 +35,16 @@
    `SpawnNpc`/`NPCRevive`/`NPCTeleport`/`NPCNavigate`/资产四种/`ForRange`等（Core不认识Actor/Controller/GEngine）。
 2. 其余转发给各域`ApplyChange`，谁认识谁处理：`Map`（`AddOption`/`RemoveOption`/`LaunchElevator`/`SetDoor`/`RecordObject`/
    `RegisterDoor`）、`Player`（`ChangeWeather`/`Music`/资产上的`AddOption`/`RemoveOption`）、`Populace`/`Traffic`（各自对象上的选项）、
-   `Story`（`SetValue`）。
+   `Story`（`SetValue`/`RemoveValue`/`DeactivateMilestone`）。`RequestGet`/`RequestPost`在UE层拦截：现场构造`RequestImplement`后交给Core的`Story::ApplyRequest`(见下"request_get / request_post")。
 3. `PlaceHolderChange`没有任何执行效果；它是留给`ScriptMod::WrapScript`替换的锚点（见下）。没被替换就原样落到这里，不崩溃但等于
    剧情作者忘了配对应的mod逻辑。
 
 ## JSON分发
 
-`Core/story/script.h`的`Script::BuildChanges`识别35种`type`，未识别的`type`直接`THROW_EXCEPTION`（剧情写错应尽早报错）；
-`ApplyChange`链上没人认识的Change则只是不生效（运行时每次匹配后都会走，比解析阶段宽松）。**没有JSON分支的17种**
-（只能由C++构造，或尚未实现）：`GameEnd`/`RemoveValue`/`DeactivateMilestone`/`RemoveNpc`/`TeleportPlayer`/`PlayVideo`/
-`BankTransaction`/`GiveEstate`/`RemoveEstate`/`GiveVehicle`/`RemoveVehicle`/`PlayerInjured`/`PlayerCured`/`PlayerIll`/
-`PlayerRecover`/`ChangeTime`/`ChangeWanted`。
+`Core/story/script.h`的`Script::BuildChanges`认全部54种`type`，不认识的`type`直接`THROW_EXCEPTION`（剧情写错应尽早报错）；
+`ApplyChange`链上没人认识的Change则只是不生效（运行时每次匹配后都会走，比解析阶段宽松）。
+2026-11-28删掉了从没实现过的13种(`game_end`/`play_video`/`bank_transaction`/`give_estate`/`remove_estate`/`give_vehicle`/`remove_vehicle`/
+`player_injured`/`player_cured`/`player_ill`/`player_recover`/`change_time`/`change_wanted`)，实现了`remove_value`/`deactivate_milestone`/`remove_npc`/`teleport_player`。
 
 `music`(2026-11-27实现，替换了从没实现过的`play_bgm`/`stop_bgm`)：按轨道名控制音乐，`{ "type": "music", "track": "\"bgm\"", "op": "\"play\"", "asset": "\"冰心月光.mp3\"", "loop": "true" }`。字段都是表达式：`track`轨道名、`op`是play/pause/resume/stop/seek、`asset`(只有play要)以`/`开头是UE声音资产，否则是resource_paths里的音频文件名(wav/ogg/mp3)、`loop`求值为true/1才循环、`position`(只有seek要)秒。由`Player::ApplyChange`改Core的`MusicTracks`，UE的`UForeverMusicFrameworkComponent`每帧对照着播，见`Core/player/music.md`。和post handle的`music`是同一套操作。
 
@@ -271,3 +270,44 @@ Core里没有任何枪/伤害专用逻辑，`Citizen::TakeDamage`只管扣血。
 `{ "type": "send_sms", "from": "<发件人>", "to": "<收件人>", "content": "<正文>", "options": ["<选项>", ...], "label": "<标签>" }`，都是表达式，`options`每一项各自是一个表达式(载入时检查语法)，`options`/`label`可省略。
 `from`一般是非玩家操控的市民姓名，也可以是任意名字(如`"\"10086\""`)；给玩家发用`"to": "$$system.player.name"`。带选项的短信玩家在手机里回复后，`receive_sms`送回**执行这条Change的脚本**；不带选项的没有后续事件。
 UE层执行(要记下执行它的脚本的稳定键)：`AForeverFrameworkActor::ApplyChangeUnguarded`转`UForeverStoryFrameworkComponent::ApplySendSms`，存进Core的`SmsStore`。见`Core/player/sms.md`。
+
+## remove_value / deactivate_milestone(2026-11-28)
+- `remove_value`(variable，可选recursive)：`set_value`的反操作，把变量从变量池里**整个去掉**(之后读到的是"不存在"=0，不是空值)。`variable`是变量名本身，前缀规则同`set_value`：
+  `self.`=执行脚本自己的变量，没有前缀=全局变量，`system.`/`local.`只读(警告后忽略)。没有这个变量什么都不做。由`Story::ApplyChange`执行(`Container::RemoveValue`)。
+  `recursive`是布尔表达式(JSON写`true`/`false`也行)，省略=false：为真时连同它下面展平出来的变量一起删——名字是`变量名.xxx`或`变量名[yyy]...`的(`self.r.name`、`self.r.list[0].x`)，
+  `self.r_other`这种只是前缀相同的不算。删`request_get`的整个结果用它。
+  `{ "type": "remove_value", "variable": "self.flee_dest" }`、`{ "type": "remove_value", "variable": "self.r", "recursive": true }`
+- `deactivate_milestone`(milestone)：把执行脚本自己的一个里程碑从活动列表里去掉(不再触发)，之后可以被别的里程碑的`subsequences`重新激活。
+  `milestone`是里程碑名字面量(不是表达式)；它本来就不在活动列表里什么都不做。由`Story::ApplyChange`执行(`Script::DeactivateMilestone`)。
+  `{ "type": "deactivate_milestone", "milestone": "wait_reply" }`
+
+## remove_npc(2026-11-28)
+`{ "type": "remove_npc", "name": "<市民姓名表达式>" }`：把一个在场的市民从城里移除——死亡、离城之外的第三种"不在场"状态`removed`(`Citizen::IsRemoved`，不可逆，进存档)。
+UE层`AForeverFrameworkActor::ApplyRemoveNpc`：先`HandleCitizenDeath`撤Actor、取消通勤和组织任务(同死亡/离城)，再`Emigration::Remove`按**离城**结算
+(股票/存款/国债清算成现金，余额带出城、欠款核销，放弃名下房间，断开工作，移出住户)；只移这一个人，不连带整户。
+之后这个市民的日程脚本不再响应任何事件(见`event.md`"离城和被移除的市民不再响应事件")；是党首的话发`party_leader_ended`(`reason=removed`)。
+玩家操控的市民、已经死亡/离城/移除的市民不处理(打Warning)。`npc_revive`只对死亡的市民生效，救不回被移除的。
+
+## teleport_player(2026-11-28)
+`{ "type": "teleport_player", "destination": "<房间地址表达式>" }`：把玩家当前操控的市民瞬移到这个房间(落点同`npc_teleport`，`ACitizenElement::TeleportToRoom`)。
+开车/坐车中先强制下车(同`force_leave`)再瞬移；然后冻结世界等目的地的建筑近处LOD建完(同`change_control`)。房间找不到、玩家在死亡流程中、没在操控市民时不执行(打Warning)。
+UE层`AForeverFrameworkActor::ApplyTeleportPlayer`执行。
+
+## request_get / request_post(2026-11-28)
+脚本向Core发一次请求，和mod用的`RequestHandle`是同一套(全部请求类型、参数、响应见`Core/common/implement.md`)，结果写进脚本变量：
+
+```json
+{ "type": "request_get", "request": "random citizen", "variable": "self.t" }
+{ "type": "request_get", "request": "citizen home", "params": { "name": "$$self.t.name" }, "variable": "self.home" }
+{ "type": "request_get", "request": "resource files", "params": { "folder": "music", "extensions": ["mp3", "wav"] }, "variable": "songs" }
+{ "type": "request_post", "request": "music track", "params": { "track": "bgm", "op": "play", "asset": "a.mp3" } }
+```
+
+- `request`：请求类型字面量(两个词，不是表达式)。载入时对照路由表(`RequestImplement::GetTypes`/`PostTypes`)检查，没有这种类型、或者方法用错(`request_get`一个只能Post的`sms read`)都抛`DataException`。
+- `params`：可选，JSON对象，可以嵌套对象和数组。**字符串叶子都是表达式**(载入时检查语法)，执行时求值，结果按类型换成JSON的int/double/bool/string；数字/布尔叶子原样传。值里有空格的字面量照旧写成`'...'`。
+- `variable`：可选，接收变量名，前缀规则同`set_value`(`self.`/不带前缀=全局；`system.`/`local.`请求照发、结果丢掉并警告)。省略=只发请求不写结果。
+- **结果的写法**(`variable`=`self.t`)：先递归删掉上一次的结果(`RemoveValue(key, true)`，上次5项这次3项不会留下`[3]`/`[4]`)；`self.t`=状态码(int，200/400/404/405/409/503，见`Dependence/common/handle.md`)；
+  响应体用`FlattenJson`展平在它下面——对象成员`self.t.name`，数组`self.t.addresses`=长度、`self.t.addresses[0]`…，嵌套`self.t.list[0].x`、`self.t.m[0][1]`，null跳过。
+  失败时响应体是`{"error": ...}`，所以原因在`self.t.error`。脚本判断成功写`$$self.t == 200`，按下标读写`$$self.t.addresses[$$($$self.i)]`。
+- **同一个里程碑里按顺序执行**：后面的change执行时才求值，能读到前面请求刚写进去的结果(上面第二行用了第一行的`self.t.name`)。
+- 执行：UE层`AForeverFrameworkActor::ApplyChangeUnguarded`现场构造`RequestImplement`(七个域，不注入截屏回调，所以脚本发`screen capture`拿到503)，交给`Story::ApplyRequest`(Core，只认`RequestHandle`接口，CoreTest直接测)。

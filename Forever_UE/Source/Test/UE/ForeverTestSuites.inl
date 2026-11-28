@@ -348,6 +348,8 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("set_value", true, [] { return new SetValueChange("self.changes_test", "1"); });
 	Add("remove_value", true, [] { return new RemoveValueChange("self.changes_test"); });
 	Add("global_setting", true, [] { return new GlobalSettingChange("time_flow_ratio", "10"); });
+	Add("request_get", true, [] { return new RequestGetChange("random citizen", "", "self.changes_request"); });
+	Add("request_post", true, [] { return new RequestPostChange("global setting", "{\"key\":\"'time_flow_ratio'\",\"value\":\"10\"}", "self.changes_request"); });
 	Add("add_option", true, [&] { return new AddOptionChange(Q(NameA), Q("changes_test_option")); }); // 不带category：每个域各找一遍(旧行为)
 	Add("remove_option", true, [&] { return new RemoveOptionChange(Q(NameA), Q("changes_test_option")); });
 	Add("add_option_citizen", bCitizens, [&] { return new AddOptionChange(Q(NameA), Q("changes_test_option"), "citizen"); });
@@ -383,18 +385,7 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("teleport_player", bCitizens, [&] { return new TeleportPlayerChange(Q(AddrB)); });
 	Add("change_control", bCitizens, [&] { return new ChangeControlChange(Q(NameB)); });
 	Add("change_weather", true, [] { return new ChangeWeatherChange(Q("rain")); });
-	Add("change_time", true, [] { return new ChangeTimeChange("0"); });
-	Add("change_wanted", true, [] { return new ChangeWantedChange(Q("changes_test"), "0"); });
-	Add("player_injured", true, [] { return new PlayerInjuredChange(Q("bruise")); });
-	Add("player_cured", true, [] { return new PlayerCuredChange(Q("bruise")); });
-	Add("player_ill", true, [] { return new PlayerIllChange(Q("cold")); });
-	Add("player_recover", true, [] { return new PlayerRecoverChange(Q("cold")); });
 	Add("player_sleep", true, [] { return new PlayerSleepChange("0"); });
-	Add("bank_transaction", true, [&] { return new BankTransactionChange(Q(NameA), "0"); });
-	Add("give_estate", bCitizens, [&] { return new GiveEstateChange(Q(AddrB), Q(NameA), Q("true")); });
-	Add("remove_estate", bCitizens, [&] { return new RemoveEstateChange(Q(AddrB), Q(NameA)); });
-	Add("give_vehicle", bCitizens, [&] { return new GiveVehicleChange(Q(CarName), Q(NameA), Q("true")); });
-	Add("remove_vehicle", bCitizens, [&] { return new RemoveVehicleChange(Q(CarName), Q(NameA)); });
 	// ---- 背包 ----
 	Add("grant_asset", true, [] { return new GrantAssetChange(Q("asset_ammo_pistol"), "1"); });
 	Add("deduct_asset", true, [] { return new DeductAssetChange(Q("asset_ammo_pistol"), "1"); });
@@ -415,7 +406,6 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("open_shop", true, [] { return new OpenShopChange(""); });
 	// 默认config没启用任何puzzle mod：用未启用的id验证"静默忽略并打日志、不崩溃"的路径(UPuzzleWidget::StartPuzzle)。
 	Add("start_puzzle", false, [] { return new StartPuzzleChange(Q("puzzle_not_enabled")); });
-	Add("play_video", false, [] { return new PlayVideoChange(Q("none")); });
 	// 资产不存在：UE音乐组件下一帧报出错，只记一次警告。stop删掉轨道。
 	Add("music_play", false, [] { return new MusicChange(Q("changes_test"), Q("play"), Q("none.mp3"), "", ""); });
 	Add("music_stop", true, [] { return new MusicChange(Q("changes_test"), Q("stop"), "", "", ""); });
@@ -423,7 +413,7 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("remove_npc", true, [] { return new RemoveNpcChange(Q("changes_npc")); });
 	// visualize_navigation会留下一条活动导航线，之后每次换Pawn(上下车)都要按新Pawn重新规划路线(几十毫秒)，所以放在最后。
 	Add("visualize_navigation", bCitizens, [&] { return new VisualizeNavigationChange(Q(AddrB)); });
-	// 不测：game_end(退出游戏)、jump_time(耗时由 commute 套件记录)、for_range(容器，子Change各自已测)。
+	// 不测：jump_time(耗时由 commute 套件记录)、for_range(容器，子Change各自已测)。
 
 	constexpr int Repeats = 10;
 	constexpr double LimitMs = 100.0;

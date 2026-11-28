@@ -51,7 +51,7 @@
 ## 党首当选/卸任通知(2026-11-28)
 `LeaderNotice{party, partyName(Party::GetDisplayName), citizen, elected, reason, other}`队列，`ConsumeLeaderNotices()`取走(同`ConsumeMeetingNotices`)：
 - `ElectLeader`选出的人和原党首不是同一个人时：原党首非空先入一条卸任(`reason=replaced`，`other`=新党首)，再入一条当选(`other`=前任，可空)。连任、到场不足2人沿用都不发。
-- `RemoveGoneMembers`清空党首时入一条卸任，`reason`=`dead`/`departed`，`other`为空。
+- `RemoveGoneMembers`清空党首时入一条卸任，`reason`=`dead`/`departed`/`removed`(被`remove_npc`移除)，`other`为空。
 - 每条写政治日志`leader_notice`。UE层`onPoliticsTicked`在党代会通知之后取走，发`party_leader_elected/ended`事件(见`Dependence/story/event.md`)；跳时间时这个hook每一步都跑。
 
 ## 政治日志
@@ -74,7 +74,7 @@ CoreTest的sink写stdout(带`--out dir`时同时写`polit.log`)，UE的sink接`L
 CoreTest的断言既解析这些行也读`Polit`状态，二者互相印证。
 
 ### leader_notice(2026-11-28)
-党首当选/卸任通知入队时写一行：`party=<id> citizen=<姓名> kind=elected|ended [reason=replaced|dead|departed] other=<前任/继任>`，见`polit.md`。
+党首当选/卸任通知入队时写一行：`party=<id> citizen=<姓名> kind=elected|ended [reason=replaced|dead|departed|removed] other=<前任/继任>`，见`polit.md`。
 
 ## 存档(PolitSaveCodec)
 

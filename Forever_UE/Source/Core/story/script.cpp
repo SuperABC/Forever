@@ -27,7 +27,9 @@
 #include "player/asset.h"
 #include "common/save.h"
 #include "common/utility.h"
+#include "common/implement.h"
 #include <algorithm>
+#include <functional>
 #include <unordered_map>
 
 
@@ -106,8 +108,18 @@ void Script::SetValue(const string& name, const ValueType& value) {
 	variables[name] = value;
 }
 
-void Script::RemoveValue(const string& name) {
-	variables.erase(name);
+void Script::RemoveValue(const string& name, bool recursive) {
+	if (!recursive) {
+		variables.erase(name);
+		return;
+	}
+	// 递归：连同下面展平出来的变量一起删，"name.xxx"或"name[i]..."；只比前缀加一个分隔符，"name_x"/"namex"这种同前缀的别的变量不受影响。
+	for (auto it = variables.begin(); it != variables.end();) {
+		const string& key = it->first;
+		bool inTree = key.size() >= name.size() && key.compare(0, name.size(), name) == 0
+			&& (key.size() == name.size() || key[name.size()] == '.' || key[name.size()] == '[');
+		it = inTree ? variables.erase(it) : next(it);
+	}
 }
 
 string Script::GetTask() const {
@@ -274,6 +286,11 @@ vector<ScriptAction> Script::MatchEvent(Event* event, ScriptContext context, Req
 	context.self = this;
 
 	vector<ScriptAction> actions;
+	// 离城/被移除(remove_npc)的市民不再响应任何事件和计时器；死亡的照常响应(脚本要能计时复活自己)。
+	if (ownerKind == ScriptOwnerKind::Citizen && owner) {
+		const Citizen* citizen = static_cast<const Citizen*>(owner);
+		if (citizen->IsDeparted() || citizen->IsRemoved()) return actions;
+	}
 
 	vector<MilestoneNode*> tmps;
 	for (auto it = actives.begin(); it != actives.end(); ) {
@@ -473,6 +490,10 @@ vector<Event*> Script::BuildEvent(const JsonValue& root) {
 		else if (type == "player_revive") {
 			event = new PlayerReviveEvent(obj["name"].AsString());
 		}
+		else if (type == "player_sleep") {
+			// name可省略(留空=不限)；hour/wake只在运行时事件里有。
+			event = new PlayerSleepEvent(obj["name"].AsString());
+		}
 		else if (type == "receive_sms") {
 			// from/to/label都可省略(留空=不限)；content/id/option/reply_to/original只在运行时事件里有。
 			event = new ReceiveSmsEvent(obj["from"].AsString(), obj["to"].AsString(), obj["label"].AsString());
@@ -482,8 +503,8 @@ vector<Event*> Script::BuildEvent(const JsonValue& root) {
 			event = new PartyLeaderEvent(type == "party_leader_elected", obj["party"].AsString(), obj["name"].AsString());
 		}
 		else {
-			// 其余事件类型的JSON分发分支等该类型被点名实现时再补，见Core/story/script.md。
-			THROW_EXCEPTION(DataException, "Event type not implemented yet: " + type + ".\n");
+			// 不认识的事件类型：剧情写错了，尽早报错。
+			THROW_EXCEPTION(DataException, "Unknown event type: " + type + ".\n");
 		}
 
 		event->SetCondition(obj["condition"].AsString());
@@ -522,6 +543,24 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 				THROW_EXCEPTION(DataException, "Missing variable or value for set_value change.\n");
 			}
 			change = new SetValueChange(variable.AsString(), value.AsString());
+			break;
+		}
+		case ChangeKind::RemoveValue: {
+			// variable是变量名本身(规则同set_value)，不是表达式。recursive可选，布尔表达式(JSON的true/false也行)，省略=只删它自己。
+			auto variable = obj["variable"];
+			if (variable.IsNull() || variable.AsString().empty()) {
+				THROW_EXCEPTION(DataException, "Missing variable for remove_value change.\n");
+			}
+			change = new RemoveValueChange(variable.AsString(), obj["recursive"].AsString());
+			break;
+		}
+		case ChangeKind::DeactivateMilestone: {
+			// milestone是里程碑名字面量(和subsequences里写的名字一样)，不是表达式。
+			auto milestone = obj["milestone"];
+			if (milestone.IsNull() || milestone.AsString().empty()) {
+				THROW_EXCEPTION(DataException, "Missing milestone for deactivate_milestone change.\n");
+			}
+			change = new DeactivateMilestoneChange(milestone.AsString());
 			break;
 		}
 		case ChangeKind::GlobalSetting: {
@@ -794,6 +833,22 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			change = new NPCTeleportChange(name.AsString(), destination.AsString());
 			break;
 		}
+		case ChangeKind::RemoveNpc: {
+			auto name = obj["name"];
+			if (name.IsNull()) {
+				THROW_EXCEPTION(DataException, "Missing name for remove_npc change.\n");
+			}
+			change = new RemoveNpcChange(name.AsString());
+			break;
+		}
+		case ChangeKind::TeleportPlayer: {
+			auto destination = obj["destination"];
+			if (destination.IsNull()) {
+				THROW_EXCEPTION(DataException, "Missing destination for teleport_player change.\n");
+			}
+			change = new TeleportPlayerChange(destination.AsString());
+			break;
+		}
 		case ChangeKind::SpawnNpc: {
 			auto name = obj["name"];
 			auto gender = obj["gender"];
@@ -964,9 +1019,57 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			change = new RegisterDoorChange(name.AsString(), citizen.AsString(), obj["pass"].AsString());
 			break;
 		}
+		case ChangeKind::RequestGet:
+		case ChangeKind::RequestPost: {
+			// {"request": 请求类型字面量, "params": 参数对象(可省略，字符串叶子是表达式), "variable": 接收变量(可省略)}，
+			// 见change.md"request_get / request_post"。请求类型和方法在载入时就对照路由表检查，写错不用等到运行时才拿到404/405。
+			bool isPost = kind == ChangeKind::RequestPost;
+			string request = obj["request"].AsString();
+			if (request.empty()) {
+				THROW_EXCEPTION(DataException, "Missing request for " + type + " change.\n");
+			}
+			static const vector<string> getTypes = RequestImplement::GetTypes();
+			static const vector<string> postTypes = RequestImplement::PostTypes();
+			const vector<string>& own = isPost ? postTypes : getTypes;
+			const vector<string>& other = isPost ? getTypes : postTypes;
+			if (find(own.begin(), own.end(), request) == own.end()) {
+				bool wrongMethod = find(other.begin(), other.end(), request) != other.end();
+				THROW_EXCEPTION(DataException, (wrongMethod ? "Request \"" + request + "\" does not support " + type
+					: "Unknown request type \"" + request + "\" in " + type) + " change.\n");
+			}
+			string params;
+			auto paramsValue = obj["params"];
+			if (!paramsValue.IsNull()) {
+				if (!paramsValue.IsObject()) {
+					THROW_EXCEPTION(DataException, "params of " + type + " change must be an object.\n");
+				}
+				// 每个字符串叶子都是表达式，载入时就检查语法。
+				function<void(const JsonValue&)> check = [&](const JsonValue& value) {
+					if (value.IsObject()) {
+						for (const string& member : value.GetMembers()) check(value[member]);
+					}
+					else if (value.IsArray()) {
+						for (unsigned int i = 0; i < value.size(); i++) check(value[i]);
+					}
+					else if (value.IsString()) {
+						string source = value.AsString();
+						Expression checker;
+						if (!source.empty() && !checker.Parse(source)) {
+							THROW_EXCEPTION(DataException, "Invalid expression \"" + source + "\" in params of " + type + " change.\n");
+						}
+					}
+				};
+				check(paramsValue);
+				params = paramsValue.WriteCompact();
+			}
+			string variable = obj["variable"].AsString();
+			if (isPost) change = new RequestPostChange(move(request), move(params), move(variable));
+			else change = new RequestGetChange(move(request), move(params), move(variable));
+			break;
+		}
 		default: {
-			// 其余种类(有类、名字表里也有，但还没写JSON解析)等该类型被点名实现时再补，见Core/story/script.md。
-			THROW_EXCEPTION(DataException, "Change type not implemented yet: " + type + ".\n");
+			// 每个种类都有解析分支；走到这里说明新加了ChangeKind却忘了在这里加case(见change.md"新增一种Change")。
+			THROW_EXCEPTION(InternalException, "Change type has no JSON branch: " + type + ".\n");
 		}
 		}
 

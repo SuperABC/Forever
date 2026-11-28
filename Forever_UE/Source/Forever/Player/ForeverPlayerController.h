@@ -157,7 +157,7 @@ protected:
 	bool IsPlayerDead() const;
 
 public:
-	// 关掉开着的手机/背包/地图/投掷物列表/识别模式(玩家死亡时调用)。
+	// 关掉开着的手机/背包/地图/投掷物列表/识别模式/商店，取消正在进行的小游戏(玩家死亡时调用)。
 	void CloseGameplayPanels();
 
 	FORCEINLINE UMeetOptionWidget* GetMeetOptionWidget() const { return meetOptionWidget; }

@@ -1,4 +1,4 @@
-# implement.h / implement.cpp（+ 各域的 *_requests.cpp）
+# implement.h / implement.cpp（+ 各域主文件里的处理函数）
 
 ## 职责
 
@@ -27,8 +27,8 @@
 | `industry/industry.cpp` | `RegisterIndustryRequests` | product info |
 | `player/player.cpp` | `RegisterPlayerRequests` | game time、music track、global setting、sms *、screen capture |
 
-**新增一种请求**：在对应域的`*_requests.cpp`里写一个处理函数，在它的`Register*`里加一行`routes.Get/Post("两个词", &Handler)`，
-再把它加进下面的表。新的域就新建一个`*_requests.cpp`，在`implement.h`声明它的`Register*`、在`GetRoutes()`里调用。
+**新增一种请求**：在对应域的主文件(表里那一列)里写一个处理函数，在它的`Register*`里加一行`routes.Get/Post("两个词", &Handler)`，
+再把它加进下面的表。新的域就在它的主文件里加一个`Register*`，在`implement.h`声明、在`GetRoutes()`里调用。
 type必须是两个小写英文词、同一个资源查和改同名，CoreTest(save套件`CheckRequestRoutes`)会检查。
 
 ## 全部请求类型
@@ -39,7 +39,7 @@ type必须是两个小写英文词、同一个资源查和改同名，CoreTest(s
 | Get | resource files | folder、extensions(可选) | files(UTF-8，排序) | — | `app_music`曲库 |
 | Get | zone list / building list / room list | type(mod id) | addresses(可能为空，顺序不保证) | 503没有map | — |
 | Get | random room | type | address(先排序再随机，可复现) | 503、404没有这种房间 | 党派mod选会议室(`party_common`) |
-| Get | random citizen | — | name(只挑有家的) | 503、404没有有家的市民 | `script_empty`/`script_test`开局挑操控的市民 |
+| Get | random citizen | — | name(只挑在场、有家的) | 503、404没有有家的市民 | `script_empty`/`script_test`开局挑操控的市民 |
 | Get | citizen home / citizen workplace | name | address | 503、400没给name、404没有这个市民/没有家/没有工位 | `job_warehouse_keeper` |
 | Get | product info | type | retail_price、import_price、export_price、service_type、service_quality | 503、404没有这个产品 | 商店/餐厅组织`CollectServices` |
 | Get | game time | — | date(YYYY-MM-DD)、time(HH:mm) | 503 | 手机桌面、短信app |
@@ -55,6 +55,7 @@ type必须是两个小写英文词、同一个资源查和改同名，CoreTest(s
 | Post | sms reply | id、option | id(新回复的id) | 503、404没有这条、409已经回复过、400不是发给自己/没有选项/下标越界 | 短信app |
 | Post | screen capture | name(文件名前缀) | path | 503没注入截屏回调或截屏失败 | 相机武器`weapon_camera` |
 
+- **脚本也能发**：`request_get`/`request_post`两种Change，结果展平写进脚本变量(状态码在接收变量本身，数据在它下面)，见`Dependence/story/change.md`"request_get / request_post"。上表"谁在用"只列C++调用方。
 - `resource files`扫磁盘时会把扫到的文件名登记进Config的文件名索引，这是缓存预热，不改游戏状态，所以归为Get。
 - 短信、音乐、设置的语义见`player/sms.md`、`player/music.md`、`player/settings.md`。
 
@@ -67,6 +68,6 @@ type必须是两个小写英文词、同一个资源查和改同名，CoreTest(s
 
 ## 依赖关系
 
-- 依赖：`common/handle.h`、`common/json.h`、各`*_requests.cpp`里用到的域头文件。
-- 被谁依赖：`WorldStep`、UE层所有构造它的地方(`ForeverStoryFrameworkComponent`、`ForeverFrameworkActor`、`ForeverWeaponComponent`、
+- 依赖：`common/handle.h`、`common/json.h`、各域主文件里处理函数用到的域头文件。
+- 被谁依赖：`WorldStep`、`Script::BuildChanges`(载入`request_get`/`request_post`时查`GetTypes`/`PostTypes`)、UE层所有构造它的地方(`ForeverStoryFrameworkComponent`、`ForeverFrameworkActor`(含执行`request_get`/`request_post`)、`ForeverWeaponComponent`、
   `PhoneWidget`、`PuzzleWidget`)、CoreTest。mod只认`RequestHandle`接口，不直接引用这个类。ModHost/ModWeb有自己的`StubRequest`(同样的两张表结构)。

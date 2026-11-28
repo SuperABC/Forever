@@ -49,6 +49,36 @@ VARIABLE_SCOPE ResolveVariableName(const string& name, string& outKey) {
 	return VARIABLE_SCOPE_GLOBAL;
 }
 
+void FlattenJson(const string& name, const JsonValue& value, const function<void(const string&, const ValueType&)>& setter) {
+	if (value.IsObject()) {
+		for (const string& member : value.GetMembers()) {
+			FlattenJson(name.empty() ? member : name + "." + member, value[member], setter);
+		}
+	}
+	else if (value.IsArray()) {
+		// 数组名本身的值是长度：展平之后数组名原本没有值，不会和任何字段撞名。
+		if (!name.empty()) setter(name, ValueType(static_cast<int>(value.size())));
+		for (unsigned int i = 0; i < value.size(); i++) {
+			FlattenJson(name + "[" + to_string(i) + "]", value[i], setter);
+		}
+	}
+	else if (name.empty()) {
+		return;
+	}
+	else if (value.IsBool()) {
+		setter(name, ValueType(value.AsBool()));
+	}
+	else if (value.IsIntegral()) {
+		setter(name, ValueType(value.AsInt()));
+	}
+	else if (value.IsDouble()) {
+		setter(name, ValueType(value.AsDouble()));
+	}
+	else if (value.IsString()) {
+		setter(name, ValueType(value.AsString()));
+	}
+}
+
 // 变量名里的内嵌表达式：名字的任意一段可以写成$$(表达式)，先求值、转成字符串(整数不带小数)再替换回名字，
 // 例如delivery[$$($$self.i)].address。括号按配平找(可嵌套、跳过引号里的括号)。
 static size_t FindMatchingParen(const string& text, size_t open) {

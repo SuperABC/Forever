@@ -10,6 +10,7 @@
 
 
 class Event;
+class JsonValue;
 
 // 表达式求值时的变量路由上下文：self./system./local. 前缀和无前缀（全局）分别路由到下面四个槽位，
 // 槽位为空或变量不存在时一律按"变量不存在"处理（求值为0，不报错），见expression.md
@@ -254,6 +255,11 @@ enum VARIABLE_SCOPE : int {
 };
 
 VARIABLE_SCOPE ResolveVariableName(const std::string& name, std::string& outKey);
+
+// 把一个json值按脚本变量名的写法展平，每个标量叶子调一次setter(展平名, 值)，见expression.md"FlattenJson"：
+// 对象成员是name.member，数组项是name[i]，数组名本身的值是长度，null跳过。name为空时根对象的成员直接用成员名，
+// 根本身不写(根是数组时也不写长度)。
+void FlattenJson(const std::string& name, const JsonValue& value, const std::function<void(const std::string&, const ValueType&)>& setter);
 
 bool IsOperatorChar(char c);
 

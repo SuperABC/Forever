@@ -61,6 +61,19 @@ void UPuzzleWidget::AbortPuzzle() {
 	CORE_GUARD_END
 }
 
+void UPuzzleWidget::CancelPuzzle() {
+	CORE_GUARD_BEGIN("UPuzzleWidget::CancelPuzzle")
+	if (!puzzle) return;
+	AbortPuzzle();
+	if (APlayerController* playerController = GetOwningPlayer()) {
+		playerController->bShowMouseCursor = false;
+		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
+		UWidgetBlueprintLibrary::SetFocusToGameViewport();
+	}
+	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), previousDilation);
+	CORE_GUARD_END
+}
+
 void UPuzzleWidget::NativeDestruct() {
 	CORE_GUARD_ALWAYS_BEGIN("UPuzzleWidget::NativeDestruct")
 	AbortPuzzle();

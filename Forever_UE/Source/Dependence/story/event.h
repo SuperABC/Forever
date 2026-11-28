@@ -302,36 +302,8 @@ public:
 	const std::map<std::string, ValueType>& GetFields() const;
 
 private:
-	// 递归展平
-	void Flatten(const std::string& name, const JsonValue& value);
-
-	// 展平后的结果字段
+	// 展平后的结果字段(FlattenJson，数组名本身是长度)
 	std::map<std::string, ValueType> fields;
-};
-
-// 交易结果
-class TransactionResultEvent : public Event {
-public:
-	TransactionResultEvent(std::string result, std::string name);
-
-	virtual ~TransactionResultEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetResult(std::string result);
-
-	const std::string& GetResult() const;
-
-	void SetName(std::string name);
-
-	const std::string& GetName() const;
-
-private:
-	// 是否成功
-	std::string result;
-
-	// 交易对象姓名，为空代表玩家
-	std::string name;
 };
 
 // 计时器到时
@@ -478,42 +450,6 @@ private:
 	std::string address;
 };
 
-// NPC相遇
-class NPCMeetEvent : public Event {
-public:
-	NPCMeetEvent(std::string npc);
-
-	virtual ~NPCMeetEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetNPC(std::string npc);
-
-	const std::string& GetNPC() const;
-
-private:
-	// NPC名称
-	std::string npc;
-};
-
-// 市民出生
-class CitizenBornEvent : public Event {
-public:
-	CitizenBornEvent(std::string name);
-
-	virtual ~CitizenBornEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetName(std::string name);
-
-	const std::string& GetName() const;
-
-private:
-	// 市民姓名
-	std::string name;
-};
-
 // 市民死亡
 class CitizenDeceaseEvent : public Event {
 public:
@@ -566,173 +502,27 @@ private:
 	std::string location;
 };
 
-// 受伤
-class PlayerInjuredEvent : public Event {
-public:
-	PlayerInjuredEvent(std::string wound);
-
-	virtual ~PlayerInjuredEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetWound(std::string wound);
-
-	const std::string& GetWound() const;
-
-private:
-	// 伤势描述
-	std::string wound;
-};
-
-// 痊愈
-class PlayerCuredEvent : public Event {
-public:
-	PlayerCuredEvent(std::string wound);
-
-	virtual ~PlayerCuredEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetWound(std::string wound);
-
-	const std::string& GetWound() const;
-
-private:
-	// 痊愈的伤势
-	std::string wound;
-};
-
-// 生病
-class PlayerIllEvent : public Event {
-public:
-	PlayerIllEvent(std::string illness);
-
-	virtual ~PlayerIllEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetIllness(std::string illness);
-
-	const std::string& GetIllness() const;
-
-private:
-	// 病症描述
-	std::string illness;
-};
-
-// 康复
-class PlayerRecoverEvent : public Event {
-public:
-	PlayerRecoverEvent(std::string illness);
-
-	virtual ~PlayerRecoverEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetIllness(std::string illness);
-
-	const std::string& GetIllness() const;
-
-private:
-	// 康复的病症
-	std::string illness;
-};
-
-// 短暂休息
-class PlayerRestEvent : public Event {
-public:
-	PlayerRestEvent(std::string minute);
-
-	virtual ~PlayerRestEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetMinute(std::string minute);
-
-	const std::string& GetMinute() const;
-
-private:
-	// 休息时长（分钟）
-	std::string minute;
-};
-
-// 睡觉
+// 玩家操控的市民睡下(player_sleep执行、开始跳时间之后)：发给所有脚本(含主线)，见event.md。过滤字段name(表达式，留空=不限)。
+// $$local：name(睡觉的市民)、hour(要睡的游戏小时数)、wake(醒来的时刻，"YYYY-MM-DD HH:MM:SS")。
 class PlayerSleepEvent : public Event {
 public:
-	PlayerSleepEvent(std::string hour);
+	PlayerSleepEvent(std::string name = std::string());
+	PlayerSleepEvent(std::string name, double hour, std::string wake);
 
 	virtual ~PlayerSleepEvent();
 
 	virtual const std::string& GetType() const override;
+	virtual bool Match(Event* e, const ScriptContext& context) override;
+	virtual bool GetLocalValue(const std::string& name, const ValueReceiver& receive) const override;
 
-	void SetHour(std::string hour);
-
-	const std::string& GetHour() const;
-
-private:
-	// 睡眠时长（小时）
-	std::string hour;
-};
-
-// 通缉变化
-class WantedChangeEvent : public Event {
-public:
-	WantedChangeEvent(std::string reason, std::string level);
-
-	virtual ~WantedChangeEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetReason(std::string reason);
-
-	const std::string& GetReason() const;
-
-	void SetLevel(std::string level);
-
-	const std::string& GetLevel() const;
+	const std::string& GetName() const;
+	double GetHour() const;
+	const std::string& GetWake() const;
 
 private:
-	// 通缉原因
-	std::string reason;
-
-	// 通缉等级
-	std::string level;
-};
-
-// 被捕
-class PlayerArrestedEvent : public Event {
-public:
-	PlayerArrestedEvent(std::string reason);
-
-	virtual ~PlayerArrestedEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetReason(std::string reason);
-
-	const std::string& GetReason() const;
-
-private:
-	// 被捕原因
-	std::string reason;
-};
-
-// 释放
-class PlayerReleasedEvent : public Event {
-public:
-	PlayerReleasedEvent(std::string reason);
-
-	virtual ~PlayerReleasedEvent();
-
-	virtual const std::string& GetType() const override;
-
-	void SetReason(std::string reason);
-
-	const std::string& GetReason() const;
-
-private:
-	// 释放原因
-	std::string reason;
+	std::string name; // 睡觉的市民姓名
+	double hour = 0.0; // 睡眠时长(游戏小时)，只在运行时事件里有
+	std::string wake;  // 醒来时刻，只在运行时事件里有
 };
 
 // 天气变化

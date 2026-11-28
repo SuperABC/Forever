@@ -26,7 +26,7 @@ struct RequestContext {
 // 一种请求的处理函数：读params，成功时把数据写进response并返回Ok，失败时用Fail(...)写{"error":...}并返回对应状态码。
 using RequestHandler = RequestStatus(*)(const RequestContext& context, const JsonValue& params, JsonValue& response);
 
-// 路由表的登记入口：各域的*_requests.cpp各提供一个Register函数，在里面一行一种请求。type必须是字符串常量(静态存储，
+// 路由表的登记入口：各域主文件各提供一个Register函数，在里面一行一种请求。type必须是字符串常量(静态存储，
 // 表里直接存它的string_view)，两个词，同一个资源查和改同名。重复登记同一个(方法, type)直接抛异常(开发期错误)。
 class RequestRoutes {
 public:
@@ -35,7 +35,7 @@ public:
 	virtual void Post(const char* type, RequestHandler handler) = 0;
 };
 
-// 各域的登记函数(定义在各自的*_requests.cpp，见implement.md)。
+// 各域的登记函数(定义在各域主文件里，见implement.md)。
 void RegisterConfigRequests(RequestRoutes& routes);
 void RegisterMapRequests(RequestRoutes& routes);
 void RegisterPopulaceRequests(RequestRoutes& routes);

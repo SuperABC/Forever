@@ -227,8 +227,8 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 				script->SetValue("delivery[" + to_string(i) + "].quantity", ValueType(list[i].quantity));
 			}
 			for (int i = static_cast<int>(list.size()); i < previous; i++) {
-				script->RemoveValue("delivery[" + to_string(i) + "].address");
-				script->RemoveValue("delivery[" + to_string(i) + "].quantity");
+				script->RemoveValue("delivery[" + to_string(i) + "].address", false);
+				script->RemoveValue("delivery[" + to_string(i) + "].quantity", false);
 			}
 		}
 		vector<Storage*> storages = StoragesOf(organization, industry);

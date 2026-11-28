@@ -5,6 +5,8 @@
 #include "story/event.h"
 #include "story/change.h"
 #include "common/utility.h"
+#include "common/handle.h"
+#include "common/json.h"
 
 #include "common/config.h"
 #include "common/registry.h"
@@ -74,8 +76,84 @@ bool Story::ApplyChange(const Change* change, const ScriptContext& context) {
 		}
 		return true;
 	}
+	if (auto removeValue = ChangeCast<RemoveValueChange>(change)) {
+		// set_value的反操作：同一套前缀规则，变量从变量池里整个去掉(之后读到的是"不存在"，不是空值)。
+		// recursive为真时它下面的x.a、x[0].b这些展平出来的变量一并去掉(Container::RemoveValue)，省略=只删它自己。
+		string key;
+		VARIABLE_SCOPE scope = ResolveVariableName(removeValue->GetVariable(), key);
+		Container* target = scope == VARIABLE_SCOPE_SELF ? context.self
+			: scope == VARIABLE_SCOPE_GLOBAL ? context.global : nullptr;
+		const bool recursive = !removeValue->GetRecursive().empty() && EvaluateExpressionBool(removeValue->GetRecursive(), context);
+		if (target) target->RemoveValue(key, recursive);
+		else if (scope == VARIABLE_SCOPE_SYSTEM || scope == VARIABLE_SCOPE_LOCAL) {
+			debugf(DebugLevel::Warning, "remove_value cannot remove read-only variable %s (system./local. are read-only in scripts).\n",
+				removeValue->GetVariable().c_str());
+		}
+		return true;
+	}
+	if (auto deactivate = ChangeCast<DeactivateMilestoneChange>(change)) {
+		// 只停用执行它的脚本自己的里程碑；之后可以被别的里程碑的subsequences重新激活。
+		if (Script* script = dynamic_cast<Script*>(context.self)) script->DeactivateMilestone(deactivate->GetMilestone());
+		return true;
+	}
 
 	return false;
+}
+
+namespace {
+	// params里的字符串叶子是表达式：求值后按结果类型换成json标量；数字/布尔叶子原样保留，对象/数组递归。
+	JsonValue EvaluateParams(const JsonValue& value, const ScriptContext& context) {
+		if (value.IsObject()) {
+			JsonValue result(DATA_OBJECT);
+			for (const string& member : value.GetMembers()) result[member] = EvaluateParams(value[member], context);
+			return result;
+		}
+		if (value.IsArray()) {
+			JsonValue result(DATA_ARRAY);
+			for (unsigned int i = 0; i < value.size(); i++) result.append(EvaluateParams(value[i], context));
+			return result;
+		}
+		if (!value.IsString()) return value;
+		ValueType evaluated = EvaluateExpression(value.AsString(), context);
+		if (holds_alternative<int>(evaluated)) return JsonValue(get<int>(evaluated));
+		if (holds_alternative<double>(evaluated)) return JsonValue(get<double>(evaluated));
+		if (holds_alternative<bool>(evaluated)) return JsonValue(get<bool>(evaluated));
+		return JsonValue(get<string>(evaluated));
+	}
+}
+
+void Story::ApplyRequest(const RequestChange& change, const ScriptContext& context, RequestHandle& request) {
+	JsonValue params(DATA_OBJECT);
+	if (!change.GetParams().empty()) {
+		JsonValue source;
+		JsonReader reader;
+		if (!reader.Parse(change.GetParams(), source) || !source.IsObject()) {
+			debugf(DebugLevel::Warning, "%s %s: params is not a JSON object, request skipped.\n",
+				change.GetType().c_str(), change.GetRequest().c_str());
+			return;
+		}
+		params = EvaluateParams(source, context);
+	}
+	RequestStatus status = change.IsPost() ? request.Post(change.GetRequest().c_str(), params)
+		: request.Get(change.GetRequest().c_str(), params);
+
+	if (change.GetVariable().empty()) return;
+	// 接收变量的前缀规则和set_value同一条：self.写自己的变量，没有前缀写全局变量，system./local.只读。
+	string key;
+	VARIABLE_SCOPE scope = ResolveVariableName(change.GetVariable(), key);
+	Container* target = scope == VARIABLE_SCOPE_SELF ? context.self
+		: scope == VARIABLE_SCOPE_GLOBAL ? context.global : nullptr;
+	if (!target) {
+		if (scope == VARIABLE_SCOPE_SYSTEM || scope == VARIABLE_SCOPE_LOCAL) {
+			debugf(DebugLevel::Warning, "%s cannot write read-only variable %s (system./local. are read-only in scripts).\n",
+				change.GetType().c_str(), change.GetVariable().c_str());
+		}
+		return;
+	}
+	// 先清掉上一次的结果(上次5项这次3项，不能留下[3]、[4])，变量本身是状态码，响应体展平在下面。
+	target->RemoveValue(key, true);
+	target->SetValue(key, ValueType(static_cast<int>(status)));
+	FlattenJson(key, request.GetResponse(), [target](const string& name, const ValueType& value) { target->SetValue(name, value); });
 }
 
 void Story::Tick(const Time& currentTime, bool crossedDay, RequestHandle* request) {

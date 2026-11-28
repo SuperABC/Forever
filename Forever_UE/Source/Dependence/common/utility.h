@@ -54,6 +54,10 @@ public:
 	virtual const ValueType* FindValue(const std::string& name) const = 0;
 	// 容器自己拷一份value存起来。
 	virtual void SetValue(const std::string& name, const ValueType& value) = 0;
+	// 把这个变量从容器里完全去掉(之后FindValue返回nullptr，读到的是"变量不存在")；没有这个变量什么都不做。
+	// recursive=true时连同它下面展平出来的全部变量一起去掉(名字以"name."或"name["开头的，比如name.a、name[0].b)，
+	// 见utility.md"Container"。
+	virtual void RemoveValue(const std::string& name, bool recursive) = 0;
 };
 
 // ---- 日志(设计见utility.md"debugf") ----

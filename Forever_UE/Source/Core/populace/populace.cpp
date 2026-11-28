@@ -1064,6 +1064,8 @@ void PopulaceSaveCodec::Save(const Populace& populace, const Map& map, const Soc
 		SaveRefs::WriteTime(c->pregnancyDue, w);
 		SaveRefs::WriteTime(c->lastBirth, w);
 		w.U8(c->pendingMoveOut ? 1 : 0);
+		// 被剧情移除(remove_npc，追加在记录最后，按项目约定没升段版本)。
+		w.U8(c->removed ? 1 : 0);
 	}
 
 	// 班级。
@@ -1279,6 +1281,7 @@ Populace* PopulaceSaveCodec::Load(const SaveArchive& archive, Map& map,
 			c->pregnancyDue = SaveRefs::ReadTime(r);
 			c->lastBirth = SaveRefs::ReadTime(r);
 			c->pendingMoveOut = r.U8() != 0;
+			c->removed = r.U8() != 0;
 			if (savedWalking && !r.Failed()) {
 				// 起算时间先记0，UE侧GenerateCitizens再用RebaseWalk对齐到当前游戏时钟。
 				if (walkGreenSaved) c->BeginWalkToGreen(walkPathSaved, walkGreenSaved, walkGreenCircleSaved, 0.0, walkSpeedSaved);
@@ -1424,7 +1427,8 @@ namespace {
 		REQUIRE_DOMAIN(context.populace, "populace", response);
 		vector<Citizen*> housed;
 		for (Citizen* citizen : context.populace->GetCitizens()) {
-			if (citizen && citizen->GetRoom()) housed.push_back(citizen);
+			// 死亡/离城/被移除的市民还留着"家"，脚本随时都能发这个请求，所以只挑在场的。
+			if (citizen && citizen->IsActive() && citizen->GetRoom()) housed.push_back(citizen);
 		}
 		if (housed.empty()) return Fail(response, RequestStatus::NotFound, "no housed citizen available");
 		response["name"] = housed[GetRandom(static_cast<int>(housed.size()))]->GetName();

@@ -359,7 +359,11 @@ public:
 	// 账户由Emigration结算。不可逆。
 	bool IsDeparted() const;
 	void Depart();
-	// 还在城里活动的人：没死、没离城。经济/流式生成等“人在不在场”的判断统一用它。
+	// 被剧情移除(remove_npc)：和离城一样断开工作、结束行进、离开当前房间并清位置，账户由Emigration::Remove按离城结算。
+	// 和死亡/离城是并列的第三种"不在场"，不可逆。离城和被移除的市民的日程脚本不再响应任何事件(Script::MatchEvent)。
+	bool IsRemoved() const;
+	void Remove();
+	// 还在城里活动的人：没死、没离城、没被移除。经济/流式生成等“人在不在场”的判断统一用它。
 	bool IsActive() const;
 
 private:
@@ -429,6 +433,7 @@ private:
 	float maxHealth = 100.f;
 	bool isDead = false;
 	bool departed = false;
+	bool removed = false;
 
 	Time pregnancyDue;   // 无效=没怀孕
 	Time lastBirth;      // 无效=运行时没生过

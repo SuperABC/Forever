@@ -16,6 +16,7 @@
 - **不能让`Puzzle`活过一局**(2026-11-25)：`puzzle`包着mod dll里创建的实例，mod dll在一局结束时卸载。
   `AbortPuzzle()`丢弃正在进行的小游戏(不发结果事件)，`AForeverFrameworkActor::EndPlay`在卸载前调它，`NativeDestruct`里再兜底一次。
   规则见`CONVENTIONS.md`第13节。
+- **玩家死亡时取消**(2026-11-28)：`CancelPuzzle()`=`AbortPuzzle()`+恢复游戏输入+时间缩放还原成打开前的值，由`AForeverPlayerController::CloseGameplayPanels`调。同样不发`puzzle_result`，启动它的脚本收不到结果。`IsRunning()`=有没有小游戏在跑。
 
 ## 依赖关系
 

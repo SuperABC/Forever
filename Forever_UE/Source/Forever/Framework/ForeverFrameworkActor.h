@@ -29,6 +29,8 @@ struct WorldDomains;
 struct WorldStepProfile;
 class SpawnNpcChange;
 class NPCReviveChange;
+class RemoveNpcChange;
+class TeleportPlayerChange;
 struct ScriptContext;
 
 class USceneComponent;
@@ -198,6 +200,11 @@ protected:
 	void ApplySpawnNpc(const SpawnNpcChange* change, const ScriptContext& context);
 	// npc_revive：Citizen::Revive，之后需要npc_teleport才会出现在场景里。
 	void ApplyReviveNpc(const NPCReviveChange* change, const ScriptContext& context);
+	// remove_npc：撤掉场景里的Actor、取消通勤和任务(同死亡)，再Emigration::Remove按离城结算并打上removed。
+	// 玩家操控的市民、已经不在场的市民不处理(打Warning)。
+	void ApplyRemoveNpc(const RemoveNpcChange* change, const ScriptContext& context);
+	// teleport_player：玩家操控的市民瞬移到某个房间(destination是房间地址表达式)。在载具里先强制下车；死亡流程中不执行。
+	void ApplyTeleportPlayer(const TeleportPlayerChange* change, const ScriptContext& context);
 
 	// 7个Core顶层域对象的生命周期都归这个Actor持有(纯C++类型,不是UPROPERTY),彼此平级,
 	// 域之间的编排在这个Actor里做(如Populace不知道Map的存在,只通过Map::Checkin单向被读取,

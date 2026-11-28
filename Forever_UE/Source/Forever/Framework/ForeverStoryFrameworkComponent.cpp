@@ -7,6 +7,7 @@
 #include "Framework/ForeverBuildingFrameworkComponent.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
 #include "Framework/ForeverAssetFrameworkComponent.h"
+#include "Framework/ForeverDeathFrameworkComponent.h"
 #include "Element/AssetElement.h"
 #include "Element/CitizenElement.h"
 #include "Player/ForeverPlayerController.h"
@@ -548,7 +549,7 @@ void UForeverStoryFrameworkComponent::BroadcastToEveryone(Event& event) {
 
 void UForeverStoryFrameworkComponent::OptionDialog(const FString& name, const FString& option) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::OptionDialog")
-	if (!story || !GEngine) return;
+	if (!story || !GEngine || IsPlayerDead()) return;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	Populace* populace = framework ? framework->GetPopulace() : nullptr;
@@ -891,6 +892,11 @@ void UForeverStoryFrameworkComponent::ApplyStartPuzzle(const StartPuzzleChange* 
 
 	AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0));
 	if (!playerController || !playerController->GetPuzzleWidget()) return;
+	// 玩家死了(比如player_decease的处理里)：没人玩，不开，也不发puzzle_result。
+	if (IsPlayerDead()) {
+		UE_LOG(LogTemp, Warning, TEXT("start_puzzle %s: the player is dead, ignored."), *puzzleId);
+		return;
+	}
 
 	puzzleOwnerKey = FindScriptKey(context.self);
 	playerController->GetPuzzleWidget()->StartPuzzle(puzzleId, param);
@@ -1025,6 +1031,10 @@ void UForeverStoryFrameworkComponent::ApplyOpenShop(const ScriptContext& context
 
 	AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0));
 	if (!playerController || !playerController->GetShopWidget()) return;
+	if (IsPlayerDead()) {
+		UE_LOG(LogTemp, Warning, TEXT("open_shop: the player is dead, ignored."));
+		return;
+	}
 	playerController->GetShopWidget()->OpenShop(organization);
 	CORE_GUARD_END
 }
@@ -1210,6 +1220,8 @@ void UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const 
 			item.label = label;
 			item.voice = UTF8_TO_TCHAR(voice.data());
 			item.background = section.GetBackground();
+			// 玩家死了：后台台词(路人闲聊)没人听，直接丢；前台的照常入队，压到复活以后再播。
+			if (item.background > 0.f && IsPlayerDead()) continue;
 		}
 		item.id = ++nextItemId;
 
@@ -1856,8 +1868,54 @@ void UForeverStoryFrameworkComponent::SelectDialogOption(int32 index) {
 	CORE_GUARD_END
 }
 
+bool UForeverStoryFrameworkComponent::IsPlayerDead() const {
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	UForeverDeathFrameworkComponent* death = framework ? framework->GetDeathFramework() : nullptr;
+	return death && death->IsPlayerDead();
+}
+
+void UForeverStoryFrameworkComponent::AbortDialogsForDeath() {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::AbortDialogsForDeath")
+	pendingQueue.Reset();
+	backgroundQueue.Reset();
+	if (UWorld* world = GetWorld()) world->GetTimerManager().ClearTimer(backgroundTimer);
+	StopVoice(foregroundVoice);
+	StopVoice(backgroundVoice);
+	foregroundVoiceItem = backgroundVoiceItem = 0;
+
+	AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0));
+	if (!playerController) {
+		bForegroundDialogActive = false;
+		savedFocus.Reset();
+		return;
+	}
+	if (USectionSpeakingWidget* speakingWidget = playerController->GetSectionSpeakingWidget()) speakingWidget->HideLine();
+	if (USectionOptionWidget* optionWidget = playerController->GetSectionOptionWidget()) optionWidget->HideOptions();
+	if (UBackgroundSpeakingWidget* backgroundWidget = playerController->GetBackgroundSpeakingWidget()) backgroundWidget->HideLine();
+
+	// 前台对话切过UIOnly、显示过鼠标：还给游戏(死亡慢镜头期间是游戏输入，结算界面出来时由死亡界面自己切UI)。
+	// 对话前开着的手机等面板已经被CloseGameplayPanels关掉了，不用还焦点给它们。MeetOption由死亡流程统一收起，这里不碰。
+	if (bForegroundDialogActive) {
+		bForegroundDialogActive = false;
+		savedFocus.Reset();
+		playerController->bShowMouseCursor = false;
+		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
+		UWidgetBlueprintLibrary::SetFocusToGameViewport();
+	}
+	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::ResumeDialogsAfterRevive() {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ResumeDialogsAfterRevive")
+	if (pendingQueue.Num() > 0) ShowCurrentItem();
+	CORE_GUARD_END
+}
+
 void UForeverStoryFrameworkComponent::ShowCurrentItem() {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ShowCurrentItem")
+	// 玩家死了：死亡期间新来的前台对话压在队列里不显示，复活后由ResumeDialogsAfterRevive接着显示(后台台词入队时就丢了)。
+	if (IsPlayerDead()) return;
+
 	// 队首的后台台词放行：它能排到队首，说明它前面的前台条目都播完了(后台等前台)；转走后马上
 	// 显示下一条前台条目(前台不等后台)。
 	bool backgroundWasIdle = backgroundQueue.Num() == 0;

@@ -551,7 +551,22 @@ void Citizen::Depart() {
 	ClearPosition();
 }
 
-bool Citizen::IsActive() const { return !isDead && !departed; }
+bool Citizen::IsRemoved() const { return removed; }
+
+void Citizen::Remove() {
+	if (removed) return;
+	removed = true;
+	if (job) {
+		job->SetOccupant(nullptr);
+		job = nullptr;
+	}
+	EndWalk();
+	SetCurrentRoom(nullptr);
+	SetCurrentGreen(nullptr, -1);
+	ClearPosition();
+}
+
+bool Citizen::IsActive() const { return !isDead && !departed && !removed; }
 
 void Citizen::Revive(float newHealth) {
 	isDead = false;

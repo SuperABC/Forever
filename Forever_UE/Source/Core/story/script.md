@@ -36,8 +36,8 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
   或者`"true"`/`"false"`都行(`AsString()`把JSON布尔转成字符串，执行时`EvaluateExpressionBool`求值，也可以写
   `$$self.xxx`这类表达式)：`access`为true=常开、false=常锁；`pass`为true=允许这个人通过、false=不允许，省略按true，
   按人登记优先于门的常开/常锁，见`Source/Core/map/door.md`；`remove_option`对门/市民/车辆都生效；`npc_navigate`的name/destination先按原样查，
-  查不到再当表达式求值(mod在C++里生成的是现成的姓名/地址，脚本里可以写`$$self.name`这类表达式)。其余`type`字符串统一
-  `THROW_EXCEPTION(DataException, ...)`，等对应类型被点名实现时再插入分支，见
+  查不到再当表达式求值(mod在C++里生成的是现成的姓名/地址，脚本里可以写`$$self.name`这类表达式)。不认识的事件`type`抛
+  `THROW_EXCEPTION(DataException, "Unknown event type")`(2026-11-28起每种事件和Change都有解析分支)，见
   `Dependence/story/event.md`/`change.md`"JSON分发"一节。`"place_holder"`分支
   `new PlaceHolderChange(obj["label"].AsString())`——`PlaceHolderChange`是一个"占位符"结构性
   节点，本身不代表任何真正的游戏效果，作用是在`test.script`里标记一个位置，供`ScriptMod::
@@ -59,7 +59,7 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 - **`MatchEvent`的触发条件检查在`Milestone::MatchTrigger`内部完成**，不是`Script`这一层单独
   维护的循环，见`Core/story/milestone.md`"MatchTrigger"一节。
 
-`BuildChanges`的分派(2026-11-25)：先用`FindChangeKind`把JSON的`type`换成`ChangeKind`(名字表在`Dependence/story/change.cpp`，不认识的名字抛`Unknown change type`)，再`switch (kind)`，每种一个`case`。以前是43个分支的`type == "..."`字符串比较链。有类但还没写解析的种类落到`default`，抛`Change type not implemented yet`。
+`BuildChanges`的分派(2026-11-25)：先用`FindChangeKind`把JSON的`type`换成`ChangeKind`(名字表在`Dependence/story/change.cpp`，不认识的名字抛`Unknown change type`)，再`switch (kind)`，每种一个`case`。以前是43个分支的`type == "..."`字符串比较链。每个种类都有`case`；`default`只在新加了`ChangeKind`却忘了加解析分支时走到，抛`InternalException`。
 ## 主线剧情.script的三个顶层字段
 
 主线剧情`.script`文件（`Config::GetMainStoryScriptPaths()`列出的每一个，不是Job/Organization/Scheduler
@@ -193,3 +193,7 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 
 ### 补充说明
 - 对话队列进行中、谜题进行中时拒绝保存（P6），因为这些中间状态不存。
+
+## request_get / request_post 的解析(2026-11-28)
+`BuildChanges`读`request`(必填，载入时对照`RequestImplement::GetTypes`/`PostTypes`检查类型和方法)、`params`(可选，必须是对象，字符串叶子逐个检查表达式语法，`WriteCompact`存成源码)、`variable`(可选)。`remove_value`多读一个可选的`recursive`(布尔表达式)。
+`Script::RemoveValue(name, recursive)`：不递归只删这一个键；递归时遍历变量表，删掉`name`本身和以`name.`/`name[`开头的键。见`Dependence/story/change.md`。

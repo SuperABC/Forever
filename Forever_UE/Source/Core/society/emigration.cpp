@@ -31,7 +31,7 @@ void Emigration::Liquidate(Society& society, Citizen* citizen) {
 	society.GetTreasury().RedeemBonds(ledger, citizen);
 }
 
-void Emigration::Depart(Society& society, const vector<Room*>& rooms, Citizen* citizen) {
+void Emigration::Settle(Society& society, const vector<Room*>& rooms, Citizen* citizen) {
 	Ledger& ledger = society.GetLedger();
 
 	// 清算：股票按市价卖给组织库存股，存款取回，国债提前赎回。
@@ -45,8 +45,22 @@ void Emigration::Depart(Society& society, const vector<Room*>& rooms, Citizen* c
 	for (Room* room : rooms) {
 		if (room && room->GetOwner() == citizen) room->SetOwner(nullptr);
 	}
+}
+
+void Emigration::Depart(Society& society, const vector<Room*>& rooms, Citizen* citizen) {
+	Settle(society, rooms, citizen);
 	citizen->Depart();
 	// 移出住户：整户都走了的房子变回空房，迁入的人能住进来。家(GetRoom)留着当记录。
+	if (Room* home = citizen->GetRoom()) home->RemoveResident(citizen);
+}
+
+void Emigration::Remove(Society& society, const vector<Room*>& rooms, Citizen* citizen) {
+	if (!citizen || !citizen->IsActive()) return;
+	// 结算和离城完全一样，只是最后打的是removed而不是departed；只移这一个人，不连带整户。
+	citizen->ClearPregnancy();
+	citizen->SetPendingMoveOut(false);
+	Settle(society, rooms, citizen);
+	citizen->Remove();
 	if (Room* home = citizen->GetRoom()) home->RemoveResident(citizen);
 }
 

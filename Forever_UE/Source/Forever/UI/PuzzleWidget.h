@@ -30,6 +30,11 @@ public:
 	// puzzle持有mod dll里创建的实例，必须在mod dll卸载之前销毁，见CONVENTIONS.md"mod dll的生命周期"。
 	void AbortPuzzle();
 
+	// 玩家死亡时取消正在进行的小游戏：同AbortPuzzle不发puzzle_result，另外把输入还给游戏、世界时间缩放还原成打开前的值。
+	// 没有小游戏在跑时什么都不做。
+	void CancelPuzzle();
+	bool IsRunning() const { return puzzle != nullptr; }
+
 protected:
 	virtual void NativeConstruct() override; // 默认Collapsed，没有小游戏在跑就不显示
 	virtual void NativeDestruct() override;  // 兜底：还有没结束的小游戏就丢弃

@@ -12,7 +12,6 @@ namespace {
 		"place_holder",
 		"global_message",
 		"debug_print",
-		"game_end",
 		"set_value",
 		"global_setting",
 		"remove_value",
@@ -44,20 +43,8 @@ namespace {
 		"create_timer",
 		"remove_timer",
 		"launch_elevator",
-		"play_video",
 		"music",
-		"bank_transaction",
-		"give_estate",
-		"remove_estate",
-		"give_vehicle",
-		"remove_vehicle",
-		"player_injured",
-		"player_cured",
-		"player_ill",
-		"player_recover",
 		"player_sleep",
-		"change_time",
-		"change_wanted",
 		"change_weather",
 		"change_control",
 		"pick_asset",
@@ -73,9 +60,11 @@ namespace {
 		"area_damage",
 		"citizen_flee",
 		"send_sms",
+		"request_get",
+		"request_post",
 	};
 	constexpr int kChangeKindCount = static_cast<int>(sizeof(kChangeKindNames) / sizeof(kChangeKindNames[0]));
-	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::SendSms) + 1, "kChangeKindNames must list every ChangeKind");
+	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::RequestPost) + 1, "kChangeKindNames must list every ChangeKind");
 }
 
 const string& ChangeKindName(ChangeKind kind) {
@@ -222,15 +211,6 @@ const std::string& DebugPrintChange::GetMessage() const {
 	return message;
 }
 
-GameEndChange::GameEndChange() :
-	Change(Kind) {
-
-}
-
-GameEndChange::~GameEndChange() {
-
-}
-
 SetValueChange::SetValueChange() :
 	Change(Kind), variable(), value() {
 
@@ -296,8 +276,8 @@ RemoveValueChange::RemoveValueChange() :
 
 }
 
-RemoveValueChange::RemoveValueChange(string variable) :
-	Change(Kind), variable(move(variable)) {
+RemoveValueChange::RemoveValueChange(string variable, string recursive) :
+	Change(Kind), variable(move(variable)), recursive(move(recursive)) {
 
 }
 
@@ -311,6 +291,10 @@ void RemoveValueChange::SetVariable(string variable) {
 
 string RemoveValueChange::GetVariable() const {
 	return variable;
+}
+
+const string& RemoveValueChange::GetRecursive() const {
+	return recursive;
 }
 
 DeactivateMilestoneChange::DeactivateMilestoneChange() :
@@ -1211,28 +1195,6 @@ const std::string& LaunchElevatorChange::GetCommand() const {
 	return command;
 }
 
-PlayVideoChange::PlayVideoChange() :
-	Change(Kind), path() {
-
-}
-
-PlayVideoChange::PlayVideoChange(std::string path) :
-	Change(Kind), path(move(path)) {
-
-}
-
-PlayVideoChange::~PlayVideoChange() {
-
-}
-
-void PlayVideoChange::SetPath(std::string path) {
-	this->path = move(path);
-}
-
-const std::string& PlayVideoChange::GetPath() const {
-	return path;
-}
-
 MusicChange::MusicChange() :
 	Change(Kind) {
 
@@ -1245,260 +1207,6 @@ MusicChange::MusicChange(std::string track, std::string op, std::string asset, s
 
 MusicChange::~MusicChange() {
 
-}
-
-BankTransactionChange::BankTransactionChange() :
-	Change(Kind), name(), amount() {
-
-}
-
-BankTransactionChange::BankTransactionChange(std::string name, std::string amount) :
-	Change(Kind), name(move(name)), amount(move(amount)) {
-
-}
-
-BankTransactionChange::~BankTransactionChange() {
-
-}
-
-void BankTransactionChange::SetName(std::string name) {
-	this->name = move(name);
-}
-
-const std::string& BankTransactionChange::GetName() const {
-	return name;
-}
-
-void BankTransactionChange::SetAmount(std::string amount) {
-	this->amount = move(amount);
-}
-
-const std::string& BankTransactionChange::GetAmount() const {
-	return amount;
-}
-
-GiveEstateChange::GiveEstateChange() :
-	Change(Kind), estate(), name(), force() {
-
-}
-
-GiveEstateChange::GiveEstateChange(std::string estate, std::string name, std::string force) :
-	Change(Kind), estate(move(estate)), name(move(name)), force(move(force)) {
-
-}
-
-GiveEstateChange::~GiveEstateChange() {
-
-}
-
-void GiveEstateChange::SetEstate(std::string estate) {
-	this->estate = move(estate);
-}
-
-const std::string& GiveEstateChange::GetEstate() const {
-	return estate;
-}
-
-void GiveEstateChange::SetName(std::string name) {
-	this->name = move(name);
-}
-
-const std::string& GiveEstateChange::GetName() const {
-	return name;
-}
-
-void GiveEstateChange::SetForce(std::string force) {
-	this->force = move(force);
-}
-
-const std::string& GiveEstateChange::GetForce() const {
-	return force;
-}
-
-RemoveEstateChange::RemoveEstateChange() :
-	Change(Kind), estate(), name() {
-
-}
-
-RemoveEstateChange::RemoveEstateChange(std::string estate, std::string name) :
-	Change(Kind), estate(move(estate)), name(move(name)) {
-
-}
-
-RemoveEstateChange::~RemoveEstateChange() {
-
-}
-
-void RemoveEstateChange::SetEstate(std::string estate) {
-	this->estate = move(estate);
-}
-
-const std::string& RemoveEstateChange::GetEstate() const {
-	return estate;
-}
-
-void RemoveEstateChange::SetName(std::string name) {
-	this->name = move(name);
-}
-
-const std::string& RemoveEstateChange::GetName() const {
-	return name;
-}
-
-GiveVehicleChange::GiveVehicleChange() :
-	Change(Kind), vehicle(), name(), force() {
-
-}
-
-GiveVehicleChange::GiveVehicleChange(std::string vehicle, std::string name, std::string force) :
-	Change(Kind), vehicle(move(vehicle)), name(move(name)), force(move(force)) {
-
-}
-
-GiveVehicleChange::~GiveVehicleChange() {
-
-}
-
-void GiveVehicleChange::SetVehicle(std::string vehicle) {
-	this->vehicle = move(vehicle);
-}
-
-const std::string& GiveVehicleChange::GetVehicle() const {
-	return vehicle;
-}
-
-void GiveVehicleChange::SetName(std::string name) {
-	this->name = move(name);
-}
-
-const std::string& GiveVehicleChange::GetName() const {
-	return name;
-}
-
-void GiveVehicleChange::SetForce(std::string force) {
-	this->force = move(force);
-}
-
-const std::string& GiveVehicleChange::GetForce() const {
-	return force;
-}
-
-RemoveVehicleChange::RemoveVehicleChange() :
-	Change(Kind), vehicle(), name() {
-
-}
-
-RemoveVehicleChange::RemoveVehicleChange(std::string vehicle, std::string name) :
-	Change(Kind), vehicle(move(vehicle)), name(move(name)) {
-
-}
-
-RemoveVehicleChange::~RemoveVehicleChange() {
-
-}
-
-void RemoveVehicleChange::SetVehicle(std::string vehicle) {
-	this->vehicle = move(vehicle);
-}
-
-const std::string& RemoveVehicleChange::GetVehicle() const {
-	return vehicle;
-}
-
-void RemoveVehicleChange::SetName(std::string name) {
-	this->name = move(name);
-}
-
-const std::string& RemoveVehicleChange::GetName() const {
-	return name;
-}
-
-PlayerInjuredChange::PlayerInjuredChange() :
-	Change(Kind), wound() {
-
-}
-
-PlayerInjuredChange::PlayerInjuredChange(std::string wound) :
-	Change(Kind), wound(move(wound)) {
-
-}
-
-PlayerInjuredChange::~PlayerInjuredChange() {
-
-}
-
-void PlayerInjuredChange::SetWound(std::string wound) {
-	this->wound = move(wound);
-}
-
-const std::string& PlayerInjuredChange::GetWound() const {
-	return wound;
-}
-
-PlayerCuredChange::PlayerCuredChange() :
-	Change(Kind), wound() {
-
-}
-
-PlayerCuredChange::PlayerCuredChange(std::string wound) :
-	Change(Kind), wound(move(wound)) {
-
-}
-
-PlayerCuredChange::~PlayerCuredChange() {
-
-}
-
-void PlayerCuredChange::SetWound(std::string wound) {
-	this->wound = move(wound);
-}
-
-const std::string& PlayerCuredChange::GetWound() const {
-	return wound;
-}
-
-PlayerIllChange::PlayerIllChange() :
-	Change(Kind), illness() {
-
-}
-
-PlayerIllChange::PlayerIllChange(std::string illness) :
-	Change(Kind), illness(move(illness)) {
-
-}
-
-PlayerIllChange::~PlayerIllChange() {
-
-}
-
-void PlayerIllChange::SetIllness(std::string illness) {
-	this->illness = move(illness);
-}
-
-const std::string& PlayerIllChange::GetIllness() const {
-	return illness;
-}
-
-PlayerRecoverChange::PlayerRecoverChange() :
-	Change(Kind), illness() {
-
-}
-
-PlayerRecoverChange::PlayerRecoverChange(std::string illness) :
-	Change(Kind), illness(move(illness)) {
-
-}
-
-PlayerRecoverChange::~PlayerRecoverChange() {
-
-}
-
-void PlayerRecoverChange::SetIllness(std::string illness) {
-	this->illness = move(illness);
-}
-
-const std::string& PlayerRecoverChange::GetIllness() const {
-	return illness;
 }
 
 PlayerSleepChange::PlayerSleepChange() :
@@ -1521,58 +1229,6 @@ void PlayerSleepChange::SetHour(std::string hour) {
 
 const std::string& PlayerSleepChange::GetHour() const {
 	return hour;
-}
-
-ChangeTimeChange::ChangeTimeChange() :
-	Change(Kind), delta() {
-
-}
-
-ChangeTimeChange::ChangeTimeChange(std::string delta) :
-	Change(Kind), delta(move(delta)) {
-
-}
-
-ChangeTimeChange::~ChangeTimeChange() {
-
-}
-
-void ChangeTimeChange::SetDelta(std::string delta) {
-	this->delta = move(delta);
-}
-
-const std::string& ChangeTimeChange::GetDelta() const {
-	return delta;
-}
-
-ChangeWantedChange::ChangeWantedChange() :
-	Change(Kind), reason(), level() {
-
-}
-
-ChangeWantedChange::ChangeWantedChange(std::string reason, std::string level) :
-	Change(Kind), reason(move(reason)), level(move(level)) {
-
-}
-
-ChangeWantedChange::~ChangeWantedChange() {
-
-}
-
-void ChangeWantedChange::SetReason(std::string reason) {
-	this->reason = move(reason);
-}
-
-const std::string& ChangeWantedChange::GetReason() const {
-	return reason;
-}
-
-void ChangeWantedChange::SetLevel(std::string level) {
-	this->level = move(level);
-}
-
-const std::string& ChangeWantedChange::GetLevel() const {
-	return level;
 }
 
 ChangeWeatherChange::ChangeWeatherChange() :
@@ -2128,4 +1784,49 @@ const vector<string>& SendSmsChange::GetOptions() const {
 
 const string& SendSmsChange::GetLabel() const {
 	return label;
+}
+
+RequestChange::RequestChange(ChangeKind kind, string request, string params, string variable) :
+	Change(kind), request(move(request)), params(move(params)), variable(move(variable)) {
+
+}
+
+RequestChange::~RequestChange() {
+
+}
+
+bool RequestChange::IsPost() const {
+	return GetKind() == ChangeKind::RequestPost;
+}
+
+const string& RequestChange::GetRequest() const {
+	return request;
+}
+
+const string& RequestChange::GetParams() const {
+	return params;
+}
+
+const string& RequestChange::GetVariable() const {
+	return variable;
+}
+
+RequestGetChange::RequestGetChange() :
+	RequestChange(Kind, string(), string(), string()) {
+
+}
+
+RequestGetChange::RequestGetChange(string request, string params, string variable) :
+	RequestChange(Kind, move(request), move(params), move(variable)) {
+
+}
+
+RequestPostChange::RequestPostChange() :
+	RequestChange(Kind, string(), string(), string()) {
+
+}
+
+RequestPostChange::RequestPostChange(string request, string params, string variable) :
+	RequestChange(Kind, move(request), move(params), move(variable)) {
+
 }

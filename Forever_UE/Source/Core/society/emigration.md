@@ -13,7 +13,8 @@
   4. `Citizen::Depart()`：置`departed`标记、断开岗位、结束行进、离开当前房间并清位置；
   5. `Room::RemoveResident`：移出住户，整户都走了的房子变回空房，迁入的人能住进来。
 - 市民对象保留（和`isDead`一样用标记），存档下标不变；`departed`随人口段存档。家(`GetRoom`)留着当记录，但人已经移出户。`Monthly`遍历户表和成员表的拷贝(Depart会改它们)。
-- 第1步的清算抽成了`Emigration::Liquidate`，自然死亡的遗产也用它(`populace/demography.md`)。
+- 第1步的清算抽成了`Emigration::Liquidate`，自然死亡的遗产也用它(`populace/demography.md`)。第1~3步是`Settle`，离城和被移除共用。
+- **剧情移除**(`Remove`，2026-11-28，`remove_npc`用)：只移这一个人，不连带整户；清掉怀孕和待搬出标记，`Settle`(结算和离城完全一样，钱带出城)，`Citizen::Remove()`打上`removed`，再`Room::RemoveResident`。已经不在场的什么都不做。UE层`AForeverFrameworkActor::ApplyRemoveNpc`调用，调之前先`HandleCitizenDeath`撤Actor、取消通勤和任务。
 - UE层：`Economy::Daily`把当天离城的市民放进`DailyReport::departed`，`AForeverFrameworkActor`据此调用`UForeverPopulaceFrameworkComponent::HandleCitizenDeath`销毁Actor，之后流式生成都因`!IsActive()`跳过他们。
 
 ## 依赖关系

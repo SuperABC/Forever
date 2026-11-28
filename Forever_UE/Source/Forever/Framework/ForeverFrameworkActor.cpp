@@ -13,6 +13,7 @@
 #include "society/settlement.h"
 #include "society/economy.h"
 #include "society/immigration.h"
+#include "society/emigration.h"
 #include "story/story.h"
 #include "story/change.h"
 #include "story/expression.h"
@@ -672,6 +673,11 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 		Time wakeTime = sleepStart;
 		wakeTime.AddSeconds(FMath::RoundToInt(hours * 3600.0));
 		BeginTimeSkip(wakeTime);
+		// 睡下以后(跳时间已经开始)通知所有脚本：这时候脚本里再jump_time/player_sleep会被正在进行的跳时间拒掉，不会打乱这次睡眠。
+		if (storyFramework) {
+			PlayerSleepEvent sleepEvent(sleeper->GetName(), hours, wakeTime.Format("YYYY-MM-DD HH:mm:ss"));
+			storyFramework->BroadcastToEveryone(sleepEvent);
+		}
 		return;
 	}
 	case ChangeKind::AddSatiety: {
@@ -688,6 +694,22 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 	case ChangeKind::NPCRevive: {
 		auto* reviveNpc = static_cast<const NPCReviveChange*>(change);
 		ApplyReviveNpc(reviveNpc, context);
+		return;
+	}
+	case ChangeKind::RemoveNpc: {
+		ApplyRemoveNpc(static_cast<const RemoveNpcChange*>(change), context);
+		return;
+	}
+	case ChangeKind::TeleportPlayer: {
+		ApplyTeleportPlayer(static_cast<const TeleportPlayerChange*>(change), context);
+		return;
+	}
+	case ChangeKind::RequestGet:
+	case ChangeKind::RequestPost: {
+		// 脚本发请求：和mod用的是同一个RequestImplement(现场构造、只活这一次)，结果由Core写进脚本变量。
+		// 不注入截屏回调，脚本发screen capture拿到503。
+		RequestImplement requestImplement(map, populace, society, story, industry, traffic, player);
+		Story::ApplyRequest(*static_cast<const RequestChange*>(change), context, requestImplement);
 		return;
 	}
 
@@ -845,6 +867,61 @@ void AForeverFrameworkActor::ApplyReviveNpc(const NPCReviveChange* change, const
 	}
 	// 复活后没有房间也没有位置：要等npc_teleport(destination可写"home")把他放进某个房间才会出现。
 	citizen->Revive(health);
+}
+
+void AForeverFrameworkActor::ApplyRemoveNpc(const RemoveNpcChange* change, const ScriptContext& context) {
+	if (!populace || !society || !map || !change) return;
+	const std::string name = ToString(EvaluateExpression(change->GetName(), context));
+	Citizen* citizen = populace->FindCitizenByName(name);
+	if (!citizen) {
+		UE_LOG(LogTemp, Warning, TEXT("remove_npc: citizen \"%s\" not found."), UTF8_TO_TCHAR(name.c_str()));
+		return;
+	}
+	if (citizen == GetPlayerCitizen()) {
+		UE_LOG(LogTemp, Warning, TEXT("remove_npc: \"%s\" is the player's citizen, skipped."), UTF8_TO_TCHAR(name.c_str()));
+		return;
+	}
+	if (!citizen->IsActive()) {
+		UE_LOG(LogTemp, Warning, TEXT("remove_npc: \"%s\" is already dead, departed or removed, skipped."), UTF8_TO_TCHAR(name.c_str()));
+		return;
+	}
+	// 先撤Actor、取消通勤和任务(和死亡/离城同一步，这时他的岗位还在，任务能把岗位脚本的task变量清掉)，再按离城结算。
+	if (populaceFramework) populaceFramework->HandleCitizenDeath(citizen);
+	std::vector<Room*> rooms;
+	for (const auto& [buildingName, building] : map->GetBuildings()) {
+		if (!building) continue;
+		for (Room* room : building->GetRooms()) rooms.push_back(room);
+	}
+	Emigration::Remove(*society, rooms, citizen);
+	UE_LOG(LogTemp, Log, TEXT("人口：%s 被移除(remove_npc)"), UTF8_TO_TCHAR(name.c_str()));
+}
+
+void AForeverFrameworkActor::ApplyTeleportPlayer(const TeleportPlayerChange* change, const ScriptContext& context) {
+	if (!map || !change) return;
+	const std::string destination = ToString(EvaluateExpression(change->GetDestination(), context));
+	Room* room = map->LocateRoom(destination);
+	if (!room) {
+		UE_LOG(LogTemp, Warning, TEXT("teleport_player: room \"%s\" not found."), UTF8_TO_TCHAR(destination.c_str()));
+		return;
+	}
+	if (deathFramework && deathFramework->IsPlayerDead()) {
+		UE_LOG(LogTemp, Warning, TEXT("teleport_player: the player is dead, skipped."));
+		return;
+	}
+	APlayerController* controller = UGameplayStatics::GetPlayerController(this, 0);
+	if (!controller) return;
+	// 开车/坐车中：先强制下车(不做遮挡判定，同force_leave)，再瞬移下车后的市民。
+	if (trafficFramework && (Cast<AVehicleElement>(controller->GetPawn()) || Cast<ATransitVehicleElement>(controller->GetPawn()))) {
+		trafficFramework->ApplyLeaveVehicle(FString(), controller, /*bForce=*/true);
+	}
+	ACitizenElement* element = Cast<ACitizenElement>(controller->GetPawn());
+	if (!element || !element->GetCitizen()) {
+		UE_LOG(LogTemp, Warning, TEXT("teleport_player: the player is not controlling a citizen, skipped."));
+		return;
+	}
+	element->TeleportToRoom(room);
+	// 瞬移到远处：冻结世界等那边的建筑近处LOD建完(同change_control)，不然会先掉到没有细节的地面上。
+	if (buildingFramework) buildingFramework->RequestFreezeUntilLodSettled();
 }
 
 Citizen* AForeverFrameworkActor::GetControlledCitizen() const {

@@ -98,7 +98,7 @@ populace/society的Tick回调、`UForeverStoryFrameworkComponent::BroadcastGameS
 
 `ApplySpawnNpc`：Core里`Populace::SpawnCitizen`建市民，`economy`为真才`SetInEconomy`+`SettleCitizen`(按`home`房间地址)+`RecruitCitizen`，否则只`SetCurrentRoom`；每个NPC都`Settlement::InitFunds`
 (钱包不论接不接入经济都开，被玩家操控时直接有钱)；没有`home`则没有位置，要等`npc_teleport`；最后`populaceFramework->AddCitizen`登记进流式生成列表。
-`ApplyReviveNpc`：`Citizen::Revive`，之后需要`npc_teleport`才会出现。`GetControlledCitizen()`：玩家Pawn是`ACitizenElement`时返回其市民(玩家的钱就是它在Ledger里的账户)。
+`ApplyReviveNpc`：`Citizen::Revive`，之后需要`npc_teleport`才会出现。`ApplyRemoveNpc`(`remove_npc`)：不处理玩家操控的和已经不在场的市民；先`HandleCitizenDeath`撤Actor、取消通勤和任务，再`Emigration::Remove`按离城结算并打上`removed`。`ApplyTeleportPlayer`(`teleport_player`)：房间地址找不到、死亡流程中不执行；在载具里先`ApplyLeaveVehicle("", controller, true)`强制下车，再`ACitizenElement::TeleportToRoom`，最后`RequestFreezeUntilLodSettled`等目的地的建筑LOD。`request_get`/`request_post`：现场构造`RequestImplement`(七个域，不注入截屏回调)交给`Story::ApplyRequest`，结果写进脚本变量(`Dependence/story/change.md`)。`GetControlledCitizen()`：玩家Pawn是`ACitizenElement`时返回其市民(玩家的钱就是它在Ledger里的账户)。
 
 `DescribeLocation(worldLocation)`：房间地址 > 建筑地址 > 园区地址 > 地块(顶层Lot旋转矩形包含判断)地址 > "x,y,z"(地图单位)。房间/建筑/园区用触发盒做`ECC_Pawn`小球重叠查询反查，死亡事件的`local.location`用它。
 
@@ -141,7 +141,7 @@ populace/society的Tick回调、`UForeverStoryFrameworkComponent::BroadcastGameS
 - `npc_navigate`：目的地先按房间地址找，找不到再`Map::LocateGreen`(没写圆序号=第0个圆)，转发`RequestWalkToGreen`。`visualize_navigation`同样有绿化地址分支(导航线终点取圆内随机点)。
 - `DescribeLocation`：落在绿化多边形内时，在某个活动圆里返回圆地址，否则返回绿化区地址(没连路的绿化区返回绿化名)。
 
-- **`player_sleep`**(2026-11-26)：`ApplyChange`里直接处理。取玩家操控的市民，`hour`留空就用`Citizen::GetSleepHoursNeeded()`(瞌睡值还在80%以上时是0，只在左上角提示"还不困")，给了就睡那么久；然后`Citizen::BeginSleep(现在, 小时数)` + `BeginTimeSkip(现在+小时数)`。跳时间进行中再来的忽略。Core在瞌睡值掉到0时经`hooks.onCitizenChanges`发来的强制睡觉也是这一条(`hour=16`)，见`Core/common/step.md`。
+- **`player_sleep`**(2026-11-26)：`ApplyChange`里直接处理。取玩家操控的市民，`hour`留空就用`Citizen::GetSleepHoursNeeded()`(瞌睡值还在80%以上时是0，只在左上角提示"还不困")，给了就睡那么久；然后`Citizen::BeginSleep(现在, 小时数)` + `BeginTimeSkip(现在+小时数)`，再发`player_sleep`事件给所有脚本(name、hour、wake，2026-11-28)。跳时间进行中再来的忽略。Core在瞌睡值掉到0时经`hooks.onCitizenChanges`发来的强制睡觉也是这一条(`hour=16`)，见`Core/common/step.md`。
 
 ## 短信与党首事件(2026-11-28)
 - `ApplyChangeUnguarded`的`ChangeKind::SendSms`转`UForeverStoryFrameworkComponent::ApplySendSms`(要算脚本键，只能在UE层)。
