@@ -7,6 +7,9 @@
 #include "common/registry.h"
 #include "common/json.h"
 
+#include "player/builtin_apps.h"
+#include "player/app_sms.h"
+
 #include <algorithm>
 
 
@@ -70,7 +73,18 @@ void Phone::RecomputeLayout(int w, int h) {
 void Phone::BuildAppList() {
 	appTypes.clear();
 	appNames.clear();
+	// 先放Core内置App(厂家自带，任何配置下都有)，再放工厂里启用的mod App。
+	for (const string& id : BuiltinApps::GetIds()) {
+		App probe(BuiltinApps::Create(id));
+		if (!probe.ShowOnDesktop()) continue;
+		appTypes.push_back(id);
+		appNames.push_back(probe.GetName());
+	}
 	for (const string& id : Registry::Get().GetAppFactory().GetRegisteredIds()) {
+		if (BuiltinApps::IsBuiltin(id)) {
+			debugf(DebugLevel::Warning, "Phone: app mod %s has the same id as a builtin app, the builtin one is used.\n", id.c_str());
+			continue;
+		}
 		// 临时建一个实例(不Init)读两样东西，随即销毁：要不要上桌面(AppMod::showOnDesktop，由mod自己声明)、图标下显示的名字。
 		string name = id;
 		bool show = true;
@@ -100,7 +114,7 @@ void Phone::LaunchApp(Canvas* canvas, const string& type, PostHandle* post) {
 	if (index < 0) {
 		AppEntry entry;
 		entry.type = type;
-		entry.app = new App(&Registry::Get().GetAppFactory(), type);
+		entry.app = BuiltinApps::IsBuiltin(type) ? new App(BuiltinApps::Create(type)) : new App(&Registry::Get().GetAppFactory(), type);
 		entries.push_back(entry);
 		index = static_cast<int>(entries.size()) - 1;
 	}
@@ -347,6 +361,25 @@ void Phone::RenderHome(Canvas* canvas, PostHandle* post) {
 		canvas->SetColor(255, 255, 255);
 		const string& label = appNames[i];
 		canvas->PutString(label, cellX + (cellWidth - canvas->StringWidth(label)) / 2, iconY + iconSize + height / 200);
+
+		// 短信是Core内置App，Phone直接知道它：有未读就在图标右上角画红色角标和数字。mod App没有角标。
+		if (appTypes[i] == SmsApp::GetId() && post) {
+			JsonValue request(DATA_OBJECT);
+			request["post"] = "sms unread";
+			post->Post(request);
+			const JsonValue& result = post->GetResult();
+			const int unread = result["result"].AsString() == "success" ? result["count"].AsInt() : 0;
+			if (unread > 0) {
+				const int radius = max(8, iconSize / 6);
+				const int badgeX = iconX + iconSize - radius / 2, badgeY = iconY + radius / 2;
+				canvas->SetColor(235, 60, 60);
+				canvas->PutCircle(badgeX, badgeY, radius, true);
+				canvas->SetColor(255, 255, 255);
+				canvas->SetFontSize(max(12, radius * 3 / 2));
+				const string text = unread > 99 ? string("99+") : to_string(unread);
+				canvas->PutString(text, badgeX - canvas->StringWidth(text) / 2, badgeY - canvas->GetFontHeight() / 2);
+			}
+		}
 	}
 }
 

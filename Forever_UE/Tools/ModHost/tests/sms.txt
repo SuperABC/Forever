@@ -1,0 +1,19 @@
+# 短信app(480x640，Core内置，桌面第一个图标)：桌面角标 -> 会话列表 -> 打开王芳(带选项) -> 回复"恭喜" -> 返回 -> 打开赵强(长短信折行)
+# ModHost的"sms *"是假实现：Core的SmsStore预置几条短信，"我"固定是李明，"game time"固定2026-01-02 15:30。
+wait 100
+shot sms_01_home_badge
+open_app 0
+wait 100
+shot sms_02_threads
+click 240 104
+wait 100
+shot sms_03_chat_pending
+click 120 570
+wait 100
+shot sms_04_replied
+click 30 30
+wait 100
+shot sms_05_threads_after_reply
+click 240 175
+wait 100
+shot sms_06_chat_long

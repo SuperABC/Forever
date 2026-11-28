@@ -27,6 +27,28 @@ map<string, StubPost::FakeTrack>& StubPost::FakeTracks() {
 	return tracks;
 }
 
+const string& StubPost::FakeSmsOwner() {
+	static const string owner = "\xE6\x9D\x8E\xE6\x98\x8E"; // 李明
+	return owner;
+}
+
+SmsStore& StubPost::FakeSms() {
+	static SmsStore store = [] {
+		SmsStore s;
+		const string me = FakeSmsOwner();
+		const string wang = "\xE7\x8E\x8B\xE8\x8A\xB3", zhao = "\xE8\xB5\xB5\xE5\xBC\xBA"; // 王芳 赵强
+		s.Send("10086", me, "\xE6\x82\xA8\xE6\x9C\xAC\xE6\x9C\x88\xE8\xAF\x9D\xE8\xB4\xB9\xE4\xBD\x99\xE9\xA2\x9D\xE4\xB8\x8D\xE8\xB6\xB3\xEF\xBC\x8C\xE8\xAF\xB7\xE5\x8F\x8A\xE6\x97\xB6\xE5\x85\x85\xE5\x80\xBC\xE3\x80\x82", {}, "", "", Time(2026, 1, 1, 9, 5)); // 您本月话费余额不足，请及时充值。
+		s.Send(zhao, me, "\xE6\x98\x8E\xE5\xA4\xA9\xE5\xBC\x80\xE4\xBC\x9A\xE5\x88\xAB\xE8\xBF\x9F\xE5\x88\xB0", {}, "", "", Time(2026, 1, 2, 10, 0)); // 明天开会别迟到
+		s.Send(me, zhao, "\xE5\xA5\xBD\xE7\x9A\x84", {}, "", "", Time(2026, 1, 2, 10, 1)); // 好的
+		s.Send(zhao, me, "\xE6\x88\x91\xE4\xB8\x8D\xE5\x86\x8D\xE6\x98\xAF\xE5\x85\xB1\xE5\x92\x8C\xE5\x85\x9A\xE7\x9A\x84\xE5\x85\x9A\xE9\xA6\x96\xE4\xBA\x86\xEF\xBC\x8C\xE4\xBB\xA5\xE5\x90\x8E\xE5\xA4\x9A\xE5\xA4\x9A\xE5\x85\xB3\xE7\x85\xA7\xE3\x80\x82\xE8\xBF\x99\xE6\x98\xAF\xE4\xB8\x80\xE6\x9D\xA1\xE5\xBE\x88\xE9\x95\xBF\xE7\x9A\x84\xE7\x9F\xAD\xE4\xBF\xA1\xEF\xBC\x8C\xE7\x94\xA8\xE6\x9D\xA5\xE7\x9C\x8B\xE6\x8A\x98\xE8\xA1\x8C\xE3\x80\x82", {}, "", "", Time(2026, 1, 2, 15, 0)); // 我不再是共和党的党首了，以后多多关照。这是一条很长的短信，用来看折行。
+		s.Send(wang, me, "\xE6\x88\x91\xE5\xBD\x93\xE9\x80\x89\xE6\xB0\x91\xE4\xB8\xBB\xE5\x85\x9A\xE5\x85\x9A\xE9\xA6\x96\xE4\xBA\x86", { "\xE6\x81\xAD\xE5\x96\x9C", "\xE6\x97\xA0\xE6\x89\x80\xE8\xB0\x93" }, "leader", "", Time(2026, 1, 2, 15, 0)); // 我当选民主党党首了 恭喜/无所谓
+		s.MarkRead(me, "10086");
+		s.ConsumeDeliveries();
+		return s;
+	}();
+	return store;
+}
+
 string& StubPost::ResourceRoot() {
 	static string root;
 	return root;
@@ -120,7 +142,73 @@ void StubPost::Post(const JsonValue& request) {
 		return;
 	}
 
-	// 其余查询一律失败(主屏日期/时间因此不显示)，足够验证puzzle/app本身的逻辑。
+	// "sms *"：用Core同一个SmsStore(sms.cpp只依赖Dependence)，预置几条短信，够看短信app的列表/会话/回复界面。
+	// JSON字段和Core/common/implement.cpp的sms post一致(那份要链Core，这里照抄一份)。
+	{
+		const string post = request.IsObject() ? request["post"].AsString() : string();
+		if (post.compare(0, 4, "sms ") == 0) {
+			SmsStore& sms = FakeSms();
+			const string owner = FakeSmsOwner();
+			const Time now(2026, 1, 2, 15, 30);
+			auto messageJson = [&](const SmsMessage& message) {
+				JsonValue item(DATA_OBJECT);
+				item["id"] = static_cast<int>(message.id);
+				item["from"] = message.from;
+				item["to"] = message.to;
+				item["content"] = message.content;
+				item["label"] = message.label;
+				item["mine"] = message.from == owner;
+				item["read"] = message.read;
+				item["reply"] = message.reply;
+				item["reply_to"] = static_cast<int>(message.replyTo);
+				item["date"] = message.time.Format("YYYY-MM-DD");
+				item["time"] = message.time.Format("HH:mm");
+				item["stamp"] = static_cast<double>(Time::DaysBetween(Time(2000), message.time)) * 1440.0 + message.time.GetHour() * 60 + message.time.GetMinute();
+				JsonValue options(DATA_ARRAY);
+				for (const string& option : message.options) options.append(JsonValue(option));
+				item["options"] = options;
+				return item;
+			};
+			result["result"] = "success";
+			if (post == "sms changes") { result["changes"] = static_cast<long long>(sms.ChangeCount()); result["owner"] = owner; return; }
+			if (post == "sms unread") { result["count"] = sms.Unread(owner); return; }
+			if (post == "sms threads") {
+				JsonValue threads(DATA_ARRAY);
+				for (const SmsStore::Thread& thread : sms.Threads(owner)) {
+					JsonValue item(DATA_OBJECT);
+					item["with"] = thread.other;
+					item["unread"] = thread.unread;
+					item["pending"] = thread.pending;
+					item["last"] = messageJson(*thread.last);
+					threads.append(item);
+				}
+				result["threads"] = threads;
+				return;
+			}
+			if (post == "sms thread") {
+				JsonValue messages(DATA_ARRAY);
+				for (const SmsMessage* message : sms.Conversation(owner, request["with"].AsString())) messages.append(messageJson(*message));
+				result["messages"] = messages;
+				return;
+			}
+			if (post == "sms read") { result["count"] = sms.MarkRead(owner, request["with"].AsString()); return; }
+			if (post == "sms reply") {
+				const string error = sms.Reply(request["id"].AsInt(), request["option"].AsInt(), owner, now);
+				if (!error.empty()) { result["result"] = "fail"; result["msg"] = error; }
+				return;
+			}
+			result["result"] = "fail";
+			return;
+		}
+	}
+	if (request.IsObject() && request["post"].AsString() == "game time") {
+		result["result"] = "success";
+		result["date"] = "2026-01-02";
+		result["time"] = "15:30";
+		return;
+	}
+
+	// 其余查询一律失败，足够验证puzzle/app本身的逻辑。
 	result["result"] = "fail";
 	result["msg"] = "post not supported in ModHost.";
 }

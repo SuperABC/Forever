@@ -24,6 +24,8 @@
 #include "player/player.h"
 #include "player/player_save.h"
 #include "player/asset.h"
+#include "player/app_sms.h"
+#include "story/event.h"
 #include "common/config.h"
 #include "common/utf8_path.h"
 
@@ -564,6 +566,146 @@ namespace {
 	}
 }
 
+namespace {
+	// 短信(Core/player/sms.md)：SmsStore的会话分组/未读/回复规则/上限、receive_sms与党首事件的匹配和local字段、
+	// 手机用的sms post、player段存读逐字节一致，以及短信app的纯逻辑。send_sms的JSON解析由test.script在建世界时覆盖。
+	void CheckSms(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		{
+			SmsStore store;
+			const Time t1(2026, 1, 1, 8, 0), t2(2026, 1, 1, 9, 0);
+			const int64_t first = store.Send("A", "P", "hi", { "yes", "no" }, "leader", "story.main", t1);
+			const int64_t second = store.Send("B", "P", "yo", {}, "", "", t2);
+			const vector<SmsStore::Thread> threads = store.Threads("P");
+			run.Check(threads.size() == 2 && threads[0].other == "B" && threads[1].other == "A", "sms: threads are grouped by the other side, newest first");
+			run.Check(threads.size() == 2 && threads[0].unread == 1 && !threads[0].pending && threads[1].pending, "sms: unread count and pending reply per thread");
+			run.Check(store.Unread("P") == 2 && store.Unread("A") == 0, "sms: unread counts only messages received");
+			vector<SmsDelivery> deliveries = store.ConsumeDeliveries();
+			run.Check(deliveries.size() == 2 && deliveries[0].id == first && deliveries[0].extraScript.empty() && store.ConsumeDeliveries().empty(),
+				"sms: every send queues one delivery, consumed once");
+			run.Check(!store.Reply(second, 0, "P", t2).empty(), "sms: a message without options cannot be replied");
+			run.Check(!store.Reply(first, 2, "P", t2).empty(), "sms: an out-of-range option is rejected");
+			run.Check(!store.Reply(first, 0, "B", t2).empty(), "sms: only the recipient can reply");
+			const uint64_t changesBefore = store.ChangeCount();
+			int64_t replyId = -1;
+			run.Check(store.Reply(first, 1, "P", t2, &replyId).empty() && replyId > second, "sms: the recipient replies with an option");
+			const SmsMessage* reply = store.Find(replyId);
+			run.Check(reply && reply->from == "P" && reply->to == "A" && reply->content == "no" && reply->replyTo == first && reply->label == "leader",
+				"sms: the reply goes back to the sender with the option text and label");
+			run.Check(store.Find(first) && store.Find(first)->reply == 1 && store.ChangeCount() > changesBefore, "sms: the original records the chosen option");
+			deliveries = store.ConsumeDeliveries();
+			run.Check(deliveries.size() == 1 && deliveries[0].id == replyId && deliveries[0].extraScript == "story.main",
+				"sms: the reply is delivered to the script that sent the original");
+			run.Check(!store.Reply(first, 0, "P", t2).empty(), "sms: a message can be replied only once");
+			run.Check(store.Threads("P").size() == 2 && !store.Threads("P")[1].pending && store.Conversation("P", "A").size() == 2,
+				"sms: after replying the thread is no longer pending");
+			run.Check(store.MarkRead("P", "B") == 1 && store.Unread("P") == 0, "sms: marking a thread read clears its unread count");
+			for (int i = 0; i < static_cast<int>(SmsStore::kMaxMessages) + 5; i++) store.Send("C", "D", to_string(i), {}, "", "", t2);
+			run.Check(store.GetMessages().size() == SmsStore::kMaxMessages && store.GetMessages().back().content == to_string(SmsStore::kMaxMessages + 4),
+				"sms: the store keeps at most kMaxMessages, dropping the oldest");
+		}
+		{
+			ScriptContext context;
+			ReceiveSmsEvent runtime("A", "P", "leader", "no", 3, 1, 1, "hi");
+			ReceiveSmsEvent any, byLabel("", "", "\"leader\""), otherLabel("", "", "\"bribe\""), byFrom("\"A\"");
+			run.Check(any.Match(&runtime, context) && byLabel.Match(&runtime, context) && !otherLabel.Match(&runtime, context) && byFrom.Match(&runtime, context),
+				"receive_sms filters by from/to/label, empty means any");
+			int option = -9; string original;
+			runtime.GetLocalValue("option", [&](const ValueType& value) { option = ToInt(value); });
+			runtime.GetLocalValue("original", [&](const ValueType& value) { original = ToString(value); });
+			run.Check(option == 1 && original == "hi", "receive_sms exposes $$local.option and $$local.original");
+			PartyLeaderEvent elected(true, "party_a", "X", "PartyA", "", "Y"), ended(false, "party_a", "Y", "PartyA", "replaced", "X");
+			PartyLeaderEvent anyElected(true), anyEnded(false), byParty(true, "\"party_a\""), otherParty(true, "\"party_b\"");
+			run.Check(anyElected.Match(&elected, context) && !anyElected.Match(&ended, context) && anyEnded.Match(&ended, context) &&
+				byParty.Match(&elected, context) && !otherParty.Match(&elected, context), "party_leader_elected/ended are different events, filtered by party");
+			string partyName, reason;
+			ended.GetLocalValue("party_name", [&](const ValueType& value) { partyName = ToString(value); });
+			ended.GetLocalValue("reason", [&](const ValueType& value) { reason = ToString(value); });
+			run.Check(partyName == "PartyA" && reason == "replaced", "party_leader_ended exposes $$local.party_name and $$local.reason");
+			ChangeKind kind;
+			run.Check(FindChangeKind("send_sms", kind) && kind == ChangeKind::SendSms, "send_sms is a known change kind");
+		}
+		{
+			// 手机用的post：owner是Player::GetControlledName()
+			Player& player = *world.player;
+			string me, other;
+			for (Citizen* citizen : world.populace->GetCitizens()) {
+				if (!citizen) continue;
+				if (me.empty()) me = citizen->GetName(); else { other = citizen->GetName(); break; }
+			}
+			const string savedName = player.GetControlledName();
+			player.SetControlledName(me);
+			player.GetSms().Send(other, me, "coretest sms", { "ok" }, "coretest", "story.main", *player.GetTime());
+			PostImplement post(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+			JsonValue request(DATA_OBJECT);
+			request["post"] = "sms threads";
+			post.Post(request);
+			const JsonValue threads = post.GetResult()["threads"];
+			bool found = false;
+			for (unsigned int i = 0; i < threads.size(); i++) if (threads[i]["with"].AsString() == other && threads[i]["pending"].AsBool()) found = true;
+			run.Check(post.GetResult()["result"].AsString() == "success" && found, "sms post: threads lists the new pending conversation");
+			JsonValue thread(DATA_OBJECT);
+			thread["post"] = "sms thread"; thread["with"] = other;
+			post.Post(thread);
+			const JsonValue messages = post.GetResult()["messages"];
+			const int id = messages.size() > 0 ? messages[messages.size() - 1]["id"].AsInt() : -1;
+			run.Check(id > 0 && messages[messages.size() - 1]["options"].size() == 1 && !messages[messages.size() - 1]["mine"].AsBool(),
+				"sms post: thread returns the message with its options");
+			JsonValue unread(DATA_OBJECT);
+			unread["post"] = "sms unread";
+			post.Post(unread);
+			run.Check(post.GetResult()["count"].AsInt() >= 1, "sms post: unread counts the new message");
+			JsonValue reply(DATA_OBJECT);
+			reply["post"] = "sms reply"; reply["id"] = id; reply["option"] = 0;
+			post.Post(reply);
+			run.Check(post.GetResult()["result"].AsString() == "success", "sms post: reply succeeds", post.GetResult()["msg"].AsString());
+			post.Post(reply);
+			run.Check(post.GetResult()["result"].AsString() == "fail", "sms post: replying twice fails");
+			JsonValue read(DATA_OBJECT);
+			read["post"] = "sms read"; read["with"] = other;
+			post.Post(read);
+			post.Post(unread);
+			run.Check(post.GetResult()["count"].AsInt() == 0 || player.GetSms().Unread(me) == post.GetResult()["count"].AsInt(), "sms post: read clears the thread");
+			player.GetSms().ConsumeDeliveries();
+
+			// player段存读：短信(含发件脚本key、已回复状态)回来，再存逐字节一致
+			SaveArchive archive;
+			MapSaveCodec::Save(*world.map, archive);
+			PlayerSaveCodec::Save(player, *world.map, archive);
+			string error;
+			Map* loaded = MapSaveCodec::Load(archive, error);
+			Player* player2 = loaded ? PlayerSaveCodec::Load(archive, *loaded, error) : nullptr;
+			run.Check(player2 != nullptr, "sms: player section loads back", error);
+			if (player2) {
+				const SmsMessage* back = player2->GetSms().Find(id);
+				run.Check(back && back->senderScript == "story.main" && back->reply == 0 && back->options.size() == 1 && back->from == other,
+					"sms: a message survives the round trip (sender script, reply, options)");
+				run.Check(player2->GetSms().GetMessages().size() == player.GetSms().GetMessages().size(), "sms: every message is saved");
+				const int64_t nextBefore = player.GetSms().Send("x", "y", "", {}, "", "", *player.GetTime());
+				const int64_t nextAfter = player2->GetSms().Send("x", "y", "", {}, "", "", *player2->GetTime());
+				run.Check(nextBefore == nextAfter, "sms: the id counter is saved");
+				SaveArchive before, after;
+				PlayerSaveCodec::Save(player, *world.map, before);
+				PlayerSaveCodec::Save(*player2, *loaded, after);
+				const SaveSection* a = before.Find(SAVE_SECTION_PLAYER);
+				const SaveSection* b = after.Find(SAVE_SECTION_PLAYER);
+				run.Check(a && b && a->data == b->data, "sms: the player section saves back byte for byte");
+			}
+			delete player2;
+			delete loaded;
+			player.GetSms().ConsumeDeliveries();
+			player.SetControlledName(savedName);
+		}
+		{
+			SmsApp app;
+			static string failures; // TestPrintFn是函数指针，lambda不能捕获
+			failures.clear();
+			const bool ok = app.UnitTest([](const char* text) { failures += string(text) + "; "; });
+			run.Check(ok, "sms app: wrap/first char/list time/ellipsize", failures);
+		}
+	}
+}
+
 void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	(void)options;
 	TestRun& run = TestRun::Get();
@@ -586,6 +728,7 @@ void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckRoomYawConvention(world);
 	CheckSocietyRoundTrip(world);
 	CheckMusic(world);
+	CheckSms(world);
 	RecordMemory("save: after round trips"); // 回环重建的域如果没释放会在这里涨
 	CheckSleepiness(world); // 会推进世界时间，放最后
 }

@@ -265,3 +265,8 @@ Core里没有任何枪/伤害专用逻辑，`Citizen::TakeDamage`只管扣血。
 `{ "type": "citizen_flee", "name": "<市民>", "from": "<要远离的市民>" }`，两个字段都是表达式(求值结果是市民姓名)，`from`可以是任何市民(不一定是玩家)。
 让`name`沿行人导航线以4倍走路速度逐节点远离`from`，跑的方向一旦变成朝向`from`(夹角<90度)就立刻掉头，直到跑出实例化距离阈值或`from`消失，结束发`flee_end`；开始发`flee_start`。执行见`UForeverPopulaceFrameworkComponent::RequestFlee`和
 `CitizenController`的Flee指令；已在逃的只换目标。没有Actor/被玩家占有/在车里的市民不逃，静默返回(不进入逃跑状态、不发任何事件)。
+
+## send_sms(2026-11-28)
+`{ "type": "send_sms", "from": "<发件人>", "to": "<收件人>", "content": "<正文>", "options": ["<选项>", ...], "label": "<标签>" }`，都是表达式，`options`每一项各自是一个表达式(载入时检查语法)，`options`/`label`可省略。
+`from`一般是非玩家操控的市民姓名，也可以是任意名字(如`"\"10086\""`)；给玩家发用`"to": "$$system.player.name"`。带选项的短信玩家在手机里回复后，`receive_sms`送回**执行这条Change的脚本**；不带选项的没有后续事件。
+UE层执行(要记下执行它的脚本的稳定键)：`AForeverFrameworkActor::ApplyChangeUnguarded`转`UForeverStoryFrameworkComponent::ApplySendSms`，存进Core的`SmsStore`。见`Core/player/sms.md`。

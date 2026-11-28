@@ -121,6 +121,9 @@
     <ClCompile Include="player\weapon.cpp" />
     <ClCompile Include="player\weather.cpp" />
     <ClCompile Include="player\music.cpp" />
+    <ClCompile Include="player\sms.cpp" />
+    <ClCompile Include="player\app_sms.cpp" />
+    <ClCompile Include="player\builtin_apps.cpp" />
     <ClCompile Include="player\app.cpp" />
     <ClCompile Include="player\phone.cpp" />
     <ClCompile Include="player\puzzle.cpp" />
@@ -203,6 +206,9 @@
     <ClInclude Include="player\weapon.h" />
     <ClInclude Include="player\weather.h" />
     <ClInclude Include="player\music.h" />
+    <ClInclude Include="player\sms.h" />
+    <ClInclude Include="player\app_sms.h" />
+    <ClInclude Include="player\builtin_apps.h" />
     <ClInclude Include="player\app.h" />
     <ClInclude Include="player\phone.h" />
     <ClInclude Include="player\puzzle.h" />

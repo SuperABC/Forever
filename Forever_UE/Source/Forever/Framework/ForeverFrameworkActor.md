@@ -142,3 +142,8 @@ populace/society的Tick回调、`UForeverStoryFrameworkComponent::BroadcastGameS
 - `DescribeLocation`：落在绿化多边形内时，在某个活动圆里返回圆地址，否则返回绿化区地址(没连路的绿化区返回绿化名)。
 
 - **`player_sleep`**(2026-11-26)：`ApplyChange`里直接处理。取玩家操控的市民，`hour`留空就用`Citizen::GetSleepHoursNeeded()`(瞌睡值还在80%以上时是0，只在左上角提示"还不困")，给了就睡那么久；然后`Citizen::BeginSleep(现在, 小时数)` + `BeginTimeSkip(现在+小时数)`。跳时间进行中再来的忽略。Core在瞌睡值掉到0时经`hooks.onCitizenChanges`发来的强制睡觉也是这一条(`hour=16`)，见`Core/common/world_step.md`。
+
+## 短信与党首事件(2026-11-28)
+- `ApplyChangeUnguarded`的`ChangeKind::SendSms`转`UForeverStoryFrameworkComponent::ApplySendSms`(要算脚本键，只能在UE层)。
+- `Tick`：`UpdateSystemTime`之后`UpdatePlayerName(GetPlayerCitizen()的姓名)`；`FireExpiredTimers`之后`DeliverSms(GetPlayerCitizen())`。跳时间每一步在`DrainExpiredTimers`之后也`DeliverSms`。
+- `MakeStepHooks`的`onPoliticsTicked`：党代会通知之后再取`Polit::ConsumeLeaderNotices()`，构造`PartyLeaderEvent`调`BroadcastPartyLeader`。

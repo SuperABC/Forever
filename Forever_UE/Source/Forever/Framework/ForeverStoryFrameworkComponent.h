@@ -10,6 +10,7 @@
 #include "ForeverStoryFrameworkComponent.generated.h"
 
 class Story;
+class SWidget;
 class UAudioComponent;
 class Change;
 class ChangeControlChange;
@@ -27,6 +28,7 @@ class EnterVehicleChange;
 class BoardVehicleChange;
 class LeaveVehicleChange;
 class ForceLeaveChange;
+class SendSmsChange;
 class Vehicle;
 class Asset;
 struct ScriptContext;
@@ -82,6 +84,10 @@ public:
 	// 每帧在Player::Tick推进时钟之后调用一次；开局广播game_start之前也调用，保证第一个事件就能读到。
 	void UpdateSystemTime();
 
+	// 当前操控的市民姓名(AForeverFrameworkActor::Tick每帧调，name取GetPlayerCitizen)：同步给Core的Player::SetControlledName
+	// (手机短信app的"我")，变化时写系统变量system.player.name(脚本给玩家发短信用"to":"$$system.player.name")。
+	void UpdatePlayerName(const std::string& name);
+
 	// 玩家点击MeetOption选项时调用：构造OptionDialogEvent，匹配主线Script和name对应目标
 	// (市民/车辆/门/资产/电梯)自己的Script，见.md。
 	// @name: 对话目标（市民）姓名字面量
@@ -103,6 +109,16 @@ public:
 
 	// 党代会开始/结束(meeting_start/meeting_end)：只发给这个党员自己的Scheduler脚本，由脚本里程碑决定去会议室/回家，见citizen_common.script。
 	void BroadcastMeeting(Citizen* citizen, bool bStart, const std::string& party, const std::string& address);
+
+	// 党首当选/卸任(party_leader_elected/party_leader_ended)：发给主线剧情脚本，这个人不是玩家操控的市民时也发给他自己的Scheduler脚本。
+	void BroadcastPartyLeader(Event& event, Citizen* citizen, const Citizen* controlled);
+
+	// send_sms：求值字段，记下执行它的脚本(FindScriptKey)，存进Core的SmsStore(Core/player/sms.md)。投递在DeliverSms。
+	void ApplySendSms(const SendSmsChange* change, const ScriptContext& context);
+	// 排空SmsStore的待投递队列(AForeverFrameworkActor::Tick和跳时间每一步调)：收件人是controlled时只在屏幕左上角提示，
+	// 否则发receive_sms给收件人自己的Scheduler/Job脚本(死亡/离城的不发)，回复还发给原短信的发件脚本。一次最多排8轮，
+	// 防止脚本收到短信又发短信停不下来。
+	void DeliverSms(const Citizen* controlled);
 
 	// 员工接到组织派的任务(assign_task发起成功后)：execute_task事件只发给该员工的Job脚本。
 	void BroadcastExecuteTask(Citizen* citizen, const std::string& task, const std::string& destination);
@@ -282,6 +298,9 @@ private:
 	// 当前这局小游戏是哪个脚本启动的(稳定键，见FindScriptKey)，结束时给它发puzzle_result。
 	std::string puzzleOwnerKey;
 
+	// 上次写进system.player.name的值(UpdatePlayerName只在变化时写)。
+	std::string playerNameWritten;
+
 	// npc_arrive处理里又执行npc_teleport等再触发npc_arrive的嵌套深度，超过上限丢弃并警告。
 	int32 npcArriveDepth = 0;
 	static constexpr int32 kMaxNpcArriveDepth = 8;
@@ -323,8 +342,14 @@ private:
 	void EnqueueDialog(const Dialog* dialog, const ScriptContext& context, int32 insertIndex);
 
 	// 显示pendingQueue最前面那一项（不弹出，弹出由AdvanceDialog/SelectDialogOption做）；
-	// 队列为空则隐藏两个Widget并恢复游戏输入。找不到AForeverPlayerController/Widget时静默no-op。
+	// 队列为空时：前台对话刚结束才隐藏两个Widget并把焦点还给对话前的状态(只有后台台词时什么都不碰)。
+	// 找不到AForeverPlayerController/Widget时静默no-op。
 	void ShowCurrentItem();
+
+	// 前台对话(台词或分支)正在显示。从false变true时记下对话前的鼠标显示和键盘焦点，结束时还原。
+	bool bForegroundDialogActive = false;
+	bool bSavedCursor = false;
+	TWeakPtr<SWidget> savedFocus;
 
 	// 后台对话：显示backgroundQueue队首并开始计时；队列为空就隐藏后台对话控件。
 	void ShowCurrentBackground();

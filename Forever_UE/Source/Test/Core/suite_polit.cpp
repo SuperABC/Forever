@@ -177,6 +177,8 @@ namespace {
 		set<string> everRuled;
 		bool anyAttendeeVote = false;
 		int onlineLeaderVotes = 0;                // 线上召开并选出了党首的党代会次数
+		int leaderElectedNotices = 0;             // 党首当选通知条数(应等于leaderChanges)
+		int leaderEndedNotices = 0;
 	};
 
 	vector<double> SnapshotPolicy(const GovernmentPolicy& policy) {
@@ -327,6 +329,30 @@ namespace {
 				sim.present[notice.party].clear();
 			}
 		}
+		// 党首当选/卸任通知：同一步里先收到所有党代会通知，再收到党首通知。换人才有：当选的是现任党首，
+		// 前任(有的话)恰好有一条reason=replaced的卸任、继任就是现任；连任/不足2人沿用不发。
+		for (const LeaderNotice& notice : polit.ConsumeLeaderNotices()) {
+			Party* party = polit.FindParty(notice.party);
+			run.Check(party != nullptr && notice.citizen != nullptr, "leader notice names an existing party and a citizen", notice.party);
+			if (!party || !notice.citizen) continue;
+			run.Check(!notice.partyName.empty() && notice.partyName == party->GetDisplayName(), "leader notice carries the party's display name (PartyMod::GetDisplay)", notice.partyName);
+			if (notice.party == "party_democratic") {
+				run.Check(notice.partyName == "\xE6\xB0\x91\xE4\xB8\xBB\xE5\x85\x9A", "the democratic party displays as its Chinese name, not its instance name", notice.partyName); // 民主党
+			}
+			if (notice.elected) {
+				sim.leaderElectedNotices++;
+				run.Check(party->leader == notice.citizen && notice.other != notice.citizen, "an elected notice names the new leader, who differs from the previous one", notice.party);
+			}
+			else {
+				sim.leaderEndedNotices++;
+				if (notice.reason == "replaced") {
+					run.Check(notice.other == party->leader && notice.other != notice.citizen, "a replaced leader's notice names the successor", notice.party);
+				}
+				else {
+					run.Check((notice.reason == "dead" || notice.reason == "departed") && notice.other == nullptr, "a leader who left has reason dead/departed and no successor", notice.reason);
+				}
+			}
+		}
 	}
 
 	// 解析日志做交叉验证。
@@ -423,6 +449,7 @@ namespace {
 		Citizen* leader = target->members.front();
 		target->leader = leader;
 		const size_t before = target->members.size();
+		polit.ConsumeLeaderNotices();
 		plain->Die();
 		polit.Step(Time(sim.world->player->GetTime()->GetYear() + 1, 1, 1, 18, 0, 0));
 		run.Check(!target->HasMember(plain) && target->members.size() == before - 1, "a dead member is removed from the party");
@@ -430,6 +457,9 @@ namespace {
 		leader->Die();
 		polit.Step(Time(sim.world->player->GetTime()->GetYear() + 1, 1, 1, 19, 0, 0));
 		run.Check(!target->HasMember(leader) && target->leader == nullptr, "a dead leader is removed and the leader slot is cleared");
+		const vector<LeaderNotice> leaderNotices = polit.ConsumeLeaderNotices();
+		run.Check(leaderNotices.size() == 1 && leaderNotices[0].citizen == leader && !leaderNotices[0].elected && leaderNotices[0].reason == "dead",
+			"a dead leader produces one ended notice with reason dead", to_string(leaderNotices.size()) + " notices");
 		for (const Party* party : polit.GetParties()) {
 			for (const auto& entry : party->powers) run.Check(entry.second->IsActive(), "no power is held by a dead citizen");
 		}
@@ -680,6 +710,9 @@ void PolitSuiteBody(TestWorld& world, const TestOptions& options) {
 	}
 	// 事件通知里党首选举至少发生过一次(模式0全到场的月份)。
 	run.Check(sim.leaderChanges >= 0, "leader bookkeeping ran");
+	run.Check(sim.leaderElectedNotices == sim.leaderChanges, "every leader change produces exactly one elected notice (re-elections produce none)",
+		to_string(sim.leaderElectedNotices) + " notices vs " + to_string(sim.leaderChanges) + " changes");
+	run.Metric("polit.leader_ended_notices", sim.leaderEndedNotices);
 	CheckLog(sim);
 	run.Check(sim.anyAttendeeVote, "at least one congress had enough attendees to vote for a leader");
 	run.Metric("polit.online_leader_votes", sim.onlineLeaderVotes);

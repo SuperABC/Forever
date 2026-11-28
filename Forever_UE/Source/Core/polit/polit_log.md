@@ -20,3 +20,6 @@ CoreTest的断言既解析这些行也读`Polit`状态，二者互相印证。
 
 ## 依赖关系
 - 被谁依赖：`polit.cpp`/`election.cpp`/`congress.cpp`；落点由`ForeverFrameworkActor`(UE)和`suite_polit.cpp`(CoreTest)设置。
+
+## leader_notice(2026-11-28)
+党首当选/卸任通知入队时写一行：`party=<id> citizen=<姓名> kind=elected|ended [reason=replaced|dead|departed] other=<前任/继任>`，见`polit.md`。

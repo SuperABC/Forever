@@ -21,3 +21,6 @@
 
 - 依赖：`common/mod_test.h`、`common/mod_state.h`、`common/utility.h`(`Time`)、`common/handle.h`(`PostHandle`)。
 - 被谁依赖：`party_factory.h`；`Core/polit/*`消费；具体实现在`Source/Basic/polit/party_*.h`。
+
+## GetDisplay(2026-11-28)
+`virtual const char* GetDisplay()`：给玩家看的党名，内置两党重写成"共和党"/"民主党"；Core用`Party::GetDisplayName`读(返回空时退回`GetName()`)，用在短信和`party_leader_elected/ended`事件的`$$local.party_name`。`GetName()`是每个实例唯一的实例名(ModTest要求两个实例不同名)，不适合显示。所有concept的Mod基类都有这个虚函数，见`Dependence/README.md`。

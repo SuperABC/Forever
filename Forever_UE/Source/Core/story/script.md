@@ -141,3 +141,6 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 
 `BuildEvent`新增`citizen_injured`/`flee_start`/`flee_end`，`BuildChanges`新增`citizen_flee`(缺name/from抛异常)。
 2026-11-27：`BuildEvent`新增`player_decease`/`player_revive`(只有`name`过滤字段，可省略)，见`Dependence/story/event.md`。
+
+## 短信与党首事件的解析(2026-11-28)
+`BuildEvent`：`receive_sms`(from/to/label)、`party_leader_elected`/`party_leader_ended`(party/name)，都可省略。`BuildChanges`：`send_sms`(from/to必填，content/options/label可省略，options是表达式数组)。见`Dependence/story/event.md`、`change.md`。

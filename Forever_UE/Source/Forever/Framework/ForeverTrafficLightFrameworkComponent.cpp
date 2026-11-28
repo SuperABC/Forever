@@ -2,6 +2,7 @@
 
 #include "Framework/CoreGuard.h"
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/ForeverSkyFrameworkComponent.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
 #include "Element/TrafficLightElement.h"
 
@@ -120,6 +121,12 @@ void UForeverTrafficLightFrameworkComponent::TickComponent(float deltaTime, ELev
 	const double spawnSquared = spawnLimit * spawnLimit, despawnSquared = despawnLimit * despawnLimit;
 	const double now = trafficFramework->GetTrafficClock(); // 和车辆请求路口用同一个时钟(现实秒，暂停时停)
 
+	// 曝光补偿：夜里曝光EV比白天低十几档(灵敏度高几千倍)，灯罩发光不跟着降就会糊成大光球。
+	if (UForeverSkyFrameworkComponent* sky = framework->GetSkyFramework()) {
+		const float target = FMath::Pow(2.f, (sky->GetCurrentExposureEV() - sky->GetReferenceDayEV()) * lampExposureCompensation);
+		if (FMath::Abs(target / brightnessScale - 1.f) > 0.03f) brightnessScale = target;
+	}
+
 	for (FJunctionEntry& entry : entries) {
 		ATrafficLightElement* element = entry.element.Get();
 		const double distSquared = FVector2D::DistSquared(player, entry.center);
@@ -140,6 +147,7 @@ void UForeverTrafficLightFrameworkComponent::TickComponent(float deltaTime, ELev
 			traffic->SetSignalActive(entry.junctionId, false, now);
 			continue;
 		}
+		element->SetBrightnessScale(brightnessScale); // 新生成的灯还是全灭，先设好再点亮
 		element->RefreshSignals(*traffic, now);
 	}
 	CORE_GUARD_END

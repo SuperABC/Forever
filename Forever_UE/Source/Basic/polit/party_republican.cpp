@@ -28,6 +28,10 @@ const char* RepublicanParty::GetName() {
 	return name.data();
 }
 
+const char* RepublicanParty::GetDisplay() {
+	return "共和党"; // 短信/党首事件的$$local.party_name
+}
+
 void RepublicanParty::SetProperty() {
 	memberCount = REPUBLICAN_MEMBERS;
 }

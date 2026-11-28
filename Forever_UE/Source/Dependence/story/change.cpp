@@ -72,9 +72,10 @@ namespace {
 		"add_satiety",
 		"area_damage",
 		"citizen_flee",
+		"send_sms",
 	};
 	constexpr int kChangeKindCount = static_cast<int>(sizeof(kChangeKindNames) / sizeof(kChangeKindNames[0]));
-	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::CitizenFlee) + 1, "kChangeKindNames must list every ChangeKind");
+	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::SendSms) + 1, "kChangeKindNames must list every ChangeKind");
 }
 
 const string& ChangeKindName(ChangeKind kind) {
@@ -2093,4 +2094,38 @@ const string& CitizenFleeChange::GetName() const {
 
 const string& CitizenFleeChange::GetFrom() const {
 	return from;
+}
+
+SendSmsChange::SendSmsChange() :
+	Change(Kind), from(), to(), content(), options(), label() {
+
+}
+
+SendSmsChange::SendSmsChange(string from, string to, string content, vector<string> options, string label) :
+	Change(Kind), from(move(from)), to(move(to)), content(move(content)), options(move(options)), label(move(label)) {
+
+}
+
+SendSmsChange::~SendSmsChange() {
+
+}
+
+const string& SendSmsChange::GetFrom() const {
+	return from;
+}
+
+const string& SendSmsChange::GetTo() const {
+	return to;
+}
+
+const string& SendSmsChange::GetContent() const {
+	return content;
+}
+
+const vector<string>& SendSmsChange::GetOptions() const {
+	return options;
+}
+
+const string& SendSmsChange::GetLabel() const {
+	return label;
 }

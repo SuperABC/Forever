@@ -24,7 +24,7 @@ enum class ChangeKind : int {
 	GiveVehicle, RemoveVehicle, PlayerInjured, PlayerCured, PlayerIll, PlayerRecover,
 	PlayerSleep, ChangeTime, ChangeWanted, ChangeWeather, ChangeControl, PickAsset,
 	GrantAsset, DeductAsset, DropAsset, SpawnEffect, SoundEffect, SpawnActor,
-	DestroyAsset, SingleDamage, AddSatiety, AreaDamage, CitizenFlee,
+	DestroyAsset, SingleDamage, AddSatiety, AreaDamage, CitizenFlee, SendSms,
 };
 
 // 种类 <-> 脚本里的类型名("set_value"这种)，全工程只有这一张表(change.cpp)。名字不认识返回false。
@@ -1788,6 +1788,38 @@ public:
 private:
 	std::string name;
 	std::string from;
+};
+
+// 发短信：from(发件人，一般是非玩家操控的市民姓名，也可以是"10086"这种非市民名字)给to发一条content，
+// options非空时收件人可以从中选一个回复(玩家在手机短信app里回)，回复以receive_sms事件送回执行这条Change的脚本。
+// label给脚本自己区分短信种类，原样存、原样出现在receive_sms里。所有字段都是表达式源码，options每个元素各是一个表达式。
+// UE层执行(要记下发短信的脚本key)，存储在Core的SmsStore(Core/player/sms.md)。
+class SendSmsChange : public Change {
+public:
+	SendSmsChange();
+
+	SendSmsChange(std::string from, std::string to, std::string content, std::vector<std::string> options, std::string label);
+
+	virtual ~SendSmsChange();
+
+	static constexpr ChangeKind Kind = ChangeKind::SendSms;
+
+	const std::string& GetFrom() const;
+
+	const std::string& GetTo() const;
+
+	const std::string& GetContent() const;
+
+	const std::vector<std::string>& GetOptions() const;
+
+	const std::string& GetLabel() const;
+
+private:
+	std::string from;
+	std::string to;
+	std::string content;
+	std::vector<std::string> options;
+	std::string label;
 };
 
 // 按种类转型：种类对得上返回子类指针，否则nullptr。用法和dynamic_cast一样，但只比较一个整数

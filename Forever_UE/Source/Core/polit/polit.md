@@ -45,3 +45,9 @@
 
 ## 依赖关系
 - 依赖：Map/Populace/Society、`PartyFactory`、`PolicyCatalog`、`PowerCatalog`。被`WorldStep`(`WorldDomains::polit`)调用。
+
+## 党首当选/卸任通知(2026-11-28)
+`LeaderNotice{party, partyName(Party::GetDisplayName), citizen, elected, reason, other}`队列，`ConsumeLeaderNotices()`取走(同`ConsumeMeetingNotices`)：
+- `ElectLeader`选出的人和原党首不是同一个人时：原党首非空先入一条卸任(`reason=replaced`，`other`=新党首)，再入一条当选(`other`=前任，可空)。连任、到场不足2人沿用都不发。
+- `RemoveGoneMembers`清空党首时入一条卸任，`reason`=`dead`/`departed`，`other`为空。
+- 每条写政治日志`leader_notice`。UE层`onPoliticsTicked`在党代会通知之后取走，发`party_leader_elected/ended`事件(见`Dependence/story/event.md`)；跳时间时这个hook每一步都跑。

@@ -165,7 +165,27 @@ void Polit::ElectLeader(Party& party, const Time& now) {
 		if (votes[i] == best) top.push_back(i);
 	}
 	size_t winner = top.size() == 1 ? top[0] : top[static_cast<size_t>(GetRandom(static_cast<int>(top.size())))];
+	Citizen* previous = party.leader;
 	party.leader = attendees[winner];
 	PolitLog(now, "leader", "party=" + party.GetId() + " leader=" + party.leader->GetName() + " votes=" + to_string(best) +
 		" tied=" + (top.size() > 1 ? "1" : "0"));
+	// 换了人才通知(连任不发)：先发前任卸任，再发新人当选。
+	if (previous != party.leader) {
+		if (previous) PushLeaderNotice(party, previous, false, "replaced", party.leader, now);
+		PushLeaderNotice(party, party.leader, true, string(), previous, now);
+	}
+}
+
+void Polit::PushLeaderNotice(const Party& party, Citizen* citizen, bool elected, const string& reason, Citizen* other, const Time& now) {
+	if (!citizen) return;
+	LeaderNotice notice;
+	notice.party = party.GetId();
+	notice.partyName = party.GetDisplayName();
+	notice.citizen = citizen;
+	notice.elected = elected;
+	notice.reason = reason;
+	notice.other = other;
+	leaderNotices.push_back(notice);
+	PolitLog(now, "leader_notice", "party=" + party.GetId() + " citizen=" + citizen->GetName() + " kind=" + (elected ? "elected" : "ended") +
+		(reason.empty() ? string() : " reason=" + reason) + " other=" + (other ? other->GetName() : string()));
 }

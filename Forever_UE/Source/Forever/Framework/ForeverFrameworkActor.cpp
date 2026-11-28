@@ -542,6 +542,12 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 		return;
 	}
 
+	case ChangeKind::SendSms: {
+		// 要记下执行它的脚本(回复送回去)，脚本键只有UE层能算，见UForeverStoryFrameworkComponent::ApplySendSms。
+		if (storyFramework) storyFramework->ApplySendSms(static_cast<const SendSmsChange*>(change), context);
+		return;
+	}
+
 	case ChangeKind::OpenShop: {
 		// 弹商店界面也是UMG，同start_puzzle只能转发给UE层。
 		if (storyFramework) storyFramework->ApplyOpenShop(context);
@@ -1138,6 +1144,11 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 	player->Tick(DeltaTime);
 	// 时钟刚推进过：同步写进系统变量system.time.*，见UpdateSystemTime。
 	if (storyFramework) storyFramework->UpdateSystemTime();
+	// 当前操控的市民(手机短信的"我"、system.player.name)。
+	if (storyFramework) {
+		const Citizen* playerCitizen = GetPlayerCitizen();
+		storyFramework->UpdatePlayerName(playerCitizen ? playerCitizen->GetName() : std::string());
+	}
 
 	// 固定key(不是-1)让每帧原地刷新同一行;显示1秒避免偶尔跳帧闪烁。
 	if (GEngine) {
@@ -1166,6 +1177,9 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 
 	// 到时的计时器给各自的归属脚本发time_up。
 	if (storyFramework) storyFramework->FireExpiredTimers(DeltaTime);
+
+	// 这一帧新发的短信(脚本send_sms、玩家在手机里回复)：发receive_sms或给玩家提示，见Core/player/sms.md。
+	if (storyFramework) storyFramework->DeliverSms(GetPlayerCitizen());
 
 	// destroy_asset登记的资产在这里才真正销毁：此刻没有脚本在执行，不会删掉正在用的context.self。
 	if (assetFramework) assetFramework->FlushPendingDestroy();
@@ -1269,6 +1283,13 @@ WorldStepHooks AForeverFrameworkActor::MakeStepHooks()
 				if (!member || member == controlled) continue;
 				storyFramework->BroadcastMeeting(member, notice.start, notice.party, notice.address);
 			}
+		}
+		// 党首当选/卸任(在党代会结束通知之后)：发给主线剧情脚本和这个人自己的Scheduler脚本。
+		for (const LeaderNotice& notice : polit->ConsumeLeaderNotices()) {
+			if (!storyFramework || !notice.citizen) continue;
+			PartyLeaderEvent event(notice.elected, notice.party, notice.citizen->GetName(), notice.partyName, notice.reason,
+				notice.other ? notice.other->GetName() : std::string());
+			storyFramework->BroadcastPartyLeader(event, notice.citizen, controlled);
 		}
 	};
 	return hooks;
@@ -1429,6 +1450,8 @@ void AForeverFrameworkActor::RunTimeSkipBudget()
 		skipDrainSeconds += phaseEnd - phaseBegin;
 		phaseBegin = phaseEnd;
 		if (storyFramework) storyFramework->DrainExpiredTimers(kTimeSkipMaxDrainRounds);
+		// 计时器/党首通知里发的短信在这一步就投递掉(跳时间期间不走常规Tick)。
+		if (storyFramework) storyFramework->DeliverSms(GetPlayerCitizen());
 		phaseEnd = FPlatformTime::Seconds();
 		skipTimerSeconds += phaseEnd - phaseBegin;
 

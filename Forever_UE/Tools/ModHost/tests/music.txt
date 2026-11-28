@@ -1,7 +1,7 @@
 # Music app(480x640)：曲库 -> 点第一首播放(迷你条出现) -> 点迷你条进正在播放 -> 切单曲循环 -> 暂停 -> 拖进度条 -> 系统返回回曲库
 # ModHost的"music"/"music status"是假实现：不出声、进度不走、时长固定180秒。
 wait 100
-open_app 2
+open_app 3
 wait 100
 shot music_01_library
 click 240 146
@@ -28,6 +28,6 @@ shot music_07_back_to_library
 bar tasks
 close_task 0
 bar home
-open_app 2
+open_app 3
 wait 100
 shot music_08_closed_and_reopened

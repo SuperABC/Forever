@@ -199,6 +199,24 @@ void PlayerSaveCodec::Save(const Player& player, const Map& map, SaveArchive& ar
 		w.F64(track.position);
 	}
 
+	// 短信库：nextId + 全部短信(含发件脚本key，读档后回复照样能送回原脚本)。段尾后加的，更早的存档没有它。见sms.md。
+	w.I64(player.sms.nextId);
+	w.U32(static_cast<uint32_t>(player.sms.messages.size()));
+	for (const SmsMessage& message : player.sms.messages) {
+		w.I64(message.id);
+		w.Str(message.from);
+		w.Str(message.to);
+		w.Str(message.content);
+		w.Str(message.label);
+		w.U32(static_cast<uint32_t>(message.options.size()));
+		for (const string& option : message.options) w.Str(option);
+		w.I32(message.reply);
+		w.I64(message.replyTo);
+		w.U8(message.read ? 1 : 0);
+		SaveRefs::WriteTime(message.time, w);
+		w.Str(message.senderScript);
+	}
+
 	archive.SetBinary(SAVE_SECTION_PLAYER, VersionOf(SAVE_SECTION_PLAYER), w.Take());
 }
 
@@ -272,6 +290,30 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 				track.generation = player->music.nextGeneration++;
 				player->music.tracks[name] = track;
 			}
+		}
+
+		// 短信库。
+		if (!r.AtEnd()) {
+			player->sms.nextId = r.I64();
+			uint32_t messageCount = r.U32();
+			for (uint32_t i = 0; i < messageCount && !r.Failed(); i++) {
+				SmsMessage message;
+				message.id = r.I64();
+				message.from = r.Str();
+				message.to = r.Str();
+				message.content = r.Str();
+				message.label = r.Str();
+				uint32_t optionCount = r.U32();
+				for (uint32_t k = 0; k < optionCount && !r.Failed(); k++) message.options.push_back(r.Str());
+				message.reply = r.I32();
+				message.replyTo = r.I64();
+				message.read = r.U8() != 0;
+				message.time = SaveRefs::ReadTime(r);
+				message.senderScript = r.Str();
+				if (r.Failed()) break;
+				player->sms.messages.push_back(move(message));
+			}
+			if (player->sms.nextId < 1) player->sms.nextId = 1;
 		}
 
 		if (r.Failed()) {

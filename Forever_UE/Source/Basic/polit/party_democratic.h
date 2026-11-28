@@ -14,6 +14,7 @@ public:
 	static const char* GetId() { return "party_democratic"; }
 	virtual const char* GetType() const override { return "party_democratic"; }
 	virtual const char* GetName() override;
+	virtual const char* GetDisplay() override; // "民主党"
 	virtual void SetProperty() override;
 
 	virtual void Propose(const std::vector<PolicyValue>& current) override;

@@ -124,6 +124,7 @@
 - [ ] **天气**：雨雪音效、闪电、雷声没做（`ForeverWeatherFrameworkComponent.md`）。
 - [ ] 对话框加防误触的最短展示时长；mod 参数对话框美化（`SectionSpeakingWidget.md`、`ModArgsDialogWidget.md`）。
 - [ ] `ForeverRoomFrameworkComponent` 现在没有逻辑，按需求落地时再收进来（`ForeverRoomFrameworkComponent.md`）。
+- [ ] **其余concept的`GetDisplay`还没用起来**（用户 2026-11-28 要求记下）：23个Mod基类都加了`virtual const char* GetDisplay()`(默认返回`GetName()`)，目前只有党派重写并被Core使用(短信/党首事件的`$$local.party_name`)。其余concept(建筑、房间、组织、岗位、资产、载具、App、小游戏等)的mod都还没重写，Core/UE里给玩家显示名字的地方也还在用`GetName()`或id，以后逐个改成`GetDisplay()`（`Dependence/README.md`）。
 
 ---
 
@@ -152,6 +153,7 @@
 - `ACitizenElement` 构造函数里的 `bRunPhysicsWithNoController=true` 可能是遗留，涉及行为风险没改（`CitizenElement.md`）。
 - `World.umap` 里一旦手动放了真实的 `AForeverFrameworkActor`，就要删掉 `ForeverPlayerGameMode` 里的动态兜底生成（`ForeverFrameworkActor.md`、`ForeverPlayerGameMode.md`）。
 - Factory 没有"探测阶段/正式生效阶段"两段式注册的隔离（`Dependence/README.md`）。
+- 短信（2026-11-28）：玩家不能主动发短信，手机也没有文字输入，只能回复脚本给的选项；全城短信总数上限 2000 条，超出删最旧的，不区分有没有待回复；新短信只有左上角文字提示和桌面角标，没有提示音和弹窗（`Core/player/sms.md`、`app_sms.md`）。
 
 ---
 

@@ -28,6 +28,10 @@ const char* DemocraticParty::GetName() {
 	return name.data();
 }
 
+const char* DemocraticParty::GetDisplay() {
+	return "民主党"; // 短信/党首事件的$$local.party_name
+}
+
 void DemocraticParty::SetProperty() {
 	memberCount = DEMOCRATIC_MEMBERS;
 }

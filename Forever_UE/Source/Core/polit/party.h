@@ -24,6 +24,8 @@ public:
 	// 注册id(party_<name>)，日志/事件里的党派标识。
 	const std::string& GetId() const { return id; }
 	std::string GetName() const;
+	// 给玩家看的党名(PartyMod::GetDisplay()，返回空时退回GetName())，短信/党首事件的$$local.party_name用。
+	std::string GetDisplayName() const;
 
 	bool HasMember(const Citizen* citizen) const;
 

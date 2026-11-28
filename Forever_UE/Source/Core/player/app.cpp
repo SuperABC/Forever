@@ -14,8 +14,17 @@ App::App(AppFactory* factory, const string& id) :
 	}
 }
 
+App::App(AppMod* builtin) :
+	factory(nullptr),
+	mod(builtin) {
+	if (!mod) {
+		THROW_EXCEPTION(DataException, "Builtin app is null.\n");
+	}
+}
+
 App::~App() {
-	factory->DestroyApp(mod);
+	if (factory) factory->DestroyApp(mod);
+	else delete mod;
 }
 
 string App::GetType() const {

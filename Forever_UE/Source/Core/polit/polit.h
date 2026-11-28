@@ -20,6 +20,18 @@ struct MeetingNotice {
 	std::vector<Citizen*> members;   // 发出通知那一刻的全体在城党员
 };
 
+// 党首当选/卸任的通知：同MeetingNotice，Core不发脚本事件，UE层用ConsumeLeaderNotices取走后发
+// party_leader_elected/party_leader_ended给主线剧情脚本和这个人自己的Scheduler脚本。
+// 当选只在党代会选出的人和原党首不是同一个人时发(连任、到场不足2人沿用都不发)；换人时先发前任的卸任再发新人的当选。
+struct LeaderNotice {
+	std::string party;               // 党派注册id
+	std::string partyName;           // 给玩家看的党名(Party::GetDisplayName)
+	Citizen* citizen = nullptr;      // 当选/卸任的人
+	bool elected = true;             // true=当选，false=卸任
+	std::string reason;              // 卸任原因：replaced(被换下)/dead/departed；当选为空
+	Citizen* other = nullptr;        // 当选时=前任(可空)，卸任时=继任(dead/departed时为空)
+};
+
 // 最近一次选举的结果(测试/日志用)。
 struct ElectionSummary {
 	int monthKey = 0;                // 选举发生时的月份(year*12+month)
@@ -54,6 +66,8 @@ public:
 
 	// 取走并清空待发的党代会通知(同Traffic::ConsumeStopEvents)。
 	std::vector<MeetingNotice> ConsumeMeetingNotices();
+	// 取走并清空待发的党首当选/卸任通知。
+	std::vector<LeaderNotice> ConsumeLeaderNotices();
 
 	// 月末选举：全体在城成年人投票，胜者成为执政党并调整政策基础值。Step在月份变化时调用，测试也可直接调。
 	void HoldElection(const Time& now);
@@ -88,6 +102,7 @@ private:
 	void UpdateCongress(Party& party, const Time& now);
 	void ElectLeader(Party& party, const Time& now);
 	void PushNotice(const Party& party, bool start);
+	void PushLeaderNotice(const Party& party, Citizen* citizen, bool elected, const std::string& reason, Citizen* other, const Time& now);
 
 	PartyFactory& factory;
 	Map* map = nullptr;
@@ -99,5 +114,6 @@ private:
 	std::vector<Party*> parties;
 	int lastMonthKey = 0;            // 0=还没记录过(第一次Step只记录不选举)
 	std::vector<MeetingNotice> notices;
+	std::vector<LeaderNotice> leaderNotices;
 	ElectionSummary lastElection;
 };

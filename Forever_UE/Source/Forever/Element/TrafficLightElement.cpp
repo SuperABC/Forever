@@ -11,6 +11,7 @@
 namespace {
 	// 亮着的灯写进逐实例数据0的值。M_TrafficLamp 的发光 = 灯色 × lerp(OffIntensity=0, OnIntensity=100, 数据0)，
 	// lerp 不截断，所以发光强度 = 100 × 这个值。工程曝光很重(名字标签也要 10000 才看得清)，白天要到这个量级。
+	// 实际写入的是 这个值 × brightnessScale(夜里按曝光缩小，见SetBrightnessScale)。
 	constexpr float kLampLitValue = 100.f;
 
 	// 模型由 Tools/TrafficLight 从 /Game/3rdParty/Retro_traffic_light 拆出来(框架+三个灯罩)，灯罩已经配好 MI_TrafficLamp_*。
@@ -70,10 +71,17 @@ void ATrafficLightElement::RefreshSignals(const JunctionTraffic& traffic, double
 	}
 }
 
+void ATrafficLightElement::SetBrightnessScale(float scale) {
+	if (scale == brightnessScale) return;
+	brightnessScale = scale;
+	for (int32 i = 0; i < lightSignal.Num(); i++) SetLamp(i, lightSignal[i]);
+}
+
 void ATrafficLightElement::SetLamp(int32 light, uint8 signal) {
 	const JunctionTraffic::Signal value = static_cast<JunctionTraffic::Signal>(signal);
-	// 只在信号变化时调(一盏灯每几秒一次)，每次都直接标脏渲染状态。
-	if (redMesh) redMesh->SetCustomDataValue(light, 0, value == JunctionTraffic::Signal::Red ? kLampLitValue : 0.f, true);
-	if (yellowMesh) yellowMesh->SetCustomDataValue(light, 0, value == JunctionTraffic::Signal::Yellow ? kLampLitValue : 0.f, true);
-	if (greenMesh) greenMesh->SetCustomDataValue(light, 0, value == JunctionTraffic::Signal::Green ? kLampLitValue : 0.f, true);
+	const float lit = kLampLitValue * brightnessScale;
+	// 信号变化(一盏灯每几秒一次)或曝光补偿变化(组件按阈值节流)时调，每次都直接标脏渲染状态。
+	if (redMesh) redMesh->SetCustomDataValue(light, 0, value == JunctionTraffic::Signal::Red ? lit : 0.f, true);
+	if (yellowMesh) yellowMesh->SetCustomDataValue(light, 0, value == JunctionTraffic::Signal::Yellow ? lit : 0.f, true);
+	if (greenMesh) greenMesh->SetCustomDataValue(light, 0, value == JunctionTraffic::Signal::Green ? lit : 0.f, true);
 }

@@ -126,3 +126,13 @@ virtual const JsonValue& GetResult() const override { return result; }
   `Forever_Mod/Empty/Cpp/Empty/empty_mods.h`（间接：`ScriptMod::WrapScript`/
   `JobMod::DailyPlan`/`ExecNode`拿到的`PostHandle*`在运行时实际指向一个
   `PostImplement`，但mod侧代码只认`PostHandle`接口，不直接引用`PostImplement`类型）。
+
+## 短信post(2026-11-28)
+手机短信app用(`Core/player/app_sms.md`)，owner一律是`player->GetControlledName()`(当前操控的市民)：
+- `sms changes` → `changes`(变更计数)、`owner`。
+- `sms unread` → `count`(owner没读的短信数，桌面角标用)。
+- `sms threads` → `threads[]{with, unread, pending, last}`，最新在前。没有操控的市民时fail。
+- `sms thread {with}` → `messages[]{id, from, to, content, label, mine, read, reply, reply_to, date, time, stamp(分钟), options[]}`，从旧到新。
+- `sms read {with}` → `count`(标了几条)。
+- `sms reply {id, option}` → 成功返回新回复的`id`；不是发给owner的、没有选项、回复过、下标越界都fail并给`msg`。
+见`Core/player/sms.md`。

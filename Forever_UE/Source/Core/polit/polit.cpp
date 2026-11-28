@@ -131,6 +131,7 @@ void Polit::RemoveGoneMembers(Party& party, const Time& now) {
 		if (party.leader == member) {
 			party.leader = nullptr;
 			PolitLog(now, "leader_cleared", "party=" + party.GetId());
+			PushLeaderNotice(party, member, false, member && member->IsDeparted() ? "departed" : "dead", nullptr, now);
 		}
 		party.powers.erase(remove_if(party.powers.begin(), party.powers.end(),
 			[member](const pair<string, Citizen*>& entry) { return entry.second == member; }), party.powers.end());
@@ -158,6 +159,12 @@ void Polit::Step(const Time& now) {
 vector<MeetingNotice> Polit::ConsumeMeetingNotices() {
 	vector<MeetingNotice> out;
 	out.swap(notices);
+	return out;
+}
+
+vector<LeaderNotice> Polit::ConsumeLeaderNotices() {
+	vector<LeaderNotice> out;
+	out.swap(leaderNotices);
 	return out;
 }
 

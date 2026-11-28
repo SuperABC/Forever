@@ -61,6 +61,59 @@
 				}
 			],
 			"subsequences": []
+		},
+		{
+			// 短信测试：新当选的党首(不是玩家自己)给玩家发短信，带两个回复选项。
+			"milestone": "test_leader_elected",
+			"triggers": [ { "type": "party_leader_elected", "condition": "$$local.name != $$system.player.name" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{
+					"type": "send_sms", "from": "$$local.name", "to": "$$system.player.name",
+					"content": "\"我当选\" + $$local.party_name + \"党首了\"",
+					"options": [ "\"恭喜\"", "\"无所谓\"" ], "label": "\"leader\""
+				}
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			// 短信测试：被换下/离城的党首(不是玩家自己)给玩家发短信，不带选项(没有后续receive_sms)。死了的不发。
+			"milestone": "test_leader_ended",
+			"triggers": [ { "type": "party_leader_ended", "condition": "$$local.reason != \"dead\" && $$local.name != $$system.player.name" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{
+					"type": "send_sms", "from": "$$local.name", "to": "$$system.player.name",
+					"content": "\"我不再是\" + $$local.party_name + \"的党首了\"", "label": "\"leader_end\""
+				}
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			// 短信测试：玩家回复了党首的短信(上面test_leader_elected发的)，后台对话说一句收到了什么。
+			"milestone": "test_sms_reply",
+			"triggers": [ { "type": "receive_sms", "label": "\"leader\"" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [],
+			"dialogs": [
+				{
+					"list": [
+						{ "speaker": "$$local.to", "content": "\"收到你的回复「\" + $$local.content + \"」\"", "label": "", "voice": "", "background": 4 }
+					]
+				}
+			],
+			"subsequences": []
 		}
 	]
 }

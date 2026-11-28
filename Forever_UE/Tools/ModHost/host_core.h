@@ -5,6 +5,7 @@
 #include "player/app_mod.h"
 #include "common/handle.h"
 #include "common/json.h"
+#include "player/sms.h"
 
 #include <map>
 #include <string>
@@ -33,6 +34,10 @@ private:
 	// "music"/"music status"的假实现：只记状态不出声，进度不走(固定报时长180秒)，够看Music app的播放界面。
 	struct FakeTrack { std::string asset; bool loop = false; bool paused = false; double position = 0.0; };
 	static std::map<std::string, FakeTrack>& FakeTracks();
+
+	// "sms *"的假实现：Core的SmsStore预置几条短信，owner固定是"李明"；"game time"固定2026-01-02 15:30。
+	static SmsStore& FakeSms();
+	static const std::string& FakeSmsOwner();
 };
 
 class ModHost {

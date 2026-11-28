@@ -1806,3 +1806,90 @@ bool PlayerReviveEvent::GetLocalValue(const string& key, const ValueReceiver& re
 
 const std::string& PlayerReviveEvent::GetName() const { return name; }
 const std::string& PlayerReviveEvent::GetLocation() const { return location; }
+
+ReceiveSmsEvent::ReceiveSmsEvent(string from, string to, string label) :
+	from(move(from)), to(move(to)), label(move(label)) {
+
+}
+
+ReceiveSmsEvent::ReceiveSmsEvent(string from, string to, string label, string content, int id, int option, int replyTo, string original) :
+	from(move(from)), to(move(to)), label(move(label)), content(move(content)), id(id), option(option), replyTo(replyTo), original(move(original)) {
+
+}
+
+ReceiveSmsEvent::~ReceiveSmsEvent() {
+
+}
+
+const string& ReceiveSmsEvent::GetType() const {
+	static const string type = "receive_sms";
+	return type;
+}
+
+bool ReceiveSmsEvent::Match(Event* e, const ScriptContext& context) {
+	if (!Event::Match(e, context)) return false;
+
+	auto* other = static_cast<ReceiveSmsEvent*>(e);
+	return MatchLocationField(from, other->from, context) &&
+		MatchLocationField(to, other->to, context) &&
+		MatchLocationField(label, other->label, context);
+}
+
+bool ReceiveSmsEvent::GetLocalValue(const string& key, const ValueReceiver& receive) const {
+	if (key == "from") { receive(ValueType(from)); return true; }
+	if (key == "to") { receive(ValueType(to)); return true; }
+	if (key == "label") { receive(ValueType(label)); return true; }
+	if (key == "content") { receive(ValueType(content)); return true; }
+	if (key == "id") { receive(ValueType(id)); return true; }
+	if (key == "option") { receive(ValueType(option)); return true; }
+	if (key == "reply_to") { receive(ValueType(replyTo)); return true; }
+	if (key == "original") { receive(ValueType(original)); return true; }
+	return false;
+}
+
+const std::string& ReceiveSmsEvent::GetFrom() const { return from; }
+const std::string& ReceiveSmsEvent::GetTo() const { return to; }
+const std::string& ReceiveSmsEvent::GetLabel() const { return label; }
+const std::string& ReceiveSmsEvent::GetContent() const { return content; }
+int ReceiveSmsEvent::GetId() const { return id; }
+int ReceiveSmsEvent::GetOption() const { return option; }
+int ReceiveSmsEvent::GetReplyTo() const { return replyTo; }
+const std::string& ReceiveSmsEvent::GetOriginal() const { return original; }
+
+PartyLeaderEvent::PartyLeaderEvent(bool elected, string party, string name, string partyName, string reason, string other) :
+	elected(elected), party(move(party)), name(move(name)), partyName(move(partyName)), reason(move(reason)), other(move(other)) {
+
+}
+
+PartyLeaderEvent::~PartyLeaderEvent() {
+
+}
+
+const string& PartyLeaderEvent::GetType() const {
+	static const string electedType = "party_leader_elected";
+	static const string endedType = "party_leader_ended";
+	return elected ? electedType : endedType;
+}
+
+bool PartyLeaderEvent::Match(Event* e, const ScriptContext& context) {
+	if (!Event::Match(e, context)) return false; // 类型名不同(当选/卸任)在这里就分开了
+
+	auto* other = static_cast<PartyLeaderEvent*>(e);
+	return MatchLocationField(party, other->party, context) && MatchLocationField(name, other->name, context);
+}
+
+bool PartyLeaderEvent::GetLocalValue(const string& key, const ValueReceiver& receive) const {
+	if (key == "party") { receive(ValueType(party)); return true; }
+	if (key == "party_name") { receive(ValueType(partyName)); return true; }
+	if (key == "name") { receive(ValueType(name)); return true; }
+	if (key == "reason") { receive(ValueType(reason)); return true; }
+	if (key == "other") { receive(ValueType(other)); return true; }
+	return false;
+}
+
+bool PartyLeaderEvent::IsElected() const { return elected; }
+const std::string& PartyLeaderEvent::GetParty() const { return party; }
+const std::string& PartyLeaderEvent::GetName() const { return name; }
+const std::string& PartyLeaderEvent::GetPartyName() const { return partyName; }
+const std::string& PartyLeaderEvent::GetReason() const { return reason; }
+const std::string& PartyLeaderEvent::GetOther() const { return other; }

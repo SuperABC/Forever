@@ -156,3 +156,11 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
   `$$local`：`name`、`killer`(凶手姓名，可为空)、`weapon`、`part`(head/body/legs)、`location`(死亡地址)，同`citizen_decease`的运行时字段。
 - `player_revive`：点"继续游戏"、跳完时间、在复活点重新操控之后发。过滤字段`name`可省略。`$$local`：`name`、`location`(复活地址)。
 - 示例：`Forever_Mod/Test/Resource/test.script`的`test_player_decease`(`self.death_count`加一)和`test_player_revive`(后台对话"这是我第N次死亡")。
+
+## 短信与党首事件(2026-11-28)
+- `receive_sms`：非玩家操控的市民收到短信时，发给他自己的Scheduler/Job脚本；玩家回复带选项的短信时，还发给发出原短信的那个脚本(`send_sms`执行时记下的稳定键)。玩家自己收短信不发事件。过滤字段`from`/`to`/`label`可省略。
+  `$$local`：`from`、`to`、`content`、`label`、`id`、`option`(回复选的第几个，从0开始；不是回复为-1)、`reply_to`(被回复的原短信id，不是回复为-1)、`original`(原短信内容)。投递规则见`Core/player/sms.md`。
+- `party_leader_elected`/`party_leader_ended`(`PartyLeaderEvent`，构造时`elected`决定类型名)：党首换了人时先发前任的ended(`reason=replaced`)再发新人的elected；党首死亡/离城发ended(`reason=dead/departed`)。连任、到场不足2人沿用都不发。
+  发给主线剧情脚本，这个人不是玩家操控的市民时也发给他自己的Scheduler脚本。过滤字段`party`(党派id)、`name`可省略。
+  `$$local`：`party`、`party_name`(`PartyMod::GetDisplay()`，返回空退回`GetName()`；内置两党是"共和党"/"民主党")、`name`、`reason`(当选时为空)、`other`(当选时=前任，卸任时=继任，没有为空)。
+- 示例：`Forever_Mod/Test/Resource/test.script`的`test_leader_elected`(新党首给玩家发带"恭喜/无所谓"的短信)、`test_leader_ended`(被换下的党首发不带选项的短信)、`test_sms_reply`(收到玩家回复后后台对话)。

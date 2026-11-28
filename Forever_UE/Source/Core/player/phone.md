@@ -18,3 +18,7 @@
 
 - 依赖：`player/app.h`、`player/canvas.h`、`common/handle.h`。
 - 被谁依赖：`Source/Forever/UI/PhoneWidget`持有并每帧调用。
+
+## 内置App与短信角标(2026-11-28)
+- 桌面图标先列Core内置App(`BuiltinApps`，目前是短信)，再列工厂里启用的mod App；内置App的实例用`App(AppMod*)`构造，见`app.md`。
+- `RenderHome`对短信图标调post `sms unread`，有未读就在图标右上角画红色角标和数字(超过99显示99+)。这是Phone对自家内置App的特殊处理，mod App没有角标。

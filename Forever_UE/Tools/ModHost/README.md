@@ -30,4 +30,7 @@ ModHost.exe --dll X.dll --puzzle <id> [--param text] [--size 480x640] [--resourc
 `--resource`指定"resource path"查询的根目录(递归按文件名找),默认`Forever_UE/Resource`。
 
 除"resource path"外,`StubPost`还支持:"list resource files"(根目录下所有叫folder的文件夹,不递归,UTF-8文件名,排序)、
-"music"/"music status"(只记状态的假实现:不出声、进度不走、时长固定180秒,够看 Music app 的播放界面,`tests/music.txt`)。其余 post 一律失败。
+"music"/"music status"(只记状态的假实现:不出声、进度不走、时长固定180秒,够看 Music app 的播放界面,`tests/music.txt`)、
+"sms *"(用Core的`SmsStore`预置几条短信,"我"固定是李明,看Core内置短信app的列表/会话/回复,`tests/sms.txt`)、"game time"(固定2026-01-02 15:30)。其余 post 一律失败。
+
+Core内置App(短信`app_sms`,见`Source/Core/player/app.md`)不在mod DLL里,ModHost直接编`app_sms.cpp`/`builtin_apps.cpp`/`sms.cpp`,桌面第一个图标就是它。

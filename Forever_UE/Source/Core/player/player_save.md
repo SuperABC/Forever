@@ -55,3 +55,7 @@
   室内物品以前不存位置，读档后场景里看不到；现在存了，UE层按它流式生成实体。
 - 读地图段不会重建房间物品(读档不调`Layout`，也不调`Map::BuildRoomAssets`)，房间里的物品全靠这一段恢复。
 - 没升版本号、没写迁移，旧存档读不了。
+
+## 短信(2026-11-28)
+音乐音轨之后追加短信库：`I64 nextId`、`U32 条数`、每条`I64 id, Str from/to/content/label, U32+Str options, I32 reply, I64 replyTo, U8 read, Time, Str senderScript`。
+读到段尾就当空库(更早的存档)。`senderScript`是发短信脚本的稳定键，读档后玩家回复照样送回原脚本。没升版本号。见`sms.md`。

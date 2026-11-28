@@ -98,6 +98,9 @@
     <!-- 直接编译Core里的手机/小游戏外壳源文件(不链接Core.lib)，registry.h由shim目录提供最小版本。 -->
     <ClCompile Include="..\..\Source\Core\player\phone.cpp" />
     <ClCompile Include="..\..\Source\Core\player\app.cpp" />
+    <ClCompile Include="..\..\Source\Core\player\app_sms.cpp" />
+    <ClCompile Include="..\..\Source\Core\player\builtin_apps.cpp" />
+    <ClCompile Include="..\..\Source\Core\player\sms.cpp" />
     <ClCompile Include="..\..\Source\Core\player\puzzle.cpp" />
   </ItemGroup>
   <ItemGroup>

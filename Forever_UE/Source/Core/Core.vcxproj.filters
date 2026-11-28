@@ -153,6 +153,15 @@
     <ClCompile Include="player\music.cpp">
       <Filter>player</Filter>
     </ClCompile>
+    <ClCompile Include="player\sms.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\app_sms.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\builtin_apps.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
     <ClCompile Include="player\app.cpp">
       <Filter>player</Filter>
     </ClCompile>
@@ -393,6 +402,15 @@
       <Filter>player</Filter>
     </ClInclude>
     <ClInclude Include="player\music.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\sms.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\app_sms.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\builtin_apps.h">
       <Filter>player</Filter>
     </ClInclude>
     <ClInclude Include="player\app.h">

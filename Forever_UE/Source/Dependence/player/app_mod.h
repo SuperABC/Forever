@@ -16,6 +16,9 @@ public:
 
 	virtual const char* GetType() const = 0;
 	virtual const char* GetName() = 0;
+	// 给玩家看的名字(界面、短信、事件的$$local字段里显示用)。GetType是mod id、GetName是每个实例唯一的实例名，都不适合直接给玩家看。
+	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
+	virtual const char* GetDisplay() { return GetName(); }
 
 	// 要不要在手机桌面上放图标，默认放。不放图标的App(占位模板、以后只在后台跑的App)在自己的构造函数里设成false，
 	// Phone::BuildAppList据此跳过它。

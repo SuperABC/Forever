@@ -30,7 +30,7 @@
   (夜里不设上限，室内开灯等亮处才能自动压暗，否则被高灵敏度曝光爆掉)；`LocalExposureShadowContrastScale`夜1.0、昼0.8。
   `nightAmbientLux`和`nightExposureEV`要配合调：环境光越亮，EV要越大才压得住；夜里太亮先加大`nightExposureEV`(每+1暗一档)。
 - **SkyLight**：Movable+`SetRealTimeCaptureEnabled(true)`，跟着SkyAtmosphere变暗，不手动改强度。
-- `GetCurrentExposureEV()`/`GetReferenceDayEV()`(15)：识别名牌这类固定亮度的世界UI按它换算亮度(`ForeverIdentifyComponent`)。室内夜里实际曝光在Min~Max之间浮动，名牌会偏暗一些。
+- `GetCurrentExposureEV()`/`GetReferenceDayEV()`(15)：识别名牌这类固定亮度的世界UI、红绿灯灯罩发光按它换算亮度(`ForeverIdentifyComponent`、`UForeverTrafficLightFrameworkComponent`)。室内夜里实际曝光在Min~Max之间浮动，名牌会偏暗一些。
 - `PostProcessVolume`：对找到/生成的体积总是设`bUnbound`、`Priority=100`、三个曝光`bOverride_*`和Lumen刷新速度(`lumenSceneLightingUpdateSpeed`/`lumenFinalGatherUpdateSpeed`，默认3)。
   override不开则赋值无效。夜里仍太亮时先查关卡里是否手放了别的后处理体积或相机后处理覆盖。
 
@@ -49,4 +49,4 @@
 ## 依赖关系
 
 - 依赖：`common/utility.h`(`Time`，只读不持有)。
-- 被谁依赖：`AForeverFrameworkActor`(`skyFramework`，`Tick()`里`UpdateSky(*player->GetTime())`)；`UForeverWeatherFrameworkComponent`(`SetWeatherScales`)；`ForeverIdentifyComponent`(曝光EV)。
+- 被谁依赖：`AForeverFrameworkActor`(`skyFramework`，`Tick()`里`UpdateSky(*player->GetTime())`)；`UForeverWeatherFrameworkComponent`(`SetWeatherScales`)；`ForeverIdentifyComponent`、`UForeverTrafficLightFrameworkComponent`(曝光EV)。

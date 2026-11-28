@@ -13,6 +13,7 @@
 #include "map/map.h"
 #include "player/canvas.h"
 #include "player/phone.h"
+#include "player/builtin_apps.h"
 #include "player/player.h"
 #include "player/puzzle.h"
 #include "player/puzzle_factory.h"
@@ -562,8 +563,12 @@ namespace {
 		bool placeholderOnDesktop = false;
 		for (const string& type : phone.GetAppTypes()) if (type == "app_empty") placeholderOnDesktop = true;
 		run.Check(!placeholderOnDesktop, "an app that declares showOnDesktop=false gets no desktop icon");
-		run.Check(phone.GetAppTypes().size() + 1 == apps.GetRegisteredIds().size(), "every other enabled app still gets its icon",
-			to_string(phone.GetAppTypes().size()) + " icons for " + to_string(apps.GetRegisteredIds().size()) + " enabled apps");
+		// 桌面 = Core内置App(短信，任何配置下都有) + 除占位以外的全部启用mod App。
+		const size_t builtins = BuiltinApps::GetIds().size();
+		run.Check(phone.GetAppTypes().size() + 1 == apps.GetRegisteredIds().size() + builtins, "every other enabled app still gets its icon",
+			to_string(phone.GetAppTypes().size()) + " icons for " + to_string(apps.GetRegisteredIds().size()) + " enabled apps + " + to_string(builtins) + " builtin");
+		bool smsFirst = !phone.GetAppTypes().empty() && phone.GetAppTypes().front() == "app_sms";
+		run.Check(smsFirst, "the builtin sms app is always the first desktop icon");
 
 		int emptyRoutes = 0;
 		bool placeholderRoute = false;

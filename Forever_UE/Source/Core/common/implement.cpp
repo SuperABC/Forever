@@ -241,6 +241,98 @@ void PostImplement::Post(const JsonValue& request) {
 		return;
 	}
 
+	// 短信(手机短信app用，见Core/player/sms.md)：owner一律是当前操控的市民player->GetControlledName()。
+	{
+		const string post = request.IsObject() ? request["post"].AsString() : string();
+		if (post == "sms threads" || post == "sms thread" || post == "sms read" || post == "sms reply" ||
+			post == "sms unread" || post == "sms changes") {
+			if (!player) {
+				result["result"] = "fail";
+				result["msg"] = "no player available.";
+				return;
+			}
+			SmsStore& sms = player->GetSms();
+			const string& owner = player->GetControlledName();
+			auto messageJson = [&](const SmsMessage& message) {
+				JsonValue item(DATA_OBJECT);
+				item["id"] = static_cast<int>(message.id);
+				item["from"] = message.from;
+				item["to"] = message.to;
+				item["content"] = message.content;
+				item["label"] = message.label;
+				item["mine"] = message.from == owner;
+				item["read"] = message.read;
+				item["reply"] = message.reply;
+				item["reply_to"] = static_cast<int>(message.replyTo);
+				item["date"] = message.time.Format("YYYY-MM-DD");
+				item["time"] = message.time.Format("HH:mm");
+				item["stamp"] = message.time.IsValid() ? static_cast<double>(Time::DaysBetween(Time(2000), message.time)) * 1440.0 +
+					message.time.GetHour() * 60 + message.time.GetMinute() : 0.0;
+				JsonValue options(DATA_ARRAY);
+				for (const string& option : message.options) options.append(JsonValue(option));
+				item["options"] = options;
+				return item;
+			};
+
+			if (post == "sms changes") {
+				result["result"] = "success";
+				result["changes"] = static_cast<long long>(sms.ChangeCount());
+				result["owner"] = owner;
+				return;
+			}
+			if (post == "sms unread") {
+				result["result"] = "success";
+				result["count"] = sms.Unread(owner);
+				return;
+			}
+			if (owner.empty()) {
+				result["result"] = "fail";
+				result["msg"] = "no controlled citizen.";
+				return;
+			}
+			if (post == "sms threads") {
+				JsonValue threads(DATA_ARRAY);
+				for (const SmsStore::Thread& thread : sms.Threads(owner)) {
+					JsonValue item(DATA_OBJECT);
+					item["with"] = thread.other;
+					item["unread"] = thread.unread;
+					item["pending"] = thread.pending;
+					item["last"] = messageJson(*thread.last);
+					threads.append(item);
+				}
+				result["result"] = "success";
+				result["owner"] = owner;
+				result["threads"] = threads;
+				return;
+			}
+			if (post == "sms thread") {
+				JsonValue messages(DATA_ARRAY);
+				for (const SmsMessage* message : sms.Conversation(owner, request["with"].AsString())) messages.append(messageJson(*message));
+				result["result"] = "success";
+				result["owner"] = owner;
+				result["messages"] = messages;
+				return;
+			}
+			if (post == "sms read") {
+				result["result"] = "success";
+				result["count"] = sms.MarkRead(owner, request["with"].AsString());
+				return;
+			}
+			// sms reply
+			if (!player->GetTime()) {
+				result["result"] = "fail";
+				result["msg"] = "no game time available.";
+				return;
+			}
+			int64_t replyId = -1;
+			const string error = sms.Reply(request["id"].AsInt(), request["option"].AsInt(), owner, *player->GetTime(), &replyId);
+			result["result"] = error.empty() ? "success" : "fail";
+			if (error.empty()) result["id"] = static_cast<int>(replyId);
+			else result["msg"] = error;
+			return;
+		}
+	}
+
 	if (request.IsObject() && request["post"].AsString() == "screenshot") {
 		if (!screenshotHandler) {
 			result["result"] = "fail";

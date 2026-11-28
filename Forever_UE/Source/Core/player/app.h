@@ -23,7 +23,13 @@ public:
 	App(AppFactory* factory, const std::string& id);
 
 	/*
-	* 析构App实例：factory->DestroyApp(mod)
+	* 构造Core内置App实例(不经过工厂、不受config的app_mods控制，比如短信app，见builtin_apps.h)
+	* @builtin: Core自己new出来的AppMod，App接管所有权，析构时直接delete(同一个dll，安全)
+	*/
+	explicit App(AppMod* builtin);
+
+	/*
+	* 析构App实例：工厂创建的走factory->DestroyApp(mod)，内置的直接delete
 	*/
 	~App();
 
@@ -76,7 +82,7 @@ public:
 	void Exit(PostHandle* post);
 
 private:
-	// 工厂
+	// 工厂(内置App为nullptr)
 	AppFactory* factory;
 
 	// 模组对象

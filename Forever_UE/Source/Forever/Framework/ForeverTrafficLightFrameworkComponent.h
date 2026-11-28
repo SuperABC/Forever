@@ -28,6 +28,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TrafficLight|Streaming")
 	float trafficLightDespawnDistance = 32.f;
 
+	// 灯罩发光的曝光补偿：亮度倍数 = 2^((当前曝光EV - 白天参考EV) × 这个值)，和识别名牌同一个换算。
+	// 1 = 屏幕上亮度昼夜一样(白天调好的亮度夜里不变，光晕大小也不变)；小于1夜里相对更亮，0 = 不补偿(夜里光球)。
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TrafficLight|Lamp")
+	float lampExposureCompensation = 1.f;
+
 private:
 	struct FJunctionEntry
 	{
@@ -45,4 +50,6 @@ private:
 	TArray<FJunctionEntry> entries;
 	// 登记时用的路口通行表：交通组件换地图时会重建它(GenerateVehicles)，变了就重新登记。只用来比较，不解引用。
 	const JunctionTraffic* registeredFor = nullptr;
+	// 当前推给灯的亮度倍数：和新算出的差超过几个百分点才更新，免得黄昏每帧重写所有灯罩。
+	float brightnessScale = 1.f;
 };

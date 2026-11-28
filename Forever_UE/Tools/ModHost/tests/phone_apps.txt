@@ -1,12 +1,13 @@
 # 手机：桌面 -> bounce -> Home -> 任务列表 -> notes -> 详情 -> 系统返回 -> 切回 -> 关闭任务
+# 桌面第0个图标是Core内置短信app，mod app从1开始。
 wait 100
 shot phone_01_home
-open_app 0
+open_app 1
 wait 600
 shot phone_02_bounce
 bar home
 shot phone_03_home_again
-open_app 1
+open_app 2
 shot phone_04_notes_list
 click 100 140
 shot phone_05_notes_detail

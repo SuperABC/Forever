@@ -25,12 +25,16 @@
 #include "UI/ShopWidget.h"
 
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/SViewport.h"
 #include "Misc/PackageName.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 
+#include <algorithm>
 #include <regex>
 
 #include "story/story.h"
@@ -108,6 +112,17 @@ void UForeverStoryFrameworkComponent::UpdateSystemTime() {
 	systemScript->SetValue("time.hour", ValueType(time->GetHour()));
 	systemScript->SetValue("time.minute", ValueType(time->GetMinute()));
 	systemScript->SetValue("time.second", ValueType(time->GetSecond()));
+	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::UpdatePlayerName(const string& name) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::UpdatePlayerName")
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	Player* player = framework ? framework->GetPlayer() : nullptr;
+	if (player) player->SetControlledName(name);
+	if (name == playerNameWritten || !story || !story->GetSystemScript()) return;
+	playerNameWritten = name;
+	story->GetSystemScript()->SetValue("player.name", ValueType(name));
 	CORE_GUARD_END
 }
 
@@ -892,6 +907,101 @@ void UForeverStoryFrameworkComponent::NotifyPuzzleFinished(PuzzleResultEvent& ev
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
 	BroadcastToScript(event, owner, postImplement);
+	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::BroadcastPartyLeader(Event& event, Citizen* citizen, const Citizen* controlled) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastPartyLeader")
+	if (!story) return;
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	PostImplement postImplement(
+		framework ? framework->GetMap() : nullptr,
+		framework ? framework->GetPopulace() : nullptr,
+		framework ? framework->GetSociety() : nullptr,
+		story,
+		framework ? framework->GetIndustry() : nullptr,
+		framework ? framework->GetTraffic() : nullptr,
+		framework ? framework->GetPlayer() : nullptr);
+	BroadcastToScript(event, story->GetMainScript(), postImplement);
+	if (citizen && citizen != controlled && citizen->GetScheduler()) {
+		BroadcastToScript(event, citizen->GetScheduler()->GetScript(), postImplement);
+	}
+	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::ApplySendSms(const SendSmsChange* change, const ScriptContext& context) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ApplySendSms")
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	Player* player = framework ? framework->GetPlayer() : nullptr;
+	if (!change || !player || !player->GetTime()) return;
+	const string from = ToString(EvaluateExpression(change->GetFrom(), context));
+	const string to = ToString(EvaluateExpression(change->GetTo(), context));
+	if (from.empty() || to.empty()) {
+		UE_LOG(LogTemp, Warning, TEXT("send_sms: 发件人或收件人为空(from=%s to=%s)，没有发送。"), UTF8_TO_TCHAR(from.c_str()), UTF8_TO_TCHAR(to.c_str()));
+		return;
+	}
+	const string content = change->GetContent().empty() ? string() : ToString(EvaluateExpression(change->GetContent(), context));
+	const string label = change->GetLabel().empty() ? string() : ToString(EvaluateExpression(change->GetLabel(), context));
+	vector<string> options;
+	for (const string& option : change->GetOptions()) options.push_back(ToString(EvaluateExpression(option, context)));
+	// 记下执行这条Change的脚本，玩家回复时把receive_sms送回给它(键跨存档有效，见FindScriptKey)。
+	player->GetSms().Send(from, to, content, options, label, FindScriptKey(context.self), *player->GetTime());
+	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::DeliverSms(const Citizen* controlled) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::DeliverSms")
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	Player* player = framework ? framework->GetPlayer() : nullptr;
+	Populace* populace = framework ? framework->GetPopulace() : nullptr;
+	if (!story || !player) return;
+	SmsStore& sms = player->GetSms();
+
+	PostImplement postImplement(
+		framework->GetMap(), populace, framework->GetSociety(), story, framework->GetIndustry(), framework->GetTraffic(), player);
+	// 收到短信的脚本可能又send_sms：一帧最多排8轮，剩下的留到下一帧(队列在Core里，不会丢)。
+	for (int round = 0; round < 8; round++) {
+		const vector<SmsDelivery> deliveries = sms.ConsumeDeliveries();
+		if (deliveries.empty()) break;
+		for (const SmsDelivery& delivery : deliveries) {
+			const SmsMessage* found = sms.Find(delivery.id);
+			if (!found) continue; // 已经被上限挤掉了
+			// 拷出来：脚本处理事件时可能又发短信，SmsStore的vector扩容后指针就失效了。
+			const SmsMessage message = *found;
+			const SmsMessage* originalPtr = message.replyTo >= 0 ? sms.Find(message.replyTo) : nullptr;
+			const string original = originalPtr ? originalPtr->content : string();
+			const int option = originalPtr ? originalPtr->reply : -1;
+
+			Citizen* recipient = populace ? populace->FindCitizenByName(message.to) : nullptr;
+			if (controlled && (recipient == controlled || message.to == controlled->GetName())) {
+				// 玩家自己收短信不发事件：左上角提示一下，手机桌面有角标。
+				if (GEngine) {
+					GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Cyan,
+						FString::Printf(TEXT("收到 %s 的短信"), UTF8_TO_TCHAR(message.from.c_str())));
+				}
+				continue;
+			}
+
+			ReceiveSmsEvent event(message.from, message.to, message.label, message.content, static_cast<int>(message.id),
+				option, static_cast<int>(message.replyTo), original);
+			Script* ownScripts[2] = {
+				recipient && recipient->GetScheduler() ? recipient->GetScheduler()->GetScript() : nullptr,
+				recipient && recipient->GetJob() ? recipient->GetJob()->GetScript() : nullptr,
+			};
+			const bool recipientActive = recipient && recipient->IsActive();
+			vector<Script*> targets;
+			if (recipientActive) {
+				for (Script* script : ownScripts) if (script) targets.push_back(script);
+			}
+			if (!delivery.extraScript.empty()) {
+				Script* extra = FindScriptByKey(delivery.extraScript);
+				const bool isOwn = extra && (extra == ownScripts[0] || extra == ownScripts[1]);
+				// 收件人已死亡/离城时，他本人的脚本一律不发；其余发件脚本(主线剧情、组织等)照常收到回复。
+				if (extra && !(isOwn && !recipientActive) && find(targets.begin(), targets.end(), extra) == targets.end()) targets.push_back(extra);
+			}
+			for (Script* script : targets) BroadcastToScript(event, script, postImplement);
+		}
+	}
 	CORE_GUARD_END
 }
 
@@ -1765,17 +1875,51 @@ void UForeverStoryFrameworkComponent::ShowCurrentItem() {
 	UMeetOptionWidget* meetOptionWidget = playerController->GetMeetOptionWidget();
 
 	if (pendingQueue.Num() == 0) {
+		// 没有前台对话(只有后台台词，或本来就没对话)：不碰输入模式/鼠标/焦点/MeetOption——后台对话不能抢走手机等面板的焦点。
+		if (!bForegroundDialogActive) return;
+		bForegroundDialogActive = false;
+
 		if (speakingWidget) speakingWidget->HideLine();
 		if (optionWidget) optionWidget->HideOptions();
 		// 对话结束，重新露出MeetOption（Visible是AddToViewport()之后的默认可见状态）。
 		if (meetOptionWidget) meetOptionWidget->SetVisibility(ESlateVisibility::Visible);
 
-		// 对话播完恢复游戏输入。光改SetInputMode不够：UIOnly期间点击会把Slate焦点转到Button上，
-		// 焦点留在UI时Look收不到鼠标移动(鼠标不消失、没法转视角)，必须再SetFocusToGameViewport()抢回来。
+		TSharedPtr<SWidget> previous = savedFocus.Pin();
+		savedFocus.Reset();
+		if (!FSlateApplication::IsInitialized()) return;
+		FSlateApplication& slate = FSlateApplication::Get();
+
+		// 对话期间别人已经接管了焦点(分支选项里open_shop/start_puzzle打开了商店/小游戏)：不动，否则会把它们的焦点抢回游戏。
+		const TSharedPtr<SWidget> focused = slate.GetKeyboardFocusedWidget();
+		const bool dialogHasFocus = (speakingWidget && (speakingWidget->HasKeyboardFocus() || speakingWidget->HasFocusedDescendants())) ||
+			(optionWidget && (optionWidget->HasKeyboardFocus() || optionWidget->HasFocusedDescendants()));
+		TSharedPtr<SWidget> viewport;
+		if (GEngine && GEngine->GameViewport) viewport = GEngine->GameViewport->GetGameViewportWidget();
+		if (focused.IsValid() && !dialogHasFocus && focused != viewport) return;
+
+		if (bSavedCursor && previous.IsValid() && previous->GetVisibility().IsVisible()) {
+			// 对话前在UI里(比如手机开着)：焦点还给那个控件。光SetInputMode不一定拿得到焦点，再显式SetKeyboardFocus一次(同PuzzleWidget)。
+			playerController->bShowMouseCursor = true;
+			FInputModeUIOnly mode;
+			mode.SetWidgetToFocus(previous);
+			mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+			playerController->SetInputMode(mode);
+			slate.SetKeyboardFocus(previous, EFocusCause::SetDirectly);
+			return;
+		}
+		// 对话前在游戏里(或原来那个控件已经不在/不可见)：恢复游戏输入。光改SetInputMode不够：UIOnly期间点击会把Slate焦点转到
+		// Button上，焦点留在UI时Look收不到鼠标移动(鼠标不消失、没法转视角)，必须再SetFocusToGameViewport()抢回来。
 		playerController->bShowMouseCursor = false;
 		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
 		UWidgetBlueprintLibrary::SetFocusToGameViewport();
 		return;
+	}
+
+	// 从"没有前台对话"进入：记下对话前的鼠标显示和键盘焦点，结束时还原(同一段对话换句/显示分支不重复记)。
+	if (!bForegroundDialogActive) {
+		bForegroundDialogActive = true;
+		bSavedCursor = playerController->bShowMouseCursor;
+		savedFocus = FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetKeyboardFocusedWidget() : nullptr;
 	}
 
 	// 对话展示期间把MeetOption藏起来，免得"靠近市民能问什么"的列表和剧情对话同屏抢注意力/抢点击。

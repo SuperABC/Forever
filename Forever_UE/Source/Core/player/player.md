@@ -138,3 +138,7 @@ DeltaTime)`覆写里唯一做的事就是`player->Tick(DeltaTime)`，见
 ## StoreAsset的堆叠合并（2026-11-17）
 
 放进背包前先找背包直接子项里同type的非容器物品，有且空间够就`SetCount`累加并返回`StoreResult::Merged`，被并入的`Asset`由调用方销毁(发完事件后)。手/肩/后背槽不合并。
+
+## 短信与当前操控的市民(2026-11-28)
+- `GetSms()`：全城短信库`SmsStore`，`send_sms`和手机短信app都改它，随存档，见`sms.md`。
+- `SetControlledName/GetControlledName`：当前操控的市民姓名(手机里的"我"，`sms *` post的owner)。Core不知道操控的是谁，由UE层`AForeverFrameworkActor::Tick`每帧同步(`UForeverStoryFrameworkComponent::UpdatePlayerName`)，不存档。

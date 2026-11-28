@@ -445,6 +445,14 @@ vector<Event*> Script::BuildEvent(const JsonValue& root) {
 		else if (type == "player_revive") {
 			event = new PlayerReviveEvent(obj["name"].AsString());
 		}
+		else if (type == "receive_sms") {
+			// from/to/label都可省略(留空=不限)；content/id/option/reply_to/original只在运行时事件里有。
+			event = new ReceiveSmsEvent(obj["from"].AsString(), obj["to"].AsString(), obj["label"].AsString());
+		}
+		else if (type == "party_leader_elected" || type == "party_leader_ended") {
+			// party/name可省略(留空=不限)；party_name/reason/other只在运行时事件里有。
+			event = new PartyLeaderEvent(type == "party_leader_elected", obj["party"].AsString(), obj["name"].AsString());
+		}
 		else {
 			// 其余事件类型的JSON分发分支等该类型被点名实现时再补，见Core/story/script.md。
 			THROW_EXCEPTION(DataException, "Event type not implemented yet: " + type + ".\n");
@@ -852,6 +860,25 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 				THROW_EXCEPTION(DataException, "Missing name or from for citizen_flee change.\n");
 			}
 			change = new CitizenFleeChange(name.AsString(), from.AsString());
+			break;
+		}
+		case ChangeKind::SendSms: {
+			auto from = obj["from"];
+			auto to = obj["to"];
+			if (from.IsNull() || to.IsNull()) {
+				THROW_EXCEPTION(DataException, "Missing from or to for send_sms change.\n");
+			}
+			// options是JSON数组，每一项各自是一个表达式(求值结果是选项文字)，载入时就检查语法。
+			vector<string> options;
+			for (auto option : obj["options"]) {
+				string source = option.AsString();
+				Expression checker;
+				if (source.empty() || !checker.Parse(source)) {
+					THROW_EXCEPTION(DataException, "Invalid expression \"" + source + "\" in options of send_sms change.\n");
+				}
+				options.push_back(move(source));
+			}
+			change = new SendSmsChange(from.AsString(), to.AsString(), obj["content"].AsString(), move(options), obj["label"].AsString());
 			break;
 		}
 		case ChangeKind::AssignTask: {

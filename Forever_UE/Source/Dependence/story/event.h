@@ -1138,3 +1138,68 @@ private:
 	std::string name;     // 复活的市民姓名
 	std::string location; // 复活地址
 };
+
+// 收到短信：只通知非玩家操控的收件人(他自己的Scheduler/Job脚本)，玩家回复带选项的短信时还送回发出原短信的那个脚本，
+// 见Core/player/sms.md。过滤字段from/to/label(表达式，留空=不限)。$$local：from、to、content、label、id、
+// option(回复选的第几个，从0开始；不是回复为-1)、reply_to(被回复的原短信id，不是回复为-1)、original(原短信内容)。
+class ReceiveSmsEvent : public Event {
+public:
+	ReceiveSmsEvent(std::string from = std::string(), std::string to = std::string(), std::string label = std::string());
+	ReceiveSmsEvent(std::string from, std::string to, std::string label, std::string content, int id, int option, int replyTo, std::string original);
+
+	virtual ~ReceiveSmsEvent();
+
+	virtual const std::string& GetType() const override;
+	virtual bool Match(Event* e, const ScriptContext& context) override;
+	virtual bool GetLocalValue(const std::string& name, const ValueReceiver& receive) const override;
+
+	const std::string& GetFrom() const;
+	const std::string& GetTo() const;
+	const std::string& GetLabel() const;
+	const std::string& GetContent() const;
+	int GetId() const;
+	int GetOption() const;
+	int GetReplyTo() const;
+	const std::string& GetOriginal() const;
+
+private:
+	std::string from;
+	std::string to;
+	std::string label;
+	std::string content;  // 以下只在运行时事件里有，不参与Match
+	int id = -1;
+	int option = -1;
+	int replyTo = -1;
+	std::string original;
+};
+
+// 党首当选/卸任(Core的Polit产出通知队列，UE层转发给主线剧情脚本和这个人自己的Scheduler脚本，见Core/polit/polit.md)。
+// 当选：党代会选出的党首和原来不是同一个人时发(连任、到场不足2人沿用不发)。卸任：被别人换下(reason=replaced)、
+// 死亡(dead)或离城(departed)。过滤字段party(党派id)、name(党首姓名)，留空=不限。
+// $$local：party、party_name(党派mod的GetName)、name、reason(当选时为空)、other(当选时=前任，卸任时=继任，没有为空)。
+class PartyLeaderEvent : public Event {
+public:
+	PartyLeaderEvent(bool elected, std::string party = std::string(), std::string name = std::string(),
+		std::string partyName = std::string(), std::string reason = std::string(), std::string other = std::string());
+
+	virtual ~PartyLeaderEvent();
+
+	virtual const std::string& GetType() const override;
+	virtual bool Match(Event* e, const ScriptContext& context) override;
+	virtual bool GetLocalValue(const std::string& name, const ValueReceiver& receive) const override;
+
+	bool IsElected() const;
+	const std::string& GetParty() const;
+	const std::string& GetName() const;
+	const std::string& GetPartyName() const;
+	const std::string& GetReason() const;
+	const std::string& GetOther() const;
+
+private:
+	bool elected;          // true=party_leader_elected，false=party_leader_ended
+	std::string party;
+	std::string name;
+	std::string partyName; // 以下只在运行时事件里有，不参与Match
+	std::string reason;
+	std::string other;
+};

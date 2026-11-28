@@ -26,6 +26,10 @@ public:
 	// 按路口当前信号刷新：每个灯的信号变了才改那个灯三个灯罩实例的逐实例数据。
 	void RefreshSignals(const JunctionTraffic& traffic, double now);
 
+	// 亮灯发光强度的曝光补偿倍数(白天=1，夜里曝光EV低、按2的幂次缩小)，由组件按天空曝光算好推过来；
+	// 变了就把当前亮着的灯罩重写一遍。不补偿的话夜里曝光灵敏度高几千倍，光晕糊成一个大光球。
+	void SetBrightnessScale(float scale);
+
 private:
 	void SetLamp(int32 light, uint8 signal);
 
@@ -41,4 +45,5 @@ private:
 	int32 junctionId = -1;
 	TArray<int32> lightApproach; // 第i个灯显示的路
 	TArray<uint8> lightSignal;   // 第i个灯当前显示的JunctionTraffic::Signal
+	float brightnessScale = 1.f; // 见SetBrightnessScale
 };

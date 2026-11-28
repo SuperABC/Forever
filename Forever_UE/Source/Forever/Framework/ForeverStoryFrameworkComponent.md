@@ -75,8 +75,14 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 - `SelectDialogOption(index)`执行被选中`Option`的`GetChanges()`，把它的`GetDialogs()`插到队头紧接着播放（多个嵌套Dialog保持相对顺序，`insertCursor`递增）。队首不是分支或`index`越界时no-op。
 - `ShowCurrentItem()`按队首是台词还是分支调`ShowLine`/`ShowOptions`，并切`UIOnly`输入模式（避免Pawn的Enhanced Input同时响应，例如空格同时绑了Jump和"推进对话"）；
   `widgetToFocus`必须是当前显示的Widget，因为空格推进走`NativeOnKeyDown`需要键盘焦点（见`UI/SectionSpeakingWidget.h`）。
-  队列清空时隐藏两个Widget、切回`GameOnly`并显式`SetFocusToGameViewport()`——UI点击会把Slate焦点转到按钮上，光改`SetInputMode`不会抢回来，鼠标隐藏后Look收不到鼠标移动。
-  对话展示期间`MeetOptionWidget`临时`Collapsed`，播完恢复`Visible`。
+  **焦点规则(2026-11-28)**：后台对话不碰焦点；前台对话抢焦点，结束时还给对话前的状态。
+  - 从"没有前台对话"进入时(`bForegroundDialogActive`由false变true)记下对话前的`bShowMouseCursor`和Slate键盘焦点控件(`savedFocus`，弱引用)。
+  - 队列清空时：`bForegroundDialogActive`为false(只有后台台词)就直接返回，输入模式/鼠标/焦点/MeetOption都不碰——否则在手机里回复短信触发的后台对话会把手机的焦点抢走。
+  - 前台对话刚结束：隐藏两个Widget、MeetOption恢复`Visible`；对话期间别人接管了焦点(当前键盘焦点不在两个对话Widget里、也不是游戏视口，比如分支选项里`open_shop`/`start_puzzle`打开了商店/小游戏)就不动；
+    否则对话前在UI里(鼠标显示且原控件还可见，比如手机)就`FInputModeUIOnly`+`SetKeyboardFocus`还给原控件，对话前在游戏里就切回`GameOnly`并显式`SetFocusToGameViewport()`
+    (UI点击会把Slate焦点转到按钮上，光改`SetInputMode`不会抢回来，鼠标隐藏后Look收不到鼠标移动)。
+  - 判断"之前在UI还是游戏"靠`bShowMouseCursor`：所有面板打开时都是显示鼠标+UIOnly，关闭时都是隐藏鼠标+GameOnly。
+  对话展示期间`MeetOptionWidget`临时`Collapsed`，前台对话播完恢复`Visible`。
 - `IsDialogActive()`（队列非空）为真时不允许存档，对话队列的中间状态不进存档。
 
 ### 后台对话
@@ -124,3 +130,9 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 
 - **`BroadcastCitizenInjured(event)`**：受伤事件，发给主脚本和受伤者自己的Scheduler脚本(同`BroadcastCitizenDecease`)。
 - **`BroadcastFleeStart(name, from, destination)` / `BroadcastFleeEnd(name, from, reason)`**：只发给逃跑者自己的Scheduler脚本。
+
+## 短信、党首事件、system.player.name(2026-11-28)
+- **`ApplySendSms`**：求值`send_sms`的各字段，用`FindScriptKey(context.self)`记下执行它的脚本，存进`player->GetSms()`。
+- **`DeliverSms(controlled)`**：排空`SmsStore`的待投递队列(一帧最多8轮)。收件人是`controlled`(玩家操控的市民)时只在左上角提示"收到 X 的短信"；否则发`receive_sms`给收件人自己的Scheduler/Job脚本(收件人死亡/离城不发)，回复还发给原短信的发件脚本(`FindScriptByKey`，和`NotifyPuzzleFinished`同一套)。规则见`Core/player/sms.md`。
+- **`BroadcastPartyLeader(event, citizen, controlled)`**：`party_leader_elected/ended`发给主线剧情脚本，`citizen`不是玩家操控的市民时也发给他的Scheduler脚本。
+- **`UpdatePlayerName(name)`**：每帧同步给`Player::SetControlledName`(手机短信的"我")，变化时写系统变量`system.player.name`(脚本给玩家发短信用`"to":"$$system.player.name"`)。
