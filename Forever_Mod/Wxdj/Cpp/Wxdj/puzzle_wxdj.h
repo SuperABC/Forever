@@ -32,8 +32,8 @@ public:
 	// 剧情脚本传来的参数(UPuzzleWidget在Init之前调用)：形如"elem=金木 enemy_elem=火"，值是金木水火土的任意组合，
 	// 设置玩家/敌人的五行属性；不写或写不认识的字就是无属性(和以前完全一样)
 	virtual void SetParam(const std::string& param) override;
-	virtual void Init(Canvas* canvas, PostHandle* post) override;
-	virtual JsonValue* Loop(Canvas* canvas, int ms, PostHandle* post) override;
+	virtual void Init(Canvas* canvas, RequestHandle* request) override;
+	virtual JsonValue* Loop(Canvas* canvas, int ms, RequestHandle* request) override;
 
 	// 存档保存/恢复命名计数器(count)，见Source/Dependence/common/mod_state.md。
 	virtual int GetInstanceCounter() const override { return count; }

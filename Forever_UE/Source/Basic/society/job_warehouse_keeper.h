@@ -12,8 +12,8 @@ public:
 
 	static const char* GetId() { return "job_warehouse_keeper"; }
 	virtual const char* GetType() const override { return "job_warehouse_keeper"; }
-	virtual void DailyPlan(const Time& currentTime, PostHandle* post) override;
-	virtual void ExecNode(const std::string& node, PostHandle* post) override;
+	virtual void DailyPlan(const Time& currentTime, RequestHandle* request) override;
+	virtual void ExecNode(const std::string& node, RequestHandle* request) override;
 	virtual const char* GetName() override;
 	virtual void SetProperty() override {}
 

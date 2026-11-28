@@ -44,4 +44,4 @@ wrapper → `Basic`默认内容的三层结构，`Weapon`是这套结构里Core�
   `Weapon*`）。
 
 ## FireMode / UsesAmmo
-`GetFireMode()`转发`WeaponMod::fireMode`；`UsesAmmo()`=`magazineCapacity>0`，相机这类不用弹药的武器返回false，`FireCustom(post)`转发`WeaponMod::OnFire(post)`(仅`Custom`开火方式用)。由`UForeverWeaponComponent`据此跳过弹药检查/换弹/弹药显示。
+`GetFireMode()`转发`WeaponMod::fireMode`；`UsesAmmo()`=`magazineCapacity>0`，相机这类不用弹药的武器返回false，`FireCustom(request)`转发`WeaponMod::OnFire(request)`(仅`Custom`开火方式用)。由`UForeverWeaponComponent`据此跳过弹药检查/换弹/弹药显示。

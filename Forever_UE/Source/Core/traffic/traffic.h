@@ -9,7 +9,7 @@
 #include "traffic/route.h"
 #include "traffic/route_factory.h"
 
-#include "common/handle.h"
+#include "common/request_handle.h"
 #include "common/utility.h"
 
 #include <unordered_set>

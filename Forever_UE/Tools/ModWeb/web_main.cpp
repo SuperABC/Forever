@@ -56,7 +56,7 @@ extern "C" {
 EMSCRIPTEN_KEEPALIVE void web_setup() {
 	if (host) return;
 	host = new ModHost();
-	StubPost::ResourceRoot() = "/res"; // build_web.bat用--embed-file把Resource/Mod/Basic内嵌到这里
+	StubRequest::ResourceRoot() = "/res"; // build_web.bat用--embed-file把Resource/Mod/Basic内嵌到这里
 
 	ModHost::EnableIds({ TetrisPuzzle::GetId(), AnyKeyPuzzle::GetId(), DodgePuzzle::GetId(), DancePuzzle::GetId(), CoinsPuzzle::GetId(), TubesPuzzle::GetId(), RhythmPuzzle::GetId(), ChasePuzzle::GetId(), TowerPuzzle::GetId(), MinerPuzzle::GetId(), BurgerPuzzle::GetId(), PokerPuzzle::GetId() }, { BounceApp::GetId(), NotesApp::GetId(), MusicApp::GetId() });
 	PuzzleFactory& puzzles = Registry::Get().GetPuzzleFactory();

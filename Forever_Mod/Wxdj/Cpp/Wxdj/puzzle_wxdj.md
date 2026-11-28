@@ -36,7 +36,7 @@
 - **list按整行滚动**：Canvas没有裁剪区域，超出矩形的内容无法截断，所以`scrollOffset`以行为单位，只生成/绘制完整可见的行。
   滚轮(`Canvas::ConsumeMouseWheel`)在右半面板内一刻度滚一行；滚动条滑块可按住拖动(拖动期间只看鼠标y，不要求仍在滑块上)，
   点轨道空白处往点击方向翻一页；行数不超过可见行数时不画滚动条。
-- **招式数据走post查路径**：`Init`向宿主发`{"post":"resource path","name":"xiaohua.txt"}`(Core的`PostImplement`)，
+- **招式数据走post查路径**：`Init`向宿主发`Get "resource path" {"name":"xiaohua.txt"}`(Core的`RequestImplement`)，
   `xiaohua.txt`放在`Wxdj/Cpp/act/`。post为空或加载失败时`loadFailed`置位，`Loop`画一行"招式数据加载失败"并返回`{"result": -1}`。
 - **状态全是实例成员**：宿主每次`start_puzzle`都`new`一个新实例，没有static状态。`GetName()`用`static int count`+`id`拼唯一名，
   `count`通过`GetInstanceCounter`/`SetInstanceCounter`进存档。
@@ -47,8 +47,8 @@
 
 ## 依赖关系
 
-- 依赖：`Dependence`的`PuzzleMod`/`Canvas`(含`ConsumeMouseWheel`)/`PostHandle`/`JsonValue`，本目录`battle/`。
-- Core端依赖`"resource path"`查询(`Config::GetResourceFilePath`)；UE端`UPuzzleWidget`负责现场构造`PostImplement`传进
+- 依赖：`Dependence`的`PuzzleMod`/`Canvas`(含`ConsumeMouseWheel`)/`RequestHandle`/`JsonValue`，本目录`battle/`。
+- Core端依赖`"resource path"`查询(`Config::GetResourceFilePath`)；UE端`UPuzzleWidget`负责现场构造`RequestImplement`传进
   `Init`/`Loop`、换算鼠标坐标、转发鼠标滚轮。
 
 ## 玩家五行属性

@@ -18,6 +18,6 @@ void VideoMakerJob::SetProperty() {
 	milestoneNames = { "job_video_maker" };
 }
 
-void VideoMakerJob::DailyPlan(const Time&, PostHandle*) {
+void VideoMakerJob::DailyPlan(const Time&, RequestHandle*) {
 	// 上下班由job_video_maker.script的计时器驱动，这里不排任何C++节点(plans保持为空)。
 }

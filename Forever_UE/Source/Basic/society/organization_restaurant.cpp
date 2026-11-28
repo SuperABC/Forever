@@ -46,29 +46,27 @@ void RestaurantOrganization::MonthlySettle(const OrganizationMonthlyState& state
 	if (delta != 0) AdjustPlan(vacancies, state, "job_restaurant_waiter", delta, 50, 200);
 }
 
-void RestaurantOrganization::CollectServices(Container* script, const vector<string>& stockTypes, PostHandle* post) {
+void RestaurantOrganization::CollectServices(Container* script, const vector<string>& stockTypes, RequestHandle* request) {
 	services.clear();
-	if (!script || !post) return;
+	if (!script || !request) return;
 
 	for (const string& type : stockTypes) {
 		const ValueType* value = script->FindValue("stock." + type);
 		if (!value || ToInt(*value) <= 0) continue;
 
-		JsonValue request;
-		request["post"] = "product info";
-		request["type"] = type;
-		post->Post(request);
-		const JsonValue& info = post->GetResult();
-		if (info["result"].AsString() != "success") continue;
+		JsonValue params(DATA_OBJECT);
+		params["type"] = type;
+		if (request->Get("product info", params) != RequestStatus::Ok) continue;
+		const JsonValue& info = request->GetResponse();
 
 		// 只开放food服务(汉堡)；小麦/牛肉等服务类型为空的货物不卖。
-		string serviceType = info["service type"].AsString();
+		string serviceType = info["service_type"].AsString();
 		if (serviceType != "food") continue;
 
 		ServiceOffer offer;
 		offer.name = type; // 服务名只给自己看：直接用货物类型，ApplyServiceUsage时据此扣库存
 		offer.type = serviceType;
-		offer.unitPrice = static_cast<int64_t>(info["retail price"].AsDouble()) * 2; // 餐厅单价固定为零售价2倍
+		offer.unitPrice = static_cast<int64_t>(info["retail_price"].AsDouble()) * 2; // 餐厅单价固定为零售价2倍
 		offer.quality = 0.5f; // 餐厅服务质量固定0.5，不看商品自身的质量
 		offer.capacity = ToInt(*value); // 能卖的份数就是库存
 		services.push_back(offer);

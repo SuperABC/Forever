@@ -134,7 +134,7 @@ void ShopOrganization::DesignJobsForRoom(const std::string& componentType, const
 `job.md`"驱动方式"一节。`Society`持有`organizationTimerSet`
 （`std::set<std::tuple<Time, Organization*, std::string>>`），
 `kMaxOrganizationTimersPerTick`(16)是这一份的独立上限。`DailyPlan`/`ExecNode`
-也和`JobMod`同步带`PostHandle* post`参数（见`job.md`"按需查地址：PostHandle
+也和`JobMod`同步带`RequestHandle* request`参数（见`job.md`"按需查地址：RequestHandle
 参数"一节）——保持接口对称，即使目前没有具体组织类型真的用到。`ShopOrganization`
 不重写`DailyPlan`/`ExecNode`（用基类默认空实现），这套设施目前没有真正产出任何
 Change，是为将来"组织级调度"（比如发工资）预留的接口，不是死代码。

@@ -42,17 +42,17 @@ void Phone::Resize(int inWidth, int inHeight) {
 	hiddenCanvas.Resize(width, height);
 }
 
-void Phone::TickBackgroundApps(int ms, PostHandle* post, const string& skipType) {
+void Phone::TickBackgroundApps(int ms, RequestHandle* request, const string& skipType) {
 	// 按下标走：App的Loop不会改entries(关App只有任务列表里的手动操作)。
 	for (size_t i = 0; i < entries.size(); i++) {
 		AppEntry& entry = entries[i];
 		if (!entry.initialized || !entry.app || (!skipType.empty() && entry.type == skipType)) continue;
-		entry.app->Loop(&hiddenCanvas, ms, post);
+		entry.app->Loop(&hiddenCanvas, ms, request);
 	}
 }
 
-void Phone::LoopHidden(int ms, PostHandle* post) {
-	TickBackgroundApps(ms, post, string());
+void Phone::LoopHidden(int ms, RequestHandle* request) {
+	TickBackgroundApps(ms, request, string());
 }
 
 void Phone::RecomputeLayout(int w, int h) {
@@ -109,7 +109,7 @@ int Phone::FindEntry(const string& type) const {
 	return -1;
 }
 
-void Phone::LaunchApp(Canvas* canvas, const string& type, PostHandle* post) {
+void Phone::LaunchApp(Canvas* canvas, const string& type, RequestHandle* request) {
 	int index = FindEntry(type);
 	if (index < 0) {
 		AppEntry entry;
@@ -118,17 +118,17 @@ void Phone::LaunchApp(Canvas* canvas, const string& type, PostHandle* post) {
 		entries.push_back(entry);
 		index = static_cast<int>(entries.size()) - 1;
 	}
-	OpenApp(canvas, index, post);
+	OpenApp(canvas, index, request);
 }
 
-void Phone::OpenApp(Canvas* canvas, int entryIndex, PostHandle* post) {
+void Phone::OpenApp(Canvas* canvas, int entryIndex, RequestHandle* request) {
 	AppEntry& entry = entries[entryIndex];
 	if (!entry.initialized) {
-		entry.app->Init(canvas, post);
+		entry.app->Init(canvas, request);
 		entry.initialized = true;
 	}
 	else {
-		entry.app->Refresh(canvas, post);
+		entry.app->Refresh(canvas, request);
 	}
 	currentAppType = entry.type;
 	state = State::InApp;
@@ -143,8 +143,8 @@ void Phone::SaveSnapshot(Canvas* canvas, int entryIndex) {
 	entry.snapshotHeight = canvas->GetHeight();
 }
 
-void Phone::CloseEntry(int entryIndex, PostHandle* post) {
-	if (entries[entryIndex].initialized) entries[entryIndex].app->Exit(post); // 关掉=退出，App收尾(比如停掉自己的音乐)
+void Phone::CloseEntry(int entryIndex, RequestHandle* request) {
+	if (entries[entryIndex].initialized) entries[entryIndex].app->Exit(request); // 关掉=退出，App收尾(比如停掉自己的音乐)
 	delete entries[entryIndex].app;
 	if (entries[entryIndex].type == currentAppType) currentAppType.clear();
 	entries.erase(entries.begin() + entryIndex);
@@ -153,7 +153,7 @@ void Phone::CloseEntry(int entryIndex, PostHandle* post) {
 	}
 }
 
-void Phone::GoHome(Canvas* canvas, PostHandle* post) {
+void Phone::GoHome(Canvas* canvas, RequestHandle* request) {
 	if (state == State::InApp) {
 		int index = FindEntry(currentAppType);
 		if (index >= 0) SaveSnapshot(canvas, index);
@@ -161,7 +161,7 @@ void Phone::GoHome(Canvas* canvas, PostHandle* post) {
 	state = State::Home;
 }
 
-void Phone::GoTaskList(Canvas* canvas, PostHandle* post) {
+void Phone::GoTaskList(Canvas* canvas, RequestHandle* request) {
 	if (state == State::InApp) {
 		int index = FindEntry(currentAppType);
 		if (index >= 0) SaveSnapshot(canvas, index);
@@ -205,7 +205,7 @@ Phone::BottomButton Phone::HitBottomBar(int x, int y) const {
 	return BottomButton::Tasks;
 }
 
-void Phone::HandleHomeInput(Canvas* canvas, PostHandle* post) {
+void Phone::HandleHomeInput(Canvas* canvas, RequestHandle* request) {
 	while (canvas->HasPendingKey()) {
 		int raw = canvas->PopKey();
 		bool released = (raw & KEY_RELEASED_FLAG) != 0;
@@ -225,7 +225,7 @@ void Phone::HandleHomeInput(Canvas* canvas, PostHandle* post) {
 		else if (key == KEY_RIGHT) { if (col < gridCols - 1 && homeSelection + 1 < count) homeSelection++; }
 		else if (key == KEY_UP) { if (row > 0) homeSelection -= gridCols; }
 		else if (key == KEY_DOWN) { if (homeSelection + gridCols < count) homeSelection += gridCols; }
-		else if (key == KEY_ENTER) { LaunchApp(canvas, appTypes[homeSelection], post); return; }
+		else if (key == KEY_ENTER) { LaunchApp(canvas, appTypes[homeSelection], request); return; }
 	}
 
 	while (canvas->HasPendingMouseEvent()) {
@@ -240,13 +240,13 @@ void Phone::HandleHomeInput(Canvas* canvas, PostHandle* post) {
 		int hitIndex = HitHomeGrid(event.x, event.y);
 		if (hitIndex >= 0) {
 			homeSelection = hitIndex;
-			LaunchApp(canvas, appTypes[hitIndex], post);
+			LaunchApp(canvas, appTypes[hitIndex], request);
 			return;
 		}
 	}
 }
 
-void Phone::HandleInAppInput(Canvas* canvas, PostHandle* post) {
+void Phone::HandleInAppInput(Canvas* canvas, RequestHandle* request) {
 	int index = FindEntry(currentAppType);
 
 	// 先把这一帧全部按键弹出来,只处理Phone自己关心的几个,其余原样PushKey还回去——不能
@@ -257,11 +257,11 @@ void Phone::HandleInAppInput(Canvas* canvas, PostHandle* post) {
 		bool released = (raw & KEY_RELEASED_FLAG) != 0;
 		int key = raw & ~KEY_RELEASED_FLAG;
 
-		if (!released && key == KEY_ESCAPE) { GoHome(canvas, post); return; }
-		if (!released && key == KEY_TAB) { GoTaskList(canvas, post); return; }
-		if (!released && key == ' ') { GoHome(canvas, post); return; }
+		if (!released && key == KEY_ESCAPE) { GoHome(canvas, request); return; }
+		if (!released && key == KEY_TAB) { GoTaskList(canvas, request); return; }
+		if (!released && key == ' ') { GoHome(canvas, request); return; }
 		if (!released && key == KEY_BACKSPACE) {
-			if (index >= 0) entries[index].app->Back(canvas, post);
+			if (index >= 0) entries[index].app->Back(canvas, request);
 			continue; // App内部导航,不透传给App::Loop的按键队列
 		}
 		canvas->PushKey(raw);
@@ -272,16 +272,16 @@ void Phone::HandleInAppInput(Canvas* canvas, PostHandle* post) {
 	for (const MouseEvent& event : pendingMouse) {
 		if (event.down && event.y >= barY) {
 			BottomButton hit = HitBottomBar(event.x, event.y);
-			if (hit == BottomButton::Back) { if (index >= 0) entries[index].app->Back(canvas, post); }
-			else if (hit == BottomButton::Home) { GoHome(canvas, post); return; }
-			else if (hit == BottomButton::Tasks) { GoTaskList(canvas, post); return; }
+			if (hit == BottomButton::Back) { if (index >= 0) entries[index].app->Back(canvas, request); }
+			else if (hit == BottomButton::Home) { GoHome(canvas, request); return; }
+			else if (hit == BottomButton::Tasks) { GoTaskList(canvas, request); return; }
 			continue; // 落在工具栏范围但没命中按钮：丢弃，不透传给App
 		}
 		canvas->PushMouseButton(event.button, event.down);
 	}
 }
 
-void Phone::HandleTaskListInput(Canvas* canvas, PostHandle* post) {
+void Phone::HandleTaskListInput(Canvas* canvas, RequestHandle* request) {
 	while (canvas->HasPendingKey()) {
 		int raw = canvas->PopKey();
 		bool released = (raw & KEY_RELEASED_FLAG) != 0;
@@ -300,8 +300,8 @@ void Phone::HandleTaskListInput(Canvas* canvas, PostHandle* post) {
 		else if (key == KEY_RIGHT) { if (col < taskCols - 1 && taskSelection + 1 < count) taskSelection++; }
 		else if (key == KEY_UP) { if (row > 0) taskSelection -= taskCols; }
 		else if (key == KEY_DOWN) { if (taskSelection + taskCols < count) taskSelection += taskCols; }
-		else if (key == KEY_ENTER) { OpenApp(canvas, taskSelection, post); return; }
-		else if (key == KEY_BACKSPACE) { CloseEntry(taskSelection, post); return; }
+		else if (key == KEY_ENTER) { OpenApp(canvas, taskSelection, request); return; }
+		else if (key == KEY_BACKSPACE) { CloseEntry(taskSelection, request); return; }
 		else if (key == ' ' || key == KEY_ESCAPE || key == KEY_TAB) { state = State::Home; return; }
 	}
 
@@ -318,15 +318,15 @@ void Phone::HandleTaskListInput(Canvas* canvas, PostHandle* post) {
 		int hitIndex = HitTaskGrid(event.x, event.y);
 		if (hitIndex < 0) continue;
 
-		if (HitTaskCloseButton(hitIndex, event.x, event.y)) { CloseEntry(hitIndex, post); return; }
+		if (HitTaskCloseButton(hitIndex, event.x, event.y)) { CloseEntry(hitIndex, request); return; }
 
 		taskSelection = hitIndex;
-		OpenApp(canvas, hitIndex, post);
+		OpenApp(canvas, hitIndex, request);
 		return;
 	}
 }
 
-void Phone::RenderHome(Canvas* canvas, PostHandle* post) {
+void Phone::RenderHome(Canvas* canvas, RequestHandle* request) {
 	canvas->SetColor(25, 25, 35);
 	canvas->ClearScreen();
 
@@ -335,12 +335,9 @@ void Phone::RenderHome(Canvas* canvas, PostHandle* post) {
 	string title = "HOME";
 	canvas->PutString(title, width / 2 - canvas->StringWidth(title) / 2, height / 60);
 
-	if (post) {
-		JsonValue request(DATA_OBJECT);
-		request["post"] = "game time";
-		post->Post(request);
-		const JsonValue& result = post->GetResult();
-		if (result["result"].AsString() == "success") {
+	if (request && request->Get("game time") == RequestStatus::Ok) {
+		const JsonValue& result = request->GetResponse();
+		{
 			canvas->PutString(result["date"].AsString(), width / 40, height / 60);
 			string time = result["time"].AsString();
 			canvas->PutString(time, width - canvas->StringWidth(time) - width / 40, height / 60);
@@ -363,12 +360,8 @@ void Phone::RenderHome(Canvas* canvas, PostHandle* post) {
 		canvas->PutString(label, cellX + (cellWidth - canvas->StringWidth(label)) / 2, iconY + iconSize + height / 200);
 
 		// 短信是Core内置App，Phone直接知道它：有未读就在图标右上角画红色角标和数字。mod App没有角标。
-		if (appTypes[i] == SmsApp::GetId() && post) {
-			JsonValue request(DATA_OBJECT);
-			request["post"] = "sms unread";
-			post->Post(request);
-			const JsonValue& result = post->GetResult();
-			const int unread = result["result"].AsString() == "success" ? result["count"].AsInt() : 0;
+		if (appTypes[i] == SmsApp::GetId() && request) {
+			const int unread = request->Get("sms unread") == RequestStatus::Ok ? request->GetResponse()["count"].AsInt() : 0;
 			if (unread > 0) {
 				const int radius = max(8, iconSize / 6);
 				const int badgeX = iconX + iconSize - radius / 2, badgeY = iconY + radius / 2;
@@ -452,20 +445,20 @@ void Phone::RenderBottomBar(Canvas* canvas) {
 		tasksX + square / 2 + offset, centerY + square / 2 + offset, false);
 }
 
-int Phone::Loop(Canvas* canvas, int ms, PostHandle* post) {
+int Phone::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	pendingClose = false;
 
 	switch (state) {
-	case State::Home: HandleHomeInput(canvas, post); break;
-	case State::InApp: HandleInAppInput(canvas, post); break;
-	case State::TaskList: HandleTaskListInput(canvas, post); break;
+	case State::Home: HandleHomeInput(canvas, request); break;
+	case State::InApp: HandleInAppInput(canvas, request); break;
+	case State::TaskList: HandleTaskListInput(canvas, request); break;
 	}
 
 	switch (state) {
-	case State::Home: RenderHome(canvas, post); break;
+	case State::Home: RenderHome(canvas, request); break;
 	case State::InApp: {
 		int index = FindEntry(currentAppType);
-		if (index >= 0) entries[index].app->Loop(canvas, ms, post);
+		if (index >= 0) entries[index].app->Loop(canvas, ms, request);
 		else state = State::Home;
 		break;
 	}
@@ -473,7 +466,7 @@ int Phone::Loop(Canvas* canvas, int ms, PostHandle* post) {
 	}
 	RenderBottomBar(canvas);
 	// 其余打开过的App在后台只跑逻辑不画(前台那个上面已经跑过了)。
-	TickBackgroundApps(ms, post, state == State::InApp ? currentAppType : string());
+	TickBackgroundApps(ms, request, state == State::InApp ? currentAppType : string());
 
 	return pendingClose ? 1 : 0;
 }

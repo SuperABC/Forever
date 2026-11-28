@@ -20,7 +20,7 @@ const char* NotesApp::GetName() {
 	return name.data();
 }
 
-void NotesApp::Init(Canvas* canvas, PostHandle* post) {
+void NotesApp::Init(Canvas* canvas, RequestHandle* request) {
 	notes = {
 		{ "Welcome", "This is the Notes test app.\nTap a row to open it,\nthen use Back to return." },
 		{ "Todo", "1. Finish phone shell\n2. Test task switching\n3. Ship it" },
@@ -38,7 +38,7 @@ int NotesApp::HitRow(int x, int y) const {
 	return row;
 }
 
-void NotesApp::Loop(Canvas* canvas, int ms, PostHandle* post) {
+void NotesApp::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	while (canvas->HasPendingKey()) {
 		int raw = canvas->PopKey();
 		bool released = (raw & KEY_RELEASED_FLAG) != 0;
@@ -66,12 +66,12 @@ void NotesApp::Loop(Canvas* canvas, int ms, PostHandle* post) {
 	else RenderDetail(canvas);
 }
 
-void NotesApp::Back(Canvas* canvas, PostHandle* post) {
+void NotesApp::Back(Canvas* canvas, RequestHandle* request) {
 	if (screen == Screen::Detail) screen = Screen::List;
 	// 已经在列表：没有更上一级可退，什么都不做(交给Phone决定是否要离开这个App)
 }
 
-void NotesApp::Refresh(Canvas* canvas, PostHandle* post) {
+void NotesApp::Refresh(Canvas* canvas, RequestHandle* request) {
 	// 停在离开前的screen/selection，不重置——从后台切回来时应该看到跟切走前一样的页面。
 	if (screen == Screen::List) RenderList(canvas);
 	else RenderDetail(canvas);

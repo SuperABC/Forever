@@ -7,6 +7,7 @@
 #include "player/weather.h"
 #include "player/music.h"
 #include "player/sms.h"
+#include "player/settings.h"
 
 #include <string>
 #include <unordered_map>
@@ -34,9 +35,8 @@ public:
 	// 初始化玩家时钟：创建Time，默认设为kStartHour点（真正的起始日期由调用方随后SetTime决定）。
 	void Init();
 
-	// 时钟周期更新：按真实帧时长推进游戏时钟。time_flow_ratio默认10.0(1真实秒=10游戏分钟)，可以被主线剧情
-	// .script的global_settings.time_flow_ratio字段覆盖（见SetTimeFlowRatio），见
-	// player.md"time_flow_ratio"一节。
+	// 时钟周期更新：按真实帧时长推进游戏时钟，流速是全局设置time_flow_ratio(默认10.0，1真实秒=10游戏分钟)，
+	// 见player.md"time_flow_ratio"一节、settings.md。
 	// @delta: 本帧时长（秒）
 	void Tick(float delta);
 
@@ -44,10 +44,9 @@ public:
 	// 玩家身上/地上资产的add_option/remove_option。
 	bool ApplyChange(const Change* change, const ScriptContext& context);
 
-	// 覆盖time_flow_ratio——EnsurePlayerGenerated()读主线脚本global_settings后调用，
-	// 运行时也可由global_setting Change调用；没有声明则保持默认值10.0。
-	void SetTimeFlowRatio(double ratio);
-	double GetTimeFlowRatio() const { return timeFlowRatio; }
+	// 全局设置字典(任意键值，随存档)，见settings.md。时钟流速是其中的time_flow_ratio键(GlobalSettings::kTimeFlowRatio)。
+	GlobalSettings& GetSettings() { return settings; }
+	const GlobalSettings& GetSettings() const { return settings; }
 
 	// 获取游戏时钟
 	Time* GetTime() const;
@@ -65,7 +64,7 @@ public:
 	Weather& GetWeather() { return weather; }
 	const Weather& GetWeather() const { return weather; }
 
-	// 音乐音轨(按轨道名独立)：post {"post":"music"}和music change都改它，UE层每帧对照着播并回写进度，见music.md。随存档。
+	// 音乐音轨(按轨道名独立)：Post "music track"请求和music change都改它，UE层每帧对照着播并回写进度，见music.md。随存档。
 	MusicTracks& GetMusic() { return music; }
 	const MusicTracks& GetMusic() const { return music; }
 
@@ -221,9 +220,8 @@ private:
 	// 上一次Tick/SetTime时的游戏天数，用于跨天检测
 	int day = -1;
 
-	// 默认1现实秒=10游戏分钟，一天(1440分钟)需要144现实秒(2.4分钟)。未被脚本
-	// (global_settings.time_flow_ratio)覆盖时就是这个值生效。
-	double timeFlowRatio = 10.0;
+	// 全局设置字典。time_flow_ratio默认10.0：1现实秒=10游戏分钟，一天(1440分钟)需要144现实秒(2.4分钟)。
+	GlobalSettings settings;
 	// Tick里还没凑够1毫秒的零头(毫秒)，累加到下一帧；时钟只走整毫秒。不进存档(不到1毫秒)。
 	double pendingMilliseconds = 0.0;
 

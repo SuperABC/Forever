@@ -161,7 +161,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 		mother->ClearPregnancy();
 		mother->SetLastBirth(today);
 		Citizen* child = populace.SpawnNewborn(father ? father : mother, today);
-		if (!child) continue; // 取名一直撞车(理论上不会)：这次生育作废
+		if (!child) continue; // 只有取名mod返回空串时为空(撞名重试用完会直接抛异常退出本局，不会走到这里)
 		child->SetInEconomy(true); // 账户第一次有进账时才建，开局余额就是0
 		Room* home = mother->GetRoom();
 		if (father && father->IsActive() && father->GetRoom() && father->GetRoom() == mother->GetRoom()) home = father->GetRoom();

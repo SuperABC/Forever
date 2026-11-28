@@ -6,6 +6,7 @@
 #include "common/error.h"
 #include "common/json.h"
 #include "common/config.h"
+#include "player/settings.h"
 
 #include <fstream>
 #include <filesystem>
@@ -107,12 +108,12 @@ string Script::GetTask() const {
 }
 
 vector<ScriptAction>& Script::WrapScript(const Event* event, const vector<ScriptAction>& actions,
-	const ScriptContext& context, PostHandle* post) {
+	const ScriptContext& context, RequestHandle* request) {
 	if (!mod) {
 		passThrough = actions; // 没有钩子：原样放行
 		return passThrough;
 	}
-	MOD_CALL(mod, mod->WrapScript(event, actions, context, post));
+	MOD_CALL(mod, mod->WrapScript(event, actions, context, request));
 	return mod->actionStack.back();
 }
 
@@ -172,8 +173,16 @@ void Script::ReadScript(const string& path) {
 		for (auto n : root["names"]) {
 			fileCache.nameReserve.push_back(n.AsString());
 		}
-		if (!root["global_settings"]["time_flow_ratio"].IsNull()) {
-			fileCache.globalSettings["time_flow_ratio"] = ValueType(root["global_settings"]["time_flow_ratio"].AsDouble());
+		// global_settings：任意键，值是JSON标量(布尔/整数/小数/字符串)，开局写进全局设置字典(Core/player/settings.md)。
+		// 对象/数组/null不是合法的设置值，报警告跳过。
+		if (root["global_settings"].IsObject()) {
+			const JsonValue& settings = root["global_settings"];
+			for (auto it = settings.begin(); it != settings.end(); ++it) {
+				const string key = it.name();
+				ValueType value;
+				if (GlobalSettings::FromJson(*it, value)) fileCache.globalSettings[key] = value;
+				else debugf(DebugLevel::Warning, "global_settings.%s in %s is not a scalar value, ignored.\n", key.c_str(), path.c_str());
+			}
 		}
 		for (auto dep : root["mod_dependences"]) {
 			fileCache.modDependences.push_back(dep.AsString());
@@ -242,7 +251,7 @@ const vector<string>& Script::GetModDependences(const string& path) {
 	return it != caches.end() ? it->second.modDependences : empty;
 }
 
-vector<ScriptAction> Script::MatchEvent(Event* event, ScriptContext context, PostHandle* post) {
+vector<ScriptAction> Script::MatchEvent(Event* event, ScriptContext context, RequestHandle* request) {
 	context.self = this;
 
 	vector<ScriptAction> actions;
@@ -297,7 +306,7 @@ vector<ScriptAction> Script::MatchEvent(Event* event, ScriptContext context, Pos
 	// 这里立刻拷贝成Script/Core自己分配的vector（ScriptAction只是两个裸指针的variant，拷贝本身
 	// 不跨堆），再AutoPop弹出mod那一层——拷贝必须在AutoPop之前，AutoPop一旦执行，前面这个引用
 	// 就失效了。
-	vector<ScriptAction> result(WrapScript(event, actions, context, post));
+	vector<ScriptAction> result(WrapScript(event, actions, context, request));
 	AutoPop();
 	return result;
 }

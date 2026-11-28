@@ -121,7 +121,8 @@ public:
 	void PutRawImage(const uint8_t* srcBGRA, int srcWidth, int srcHeight, int x, int y, int dstWidth, int dstHeight);
 
 	// 从磁盘加载图片到outBitmap(BGRA,保留alpha,路径UTF-8),失败返回false且outBitmap不变,格式见canvas.md。
-	bool LoadImageFile(const std::string& path, Bitmap& outBitmap) const;
+	// 不用任何画布状态，所以是static。
+	static bool LoadImageFile(const std::string& path, Bitmap& outBitmap);
 
 	// 缩放到dstWidth x dstHeight(<=0=原尺寸)画在(x,y),双线性采样,按图片alpha(再乘SetAlpha)混合。
 	void PutBitmap(const Bitmap& bitmap, int x, int y, int dstWidth = 0, int dstHeight = 0);
@@ -176,7 +177,7 @@ private:
 	void AllocateBuffer(); // 内部辅助：按当前width/height重新分配buffer并填充黑色不透明背景，Init/Resize共用
 };
 
-class PostHandle;
+class RequestHandle;
 
-// mod读自己随包图片的统一入口:经PostHandle的"resource path"查询按文件名找到图片再解码,文件名约定见canvas.md。
-bool LoadModImage(PostHandle* post, const std::string& fileName, Bitmap& outBitmap);
+// mod读自己随包图片的统一入口:经RequestHandle的"resource path"查询按文件名找到图片再解码,文件名约定见canvas.md。
+bool LoadModImage(RequestHandle* request, const std::string& fileName, Bitmap& outBitmap);

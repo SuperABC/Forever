@@ -3,7 +3,7 @@
 #include "common/mod_test.h"
 #include "common/mod_state.h"
 #include "player/canvas.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 
 #include <string>
 
@@ -27,20 +27,20 @@ public:
 	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod_test.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
 	// 第一次打开时调用一次;canvas只用来读尺寸布局初始状态(分辨率动态),不持有所有权。
-	virtual void Init(Canvas* canvas, PostHandle* post) = 0;
+	virtual void Init(Canvas* canvas, RequestHandle* request) = 0;
 
 	// 前台运行时每帧调用,在canvas上画界面;不返回int,退出/切换由Phone决定。
-	virtual void Loop(Canvas* canvas, int ms, PostHandle* post) = 0;
+	virtual void Loop(Canvas* canvas, int ms, RequestHandle* request) = 0;
 
 	// 收到"返回"操作时调用,多级页面的App在这里弹出导航栈。
-	virtual void Back(Canvas* canvas, PostHandle* post) = 0;
+	virtual void Back(Canvas* canvas, RequestHandle* request) = 0;
 
 	// 从后台切回前台时调用:不重新Init,按已有状态重画。
-	virtual void Refresh(Canvas* canvas, PostHandle* post) = 0;
+	virtual void Refresh(Canvas* canvas, RequestHandle* request) = 0;
 
 	// 在任务列表里被关掉时调用一次(随后实例被销毁)，App在这里收尾，比如Music停掉自己的音轨。
 	// 只有关掉才调：退回桌面/切到别的App不算退出；整局结束(手机随世界销毁)也不调。默认什么都不做。
-	virtual void Exit(PostHandle* post) {}
+	virtual void Exit(RequestHandle* request) {}
 
 	// ---- 存档(见common/mod_state.md) ----
 	virtual void SaveState(StateWriter&) const {}

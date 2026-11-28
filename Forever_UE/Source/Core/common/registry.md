@@ -5,7 +5,7 @@
 持有全部23个concept(对照表见`common/loader.md`)的`ModLoader`+23个Factory，把"mod dll的发现/注册"和
 "每个持有者(`Map`/`Populace`/`Society`/`Story`/`Industry`/`Traffic`/`Player`)每次开局实际生成一遍对象、
 结束时释放、下次开局重新生成"这两件事在生命周期上彻底分开：dll只加载一次，持有者只持有Factory的引用。
-`common/`是Core里各域都可以依赖的顶层位置(和`implement.h`的`PostHandle`实现同款定位)。
+`common/`是Core里各域都可以依赖的顶层位置(和`request_implement.h`的`RequestHandle`实现同款定位)。
 
 ## 关键设计
 

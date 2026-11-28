@@ -5,14 +5,14 @@
 ## 谁来改、谁来播
 
 - **改**：两个入口，同一套操作(`MusicTracks::Apply(op, track, asset, loop, position)`)：
-  - post handle：`{"post":"music","track":"…","op":"play|pause|resume|stop|seek","asset":"…","loop":true,"position":12.5}`，
-    返回`success`或`fail`+`msg`(见`Core/common/implement.md`)；
+  - 请求：`Post "music track" {"track":"…","op":"play|pause|resume|stop|seek","asset":"…","loop":true,"position":12.5}`，
+    成功200，没有这条音轨404，其它不合法400，失败原因在响应体`error`里(见`Core/common/request_implement.md`)；
   - change：`{"type":"music", "track", "op", "asset", "loop", "position"}`，字段都是表达式，`Player::ApplyChange`求值后调`Apply`
     (见`Dependence/story/change.md`)。
 - **播**：Core只记"应该是什么样"，不发命令。UE的`UForeverMusicFrameworkComponent`每帧对照一遍：Core有它没有、或者`generation`变了
   → 从`position`开始(重新)放；`paused`变了 → 暂停/继续；Core里没了 → 停掉。播放中的实际进度、时长、状态再用`Report`写回
   (见`Source/Forever/Framework/ForeverMusicFrameworkComponent.md`)。所以`position`/`duration`/`status`是UE写的，存档拿到的是真实进度。
-- **查**：post `{"post":"music status","track":"…"}`返回`asset`/`state`(loading/playing/paused/ended/error)/`position`/`duration`/`loop`。
+- **查**：请求`Get "music track" {"track":"…"}`返回`asset`/`state`(loading/playing/paused/ended/error)/`position`/`duration`/`loop`。
 
 ## 操作语义
 

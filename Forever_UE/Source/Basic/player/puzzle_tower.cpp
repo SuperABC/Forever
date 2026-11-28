@@ -11,7 +11,7 @@ void TowerPuzzle::SetParam(const string& param) {
 	params.Parse(param);
 }
 
-void TowerPuzzle::Init(Canvas* canvas, PostHandle* post) {
+void TowerPuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	rng.Seed(params);
 	lives = livesLeft = max(1, params.GetInt("lives", 3));
 	swing = max(0.01, params.GetDouble("swing", 1.0));
@@ -73,7 +73,7 @@ void TowerPuzzle::Drop() {
 	blockBottom = camY + (groundScreenY - screenBottom);
 }
 
-JsonValue* TowerPuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* TowerPuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	PuzzleInput input;
 	input.Poll(canvas);
 	if (input.Key(KEY_ESCAPE)) return Finish(state == DONE);

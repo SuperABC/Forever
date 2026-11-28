@@ -55,7 +55,7 @@ Party* Polit::GetRulingParty() const {
 	return nullptr;
 }
 
-void Polit::Init(PostHandle& post, const Time& now) {
+void Polit::Init(RequestHandle& request, const Time& now) {
 	CORE_RANDOM_SCOPE("core.polit");
 	if (!populace || !map) return;
 
@@ -94,7 +94,7 @@ void Polit::Init(PostHandle& post, const Time& now) {
 		for (int attempt = 1; attempt <= kMeetingRoomAttempts; attempt++) {
 			{
 				RandomScope scope(RandomRegistry::GetInstanceStream(mod));
-				MOD_CALL(mod, mod->ChooseMeetingRoom(&post));
+				MOD_CALL(mod, mod->ChooseMeetingRoom(&request));
 			}
 			string address = mod->meetingAddress;
 			if (address.empty()) {

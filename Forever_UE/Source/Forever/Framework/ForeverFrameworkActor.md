@@ -70,7 +70,7 @@
 **必须在`UpdateWind`之前**，风的倍数由它写入) → `UpdateWind` → `UpdateLamps` → 调度。
 
 调度：`crossedDay = bIsFirstTick || player->CrossDay()`(开局当天时钟刚设好，不会天然跨天，第一帧强制当作跨天，否则第一天的Job/Organization调度表永远生成不出来)。
-现场构造一个只覆盖这一帧的`PostImplement`(Job/OrganizationMod通过`Post()`查市民家/工位地址，见`Core/common/implement.md`)，依次`Tick`：map → populace → society(两者的回调
+现场构造一个只覆盖这一帧的`RequestImplement`(Job/OrganizationMod通过`Post()`查市民家/工位地址，见`Core/common/request_implement.md`)，依次`Tick`：map → populace → society(两者的回调
 构造per-entity的`ScriptContext`，`context.self`指向`citizen->GetJob()->GetScript()`/`organization->GetScript()`，对每个`Change*`调`ApplyChange`；`Change*`所有权在产出它的mod实例上，这里只读) →
 `Economy::SyncIndustry` → industry → 每日经济(`crossedDay`时`Economy::Daily`，货款/服务/房租/工资/补助/月初分红，之后检查`Ledger::Total()==0`否则报错，见`Core/society/economy.md`) →
 traffic(并把`ConsumeStopEvents`转成`EnterStopEvent`/`LeaveStopEvent`广播给公交自己的script) → story → `FireExpiredTimers`。
@@ -89,7 +89,7 @@ traffic(并把`ConsumeStopEvents`转成`EnterStopEvent`/`LeaveStopEvent`广播�
 populace/society的Tick回调、`UForeverStoryFrameworkComponent::BroadcastGameStart`的回调等任何地方产出的`Change`都走这一个函数。顺序：
 1. 先判`change->GetCondition()`(非空且求值为假就不执行)，`for_range`的子change等也经过这里。
 2. 需要UE层能力的类型直接处理并`return`：`NPCNavigateChange`(按姓名/房间地址反查，查不到再当表达式求值后查，调`RequestWalk`)、`NPCTeleportChange`(destination写`home`=市民的家)、
-   `GlobalSettingChange`(目前只认`time_flow_ratio`)、`PlaceHolderChange`(`ScriptMod::FindLabel`的锚点，什么都不做)、`DebugPrintChange`、`ForRangeChange`(递归，上限`kMaxForRangeIterations`=1000，循环变量写进当前脚本变量池)、
+   `PlaceHolderChange`(`ScriptMod::FindLabel`的锚点，什么都不做)、`DebugPrintChange`、`ForRangeChange`(递归，上限`kMaxForRangeIterations`=1000，循环变量写进当前脚本变量池)、
    `GlobalMessageChange`、`NPCReviveChange`/`SpawnNpcChange`(`ApplyReviveNpc`/`ApplySpawnNpc`)、计时器/操控权/小游戏/商店/工资/载具上下车等转发给`storyFramework->Apply*`，
    背包四个Change转发给`assetFramework`，测试导航/载具命令转发给`trafficFramework`/`populaceFramework`。这些都需要Core域看不到的`Room*`/`ACitizenElement`/`GEngine`/`APlayerController`/UMG。
 3. 其余类型转发给map/populace/society/industry/traffic/story/player七个域的`ApplyChange`，谁认识(返回true)就处理，同一种Change可以有多个域认识(如`add_option`门/市民/车辆各管各的)。
@@ -104,7 +104,7 @@ populace/society的Tick回调、`UForeverStoryFrameworkComponent::BroadcastGameS
 
 ## 依赖关系
 
-- 依赖：13个域组件头文件；Core的`map/populace/society/industry/traffic/story/player`及各自`*_save.h`、`common/registry.h`/`config.h`/`error.h`/`implement.h`/`save.h`、`story/change.h`/`script.h`；
+- 依赖：13个域组件头文件；Core的`map/populace/society/industry/traffic/story/player`及各自`*_save.h`、`common/registry.h`/`config.h`/`error.h`/`request_implement.h`/`save.h`、`story/change.h`/`script.h`；
   `Element/CitizenElement`/`VehicleElement`/`BuildingElement`/`DoorComponent`；`Mod/ForeverSaveSubsystem`；`Player/ForeverPlayerController`。
 - 被`AForeverPlayerGameMode`引用：场景里没有已放置的实例时动态`SpawnActor`一个兜底，见`ForeverPlayerGameMode.md`。各域组件通过`Cast<AForeverFrameworkActor>(GetOwner())`取域指针。
 

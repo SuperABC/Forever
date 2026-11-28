@@ -1107,7 +1107,7 @@ private:
 
 };
 
-// 音乐音轨：按轨道名播放/暂停/继续/停止/跳转(op="play|pause|resume|stop|seek")，和post {"post":"music"}同一套，
+// 音乐音轨：按轨道名播放/暂停/继续/停止/跳转(op="play|pause|resume|stop|seek")，和Post "music track"请求同一套，
 // 由Player::ApplyChange改Core的音轨状态(MusicTracks)，UE层对照着播，见Core/player/music.md。全部字段都是表达式。
 // asset：'/'开头=UE声音资产路径，否则=resource_paths里的.wav/.ogg/.mp3文件名(同对话语音)，只有play要；
 // loop：play时是否循环(求值为"true"/"1"算真)；position：seek的秒数。

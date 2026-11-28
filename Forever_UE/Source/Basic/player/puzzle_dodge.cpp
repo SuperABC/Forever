@@ -9,13 +9,13 @@ void DodgePuzzle::SetParam(const string& param) {
 	params.Parse(param);
 }
 
-void DodgePuzzle::Init(Canvas* canvas, PostHandle* post) {
+void DodgePuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	rng.Seed(params);
 	speed0 = params.GetDouble("speed", 0.24);
 	accel = params.GetDouble("accel", 1.15);
 	interval = max(1.0, params.GetDouble("interval", 10.0));
 	ratioMax = max(1.0, params.GetDouble("ratio", 3.0));
-	hasImage = LoadModImage(post, "puzzle_dodge_bg.png", image);
+	hasImage = LoadModImage(request, "puzzle_dodge_bg.png", image);
 
 	speed = speed0;
 	redX = redY = 0.5;
@@ -87,7 +87,7 @@ JsonValue* DodgePuzzle::Finish(bool completed) {
 	return &result;
 }
 
-JsonValue* DodgePuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* DodgePuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	PuzzleInput input;
 	input.Poll(canvas);
 	if (input.Key(KEY_ESCAPE)) return Finish(dead);

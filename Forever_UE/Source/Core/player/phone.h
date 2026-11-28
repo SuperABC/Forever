@@ -2,7 +2,7 @@
 
 #include "player/app.h"
 #include "player/canvas.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 
 #include <string>
 #include <vector>
@@ -32,15 +32,15 @@ public:
 	// 每帧调用一次
 	// @canvas: 画布，不持有所有权
 	// @ms: 距上一帧的毫秒数
-	// @post: 向Core发起查询的句柄(主屏日期/时间靠这个查"game time"，见Core/common/implement.cpp)
+	// @request: 向Core发请求的句柄(主屏日期/时间靠Get "game time"，见Core/common/request_implement.md)
 	// @return: 0表示继续，非0表示请求关闭整个手机UI(目前只有Home界面按ESC才会触发)
 	// 打开过(在最近任务里、还没被关掉)的App每帧都跑：前台那个用canvas画，其余的用一块关掉绘制的画布(hiddenCanvas)
 	// 只跑逻辑(比如Music app放完一首接下一首)。后台App没有输入。
-	int Loop(Canvas* canvas, int ms, PostHandle* post);
+	int Loop(Canvas* canvas, int ms, RequestHandle* request);
 
 	// 手机关着(宿主不显示)时每帧调用：所有打开过的App都用不绘制的画布只跑逻辑。开局手机还没创建、在任务列表里
 	// 关掉的App已经被delete，都不会跑。
-	void LoopHidden(int ms, PostHandle* post);
+	void LoopHidden(int ms, RequestHandle* request);
 
 	// 桌面上的App类型(图标顺序)，Init之后有效。
 	const std::vector<std::string>& GetAppTypes() const { return appTypes; }
@@ -81,7 +81,7 @@ private:
 	std::vector<AppEntry> entries;     // 打开过的App("最近任务")
 	Canvas hiddenCanvas;               // 后台App用的画布：和真画布同尺寸，关掉绘制(Canvas::SetDrawEnabled(false))
 	// 不在前台的、已经Init过的App各跑一帧逻辑(skipType=前台那个，空=全部)。
-	void TickBackgroundApps(int ms, PostHandle* post, const std::string& skipType);
+	void TickBackgroundApps(int ms, RequestHandle* request, const std::string& skipType);
 	State state = State::Home;
 	int homeSelection = 0;
 	int taskSelection = 0;
@@ -96,29 +96,29 @@ private:
 	int FindEntry(const std::string& type) const;
 
 	// 从桌面/任务列表点开一个App：entries里没有就先创建一个新的App*，再转发给OpenApp。
-	void LaunchApp(Canvas* canvas, const std::string& type, PostHandle* post);
+	void LaunchApp(Canvas* canvas, const std::string& type, RequestHandle* request);
 
 	// 打开entries[entryIndex]：第一次(initialized==false)调App::Init，否则调App::Refresh
 	// (从后台恢复不重新Init)。
-	void OpenApp(Canvas* canvas, int entryIndex, PostHandle* post);
+	void OpenApp(Canvas* canvas, int entryIndex, RequestHandle* request);
 
 	void SaveSnapshot(Canvas* canvas, int entryIndex);
-	void CloseEntry(int entryIndex, PostHandle* post); // 先调App::Exit，再从entries里erase，delete App*
+	void CloseEntry(int entryIndex, RequestHandle* request); // 先调App::Exit，再从entries里erase，delete App*
 
 	// 离开当前InApp状态前先存缩略图，再切到Home/TaskList状态。
-	void GoHome(Canvas* canvas, PostHandle* post);
-	void GoTaskList(Canvas* canvas, PostHandle* post);
+	void GoHome(Canvas* canvas, RequestHandle* request);
+	void GoTaskList(Canvas* canvas, RequestHandle* request);
 
-	void HandleHomeInput(Canvas* canvas, PostHandle* post);
+	void HandleHomeInput(Canvas* canvas, RequestHandle* request);
 
 	// InApp状态下，只拦截Phone自己关心的几个键(ESC/Tab/Space/Backspace)，其余按键/鼠标
 	// 事件原样PushKey/PushMouseButton还给队列，留给当前App的Loop()自己消费(未命中的输入
 	// 事件重新入队交给下一层处理)。
-	void HandleInAppInput(Canvas* canvas, PostHandle* post);
+	void HandleInAppInput(Canvas* canvas, RequestHandle* request);
 
-	void HandleTaskListInput(Canvas* canvas, PostHandle* post);
+	void HandleTaskListInput(Canvas* canvas, RequestHandle* request);
 
-	void RenderHome(Canvas* canvas, PostHandle* post);
+	void RenderHome(Canvas* canvas, RequestHandle* request);
 	void RenderTaskList(Canvas* canvas);
 	void RenderBottomBar(Canvas* canvas);
 

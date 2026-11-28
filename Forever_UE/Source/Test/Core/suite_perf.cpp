@@ -148,14 +148,14 @@ namespace {
 			if (target < next) next = target;
 			world.player->SetTime(next);
 			WorldStep::Step(domains, world.player->CrossDay(), hooks);
-			PostImplement post(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+			RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
 			for (int round = 0; round < 256; round++) {
 				const bool populaceDue = world.populace->HasDueTimers(*world.player->GetTime());
 				const bool societyDue = world.society->HasDueTimers(*world.player->GetTime());
 				if (!populaceDue && !societyDue) break;
 				drainRounds++;
-				if (populaceDue) WorldStep::TickPopulace(domains, false, post, hooks);
-				if (societyDue) WorldStep::TickSociety(domains, false, post, hooks);
+				if (populaceDue) WorldStep::TickPopulace(domains, false, request, hooks);
+				if (societyDue) WorldStep::TickSociety(domains, false, request, hooks);
 			}
 		}
 		const double total = chrono::duration<double>(chrono::steady_clock::now() - begin).count();

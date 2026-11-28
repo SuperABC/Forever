@@ -279,8 +279,8 @@ namespace {
 				if (!(in >> name >> x >> y)) return false;
 				in >> iw >> ih;
 				Bitmap bitmap;
-				StubPost post;
-				if (!LoadModImage(&post, name, bitmap)) { fprintf(stderr, "LoadModImage failed: %s\n", name.c_str()); return false; }
+				StubRequest request;
+				if (!LoadModImage(&request, name, bitmap)) { fprintf(stderr, "LoadModImage failed: %s\n", name.c_str()); return false; }
 				printf("image %s %dx%d\n", name.c_str(), bitmap.width, bitmap.height);
 				host.GetCanvas().SetAlpha(1.f);
 				host.GetCanvas().PutBitmap(bitmap, x, y, iw, ih);
@@ -357,7 +357,7 @@ int main(int argc, char** argv) {
 		dir = dir.substr(0, dir.find_last_of("\\/") + 1);
 		options.resourceDir = dir + "../../Resource";
 	}
-	StubPost::ResourceRoot() = options.resourceDir;
+	StubRequest::ResourceRoot() = options.resourceDir;
 
 	ModHost host;
 	for (const string& dll : options.dlls) {

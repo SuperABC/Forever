@@ -18,7 +18,7 @@ public:
 	// 注册时作为权重传给SchedulerFactory::RegisterScheduler，见scheduler_basic.md。
 	static float GetPower() { return 1.f; }
 
-	virtual void DailyPlan(const Time& currentTime, PostHandle* post) override {}
+	virtual void DailyPlan(const Time& currentTime, RequestHandle* request) override {}
 
 public:
 	// 存档保存/恢复下面这个命名计数器(count)，见Source/Dependence/common/mod_state.md。

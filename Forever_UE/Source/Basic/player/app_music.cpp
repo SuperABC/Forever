@@ -142,82 +142,79 @@ bool MusicApp::UnitTest(TestPrintFn print) {
 
 // ---- 生命周期 ----
 
-void MusicApp::Init(Canvas* canvas, PostHandle* post) {
+void MusicApp::Init(Canvas* canvas, RequestHandle* request) {
 	Layout(canvas);
-	ScanLibrary(post);
-	PollStatus(post); // 自己的音轨已经在放(读档后、或者关掉app又重新打开)就接上
+	ScanLibrary(request);
+	PollStatus(request); // 自己的音轨已经在放(读档后、或者关掉app又重新打开)就接上
 	screen = Screen::Library;
 	selection = current >= 0 ? current : 0;
 	scroll = 0;
 	EnsureVisible(selection);
 }
 
-void MusicApp::Refresh(Canvas* canvas, PostHandle* post) {
+void MusicApp::Refresh(Canvas* canvas, RequestHandle* request) {
 	// 切回前台：页面保持原样，重新扫一遍文件夹(期间新放进去的歌也能看到)。
 	Layout(canvas);
-	ScanLibrary(post);
-	PollStatus(post);
+	ScanLibrary(request);
+	PollStatus(request);
 	selection = min(selection, max(0, static_cast<int>(songs.size()) - 1));
 	ClampScroll();
 }
 
-void MusicApp::Exit(PostHandle* post) {
+void MusicApp::Exit(RequestHandle* request) {
 	// 音轨在Core里，app实例销毁了也会接着放，所以退出时删掉(没有音轨时stop返回fail，无所谓)。
-	PostMusic(post, "stop", "", 0.0);
+	PostMusic(request, "stop", "", 0.0);
 	current = -1;
 	state.clear();
 }
 
-void MusicApp::Back(Canvas* canvas, PostHandle* post) {
+void MusicApp::Back(Canvas* canvas, RequestHandle* request) {
 	if (screen == Screen::NowPlaying) screen = Screen::Library;
 }
 
-void MusicApp::Loop(Canvas* canvas, int ms, PostHandle* post) {
+void MusicApp::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	Layout(canvas);
 	animTime += ms / 1000.0;
-	PollStatus(post); // 也负责放完自动切歌，后台(不画)时一样跑
-	HandleInput(canvas, post);
+	PollStatus(request); // 也负责放完自动切歌，后台(不画)时一样跑
+	HandleInput(canvas, request);
 	if (canvas->IsDrawEnabled()) Render(canvas);
 }
 
 // ---- 数据 ----
 
-void MusicApp::ScanLibrary(PostHandle* post) {
+void MusicApp::ScanLibrary(RequestHandle* request) {
 	songs.clear();
 	libraryError = false;
-	if (!post) { libraryError = true; return; }
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "list resource files";
-	request["folder"] = kFolder;
+	if (!request) { libraryError = true; return; }
+	JsonValue params(DATA_OBJECT);
+	params["folder"] = kFolder;
 	JsonValue extensions(DATA_ARRAY);
 	extensions.append(JsonValue("mp3"));
 	extensions.append(JsonValue("wav"));
 	extensions.append(JsonValue("ogg"));
-	request["extensions"] = extensions;
-	post->Post(request);
-	const JsonValue& result = post->GetResult();
-	if (result["result"].AsString() != "success" || !result["files"].IsArray()) { libraryError = true; return; }
-	for (unsigned int i = 0; i < result["files"].size(); i++) {
+	params["extensions"] = extensions;
+	if (request->Get("resource files", params) != RequestStatus::Ok) { libraryError = true; return; }
+	const JsonValue& files = request->GetResponse()["files"];
+	if (!files.IsArray()) { libraryError = true; return; }
+	for (unsigned int i = 0; i < files.size(); i++) {
 		Song song;
-		song.file = result["files"][i].AsString();
+		song.file = files[i].AsString();
 		song.title = DisplayName(song.file);
 		if (!song.file.empty()) songs.push_back(song);
 	}
 }
 
-void MusicApp::PollStatus(PostHandle* post) {
-	if (!post) return;
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "music status";
-	request["track"] = kTrack;
-	post->Post(request);
-	const JsonValue& result = post->GetResult();
-	if (result["result"].AsString() != "success") { // 没有音轨(还没放过，或者被脚本stop了)
+void MusicApp::PollStatus(RequestHandle* request) {
+	if (!request) return;
+	JsonValue params(DATA_OBJECT);
+	params["track"] = kTrack;
+	if (request->Get("music track", params) != RequestStatus::Ok) { // 没有音轨(还没放过，或者被脚本stop了)
 		current = -1;
 		state.clear();
 		position = duration = 0.0;
 		return;
 	}
+	const JsonValue& result = request->GetResponse();
 	state = result["state"].AsString();
 	position = result["position"].AsDouble();
 	duration = result["duration"].AsDouble();
@@ -226,29 +223,27 @@ void MusicApp::PollStatus(PostHandle* post) {
 	for (size_t i = 0; i < songs.size(); i++) {
 		if (songs[i].file == asset) { current = static_cast<int>(i); break; }
 	}
-	if (state == "ended" && current >= 0) Next(post, false);
+	if (state == "ended" && current >= 0) Next(request, false);
 }
 
-bool MusicApp::PostMusic(PostHandle* post, const char* op, const string& asset, double seconds) {
-	if (!post) return false;
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "music";
-	request["track"] = kTrack;
-	request["op"] = op;
-	if (!asset.empty()) request["asset"] = asset;
-	request["loop"] = false; // 单曲循环由app放完重播，不用Core的loop
-	request["position"] = seconds;
-	post->Post(request);
-	return post->GetResult()["result"].AsString() == "success";
+bool MusicApp::PostMusic(RequestHandle* request, const char* op, const string& asset, double seconds) {
+	if (!request) return false;
+	JsonValue params(DATA_OBJECT);
+	params["track"] = kTrack;
+	params["op"] = op;
+	if (!asset.empty()) params["asset"] = asset;
+	params["loop"] = false; // 单曲循环由app放完重播，不用Core的loop
+	params["position"] = seconds;
+	return request->Post("music track", params) == RequestStatus::Ok;
 }
 
-void MusicApp::PlayIndex(PostHandle* post, int index, bool remember) {
+void MusicApp::PlayIndex(RequestHandle* request, int index, bool remember) {
 	if (index < 0 || index >= static_cast<int>(songs.size())) return;
 	if (remember && mode == Mode::Shuffle && current >= 0 && current != index) {
 		history.push_back(current);
 		if (history.size() > 64) history.erase(history.begin());
 	}
-	if (!PostMusic(post, "play", songs[index].file, 0.0)) {
+	if (!PostMusic(request, "play", songs[index].file, 0.0)) {
 		lastError = "无法播放";
 		return;
 	}
@@ -260,37 +255,37 @@ void MusicApp::PlayIndex(PostHandle* post, int index, bool remember) {
 	EnsureVisible(index);
 }
 
-void MusicApp::TogglePause(PostHandle* post) {
+void MusicApp::TogglePause(RequestHandle* request) {
 	if (current < 0) {
-		if (!songs.empty()) PlayIndex(post, mode == Mode::Shuffle ? NextIndex(mode, -1, static_cast<int>(songs.size()), true, NextRandom()) : selection);
+		if (!songs.empty()) PlayIndex(request, mode == Mode::Shuffle ? NextIndex(mode, -1, static_cast<int>(songs.size()), true, NextRandom()) : selection);
 		return;
 	}
-	if (state == "ended" || state == "error") { PlayIndex(post, current, false); return; }
-	if (state == "paused") { if (PostMusic(post, "resume", "", 0.0)) state = "playing"; }
-	else if (PostMusic(post, "pause", "", 0.0)) state = "paused";
+	if (state == "ended" || state == "error") { PlayIndex(request, current, false); return; }
+	if (state == "paused") { if (PostMusic(request, "resume", "", 0.0)) state = "playing"; }
+	else if (PostMusic(request, "pause", "", 0.0)) state = "paused";
 }
 
-void MusicApp::SeekTo(PostHandle* post, double seconds) {
+void MusicApp::SeekTo(RequestHandle* request, double seconds) {
 	if (current < 0) return;
 	seconds = max(0.0, duration > 0.0 ? min(seconds, duration) : seconds);
-	if (PostMusic(post, "seek", "", seconds)) position = seconds;
+	if (PostMusic(request, "seek", "", seconds)) position = seconds;
 }
 
-void MusicApp::Next(PostHandle* post, bool userSkip) {
-	PlayIndex(post, NextIndex(mode, current, static_cast<int>(songs.size()), userSkip, NextRandom()));
+void MusicApp::Next(RequestHandle* request, bool userSkip) {
+	PlayIndex(request, NextIndex(mode, current, static_cast<int>(songs.size()), userSkip, NextRandom()));
 }
 
-void MusicApp::Previous(PostHandle* post) {
+void MusicApp::Previous(RequestHandle* request) {
 	const int count = static_cast<int>(songs.size());
 	if (count <= 0) return;
-	if (current >= 0 && position > 3.0) { SeekTo(post, 0.0); return; } // 放了一会儿：回到开头，和常见播放器一样
+	if (current >= 0 && position > 3.0) { SeekTo(request, 0.0); return; } // 放了一会儿：回到开头，和常见播放器一样
 	if (mode == Mode::Shuffle && !history.empty()) {
 		const int back = history.back();
 		history.pop_back();
-		PlayIndex(post, back, false);
+		PlayIndex(request, back, false);
 		return;
 	}
-	PlayIndex(post, current < 0 ? 0 : (current - 1 + count) % count, false);
+	PlayIndex(request, current < 0 ? 0 : (current - 1 + count) % count, false);
 }
 
 // ---- 布局 ----
@@ -360,7 +355,7 @@ double MusicApp::DisplayedPosition() const {
 
 // ---- 输入 ----
 
-void MusicApp::HandleInput(Canvas* canvas, PostHandle* post) {
+void MusicApp::HandleInput(Canvas* canvas, RequestHandle* request) {
 	while (canvas->HasPendingKey()) {
 		const int raw = canvas->PopKey();
 		if (raw & KEY_RELEASED_FLAG) continue;
@@ -371,24 +366,24 @@ void MusicApp::HandleInput(Canvas* canvas, PostHandle* post) {
 			else if (key == KEY_DOWN && selection + 1 < count) { selection++; EnsureVisible(selection); }
 			else if (key == KEY_ENTER && selection < count) {
 				if (selection == current && state != "ended" && state != "error") screen = Screen::NowPlaying;
-				else PlayIndex(post, selection);
+				else PlayIndex(request, selection);
 			}
 			else if (key == KEY_RIGHT && HasMiniBar()) screen = Screen::NowPlaying;
 		}
 		else {
-			if (key == KEY_LEFT) SeekTo(post, position - 5.0);
-			else if (key == KEY_RIGHT) SeekTo(post, position + 5.0);
-			else if (key == KEY_ENTER) TogglePause(post);
-			else if (key == KEY_UP) Previous(post);
-			else if (key == KEY_DOWN) Next(post, true);
+			if (key == KEY_LEFT) SeekTo(request, position - 5.0);
+			else if (key == KEY_RIGHT) SeekTo(request, position + 5.0);
+			else if (key == KEY_ENTER) TogglePause(request);
+			else if (key == KEY_UP) Previous(request);
+			else if (key == KEY_DOWN) Next(request, true);
 		}
 	}
 
 	while (canvas->HasPendingMouseEvent()) {
 		const MouseEvent event = canvas->PopMouseEvent();
 		if (event.button != 0) continue;
-		if (event.down) OnPress(event.x, event.y, post);
-		else OnRelease(event.x, event.y, post);
+		if (event.down) OnPress(event.x, event.y, request);
+		else OnRelease(event.x, event.y, request);
 	}
 	if (pressed) {
 		const MouseState mouse = canvas->GetMouseState();
@@ -402,7 +397,7 @@ void MusicApp::HandleInput(Canvas* canvas, PostHandle* post) {
 	}
 }
 
-void MusicApp::OnPress(int x, int y, PostHandle* post) {
+void MusicApp::OnPress(int x, int y, RequestHandle* request) {
 	pressed = true;
 	dragging = false;
 	seeking = false;
@@ -433,12 +428,12 @@ void MusicApp::OnDrag(int x, int y) {
 	}
 }
 
-void MusicApp::OnRelease(int x, int y, PostHandle* post) {
+void MusicApp::OnRelease(int x, int y, RequestHandle* request) {
 	if (!pressed) return;
 	pressed = false;
 	if (seeking) {
 		seeking = false;
-		SeekTo(post, seekRatio * duration);
+		SeekTo(request, seekRatio * duration);
 		return;
 	}
 	if (dragging) { dragging = false; return; }
@@ -449,21 +444,21 @@ void MusicApp::OnRelease(int x, int y, PostHandle* post) {
 	const int hitRadius = max(miniIcon, miniHeight / 2);
 	if (screen == Screen::Library) {
 		if (HasMiniBar() && y >= MiniBarTop() && y < usableBottom) {
-			if (abs(x - miniPlayX) <= hitRadius * 6 / 10) TogglePause(post);
-			else if (abs(x - miniNextX) <= hitRadius * 6 / 10) Next(post, true);
+			if (abs(x - miniPlayX) <= hitRadius * 6 / 10) TogglePause(request);
+			else if (abs(x - miniNextX) <= hitRadius * 6 / 10) Next(request, true);
 			else screen = Screen::NowPlaying;
 			return;
 		}
 		if (y >= playAllTop && y < playAllTop + playAllHeight && !songs.empty()) {
 			history.clear();
-			PlayIndex(post, mode == Mode::Shuffle ? NextIndex(mode, -1, static_cast<int>(songs.size()), true, NextRandom()) : 0, false);
+			PlayIndex(request, mode == Mode::Shuffle ? NextIndex(mode, -1, static_cast<int>(songs.size()), true, NextRandom()) : 0, false);
 			return;
 		}
 		const int row = HitRow(x, y);
 		if (row < 0) return;
 		selection = row;
 		if (row == current && state != "ended" && state != "error") screen = Screen::NowPlaying; // 点正在放的那首：打开播放页
-		else PlayIndex(post, row);
+		else PlayIndex(request, row);
 		return;
 	}
 
@@ -474,9 +469,9 @@ void MusicApp::OnRelease(int x, int y, PostHandle* post) {
 		const int slot = max(0, min(4, x * 5 / max(1, width)));
 		switch (slot) {
 		case 0: mode = mode == Mode::ListLoop ? Mode::SingleLoop : (mode == Mode::SingleLoop ? Mode::Shuffle : Mode::ListLoop); history.clear(); break;
-		case 1: Previous(post); break;
-		case 2: TogglePause(post); break;
-		case 3: Next(post, true); break;
+		case 1: Previous(request); break;
+		case 2: TogglePause(request); break;
+		case 3: Next(request, true); break;
 		case 4: screen = Screen::Library; break;
 		}
 	}

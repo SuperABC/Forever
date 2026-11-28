@@ -4023,7 +4023,7 @@ Door* Map::FindDoorById(const string& id) const {
 
 const vector<Door*>& Map::GetAllDoors() const { return allDoors; }
 
-void Map::Tick(const Time& currentTime, bool crossedDay, PostHandle* post) {
+void Map::Tick(const Time& currentTime, bool crossedDay, RequestHandle* request) {
 	// 没有每帧逻辑；只推进行人路线缓存的游戏时钟，并每游戏小时清一次超过25小时没命中的条目，见map.md。
 	const double now = Time::DaysBetween(Time(1, 1, 1), currentTime) * 86400.0 + currentTime.GetOnlySecond();
 	routeClock.store(now);
@@ -4162,7 +4162,7 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 	}
 	case ChangeKind::RecordObject: {
 		auto* record = static_cast<const RecordObjectChange*>(change);
-		// 候选地址按object类别收集(逻辑同PostImplement的list zones/buildings/rooms)，policy选一个写进
+		// 候选地址按object类别收集(逻辑同请求zone list/building list/room list)，policy选一个写进
 		// variable；变量名规则同set_value。unordered_map遍历顺序不稳定，first只保证"某一个"，全图唯一的
 		// mod取它无碍。
 		string object = ToString(EvaluateExpression(record->GetObject(), context));

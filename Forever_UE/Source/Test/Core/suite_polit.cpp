@@ -5,7 +5,7 @@
 #include "test_framework.h"
 #include "world_build.h"
 
-#include "common/handle.h"
+#include "common/request_handle.h"
 #include "common/json.h"
 #include "common/random.h"
 #include "common/world_step.h"
@@ -136,20 +136,22 @@ namespace {
 		run.Check(powers.Find("issue_license") && powers.Find("issue_license")->policy.empty() && powers.All().size() == 10, "powers can be registered dynamically");
 	}
 
-	// 一个会一直返回固定地址的PostHandle：构造"两个党挑中同一间会议室"的重叠场景。
-	class FixedRoomPost : public PostHandle {
+	// 一个对任何Get都返回固定地址的RequestHandle：构造"两个党挑中同一间会议室"的重叠场景。
+	class FixedRoomRequest : public RequestHandle {
 	public:
-		explicit FixedRoomPost(const string& address) : address(address) {}
-		void Post(const JsonValue& request) override {
-			(void)request;
-			result = JsonValue(DATA_OBJECT);
-			result["result"] = "success";
-			result["address"] = address;
+		explicit FixedRoomRequest(const string& address) : address(address) {}
+		using RequestHandle::Get;
+		using RequestHandle::Post;
+		RequestStatus Get(const char*, const JsonValue&) override {
+			response = JsonValue(DATA_OBJECT);
+			response["address"] = address;
+			return RequestStatus::Ok;
 		}
-		const JsonValue& GetResult() const override { return result; }
+		RequestStatus Post(const char*, const JsonValue&) override { return RequestStatus::MethodNotAllowed; }
+		const JsonValue& GetResponse() const override { return response; }
 	private:
 		string address;
-		JsonValue result;
+		JsonValue response;
 	};
 
 	// ---- 仿真上下文 ----
@@ -480,8 +482,8 @@ namespace {
 		sim.log.clear();
 		Polit probe;
 		probe.Bind(*sim.world->map, *sim.world->populace, *sim.world->society);
-		FixedRoomPost post(address);
-		probe.Init(post, *sim.world->player->GetTime());
+		FixedRoomRequest request(address);
+		probe.Init(request, *sim.world->player->GetTime());
 		sim.world->society->BindPolicy(&polit.GetPolicy()); // 绑回原来的
 		run.Check(probe.GetParties().size() >= 2, "probe polit created the parties");
 		if (probe.GetParties().size() < 2) return;

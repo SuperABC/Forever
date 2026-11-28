@@ -13,8 +13,8 @@ public:
 	static std::vector<int> Settle(const std::vector<int>& contrib, const std::vector<bool>& folded, const std::vector<int>& score);
 
 	virtual void SetParam(const std::string& param) override;
-	virtual void Init(Canvas* canvas, PostHandle* post) override;
-	virtual JsonValue* Loop(Canvas* canvas, int ms, PostHandle* post) override;
+	virtual void Init(Canvas* canvas, RequestHandle* request) override;
+	virtual JsonValue* Loop(Canvas* canvas, int ms, RequestHandle* request) override;
 
 	PUZZLE_IDENTITY(PokerPuzzle, "puzzle_poker")
 

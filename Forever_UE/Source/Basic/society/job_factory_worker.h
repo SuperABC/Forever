@@ -12,7 +12,7 @@ public:
 
 	static const char* GetId() { return "job_factory_worker"; }
 	virtual const char* GetType() const override { return "job_factory_worker"; }
-	virtual void DailyPlan(const Time& currentTime, PostHandle* post) override;
+	virtual void DailyPlan(const Time& currentTime, RequestHandle* request) override;
 	virtual const char* GetName() override;
 	virtual void SetProperty() override;
 

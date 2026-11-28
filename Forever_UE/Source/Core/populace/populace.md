@@ -19,7 +19,7 @@ map->Checkin(*populace);
 （`SpawnCitizen`）。
 
 ## 关键设计
-- `initialPopulation`：`Init`跑完时的市民总数，随人口段存档，`Immigration`以它为基准（目标是它的1.5倍）。`SpawnImmigrant`是迁入用的随机成年新市民（性别/姓名/20~45岁生日/日程随机，不设住处、积蓄、工作），见`society/immigration.md`。`SpawnNewborn`是运行时出生用的婴儿(随机性别、姓取父亲的、名随机重名重试)；运行时的出生/自然死亡/配对/搬家见`demography.md`，`DatingHazardForAge`/`IsCloseRelative`/亲属关系初始化挪到了`kinship.h`和它共用。
+- `initialPopulation`：`Init`跑完时的市民总数，随人口段存档，`Immigration`以它为基准（目标是它的1.5倍）。`SpawnImmigrant`是迁入用的随机成年新市民（性别/姓名/20~45岁生日/日程随机，不设住处、积蓄、工作），见`society/immigration.md`。`SpawnNewborn`是运行时出生用的婴儿(随机性别、姓取父亲的、名随机)；姓名全局唯一：开局年表生成时避开这一轮已生成过的名字，出生/迁入避开所有已有市民，重试用完抛异常退出本局(见`name.md`)；运行时的出生/自然死亡/配对/搬家见`demography.md`，`DatingHazardForAge`/`IsCloseRelative`/亲属关系初始化挪到了`kinship.h`和它共用。
 
 ### 年表模拟算法
 
@@ -169,13 +169,13 @@ Factory一样不可见、创建不出来。`Populace`的析构函数`delete name
 (`ConsumeForcedSleepers()`取走，`WorldStep`据此发`player_sleep`)；别的市民瞌睡值不动。细节见`citizen.md`"瞌睡值"。
 `lastTickTime`不存档，读档后第一帧只记时间不算。随后是两套调度。
 
-`Populace::Tick(currentTime, crossedDay, onActions, post)`——`Job`的timer放在
+`Populace::Tick(currentTime, crossedDay, onActions, request)`——`Job`的timer放在
 这里（不是`Society`），因为`Job`由`Citizen`直接持有引用，`Populace`本来就要遍历
 所有citizen，比按`Organization`→`Component`→`Job`反查"这个job的occupant是谁"更
-直接。`post`（`PostHandle*`）原样透传给`job->DailyPlan`/`job->ExecNode`，
-`Populace`自己不解读这个句柄，见`society/job.md`"按需查地址：PostHandle参数"一节。
+直接。`request`（`RequestHandle*`）原样透传给`job->DailyPlan`/`job->ExecNode`，
+`Populace`自己不解读这个句柄，见`society/job.md`"按需查地址：RequestHandle参数"一节。
 `crossedDay`为true时遍历所有持有job的citizen，转调`job->DailyPlan(currentTime,
-post)`生成今天的调度表，塞进`Populace`自己的`jobTimerSet`（`std::set<std::tuple
+request)`生成今天的调度表，塞进`Populace`自己的`jobTimerSet`（`std::set<std::tuple
 <Time, Citizen*, std::string>>`，按时间排序）；不论是否跨天，每帧从`jobTimerSet`
 弹出最多`kMaxJobTimersPerTick`个到期节点执行，避免单帧处理过多到期节点卡顿。
 **这个上限是`16`**（`kMaxSchedulerTimersPerTick`同为16）——每个Job类型都用固定钟点，同一时刻到期的节点数很容易远超每帧上限，8点/9点这类"大量市民同一时刻上下班"场景会卡顿，限流让每帧的开销（尤其是`Map::FindPedestrianPath`的Dijkstra寻路）更均摊，代价是把同一批到期节点摊得更久才能处理完。Organization自己的调度是另一套完全独立的timer，放在`Society::Tick`

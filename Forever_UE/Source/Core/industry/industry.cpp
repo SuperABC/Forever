@@ -179,7 +179,7 @@ Manufacture* Industry::FindManufactureByName(const string& name) const {
 	return it != manufactures.end() ? it->second : nullptr;
 }
 
-void Industry::Tick(const Time& currentTime, bool crossedDay, PostHandle* post) {
+void Industry::Tick(const Time& currentTime, bool crossedDay, RequestHandle* request) {
 	if (!crossedDay) return;
 	flows.clear();
 

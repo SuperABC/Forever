@@ -19,7 +19,7 @@ public:
 		const std::string& roomType, const std::string& roomName, int workspaceCapacity, bool reset) override;
 	virtual void MonthlySettle(const OrganizationMonthlyState& state) override;
 	virtual void CollectServices(Container* script, const std::vector<std::string>& stockTypes,
-		PostHandle* post) override;
+		RequestHandle* request) override;
 
 public:
 	// 存档保存/恢复下面这个命名计数器(count)，见Source/Dependence/common/mod_state.md。

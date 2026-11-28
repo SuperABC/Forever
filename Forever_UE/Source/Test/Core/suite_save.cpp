@@ -15,7 +15,7 @@
 #include "map/map_save.h"
 #include "populace/populace.h"
 #include "common/utility.h"
-#include "common/implement.h"
+#include "common/request_implement.h"
 #include "story/change.h"
 #include "populace/citizen.h"
 #include "populace/populace_save.h"
@@ -304,7 +304,7 @@ namespace {
 		WorldDomains domains;
 		domains.map = world.map; domains.populace = world.populace; domains.society = world.society; domains.industry = world.industry;
 		domains.traffic = world.traffic; domains.story = world.story; domains.player = world.player; domains.polit = world.polit;
-		PostImplement post(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+		RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
 		int forcedForControlled = 0;
 		string forcedHour;
 		WorldStepHooks hooks;
@@ -320,7 +320,7 @@ namespace {
 			Time next = *world.player->GetTime();
 			next.AddHours(1);
 			world.player->SetTime(next);
-			WorldStep::TickPopulace(domains, false, post, hooks);
+			WorldStep::TickPopulace(domains, false, request, hooks);
 		};
 
 		// 醒着：只降不升，降到0被强制睡下，Core给玩家操控的市民发一条带16小时的player_sleep。
@@ -489,26 +489,24 @@ namespace {
 		run.Check(tracks.Play("other", "b.mp3", false).empty() && tracks.Stop("bgm").empty() && !tracks.Find("bgm") && tracks.Find("other"),
 			"music: tracks are independent and stop removes only its own track");
 
-		// post入口
+		// 请求入口：Post/Get "music track"
 		Player& player = *world.player;
-		PostImplement post(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+		RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
 		JsonValue play(DATA_OBJECT);
-		play["post"] = "music"; play["track"] = "coretest_post"; play["op"] = "play"; play["asset"] = "x.ogg"; play["loop"] = true;
-		post.Post(play);
-		const bool playOk = post.GetResult()["result"].AsString() == "success";
+		play["track"] = "coretest_post"; play["op"] = "play"; play["asset"] = "x.ogg"; play["loop"] = true;
+		const bool playOk = request.Post("music track", play) == RequestStatus::Ok;
 		JsonValue status(DATA_OBJECT);
-		status["post"] = "music status"; status["track"] = "coretest_post";
-		post.Post(status);
-		run.Check(playOk && post.GetResult()["result"].AsString() == "success" && post.GetResult()["asset"].AsString() == "x.ogg"
-			&& post.GetResult()["state"].AsString() == "loading" && post.GetResult()["loop"].AsBool(), "music post: play then status");
+		status["track"] = "coretest_post";
+		const bool statusOk = request.Get("music track", status) == RequestStatus::Ok;
+		run.Check(playOk && statusOk && request.GetResponse()["asset"].AsString() == "x.ogg"
+			&& request.GetResponse()["state"].AsString() == "loading" && request.GetResponse()["loop"].AsBool(), "music request: play then get the track");
 		JsonValue seek(DATA_OBJECT);
-		seek["post"] = "music"; seek["track"] = "coretest_post"; seek["op"] = "seek"; seek["position"] = 12.5;
-		post.Post(seek);
-		run.Check(post.GetResult()["result"].AsString() == "success" && player.GetMusic().Find("coretest_post")->position == 12.5, "music post: seek");
+		seek["track"] = "coretest_post"; seek["op"] = "seek"; seek["position"] = 12.5;
+		run.Check(request.Post("music track", seek) == RequestStatus::Ok && player.GetMusic().Find("coretest_post")->position == 12.5, "music request: seek");
 		JsonValue bad(DATA_OBJECT);
-		bad["post"] = "music"; bad["track"] = "coretest_none"; bad["op"] = "pause";
-		post.Post(bad);
-		run.Check(post.GetResult()["result"].AsString() == "fail", "music post: pausing a missing track fails");
+		bad["track"] = "coretest_none"; bad["op"] = "pause";
+		run.Check(request.Post("music track", bad) == RequestStatus::NotFound && !request.GetResponse()["error"].AsString().empty(),
+			"music request: pausing a missing track is 404 with an error");
 
 		// change入口：Player::ApplyChange求值各字段表达式再执行(脚本JSON解析只是字段一一对应，Script::BuildChanges是私有的)
 		ChangeKind kind;
@@ -551,18 +549,17 @@ namespace {
 		const vector<string> files = Config::ListResourceFiles("Music", { "mp3", ".WAV", "ogg" });
 		const string moon = "\xE5\x86\xB0\xE5\xBF\x83\xE6\x9C\x88\xE5\x85\x89.mp3"; // 冰心月光.mp3
 		const bool listed = find(files.begin(), files.end(), moon) != files.end();
-		run.Check(listed && is_sorted(files.begin(), files.end()), "list resource files: the UTF-8 Chinese mp3 name is listed (sorted)",
+		run.Check(listed && is_sorted(files.begin(), files.end()), "resource files: the UTF-8 Chinese mp3 name is listed (sorted)",
 			to_string(files.size()) + " files");
 		const string path = Config::GetResourceFilePath(moon);
 		error_code ec;
-		run.Check(!path.empty() && filesystem::exists(Utf8ToPath(path), ec), "list resource files: the listed name resolves to an existing file", path);
+		run.Check(!path.empty() && filesystem::exists(Utf8ToPath(path), ec), "resource files: the listed name resolves to an existing file", path);
 		JsonValue list(DATA_OBJECT);
-		list["post"] = "list resource files"; list["folder"] = "Music";
+		list["folder"] = "Music";
 		JsonValue extensions(DATA_ARRAY);
 		extensions.append(JsonValue("mp3"));
 		list["extensions"] = extensions;
-		post.Post(list);
-		run.Check(post.GetResult()["result"].AsString() == "success" && post.GetResult()["files"].size() == files.size(), "list resource files post");
+		run.Check(request.Get("resource files", list) == RequestStatus::Ok && request.GetResponse()["files"].size() == files.size(), "resource files request");
 	}
 }
 
@@ -636,36 +633,27 @@ namespace {
 			const string savedName = player.GetControlledName();
 			player.SetControlledName(me);
 			player.GetSms().Send(other, me, "coretest sms", { "ok" }, "coretest", "story.main", *player.GetTime());
-			PostImplement post(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
-			JsonValue request(DATA_OBJECT);
-			request["post"] = "sms threads";
-			post.Post(request);
-			const JsonValue threads = post.GetResult()["threads"];
+			RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+			const bool threadsOk = request.Get("sms threads") == RequestStatus::Ok;
+			const JsonValue threads = request.GetResponse()["threads"];
 			bool found = false;
 			for (unsigned int i = 0; i < threads.size(); i++) if (threads[i]["with"].AsString() == other && threads[i]["pending"].AsBool()) found = true;
-			run.Check(post.GetResult()["result"].AsString() == "success" && found, "sms post: threads lists the new pending conversation");
-			JsonValue thread(DATA_OBJECT);
-			thread["post"] = "sms thread"; thread["with"] = other;
-			post.Post(thread);
-			const JsonValue messages = post.GetResult()["messages"];
+			run.Check(threadsOk && found, "sms request: threads lists the new pending conversation");
+			JsonValue with(DATA_OBJECT);
+			with["with"] = other;
+			request.Get("sms messages", with);
+			const JsonValue messages = request.GetResponse()["messages"];
 			const int id = messages.size() > 0 ? messages[messages.size() - 1]["id"].AsInt() : -1;
 			run.Check(id > 0 && messages[messages.size() - 1]["options"].size() == 1 && !messages[messages.size() - 1]["mine"].AsBool(),
-				"sms post: thread returns the message with its options");
-			JsonValue unread(DATA_OBJECT);
-			unread["post"] = "sms unread";
-			post.Post(unread);
-			run.Check(post.GetResult()["count"].AsInt() >= 1, "sms post: unread counts the new message");
+				"sms request: messages returns the message with its options");
+			run.Check(request.Get("sms unread") == RequestStatus::Ok && request.GetResponse()["count"].AsInt() >= 1, "sms request: unread counts the new message");
 			JsonValue reply(DATA_OBJECT);
-			reply["post"] = "sms reply"; reply["id"] = id; reply["option"] = 0;
-			post.Post(reply);
-			run.Check(post.GetResult()["result"].AsString() == "success", "sms post: reply succeeds", post.GetResult()["msg"].AsString());
-			post.Post(reply);
-			run.Check(post.GetResult()["result"].AsString() == "fail", "sms post: replying twice fails");
-			JsonValue read(DATA_OBJECT);
-			read["post"] = "sms read"; read["with"] = other;
-			post.Post(read);
-			post.Post(unread);
-			run.Check(post.GetResult()["count"].AsInt() == 0 || player.GetSms().Unread(me) == post.GetResult()["count"].AsInt(), "sms post: read clears the thread");
+			reply["id"] = id; reply["option"] = 0;
+			run.Check(request.Post("sms reply", reply) == RequestStatus::Ok, "sms request: reply succeeds", request.GetResponse()["error"].AsString());
+			run.Check(request.Post("sms reply", reply) == RequestStatus::Conflict, "sms request: replying twice is 409");
+			request.Post("sms read", with);
+			request.Get("sms unread");
+			run.Check(request.GetResponse()["count"].AsInt() == player.GetSms().Unread(me), "sms request: read clears the thread");
 			player.GetSms().ConsumeDeliveries();
 
 			// player段存读：短信(含发件脚本key、已回复状态)回来，再存逐字节一致
@@ -706,6 +694,114 @@ namespace {
 	}
 }
 
+namespace {
+	// 全局设置字典(Core/player/settings.md)：任意键/保留类型、time_flow_ratio的校验和快捷方法、global_setting Change、
+	// 两个post、player段存读逐字节一致。
+	void CheckGlobalSettings(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		{
+			GlobalSettings settings;
+			run.Check(settings.GetDouble(GlobalSettings::kTimeFlowRatio, -1.0) == 10.0, "settings: time_flow_ratio defaults to 10");
+			const uint64_t before = settings.ChangeCount();
+			run.Check(settings.Set("coretest_int", ValueType(3)).empty() && settings.Set("coretest_text", ValueType(string("abc"))).empty() &&
+				settings.Set("coretest_flag", ValueType(true)).empty(), "settings: any key accepts int/string/bool");
+			run.Check(holds_alternative<int>(*settings.Find("coretest_int")) && settings.GetString("coretest_text", "") == "abc" &&
+				settings.GetBool("coretest_flag", false) && settings.ChangeCount() == before + 3, "settings: values keep their type and count changes");
+			settings.Set("coretest_int", ValueType(3));
+			run.Check(settings.ChangeCount() == before + 3, "settings: writing the same value is not a change");
+			run.Check(!settings.Set(GlobalSettings::kTimeFlowRatio, ValueType(0)).empty() && !settings.Set(GlobalSettings::kTimeFlowRatio, ValueType(string("fast"))).empty() &&
+				settings.GetDouble(GlobalSettings::kTimeFlowRatio, -1.0) == 10.0, "settings: time_flow_ratio rejects zero and non-numbers and keeps the old value");
+			run.Check(settings.Set(GlobalSettings::kTimeFlowRatio, ValueType(2)).empty() && holds_alternative<double>(*settings.Find(GlobalSettings::kTimeFlowRatio)) &&
+				settings.GetDouble(GlobalSettings::kTimeFlowRatio, -1.0) == 2.0, "settings: time_flow_ratio given as an int is stored as a double");
+			run.Check(!settings.Set("", ValueType(1)).empty() && settings.Find("missing") == nullptr && settings.GetInt("missing", 7) == 7, "settings: empty key rejected, missing key falls back");
+		}
+		Player& player = *world.player;
+		const double savedRatio = player.GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		{
+			ScriptContext context;
+			GlobalSettingChange ratio("time_flow_ratio", "3 + 1");
+			GlobalSettingChange custom("coretest_mode", "\"hard\"");
+			GlobalSettingChange bad("time_flow_ratio", "-1");
+			run.Check(player.ApplyChange(&ratio, context) && player.ApplyChange(&custom, context) && player.ApplyChange(&bad, context),
+				"global_setting change: handled by Player");
+			run.Check(player.GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) == 4.0 && player.GetSettings().GetString("coretest_mode", "") == "hard",
+				"global_setting change: any key, expression value, invalid time_flow_ratio ignored");
+		}
+		{
+			RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+			JsonValue set(DATA_OBJECT);
+			set["key"] = "coretest_volume"; set["value"] = 0.5;
+			const bool setOk = request.Post("global setting", set) == RequestStatus::Ok;
+			JsonValue get(DATA_OBJECT);
+			get["key"] = "coretest_volume";
+			run.Check(setOk && request.Get("global setting", get) == RequestStatus::Ok && request.GetResponse()["value"].AsDouble() == 0.5,
+				"global setting requests: post then get");
+			JsonValue badSet(DATA_OBJECT);
+			badSet["key"] = "time_flow_ratio"; badSet["value"] = "slow";
+			const bool badRejected = request.Post("global setting", badSet) == RequestStatus::BadRequest;
+			get["key"] = "coretest_none";
+			run.Check(badRejected && request.Get("global setting", get) == RequestStatus::NotFound, "global setting requests: invalid value is 400, missing key is 404");
+		}
+		{
+			SaveArchive archive;
+			MapSaveCodec::Save(*world.map, archive);
+			PlayerSaveCodec::Save(player, *world.map, archive);
+			string error;
+			Map* loaded = MapSaveCodec::Load(archive, error);
+			Player* player2 = loaded ? PlayerSaveCodec::Load(archive, *loaded, error) : nullptr;
+			run.Check(player2 != nullptr, "settings: player section loads back", error);
+			if (player2) {
+				run.Check(player2->GetSettings().GetAll() == player.GetSettings().GetAll() && player2->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) == 4.0,
+					"settings: every global setting survives the round trip with its type");
+				SaveArchive again;
+				PlayerSaveCodec::Save(*player2, *loaded, again);
+				const SaveSection* a = archive.Find(SAVE_SECTION_PLAYER);
+				const SaveSection* b = again.Find(SAVE_SECTION_PLAYER);
+				run.Check(a && b && a->data == b->data, "settings: the player section saves back byte for byte");
+			}
+			delete player2;
+			delete loaded;
+		}
+		player.GetSettings().Set(GlobalSettings::kTimeFlowRatio, ValueType(savedRatio));
+	}
+}
+
+namespace {
+	// 请求路由表(Core/common/request_implement.md)：每种type都是两个小写英文词；未知类型404、方法不对405、缺域503、缺参数400。
+	void CheckRequestRoutes(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		auto twoWords = [](const string& type) {
+			const size_t space = type.find(' ');
+			if (space == string::npos || space == 0 || space + 1 >= type.size() || type.find(' ', space + 1) != string::npos) return false;
+			for (char c : type) if (c != ' ' && !(c >= 'a' && c <= 'z')) return false;
+			return true;
+		};
+		string bad;
+		const vector<string> gets = RequestImplement::GetTypes();
+		const vector<string> posts = RequestImplement::PostTypes();
+		for (const string& type : gets) if (!twoWords(type)) bad += "GET \"" + type + "\" ";
+		for (const string& type : posts) if (!twoWords(type)) bad += "POST \"" + type + "\" ";
+		run.Check(bad.empty() && !gets.empty() && !posts.empty(), "every request type is two lowercase words", bad);
+		run.Metric("request.get_types", static_cast<double>(gets.size()), "");
+		run.Metric("request.post_types", static_cast<double>(posts.size()), "");
+
+		RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+		run.Check(request.Get("no such") == RequestStatus::NotFound && !request.GetResponse()["error"].AsString().empty(),
+			"an unknown request type is 404 with an error");
+		run.Check(request.Get("sms reply") == RequestStatus::MethodNotAllowed && request.Post("game time") == RequestStatus::MethodNotAllowed,
+			"using the wrong method is 405");
+		run.Check(request.Get("resource path") == RequestStatus::BadRequest, "a missing required parameter is 400");
+		run.Check(request.Get("game time") == RequestStatus::Ok && !request.GetResponse()["date"].AsString().empty() &&
+			request.GetResponse()["error"].IsNull(), "a successful request has data and no error");
+
+		RequestImplement empty(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+		run.Check(empty.Get("game time") == RequestStatus::Unavailable && empty.Get("random room") == RequestStatus::Unavailable &&
+			empty.Get("product info") == RequestStatus::Unavailable && empty.Get("random citizen") == RequestStatus::Unavailable,
+			"a request whose domain is missing is 503");
+		run.Check(empty.Post("screen capture") == RequestStatus::Unavailable, "screen capture without an injected handler is 503");
+	}
+}
+
 void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	(void)options;
 	TestRun& run = TestRun::Get();
@@ -729,6 +825,8 @@ void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckSocietyRoundTrip(world);
 	CheckMusic(world);
 	CheckSms(world);
+	CheckGlobalSettings(world);
+	CheckRequestRoutes(world);
 	RecordMemory("save: after round trips"); // 回环重建的域如果没释放会在这里涨
 	CheckSleepiness(world); // 会推进世界时间，放最后
 }

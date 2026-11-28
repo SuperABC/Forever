@@ -19,7 +19,7 @@ public:
 
 	virtual void Propose(const std::vector<PolicyValue>& current) override;
 	virtual PartyCongress GetCongress(int year, int month) override;
-	virtual void ChooseMeetingRoom(PostHandle* post) override;
+	virtual void ChooseMeetingRoom(RequestHandle* request) override;
 	virtual void AssignPowers(const PartyContext& context) override;
 
 public:

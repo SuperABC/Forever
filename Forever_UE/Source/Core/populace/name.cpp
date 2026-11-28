@@ -42,31 +42,34 @@ string Name::GetSurname(const string& fullName) const {
 }
 
 namespace {
-	// 重试到上限仍撞上reserve视为致命配置错误，抛异常，不静默返回撞名结果，见name.md。
-	constexpr int kMaxReserveRetryAttempts = 1000;
+	// 姓名唯一是硬要求：重试到上限仍然没有可用的名字就抛异常退出本局，不静默返回撞名结果，
+	// 也不能放弃(出生的孩子不能删掉)，见name.md。
+	constexpr int kMaxRetryAttempts = 1000;
 }
 
-string Name::GenerateName(bool allowMale, bool allowFemale, bool allowNeutral) const {
+string Name::GenerateName(bool allowMale, bool allowFemale, bool allowNeutral, const TakenFn& taken) const {
 	string result;
 	RandomScope scope(RandomRegistry::GetInstanceStream(mod));
-	for (int attempt = 0; attempt < kMaxReserveRetryAttempts; attempt++) {
+	for (int attempt = 0; attempt < kMaxRetryAttempts; attempt++) {
 		MOD_CALL(mod, mod->GenerateName(allowMale, allowFemale, allowNeutral, [&](const string& value) { result = value; }));
-		if (result.empty() || reserve.find(result) == reserve.end()) return result;
+		if (result.empty()) return result;
+		if (reserve.find(result) == reserve.end() && !(taken && taken(result))) return result;
 	}
 	THROW_EXCEPTION(ModException,
-		"Name generator could not avoid reserved names after " + to_string(kMaxReserveRetryAttempts) + " attempts.\n");
+		"Name generator could not produce an unused name after " + to_string(kMaxRetryAttempts) + " attempts.\n");
 }
 
 string Name::GenerateName(const string& surname,
-	bool allowMale, bool allowFemale, bool allowNeutral) const {
+	bool allowMale, bool allowFemale, bool allowNeutral, const TakenFn& taken) const {
 	string result;
 	RandomScope scope(RandomRegistry::GetInstanceStream(mod));
-	for (int attempt = 0; attempt < kMaxReserveRetryAttempts; attempt++) {
+	for (int attempt = 0; attempt < kMaxRetryAttempts; attempt++) {
 		MOD_CALL(mod, mod->GenerateName(surname, allowMale, allowFemale, allowNeutral, [&](const string& value) { result = value; }));
-		if (result.empty() || reserve.find(result) == reserve.end()) return result;
+		if (result.empty()) return result;
+		if (reserve.find(result) == reserve.end() && !(taken && taken(result))) return result;
 	}
 	THROW_EXCEPTION(ModException,
-		"Name generator could not avoid reserved names after " + to_string(kMaxReserveRetryAttempts) + " attempts.\n");
+		"Name generator could not produce an unused name with surname \"" + surname + "\" after " + to_string(kMaxRetryAttempts) + " attempts.\n");
 }
 
 void Name::ReserveName(const string& value) {

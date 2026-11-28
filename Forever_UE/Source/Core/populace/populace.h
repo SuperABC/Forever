@@ -6,7 +6,7 @@
 #include "populace/scheduler_factory.h"
 #include "story/script_factory.h"
 #include "common/utility.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 #include "populace/citizen.h"
 
 #include <climits>
@@ -43,7 +43,7 @@ public:
 	std::vector<Citizen*> ConsumeForcedSleepers();
 	// controlled=玩家正在操控的市民(没有传nullptr)：只有他扣瞌睡值。
 	void Tick(const Time& currentTime, bool crossedDay,
-		const std::function<void(Citizen*, const std::vector<Change*>&)>& onActions, PostHandle* post,
+		const std::function<void(Citizen*, const std::vector<Change*>&)>& onActions, RequestHandle* request,
 		const Citizen* controlled = nullptr);
 
 	// 处理add_option/remove_option。返回是不是本域认识的类型(认识就true，找不到目标静默忽略)。
@@ -56,12 +56,13 @@ public:
 	Citizen* SpawnCitizen(const std::string& name, GENDER_TYPE gender, int birthYear, int birthMonth, int birthDay,
 		const std::string& schedulerId, const std::string& avatar = "");
 
-	// 运行中迁入一位成年新市民（Immigration用）：随机性别、随机姓名（重名重试）、20~45岁随机生日、
-	// 随机日程类型，不设住处/积蓄/工作。姓名一直撞车时返回nullptr。
+	// 运行中迁入一位成年新市民（Immigration用）：随机性别、随机姓名（避开所有已有市民，见name.md）、20~45岁随机生日、
+	// 随机日程类型，不设住处/积蓄/工作。撞名重试用完抛ModException(退出本局)；取名mod返回空串时返回nullptr。
 	Citizen* SpawnImmigrant(int currentYear);
 
-	// 运行中出生一个婴儿(Demography::Daily用)：随机性别，姓取surnameFrom(父亲，没有就母亲)的姓，名随机(重名重试)，
-	// 生日=birthday，随机日程类型；不设住处/亲属，由调用方处理。姓名一直撞车时返回nullptr。
+	// 运行中出生一个婴儿(Demography::Daily用)：随机性别，姓取surnameFrom(父亲，没有就母亲)的姓，名随机(避开所有已有市民)，
+	// 生日=birthday，随机日程类型；不设住处/亲属，由调用方处理。孩子不能丢：撞名重试用完抛ModException(退出本局)；
+	// 取名mod返回空串时返回nullptr。
 	Citizen* SpawnNewborn(const Citizen* surnameFrom, const Time& birthday);
 
 	// 模拟结束时的"当前年份"，Init()跑完之前返回默认值2000。

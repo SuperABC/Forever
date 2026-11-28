@@ -85,11 +85,11 @@ public:
 	Script* GetScript() const;
 	OrganizationMod* GetMod() const; // 经济参数/服务收集都从mod读
 
-	void DailyPlan(const Time& currentTime, PostHandle* post); // 转调mod->DailyPlan(...)
+	void DailyPlan(const Time& currentTime, RequestHandle* request); // 转调mod->DailyPlan(...)
 	const std::unordered_map<std::string, Time>& GetPlans() const;
 
 	// 和Job::ExecNode同一个"只读mod->changes、不delete"写法。
-	std::vector<Change*> ExecNode(const std::string& node, PostHandle* post);
+	std::vector<Change*> ExecNode(const std::string& node, RequestHandle* request);
 
 private:
 	OrganizationFactory* factory;

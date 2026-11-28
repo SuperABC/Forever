@@ -34,12 +34,12 @@ public:
 	void SetClosed(bool value);
 
 	// 生成今天的调度表：转调mod->DailyPlan，结果就是mod->plans。@post透传给mod。
-	void DailyPlan(const Time& currentTime, PostHandle* post);
+	void DailyPlan(const Time& currentTime, RequestHandle* request);
 	const std::unordered_map<std::string, Time>& GetPlans() const;
 
 	// 执行一个到期节点：先同步occupantName给mod再转调mod->ExecNode；返回的Change*所有权
 	// 留在mod，调用方不delete，见job.md"跨DLL数据传递约束"。
-	std::vector<Change*> ExecNode(const std::string& node, PostHandle* post);
+	std::vector<Change*> ExecNode(const std::string& node, RequestHandle* request);
 
 private:
 	JobMod* mod;

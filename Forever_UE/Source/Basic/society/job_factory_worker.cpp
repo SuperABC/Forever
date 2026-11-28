@@ -18,6 +18,6 @@ void FactoryWorkerJob::SetProperty() {
 	milestoneNames = { "job_factory_worker" };
 }
 
-void FactoryWorkerJob::DailyPlan(const Time&, PostHandle*) {
+void FactoryWorkerJob::DailyPlan(const Time&, RequestHandle*) {
 	// 上下班由job_factory_worker.script的计时器驱动，这里不排任何C++节点(plans保持为空)。
 }

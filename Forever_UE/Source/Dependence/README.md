@@ -116,7 +116,7 @@
 
 - `common/utility.h/.cpp`：`ValueType`(脚本引擎值类型)、`Time`、`Counter`、`debugf`等，
   详见`common/utility.md`。
-- `common/handle.h/.cpp`：`PostHandle`跨模块查询接口，详见`common/handle.md`。
+- `common/request_handle.h/.cpp`：`RequestHandle`跨模块查询接口，详见`common/request_handle.md`。
 - `map/general_geometry.h/.cpp`：`Node`/`Connection`/`Quad`/`Lot`等几何与导航图原语，详见
   `map/general_geometry.md`。
 - `story/expression.h/.cpp`、`story/change.h/.cpp`、`story/event.h/.cpp`、`story/dialog.h/.cpp`：

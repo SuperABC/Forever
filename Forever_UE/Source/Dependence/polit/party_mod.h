@@ -3,7 +3,7 @@
 #include "common/mod_test.h"
 #include "common/mod_state.h"
 #include "common/utility.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 
 #include <string>
 #include <vector>
@@ -81,10 +81,10 @@ public:
 	// 这个月的党代会日程(day==0=不开)。Core每个月初调一次。
 	virtual PartyCongress GetCongress(int year, int month) { (void)year; (void)month; return PartyCongress(); }
 
-	// 创建城市时Core调用：mod通过post查询(如{"post":"random room","type":"room_meeting"})挑一个会议室，
+	// 创建城市时Core调用：mod通过请求(如Get "random room" {"type":"room_meeting"})挑一个会议室，
 	// 把房间地址写进meetingAddress(空=不指定)。Core会检查地址有效且没被别的党占用，重叠就重调，最多4次。
 	// 读档不会再调用，直接用存档里的地址。
-	virtual void ChooseMeetingRoom(PostHandle* post) { (void)post; meetingAddress.clear(); }
+	virtual void ChooseMeetingRoom(RequestHandle* request) { (void)request; meetingAddress.clear(); }
 	std::string meetingAddress;
 
 	// 赢得选举(成为执政党)时Core调用：mod先clear自己的assignments，再把权力分配给党员(一个党员可以担任0/1/多项)。

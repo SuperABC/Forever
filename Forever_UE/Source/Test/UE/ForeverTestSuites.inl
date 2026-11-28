@@ -159,7 +159,7 @@ void UForeverTestSubsystem::TickCommute(float DeltaTime)
 		if (!Actor->IsTimeSkipping()) {
 			Metric(TEXT("commute.skip_seconds"), Now - CommutePhaseStart, TEXT("s"));
 			if (!WantSuite(TEXT("commute")) && WantSuite(TEXT("traffic"))) { BeginTraffic(); break; }
-			Actor->GetPlayer()->SetTimeFlowRatio(60.0); // 70分钟的高峰压缩到约70秒
+			Actor->GetPlayer()->GetSettings().Set(GlobalSettings::kTimeFlowRatio, ValueType(60.0)); // 70分钟的高峰压缩到约70秒
 			CommuteFrames.Reset();
 			CommutePeakPending = 0;
 			CommutePhaseStart = Now;
@@ -197,7 +197,7 @@ void UForeverTestSubsystem::TickCommute(float DeltaTime)
 			}
 			Metric(TEXT("commute.peak_pending_pathfinding"), CommutePeakPending);
 			Check(Now - CommutePhaseStart <= 240.0, TEXT("commute: reached 09:00 within the time limit"), CommuteEndClock);
-			Actor->GetPlayer()->SetTimeFlowRatio(10.0);
+			Actor->GetPlayer()->GetSettings().Set(GlobalSettings::kTimeFlowRatio, ValueType(10.0));
 			CommutePhaseStart = Now;
 			Phase = EPhase::CommuteDrain;
 		}
@@ -459,7 +459,7 @@ void UForeverTestSubsystem::RunChangesSuite()
 // 反复触发载具Actor的流式生成/销毁和Chaos物理(打包版在路边走路时被过路车辆崩溃过)。进程崩溃由外层脚本按退出码判失败。
 void UForeverTestSubsystem::BeginTraffic()
 {
-	Framework->GetPlayer()->SetTimeFlowRatio(30.0);
+	Framework->GetPlayer()->GetSettings().Set(GlobalSettings::kTimeFlowRatio, ValueType(30.0));
 	double Seconds = 300.0;
 	FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestTrafficSeconds="), Seconds);
 	TrafficSeconds = Seconds;

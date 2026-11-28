@@ -45,7 +45,7 @@ void Story::Init() {
 }
 
 void Story::BroadcastGameStart(const function<void(const vector<ScriptAction>&, const ScriptContext&)>& onActions,
-	PostHandle* post) {
+	RequestHandle* request) {
 	if (!mainScript) return;
 
 	GameStartEvent event;
@@ -55,7 +55,7 @@ void Story::BroadcastGameStart(const function<void(const vector<ScriptAction>&, 
 	context.global = globalScript;
 	context.local = &event;
 
-	auto scriptActions = mainScript->MatchEvent(&event, context, post);
+	auto scriptActions = mainScript->MatchEvent(&event, context, request);
 	onActions(scriptActions, context);
 }
 
@@ -78,7 +78,7 @@ bool Story::ApplyChange(const Change* change, const ScriptContext& context) {
 	return false;
 }
 
-void Story::Tick(const Time& currentTime, bool crossedDay, PostHandle* post) {
+void Story::Tick(const Time& currentTime, bool crossedDay, RequestHandle* request) {
 	// 占位：Story域目前没有每帧逻辑。
 }
 

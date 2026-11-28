@@ -8,7 +8,7 @@ shot sms_02_threads
 click 240 104
 wait 100
 shot sms_03_chat_pending
-click 120 570
+click 120 507
 wait 100
 shot sms_04_replied
 click 30 30

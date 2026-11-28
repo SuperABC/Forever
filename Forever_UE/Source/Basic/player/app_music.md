@@ -5,13 +5,13 @@
 
 ## 曲库从哪来
 
-启动(`Init`)和每次切回前台(`Refresh`)都发一次`{"post":"list resource files","folder":"Music","extensions":["mp3","wav","ogg"]}`：
+启动(`Init`)和每次切回前台(`Refresh`)都发一次`Get "resource files" {"folder":"Music","extensions":["mp3","wav","ogg"]}`：
 `resource_paths`每个根目录下的`Music`文件夹(不递归)，按文件名排序。显示名=去掉扩展名的文件名。开发配置把
 `Forever_UE/Resource/Audio`加进了`resource_paths`，所以歌放在`Forever_UE/Resource/Audio/Music`。
 
 ## 播放
 
-只控制一条音轨，轨道名`phone_music`，用`music` post(`Core/player/music.md`)：play/pause/resume/seek。每帧`music status`同步
+只控制一条音轨，轨道名`phone_music`，用`Post "music track"`请求(`Core/player/music.md`)：play/pause/resume/seek。每帧`Get "music track"`同步
 当前在放哪首(按asset在曲库里找)、状态、进度、时长——读档后(app都是关着的，音轨还在)打开app也就自然接上了。
 
 **自动切歌**：同步时看到`ended`就按当前模式播下一首。打开过的app在后台、甚至手机关着时也每帧跑`Loop`(不画，见

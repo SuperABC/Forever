@@ -7,7 +7,7 @@
 #include "society/market.h"
 #include "society/treasury.h"
 
-#include "common/handle.h"
+#include "common/request_handle.h"
 #include "common/utility.h"
 
 #include <cstdint>
@@ -83,7 +83,7 @@ public:
 	// （算补助），post给组织mod查询商品价格等。now用来按生日算年龄。protectedCitizen是玩家当前控制的市民，
 	// 他所在的户不会被判离城。
 	static DailyReport Daily(Society& society, Industry& industry, const std::vector<Room*>& rooms,
-		const std::vector<Citizen*>& citizens, const Time& time, PostHandle* post,
+		const std::vector<Citizen*>& citizens, const Time& time, RequestHandle* request,
 		const Citizen* protectedCitizen = nullptr);
 
 	// ---- 玩家参与经济(玩家的钱就是被操控市民的Ledger账户) ----
@@ -127,7 +127,7 @@ private:
 	static void UpdateBankruptcies(Society& society, const std::vector<Citizen*>& citizens, const Time& now,
 		DailyReport& report);
 	static void RunServices(Society& society, Industry& industry, const std::vector<Room*>& rooms,
-		PostHandle* post, const Time& now, DailyReport& report);
+		RequestHandle* request, const Time& now, DailyReport& report);
 	static void PayWages(Society& society, DailyReport& report);
 	static void PaySubsidies(Society& society, const std::vector<Citizen*>& citizens, const Time& now,
 		DailyReport& report);

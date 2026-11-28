@@ -29,7 +29,7 @@
 #include "UnrealClient.h"
 
 #include "common/registry.h"
-#include "common/implement.h"
+#include "common/request_implement.h"
 #include "player/weapon.h"
 #include "story/event.h"
 #include "player/player.h"
@@ -201,10 +201,10 @@ void UForeverWeaponComponent::Fire() {
 }
 
 void UForeverWeaponComponent::FireCustom(AForeverCharacter* character) {
-	// 现场构造一个PostImplement交给武器mod的OnFire(做法和UPuzzleWidget的MakePost一致)，mod通过它向Core发请求。
+	// 现场构造一个RequestImplement交给武器mod的OnFire(做法和UPuzzleWidget的MakePost一致)，mod通过它向Core发请求。
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
-	PostImplement post(
+	RequestImplement request(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -213,12 +213,12 @@ void UForeverWeaponComponent::FireCustom(AForeverCharacter* character) {
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
 
-	// "screenshot"请求的执行者：存到<项目>/Saved/Photos/<name>_<时间戳>.png(临时路径)，FScreenshotRequest在本帧渲染结束后写盘。
+	// Post "screen capture"请求的执行者：存到<项目>/Saved/Photos/<name>_<时间戳>.png(临时路径)，FScreenshotRequest在本帧渲染结束后写盘。
 	// 截图读的是视口渲染结果，UMG(Slate)本来就不在里面；但AHUD的准星是画在渲染目标上的，会被截进去，所以截屏这一帧临时关掉HUD。
 	TWeakObjectPtr<AHUD> hud;
 	if (APlayerController* playerController = Cast<APlayerController>(character->GetController())) hud = playerController->GetHUD();
 
-	post.SetScreenshotHandler([hud](const string& name) -> string {
+	request.SetScreenshotHandler([hud](const string& name) -> string {
 		FString fileName = FString::Printf(TEXT("%s_%s.png"), UTF8_TO_TCHAR(name.c_str()),
 			*FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
 		FString path = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Photos"), fileName));
@@ -262,7 +262,7 @@ void UForeverWeaponComponent::FireCustom(AForeverCharacter* character) {
 		return string(TCHAR_TO_UTF8(*path));
 	});
 
-	currentWeapon->FireCustom(&post);
+	currentWeapon->FireCustom(&request);
 }
 
 void UForeverWeaponComponent::ApplyRecoil(AForeverCharacter* character) {

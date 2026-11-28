@@ -212,10 +212,10 @@ public:
 	virtual const char* GetName() override { return name.data(); }
 
 	// 空占位：不产生任何画面/逻辑。
-	virtual void Init(Canvas* canvas, PostHandle* post) override {}
-	virtual void Loop(Canvas* canvas, int ms, PostHandle* post) override {}
-	virtual void Back(Canvas* canvas, PostHandle* post) override {}
-	virtual void Refresh(Canvas* canvas, PostHandle* post) override {}
+	virtual void Init(Canvas* canvas, RequestHandle* request) override {}
+	virtual void Loop(Canvas* canvas, int ms, RequestHandle* request) override {}
+	virtual void Back(Canvas* canvas, RequestHandle* request) override {}
+	virtual void Refresh(Canvas* canvas, RequestHandle* request) override {}
 
 private:
 	std::string name;
@@ -235,8 +235,8 @@ public:
 	virtual void SetParam(const std::string& param) override { this->param = param; }
 
 	// 空占位：没有任何游戏逻辑，只在窗口最左上角打印本次启动的param，Loop固定返回nullptr(永不结束)。
-	virtual void Init(Canvas* canvas, PostHandle* post) override {}
-	virtual JsonValue* Loop(Canvas* canvas, int ms, PostHandle* post) override {
+	virtual void Init(Canvas* canvas, RequestHandle* request) override {}
+	virtual JsonValue* Loop(Canvas* canvas, int ms, RequestHandle* request) override {
 		canvas->ClearScreen();
 		canvas->SetColor(255, 255, 255);
 		canvas->SetFontSize(24);
@@ -281,7 +281,7 @@ public:
 	virtual const char* GetName() override { return name.data(); }
 
 	static float GetPower() { return 0.f; }
-	virtual void DailyPlan(const Time&, PostHandle*) override {}
+	virtual void DailyPlan(const Time&, RequestHandle*) override {}
 
 private:
 	std::string name;
@@ -296,7 +296,7 @@ public:
 	virtual const char* GetType() const override { return "job_empty"; }
 	virtual const char* GetName() override { return name.data(); }
 
-	virtual void DailyPlan(const Time&, PostHandle*) override {}
+	virtual void DailyPlan(const Time&, RequestHandle*) override {}
 
 private:
 	std::string name;
@@ -334,20 +334,14 @@ public:
 	virtual const char* GetName() override { return name.data(); }
 
 	virtual void WrapScript(const Event* event, const std::vector<ScriptAction>& actions,
-		const ScriptContext& context, PostHandle* post) override {
+		const ScriptContext& context, RequestHandle* request) override {
 		AutoCopy(actions);
 
 		int idx = FindLabel("control", context);
-		if (idx < 0 || !post) return;
+		if (idx < 0 || !request) return;
 
-		JsonValue request(DATA_OBJECT);
-		request["post"] = "random citizen";
-		post->Post(request);
-
-		const JsonValue& result = post->GetResult();
-		if (result["result"].AsString() != "success") return;
-
-		controlChange.SetName(result["name"].AsString());
+		if (request->Get("random citizen") != RequestStatus::Ok) return;
+		controlChange.SetName(request->GetResponse()["name"].AsString());
 
 		actionStack.back()[idx] = static_cast<const Change*>(&controlChange);
 	}

@@ -1681,7 +1681,7 @@ bool UForeverTrafficFrameworkComponent::HandoffToPhysics(FLineVehicleState& stat
 	// 时刻表按游戏秒算；初速度和剩余停站时间要真实秒，按当前实际的时间倍率换算。
 	AForeverFrameworkActor* scheduleFramework = Cast<AForeverFrameworkActor>(GetOwner());
 	Player* schedulePlayer = scheduleFramework ? scheduleFramework->GetPlayer() : nullptr;
-	const double gameSecondsPerRealSecond = 60.0 * (schedulePlayer ? schedulePlayer->GetTimeFlowRatio() : 10.0);
+	const double gameSecondsPerRealSecond = 60.0 * (schedulePlayer ? schedulePlayer->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) : 10.0);
 	const Route::ScheduleState schedule = route->QueryVehicleState(vehicle, gameSecondsPerRealSecond);
 	if (!schedule.valid) return false;
 	std::vector<int> ids = route->GetLineStopNodeIds(static_cast<size_t>(schedule.line));
@@ -1989,7 +1989,7 @@ void UForeverTrafficFrameworkComponent::RegisterSkipDrive(Vehicle* core, Room* d
 	if (!core || !destination) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	Player* player = framework ? framework->GetPlayer() : nullptr;
-	const double gameSecondsPerRealSecond = 60.0 * (player ? player->GetTimeFlowRatio() : 10.0);
+	const double gameSecondsPerRealSecond = 60.0 * (player ? player->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) : 10.0);
 	const double speedUU = FMath::Max(1.0, static_cast<double>(GetDefault<AVehicleCommandController>()->maxSpeed) * kUnspawnedDriveSpeedScale);
 	FSkipDrive& drive = skipDrives.FindOrAdd(UTF8_TO_TCHAR(core->GetName().c_str()));
 	drive.vehicle = core;

@@ -19,7 +19,7 @@ static vector<int> ParseIntList(const string& text) {
 	return values;
 }
 
-void DancePuzzle::Init(Canvas* canvas, PostHandle* post) {
+void DancePuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	rng.Seed(params);
 	lengths = ParseIntList(params.GetString("lengths", "3,3,3,4,4,4,5,5,5,6,6,7,7,8,8"));
 	if (lengths.empty()) lengths = { 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 7, 7, 8, 8 };
@@ -29,7 +29,7 @@ void DancePuzzle::Init(Canvas* canvas, PostHandle* post) {
 	fixedTime = params.GetDouble("time", 0);
 	perfectStart = clamp(params.GetDouble("pstart", 0.7), 0.0, 1.0);
 	perfectEnd = clamp(params.GetDouble("pend", 0.9), perfectStart, 1.0);
-	hasImage = LoadModImage(post, "puzzle_dance_bg.png", image);
+	hasImage = LoadModImage(request, "puzzle_dance_bg.png", image);
 
 	round = -1;
 	score = perfectRounds = normalRounds = failedRounds = 0;
@@ -149,7 +149,7 @@ void DancePuzzle::DrawArrow(Canvas* canvas, int cx, int cy, int size, int dir, i
 	canvas->PutTriangle(q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], true);
 }
 
-JsonValue* DancePuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* DancePuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	PuzzleInput input;
 	input.Poll(canvas);
 	if (input.Key(KEY_ESCAPE)) return Finish(false);

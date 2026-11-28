@@ -61,8 +61,8 @@ PartyCongress DemocraticParty::GetCongress(int year, int month) {
 	return congress;
 }
 
-void DemocraticParty::ChooseMeetingRoom(PostHandle* post) {
-	meetingAddress = PickRandomMeetingRoom(post);
+void DemocraticParty::ChooseMeetingRoom(RequestHandle* request) {
+	meetingAddress = PickRandomMeetingRoom(request);
 }
 
 void DemocraticParty::AssignPowers(const PartyContext& context) {

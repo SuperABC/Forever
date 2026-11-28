@@ -137,7 +137,7 @@ TubesPuzzle::Tubes TubesPuzzle::Generate(int colors, int capacity, int empty, Pu
 	return best;
 }
 
-void TubesPuzzle::Init(Canvas* canvas, PostHandle* post) {
+void TubesPuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	rng.Seed(params);
 	colors = clamp(params.GetInt("colors", 6), 2, 12);
 	capacity = clamp(params.GetInt("capacity", 4), 2, 10);
@@ -206,7 +206,7 @@ void TubesPuzzle::Layout(int w, int h) {
 	exitButton = MakeRect(w / 2 - unit * 4, h - unit * 3, unit * 8, unit * 2);
 }
 
-JsonValue* TubesPuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* TubesPuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	PuzzleInput input;
 	input.Poll(canvas);
 	if (input.Key(KEY_ESCAPE)) return Finish(solved);

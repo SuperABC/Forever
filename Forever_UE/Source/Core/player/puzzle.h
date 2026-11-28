@@ -47,19 +47,19 @@ public:
 	/*
 	* 初始化小游戏
 	* @canvas: 画布，不持有所有权
-	* @post: 向Core发起查询的句柄
+	* @request: 向Core发起查询的句柄
 	*/
-	void Init(Canvas* canvas, PostHandle* post);
+	void Init(Canvas* canvas, RequestHandle* request);
 
 	/*
 	* 每帧更新逻辑
 	* @canvas: 画布，不持有所有权
 	* @ms: 距上一帧的毫秒数
-	* @post: 向Core发起查询的句柄
+	* @request: 向Core发起查询的句柄
 	* @return: nullptr继续运行；非空表示小游戏结束，指针是结果json(归mod实例所有，Puzzle销毁
 	*   前有效，调用方只读，需要的话在销毁前拷走)
 	*/
-	JsonValue* Loop(Canvas* canvas, int ms, PostHandle* post);
+	JsonValue* Loop(Canvas* canvas, int ms, RequestHandle* request);
 
 private:
 	// 工厂

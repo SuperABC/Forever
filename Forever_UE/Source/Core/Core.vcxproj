@@ -83,7 +83,12 @@
     <ClCompile Include="common\config.cpp" />
     <ClCompile Include="common\save.cpp" />
     <ClCompile Include="common\loader.cpp" />
-    <ClCompile Include="common\implement.cpp" />
+    <ClCompile Include="common\request_implement.cpp" />
+    <ClCompile Include="common\config_requests.cpp" />
+    <ClCompile Include="map\map_requests.cpp" />
+    <ClCompile Include="populace\populace_requests.cpp" />
+    <ClCompile Include="industry\industry_requests.cpp" />
+    <ClCompile Include="player\player_requests.cpp" />
     <ClCompile Include="common\world_step.cpp" />
     <ClCompile Include="common\registry.cpp" />
     <ClCompile Include="populace\household.cpp" />
@@ -122,6 +127,7 @@
     <ClCompile Include="player\weather.cpp" />
     <ClCompile Include="player\music.cpp" />
     <ClCompile Include="player\sms.cpp" />
+    <ClCompile Include="player\settings.cpp" />
     <ClCompile Include="player\app_sms.cpp" />
     <ClCompile Include="player\builtin_apps.cpp" />
     <ClCompile Include="player\app.cpp" />
@@ -168,7 +174,7 @@
     <ClInclude Include="common\save.h" />
     <ClInclude Include="common\save_refs.h" />
     <ClInclude Include="common\loader.h" />
-    <ClInclude Include="common\implement.h" />
+    <ClInclude Include="common\request_implement.h" />
     <ClInclude Include="common\world_step.h" />
     <ClInclude Include="common\registry.h" />
     <ClInclude Include="populace\household.h" />
@@ -207,6 +213,7 @@
     <ClInclude Include="player\weather.h" />
     <ClInclude Include="player\music.h" />
     <ClInclude Include="player\sms.h" />
+    <ClInclude Include="player\settings.h" />
     <ClInclude Include="player\app_sms.h" />
     <ClInclude Include="player\builtin_apps.h" />
     <ClInclude Include="player\app.h" />

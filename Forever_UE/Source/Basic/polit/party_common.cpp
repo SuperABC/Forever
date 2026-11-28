@@ -6,15 +6,12 @@
 
 using namespace std;
 
-string PickRandomMeetingRoom(PostHandle* post) {
-	if (!post) return string();
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "random room";
-	request["type"] = "room_meeting";
-	post->Post(request);
-	const JsonValue& result = post->GetResult();
-	if (result["result"].AsString() != "success") return string();
-	return result["address"].AsString();
+string PickRandomMeetingRoom(RequestHandle* request) {
+	if (!request) return string();
+	JsonValue params(DATA_OBJECT);
+	params["type"] = "room_meeting";
+	if (request->Get("random room", params) != RequestStatus::Ok) return string();
+	return request->GetResponse()["address"].AsString();
 }
 
 void AssignPolicyPowersRandomly(const PartyContext& context, vector<PowerAssignment>& out) {

@@ -386,12 +386,12 @@ namespace {
 		const char* GetType() const override { return "fake_fault_puzzle"; }
 		const char* GetName() override { return "fault"; }
 		void SetParam(const string& param) override { mode = param; }
-		void Init(Canvas*, PostHandle*) override {
+		void Init(Canvas*, RequestHandle*) override {
 			if (mode == "std") throw runtime_error("the fake puzzle threw a std::runtime_error on purpose");
 			if (mode == "data") THROW_EXCEPTION(DataException, "the fake puzzle threw a DataException on purpose");
 			if (mode == "unknown") throw 42;
 		}
-		JsonValue* Loop(Canvas*, int, PostHandle*) override { return nullptr; }
+		JsonValue* Loop(Canvas*, int, RequestHandle*) override { return nullptr; }
 		string mode;
 	};
 

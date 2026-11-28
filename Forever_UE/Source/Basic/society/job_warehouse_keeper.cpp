@@ -5,17 +5,13 @@
 using namespace std;
 
 namespace {
-	// 通过PostHandle向Core查occupant家/工位的房间地址(post类型"citizen home/workplace address")，
-	// 见job_warehouse_keeper.md。查询失败返回空字符串。
-	string QueryAddress(PostHandle* post, const string& occupantName, const char* postType) {
-		if (!post) return string();
-		JsonValue request(DATA_OBJECT);
-		request["post"] = postType;
-		request["name"] = occupantName;
-		post->Post(request);
-		const JsonValue& result = post->GetResult();
-		if (result["result"].AsString() != "success") return string();
-		return result["address"].AsString();
+	// 向Core查occupant家/工位的房间地址(Get "citizen home"/"citizen workplace")，见job_warehouse_keeper.md。查询失败返回空字符串。
+	string QueryAddress(RequestHandle* request, const string& occupantName, const char* type) {
+		if (!request) return string();
+		JsonValue params(DATA_OBJECT);
+		params["name"] = occupantName;
+		if (request->Get(type, params) != RequestStatus::Ok) return string();
+		return request->GetResponse()["address"].AsString();
 	}
 }
 
@@ -29,23 +25,23 @@ const char* WarehouseKeeperJob::GetName() {
 	return name.data();
 }
 
-void WarehouseKeeperJob::DailyPlan(const Time& currentTime, PostHandle*) {
+void WarehouseKeeperJob::DailyPlan(const Time& currentTime, RequestHandle*) {
 	plans.clear();
 	plans["leave_home"] = Time(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 9, 0);
 	plans["leave_work"] = Time(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 18, 0);
 }
 
-void WarehouseKeeperJob::ExecNode(const string& node, PostHandle* post) {
+void WarehouseKeeperJob::ExecNode(const string& node, RequestHandle* request) {
 	for (Change* change : changes) delete change;
 	changes.clear();
 
 	if (node == "leave_home") {
-		string workplaceAddress = QueryAddress(post, occupantName, "citizen workplace address");
+		string workplaceAddress = QueryAddress(request, occupantName, "citizen workplace");
 		if (workplaceAddress.empty()) return; // 查询失败，这次调度作废，不产出任何Change
 		changes.push_back(new NPCNavigateChange(occupantName, workplaceAddress));
 	}
 	else if (node == "leave_work") {
-		string homeAddress = QueryAddress(post, occupantName, "citizen home address");
+		string homeAddress = QueryAddress(request, occupantName, "citizen home");
 		if (homeAddress.empty()) return;
 		changes.push_back(new NPCNavigateChange(occupantName, homeAddress));
 	}

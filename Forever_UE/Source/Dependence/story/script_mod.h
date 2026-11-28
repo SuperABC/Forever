@@ -4,7 +4,7 @@
 #include "common/mod_state.h"
 #include "expression.h"
 #include "change.h"
-#include "../common/handle.h"
+#include "../common/request_handle.h"
 
 #include <deque>
 #include <string>
@@ -35,7 +35,7 @@ public:
 	// 脚本逻辑重载入口，Script::MatchEvent匹配出一批actions后调用；重载时先AutoCopy(actions)再改写actionStack.back()。
 	// 默认实现原样透传。必须返回void而不是按值返回vector（跨DLL堆损坏），见script_mod.md
 	virtual void WrapScript(const Event* event,
-		const std::vector<ScriptAction>& actions, const ScriptContext& context, PostHandle* post) {
+		const std::vector<ScriptAction>& actions, const ScriptContext& context, RequestHandle* request) {
 		AutoCopy(actions);
 	}
 

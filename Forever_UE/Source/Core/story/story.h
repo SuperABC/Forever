@@ -36,13 +36,13 @@ public:
 	// 构造GameStartEvent广播给主线Script，用回调同步交付actions(ScriptContext.local指向栈上的事件，
 	// 回调返回后失效，见story.md)。mainScript为空时不调用回调。
 	void BroadcastGameStart(const std::function<void(const std::vector<ScriptAction>&, const ScriptContext&)>& onActions,
-		PostHandle* post);
+		RequestHandle* request);
 
 	// 返回是不是本域认识的类型(目前只认SetValueChange)，见story.md。
 	bool ApplyChange(const Change* change, const ScriptContext& context);
 
 	// 占位：保持"每个Core域都有Tick"的形状，目前没有每帧逻辑。
-	void Tick(const Time& currentTime, bool crossedDay, PostHandle* post);
+	void Tick(const Time& currentTime, bool crossedDay, RequestHandle* request);
 
 	Script* GetSystemScript() const;
 	Script* GetGlobalScript() const;

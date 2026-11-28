@@ -1,6 +1,6 @@
 #include "weapon_camera.h"
 
-#include "common/handle.h"
+#include "common/request_handle.h"
 #include "common/json.h"
 
 using namespace std;
@@ -16,7 +16,7 @@ const char* CameraWeapon::GetName() {
 }
 
 void CameraWeapon::SetProperty() {
-	// 相机：不用弹药(magazineCapacity=0)、没有伤害/散射/后坐力，开火走Custom：OnFire里向Core发"screenshot"请求截屏。
+	// 相机：不用弹药(magazineCapacity=0)、没有伤害/散射/后坐力，开火走Custom：OnFire里向Core发Post "screen capture"请求截屏。
 	fireMode = FireMode::Custom;
 	fireRate = 1.f;      // 两次拍照最小间隔
 	fullAuto = false;
@@ -41,12 +41,11 @@ void CameraWeapon::SetProperty() {
 	backOffsetZ = 0.f;
 }
 
-void CameraWeapon::OnFire(PostHandle* post) {
-	if (!post) return;
+void CameraWeapon::OnFire(RequestHandle* request) {
+	if (!request) return;
 
 	// 截屏由Core转给UE层执行(Core看不到UE)，文件名前缀交给UE层拼时间戳存放。
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "screenshot";
-	request["name"] = "photo";
-	post->Post(request);
+	JsonValue params(DATA_OBJECT);
+	params["name"] = "photo";
+	request->Post("screen capture", params);
 }

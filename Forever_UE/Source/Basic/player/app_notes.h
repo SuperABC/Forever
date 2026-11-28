@@ -15,10 +15,10 @@ public:
 	virtual const char* GetType() const override { return "app_notes"; }
 	virtual const char* GetName() override;
 
-	virtual void Init(Canvas* canvas, PostHandle* post) override;
-	virtual void Loop(Canvas* canvas, int ms, PostHandle* post) override;
-	virtual void Back(Canvas* canvas, PostHandle* post) override; // 详情->列表；已经在列表则不做任何事
-	virtual void Refresh(Canvas* canvas, PostHandle* post) override; // 停在离开前的页面，不重置selection
+	virtual void Init(Canvas* canvas, RequestHandle* request) override;
+	virtual void Loop(Canvas* canvas, int ms, RequestHandle* request) override;
+	virtual void Back(Canvas* canvas, RequestHandle* request) override; // 详情->列表；已经在列表则不做任何事
+	virtual void Refresh(Canvas* canvas, RequestHandle* request) override; // 停在离开前的页面，不重置selection
 
 private:
 	enum class Screen { List, Detail };

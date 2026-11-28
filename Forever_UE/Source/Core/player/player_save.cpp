@@ -142,7 +142,6 @@ void PlayerSaveCodec::Save(const Player& player, const Map& map, SaveArchive& ar
 	w.U8(player.time ? 1 : 0);
 	if (player.time) SaveRefs::WriteTime(*player.time, w);
 	w.I32(player.day);
-	w.F64(player.timeFlowRatio);
 	w.F32(player.health);
 	w.F32(player.maxHealth);
 
@@ -217,6 +216,17 @@ void PlayerSaveCodec::Save(const Player& player, const Map& map, SaveArchive& ar
 		w.Str(message.senderScript);
 	}
 
+	// 全局设置字典：键 + 类型(0 int/1 double/2 bool/3 string) + 值，按键排序(std::map)。段尾后加的，更早的存档没有它。见settings.md。
+	w.U32(static_cast<uint32_t>(player.settings.values.size()));
+	for (const auto& [key, value] : player.settings.values) {
+		w.Str(key);
+		w.U8(static_cast<uint8_t>(value.index()));
+		if (const int* i = get_if<int>(&value)) w.I32(*i);
+		else if (const double* d = get_if<double>(&value)) w.F64(*d);
+		else if (const bool* b = get_if<bool>(&value)) w.U8(*b ? 1 : 0);
+		else w.Str(get<string>(value));
+	}
+
 	archive.SetBinary(SAVE_SECTION_PLAYER, VersionOf(SAVE_SECTION_PLAYER), w.Take());
 }
 
@@ -233,7 +243,6 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 		if (r.U8() != 0) player->time = new Time(SaveRefs::ReadTime(r));
 		else player->time = new Time();
 		player->day = r.I32();
-		player->timeFlowRatio = r.F64();
 		player->health = r.F32();
 		player->maxHealth = r.F32();
 
@@ -314,6 +323,24 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 				player->sms.messages.push_back(move(message));
 			}
 			if (player->sms.nextId < 1) player->sms.nextId = 1;
+		}
+
+		// 全局设置字典(含time_flow_ratio)。Core认的键照样过校验，不合法的丢掉保留默认值。
+		if (!r.AtEnd()) {
+			uint32_t settingCount = r.U32();
+			for (uint32_t i = 0; i < settingCount && !r.Failed(); i++) {
+				const string key = r.Str();
+				const uint8_t type = r.U8();
+				ValueType value;
+				if (type == 0) value = ValueType(r.I32());
+				else if (type == 1) value = ValueType(r.F64());
+				else if (type == 2) value = ValueType(r.U8() != 0);
+				else if (type == 3) value = ValueType(r.Str());
+				else { error = "player section has a global setting of unknown type"; delete player; return nullptr; }
+				if (r.Failed()) break;
+				const string setError = player->settings.Set(key, value);
+				if (!setError.empty()) debugf(DebugLevel::Warning, "Load: global setting dropped: %s.\n", setError.c_str());
+			}
 		}
 
 		if (r.Failed()) {

@@ -46,4 +46,4 @@
 
 ## 依赖关系
 - 依赖：`common/utility.h`(`Time`)。
-- 被谁依赖：`Player`、`player_save.cpp`、`common/implement.cpp`(`sms *` post)、UE的`UForeverStoryFrameworkComponent`(`ApplySendSms`/`DeliverSms`)。
+- 被谁依赖：`Player`、`player_save.cpp`、`player/player_requests.cpp`(`sms *`请求)、UE的`UForeverStoryFrameworkComponent`(`ApplySendSms`/`DeliverSms`)。

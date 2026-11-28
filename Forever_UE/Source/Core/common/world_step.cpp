@@ -2,7 +2,7 @@
 
 #include "common/error.h"
 
-#include "common/implement.h"
+#include "common/request_implement.h"
 #include "map/map.h"
 #include "map/building.h"
 #include "map/room.h"
@@ -43,14 +43,14 @@ namespace {
 	}
 }
 
-void WorldStep::TickPopulace(const WorldDomains& domains, bool crossedDay, PostImplement& post, const WorldStepHooks& hooks) {
+void WorldStep::TickPopulace(const WorldDomains& domains, bool crossedDay, RequestImplement& request, const WorldStepHooks& hooks) {
 	if (!domains.populace || !domains.player) return;
 	ErrorScope stepScope(kErrorScopeStep, "tick.populace");
 	ProfileScope profileScope(Slot(hooks, &WorldStepProfile::populace));
 	if (hooks.profile) hooks.profile->populaceTicks++;
 	const auto noop = [](Citizen*, const vector<Change*>&) {};
 	domains.populace->Tick(*domains.player->GetTime(), crossedDay,
-		hooks.onCitizenChanges ? hooks.onCitizenChanges : function<void(Citizen*, const vector<Change*>&)>(noop), &post, hooks.controlledCitizen);
+		hooks.onCitizenChanges ? hooks.onCitizenChanges : function<void(Citizen*, const vector<Change*>&)>(noop), &request, hooks.controlledCitizen);
 
 	// 瞌睡值掉到0的市民已经被Populace强制睡下(只有玩家正在操控的市民会扣瞌睡值，所以最多就他一个)。
 	// 世界要跟着跳过这段时间：交给调用方执行一条player_sleep(UE层据此跳时间)。
@@ -61,13 +61,13 @@ void WorldStep::TickPopulace(const WorldDomains& domains, bool crossedDay, PostI
 	}
 }
 
-void WorldStep::TickSociety(const WorldDomains& domains, bool crossedDay, PostImplement& post, const WorldStepHooks& hooks) {
+void WorldStep::TickSociety(const WorldDomains& domains, bool crossedDay, RequestImplement& request, const WorldStepHooks& hooks) {
 	if (!domains.society || !domains.player) return;
 	ProfileScope profileScope(Slot(hooks, &WorldStepProfile::society));
 	if (hooks.profile) hooks.profile->societyTicks++;
 	const auto noop = [](Organization*, const vector<Change*>&) {};
 	domains.society->Tick(*domains.player->GetTime(), crossedDay,
-		hooks.onOrganizationChanges ? hooks.onOrganizationChanges : function<void(Organization*, const vector<Change*>&)>(noop), &post);
+		hooks.onOrganizationChanges ? hooks.onOrganizationChanges : function<void(Organization*, const vector<Change*>&)>(noop), &request);
 }
 
 DailyReport WorldStep::Step(const WorldDomains& domains, bool crossedDay, const WorldStepHooks& hooks, bool* economyRan,
@@ -83,23 +83,23 @@ DailyReport WorldStep::Step(const WorldDomains& domains, bool crossedDay, const 
 		domains.populace->SetCurrentYear(now.GetYear());
 	}
 
-	// 现场构造、只覆盖这一步的PostImplement(Job/OrganizationMod通过Post()查地址，见Core/common/implement.cpp)。
-	PostImplement post(domains.map, domains.populace, domains.society, domains.story, domains.industry, domains.traffic, domains.player);
+	// 现场构造、只覆盖这一步的RequestImplement(Job/OrganizationMod通过请求查地址，见Core/common/request_implement.cpp)。
+	RequestImplement request(domains.map, domains.populace, domains.society, domains.story, domains.industry, domains.traffic, domains.player);
 
 	if (domains.map) {
 		ErrorScope stepScope(kErrorScopeStep, "tick.map");
 		ProfileScope profileScope(Slot(hooks, &WorldStepProfile::map));
-		domains.map->Tick(now, crossedDay, &post);
+		domains.map->Tick(now, crossedDay, &request);
 	}
 
-	TickPopulace(domains, crossedDay, post, hooks);
-	TickSociety(domains, crossedDay, post, hooks);
+	TickPopulace(domains, crossedDay, request, hooks);
+	TickSociety(domains, crossedDay, request, hooks);
 
 	if (domains.industry && domains.society) Economy::SyncIndustry(*domains.society, *domains.industry); // 倒闭企业的房间停业
 	if (domains.industry) {
 		ErrorScope stepScope(kErrorScopeStep, "tick.industry");
 		ProfileScope profileScope(Slot(hooks, &WorldStepProfile::industry));
-		domains.industry->Tick(now, crossedDay, &post);
+		domains.industry->Tick(now, crossedDay, &request);
 	}
 	if (domains.industry && domains.society && domains.map && domains.populace && crossedDay) {
 		ErrorScope stepScope(kErrorScopeStep, "daily.economy");
@@ -113,7 +113,7 @@ DailyReport WorldStep::Step(const WorldDomains& domains, bool crossedDay, const 
 		const Citizen* protectedCitizen = hooks.protectedCitizen ? hooks.protectedCitizen : hooks.controlledCitizen;
 		{
 			ProfileScope economyScope(Slot(hooks, &WorldStepProfile::economy));
-			report = Economy::Daily(*domains.society, *domains.industry, allRooms, domains.populace->GetCitizens(), now, &post,
+			report = Economy::Daily(*domains.society, *domains.industry, allRooms, domains.populace->GetCitizens(), now, &request,
 				protectedCitizen);
 		}
 		if (economyRan) *economyRan = true;
@@ -147,7 +147,7 @@ DailyReport WorldStep::Step(const WorldDomains& domains, bool crossedDay, const 
 	if (domains.story) {
 		ErrorScope stepScope(kErrorScopeStep, "tick.story");
 		ProfileScope profileScope(Slot(hooks, &WorldStepProfile::story));
-		domains.story->Tick(now, crossedDay, &post);
+		domains.story->Tick(now, crossedDay, &request);
 	}
 	return report;
 }

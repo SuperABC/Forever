@@ -3,7 +3,7 @@
 #include "common/mod_test.h"
 #include "common/mod_state.h"
 #include "common/utility.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 
 #include <cstdint>
 #include <string>
@@ -98,15 +98,15 @@ public:
 	}
 
 	// 每日服务收集:系统先把状态写进script(商店是self.stock.<货物类型>),stockTypes列出写入的类型,
-	// mod在services里填本日能提供的服务(先clear再push)。post可查商品零售价等(post "product info")。
+	// mod在services里填本日能提供的服务(先clear再push)。request可查商品零售价等(Get "product info")。
 	virtual void CollectServices(Container* script, const std::vector<std::string>& stockTypes,
-		PostHandle* post) {}
+		RequestHandle* request) {}
 
 	// 市民用掉了count份name服务:mod改script变量,系统随后回写Storage。
 	virtual void ApplyServiceUsage(const std::string& name, int count, Container* script) {}
 
-	virtual void DailyPlan(const Time& currentTime, PostHandle* post) {}
-	virtual void ExecNode(const std::string& node, PostHandle* post) {}
+	virtual void DailyPlan(const Time& currentTime, RequestHandle* request) {}
+	virtual void ExecNode(const std::string& node, RequestHandle* request) {}
 
 	std::vector<Vacancy> vacancies;     // 岗位计划,mod持有并就地修改,Core只读
 	int64_t issueShares = 0;            // MonthlySettle的输出,见上

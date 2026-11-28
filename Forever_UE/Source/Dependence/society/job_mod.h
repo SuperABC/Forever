@@ -3,7 +3,7 @@
 #include "common/mod_test.h"
 #include "common/mod_state.h"
 #include "common/utility.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 
 #include <string>
 #include <unordered_map>
@@ -33,12 +33,12 @@ public:
 	std::vector<std::string> milestoneNames;
 
 	// 生成今天的调度表,写进this->plans(node名->触发时间)。
-	// post:向Core查询的句柄(见common/handle.h),查occupant家/工位的具体房间地址
-	// ("citizen home address"/"citizen workplace address",Core端实现见Core/common/implement.cpp)。
-	virtual void DailyPlan(const Time& currentTime, PostHandle* post) = 0;
+	// request:向Core发请求的句柄(见common/request_handle.h),查occupant家/工位的具体房间地址(Get "citizen home"/"citizen workplace")
+	// (Core端实现见Core/populace/populace_requests.cpp)。
+	virtual void DailyPlan(const Time& currentTime, RequestHandle* request) = 0;
 
 	// 执行一个到期节点:new Change*写进this->changes(所有权留在mod实例上),调用前已清空残留。post同DailyPlan。
-	virtual void ExecNode(const std::string& node, PostHandle* post) {}
+	virtual void ExecNode(const std::string& node, RequestHandle* request) {}
 
 	// 当前持有这份工作的市民姓名,由Job在调用ExecNode前同步(Dependence层看不到Citizen,只能传字符串)。
 	std::string occupantName;

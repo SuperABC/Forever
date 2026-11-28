@@ -13,5 +13,5 @@
 
 ## 依赖关系
 
-- 依赖：`player/puzzle_mod.h`(`Canvas`、`PostHandle`)、`common/utility.h`(`GetRandom`)。
+- 依赖：`player/puzzle_mod.h`(`Canvas`、`RequestHandle`)、`common/utility.h`(`GetRandom`)。
 - 被谁依赖：`basic.cpp`注册；`Core/player/puzzle.h`消费，`Source/Forever/UI/PuzzleWidget`驱动。

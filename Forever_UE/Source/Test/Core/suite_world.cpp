@@ -417,14 +417,14 @@ namespace {
 		const auto millisOfDay = [](const Time& t) {
 			return ((static_cast<long long>(t.GetHour()) * 60 + t.GetMinute()) * 60 + t.GetSecond()) * 1000 + t.GetMillisecond();
 		};
-		const double ratio = world.player->GetTimeFlowRatio();
-		world.player->SetTimeFlowRatio(1.0);
+		const double ratio = world.player->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		world.player->GetSettings().Set(GlobalSettings::kTimeFlowRatio, ValueType(1.0));
 		const long long before = millisOfDay(*world.player->GetTime());
 		// 倍率1时1现实秒=60000游戏毫秒；每帧1/144000秒=0.4167毫秒，2400帧合计正好1000毫秒。
 		for (int i = 0; i < 2400; i++) world.player->Tick(1.0f / 144000.0f);
 		const long long day = 24LL * 60 * 60 * 1000;
 		const long long elapsed = ((millisOfDay(*world.player->GetTime()) - before) % day + day) % day;
-		world.player->SetTimeFlowRatio(ratio);
+		world.player->GetSettings().Set(GlobalSettings::kTimeFlowRatio, ValueType(ratio));
 		run.Check(elapsed >= 999 && elapsed <= 1001, "clock keeps sub-millisecond remainders across ticks (2400 ticks of 0.4167ms = 1000ms)", to_string(elapsed) + " ms");
 	}
 
@@ -791,8 +791,26 @@ namespace {
 	}
 }
 
+namespace {
+	// 姓名全局唯一(name.md)：开局生成的全部市民(含死亡/离城的记录)没有重名。
+	void CheckUniqueNames(TestWorld& world) {
+		unordered_set<string> seen;
+		size_t duplicates = 0;
+		string example;
+		for (const Citizen* citizen : world.populace->GetCitizens()) {
+			if (!citizen) continue;
+			if (!seen.insert(citizen->GetName()).second) {
+				duplicates++;
+				if (example.empty()) example = citizen->GetName();
+			}
+		}
+		TestRun::Get().Check(duplicates == 0, "every citizen has a unique name", to_string(duplicates) + " duplicates, e.g. " + example);
+	}
+}
+
 void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	(void)options;
+	CheckUniqueNames(world);
 	RecordMemory("world: before checks");
 	CheckBuildings(world);
 	CheckTerrainSampling(world);

@@ -18,11 +18,11 @@ Story域的UE层接线点。`Core/story`的`Script`/`Story`只做纯C++的匹配
 
 ## 事件广播入口
 
-所有入口都复用`ProcessScriptActions`，并现场构造`PostImplement`（供`WrapScript`反查Core状态，如"随机挑一个citizen"，生命周期只覆盖这次同步广播）。执行Change时不在屏幕上打任何调试消息，要看执行了什么在脚本里加`debug_print`。
+所有入口都复用`ProcessScriptActions`，并现场构造`RequestImplement`（供`WrapScript`反查Core状态，如"随机挑一个citizen"，生命周期只覆盖这次同步广播）。执行Change时不在屏幕上打任何调试消息，要看执行了什么在脚本里加`debug_print`。
 
 - **`BroadcastGameStart()`**：开局调用一次。先`UpdateSystemTime()`（保证第一个事件就能读到时间），主线走`Story::BroadcastGameStart`，
   其余所有"独立持有Script"的对象走`BroadcastToAllScripts(includeMain=false)`，否则它们的`game_start`里程碑永远不会触发（市民"敲门"等选项全靠它）。
-- **`BroadcastToAllScripts(event, postImplement, includeMain)`**：依次发给主线（可选）、每个`Organization`/`Job`、每个市民`Scheduler`、每辆车、有Script的门、电梯轿厢（`Cabin`）、建筑/房间/园区实体脚本、
+- **`BroadcastToAllScripts(event, requestImplement, includeMain)`**：依次发给主线（可选）、每个`Organization`/`Job`、每个市民`Scheduler`、每辆车、有Script的门、电梯轿厢（`Cabin`）、建筑/房间/园区实体脚本、
   以及资产脚本（玩家身上/estate/地上`worldAssets`/房间里的资产，含容器内容；`game_start`时对已`IsScriptStarted()`的跳过并置位，之后新建资产靠`StartAssetScript`补发）。
   `BroadcastGameStart`、`BroadcastGlobalMessage`、`BroadcastWeatherChange`、`BroadcastSpeakingFinish`共用。
 - **`BroadcastGlobalMessage(message, category)`**：`global_message` Change触发，发`GlobalMessageEvent`给全部Script（含主线）；category(逗号分隔的脚本类别，空=全部)限定只遍历那几类，`BroadcastToAllScripts`按位掩码跳过不需要的类别。嵌套深度`globalMessageDepth`超过`kMaxGlobalMessageDepth`(8)时丢弃并警告，防止里程碑互相触发无限递归。
@@ -43,7 +43,7 @@ Story域的UE层接线点。`Core/story`的`Script`/`Story`只做纯C++的匹配
 - **资产事件**：`StartAssetScript(asset)`给新资产（含容器内容）补发`game_start`；`NotifyAssetEvent(root, bGet, result, sender)`对root及递归容器内每件资产各发`get_asset`/`lose_asset`
   （先摊平成快照再发，事件处理里的Change可能改动容器；`sender`非空发给执行Change的脚本，为空发给资产自己的脚本；屏幕左上角显示"获取/失去 xxx"，嵌套深度`assetEventDepth`上限8）；
   `NotifyAssetResult`用于没有具体资产实例的失败（只按类型发给`sender`）。
-- **`UpdateSystemTime()`**：把游戏时钟写进系统变量`system.time.year/month/day/hour/minute/second`；`AForeverFrameworkActor::Tick`每帧在`Player::Tick`推进时钟后调用。
+- **`UpdateSystemTime()`**：把游戏时钟写进系统变量`system.time.year/month/day/hour/minute/second`；全局设置字典的变更计数变了时，把整份字典写进`system.setting.<键>`(见`Core/player/settings.md`)；`AForeverFrameworkActor::Tick`每帧在`Player::Tick`推进时钟后调用。
 
 ## UE相关的Change执行
 
@@ -116,7 +116,7 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 ## 依赖关系
 
 - 依赖：`Core/story/story.h`/`script.h`/`dialog.h`/`change.h`/`event.h`/`script_save.h`、`Core/society/society.h`/`organization.h`/`job.h`/`economy.h`、`Core/populace/populace.h`/`citizen.h`/`scheduler.h`、
-  `Core/traffic/traffic.h`/`vehicle.h`、`Core/map/map.h`/`door.h`/`cabin.h`/`zone.h`/`building.h`/`room.h`、`Core/player/player.h`/`asset.h`、`Core/common/implement.h`（`PostImplement`）、
+  `Core/traffic/traffic.h`/`vehicle.h`、`Core/map/map.h`/`door.h`/`cabin.h`/`zone.h`/`building.h`/`room.h`、`Core/player/player.h`/`asset.h`、`Core/common/request_implement.h`（`RequestImplement`）、
   `Framework/ForeverFrameworkActor.h`（聚合各domain指针+`ApplyChange`统一入口）、`Framework/ForeverPopulaceFrameworkComponent.h`（`FindOrSpawnCitizenByName`）、
   `Framework/ForeverBuildingFrameworkComponent.h`（`RequestFreezeUntilLodSettled`）、`Framework/ForeverTrafficFrameworkComponent.h`（载具Change）、`Framework/ForeverAssetFrameworkComponent.h`（按名查资产Actor）、
   `UI/SectionSpeakingWidget.h`/`BackgroundSpeakingWidget.h`/`SectionOptionWidget.h`/`MeetOptionWidget.h`/`PuzzleWidget.h`/`ShopWidget.h`、`Player/ForeverPlayerController.h`（持有上述Widget）。

@@ -3,7 +3,7 @@
 #include "common/mod_test.h"
 #include "common/mod_state.h"
 #include "common/utility.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 
 #include <string>
 #include <unordered_map>
@@ -33,10 +33,10 @@ public:
 	std::vector<std::string> milestoneNames;
 
 	// 生成今天的调度表,写进this->plans(node名->触发时间)。负责下班之后的行为。post同JobMod::DailyPlan。
-	virtual void DailyPlan(const Time& currentTime, PostHandle* post) = 0;
+	virtual void DailyPlan(const Time& currentTime, RequestHandle* request) = 0;
 
 	// 执行一个到期节点:new Change*写进this->changes(所有权留在mod实例上),调用前已清空残留。
-	virtual void ExecNode(const std::string& node, PostHandle* post) {}
+	virtual void ExecNode(const std::string& node, RequestHandle* request) {}
 
 	// 当前绑定的市民姓名,由Scheduler在调用ExecNode前同步,同JobMod::occupantName。
 	std::string occupantName;

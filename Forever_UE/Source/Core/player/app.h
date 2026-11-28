@@ -49,37 +49,37 @@ public:
 	/*
 	* 第一次打开这个App时调用一次
 	* @canvas: 画布，不持有所有权
-	* @post: 向Core发起查询的句柄
+	* @request: 向Core发起查询的句柄
 	*/
-	void Init(Canvas* canvas, PostHandle* post);
+	void Init(Canvas* canvas, RequestHandle* request);
 
 	/*
 	* 前台运行时每帧调用一次
 	* @canvas: 画布，不持有所有权
 	* @ms: 距上一帧的毫秒数
-	* @post: 向Core发起查询的句柄
+	* @request: 向Core发起查询的句柄
 	*/
-	void Loop(Canvas* canvas, int ms, PostHandle* post);
+	void Loop(Canvas* canvas, int ms, RequestHandle* request);
 
 	/*
 	* 收到"返回"操作时调用
 	* @canvas: 画布，不持有所有权
-	* @post: 向Core发起查询的句柄
+	* @request: 向Core发起查询的句柄
 	*/
-	void Back(Canvas* canvas, PostHandle* post);
+	void Back(Canvas* canvas, RequestHandle* request);
 
 	/*
 	* 从后台切回前台时调用：不重新Init，只按已有状态重画一次
 	* @canvas: 画布，不持有所有权
-	* @post: 向Core发起查询的句柄
+	* @request: 向Core发起查询的句柄
 	*/
-	void Refresh(Canvas* canvas, PostHandle* post);
+	void Refresh(Canvas* canvas, RequestHandle* request);
 
 	/*
 	* 在任务列表里被关掉时调用一次(之后实例被销毁)
-	* @post: 向Core发起查询的句柄
+	* @request: 向Core发起查询的句柄
 	*/
-	void Exit(PostHandle* post);
+	void Exit(RequestHandle* request);
 
 private:
 	// 工厂(内置App为nullptr)

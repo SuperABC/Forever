@@ -61,7 +61,7 @@ public:
 	// 转调mod->WrapScript，返回mod->actionStack这一层的引用(不能按值返回，跨DLL堆)；没有ScriptMod时原样返回actions的一份拷贝。
 	// 读完必须AutoPop()，MatchEvent内部已配对处理。
 	std::vector<ScriptAction>& WrapScript(const Event* event, const std::vector<ScriptAction>& actions,
-		const ScriptContext& context, PostHandle* post);
+		const ScriptContext& context, RequestHandle* request);
 
 	void AutoPop();
 
@@ -82,7 +82,7 @@ public:
 	static const std::vector<std::string>& GetModDependences(const std::string& path);
 
 	// 匹配事件，返回触发的动作列表(已经过WrapScript改写)；context.self会被强制设为this。
-	std::vector<ScriptAction> MatchEvent(Event* event, ScriptContext context, PostHandle* post);
+	std::vector<ScriptAction> MatchEvent(Event* event, ScriptContext context, RequestHandle* request);
 
 	void DeactivateMilestone(const std::string& name);
 

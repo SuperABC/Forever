@@ -15,12 +15,12 @@ public:
 	virtual const char* GetType() const override { return "app_bounce"; }
 	virtual const char* GetName() override;
 
-	virtual void Init(Canvas* canvas, PostHandle* post) override;
-	virtual void Loop(Canvas* canvas, int ms, PostHandle* post) override;
-	virtual void Back(Canvas* canvas, PostHandle* post) override {} // 单页App，没有导航栈可退
+	virtual void Init(Canvas* canvas, RequestHandle* request) override;
+	virtual void Loop(Canvas* canvas, int ms, RequestHandle* request) override;
+	virtual void Back(Canvas* canvas, RequestHandle* request) override {} // 单页App，没有导航栈可退
 
 	// 从后台恢复：不重新Init，只按当前位置重画一次(不推进物理)。
-	virtual void Refresh(Canvas* canvas, PostHandle* post) override;
+	virtual void Refresh(Canvas* canvas, RequestHandle* request) override;
 
 private:
 	void Render(Canvas* canvas) const;

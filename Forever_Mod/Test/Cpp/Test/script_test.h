@@ -19,19 +19,15 @@ public:
 	}
 
 	virtual void WrapScript(const Event* event, const std::vector<ScriptAction>& actions,
-		const ScriptContext& context, PostHandle* post) override {
+		const ScriptContext& context, RequestHandle* request) override {
 		AutoCopy(actions);
-		if (!post) return;
+		if (!request) return;
 
 		int controlIdx = FindLabel("control", context);
 		if (controlIdx < 0) return;
 
-		JsonValue request(DATA_OBJECT);
-		request["post"] = "random citizen";
-		post->Post(request);
-		const JsonValue& result = post->GetResult();
-		if (result["result"].AsString() == "success") {
-			controlChange.SetName(result["name"].AsString());
+		if (request->Get("random citizen") == RequestStatus::Ok) {
+			controlChange.SetName(request->GetResponse()["name"].AsString());
 			actionStack.back()[controlIdx] = static_cast<const Change*>(&controlChange);
 		}
 	}

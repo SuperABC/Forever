@@ -2,7 +2,7 @@
 
 #include "class.h"
 
-#include "common/handle.h"
+#include "common/request_handle.h"
 #include "common/utility.h"
 #include "polit/party.h"
 #include "polit/policy.h"
@@ -59,7 +59,7 @@ public:
 	void Bind(Map& map, Populace& populace, Society& society);
 
 	// 只在新开局调用：每个启用的党派建一个实例，抽党员，选会议室。post给mod挑房间用。
-	void Init(PostHandle& post, const Time& now);
+	void Init(RequestHandle& request, const Time& now);
 
 	// 每个WorldStep调一次(不受crossedDay限制)：月份变化时选举，推进党代会，清理离城/死亡党员。
 	void Step(const Time& now);

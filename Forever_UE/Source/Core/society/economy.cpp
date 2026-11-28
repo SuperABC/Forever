@@ -112,7 +112,7 @@ namespace {
 }
 
 DailyReport Economy::Daily(Society& society, Industry& industry, const std::vector<Room*>& rooms,
-	const std::vector<Citizen*>& citizens, const Time& time, PostHandle* post,
+	const std::vector<Citizen*>& citizens, const Time& time, RequestHandle* request,
 	const Citizen* protectedCitizen) {
 	DailyReport report;
 
@@ -131,7 +131,7 @@ DailyReport Economy::Daily(Society& society, Industry& industry, const std::vect
 	SyncIndustry(society, industry);
 
 	report.goods = Settlement::SettleGoods(society, industry);
-	RunServices(society, industry, rooms, post, time, report);
+	RunServices(society, industry, rooms, request, time, report);
 	report.rent = Settlement::PayRents(society, rooms, time);
 	PayWages(society, report);
 	PaySubsidies(society, citizens, time, report);
@@ -166,7 +166,7 @@ void Economy::FundGovernment(Society& society, const vector<Citizen*>& citizens,
 }
 
 void Economy::RunServices(Society& society, Industry& industry, const vector<Room*>& rooms,
-	PostHandle* post, const Time& now, DailyReport& report) {
+	RequestHandle* request, const Time& now, DailyReport& report) {
 	Ledger& ledger = society.GetLedger();
 
 	vector<string> stockTypes;
@@ -243,7 +243,7 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 	map<string, vector<Provider>> providers;
 	for (Organization* organization : sellers) {
 		OrganizationMod* mod = organization->GetMod();
-		MOD_CALL(mod, mod->CollectServices(organization->GetScript(), stockTypes, post));
+		MOD_CALL(mod, mod->CollectServices(organization->GetScript(), stockTypes, request));
 		for (const ServiceOffer& offer : mod->services) {
 			if (offer.capacity <= 0) continue;
 			Provider provider;

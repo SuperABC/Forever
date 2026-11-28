@@ -27,10 +27,10 @@ static string Normalize(const string& raw) {
 	return out;
 }
 
-void ChasePuzzle::Init(Canvas* canvas, PostHandle* post) {
+void ChasePuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	string name = params.GetString("article", "puzzle_chase_article.txt");
 	string text;
-	loadFailed = !LoadModTextFile(post, name, text);
+	loadFailed = !LoadModTextFile(request, name, text);
 	article = Normalize(text);
 	if (article.empty()) loadFailed = true;
 	double wpm = max(1.0, params.GetDouble("wpm", 40));
@@ -77,7 +77,7 @@ void ChasePuzzle::Wrap(Canvas* canvas, int width, int fontSize) {
 	wrapFont = fontSize;
 }
 
-JsonValue* ChasePuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* ChasePuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	PuzzleInput input;
 	input.Poll(canvas);
 	if (input.Key(KEY_ESCAPE)) return Finish(state != RUNNING);

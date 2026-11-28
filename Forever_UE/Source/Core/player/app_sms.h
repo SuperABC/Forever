@@ -1,6 +1,7 @@
 #pragma once
 
 #include "player/app_mod.h"
+#include "player/canvas.h"
 
 #include <functional>
 #include <string>
@@ -8,8 +9,9 @@
 
 
 // 短信app：Core内置(builtin_apps.h)，任何配置下手机桌面上都有。只是显示——短信存在Core的SmsStore(sms.md)，
-// 这里经post读写("sms changes"/"sms threads"/"sms thread"/"sms read"/"sms reply")，自己只留界面状态。
-// 会话列表页 + 会话页(左灰右绿气泡、按时间分段)，对方最后一条带选项且没回时底部出选项按钮。详见app_sms.md。
+// 这里经请求读写(Get "sms changes"/"sms threads"/"sms messages"，Post "sms read"/"sms reply")，自己只留界面状态。
+// 会话列表页 + 会话页(左灰右绿气泡、按时间分段)，对方最后一条带选项且没回时底部出选项按钮
+// (上下堆叠、一个一行、长的折行，多了选项栏封顶后自己滚)。详见app_sms.md。
 class SmsApp : public AppMod {
 public:
 	static const char* GetId() { return "app_sms"; }
@@ -17,10 +19,10 @@ public:
 	virtual const char* GetName() override { return "信息"; }
 
 	virtual bool UnitTest(TestPrintFn print) override;
-	virtual void Init(Canvas* canvas, PostHandle* post) override;
-	virtual void Loop(Canvas* canvas, int ms, PostHandle* post) override;
-	virtual void Back(Canvas* canvas, PostHandle* post) override; // 会话页 -> 会话列表
-	virtual void Refresh(Canvas* canvas, PostHandle* post) override;
+	virtual void Init(Canvas* canvas, RequestHandle* request) override;
+	virtual void Loop(Canvas* canvas, int ms, RequestHandle* request) override;
+	virtual void Back(Canvas* canvas, RequestHandle* request) override; // 会话页 -> 会话列表
+	virtual void Refresh(Canvas* canvas, RequestHandle* request) override;
 
 	// ---- 纯逻辑(UnitTest直接测，CoreTest sms套件调) ----
 	using Measure = std::function<int(const std::string&)>;
@@ -58,30 +60,33 @@ private:
 	};
 
 	// ---- 数据 ----
-	void Sync(Canvas* canvas, PostHandle* post, bool force);
-	void LoadThreads(PostHandle* post);
-	void LoadChat(Canvas* canvas, PostHandle* post);
-	void OpenChat(Canvas* canvas, PostHandle* post, const std::string& with);
-	void SendReply(PostHandle* post, int option);
+	void Sync(Canvas* canvas, RequestHandle* request, bool force);
+	void LoadThreads(RequestHandle* request);
+	void LoadChat(Canvas* canvas, RequestHandle* request);
+	void OpenChat(Canvas* canvas, RequestHandle* request, const std::string& with);
+	void SendReply(RequestHandle* request, int option);
 	const Message* PendingMessage() const; // 对方最后一条带选项且没回复的那条
 
 	// ---- 输入 ----
-	void HandleInput(Canvas* canvas, PostHandle* post);
+	void HandleInput(Canvas* canvas, RequestHandle* request);
 	void OnPress(int x, int y);
-	void OnRelease(Canvas* canvas, PostHandle* post);
+	void OnRelease(Canvas* canvas, RequestHandle* request);
 	void OnDrag(int x, int y);
 
 	// ---- 布局 ----
 	void Layout(Canvas* canvas);
 	void LayoutMessages(Canvas* canvas);
+	void LayoutOptions(Canvas* canvas); // 待回复那条的选项：每个一行(长的折成多行)，算每个按钮的高度和位置
 	int ListTop() const { return headerHeight; }
 	int ListBottom() const { return usableBottom; }
 	int ChatBottom() const;
 	int OptionBarTop() const { return usableBottom - optionBarHeight; }
 	int ListMaxScroll() const;
 	int ChatMaxScroll() const;
+	int OptionMaxScroll() const;
 	void ClampScroll();
 	void EnsureRowVisible(int index);
+	void EnsureOptionVisible(int index);
 	int HitRow(int y) const;
 	int HitOption(int x, int y) const;
 
@@ -90,6 +95,7 @@ private:
 	void RenderList(Canvas* canvas);
 	void RenderChat(Canvas* canvas);
 	void RenderHeader(Canvas* canvas, const std::string& title, bool back);
+	void RenderOptions(Canvas* canvas);
 	void FillRoundRect(Canvas* canvas, int x1, int y1, int x2, int y2, int radius) const;
 
 	std::string owner;          // 当前操控的市民(手机的"我")
@@ -103,6 +109,8 @@ private:
 	Screen screen = Screen::List;
 	int selection = 0;          // 列表键盘选中行
 	int optionSelection = 0;    // 选项键盘选中
+	int optionsFor = -1;        // 选项是哪条短信(id)的：待回复的那条换了就把选中和滚动重置
+	int optionScroll = 0;       // 选项栏自己的滚动(选项多/长时选项栏封顶，里面滚)
 	int listScroll = 0;
 	int chatScroll = 0;
 	int chatContentHeight = 0;
@@ -111,11 +119,17 @@ private:
 
 	bool pressed = false;
 	bool dragging = false;
+	bool pressInOptions = false; // 在选项栏里按下：拖动滚选项栏，不滚消息
 	int pressX = 0, pressY = 0, pressScroll = 0;
 
 	int width = 0, height = 0, usableBottom = 0, layoutWidth = -1;
 	int titleFont = 0, contentFont = 0, smallFont = 0;
 	int headerHeight = 0, rowHeight = 0, avatarRadius = 0;
 	int bubblePad = 0, bubbleGap = 0, bubbleMaxWidth = 0, separatorHeight = 0;
-	int optionBarHeight = 0, optionButtonHeight = 0;
+	int optionBarHeight = 0, optionButtonHeight = 0; // 选项栏实际高度 / 单行选项按钮的最小高度
+	// 选项布局缓存(和消息一起按layoutWidth重算)：每个选项折好的行、在选项栏内容里的顶部和高度
+	std::vector<std::vector<std::string>> optionLines;
+	std::vector<int> optionTops, optionHeights;
+	int optionContentHeight = 0;
+	Bitmap optionPanelImage; // 绘制时裁剪用：先画选项栏存下来，画完消息再盖回去(Canvas没有裁剪)
 };

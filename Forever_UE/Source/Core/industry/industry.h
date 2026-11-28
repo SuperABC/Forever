@@ -5,7 +5,7 @@
 #include "industry/manufacture.h"
 
 #include "common/class.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 
 #include <map>
 #include <string>
@@ -60,7 +60,7 @@ public:
 	const std::map<std::string, Storage*>& GetStorages() const { return storages; }
 	const std::map<std::string, Manufacture*>& GetManufactures() const { return manufactures; }
 
-	void Tick(const Time& currentTime, bool crossedDay, PostHandle* post);
+	void Tick(const Time& currentTime, bool crossedDay, RequestHandle* request);
 
 	// 当天Tick产生的货物流水，下一次Tick开始时清空。
 	const std::vector<GoodsFlow>& GetFlows() const { return flows; }

@@ -3,7 +3,7 @@
 ## 职责
 
 JsonCpp衍生的宽松JSON解析/输出器（`JsonValue`/`JsonReader`/`FastWriter`/`StyledWriter`等），是整个项目（Dependence/Core/Basic/
-Mod）共用的JSON实现；`Core/common/config`、存档的JSON段、`PostHandle`的请求/结果都用它。本文件按第三方衍生库对待，
+Mod）共用的JSON实现；`Core/common/config`、存档的JSON段、`RequestHandle`的请求/结果都用它。本文件按第三方衍生库对待，
 不逐函数写文档。
 
 ## 关键设计
@@ -17,4 +17,4 @@ Mod）共用的JSON实现；`Core/common/config`、存档的JSON段、`PostHandl
 ## 依赖关系
 
 - 依赖：`error.h`、标准库。
-- 被谁依赖：`handle.h`（前置声明）、`Core/common/config.*`、`Core/common/save.*`、各domain里读写JSON的代码。
+- 被谁依赖：`request_handle.h`（前置声明）、`Core/common/config.*`、`Core/common/save.*`、各domain里读写JSON的代码。

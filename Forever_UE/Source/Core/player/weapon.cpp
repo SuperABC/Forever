@@ -112,6 +112,6 @@ void Weapon::EnsureScript() {
 
 Script* Weapon::GetScript() const { return script; }
 
-void Weapon::FireCustom(PostHandle* post) const {
-	if (mod) MOD_CALL(mod, mod->OnFire(post));
+void Weapon::FireCustom(RequestHandle* request) const {
+	if (mod) MOD_CALL(mod, mod->OnFire(request));
 }

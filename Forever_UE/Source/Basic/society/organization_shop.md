@@ -11,7 +11,7 @@
 - **岗位设计**`DesignJobsForRoom(..., reset)`：`reset`为true时先`vacancies.clear()`(必须由mod自己清空，见`organization_mod.h`)，再往`vacancies`追加`{房间名, 岗位类型}`，每个房间按容纳量满编定员(`workspaceCapacity`个，容纳量0则不配)；超编由月结扩招实现。商店：`room_shop`配`job_shop_saler`，`room_warehouse`配`job_warehouse_keeper`；工厂：`room_farm`/`room_ranch`/`room_food_factory`配`job_factory_worker`。
 - 经济参数两者相同：初始资金20万元(20000000分)、10个股东各占0.1、日薪100元。
 - 商店构造里不指定`scriptModName`(脚本没有ScriptMod)，只设`milestoneNames={"organization_shop"}`，让`Organization`据此创建一个挂了`Resource/Story/organization_shop.script`的`Script`，见`Core/society/organization.md`"Script配置"一节；工厂没有脚本。
-- 商店服务：`CollectServices`遍历`stockTypes`，`self.stock.<type>`库存>0的货物，通过`post`查`"product info"`，服务类型为空的(小麦/牛肉)跳过，其余按零售价(固定，不参与市场调控)、服务质量、容量=库存上报`ServiceOffer`；`ApplyServiceUsage`直接扣`self.stock.<name>`(不低于0)。
+- 商店服务：`CollectServices`遍历`stockTypes`，`self.stock.<type>`库存>0的货物，通过`request`查`"product info"`，服务类型为空的(小麦/牛肉)跳过，其余按零售价(固定，不参与市场调控)、服务质量、容量=库存上报`ServiceOffer`；`ApplyServiceUsage`直接扣`self.stock.<name>`(不低于0)。
 - `GetName()`必须全局唯一：static计数器+id+现拼。
 
 ## 依赖关系

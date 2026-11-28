@@ -176,7 +176,7 @@ void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 		AssignFloor(level, templateName, direction);
 		if (level <= 1) {
 			for (int slot = 0; slot < 2; slot++) {
-				// 1、2楼的两个single是党派会议室(党派mod通过post random room挑其中一间)，不再是住宅。
+				// 1、2楼的两个single是党派会议室(党派mod通过Get "random room"挑其中一间)，不再是住宅。
 				AssignRoom(level, slot, "room_meeting", "component_meeting", 0);
 			}
 			if (level == 0) ArrangeRowEach(level, 0, "room_restaurant", lowSize, "component_restaurant");

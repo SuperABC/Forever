@@ -6,13 +6,13 @@
 #include <string>
 #include <vector>
 
-class PostHandle;
+class RequestHandle;
 
 // 开火方式:决定Forever层的UForeverWeaponComponent开火时走哪条结算路径(射线/拍照/...)。
 // 后续火箭筒等发射物武器的表现不靠FireMode：它们的开火事件照常发给武器脚本，脚本放蓝图Actor，见weapon_mod.md。
 enum class FireMode {
 	Hitscan = 0,	// 摄像机射线瞬间命中判定：每颗弹丸向武器脚本发一个weapon_fire事件，特效和伤害由脚本的Change完成
-	Custom = 1,		// 自定义(相机等):开火后调WeaponMod::OnFire,由mod自己通过PostHandle向Core发请求,不走射线
+	Custom = 1,		// 自定义(相机等):开火后调WeaponMod::OnFire,由mod自己通过RequestHandle向Core发请求,不走射线
 };
 
 // 设计见weapon_mod.md:纯数据描述,开火/命中判定在Forever层的UForeverWeaponComponent里。
@@ -93,8 +93,8 @@ public:
 	float recoilYawMax = 0.25f;
 
 	// fireMode==Custom的武器每次开火(通过瞄准/冷却/弹药闸门之后)调一次:mod在这里通过post向Core发请求
-	// (比如相机发"screenshot"请求截屏),默认什么都不做。post只在这次调用期间有效,不要保存。
-	virtual void OnFire(PostHandle* post) {}
+	// (比如相机发Post "screen capture"请求截屏),默认什么都不做。request只在这次调用期间有效,不要保存。
+	virtual void OnFire(RequestHandle* request) {}
 
 	// ---- 存档(见common/mod_state.md) ----
 	virtual void SaveState(StateWriter&) const {}

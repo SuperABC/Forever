@@ -54,7 +54,7 @@
     <ClCompile Include="common\utility.cpp">
       <Filter>common</Filter>
     </ClCompile>
-    <ClCompile Include="common\handle.cpp">
+    <ClCompile Include="common\request_handle.cpp">
       <Filter>common</Filter>
     </ClCompile>
     <ClCompile Include="map\general_geometry.cpp">
@@ -254,7 +254,7 @@
     <ClInclude Include="common\utility.h">
       <Filter>common</Filter>
     </ClInclude>
-    <ClInclude Include="common\handle.h">
+    <ClInclude Include="common\request_handle.h">
       <Filter>common</Filter>
     </ClInclude>
     <ClInclude Include="map\general_geometry.h">

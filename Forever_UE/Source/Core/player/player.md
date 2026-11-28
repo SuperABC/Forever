@@ -22,12 +22,9 @@
   每帧固定上限(`kMaxJobTimersPerTick`=16)吐不完积压，表现为9点/12点这类"大量市民同一时刻
   下班/上班"场景卡顿。
 
-  `timeFlowRatio`是可写成员，`SetTimeFlowRatio(ratio)`覆盖默认值：
-  `AForeverFrameworkActor::EnsurePlayerGenerated()`在`player->Init()`之后遍历
-  `Config::GetMainStoryScriptPaths()`，对每个主线脚本读`Script::GetGlobalSettings(path)`的
-  `time_flow_ratio`，有声明就调`SetTimeFlowRatio`（多个文件后者覆盖前者），没有就保持默认值。
-  `global_settings`是主线脚本文件级别的顶层字段，见`story/script.md`。运行时也可由
-  `global_setting` Change（`AForeverFrameworkActor::ApplyChange`处理）改写。
+  流速是全局设置字典(`GetSettings()`，见`settings.md`)里的`time_flow_ratio`键(`GlobalSettings::kTimeFlowRatio`)，没有单独的读写方法，
+  代码里一律`GetSettings().GetDouble/Set`(不合法的值，比如<=0，`Set`返回原因、不改)。开局由主线脚本顶层`global_settings`写入(任意键，多个文件后者覆盖前者)，运行时可由
+  `global_setting` Change(`Player::ApplyChange`)或Get `global setting`改写，脚本用`$$system.setting.time_flow_ratio`读。
 - `SetTime(const Time&)`/`CrossDay()`：`SetTime`记下跳变前的天数，让`CrossDay()`（相对上一次
   `Tick`/`SetTime`时的天数）能正确检测跨天；`AForeverFrameworkActor::Tick`据此判断
   `crossedDay`（第一帧强制当作跨天），`SetTime`目前用于开局时间。
@@ -106,17 +103,15 @@ DeltaTime)`覆写里唯一做的事就是`player->Tick(DeltaTime)`，见
 
 ## 对外查询
 
-`Core/common/implement.h`的`PostImplement`提供`"game time"`这个post类型（和
-`"random citizen"`同一个模式），mod/脚本可以通过`Post({"post":"game time"})`拿到
-`{"result":"success","date":"YYYY-MM-DD","time":"HH:mm"}`（`Init()`还没跑完/`time`为空
-时返回`{"result":"fail","msg":"no game time available."}`）。
+mod可以通过请求`Get "game time"`拿到`{"date":"YYYY-MM-DD","time":"HH:mm"}`（`Init()`还没跑完/`time`为空时返回503），
+见`Core/common/request_implement.md`。
 
 ## 依赖关系
 
 - 依赖：`player/weather.h`、`Dependence/common/utility.h`（`Time`类）、`Dependence/player/asset_mod.h`/
   `asset_factory.h`（通过`Core/player/asset.h`的`Asset`/`AssetFactory`）、
   `Core/map/room.h`（`Room::GetAssets`/`AddAsset`/`RemoveAsset`）。
-- 被谁依赖：`Core/common/implement.h`（`PostImplement`构造函数+`"game time"`查询）、
+- 被谁依赖：`Core/common/request_implement.h`（`RequestImplement`构造函数+`"game time"`查询）、
   `Source/Forever/Framework/ForeverFrameworkActor.h/.cpp`（持有+每帧`Tick`驱动）、
   `Source/Forever/Player/ForeverWeaponComponent`（生命值/备弹查询）、
   `Source/Forever/Player/ForeverCharacter.cpp`（资产槽位读写）。

@@ -59,3 +59,6 @@
 ## 短信(2026-11-28)
 音乐音轨之后追加短信库：`I64 nextId`、`U32 条数`、每条`I64 id, Str from/to/content/label, U32+Str options, I32 reply, I64 replyTo, U8 read, Time, Str senderScript`。
 读到段尾就当空库(更早的存档)。`senderScript`是发短信脚本的稳定键，读档后玩家回复照样送回原脚本。没升版本号。见`sms.md`。
+
+## 全局设置字典(2026-11-28)
+短信库之后追加：`U32 条数`，每条`Str 键, U8 类型(0 int/1 double/2 bool/3 string), 值`，按键排序；读档逐条走`GlobalSettings::Set`(Core认的键照样校验)。时间流速也在字典里，段头原来的`F64 timeFlowRatio`已删掉(旧存档读不了，按约定不管)。没升版本号。见`settings.md`。

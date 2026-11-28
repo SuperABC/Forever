@@ -8,8 +8,8 @@
 ## 生命周期
 - `Polit()`取工厂；`Bind(map, populace, society)`接上其它域并`society.BindPolicy(&policy)`(Polit必须比Society活得久；
   UE侧删除顺序是先polit后society，Polit析构不碰Society)；
-- `Init(post, now)`只在新开局调用：每个启用的党派id建一个`Party`，党员按mod的`memberCount`从"在城成年人"池无放回随机抽(跨党互斥，池不够就抽到没人)，
-  再选会议室：mod在`ChooseMeetingRoom`里`post "random room"`(type=`room_meeting`)，Core校验地址有效且没被前面的党占用，否则重调，**最多4次**，仍失败则无会议室(地图上没有`room_meeting`时也是这样；没有会议室的党党代会线上召开，见下)；
+- `Init(request, now)`只在新开局调用：每个启用的党派id建一个`Party`，党员按mod的`memberCount`从"在城成年人"池无放回随机抽(跨党互斥，池不够就抽到没人)，
+  再选会议室：mod在`ChooseMeetingRoom`里`Get "random room"`(type=`room_meeting`)，Core校验地址有效且没被前面的党占用，否则重调，**最多4次**，仍失败则无会议室(地图上没有`room_meeting`时也是这样；没有会议室的党党代会线上召开，见下)；
   读档**不再调**(存档值为准，见`polit_save.md`)；
 - `Step(now)`每个WorldStep调一次(不受crossedDay限制，所以步长<=1小时才不会漏党代会窗口)：月份变化→选举；每党推进党代会；清理离城/死亡党员。
 

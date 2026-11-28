@@ -87,7 +87,7 @@ bool RhythmPuzzle::ParseChart(const string& text) {
 	return true;
 }
 
-void RhythmPuzzle::Init(Canvas* canvas, PostHandle* post) {
+void RhythmPuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	chartName = params.GetString("chart", "puzzle_rhythm_demo.chart");
 	speedMs = max(300.0, params.GetDouble("speed", 1500));
 	leadMs = max(0.0, params.GetDouble("lead", 2000));
@@ -95,7 +95,7 @@ void RhythmPuzzle::Init(Canvas* canvas, PostHandle* post) {
 	normalWin = max(perfectWin, params.GetDouble("normal", 110));
 
 	string text;
-	loadFailed = !LoadModTextFile(post, chartName, text) || !ParseChart(text);
+	loadFailed = !LoadModTextFile(request, chartName, text) || !ParseChart(text);
 	songTime = -leadMs;
 	finished = false;
 	scoreValue = 0;
@@ -174,7 +174,7 @@ void RhythmPuzzle::Layout(int w, int h) {
 	judgeY = padY - unit / 2 - lateN - tapHalf;
 }
 
-JsonValue* RhythmPuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* RhythmPuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	PuzzleInput input;
 	input.Poll(canvas);
 	if (input.Key(KEY_ESCAPE)) return Finish(finished);

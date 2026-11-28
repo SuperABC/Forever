@@ -67,8 +67,8 @@ public:
 	float GetRecoilYawMin() const;
 	float GetRecoilYawMax() const;
 
-	// fireMode==Custom的武器开火：转发给mod->OnFire(post)，由mod自己通过post向Core发请求(保留mod指针活到Weapon析构就是为了这个转发)。
-	void FireCustom(PostHandle* post) const;
+	// fireMode==Custom的武器开火：转发给mod->OnFire(request)，由mod自己通过request向Core发请求(保留mod指针活到Weapon析构就是为了这个转发)。
+	void FireCustom(RequestHandle* request) const;
 
 private:
 	WeaponFactory* factory;

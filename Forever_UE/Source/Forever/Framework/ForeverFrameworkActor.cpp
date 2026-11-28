@@ -26,7 +26,7 @@
 #include "player/player.h"
 #include "common/registry.h"
 #include "common/utility.h"
-#include "common/implement.h"
+#include "common/request_implement.h"
 #include "common/world_step.h"
 #include "common/config.h"
 #include "common/error.h"
@@ -496,19 +496,6 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 		if (assignEnd - locateStart > 0.005) {
 			UE_LOG(LogTemp, Warning, TEXT("assign_task: 单次耗时 %.1f ms (LocateRoom %.1f ms, AssignTask %.1f ms)"),
 				(assignEnd - locateStart) * 1000.0, (assignStart - locateStart) * 1000.0, (assignEnd - assignStart) * 1000.0);
-		}
-		return;
-	}
-
-	case ChangeKind::GlobalSetting: {
-		auto* globalSetting = static_cast<const GlobalSettingChange*>(change);
-		// 目前只认time_flow_ratio(游戏时钟流速，1.0=1真实秒1游戏分钟)，和主线脚本global_settings同名。
-		const std::string setting = globalSetting->GetSetting();
-		if (setting == "time_flow_ratio") {
-			if (player) player->SetTimeFlowRatio(ToDouble(EvaluateExpression(globalSetting->GetValue(), context)));
-		}
-		else {
-			UE_LOG(LogTemp, Warning, TEXT("global_setting: unknown setting \"%s\"."), UTF8_TO_TCHAR(setting.c_str()));
 		}
 		return;
 	}
@@ -1309,12 +1296,12 @@ WorldDomains AForeverFrameworkActor::MakeWorldDomains() const
 	return domains;
 }
 
-void AForeverFrameworkActor::TickPopulaceDomain(bool crossedDay, PostImplement& postImplement) {
-	WorldStep::TickPopulace(MakeWorldDomains(), crossedDay, postImplement, MakeStepHooks());
+void AForeverFrameworkActor::TickPopulaceDomain(bool crossedDay, RequestImplement& requestImplement) {
+	WorldStep::TickPopulace(MakeWorldDomains(), crossedDay, requestImplement, MakeStepHooks());
 }
 
-void AForeverFrameworkActor::TickSocietyDomain(bool crossedDay, PostImplement& postImplement) {
-	WorldStep::TickSociety(MakeWorldDomains(), crossedDay, postImplement, MakeStepHooks());
+void AForeverFrameworkActor::TickSocietyDomain(bool crossedDay, RequestImplement& requestImplement) {
+	WorldStep::TickSociety(MakeWorldDomains(), crossedDay, requestImplement, MakeStepHooks());
 }
 
 void AForeverFrameworkActor::StepWorld(bool crossedDay)
@@ -1438,13 +1425,13 @@ void AForeverFrameworkActor::RunTimeSkipBudget()
 
 		// Job/Scheduler/组织的到期项每次Tick有条数上限：同一时刻反复Tick(不再算跨天)直到排空。
 		phaseBegin = phaseEnd;
-		PostImplement postImplement(map, populace, society, story, industry, traffic, player);
+		RequestImplement requestImplement(map, populace, society, story, industry, traffic, player);
 		for (int round = 0; round < kTimeSkipMaxDrainRounds; round++) {
 			const bool populaceDue = populace && populace->HasDueTimers(*player->GetTime());
 			const bool societyDue = society && society->HasDueTimers(*player->GetTime());
 			if (!populaceDue && !societyDue) break;
-			if (populaceDue) TickPopulaceDomain(false, postImplement);
-			if (societyDue) TickSocietyDomain(false, postImplement);
+			if (populaceDue) TickPopulaceDomain(false, requestImplement);
+			if (societyDue) TickSocietyDomain(false, requestImplement);
 		}
 		phaseEnd = FPlatformTime::Seconds();
 		skipDrainSeconds += phaseEnd - phaseBegin;
@@ -1811,10 +1798,10 @@ void AForeverFrameworkActor::EnsurePolitGenerated()
 
 	// 新开局：党派的成员/会议室在这里一次性确定(Init不会在读档时再调)。
 	const Time startTime(populace->GetCurrentYear(), 1, 1, Player::kStartHour);
-	PostImplement postImplement(map, populace, society, nullptr, nullptr, nullptr, nullptr);
+	RequestImplement requestImplement(map, populace, society, nullptr, nullptr, nullptr, nullptr);
 	polit = new Polit();
 	polit->Bind(*map, *populace, *society);
-	polit->Init(postImplement, startTime);
+	polit->Init(requestImplement, startTime);
 }
 
 void AForeverFrameworkActor::EnsureAssetsGenerated()
@@ -1867,11 +1854,14 @@ void AForeverFrameworkActor::EnsurePlayerGenerated()
 	// 开局时间=populace当前年份1月1日Player::kStartHour(7)点，让Citizen生日/年龄与时钟自洽，见populace.md"生日换算"。
 	player->SetTime(Time(populace->GetCurrentYear(), 1, 1, Player::kStartHour));
 
-	// 主线脚本global_settings.time_flow_ratio覆盖默认值，多个文件按顺序后者覆盖前者，见player.md。
+	// 主线脚本的global_settings(任意键)写进全局设置字典，多个文件按顺序后者覆盖前者，见Core/player/settings.md。
+	// 只在新开局做：读档用存档里的字典。
 	for (const std::string& path : Config::GetMainStoryScriptPaths()) {
-		const auto& settings = Script::GetGlobalSettings(path);
-		if (auto it = settings.find("time_flow_ratio"); it != settings.end()) {
-			player->SetTimeFlowRatio(ToDouble(it->second));
+		for (const auto& [key, value] : Script::GetGlobalSettings(path)) {
+			const std::string error = player->GetSettings().Set(key, value);
+			if (!error.empty()) {
+				UE_LOG(LogTemp, Warning, TEXT("global_settings in %s: %s, ignored."), UTF8_TO_TCHAR(path.c_str()), UTF8_TO_TCHAR(error.c_str()));
+			}
 		}
 	}
 }

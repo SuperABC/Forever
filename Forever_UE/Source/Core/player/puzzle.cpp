@@ -30,12 +30,12 @@ void Puzzle::SetParam(const string& param) {
 	MOD_CALL(mod, mod->SetParam(param));
 }
 
-void Puzzle::Init(Canvas* canvas, PostHandle* post) {
+void Puzzle::Init(Canvas* canvas, RequestHandle* request) {
 	RandomScope scope(RandomRegistry::GetInstanceStream(mod));
-	MOD_CALL(mod, mod->Init(canvas, post));
+	MOD_CALL(mod, mod->Init(canvas, request));
 }
 
-JsonValue* Puzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* Puzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	RandomScope scope(RandomRegistry::GetInstanceStream(mod));
-	return MOD_CALL(mod, mod->Loop(canvas, ms, post));
+	return MOD_CALL(mod, mod->Loop(canvas, ms, request));
 }

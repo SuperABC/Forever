@@ -18,7 +18,7 @@
 #include "map/vegetation.h"
 #include "map/lamp.h"
 
-#include "common/handle.h"
+#include "common/request_handle.h"
 
 #include <string>
 #include <vector>
@@ -467,7 +467,7 @@ public:
 	std::vector<Component*> GetAllComponents() const;
 
 	// 空实现：Map域没有每帧逻辑，保持各域统一的Tick形状，见map.md。
-	void Tick(const Time& currentTime, bool crossedDay, PostHandle* post);
+	void Tick(const Time& currentTime, bool crossedDay, RequestHandle* request);
 
 	// 处理门/电梯/资产选项/record_object相关的Change，返回是否认识该类型，详见map.md"ApplyChange"
 	bool ApplyChange(const Change* change, const ScriptContext& context);

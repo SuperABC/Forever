@@ -12,8 +12,8 @@ public:
 	virtual const char* GetType() const override { return "weapon_camera"; }
 	virtual const char* GetName() override;
 	virtual void SetProperty() override;
-	// 开火=拍照：向Core发"screenshot"请求。
-	virtual void OnFire(PostHandle* post) override;
+	// 开火=拍照：向Core发Post "screen capture"请求。
+	virtual void OnFire(RequestHandle* request) override;
 
 public:
 	// 存档保存/恢复下面这个命名计数器(count)，见Source/Dependence/common/mod_state.md。

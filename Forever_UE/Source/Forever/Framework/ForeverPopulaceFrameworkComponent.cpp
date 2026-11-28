@@ -785,7 +785,7 @@ bool UForeverPopulaceFrameworkComponent::GetRoutePath(Citizen* citizen, TArray<F
 double UForeverPopulaceFrameworkComponent::GameSecondsPerRealSecond() const {
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	Player* player = framework ? framework->GetPlayer() : nullptr;
-	return 60.0 * (player ? player->GetTimeFlowRatio() : 10.0);
+	return 60.0 * (player ? player->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) : 10.0);
 }
 
 void UForeverPopulaceFrameworkComponent::RegisterSkipWalk(Citizen* citizen, Room* destination, Room* origin, const TArray<FVector>& waypoints,

@@ -23,15 +23,15 @@ void AnyKeyPuzzle::SetParam(const std::string& param) {
 	message = param;
 }
 
-void AnyKeyPuzzle::Init(Canvas* canvas, PostHandle* post) {
+void AnyKeyPuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	canvas->ClearKeyBuffer(); // 打开瞬间还按着的键(比如点选项的那一下)不能算退出
 	canvas->ClearMouseBuffer();
 
 	// 配图：从Resource/Mod/Basic/下按文件名加载(文件名带mod名前缀保证全局唯一)，加载不到就只显示文字。
-	hasImage = LoadModImage(post, "puzzle_anykey_icon.png", image);
+	hasImage = LoadModImage(request, "puzzle_anykey_icon.png", image);
 }
 
-JsonValue* AnyKeyPuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* AnyKeyPuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	bool pressed = false;
 	while (canvas->HasPendingKey()) {
 		int raw = canvas->PopKey();

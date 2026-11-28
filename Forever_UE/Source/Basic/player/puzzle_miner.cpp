@@ -33,7 +33,7 @@ static double Pace(int kind) {
 	return pace[kind];
 }
 
-void MinerPuzzle::Init(Canvas* canvas, PostHandle* post) {
+void MinerPuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	rng.Seed(params);
 	timeLimit = max(1.0, params.GetDouble("time", 60));
 	difficulty = clamp(params.GetInt("difficulty", 2), 1, 3);
@@ -132,7 +132,7 @@ JsonValue* MinerPuzzle::Finish(bool completed) {
 	return &result;
 }
 
-JsonValue* MinerPuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* MinerPuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	PuzzleInput input;
 	input.Poll(canvas);
 	if (input.Key(KEY_ESCAPE)) return Finish(state == ENDED);

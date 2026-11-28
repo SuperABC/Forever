@@ -87,9 +87,9 @@ Possess切换逻辑在那边）不是一回事——`Traffic`不知道UE Actor/C
 ## 依赖关系
 
 - 依赖：`traffic/vehicle.h`/`station.h`/`route.h`、`Dependence/traffic/*_factory.h`、
-  `common/registry.h`、`common/class.h`（`Time`/`Change`）、`Dependence/common/handle.h`
-  （`PostHandle`）、`map/map.h`。
-- 被谁依赖：`common/implement.h`（`PostImplement`）、`traffic_save.cpp`、
+  `common/registry.h`、`common/class.h`（`Time`/`Change`）、`Dependence/common/request_handle.h`
+  （`RequestHandle`）、`map/map.h`。
+- 被谁依赖：`common/request_implement.h`（`RequestImplement`）、`traffic_save.cpp`、
   `Forever/Framework/ForeverFrameworkActor.h/.cpp`（持有+`Tick`驱动+`ApplyChange`转发）、
   `Forever/Framework/ForeverTrafficFrameworkComponent.cpp`（`CreateVehicle`/`DestroyVehicle`）。
 

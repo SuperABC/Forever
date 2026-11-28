@@ -133,7 +133,7 @@ public:
 	//   line：线路下标；legIndex：正在行驶/刚到达的那一段(run)；dwelling：正停靠在run终点站里，
 	//   dwellRemainingSeconds是剩余停靠时间（真实秒）；speedMapPerRealSecond：巡航速度（地图单位/真实秒，
 	//   缓动阶段的瞬时速度不精确，仅供给物理车一个初速度）。时刻表本身按游戏秒算，这两个真实秒的量按调用方
-	//   传入的gameSecondsPerRealSecond(=60*Player::GetTimeFlowRatio()，当前实际倍率)换算。
+	//   传入的gameSecondsPerRealSecond(=60*全局设置time_flow_ratio，当前实际倍率)换算。
 	struct ScheduleState {
 		bool valid = false;
 		int line = -1;

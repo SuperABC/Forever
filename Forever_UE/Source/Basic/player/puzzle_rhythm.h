@@ -7,8 +7,8 @@ class RhythmPuzzle : public PuzzleMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("puzzle")
 	virtual void SetParam(const std::string& param) override;
-	virtual void Init(Canvas* canvas, PostHandle* post) override;
-	virtual JsonValue* Loop(Canvas* canvas, int ms, PostHandle* post) override;
+	virtual void Init(Canvas* canvas, RequestHandle* request) override;
+	virtual JsonValue* Loop(Canvas* canvas, int ms, RequestHandle* request) override;
 
 	PUZZLE_IDENTITY(RhythmPuzzle, "puzzle_rhythm")
 

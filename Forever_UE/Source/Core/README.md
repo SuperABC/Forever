@@ -11,7 +11,7 @@ id、类型名或它的业务含义。
 
 | 目录 | 内容 | 入口文档 |
 |---|---|---|
-| `common/` | `config`(读写`config.json`、扫描mod dll/资源目录)、`loader`(`ModLoader`：`LoadLibrary`并调用dll导出的注册符号)、`registry`(`Registry`全局单例，持有23个concept的Factory)、`implement`(`PostImplement`：mod通过`PostHandle`向Core查询的实现)、`world_step`(世界按时间推进一步的唯一实现)、`save`/`save_refs`(存档编排与跨域引用编码)、`class.h`(前向声明汇总) | `common/*.md` |
+| `common/` | `config`(读写`config.json`、扫描mod dll/资源目录)、`loader`(`ModLoader`：`LoadLibrary`并调用dll导出的注册符号)、`registry`(`Registry`全局单例，持有23个concept的Factory)、`implement`(`RequestImplement`：mod通过`RequestHandle`向Core查询的实现)、`world_step`(世界按时间推进一步的唯一实现)、`save`/`save_refs`(存档编排与跨域引用编码)、`class.h`(前向声明汇总) | `common/*.md` |
 | `map/` | `Map`(地形网格、导航图、占位/落地流程)、`Terrain`、`Roadnet`、`Zone`、`Green`、`Building`/`Component`/`Room`、`Door`、`Cabin`(电梯)、`Vegetation`、`Lamps`、桥墩(`pier`)、`terrain_coverage`、`MapSaveCodec` | `map/map.md` |
 | `populace/` | `Populace`、`Citizen`、`Household`、`Name`、`Scheduler`、学历/班级(`experience`/`school`)、存档 | `populace/populace.md` |
 | `society/` | `Society`、`Organization`、`Job`、账本(`ledger`)、经济日结/月结(`economy`)、结算(`settlement`)、股市(`market`)、投资(`investor`)、国库(`treasury`)、迁入/离城、存档 | `society/society.md` |

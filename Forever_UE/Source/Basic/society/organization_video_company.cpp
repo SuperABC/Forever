@@ -51,7 +51,7 @@ void VideoCompanyOrganization::MonthlySettle(const OrganizationMonthlyState& sta
 	if (delta != 0) AdjustPlan(vacancies, state, "job_video_maker", delta, 50, 200);
 }
 
-void VideoCompanyOrganization::CollectServices(Container* script, const vector<string>&, PostHandle*) {
+void VideoCompanyOrganization::CollectServices(Container* script, const vector<string>&, RequestHandle*) {
 	services.clear();
 	if (!script) return;
 	// 系统每天把在岗人数写进self.employees；产能=在岗视频制作员数x每人每天份数。

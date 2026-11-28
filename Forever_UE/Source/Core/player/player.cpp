@@ -53,16 +53,12 @@ void Player::Init() {
 void Player::Tick(float delta) {
 	day = time->GetDay();
 	// 时钟按整毫秒走，零头留到下一帧：直接截断的话时钟速度会随帧率变，每帧不足1毫秒时还会完全不走。
-	const double exactMs = static_cast<double>(delta) * 60.0 * 1000.0 * timeFlowRatio + pendingMilliseconds;
+	const double exactMs = static_cast<double>(delta) * 60.0 * 1000.0 * settings.GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) + pendingMilliseconds;
 	const double wholeMs = std::floor(exactMs);
 	pendingMilliseconds = exactMs - wholeMs;
 	int deltaMs = static_cast<int>(wholeMs);
 	time->AddMilliseconds(deltaMs);
 	weather.Tick(deltaMs, time->GetMonth());
-}
-
-void Player::SetTimeFlowRatio(double ratio) {
-	timeFlowRatio = ratio;
 }
 
 Time* Player::GetTime() const {
@@ -334,6 +330,15 @@ bool Player::ApplyChange(const Change* change, const ScriptContext& context) {
 	case ChangeKind::ChangeWeather: {
 		auto* changeWeather = static_cast<const ChangeWeatherChange*>(change);
 		weather.SetByName(ToString(EvaluateExpression(changeWeather->GetWeather(), context)));
+		return true;
+	}
+
+	// 全局设置：任意键，值是表达式求值结果(保留类型)，Core认的键(time_flow_ratio)不合法时警告并忽略，见settings.md。
+	case ChangeKind::GlobalSetting: {
+		auto* globalSetting = static_cast<const GlobalSettingChange*>(change);
+		const string key = globalSetting->GetSetting();
+		const string error = settings.Set(key, EvaluateExpression(globalSetting->GetValue(), context));
+		if (!error.empty()) debugf(DebugLevel::Warning, "global_setting: %s, ignored.\n", error.c_str());
 		return true;
 	}
 

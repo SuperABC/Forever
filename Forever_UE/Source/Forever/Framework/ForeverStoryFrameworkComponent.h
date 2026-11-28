@@ -33,7 +33,7 @@ class Vehicle;
 class Asset;
 struct ScriptContext;
 
-class PostImplement;
+class RequestImplement;
 class Event;
 class PuzzleResultEvent;
 class CitizenDeceaseEvent;
@@ -79,7 +79,7 @@ public:
 	// 匹配出的Dialog交给ShowDialog、Change转发给ApplyChange。
 	void BroadcastGameStart();
 
-	// 把游戏时钟写进系统变量system.time.year/month/day/hour/minute/second，剧情脚本的表达式里用
+	// 把游戏时钟写进系统变量system.time.year/month/day/hour/minute/second(全局设置字典有变化时也写system.setting.<键>)，剧情脚本的表达式里用
 	// (比如spawn_npc的birthday "$$system.time.year-17+年8月31日")。AForeverFrameworkActor::Tick
 	// 每帧在Player::Tick推进时钟之后调用一次；开局广播game_start之前也调用，保证第一个事件就能读到。
 	void UpdateSystemTime();
@@ -225,7 +225,7 @@ public:
 	void ApplyForceLeave(const ForceLeaveChange* change, const ScriptContext& context);
 
 	// 把一个事件只发给这辆载具自己的Script(enter_stop/leave_stop/enter_vehicle/leave_vehicle)，匹配出的
-	// Dialog/Change交给ProcessScriptActions。内部现场构造PostImplement。
+	// Dialog/Change交给ProcessScriptActions。内部现场构造RequestImplement。
 	void BroadcastToVehicle(Event& event, Vehicle* vehicle);
 
 	// 资产(Asset)脚本：新建的资产(凭空给出/第一次变成场景物体)若有脚本且还没收过game_start，补发一次
@@ -275,10 +275,10 @@ private:
 	// 把event广播给组织/岗位/市民Scheduler/车辆/门的全部Script(includeMain为true时连主线也算)，
 	// 匹配出的Dialog/Change交给ProcessScriptActions。BroadcastGameStart和BroadcastGlobalMessage共用。
 	// category(逗号分隔的脚本类别，空=全部)只给global_message用，限定遍历哪几类脚本。
-	void BroadcastToAllScripts(Event& event, PostImplement& postImplement, bool includeMain, const std::string& category = std::string());
+	void BroadcastToAllScripts(Event& event, RequestImplement& requestImplement, bool includeMain, const std::string& category = std::string());
 
 	// 只把event发给一个Script(进出事件用)，匹配出的Dialog/Change交给ProcessScriptActions。
-	void BroadcastToScript(Event& event, Script* script, PostImplement& postImplement);
+	void BroadcastToScript(Event& event, Script* script, RequestImplement& requestImplement);
 
 	// 计时器归属：Script* <-> ScriptSaveCodec::CollectScripts的稳定键。找不到返回空串/nullptr。
 	std::string FindScriptKey(const Container* script) const;
@@ -300,6 +300,10 @@ private:
 
 	// 上次写进system.player.name的值(UpdatePlayerName只在变化时写)。
 	std::string playerNameWritten;
+
+	// 全局设置字典同步进system.setting.*的进度(UpdateSystemTime里，字典的变更计数变了才重写)。
+	bool settingsSynced = false;
+	uint64 settingsSyncedCount = 0;
 
 	// npc_arrive处理里又执行npc_teleport等再触发npc_arrive的嵌套深度，超过上限丢弃并警告。
 	int32 npcArriveDepth = 0;

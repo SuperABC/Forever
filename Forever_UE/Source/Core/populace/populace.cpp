@@ -343,31 +343,27 @@ Citizen* Populace::SpawnImmigrant(int year) {
 	CORE_RANDOM_SCOPE("core.populace");
 	constexpr int kMinAge = 20;
 	constexpr int kAgeSpan = 26; // 20~45岁
-	constexpr int kNameAttempts = 8;
 	if (!name) return nullptr;
 
 	GENDER_TYPE gender = GetRandom(2) == 0 ? GENDER_MALE : GENDER_FEMALE;
 	int birthYear = year - kMinAge - GetRandom(kAgeSpan);
 	int birthMonth = 1 + GetRandom(12);
 	int birthDay = 1 + GetRandom(28);
-	for (int attempt = 0; attempt < kNameAttempts; attempt++) {
-		string candidate = name->GenerateName(gender == GENDER_MALE, gender == GENDER_FEMALE, true);
-		if (Citizen* citizen = SpawnCitizen(candidate, gender, birthYear, birthMonth, birthDay, "")) return citizen;
-	}
-	return nullptr;
+	// 避开所有已有市民(含已死亡/离城的，市民对象不删)；重试用完还撞名就抛异常退出本局，见name.md。
+	const string candidate = name->GenerateName(gender == GENDER_MALE, gender == GENDER_FEMALE, true,
+		[this](const string& value) { return FindCitizenByName(value) != nullptr; });
+	return SpawnCitizen(candidate, gender, birthYear, birthMonth, birthDay, ""); // 只有取名mod返回空串时为nullptr
 }
 
 Citizen* Populace::SpawnNewborn(const Citizen* surnameFrom, const Time& birthday) {
 	CORE_RANDOM_SCOPE("core.populace");
-	constexpr int kNameAttempts = 8;
 	if (!name || !surnameFrom) return nullptr;
 	GENDER_TYPE gender = GetRandom(2) == 0 ? GENDER_MALE : GENDER_FEMALE;
 	string surname = name->GetSurname(surnameFrom->GetName());
-	for (int attempt = 0; attempt < kNameAttempts; attempt++) {
-		string candidate = name->GenerateName(surname, gender == GENDER_MALE, gender == GENDER_FEMALE, true);
-		if (Citizen* citizen = SpawnCitizen(candidate, gender, birthday.GetYear(), birthday.GetMonth(), birthday.GetDay(), "")) return citizen;
-	}
-	return nullptr;
+	// 出生的孩子不能丢：重试用完还撞名就抛异常退出本局，不返回nullptr让这次生育作废，见name.md。
+	const string candidate = name->GenerateName(surname, gender == GENDER_MALE, gender == GENDER_FEMALE, true,
+		[this](const string& value) { return FindCitizenByName(value) != nullptr; });
+	return SpawnCitizen(candidate, gender, birthday.GetYear(), birthday.GetMonth(), birthday.GetDay(), ""); // 只有取名mod返回空串时为nullptr
 }
 
 const vector<Citizen*>& Populace::GetCitizens() const { return citizens; }
@@ -386,7 +382,7 @@ vector<Citizen*> Populace::ConsumeForcedSleepers() {
 }
 
 void Populace::Tick(const Time& currentTime, bool crossedDay,
-	const function<void(Citizen*, const vector<Change*>&)>& onActions, PostHandle* post,
+	const function<void(Citizen*, const vector<Change*>&)>& onActions, RequestHandle* request,
 	const Citizen* controlled) {
 	// 动态属性：只有实例化了的市民每个Tick按经过的游戏时间算。lastTickTime不存档，读档后第一帧只记时间不算。
 	//   饱食度：每天减半即0.5^天数(目前没有任何后续影响)。
@@ -422,7 +418,7 @@ void Populace::Tick(const Time& currentTime, bool crossedDay,
 		for (Citizen* citizen : citizens) {
 			Job* job = citizen->GetJob();
 			if (!job || !citizen->IsActive()) continue;
-			job->DailyPlan(currentTime, post);
+			job->DailyPlan(currentTime, request);
 			for (const auto& [node, time] : job->GetPlans()) {
 				jobTimerSet.insert({ time, citizen, node });
 			}
@@ -436,7 +432,7 @@ void Populace::Tick(const Time& currentTime, bool crossedDay,
 		if (currentTime < target) break;
 		Job* job = citizen->GetJob();
 		if (job && citizen->IsActive()) {
-			vector<Change*> changes = job->ExecNode(node, post);
+			vector<Change*> changes = job->ExecNode(node, request);
 			onActions(citizen, changes);
 		}
 		jobTimerSet.erase(it);
@@ -448,7 +444,7 @@ void Populace::Tick(const Time& currentTime, bool crossedDay,
 		for (Citizen* citizen : citizens) {
 			Scheduler* scheduler = citizen->GetScheduler();
 			if (!scheduler || !citizen->IsActive()) continue;
-			scheduler->DailyPlan(currentTime, post);
+			scheduler->DailyPlan(currentTime, request);
 			for (const auto& [node, time] : scheduler->GetPlans()) {
 				schedulerTimerSet.insert({ time, citizen, node });
 			}
@@ -462,7 +458,7 @@ void Populace::Tick(const Time& currentTime, bool crossedDay,
 		if (currentTime < target) break;
 		Scheduler* scheduler = citizen->GetScheduler();
 		if (scheduler && citizen->IsActive()) {
-			vector<Change*> changes = scheduler->ExecNode(node, post);
+			vector<Change*> changes = scheduler->ExecNode(node, request);
 			onActions(citizen, changes);
 		}
 		schedulerTimerSet.erase(it);
@@ -512,11 +508,17 @@ void Populace::GenerateCitizens(int target) {
 	int currentBirth = 0;
 	vector<vector<pair<int, LIFE_TYPE>>> chronology(4096);
 
+	// 姓名全局唯一：这一轮年表里生成过的名字(含之后死掉、没物化成市民的)都记下来，后面生成的避开它们。
+	// 重试用完还撞名就抛异常退出(见name.md)。
+	unordered_set<string> usedNames;
+	const Name::TakenFn taken = [&usedNames](const string& value) { return usedNames.count(value) > 0; };
+
 	// 初始添加100男100女——按性别选对应词库+中性词库永远允许，和下面LIFE_BIRTH事件里
 	// "按孩子实际性别选对应词库、中性词库永远允许"的写法一致。
 	for (int i = 1; i <= 100; i++) {
-		string n = name->GenerateName(false, true, true);
+		string n = name->GenerateName(false, true, true, taken);
 		if (n.empty()) continue;
+		usedNames.insert(n);
 		females.push_back({ -1, n, GetRandom(20), -1, LIFE_SINGLE, GENDER_FEMALE,
 			-1, -1, -1, {} });
 		int marryIdx = static_cast<int>(females.size()) - 1;
@@ -530,8 +532,9 @@ void Populace::GenerateCitizens(int target) {
 		}
 	}
 	for (int i = 1; i <= 100; i++) {
-		string n = name->GenerateName(true, false, true);
+		string n = name->GenerateName(true, false, true, taken);
 		if (n.empty()) continue;
+		usedNames.insert(n);
 		males.push_back({ -1, n, GetRandom(20), -1, LIFE_SINGLE, GENDER_MALE,
 			-1, -1, -1, {} });
 	}
@@ -607,8 +610,9 @@ void Populace::GenerateCitizens(int target) {
 					// females[eventIdx].spouse这个男性。
 					string surname = name->GetSurname(males[females[eventIdx].spouse].name);
 					string n = name->GenerateName(surname,
-						gender == GENDER_MALE, gender == GENDER_FEMALE, true);
-					if (n.empty()) break; // 取名失败(理论上不会发生)，这次生育事件作废
+						gender == GENDER_MALE, gender == GENDER_FEMALE, true, taken);
+					if (n.empty()) break; // 取名mod返回空串(理论上不会发生)，这次生育事件作废
+					usedNames.insert(n);
 					if (gender == GENDER_FEMALE) {
 						females[eventIdx].childs.emplace_back(GENDER_FEMALE,
 							static_cast<int>(females.size()));

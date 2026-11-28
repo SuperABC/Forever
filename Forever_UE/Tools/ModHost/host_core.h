@@ -3,7 +3,7 @@
 #include "player/canvas.h"
 #include "player/puzzle_mod.h"
 #include "player/app_mod.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 #include "common/json.h"
 #include "player/sms.h"
 
@@ -18,26 +18,24 @@ class Phone;
 // 不依赖Core/UE的puzzle/app验证宿主：加载mod DLL(原生)或直接使用静态注册(wasm)，
 // 创建一个puzzle或一个Phone(和游戏里UPuzzleWidget/UPhoneWidget同样的驱动方式)，
 // 按帧驱动并接收输入。同一份代码被ModHost.exe(原生)和ModWeb(wasm)共用。
-class StubPost : public PostHandle {
+// ModHost/ModWeb里的请求实现：和Core的RequestImplement同样的"两张路由表"结构，只登记界面验证用得到的几种
+// (resource path/files、music track、sms *、game time，音乐和短信是只记状态的假实现)，其余404。见README.md。
+class StubRequest : public RequestHandle {
 public:
-	StubPost();
-	virtual void Post(const JsonValue& request) override;
-	virtual const JsonValue& GetResult() const override { return result; }
+	StubRequest();
+	using RequestHandle::Get;
+	using RequestHandle::Post;
+	virtual RequestStatus Get(const char* type, const JsonValue& params) override;
+	virtual RequestStatus Post(const char* type, const JsonValue& params) override;
+	virtual const JsonValue& GetResponse() const override { return response; }
 
 	// "resource path"查询的根目录：在这个目录下递归按文件名找(和Core的Config::GetResourceFilePath
 	// 同样的语义)。原生默认Forever_UE/Resource，网页版是内嵌虚拟文件系统里的/res。
 	static std::string& ResourceRoot();
 
 private:
-	JsonValue result;
-
-	// "music"/"music status"的假实现：只记状态不出声，进度不走(固定报时长180秒)，够看Music app的播放界面。
-	struct FakeTrack { std::string asset; bool loop = false; bool paused = false; double position = 0.0; };
-	static std::map<std::string, FakeTrack>& FakeTracks();
-
-	// "sms *"的假实现：Core的SmsStore预置几条短信，owner固定是"李明"；"game time"固定2026-01-02 15:30。
-	static SmsStore& FakeSms();
-	static const std::string& FakeSmsOwner();
+	RequestStatus Dispatch(bool isPost, const char* type, const JsonValue& params);
+	JsonValue response;
 };
 
 class ModHost {
@@ -78,7 +76,7 @@ public:
 
 private:
 	Canvas canvas;
-	StubPost post;
+	StubRequest request;
 	Puzzle* puzzle = nullptr;
 	Phone* phone = nullptr;
 	bool finished = false;

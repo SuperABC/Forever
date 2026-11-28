@@ -21,7 +21,7 @@
 | `PolicyId::kImmigrationRatio` | 2.0 |
 
 - `GetCongress`忽略月份参数，恒返回每月1号12:00-15:00(调试用，便于PIE验证第一天的党内选举)。
-- `ChooseMeetingRoom`发post `random room`(type=`room_meeting`)，地址写进`meetingAddress`；和别的党重叠由Core重调(最多4次)。
+- `ChooseMeetingRoom`发Get `random room`(type=`room_meeting`)，地址写进`meetingAddress`；和别的党重叠由Core重调(最多4次)。
 - `AssignPowers`：每个关联政策的权力随机挑1名党员(见`party_common.md`)；没有关联政策的权力不指派。党首目前不参与指派。
 - `SetProperty`里`memberCount = DEMOCRATIC_MEMBERS`(12)：新开局时Core从成年市民里随机抽这么多人入党。
 

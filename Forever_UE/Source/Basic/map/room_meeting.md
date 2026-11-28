@@ -2,7 +2,7 @@
 
 ## 职责
 
-`MeetingRoom`(`room_meeting`)：党派会议室。`ResidenceHighBuilding`的twin布局里1、2楼的两个single房间用它(原来是住宅)，党派mod通过post `random room`(type=`room_meeting`)挑其中一间当党代会的会议室。
+`MeetingRoom`(`room_meeting`)：党派会议室。`ResidenceHighBuilding`的twin布局里1、2楼的两个single房间用它(原来是住宅)，党派mod通过Get `random room`(type=`room_meeting`)挑其中一间当党代会的会议室。
 
 ## 关键设计
 

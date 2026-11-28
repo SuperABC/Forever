@@ -29,7 +29,7 @@ const char* TetrisPuzzle::GetName() {
 	return name.data();
 }
 
-void TetrisPuzzle::Init(Canvas* canvas, PostHandle* post) {
+void TetrisPuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	memset(board, 0, sizeof(board));
 	score = 0;
 	level = 1;
@@ -246,7 +246,7 @@ JsonValue* TetrisPuzzle::Finish() {
 	return &result;
 }
 
-JsonValue* TetrisPuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* TetrisPuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	while (canvas->HasPendingKey()) {
 		int raw = canvas->PopKey();
 		bool released = (raw & KEY_RELEASED_FLAG) != 0;

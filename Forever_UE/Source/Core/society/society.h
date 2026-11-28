@@ -12,7 +12,7 @@
 #include "society/market.h"
 
 #include "common/utility.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 
 #include <functional>
 #include <set>
@@ -65,7 +65,7 @@ public:
 	bool HasDueTimers(const Time& currentTime) const;
 
 	void Tick(const Time& currentTime, bool crossedDay,
-		const std::function<void(Organization*, const std::vector<Change*>&)>& onActions, PostHandle* post);
+		const std::function<void(Organization*, const std::vector<Change*>&)>& onActions, RequestHandle* request);
 
 	// 占位：Society域目前没有自己认识的Change子类，恒返回false。
 	bool ApplyChange(const Change* change, const ScriptContext& context);

@@ -19,4 +19,4 @@
 手机厂家自带的App(目前只有短信`app_sms`，见`app_sms.md`)不经过AppFactory、不受`config.json`的`app_mods`控制，任何配置下都在桌面上。
 - `App(AppMod* builtin)`：包一个Core自己new出来的AppMod，`factory`为空，析构时直接`delete`(同一个dll，安全)。工厂创建的仍走`factory->DestroyApp`。
 - `BuiltinApps::GetIds()/IsBuiltin(id)/Create(id)`：`Phone::BuildAppList`先放内置App再放工厂App，`LaunchApp`按id选构造方式。mod注册了同名id时内置优先，打一条警告。
-- 内置App的源文件也在ModHost/ModWeb里编(它们编`phone.cpp`)，所以内置App只能依赖Dependence(canvas/json/post)，不能直接用Core的域类——数据都经post拿。
+- 内置App的源文件也在ModHost/ModWeb里编(它们编`phone.cpp`)，所以内置App只能依赖Dependence(canvas/json/request_handle)，不能直接用Core的域类——数据都经请求st拿。

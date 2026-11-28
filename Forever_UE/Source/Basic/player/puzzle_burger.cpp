@@ -21,7 +21,7 @@ void BurgerPuzzle::SetParam(const string& param) {
 	params.Parse(param);
 }
 
-void BurgerPuzzle::Init(Canvas* canvas, PostHandle* post) {
+void BurgerPuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	rng.Seed(params);
 	timeLimit = max(5.0, params.GetDouble("time", 60));
 	cookTime = max(0.5, params.GetDouble("cook", 6));
@@ -47,7 +47,7 @@ void BurgerPuzzle::Init(Canvas* canvas, PostHandle* post) {
 	}
 
 	static const char* iconNames[ING_COUNT] = { "bun", "beef", "chicken", "lettuce", "tomato", "onion", "ketchup", "mayo", "salad", "mustard" };
-	for (int i = 0; i < ING_COUNT; i++) hasIcon[i] = LoadModImage(post, string("puzzle_burger_") + iconNames[i] + ".png", icons[i]);
+	for (int i = 0; i < ING_COUNT; i++) hasIcon[i] = LoadModImage(request, string("puzzle_burger_") + iconNames[i] + ".png", icons[i]);
 
 	for (Cell& cell : cells) cell = Cell();
 	for (int& p : plates) p = 0;
@@ -215,7 +215,7 @@ void BurgerPuzzle::Release(int x, int y) {
 	}
 }
 
-JsonValue* BurgerPuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* BurgerPuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	PuzzleInput input;
 	input.Poll(canvas);
 	if (input.Key(KEY_ESCAPE)) return Finish(ended);

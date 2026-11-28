@@ -61,7 +61,7 @@
 #include "map/room.h"
 #include "story/script_save.h"
 #include "player/player.h"
-#include "common/implement.h"
+#include "common/request_implement.h"
 
 using namespace std;
 
@@ -112,6 +112,14 @@ void UForeverStoryFrameworkComponent::UpdateSystemTime() {
 	systemScript->SetValue("time.hour", ValueType(time->GetHour()));
 	systemScript->SetValue("time.minute", ValueType(time->GetMinute()));
 	systemScript->SetValue("time.second", ValueType(time->GetSecond()));
+
+	// 全局设置字典 -> system.setting.<键>(脚本只读，改要用global_setting)。字典有变化才整份重写，见Core/player/settings.md。
+	const GlobalSettings& settings = player->GetSettings();
+	if (!settingsSynced || settings.ChangeCount() != settingsSyncedCount) {
+		for (const auto& [key, value] : settings.GetAll()) systemScript->SetValue("setting." + key, value);
+		settingsSynced = true;
+		settingsSyncedCount = settings.ChangeCount();
+	}
 	CORE_GUARD_END
 }
 
@@ -130,11 +138,11 @@ void UForeverStoryFrameworkComponent::BroadcastGameStart() {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastGameStart")
 	if (!story || !GEngine) return;
 
-	// 现场构造一个PostImplement，供WrapScript通过Post()查询Core状态(如"random citizen"，见Core/common/implement.md)，
+	// 现场构造一个RequestImplement，供WrapScript通过请求查询Core状态(如"random citizen"，见Core/common/request_implement.md)，
 	// 生命周期只覆盖这次广播。
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	Society* society = framework ? framework->GetSociety() : nullptr;
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		society,
@@ -148,16 +156,16 @@ void UForeverStoryFrameworkComponent::BroadcastGameStart() {
 		};
 
 	UpdateSystemTime();
-	story->BroadcastGameStart(onActions, &postImplement);
+	story->BroadcastGameStart(onActions, &requestImplement);
 
 	// 主线以外的全部Script(组织/岗位/市民Scheduler/车辆/门)也要各广播一次game_start，否则它们
 	// 各自脚本里的game_start milestone(加交互选项等)永远不会被触发。
 	GameStartEvent event;
-	BroadcastToAllScripts(event, postImplement, /*includeMain=*/false);
+	BroadcastToAllScripts(event, requestImplement, /*includeMain=*/false);
 	CORE_GUARD_END
 }
 
-void UForeverStoryFrameworkComponent::BroadcastToScript(Event& event, Script* script, PostImplement& postImplement) {
+void UForeverStoryFrameworkComponent::BroadcastToScript(Event& event, Script* script, RequestImplement& requestImplement) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastToScript")
 	if (!story || !script) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
@@ -166,7 +174,7 @@ void UForeverStoryFrameworkComponent::BroadcastToScript(Event& event, Script* sc
 	context.system = story->GetSystemScript();
 	context.global = story->GetGlobalScript();
 	context.local = &event;
-	ProcessScriptActions(framework, script->MatchEvent(&event, context, &postImplement), context);
+	ProcessScriptActions(framework, script->MatchEvent(&event, context, &requestImplement), context);
 	CORE_GUARD_END
 }
 
@@ -222,13 +230,13 @@ namespace {
 	}
 }
 
-void UForeverStoryFrameworkComponent::BroadcastToAllScripts(Event& event, PostImplement& postImplement, bool includeMain, const string& category) {
+void UForeverStoryFrameworkComponent::BroadcastToAllScripts(Event& event, RequestImplement& requestImplement, bool includeMain, const string& category) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastToAllScripts")
 	if (!story) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 
 	auto broadcastOne = [&](Script* script) {
-		BroadcastToScript(event, script, postImplement);
+		BroadcastToScript(event, script, requestImplement);
 		};
 
 	// 只遍历category指定的那几类脚本(几千个岗位/日程/房间脚本全遍历一遍很慢)；空=全部。
@@ -320,7 +328,7 @@ void UForeverStoryFrameworkComponent::StartAssetScript(Asset* asset) {
 	if (asset->GetScript() && !asset->IsScriptStarted()) {
 		asset->SetScriptStarted(true);
 		AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-		PostImplement postImplement(
+		RequestImplement requestImplement(
 			framework ? framework->GetMap() : nullptr,
 			framework ? framework->GetPopulace() : nullptr,
 			framework ? framework->GetSociety() : nullptr,
@@ -329,7 +337,7 @@ void UForeverStoryFrameworkComponent::StartAssetScript(Asset* asset) {
 			framework ? framework->GetTraffic() : nullptr,
 			framework ? framework->GetPlayer() : nullptr);
 		GameStartEvent event;
-		BroadcastToScript(event, asset->GetScript(), postImplement);
+		BroadcastToScript(event, asset->GetScript(), requestImplement);
 	}
 	// 容器里的东西各有各的脚本。先拷贝名字列表：脚本里的Change可能改动容器。
 	TArray<Asset*> children;
@@ -374,7 +382,7 @@ void UForeverStoryFrameworkComponent::NotifyThrowAsset(Asset* asset, const strin
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::NotifyThrowAsset")
 	if (!story || !asset || !asset->GetScript()) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -383,7 +391,7 @@ void UForeverStoryFrameworkComponent::NotifyThrowAsset(Asset* asset, const strin
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
 	ThrowAssetEvent event(asset->GetType(), thrower);
-	BroadcastToScript(event, asset->GetScript(), postImplement);
+	BroadcastToScript(event, asset->GetScript(), requestImplement);
 	CORE_GUARD_END
 }
 
@@ -391,7 +399,7 @@ void UForeverStoryFrameworkComponent::NotifyUseAsset(Asset* asset, const string&
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::NotifyUseAsset")
 	if (!story || !asset || !asset->GetScript()) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -400,7 +408,7 @@ void UForeverStoryFrameworkComponent::NotifyUseAsset(Asset* asset, const string&
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
 	UseAssetEvent event(asset->GetName(), asset->GetType(), user);
-	BroadcastToScript(event, asset->GetScript(), postImplement);
+	BroadcastToScript(event, asset->GetScript(), requestImplement);
 	CORE_GUARD_END
 }
 
@@ -408,7 +416,7 @@ void UForeverStoryFrameworkComponent::NotifyWeaponFire(Weapon* weapon, const FWe
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::NotifyWeaponFire")
 	if (!story || !weapon || !weapon->GetScript()) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -427,7 +435,7 @@ void UForeverStoryFrameworkComponent::NotifyWeaponFire(Weapon* weapon, const FWe
 	event.SetVec3("hit", info.hit.X, info.hit.Y, info.hit.Z);
 	event.SetVec3("direction", info.direction.X, info.direction.Y, info.direction.Z);
 	event.SetVec3("normal", info.normal.X, info.normal.Y, info.normal.Z);
-	BroadcastToScript(event, weapon->GetScript(), postImplement);
+	BroadcastToScript(event, weapon->GetScript(), requestImplement);
 	CORE_GUARD_END
 }
 
@@ -438,7 +446,7 @@ void UForeverStoryFrameworkComponent::NotifyProjectileHit(const string& ownerKey
 	Script* owner = FindScriptByKey(ownerKey);
 	if (!owner) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -450,7 +458,7 @@ void UForeverStoryFrameworkComponent::NotifyProjectileHit(const string& ownerKey
 	event.SetField("sufferer", ValueType(sufferer));
 	event.SetVec3("hit", hit.X, hit.Y, hit.Z);
 	event.SetVec3("normal", normal.X, normal.Y, normal.Z);
-	BroadcastToScript(event, owner, postImplement);
+	BroadcastToScript(event, owner, requestImplement);
 	CORE_GUARD_END
 }
 
@@ -458,7 +466,7 @@ void UForeverStoryFrameworkComponent::NotifyAssetResult(bool bGet, const string&
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::NotifyAssetResult")
 	if (!story || !sender) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -468,11 +476,11 @@ void UForeverStoryFrameworkComponent::NotifyAssetResult(bool bGet, const string&
 		framework ? framework->GetPlayer() : nullptr);
 	if (bGet) {
 		GetAssetEvent event(type, result);
-		BroadcastToScript(event, sender, postImplement);
+		BroadcastToScript(event, sender, requestImplement);
 	}
 	else {
 		LoseAssetEvent event(type, result);
-		BroadcastToScript(event, sender, postImplement);
+		BroadcastToScript(event, sender, requestImplement);
 	}
 	CORE_GUARD_END
 }
@@ -487,7 +495,7 @@ void UForeverStoryFrameworkComponent::BroadcastGlobalMessage(const string& messa
 	}
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -498,7 +506,7 @@ void UForeverStoryFrameworkComponent::BroadcastGlobalMessage(const string& messa
 
 	GlobalMessageEvent event(message);
 	globalMessageDepth++;
-	BroadcastToAllScripts(event, postImplement, /*includeMain=*/true, category);
+	BroadcastToAllScripts(event, requestImplement, /*includeMain=*/true, category);
 	globalMessageDepth--;
 	CORE_GUARD_END
 }
@@ -508,7 +516,7 @@ void UForeverStoryFrameworkComponent::BroadcastWeatherChange(const string& weath
 	if (!story) return;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -518,7 +526,7 @@ void UForeverStoryFrameworkComponent::BroadcastWeatherChange(const string& weath
 		framework ? framework->GetPlayer() : nullptr);
 
 	WeatherChangeEvent event(weather);
-	BroadcastToAllScripts(event, postImplement, /*includeMain=*/true);
+	BroadcastToAllScripts(event, requestImplement, /*includeMain=*/true);
 	CORE_GUARD_END
 }
 
@@ -527,7 +535,7 @@ void UForeverStoryFrameworkComponent::BroadcastToEveryone(Event& event) {
 	if (!story) return;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -535,7 +543,7 @@ void UForeverStoryFrameworkComponent::BroadcastToEveryone(Event& event) {
 		framework ? framework->GetIndustry() : nullptr,
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
-	BroadcastToAllScripts(event, postImplement, /*includeMain=*/true);
+	BroadcastToAllScripts(event, requestImplement, /*includeMain=*/true);
 	CORE_GUARD_END
 }
 
@@ -546,7 +554,7 @@ void UForeverStoryFrameworkComponent::OptionDialog(const FString& name, const FS
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	Populace* populace = framework ? framework->GetPopulace() : nullptr;
 
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		populace,
 		framework ? framework->GetSociety() : nullptr,
@@ -566,7 +574,7 @@ void UForeverStoryFrameworkComponent::OptionDialog(const FString& name, const FS
 		context.system = story->GetSystemScript();
 		context.global = story->GetGlobalScript();
 		context.local = &event;
-		ProcessScriptActions(framework, script->MatchEvent(&event, context, &postImplement), context);
+		ProcessScriptActions(framework, script->MatchEvent(&event, context, &requestImplement), context);
 		};
 
 	matchOne(story->GetMainScript());
@@ -626,7 +634,7 @@ void UForeverStoryFrameworkComponent::BroadcastNpcArrive(Citizen* citizen, const
 	}
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -637,8 +645,8 @@ void UForeverStoryFrameworkComponent::BroadcastNpcArrive(Citizen* citizen, const
 
 	NpcArriveEvent event(citizen->GetName(), address);
 	npcArriveDepth++;
-	if (citizen->GetScheduler()) BroadcastToScript(event, citizen->GetScheduler()->GetScript(), postImplement);
-	if (citizen->GetJob()) BroadcastToScript(event, citizen->GetJob()->GetScript(), postImplement);
+	if (citizen->GetScheduler()) BroadcastToScript(event, citizen->GetScheduler()->GetScript(), requestImplement);
+	if (citizen->GetJob()) BroadcastToScript(event, citizen->GetJob()->GetScript(), requestImplement);
 	npcArriveDepth--;
 	CORE_GUARD_END
 }
@@ -648,7 +656,7 @@ void UForeverStoryFrameworkComponent::BroadcastMeeting(Citizen* citizen, bool bS
 	if (!story || !GEngine || !citizen || !citizen->GetScheduler()) return;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -661,11 +669,11 @@ void UForeverStoryFrameworkComponent::BroadcastMeeting(Citizen* citizen, bool bS
 	const string home = citizen->GetRoom() ? citizen->GetRoom()->GetAddress() : string();
 	if (bStart) {
 		MeetingStartEvent event(party, address, home);
-		BroadcastToScript(event, citizen->GetScheduler()->GetScript(), postImplement);
+		BroadcastToScript(event, citizen->GetScheduler()->GetScript(), requestImplement);
 	}
 	else {
 		MeetingEndEvent event(party, address, home);
-		BroadcastToScript(event, citizen->GetScheduler()->GetScript(), postImplement);
+		BroadcastToScript(event, citizen->GetScheduler()->GetScript(), requestImplement);
 	}
 	CORE_GUARD_END
 }
@@ -675,7 +683,7 @@ void UForeverStoryFrameworkComponent::BroadcastExecuteTask(Citizen* citizen, con
 	if (!story || !GEngine || !citizen || !citizen->GetJob()) return;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -686,7 +694,7 @@ void UForeverStoryFrameworkComponent::BroadcastExecuteTask(Citizen* citizen, con
 
 	// 只发给被派任务的员工自己的Job脚本。
 	ExecuteTaskEvent event(task, destination);
-	BroadcastToScript(event, citizen->GetJob()->GetScript(), postImplement);
+	BroadcastToScript(event, citizen->GetJob()->GetScript(), requestImplement);
 	CORE_GUARD_END
 }
 
@@ -696,7 +704,7 @@ void UForeverStoryFrameworkComponent::BroadcastTaskComplete(Organization* organi
 	if (!story || !GEngine || !organization || !organization->GetScript()) return;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -707,7 +715,7 @@ void UForeverStoryFrameworkComponent::BroadcastTaskComplete(Organization* organi
 
 	// 只发给派任务的组织自己的脚本。
 	TaskCompleteEvent event(task, destination, worker, origin);
-	BroadcastToScript(event, organization->GetScript(), postImplement);
+	BroadcastToScript(event, organization->GetScript(), requestImplement);
 	CORE_GUARD_END
 }
 
@@ -717,7 +725,7 @@ void UForeverStoryFrameworkComponent::BroadcastTaskFailed(Organization* organiza
 	if (!story || !GEngine || !organization || !organization->GetScript()) return;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -727,7 +735,7 @@ void UForeverStoryFrameworkComponent::BroadcastTaskFailed(Organization* organiza
 		framework ? framework->GetPlayer() : nullptr);
 
 	TaskFailedEvent event(task, destination, worker, origin, reason);
-	BroadcastToScript(event, organization->GetScript(), postImplement);
+	BroadcastToScript(event, organization->GetScript(), requestImplement);
 	CORE_GUARD_END
 }
 
@@ -744,7 +752,7 @@ void UForeverStoryFrameworkComponent::BroadcastCitizenDecease(CitizenDeceaseEven
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -762,7 +770,7 @@ void UForeverStoryFrameworkComponent::BroadcastCitizenDecease(CitizenDeceaseEven
 		context.system = story->GetSystemScript();
 		context.global = story->GetGlobalScript();
 		context.local = &event;
-		ProcessScriptActions(framework, script->MatchEvent(&event, context, &postImplement), context);
+		ProcessScriptActions(framework, script->MatchEvent(&event, context, &requestImplement), context);
 		};
 
 	// 和OptionDialog同一个模式：主线脚本 + 死者自己的Scheduler脚本(按name找)。死亡时只销毁了
@@ -783,7 +791,7 @@ void UForeverStoryFrameworkComponent::BroadcastCitizenInjured(CitizenInjuredEven
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -793,11 +801,11 @@ void UForeverStoryFrameworkComponent::BroadcastCitizenInjured(CitizenInjuredEven
 		framework ? framework->GetPlayer() : nullptr);
 
 	// 和citizen_decease一样：主线脚本 + 受伤者自己的Scheduler脚本(按name找)。
-	if (story->GetMainScript()) BroadcastToScript(event, story->GetMainScript(), postImplement);
+	if (story->GetMainScript()) BroadcastToScript(event, story->GetMainScript(), requestImplement);
 	Populace* populace = framework ? framework->GetPopulace() : nullptr;
 	Citizen* target = populace ? populace->FindCitizenByName(event.GetName()) : nullptr;
 	if (target && target->GetScheduler() && target->GetScheduler()->GetScript()) {
-		BroadcastToScript(event, target->GetScheduler()->GetScript(), postImplement);
+		BroadcastToScript(event, target->GetScheduler()->GetScript(), requestImplement);
 	}
 	CORE_GUARD_END
 }
@@ -806,7 +814,7 @@ void UForeverStoryFrameworkComponent::BroadcastFleeStart(const string& name, con
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastFleeStart")
 	if (!story || !GEngine) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -818,7 +826,7 @@ void UForeverStoryFrameworkComponent::BroadcastFleeStart(const string& name, con
 	Citizen* target = populace ? populace->FindCitizenByName(name) : nullptr;
 	if (!target || !target->GetScheduler() || !target->GetScheduler()->GetScript()) return;
 	FleeStartEvent event(name, from, destination);
-	BroadcastToScript(event, target->GetScheduler()->GetScript(), postImplement);
+	BroadcastToScript(event, target->GetScheduler()->GetScript(), requestImplement);
 	CORE_GUARD_END
 }
 
@@ -826,7 +834,7 @@ void UForeverStoryFrameworkComponent::BroadcastFleeEnd(const string& name, const
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastFleeEnd")
 	if (!story || !GEngine) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -838,7 +846,7 @@ void UForeverStoryFrameworkComponent::BroadcastFleeEnd(const string& name, const
 	Citizen* target = populace ? populace->FindCitizenByName(name) : nullptr;
 	if (!target || !target->GetScheduler() || !target->GetScheduler()->GetScript()) return;
 	FleeEndEvent event(name, from, reason);
-	BroadcastToScript(event, target->GetScheduler()->GetScript(), postImplement);
+	BroadcastToScript(event, target->GetScheduler()->GetScript(), requestImplement);
 	CORE_GUARD_END
 }
 
@@ -898,7 +906,7 @@ void UForeverStoryFrameworkComponent::NotifyPuzzleFinished(PuzzleResultEvent& ev
 	if (!owner) return;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -906,7 +914,7 @@ void UForeverStoryFrameworkComponent::NotifyPuzzleFinished(PuzzleResultEvent& ev
 		framework ? framework->GetIndustry() : nullptr,
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
-	BroadcastToScript(event, owner, postImplement);
+	BroadcastToScript(event, owner, requestImplement);
 	CORE_GUARD_END
 }
 
@@ -914,7 +922,7 @@ void UForeverStoryFrameworkComponent::BroadcastPartyLeader(Event& event, Citizen
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastPartyLeader")
 	if (!story) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -922,9 +930,9 @@ void UForeverStoryFrameworkComponent::BroadcastPartyLeader(Event& event, Citizen
 		framework ? framework->GetIndustry() : nullptr,
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
-	BroadcastToScript(event, story->GetMainScript(), postImplement);
+	BroadcastToScript(event, story->GetMainScript(), requestImplement);
 	if (citizen && citizen != controlled && citizen->GetScheduler()) {
-		BroadcastToScript(event, citizen->GetScheduler()->GetScript(), postImplement);
+		BroadcastToScript(event, citizen->GetScheduler()->GetScript(), requestImplement);
 	}
 	CORE_GUARD_END
 }
@@ -957,7 +965,7 @@ void UForeverStoryFrameworkComponent::DeliverSms(const Citizen* controlled) {
 	if (!story || !player) return;
 	SmsStore& sms = player->GetSms();
 
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework->GetMap(), populace, framework->GetSociety(), story, framework->GetIndustry(), framework->GetTraffic(), player);
 	// 收到短信的脚本可能又send_sms：一帧最多排8轮，剩下的留到下一帧(队列在Core里，不会丢)。
 	for (int round = 0; round < 8; round++) {
@@ -999,7 +1007,7 @@ void UForeverStoryFrameworkComponent::DeliverSms(const Citizen* controlled) {
 				// 收件人已死亡/离城时，他本人的脚本一律不发；其余发件脚本(主线剧情、组织等)照常收到回复。
 				if (extra && !(isOwn && !recipientActive) && find(targets.begin(), targets.end(), extra) == targets.end()) targets.push_back(extra);
 			}
-			for (Script* script : targets) BroadcastToScript(event, script, postImplement);
+			for (Script* script : targets) BroadcastToScript(event, script, requestImplement);
 		}
 	}
 	CORE_GUARD_END
@@ -1154,7 +1162,7 @@ void UForeverStoryFrameworkComponent::BroadcastToVehicle(Event& event, Vehicle* 
 	if (!story || !vehicle || !vehicle->GetScript()) return;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -1163,7 +1171,7 @@ void UForeverStoryFrameworkComponent::BroadcastToVehicle(Event& event, Vehicle* 
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
 
-	BroadcastToScript(event, vehicle->GetScript(), postImplement);
+	BroadcastToScript(event, vehicle->GetScript(), requestImplement);
 	CORE_GUARD_END
 }
 
@@ -1257,7 +1265,7 @@ void UForeverStoryFrameworkComponent::BroadcastPlayerLocation(Event& event, cons
 	}
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -1266,7 +1274,7 @@ void UForeverStoryFrameworkComponent::BroadcastPlayerLocation(Event& event, cons
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
 
-	BroadcastToScript(event, target, postImplement);
+	BroadcastToScript(event, target, requestImplement);
 	CORE_GUARD_END
 }
 
@@ -1683,7 +1691,7 @@ bool UForeverStoryFrameworkComponent::FireTimerBatch(size_t maxCount) {
 	if (expired.empty()) return false;
 	const double popSeconds = FPlatformTime::Seconds() - batchStart;
 
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework->GetMap(), framework->GetPopulace(), framework->GetSociety(), story,
 		framework->GetIndustry(), framework->GetTraffic(), player);
 
@@ -1698,7 +1706,7 @@ bool UForeverStoryFrameworkComponent::FireTimerBatch(size_t maxCount) {
 		context.global = story->GetGlobalScript();
 		context.local = &event;
 		const double matchStart = FPlatformTime::Seconds();
-		const vector<ScriptAction> actions = script->MatchEvent(&event, context, &postImplement);
+		const vector<ScriptAction> actions = script->MatchEvent(&event, context, &requestImplement);
 		const double processStart = FPlatformTime::Seconds();
 		ProcessScriptActions(framework, actions, context);
 		const double timerEnd = FPlatformTime::Seconds();
@@ -1802,7 +1810,7 @@ void UForeverStoryFrameworkComponent::BroadcastSpeakingFinish(const string& labe
 	if (!story) return;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	PostImplement postImplement(
+	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -1812,7 +1820,7 @@ void UForeverStoryFrameworkComponent::BroadcastSpeakingFinish(const string& labe
 		framework ? framework->GetPlayer() : nullptr);
 
 	SpeakingFinishEvent event(label);
-	BroadcastToAllScripts(event, postImplement, /*includeMain=*/true);
+	BroadcastToAllScripts(event, requestImplement, /*includeMain=*/true);
 	CORE_GUARD_END
 }
 

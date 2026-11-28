@@ -60,7 +60,7 @@ private:
 	void FireHitscan(AForeverCharacter* character);
 	// 每次开火的后坐力(一次开火只踢一次)。
 	void ApplyRecoil(AForeverCharacter* character);
-	// Custom(相机等)：调Weapon::FireCustom → WeaponMod::OnFire，mod通过PostHandle向Core发请求(相机=截屏)。
+	// Custom(相机等)：调Weapon::FireCustom → WeaponMod::OnFire，mod通过RequestHandle向Core发请求(相机=截屏)。
 	void FireCustom(AForeverCharacter* character);
 
 	// 独占持有；Weapon自己经Factory创建/销毁WeaponMod(跨DLL安全)，这一层普通delete即可。

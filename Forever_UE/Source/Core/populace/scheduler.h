@@ -24,10 +24,10 @@ public:
 	std::string GetType() const;
 	Script* GetScript() const;
 
-	void DailyPlan(const Time& currentTime, PostHandle* post);
+	void DailyPlan(const Time& currentTime, RequestHandle* request);
 	const std::unordered_map<std::string, Time>& GetPlans() const;
 
-	std::vector<Change*> ExecNode(const std::string& node, PostHandle* post);
+	std::vector<Change*> ExecNode(const std::string& node, RequestHandle* request);
 
 private:
 	SchedulerMod* mod;

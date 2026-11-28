@@ -520,7 +520,7 @@ void WxdjPuzzle::SetParam(const string& param) {
 	}
 }
 
-void WxdjPuzzle::Init(Canvas* canvas, PostHandle* post) {
+void WxdjPuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	canvasW = canvas->GetWidth();
 	canvasH = canvas->GetHeight();
 	canvas->SetResizeFunc(&WxdjPuzzle::OnCanvasResize, this);
@@ -549,21 +549,18 @@ void WxdjPuzzle::Init(Canvas* canvas, PostHandle* post) {
 	enemyAI.reset();
 	enemyFamilyActions.clear();
 
-	if (!post) {
+	if (!request) {
 		loadFailed = true;
 		return;
 	}
 
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "resource path";
-	request["name"] = ACTION_FILE_NAME;
-	post->Post(request);
-	const JsonValue& result = post->GetResult();
-	if (result["result"].AsString() != "success") {
+	JsonValue params(DATA_OBJECT);
+	params["name"] = ACTION_FILE_NAME;
+	if (request->Get("resource path", params) != RequestStatus::Ok) {
 		loadFailed = true;
 		return;
 	}
-	string actionPath = result["path"].AsString();
+	string actionPath = request->GetResponse()["path"].AsString();
 
 	playerMaxHP = enemyMaxHP = STANDARD_HP;
 	playerMaxATK = enemyMaxATK = STANDARD_ATK;
@@ -586,14 +583,11 @@ void WxdjPuzzle::Init(Canvas* canvas, PostHandle* post) {
 
 	// 敌方AI：权重文件缺失或结构对不上就不用(敌方退化成随机出招)
 	{
-		JsonValue aiRequest(DATA_OBJECT);
-		aiRequest["post"] = "resource path";
-		aiRequest["name"] = AI_FILE_NAME;
-		post->Post(aiRequest);
-		const JsonValue& aiResult = post->GetResult();
-		if (aiResult["result"].AsString() == "success") {
+		JsonValue aiParams(DATA_OBJECT);
+		aiParams["name"] = AI_FILE_NAME;
+		if (request->Get("resource path", aiParams) == RequestStatus::Ok) {
 			auto ai = make_unique<AI>(1);    // 敌方是控制器里的下标1
-			if (ai->Load(aiResult["path"].AsString())) {
+			if (ai->Load(request->GetResponse()["path"].AsString())) {
 				// 每个家族取最高式往下ENEMY_AI_WINDOW个式(训练用的招式表就是这样的连续窗口，increase连招也有相邻的式可接)
 				for (const auto& family : families) {
 					for (int j = max(0, family.formCount - ENEMY_AI_WINDOW); j < family.formCount; ++j) enemyFamilyActions.push_back(family.firstAction + j);
@@ -1213,7 +1207,7 @@ void WxdjPuzzle::DrawScene(Canvas* canvas) {
 	if (phase == PHASE_RESULT) DrawResultOverlay(canvas);
 }
 
-JsonValue* WxdjPuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* WxdjPuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	if (loadFailed) {
 		canvas->SetColor(18, 18, 24);
 		canvas->SetAlpha(1.f);

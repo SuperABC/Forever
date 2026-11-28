@@ -24,7 +24,7 @@ const char* BounceApp::GetName() {
 	return name.data();
 }
 
-void BounceApp::Init(Canvas* canvas, PostHandle* post) {
+void BounceApp::Init(Canvas* canvas, RequestHandle* request) {
 	boxSize = max(10, canvas->GetHeight() / 20);
 
 	posX = static_cast<float>(GetRandom(max(1, canvas->GetWidth() - boxSize)));
@@ -38,7 +38,7 @@ void BounceApp::Init(Canvas* canvas, PostHandle* post) {
 	if (fabsf(velY) < 1.f) velY = kSpeed;
 }
 
-void BounceApp::Loop(Canvas* canvas, int ms, PostHandle* post) {
+void BounceApp::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	float delta = ms / 1000.f;
 	int width = canvas->GetWidth(), height = canvas->GetHeight();
 
@@ -53,7 +53,7 @@ void BounceApp::Loop(Canvas* canvas, int ms, PostHandle* post) {
 	Render(canvas);
 }
 
-void BounceApp::Refresh(Canvas* canvas, PostHandle* post) {
+void BounceApp::Refresh(Canvas* canvas, RequestHandle* request) {
 	// 从后台恢复：不推进物理、不重新Init，只按当前已有的位置重画一次。
 	Render(canvas);
 }

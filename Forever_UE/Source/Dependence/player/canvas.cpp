@@ -13,7 +13,7 @@
 #pragma comment(lib, "gdi32.lib")
 #endif
 
-#include "handle.h"
+#include "request_handle.h"
 #include "json.h"
 
 // 图片解码：stb_image(公共领域单头文件)，整个实现编进这个.cpp。Windows下让它按UTF-8解读路径。
@@ -510,7 +510,7 @@ void Canvas::PutRawImage(const uint8_t* srcBGRA, int srcWidth, int srcHeight, in
 	}
 }
 
-bool Canvas::LoadImageFile(const string& path, Bitmap& outBitmap) const {
+bool Canvas::LoadImageFile(const string& path, Bitmap& outBitmap) {
 	int w = 0, h = 0, channels = 0;
 	// path是UTF-8(资源文件名索引是UTF-8，见Core/common/config.md)；Windows下STBI_WINDOWS_UTF8让stbi按UTF-8打开。
 	unsigned char* pixels = stbi_load(path.c_str(), &w, &h, &channels, 4); // 强制4通道RGBA
@@ -677,17 +677,10 @@ int Canvas::ConsumeMouseWheel() {
 	return delta;
 }
 
-bool LoadModImage(PostHandle* post, const string& fileName, Bitmap& outBitmap) {
-	if (!post) return false;
-
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "resource path";
-	request["name"] = fileName;
-	post->Post(request);
-
-	const JsonValue& result = post->GetResult();
-	if (result["result"].AsString() != "success") return false;
-
-	Canvas probe; // LoadImage不依赖Canvas状态，借一个实例调用
-	return probe.LoadImageFile(result["path"].AsString(), outBitmap);
+bool LoadModImage(RequestHandle* request, const string& fileName, Bitmap& outBitmap) {
+	if (!request) return false;
+	JsonValue params(DATA_OBJECT);
+	params["name"] = fileName;
+	if (request->Get("resource path", params) != RequestStatus::Ok) return false;
+	return Canvas::LoadImageFile(request->GetResponse()["path"].AsString(), outBitmap);
 }

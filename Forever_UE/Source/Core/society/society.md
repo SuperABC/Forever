@@ -53,10 +53,10 @@ BeginPlay()`）负责保证`EnsureMapGenerated()`/`EnsurePopulaceGenerated()`已
 `society->Tick(...)`，两个回调都是`(实体指针, const vector<Change*>&)`签名，
 产出的`Change*`所有权全部留在产出它们的`JobMod`/`OrganizationMod`实例身上，
 回调只读值使用、不`delete`，见`job.md`"跨DLL数据传递约束"一节。两个`Tick`都有
-一个`PostHandle* post`末位参数，由`AForeverFrameworkActor::Tick`现场构造一个
-`PostImplement`传入、原样透传到`Organization::DailyPlan/ExecNode`再到
+一个`RequestHandle* request`末位参数，由`AForeverFrameworkActor::Tick`现场构造一个
+`RequestImplement`传入、原样透传到`Organization::DailyPlan/ExecNode`再到
 `OrganizationMod`，供mod按需查citizen家/工位地址，见`job.md`"按需查地址：
-PostHandle参数"一节（`ShopOrganization`不重写`DailyPlan`/`ExecNode`，用不上
+RequestHandle参数"一节（`ShopOrganization`不重写`DailyPlan`/`ExecNode`，用不上
 这个参数，但接口和`JobMod`保持对称）。回调体本身只构造per-entity的
 `ScriptContext`（`context.self = organization->GetScript()`），然后对每个
 `Change*`转发给`AForeverFrameworkActor::ApplyChange`统一消费，不自己手写
@@ -117,7 +117,7 @@ ForeverFrameworkActor.md`"统一的Change消费入口：`ApplyChange`"一节。
   `Core/society/organization.h`/`job.h`、`Core/map/component.h`、
   `Core/populace/citizen.h`、`Core/populace/experience.h`（`JobExperience`，
   `GenerateEmploymentHistory`用）、`Core/common/registry.h`。
-- 被谁依赖：`Core/common/implement.h`（`PostImplement`构造函数）、
+- 被谁依赖：`Core/common/request_implement.h`（`RequestImplement`构造函数）、
   `Source/Forever/Framework/ForeverFrameworkActor.h/.cpp`（持有+`Tick`驱动，
   `ApplyChange`转发）。
 

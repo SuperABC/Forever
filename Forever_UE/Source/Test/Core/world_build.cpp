@@ -25,7 +25,7 @@
 #include "society/society_save.h"
 #include "polit/polit.h"
 #include "polit/polit_save.h"
-#include "common/implement.h"
+#include "common/request_implement.h"
 #include "industry/industry_save.h"
 #include "traffic/traffic_save.h"
 #include "player/player_save.h"
@@ -209,10 +209,10 @@ bool BuildWorld(TestWorld& world, int mapSize, string& error) {
 	})) return false;
 	// 政治域放最后：党派随机流独立，不影响前面各阶段的签名。没启用任何党派时只是绑定默认政策。
 	if (!stage("polit", [&] {
-		PostImplement post(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+		RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
 		world.polit = new Polit();
 		world.polit->Bind(*world.map, *world.populace, *world.society);
-		world.polit->Init(post, *world.player->GetTime());
+		world.polit->Init(request, *world.player->GetTime());
 	})) return false;
 	return true;
 }

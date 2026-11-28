@@ -39,24 +39,24 @@ bool App::ShowOnDesktop() const {
 	return mod->showOnDesktop;
 }
 
-void App::Init(Canvas* canvas, PostHandle* post) {
+void App::Init(Canvas* canvas, RequestHandle* request) {
 	RandomScope scope(RandomRegistry::GetInstanceStream(mod));
-	MOD_CALL(mod, mod->Init(canvas, post));
+	MOD_CALL(mod, mod->Init(canvas, request));
 }
 
-void App::Loop(Canvas* canvas, int ms, PostHandle* post) {
+void App::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	RandomScope scope(RandomRegistry::GetInstanceStream(mod));
-	MOD_CALL(mod, mod->Loop(canvas, ms, post));
+	MOD_CALL(mod, mod->Loop(canvas, ms, request));
 }
 
-void App::Back(Canvas* canvas, PostHandle* post) {
-	MOD_CALL(mod, mod->Back(canvas, post));
+void App::Back(Canvas* canvas, RequestHandle* request) {
+	MOD_CALL(mod, mod->Back(canvas, request));
 }
 
-void App::Refresh(Canvas* canvas, PostHandle* post) {
-	MOD_CALL(mod, mod->Refresh(canvas, post));
+void App::Refresh(Canvas* canvas, RequestHandle* request) {
+	MOD_CALL(mod, mod->Refresh(canvas, request));
 }
 
-void App::Exit(PostHandle* post) {
-	MOD_CALL(mod, mod->Exit(post));
+void App::Exit(RequestHandle* request) {
+	MOD_CALL(mod, mod->Exit(request));
 }

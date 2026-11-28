@@ -2,7 +2,7 @@
 
 #include "class.h"
 
-#include "common/implement.h"
+#include "common/request_implement.h"
 #include "populace/demography.h"
 #include "society/economy.h"
 
@@ -65,6 +65,6 @@ public:
 		DemographyReport* demographyOut = nullptr);
 
 	// 单独Tick人口/社会域，跳时间排空到期计时器时反复调用。
-	static void TickPopulace(const WorldDomains& domains, bool crossedDay, PostImplement& post, const WorldStepHooks& hooks);
-	static void TickSociety(const WorldDomains& domains, bool crossedDay, PostImplement& post, const WorldStepHooks& hooks);
+	static void TickPopulace(const WorldDomains& domains, bool crossedDay, RequestImplement& request, const WorldStepHooks& hooks);
+	static void TickSociety(const WorldDomains& domains, bool crossedDay, RequestImplement& request, const WorldStepHooks& hooks);
 };

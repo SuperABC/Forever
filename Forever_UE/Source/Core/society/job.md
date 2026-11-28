@@ -15,13 +15,13 @@
 
 ### DailyPlan/ExecNode：纯C++通道，和milestone/JSON完全独立
 
-`Job::DailyPlan(currentTime, post)`每天（`Populace::Tick`在`Player::CrossDay()`
-为true时调用，见下"驱动方式"）转调`mod->DailyPlan(currentTime, post)`，
+`Job::DailyPlan(currentTime, request)`每天（`Populace::Tick`在`Player::CrossDay()`
+为true时调用，见下"驱动方式"）转调`mod->DailyPlan(currentTime, request)`，
 `DailyPlan`直接写`mod`自己的`plans`成员字段（node名->今天触发的具体时间）。
 
-`Job::ExecNode(node, post)`到期时（同样由`Populace::Tick`驱动）转调
-`mod->ExecNode(node, post)`，`ExecNode`直接`new Change*`写进`mod`自己的
-`changes`成员字段。`post`（`PostHandle*`，见下"按需查地址：PostHandle参数"
+`Job::ExecNode(node, request)`到期时（同样由`Populace::Tick`驱动）转调
+`mod->ExecNode(node, request)`，`ExecNode`直接`new Change*`写进`mod`自己的
+`changes`成员字段。`request`（`RequestHandle*`，见下"按需查地址：RequestHandle参数"
 一节）两个方法都会透传，`DailyPlan`这次的`ShopSalerJob`实现用不上（生成调度表
 不需要知道地址），只有`ExecNode`真正用它查地址。**这套调度机制完全不查、不碰、
 不关心这个Job的Script里是否有同名milestone**——milestone只能通过它自己原本的
@@ -80,7 +80,7 @@ ExecNode`之前会先同步`mod->occupantName = occupant ? occupant->GetName() :
 仓库管理员`WarehouseKeeperJob`仍走C++的`DailyPlan`/`ExecNode`。下面的写法示意这条通道（9点出门、18点回家）：
 
 ```cpp
-void ShopSalerJob::DailyPlan(const Time& currentTime, PostHandle*) {
+void ShopSalerJob::DailyPlan(const Time& currentTime, RequestHandle*) {
 	plans.clear();
 	plans["leave_home"] = Time(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 9, 0);
 	plans["leave_work"] = Time(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 18, 0);
@@ -97,44 +97,38 @@ void ShopSalerJob::DailyPlan(const Time& currentTime, PostHandle*) {
 门牌号>"`），不能写`"home"`/`"workplace"`这种描述性文本**——`JobMod`所在的
 Dependence层只能用字符串/int/Time/Change*表达"要什么"，不能反过来依赖Core语义，
 `"home"`/`"workplace"`本质上是在Dependence层编码`Citizen::GetRoom()`/
-`GetJob()->GetPosition()`这两个Core概念。`ExecNode`通过`post`（`PostHandle*`）
-向Core查occupant家/工位的具体房间地址（见下"按需查地址：PostHandle参数"一节），
+`GetJob()->GetPosition()`这两个Core概念。`ExecNode`通过`request`（`RequestHandle*`）
+向Core查occupant家/工位的具体房间地址（见下"按需查地址：RequestHandle参数"一节），
 把查到的地址字符串塞进`NPCNavigateChange`，由`AForeverFrameworkActor::Tick`的
 回调用`Map::LocateRoom(address)`直接解析回`Room*`后转发给
 `UForeverPopulaceFrameworkComponent::RequestWalk`，见
 `ForeverPopulaceFrameworkComponent.md`"市民走路"一节。
 
-### 按需查地址：PostHandle参数
+### 按需查地址：RequestHandle参数
 
-`DailyPlan`/`ExecNode`都有`PostHandle* post`参数（`Dependence/common/
-handle.h`，"向Core发起查询的句柄"，另一个用途见`Dependence/story/script_mod.h`
-的`ScriptMod::WrapScript`/`Core/common/implement.md`）——`ExecNode`需要知道
-occupant的家/工位地址时，构造一个`JsonValue`请求：
+`DailyPlan`/`ExecNode`都有`RequestHandle* request`参数（`Dependence/common/
+request_handle.h`，"向Core发起查询的句柄"，另一个用途见`Dependence/story/script_mod.h`
+的`ScriptMod::WrapScript`/`Core/common/request_implement.md`）——`ExecNode`需要知道
+occupant的家/工位地址时发一个Get请求：
 
 ```cpp
-JsonValue request(DATA_OBJECT);
-request["post"] = "citizen home address"; // 或"citizen workplace address"
-request["name"] = occupantName;
-post->Post(request);
-const JsonValue& result = post->GetResult();
-if (result["result"].AsString() == "success") {
-	std::string address = result["address"].AsString();
+JsonValue params(DATA_OBJECT);
+params["name"] = occupantName;
+if (request->Get("citizen home", params) == RequestStatus::Ok) { // 或"citizen workplace"
+	std::string address = request->GetResponse()["address"].AsString();
 }
 ```
 
-`Core::PostImplement::Post()`（`Core/common/implement.cpp`）实现这两个post
-类型：按`name`在`populace->GetCitizens()`里线性查到`Citizen*`，`"citizen home
-address"`取`citizen->GetRoom()->GetAddress()`，`"citizen workplace
-address"`取`citizen->GetJob()->GetPosition()->GetAddress()`
-（`Job::GetPosition()`就是这份工作的工位room），查不到citizen/citizen没有家/
-没有job都返回`{"result":"fail","msg":"..."}`。`WarehouseKeeperJob::ExecNode`把这段
+Core在`Core/populace/populace_requests.cpp`里实现这两种请求：按`name`找到`Citizen*`，`citizen home`取
+`citizen->GetRoom()->GetAddress()`，`citizen workplace`取`citizen->GetJob()->GetPosition()->GetAddress()`
+（`Job::GetPosition()`就是这份工作的工位room），查不到citizen/citizen没有家/没有job都返回404和`{"error":"..."}`。`WarehouseKeeperJob::ExecNode`把这段
 查询逻辑提炼成`job_warehouse_keeper.cpp`匿名namespace里的`QueryAddress`辅助函数，查询失败（理论上
 不会发生）直接放弃这次调度、不产出任何`Change`。
 
-`post`这个具体实例由调用方（`AForeverFrameworkActor::Tick`）在调用
-`populace->Tick(...)`/`society->Tick(...)`前现场构造一个`PostImplement`并
+`request`这个具体实例由调用方（`AForeverFrameworkActor::Tick`）在调用
+`populace->Tick(...)`/`society->Tick(...)`前现场构造一个`RequestImplement`并
 传入，和`UForeverStoryFrameworkComponent::BroadcastGameStart`构造
-`PostImplement`供`ScriptMod::WrapScript`查询同一个用法，生命周期只覆盖这一帧的
+`RequestImplement`供`ScriptMod::WrapScript`查询同一个用法，生命周期只覆盖这一帧的
 调用，不长期持有，见`ForeverFrameworkActor.md`"Tick"一节。
 
 ### 驱动方式：Populace::Tick

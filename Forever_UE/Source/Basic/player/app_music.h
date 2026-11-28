@@ -7,7 +7,7 @@
 #include <vector>
 
 
-// 本地音乐播放器：扫描resource_paths下Music文件夹里的音频文件，用"music"/"music status"两个post控制一条音轨(phone_music)。
+// 本地音乐播放器：扫描resource_paths下Music文件夹里的音频文件，用Get/Post "music track"请求控制一条音轨(phone_music)。
 // 曲库页 + 底部迷你播放条 + 正在播放页，列表循环/单曲循环/随机三种模式，放完自动切歌(打开过的app在后台也跑Loop)。
 // 详见app_music.md。
 class MusicApp : public AppMod {
@@ -19,11 +19,11 @@ public:
 	virtual const char* GetName() override;
 
 	virtual bool UnitTest(TestPrintFn print) override;
-	virtual void Init(Canvas* canvas, PostHandle* post) override;
-	virtual void Loop(Canvas* canvas, int ms, PostHandle* post) override;
-	virtual void Back(Canvas* canvas, PostHandle* post) override; // 正在播放 -> 曲库
-	virtual void Refresh(Canvas* canvas, PostHandle* post) override;
-	virtual void Exit(PostHandle* post) override; // 在任务列表里关掉：停掉自己的音轨
+	virtual void Init(Canvas* canvas, RequestHandle* request) override;
+	virtual void Loop(Canvas* canvas, int ms, RequestHandle* request) override;
+	virtual void Back(Canvas* canvas, RequestHandle* request) override; // 正在播放 -> 曲库
+	virtual void Refresh(Canvas* canvas, RequestHandle* request) override;
+	virtual void Exit(RequestHandle* request) override; // 在任务列表里关掉：停掉自己的音轨
 
 	enum class Mode { ListLoop, SingleLoop, Shuffle };
 
@@ -46,20 +46,20 @@ private:
 	};
 
 	// ---- 数据 ----
-	void ScanLibrary(PostHandle* post);
-	void PollStatus(PostHandle* post);
-	void PlayIndex(PostHandle* post, int index, bool remember = true); // remember：随机模式下把当前这首记进history
-	void TogglePause(PostHandle* post);
-	void SeekTo(PostHandle* post, double seconds);
-	void Next(PostHandle* post, bool userSkip);
-	void Previous(PostHandle* post);
-	bool PostMusic(PostHandle* post, const char* op, const std::string& asset, double position);
+	void ScanLibrary(RequestHandle* request);
+	void PollStatus(RequestHandle* request);
+	void PlayIndex(RequestHandle* request, int index, bool remember = true); // remember：随机模式下把当前这首记进history
+	void TogglePause(RequestHandle* request);
+	void SeekTo(RequestHandle* request, double seconds);
+	void Next(RequestHandle* request, bool userSkip);
+	void Previous(RequestHandle* request);
+	bool PostMusic(RequestHandle* request, const char* op, const std::string& asset, double position);
 	uint32_t NextRandom();
 
 	// ---- 输入 ----
-	void HandleInput(Canvas* canvas, PostHandle* post);
-	void OnPress(int x, int y, PostHandle* post);
-	void OnRelease(int x, int y, PostHandle* post);
+	void HandleInput(Canvas* canvas, RequestHandle* request);
+	void OnPress(int x, int y, RequestHandle* request);
+	void OnRelease(int x, int y, RequestHandle* request);
 	void OnDrag(int x, int y);
 
 	// ---- 布局(只依赖画布尺寸，不画也能算，后台Loop时照样对) ----
@@ -90,7 +90,7 @@ private:
 	std::vector<Song> songs;
 	bool libraryError = false;
 
-	// 播放状态(每帧从music status同步)。
+	// 播放状态(每帧Get "music track"同步)。
 	int current = -1;          // 正在放/暂停的那首在songs里的下标，-1=没有音轨
 	std::string state;         // loading/playing/paused/ended/error
 	double position = 0.0;

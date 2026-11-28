@@ -14,7 +14,7 @@
 #include "UI/CanvasInputTranslation.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
-#include "common/implement.h"
+#include "common/request_implement.h"
 #include "common/registry.h"
 #include "common/error.h"
 #include "story/event.h"
@@ -24,14 +24,14 @@
 
 using namespace std;
 
-// 现场构造一个PostImplement供PuzzleMod::Init/Loop向Core查询(比如wxdj查招式数据文件路径)——
+// 现场构造一个RequestImplement供PuzzleMod::Init/Loop向Core查询(比如wxdj查招式数据文件路径)——
 // 很轻量(7个裸指针+一个JsonValue缓存)，不用持久持有；做法和UPhoneWidget::NativeTick一致。
-// 找不到AForeverFrameworkActor(理论上不会发生)时对应域指针传nullptr，PostImplement::Post
+// 找不到AForeverFrameworkActor(理论上不会发生)时对应域指针传nullptr，RequestImplement::Post
 // 自己会处理成查询失败。
-static PostImplement MakePost(UWorld* world) {
+static RequestImplement MakeRequest(UWorld* world) {
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(world, AForeverFrameworkActor::StaticClass()));
-	return PostImplement(
+	return RequestImplement(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -94,8 +94,8 @@ void UPuzzleWidget::StartPuzzle(const FString& puzzleId, const FString& param) {
 	canvas.Init(canvasSize.X, canvasSize.Y);
 	puzzle = created;
 	puzzle->SetParam(string(TCHAR_TO_UTF8(*param))); // 必须在Init之前，让Init里就能用上
-	PostImplement post = MakePost(GetWorld());
-	puzzle->Init(&canvas, &post);
+	RequestImplement request = MakeRequest(GetWorld());
+	puzzle->Init(&canvas, &request);
 
 	SetVisibility(ESlateVisibility::Visible);
 
@@ -157,8 +157,8 @@ void UPuzzleWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime) {
 	FIntPoint viewportSize = GetViewportSize(canvas.GetWidth(), canvas.GetHeight());
 	canvas.Resize(viewportSize.X, viewportSize.Y);
 
-	PostImplement post = MakePost(GetWorld());
-	JsonValue* result = puzzle->Loop(&canvas, FMath::RoundToInt(DeltaTime * 1000.f), &post);
+	RequestImplement request = MakeRequest(GetWorld());
+	JsonValue* result = puzzle->Loop(&canvas, FMath::RoundToInt(DeltaTime * 1000.f), &request);
 	BlitCanvasToImage();
 
 	if (result) {

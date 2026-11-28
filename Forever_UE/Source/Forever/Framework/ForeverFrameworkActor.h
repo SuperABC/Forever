@@ -23,7 +23,7 @@ class Player;
 class Citizen;
 class Change;
 class Time;
-class PostImplement;
+class RequestImplement;
 struct WorldStepHooks;
 struct WorldDomains;
 struct WorldStepProfile;
@@ -217,8 +217,8 @@ protected:
 	// 一帧里推进各Core域一次(Tick和跳时间共用)：map/populace/society/industry/(跨天则经济+移民)/traffic/story，
 	// 顺序不能变。时钟(player)和天气已经由调用方推进好。
 	void StepWorld(bool crossedDay);
-	void TickPopulaceDomain(bool crossedDay, PostImplement& postImplement);
-	void TickSocietyDomain(bool crossedDay, PostImplement& postImplement);
+	void TickPopulaceDomain(bool crossedDay, RequestImplement& requestImplement);
+	void TickSocietyDomain(bool crossedDay, RequestImplement& requestImplement);
 	// 把UE层特有的部分(应用Change、离城/迁入的Actor处理、公交停站事件)交给Core共用的WorldStep。
 	WorldStepHooks MakeStepHooks();
 	WorldDomains MakeWorldDomains() const;

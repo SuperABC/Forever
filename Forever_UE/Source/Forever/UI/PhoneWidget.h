@@ -55,7 +55,7 @@ private:
 	// (比如Widget还没Visible过、几何信息还没算出来)时退回kFallbackPhoneWidth/Height。
 	FIntPoint ComputeCanvasSize() const;
 
-	// 现场构造给Phone用的PostImplement的各域指针(找不到FrameworkActor时都是nullptr)。
+	// 现场构造给Phone用的RequestImplement的各域指针(找不到FrameworkActor时都是nullptr)。
 	class AForeverFrameworkActor* FindFramework() const;
 
 	// 鼠标屏幕位置 -> 画布像素坐标(按DisplayImage自己的几何换算)，写进canvas的鼠标位置；返回是否落在画布内。

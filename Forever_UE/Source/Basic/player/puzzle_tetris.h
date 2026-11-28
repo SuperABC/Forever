@@ -14,8 +14,8 @@ public:
 	virtual const char* GetType() const override { return "puzzle_tetris"; }
 	virtual const char* GetName() override;
 
-	virtual void Init(Canvas* canvas, PostHandle* post) override;
-	virtual JsonValue* Loop(Canvas* canvas, int ms, PostHandle* post) override;
+	virtual void Init(Canvas* canvas, RequestHandle* request) override;
+	virtual JsonValue* Loop(Canvas* canvas, int ms, RequestHandle* request) override;
 
 private:
 	// 结束时填好结果({"score":n})并返回，指针归自己所有

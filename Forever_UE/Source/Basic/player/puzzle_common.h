@@ -181,16 +181,13 @@ inline void FillCircle(Canvas* canvas, int x, int y, int radius, int red, int gr
 	canvas->SetAlpha(1.f);
 }
 
-// 读mod随包文本文件(谱面、文章等)：post "resource path"按文件名找到路径再读。文件名要以puzzle id加下划线开头。
-inline bool LoadModTextFile(PostHandle* post, const std::string& fileName, std::string& outText) {
-	if (!post) return false;
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "resource path";
-	request["name"] = fileName;
-	post->Post(request);
-	const JsonValue& found = post->GetResult();
-	if (found["result"].AsString() != "success") return false;
-	std::ifstream file(found["path"].AsString(), std::ios::binary);
+// 读mod随包文本文件(谱面、文章等)：Get "resource path"按文件名找到路径再读。文件名要以puzzle id加下划线开头。
+inline bool LoadModTextFile(RequestHandle* request, const std::string& fileName, std::string& outText) {
+	if (!request) return false;
+	JsonValue params(DATA_OBJECT);
+	params["name"] = fileName;
+	if (request->Get("resource path", params) != RequestStatus::Ok) return false;
+	std::ifstream file(request->GetResponse()["path"].AsString(), std::ios::binary);
 	if (!file) return false;
 	std::ostringstream buffer;
 	buffer << file.rdbuf();

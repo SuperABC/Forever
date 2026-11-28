@@ -15,8 +15,8 @@ public:
 	virtual const char* GetName() override;
 
 	virtual void SetParam(const std::string& param) override;
-	virtual void Init(Canvas* canvas, PostHandle* post) override;
-	virtual JsonValue* Loop(Canvas* canvas, int ms, PostHandle* post) override;
+	virtual void Init(Canvas* canvas, RequestHandle* request) override;
+	virtual JsonValue* Loop(Canvas* canvas, int ms, RequestHandle* request) override;
 
 private:
 	JsonValue result; // 结束时返回{}，没有任何字段

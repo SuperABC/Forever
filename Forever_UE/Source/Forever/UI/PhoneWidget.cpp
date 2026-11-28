@@ -10,7 +10,7 @@
 
 #include "UI/CanvasInputTranslation.h"
 #include "Framework/ForeverFrameworkActor.h"
-#include "common/implement.h"
+#include "common/request_implement.h"
 
 #undef UpdateResource
 
@@ -102,12 +102,12 @@ void UPhoneWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime) {
 		phone->Resize(size.X, size.Y);
 	}
 
-	// 现场构造一个PostImplement给Phone主屏查"game time"用——很轻量(7个裸指针+一个JsonValue
+	// 现场构造一个RequestImplement给Phone主屏查"game time"用——很轻量(7个裸指针+一个JsonValue
 	// 缓存)，不用持久持有。找不到AForeverFrameworkActor(理论上不会发生)时对应域指针传
-	// nullptr，PostImplement::Post自己会处理成查询失败，Phone::RenderHome那边已经做了
+	// nullptr，RequestImplement::Post自己会处理成查询失败，Phone::RenderHome那边已经做了
 	// result["result"]=="success"的判断。
 	AForeverFrameworkActor* framework = FindFramework();
-	PostImplement post(
+	RequestImplement request(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -116,7 +116,7 @@ void UPhoneWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime) {
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
 
-	int result = phone->Loop(&canvas, FMath::RoundToInt(DeltaTime * 1000.f), &post);
+	int result = phone->Loop(&canvas, FMath::RoundToInt(DeltaTime * 1000.f), &request);
 	BlitCanvasToImage();
 
 	if (result != 0) ClosePhone();
@@ -192,7 +192,7 @@ void UPhoneWidget::TickHidden(float deltaSeconds) {
 	CORE_GUARD_BEGIN("UPhoneWidget::TickHidden")
 	if (!phone || GetVisibility() == ESlateVisibility::Visible) return;
 	AForeverFrameworkActor* framework = FindFramework();
-	PostImplement post(
+	RequestImplement request(
 		framework ? framework->GetMap() : nullptr,
 		framework ? framework->GetPopulace() : nullptr,
 		framework ? framework->GetSociety() : nullptr,
@@ -200,7 +200,7 @@ void UPhoneWidget::TickHidden(float deltaSeconds) {
 		framework ? framework->GetIndustry() : nullptr,
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
-	phone->LoopHidden(FMath::RoundToInt(deltaSeconds * 1000.f), &post);
+	phone->LoopHidden(FMath::RoundToInt(deltaSeconds * 1000.f), &request);
 	CORE_GUARD_END
 }
 

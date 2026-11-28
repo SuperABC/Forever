@@ -112,7 +112,7 @@ private:
 
 // 宿主调mod的代码时用：
 //     MOD_CALL(mod, mod->Layout(direction, *this, roads));
-//     int count = MOD_CALL(mod, mod->Loop(canvas, ms, post));
+//     int count = MOD_CALL(mod, mod->Loop(canvas, ms, request));
 // 等价于在这一次调用外面套一个ErrorScope(kErrorScopeMod, mod->GetType())，调用的返回值原样传出来。
 // mod可以是任何带GetType()(返回const char*)的指针表达式；mod为空时不能用(和直接调用一样会崩)。
 #define MOD_CALL(mod, ...) \

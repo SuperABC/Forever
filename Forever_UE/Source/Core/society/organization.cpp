@@ -276,8 +276,8 @@ int64_t Organization::TreasuryShares() const {
 Script* Organization::GetScript() const { return script; }
 OrganizationMod* Organization::GetMod() const { return mod; }
 
-void Organization::DailyPlan(const Time& currentTime, PostHandle* post) {
-	if (mod) MOD_CALL(mod, mod->DailyPlan(currentTime, post));
+void Organization::DailyPlan(const Time& currentTime, RequestHandle* request) {
+	if (mod) MOD_CALL(mod, mod->DailyPlan(currentTime, request));
 }
 
 const unordered_map<string, Time>& Organization::GetPlans() const {
@@ -285,8 +285,8 @@ const unordered_map<string, Time>& Organization::GetPlans() const {
 	return mod ? mod->plans : empty;
 }
 
-vector<Change*> Organization::ExecNode(const string& node, PostHandle* post) {
+vector<Change*> Organization::ExecNode(const string& node, RequestHandle* request) {
 	if (!mod) return {};
-	MOD_CALL(mod, mod->ExecNode(node, post));
+	MOD_CALL(mod, mod->ExecNode(node, request));
 	return mod->changes;
 }

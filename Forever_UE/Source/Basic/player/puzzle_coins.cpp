@@ -18,7 +18,7 @@ void CoinsPuzzle::SetParam(const string& param) {
 	params.Parse(param);
 }
 
-void CoinsPuzzle::Init(Canvas* canvas, PostHandle* post) {
+void CoinsPuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	rng.Seed(params);
 	cols = clamp(params.GetInt("cols", 10), 2, 20);
 	maxh = clamp(params.GetInt("maxh", 10), 3, 30);
@@ -137,7 +137,7 @@ void CoinsPuzzle::Layout(int w, int h) {
 	exitButton = MakeRect(w / 8 + pw / 2 + gap / 2, py, bw, unit * 3);
 }
 
-JsonValue* CoinsPuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* CoinsPuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	PuzzleInput input;
 	input.Poll(canvas);
 	if (input.Key(KEY_ESCAPE)) return Finish(failed);

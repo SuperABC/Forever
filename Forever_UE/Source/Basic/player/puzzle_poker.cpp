@@ -111,7 +111,7 @@ void PokerPuzzle::SetParam(const string& param) {
 	params.Parse(param);
 }
 
-void PokerPuzzle::Init(Canvas* canvas, PostHandle* post) {
+void PokerPuzzle::Init(Canvas* canvas, RequestHandle* request) {
 	rng.Seed(params);
 	playerCount = clamp(params.GetInt("players", 3), 2, 6);
 	startChips = max(10, params.GetInt("chips", 2000));
@@ -398,7 +398,7 @@ void PokerPuzzle::Layout(int width, int height) {
 	nextButton = MakeRect(w / 2 - unit * 6, static_cast<int>(h * 0.74), unit * 12, unit * 3);
 }
 
-JsonValue* PokerPuzzle::Loop(Canvas* canvas, int ms, PostHandle* post) {
+JsonValue* PokerPuzzle::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	PuzzleInput input;
 	input.Poll(canvas);
 	Layout(canvas->GetWidth(), canvas->GetHeight());

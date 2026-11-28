@@ -7,7 +7,7 @@
 - 源码：`player/puzzle_<名>.h/.cpp`，公共小工具在头文件 `puzzle_common.h`(全 inline，不依赖 Core)：`PuzzleParams`(参数)、`PuzzleRng`(随机)、`PuzzleInput`(每帧输入)、画矩形/文字/按钮/结算面板、`LoadModTextFile`、宏 `PUZZLE_IDENTITY`。
 - 参数：`SetParam`收到空格分隔的 `key=value` 串(如 `time=60 difficulty=3`)，未给的取默认值。所有游戏都认 `seed=N`(固定随机，复现/测试用)。部分带"测试用"的参数(`preset`/`fixed`/`orders`/`startphase`)只为 ModHost 脚本能确定性验证。
 - 返回：`Loop` 结束时返回 puzzle 自己持有的 `JsonValue*`(根是 object)，Core 展平成 `$$local.<字段>`，数组为 `$$local.items[0]`。各游戏都带 `completed`：正常分出结果为 true，ESC 中途退出为 false(具体含义见各游戏的返回项；躲避方块里 `completed` 表示是被碰撞结束的)。
-- 资源：图片/文本放 `Resource/Mod/Basic/`，文件名以 puzzle id 加下划线开头(`puzzle_dodge_bg.png`、`puzzle_rhythm_demo.chart`、`puzzle_chase_article.txt`…)，通过 post `"resource path"` 按文件名查找。
+- 资源：图片/文本放 `Resource/Mod/Basic/`，文件名以 puzzle id 加下划线开头(`puzzle_dodge_bg.png`、`puzzle_rhythm_demo.chart`、`puzzle_chase_article.txt`…)，通过 Get `"resource path"` 按文件名查找。
 - 触摸/鼠标/键盘：除 `puzzle_chase` 必须键盘外，都可以只用鼠标/触摸操作(手机网页)，键盘作为并存快捷键；ESC 随时退出。
 - 拿到参数的方式：配置里 `puzzle_mods` 的项即 id，启动 puzzle 时的参数串即 `SetParam` 的入参。
 
@@ -20,7 +20,7 @@
 
 ### puzzle_rhythm 节奏大师
 - 玩法：4 轨音符下落，键 d f j k 或触摸屏幕底部对应轨道；tap 单点、hold 长条(可中途换轨，每半拍一个判定点)。无音乐。画面里只画黄色 Perfect 区(每轨一个白色判定框)，判定线上移，Perfect 区前后(早/晚)各有不画出的 Normal 窗口；长条头必须命中并一直按住，中途松开(超过 Normal 窗口 110ms，换轨/左右滑动时新轨晚按或早按 110ms 内都算连上)后面的判定点全算 Miss，中途才开始按不算；长条换轨时画成一根连续的折线。判定窗口 Perfect 45ms、Normal 110ms；总分 100 万按判定单元平均分，Perfect 满分、Normal 60%。评级 S≥95万、A≥85万、B≥70万。
-- 谱面：`Resource/Mod/Basic/puzzle_rhythm_demo.chart`(经 post `"resource path"` 按文件名找)，文本格式(`#` 开头是注释)：`bpm <每分钟节拍数>`、`offset <第0拍对应毫秒>`(两者可写在任意位置)、`tap <拍> <轨0-3>`、`hold <起拍> <止拍> <起轨> [<拍>:<轨> ...]`(后面的节点表示到该拍长条换到该轨)。长条每半拍一个判定点，每个判定点按住了正确轨道算 Perfect，否则 Miss。
+- 谱面：`Resource/Mod/Basic/puzzle_rhythm_demo.chart`(经 Get `"resource path"` 按文件名找)，文本格式(`#` 开头是注释)：`bpm <每分钟节拍数>`、`offset <第0拍对应毫秒>`(两者可写在任意位置)、`tap <拍> <轨0-3>`、`hold <起拍> <止拍> <起轨> [<拍>:<轨> ...]`(后面的节点表示到该拍长条换到该轨)。长条每半拍一个判定点，每个判定点按住了正确轨道算 Perfect，否则 Miss。
 - 参数：`chart`(谱面文件名)、`speed`(下落时间 ms，默认 1500)、`lead`(开始前等待 ms，默认 2000)、`perfect`、`normal`。
 - 返回：`{score, perfect, normal, miss, maxCombo, completed}`。
 

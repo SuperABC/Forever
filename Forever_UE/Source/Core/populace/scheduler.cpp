@@ -33,8 +33,8 @@ string Scheduler::GetType() const {
 
 Script* Scheduler::GetScript() const { return script; }
 
-void Scheduler::DailyPlan(const Time& currentTime, PostHandle* post) {
-	if (mod) MOD_CALL(mod, mod->DailyPlan(currentTime, post));
+void Scheduler::DailyPlan(const Time& currentTime, RequestHandle* request) {
+	if (mod) MOD_CALL(mod, mod->DailyPlan(currentTime, request));
 }
 
 const unordered_map<string, Time>& Scheduler::GetPlans() const {
@@ -42,9 +42,9 @@ const unordered_map<string, Time>& Scheduler::GetPlans() const {
 	return mod ? mod->plans : empty;
 }
 
-vector<Change*> Scheduler::ExecNode(const string& node, PostHandle* post) {
+vector<Change*> Scheduler::ExecNode(const string& node, RequestHandle* request) {
 	if (!mod) return {};
 	mod->occupantName = citizen ? citizen->GetName() : string();
-	MOD_CALL(mod, mod->ExecNode(node, post));
+	MOD_CALL(mod, mod->ExecNode(node, request));
 	return mod->changes; // 只复制指针值，所有权留在mod自己身上
 }

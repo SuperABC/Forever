@@ -3,7 +3,7 @@
 #include "common/mod_test.h"
 #include "common/mod_state.h"
 #include "player/canvas.h"
-#include "common/handle.h"
+#include "common/request_handle.h"
 #include "common/json.h"
 
 #include <string>
@@ -27,11 +27,11 @@ public:
 	virtual void SetParam(const std::string& param) {}
 
 	// 小游戏开始时调用一次;canvas已定好尺寸,按GetWidth()/GetHeight()布局初始状态,不持有所有权。
-	virtual void Init(Canvas* canvas, PostHandle* post) = 0;
+	virtual void Init(Canvas* canvas, RequestHandle* request) = 0;
 
 	// 每帧调用:读取canvas里宿主注入的键鼠事件、推进逻辑、画到canvas上;ms为距上一帧毫秒数。
 	// 返回nullptr继续;非空=这局结束,指针是结果(root必须是object),由实例自己持有,Core只读不改不释放。
-	virtual JsonValue* Loop(Canvas* canvas, int ms, PostHandle* post) = 0;
+	virtual JsonValue* Loop(Canvas* canvas, int ms, RequestHandle* request) = 0;
 
 	// ---- 存档(见common/mod_state.md) ----
 	virtual void SaveState(StateWriter&) const {}

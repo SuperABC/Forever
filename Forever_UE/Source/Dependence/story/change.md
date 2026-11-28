@@ -107,7 +107,7 @@ Core在瞌睡值掉到0时自己构造一条`hour=16`的发给UE(`Core/common/wo
 ## `RecordObjectChange`（record_object）
 
 `{"type":"record_object","object":"\"building\"","kind":"\"building_wxdj\"","policy":"\"first\"","variable":"wxdj_home"}`
-——脚本里拿园区/建筑/房间地址的唯一途径，不用C++ mod发`post "list buildings"`。`object`(表达式)是类别，目前
+——脚本里拿园区/建筑/房间地址的唯一途径，不用C++ mod发`Get "building list"`。`object`(表达式)是类别，目前
 `zone`/`building`/`room`，以后可扩展；`kind`是mod type(留空不限)；`policy`是`first`(默认，候选地址排序后取第一个)或`random`；
 `variable`是结果变量(规则同`set_value`)，值为`GetAddress()`，找不到写空串并打警告。执行在`Map::ApplyChange`。
 房间地址用隐式拼接：`$$wxdj_home + " 00001"`。
@@ -178,8 +178,9 @@ Core在瞌睡值掉到0时自己构造一条`hour=16`的发给UE(`Core/common/wo
 - `start_puzzle`(puzzle, param可选)：`param`是剧情脚本传给小游戏的启动参数(表达式)，空串=不传；和`config.json`里`puzzle_mods`的静态args不是一回事
   （那个在创建小游戏时传入）。
 - `open_shop`：无字段。`pay_wage`(amount，分的表达式)：给被玩家操控的市民发工资，由执行它的Job脚本所属岗位的组织支付（`Flow::WAGE`，代扣所得税）。
-- `global_setting`(setting, value)：运行时改全局设置，`value`是表达式。目前只认`time_flow_ratio`（`Player::SetTimeFlowRatio`，1.0=1真实秒1游戏分钟，
-  默认10.0），由`AForeverFrameworkActor::ApplyChange`执行；未知设置打警告。主线脚本顶层的`global_settings.time_flow_ratio`仍管开局初值。
+- `global_setting`(setting, value)：运行时写全局设置字典(`Core/player/settings.md`)，`setting`是字面量键名(任意键)，`value`是表达式，求值结果原样存(保留类型)；
+  由`Player::ApplyChange`执行。Core认的键(`time_flow_ratio`，1.0=1真实秒1游戏分钟，默认10.0，必须是正数)不合法时警告并忽略。
+  脚本用`$$system.setting.<键>`读(下一帧同步)。主线脚本顶层的`global_settings`管开局初值。
 - `global_message`(message, category)：触发`global_message`事件广播，见`event.md`。`category`可选，字面量，逗号分隔多个：`main`/`organization`/`job`/`citizen`(市民日程脚本)/`vehicle`/`door`/`elevator`/`building`/`room`/`zone`/`asset`，限定只发给这几类脚本，写别的值解析时报错；不写=发给全部脚本(要遍历全城几千个岗位/日程/房间脚本，约35ms)，所以脚本应该写上。
 - `add_option`/`remove_option`(name, option, category)：给名字全局唯一的对象（门/电梯/市民/载具/资产/房间里的资产）增删交互选项，找不到静默忽略。`category`可选，字面量(不是表达式)：`citizen`/`vehicle`/`door`/`elevator`/`asset`，解析时写别的值会报错。指定后只有对应的域去找目标、场景里也只刷新那一类Actor；不写就保持旧行为，七个域各按名字试一遍(房间里的资产要遍历全部房间，每次约2ms)，所以脚本应该写上。
 - `for_range`(var, from, to, step可选默认1, do)：含两端；循环变量默认写进循环体内的local（`$$local.<var>`，只在循环体内可见、不留在脚本变量里、不存档，外层事件字段照常可读）；`var`显式写`self.xxx`才写进脚本自己的变量池（`$$self.xxx`）；

@@ -17,5 +17,5 @@
 - **分段计时**(2026-11-27)：`hooks.profile`(`WorldStepProfile*`)非空时，各域耗时(墙钟秒)累加进去，populace/society含调用方应用Change的时间；还计Step/TickPopulace/TickSociety次数和跑了几次每日经济链。UE跳时间和CoreTest perform套件(`skip15.*`)用它。
 
 ## 依赖关系
-- 依赖：Map/Populace/Society/Polit/Industry/Traffic/Story/Player各域、Economy、Immigration、PostImplement。
+- 依赖：Map/Populace/Society/Polit/Industry/Traffic/Story/Player各域、Economy、Immigration、RequestImplement。
 - 被谁用：`Source/Forever/Framework/ForeverFrameworkActor.cpp`、`Source/Test/Core`。

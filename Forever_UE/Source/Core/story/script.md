@@ -19,11 +19,11 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 - **`WrapScript`转调`mod->WrapScript`**：`Script::WrapScript`直接把参数原样转给
   `mod->WrapScript`，mod侧默认实现原样透传。`MatchEvent`收尾时调用一次`WrapScript`。
 - **一个里程碑的触发条件是一个可以整体跳过的操作**：`MatchEvent`对每个里程碑的`MatchTrigger`用`GuardData`接数据错误(触发条件里的表达式写错)，接住后打一条警告、当作这次没触发，别的里程碑不受影响；mod错误和内部错误照常往外抛。`ReadScript`读文件时登记`ErrorScope(kErrorScopeFile, path)`，脚本语法错的报告里带文件路径。见`common/error.md`。
-- **`WrapScript`/`MatchEvent`都带`PostHandle* post`参数**：`Script::WrapScript`原样转给
-  `mod->WrapScript`；`Script::MatchEvent`把自己收到的`post`原样转给`WrapScript`，二者都只是
-  单纯透传，不在`Script`这一层解读`post`的内容——真正使用`post`的是mod侧
+- **`WrapScript`/`MatchEvent`都带`RequestHandle* request`参数**：`Script::WrapScript`原样转给
+  `mod->WrapScript`；`Script::MatchEvent`把自己收到的`request`原样转给`WrapScript`，二者都只是
+  单纯透传，不在`Script`这一层解读`request`的内容——真正使用`request`的是mod侧
   （`ScriptMod::WrapScript`重载），见`Dependence/story/script_mod.md`。`Story::
-  BroadcastGameStart`是这条链路最外层的调用方，构造`post`并往下传，见`Core/story/story.md`。
+  BroadcastGameStart`是这条链路最外层的调用方，构造`request`并往下传，见`Core/story/story.md`。
 - **JSON根节点固定是`{"milestones": [...]}`这一种对象格式**，`caches`的value类型是一个
   `FileCache`结构体（见下"主线剧情.script新增三个顶层字段"一节）。
 - **`BuildDialogs`**：普通台词读`speaker`/`content`/`label`/`voice`(语音：UE资产路径或resource_paths里的.wav/.ogg文件名，见`Dependence/story/dialog.md`"语音")，可选`background`(秒，大于0为后台对话，见`Dependence/story/dialog.md`)。
@@ -68,9 +68,9 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 - **`name_reserve`**：字符串数组，剧情作者显式列出脚本里会用到的姓名，
   `Populace::InitNames()`在生成市民之前把这些名字喂给`Name::ReserveName`占位，姓名生成器
   之后不会再生成同名结果，避免"脚本里写死的角色名"和"随机生成的市民名"撞名。
-- **`global_settings`**：目前只识别一个子字段`time_flow_ratio`（游戏时钟相对真实时间的
-  倍率，默认`10.0`，见`player/player.md`）——`AForeverFrameworkActor::EnsurePlayerGenerated()`读到就调用
-  `Player::SetTimeFlowRatio()`覆盖默认值。
+- **`global_settings`**：对象，任意键，值是JSON标量(布尔/整数/小数/字符串，对象/数组/null警告跳过)，
+  `AForeverFrameworkActor::EnsurePlayerGenerated()`在新开局时逐个写进全局设置字典(`player/settings.md`)，
+  多个主线脚本后者覆盖前者。Core自己认的键(目前只有`time_flow_ratio`，游戏时钟流速，默认`10.0`)会校验，不合法的警告并忽略。
 - **`mod_dependences`**：字符串数组，元素是mod id(任意字符串，如`"building_residence_high"`)，
   声明主线剧情脚本依赖哪些mod。校验时不看id的格式，直接问全部Factory。
   `AForeverFrameworkActor::ValidateMainStoryDependencies()`在`BeginPlay()`最前面
@@ -91,10 +91,10 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 ## 依赖关系
 
 - 依赖：`Dependence/story/{expression,event,dialog,change,script_mod,script_factory}.h`、
-  `Dependence/common/handle.h`（`PostHandle`，`WrapScript`/`MatchEvent`透传）、
+  `Dependence/common/request_handle.h`（`RequestHandle`，`WrapScript`/`MatchEvent`透传）、
   `common/{utility,error,json}.h`、`Core/story/milestone.h`。
 - 被谁依赖：`Core/story/story.h`（`Story::mainScript`/`systemScript`/`globalScript`，
-  `Story::BroadcastGameStart`构造`post`传进`MatchEvent`）、
+  `Story::BroadcastGameStart`构造`request`传进`MatchEvent`）、
   `Forever/Framework/ForeverStoryFrameworkComponent.cpp`（间接通过`Story`）、
   `Core/populace/populace.cpp`（`InitNames()`调`GetNameReserve`）、
   `Forever/Framework/ForeverFrameworkActor.cpp`（`ValidateMainStoryDependencies`调

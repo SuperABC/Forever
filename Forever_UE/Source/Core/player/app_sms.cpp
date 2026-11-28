@@ -126,59 +126,55 @@ bool SmsApp::UnitTest(TestPrintFn print) {
 
 // ---- 生命周期 ----
 
-void SmsApp::Init(Canvas* canvas, PostHandle* post) {
+void SmsApp::Init(Canvas* canvas, RequestHandle* request) {
 	Layout(canvas);
 	screen = Screen::List;
 	selection = 0;
 	listScroll = 0;
-	Sync(canvas, post, true);
+	Sync(canvas, request, true);
 }
 
-void SmsApp::Refresh(Canvas* canvas, PostHandle* post) {
+void SmsApp::Refresh(Canvas* canvas, RequestHandle* request) {
 	Layout(canvas);
-	Sync(canvas, post, true);
+	Sync(canvas, request, true);
 }
 
-void SmsApp::Back(Canvas* canvas, PostHandle* post) {
+void SmsApp::Back(Canvas* canvas, RequestHandle* request) {
 	if (screen == Screen::Chat) {
 		screen = Screen::List;
 		lastError.clear();
-		Sync(canvas, post, true);
+		Sync(canvas, request, true);
 	}
 }
 
-void SmsApp::Loop(Canvas* canvas, int ms, PostHandle* post) {
+void SmsApp::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 	Layout(canvas);
-	Sync(canvas, post, false);
+	Sync(canvas, request, false);
 	// 正在看这个会话(前台、真的在画)才算已读；后台跑逻辑不标已读。
-	if (screen == Screen::Chat && canvas->IsDrawEnabled() && post) {
+	if (screen == Screen::Chat && canvas->IsDrawEnabled() && request) {
 		const bool hasUnread = any_of(threads.begin(), threads.end(), [this](const ThreadRow& row) { return row.with == chatWith && row.unread > 0; });
 		if (hasUnread) {
-			JsonValue request(DATA_OBJECT);
-			request["post"] = "sms read";
-			request["with"] = chatWith;
-			post->Post(request);
-			Sync(canvas, post, false); // 变更计数变了，立刻重新取，蓝点这一帧就消失
+			JsonValue params(DATA_OBJECT);
+			params["with"] = chatWith;
+			request->Post("sms read", params);
+			Sync(canvas, request, false); // 变更计数变了，立刻重新取，蓝点这一帧就消失
 		}
 	}
-	HandleInput(canvas, post);
+	HandleInput(canvas, request);
 	if (canvas->IsDrawEnabled()) Render(canvas);
 }
 
 // ---- 数据 ----
 
-void SmsApp::Sync(Canvas* canvas, PostHandle* post, bool force) {
-	if (!post) { loadError = true; return; }
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "sms changes";
-	post->Post(request);
-	const JsonValue& result = post->GetResult();
-	if (result["result"].AsString() != "success") {
+void SmsApp::Sync(Canvas* canvas, RequestHandle* request, bool force) {
+	if (!request) { loadError = true; return; }
+	if (request->Get("sms changes") != RequestStatus::Ok) {
 		loadError = true;
 		threads.clear();
 		messages.clear();
 		return;
 	}
+	const JsonValue& result = request->GetResponse();
 	loadError = false;
 	const double newChanges = result["changes"].AsDouble();
 	const string newOwner = result["owner"].AsString();
@@ -193,23 +189,18 @@ void SmsApp::Sync(Canvas* canvas, PostHandle* post, bool force) {
 	changes = newChanges;
 	owner = newOwner;
 
-	JsonValue timeRequest(DATA_OBJECT);
-	timeRequest["post"] = "game time";
-	post->Post(timeRequest);
-	if (post->GetResult()["result"].AsString() == "success") today = post->GetResult()["date"].AsString();
+	if (request->Get("game time") == RequestStatus::Ok) today = request->GetResponse()["date"].AsString();
 
-	LoadThreads(post);
-	if (screen == Screen::Chat) LoadChat(canvas, post);
+	LoadThreads(request);
+	if (screen == Screen::Chat) LoadChat(canvas, request);
 }
 
-void SmsApp::LoadThreads(PostHandle* post) {
+void SmsApp::LoadThreads(RequestHandle* request) {
 	threads.clear();
 	if (owner.empty()) return;
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "sms threads";
-	post->Post(request);
-	const JsonValue& result = post->GetResult();
-	if (result["result"].AsString() != "success" || !result["threads"].IsArray()) return;
+	if (request->Get("sms threads") != RequestStatus::Ok) return;
+	const JsonValue& result = request->GetResponse();
+	if (!result["threads"].IsArray()) return;
 	for (unsigned int i = 0; i < result["threads"].size(); i++) {
 		const JsonValue& item = result["threads"][i];
 		ThreadRow row;
@@ -227,15 +218,14 @@ void SmsApp::LoadThreads(PostHandle* post) {
 	ClampScroll();
 }
 
-void SmsApp::LoadChat(Canvas* canvas, PostHandle* post) {
+void SmsApp::LoadChat(Canvas* canvas, RequestHandle* request) {
 	messages.clear();
 	if (owner.empty() || chatWith.empty()) return;
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "sms thread";
-	request["with"] = chatWith;
-	post->Post(request);
-	const JsonValue& result = post->GetResult();
-	if (result["result"].AsString() == "success" && result["messages"].IsArray()) {
+	JsonValue params(DATA_OBJECT);
+	params["with"] = chatWith;
+	const bool loaded = request->Get("sms messages", params) == RequestStatus::Ok;
+	const JsonValue& result = request->GetResponse();
+	if (loaded && result["messages"].IsArray()) {
 		for (unsigned int i = 0; i < result["messages"].size(); i++) {
 			const JsonValue& item = result["messages"][i];
 			Message message;
@@ -252,6 +242,12 @@ void SmsApp::LoadChat(Canvas* canvas, PostHandle* post) {
 		}
 	}
 	const Message* pending = PendingMessage();
+	const int pendingId = pending ? pending->id : -1;
+	if (pendingId != optionsFor) { // 新的一条待回复：从第一个选项、选项栏顶部开始
+		optionsFor = pendingId;
+		optionSelection = 0;
+		optionScroll = 0;
+	}
 	optionSelection = pending ? min(optionSelection, static_cast<int>(pending->options.size()) - 1) : 0;
 	optionSelection = max(0, optionSelection);
 	layoutWidth = -1;
@@ -260,24 +256,24 @@ void SmsApp::LoadChat(Canvas* canvas, PostHandle* post) {
 	ClampScroll();
 }
 
-void SmsApp::OpenChat(Canvas* canvas, PostHandle* post, const string& with) {
+void SmsApp::OpenChat(Canvas* canvas, RequestHandle* request, const string& with) {
 	chatWith = with;
 	screen = Screen::Chat;
 	stickToBottom = true;
 	optionSelection = 0;
+	optionScroll = 0;
+	optionsFor = -1;
 	lastError.clear();
-	LoadChat(canvas, post);
+	LoadChat(canvas, request);
 }
 
-void SmsApp::SendReply(PostHandle* post, int option) {
+void SmsApp::SendReply(RequestHandle* request, int option) {
 	const Message* pending = PendingMessage();
-	if (!pending || !post || option < 0 || option >= static_cast<int>(pending->options.size())) return;
-	JsonValue request(DATA_OBJECT);
-	request["post"] = "sms reply";
-	request["id"] = pending->id;
-	request["option"] = option;
-	post->Post(request);
-	if (post->GetResult()["result"].AsString() != "success") {
+	if (!pending || !request || option < 0 || option >= static_cast<int>(pending->options.size())) return;
+	JsonValue params(DATA_OBJECT);
+	params["id"] = pending->id;
+	params["option"] = option;
+	if (request->Post("sms reply", params) != RequestStatus::Ok) {
 		lastError = "回复失败";
 		return;
 	}
@@ -314,9 +310,10 @@ void SmsApp::Layout(Canvas* canvas) {
 	bubbleMaxWidth = width * 70 / 100;
 	separatorHeight = smallFont * 18 / 10;
 	optionButtonHeight = max(32, height / 14);
-	optionBarHeight = PendingMessage() ? optionButtonHeight + bubbleGap * 2 : smallFont * 2 + bubbleGap;
 
 	LayoutMessages(canvas);
+	// 选项栏：按内容高度，封顶在可用区的一半(剩下一半看消息)，超出部分在选项栏里滚。
+	optionBarHeight = PendingMessage() ? min(optionContentHeight, (usableBottom - headerHeight) / 2) : smallFont * 2 + bubbleGap;
 	ClampScroll();
 }
 
@@ -337,6 +334,30 @@ void SmsApp::LayoutMessages(Canvas* canvas) {
 		message.bubbleHeight = static_cast<int>(message.lines.size()) * lineHeight + bubblePad * 2;
 		chatContentHeight += (message.separator ? separatorHeight : 0) + message.bubbleHeight + bubbleGap;
 	}
+	LayoutOptions(canvas);
+}
+
+void SmsApp::LayoutOptions(Canvas* canvas) {
+	optionLines.clear();
+	optionTops.clear();
+	optionHeights.clear();
+	optionContentHeight = 0;
+	const Message* pending = PendingMessage();
+	if (!pending) return;
+	canvas->SetFontSize(contentFont);
+	const int lineHeight = canvas->GetFontHeight();
+	const Measure measure = MeasureWith(canvas);
+	const int side = width / 25, padX = bubblePad * 2;
+	int y = bubbleGap;
+	for (const string& option : pending->options) {
+		vector<string> lines = Wrap(option, width - side * 2 - padX * 2, measure);
+		const int h = max(optionButtonHeight, static_cast<int>(lines.size()) * lineHeight + bubblePad * 2);
+		optionLines.push_back(move(lines));
+		optionTops.push_back(y);
+		optionHeights.push_back(h);
+		y += h + bubbleGap;
+	}
+	optionContentHeight = y;
 }
 
 int SmsApp::ChatBottom() const {
@@ -351,9 +372,23 @@ int SmsApp::ChatMaxScroll() const {
 	return max(0, chatContentHeight - (ChatBottom() - ListTop()));
 }
 
+int SmsApp::OptionMaxScroll() const {
+	return PendingMessage() ? max(0, optionContentHeight - optionBarHeight) : 0;
+}
+
 void SmsApp::ClampScroll() {
 	listScroll = max(0, min(listScroll, ListMaxScroll()));
 	chatScroll = max(0, min(chatScroll, ChatMaxScroll()));
+	optionScroll = max(0, min(optionScroll, OptionMaxScroll()));
+}
+
+void SmsApp::EnsureOptionVisible(int index) {
+	if (index < 0 || index >= static_cast<int>(optionTops.size())) return;
+	const int top = optionTops[index] - bubbleGap;
+	const int bottom = optionTops[index] + optionHeights[index] + bubbleGap;
+	if (top < optionScroll) optionScroll = top;
+	else if (bottom > optionScroll + optionBarHeight) optionScroll = bottom - optionBarHeight;
+	ClampScroll();
 }
 
 void SmsApp::EnsureRowVisible(int index) {
@@ -374,14 +409,18 @@ int SmsApp::HitRow(int y) const {
 int SmsApp::HitOption(int x, int y) const {
 	const Message* pending = PendingMessage();
 	if (!pending || y < OptionBarTop() || y >= usableBottom) return -1;
-	const int count = static_cast<int>(pending->options.size());
-	const int slot = width / max(1, count);
-	return max(0, min(count - 1, x / max(1, slot)));
+	const int side = width / 25;
+	if (x < side || x > width - side) return -1;
+	const int contentY = y - OptionBarTop() + optionScroll;
+	for (size_t i = 0; i < optionTops.size(); i++) {
+		if (contentY >= optionTops[i] && contentY < optionTops[i] + optionHeights[i]) return static_cast<int>(i);
+	}
+	return -1; // 点在两个选项的间隙里
 }
 
 // ---- 输入 ----
 
-void SmsApp::HandleInput(Canvas* canvas, PostHandle* post) {
+void SmsApp::HandleInput(Canvas* canvas, RequestHandle* request) {
 	while (canvas->HasPendingKey()) {
 		const int raw = canvas->PopKey();
 		if (raw & KEY_RELEASED_FLAG) continue;
@@ -390,14 +429,21 @@ void SmsApp::HandleInput(Canvas* canvas, PostHandle* post) {
 			const int count = static_cast<int>(threads.size());
 			if (key == KEY_UP && selection > 0) { selection--; EnsureRowVisible(selection); }
 			else if (key == KEY_DOWN && selection + 1 < count) { selection++; EnsureRowVisible(selection); }
-			else if (key == KEY_ENTER && selection < count) { OpenChat(canvas, post, threads[selection].with); return; }
+			else if (key == KEY_ENTER && selection < count) { OpenChat(canvas, request, threads[selection].with); return; }
 		}
 		else {
 			const Message* pending = PendingMessage();
 			const int optionCount = pending ? static_cast<int>(pending->options.size()) : 0;
-			if (key == KEY_LEFT && optionSelection > 0) optionSelection--;
-			else if (key == KEY_RIGHT && optionSelection + 1 < optionCount) optionSelection++;
-			else if (key == KEY_ENTER && optionCount > 0) SendReply(post, optionSelection);
+			// 有待回复时上下(左右同)在选项之间移动；没有时上下滚消息。
+			if (optionCount > 0 && (key == KEY_UP || key == KEY_LEFT)) {
+				if (optionSelection > 0) optionSelection--;
+				EnsureOptionVisible(optionSelection);
+			}
+			else if (optionCount > 0 && (key == KEY_DOWN || key == KEY_RIGHT)) {
+				if (optionSelection + 1 < optionCount) optionSelection++;
+				EnsureOptionVisible(optionSelection);
+			}
+			else if (key == KEY_ENTER && optionCount > 0) SendReply(request, optionSelection);
 			else if (key == KEY_UP) { chatScroll -= rowHeight / 2; ClampScroll(); stickToBottom = chatScroll >= ChatMaxScroll(); }
 			else if (key == KEY_DOWN) { chatScroll += rowHeight / 2; ClampScroll(); stickToBottom = chatScroll >= ChatMaxScroll(); }
 		}
@@ -407,7 +453,7 @@ void SmsApp::HandleInput(Canvas* canvas, PostHandle* post) {
 		const MouseEvent event = canvas->PopMouseEvent();
 		if (event.button != 0) continue;
 		if (event.down) OnPress(event.x, event.y);
-		else OnRelease(canvas, post);
+		else OnRelease(canvas, request);
 	}
 	if (pressed) {
 		const MouseState mouse = canvas->GetMouseState();
@@ -416,7 +462,9 @@ void SmsApp::HandleInput(Canvas* canvas, PostHandle* post) {
 
 	const int wheel = canvas->ConsumeMouseWheel();
 	if (wheel != 0) {
+		const int mouseY = canvas->GetMouseState().y;
 		if (screen == Screen::List) listScroll -= wheel * rowHeight;
+		else if (PendingMessage() && mouseY >= OptionBarTop() && mouseY < usableBottom) optionScroll -= wheel * rowHeight / 2;
 		else {
 			chatScroll -= wheel * rowHeight;
 			ClampScroll();
@@ -431,10 +479,18 @@ void SmsApp::OnPress(int x, int y) {
 	dragging = false;
 	pressX = x;
 	pressY = y;
-	pressScroll = screen == Screen::List ? listScroll : chatScroll;
+	pressInOptions = screen == Screen::Chat && PendingMessage() && y >= OptionBarTop() && y < usableBottom;
+	pressScroll = screen == Screen::List ? listScroll : (pressInOptions ? optionScroll : chatScroll);
 }
 
 void SmsApp::OnDrag(int x, int y) {
+	if (pressInOptions) { // 选项栏里拖：滚选项(只有选项超出选项栏时才有得滚)，松手不算点击
+		if (!dragging && abs(y - pressY) > max(6, rowHeight / 6)) dragging = true;
+		if (!dragging) return;
+		optionScroll = pressScroll - (y - pressY);
+		ClampScroll();
+		return;
+	}
 	const int bottom = screen == Screen::List ? ListBottom() : ChatBottom();
 	if (pressY < ListTop() || pressY >= bottom) return; // 只有在列表/消息区按下才能拖
 	if (!dragging && abs(y - pressY) > max(6, rowHeight / 6)) dragging = true;
@@ -448,7 +504,7 @@ void SmsApp::OnDrag(int x, int y) {
 	ClampScroll();
 }
 
-void SmsApp::OnRelease(Canvas* canvas, PostHandle* post) {
+void SmsApp::OnRelease(Canvas* canvas, RequestHandle* request) {
 	if (!pressed) return;
 	pressed = false;
 	if (dragging) { dragging = false; return; }
@@ -458,14 +514,14 @@ void SmsApp::OnRelease(Canvas* canvas, PostHandle* post) {
 		const int row = HitRow(y);
 		if (row < 0) return;
 		selection = row;
-		OpenChat(canvas, post, threads[row].with);
+		OpenChat(canvas, request, threads[row].with);
 		return;
 	}
-	if (y < ListTop() && x < width / 4) { Back(canvas, post); return; }
+	if (y < ListTop() && x < width / 4) { Back(canvas, request); return; }
 	const int option = HitOption(x, y);
 	if (option >= 0) {
 		optionSelection = option;
-		SendReply(post, option);
+		SendReply(request, option);
 	}
 }
 
@@ -601,6 +657,16 @@ void SmsApp::RenderChat(Canvas* canvas) {
 	canvas->PutRect(0, 0, width - 1, height - 1, true);
 	const int side = width / 25;
 
+	// Canvas没有裁剪：选项栏先画(滚出栏顶的按钮会画到消息区)，存下这块，再铺消息区底色盖掉溢出的部分、画消息，
+	// 最后把选项栏盖回去(盖掉消息溢出到栏里的部分)。底部导航栏Phone在app之后画，栏底不用管。
+	const Message* pending = PendingMessage();
+	if (pending) {
+		RenderOptions(canvas);
+		canvas->GetImage(0, OptionBarTop(), width - 1, usableBottom - 1, optionPanelImage);
+		SetRgb(canvas, kBackground);
+		canvas->PutRect(0, 0, width - 1, OptionBarTop() - 1, true);
+	}
+
 	canvas->SetFontSize(contentFont);
 	const int lineHeight = canvas->GetFontHeight();
 	int y = ListTop() + bubbleGap - chatScroll;
@@ -627,29 +693,13 @@ void SmsApp::RenderChat(Canvas* canvas) {
 		y += message.bubbleHeight + bubbleGap;
 	}
 
-	// 底栏：待回复时是选项按钮，否则是提示
-	SetRgb(canvas, kHeader);
-	canvas->PutRect(0, OptionBarTop(), width - 1, usableBottom - 1, true);
-	canvas->SetColor(40, 40, 52);
-	canvas->PutLine(0, OptionBarTop(), width - 1, OptionBarTop());
-	const Message* pending = PendingMessage();
-	if (pending) {
-		const int count = static_cast<int>(pending->options.size());
-		const int slot = width / max(1, count);
-		const int top = OptionBarTop() + bubbleGap;
-		canvas->SetFontSize(contentFont);
-		for (int i = 0; i < count; i++) {
-			const int x1 = i * slot + side / 2, x2 = (i + 1) * slot - side / 2;
-			const bool selected = i == optionSelection;
-			if (selected) SetRgb(canvas, kAccent);
-			else canvas->SetColor(58, 58, 70);
-			FillRoundRect(canvas, x1, top, x2, top + optionButtonHeight, optionButtonHeight / 2);
-			SetRgb(canvas, kText);
-			const string text = Ellipsize(pending->options[i], x2 - x1 - side, MeasureWith(canvas));
-			PutCentered(canvas, text, (x1 + x2) / 2, top + (optionButtonHeight - canvas->GetFontHeight()) / 2);
-		}
-	}
+	// 底栏：待回复时是选项按钮(上面已经画好存着)，否则是提示
+	if (pending) canvas->PutImage(0, OptionBarTop(), optionPanelImage);
 	else {
+		SetRgb(canvas, kHeader);
+		canvas->PutRect(0, OptionBarTop(), width - 1, usableBottom - 1, true);
+		canvas->SetColor(40, 40, 52);
+		canvas->PutLine(0, OptionBarTop(), width - 1, OptionBarTop());
 		canvas->SetFontSize(smallFont);
 		if (!lastError.empty()) SetRgb(canvas, kError);
 		else SetRgb(canvas, kSubText);
@@ -658,4 +708,37 @@ void SmsApp::RenderChat(Canvas* canvas) {
 	}
 
 	RenderHeader(canvas, chatWith, true);
+}
+
+void SmsApp::RenderOptions(Canvas* canvas) {
+	const int panelTop = OptionBarTop();
+	SetRgb(canvas, kHeader);
+	canvas->PutRect(0, panelTop, width - 1, usableBottom - 1, true);
+	const int side = width / 25, padX = bubblePad * 2;
+	canvas->SetFontSize(contentFont);
+	const int lineHeight = canvas->GetFontHeight();
+	for (size_t i = 0; i < optionTops.size(); i++) {
+		const int top = panelTop + optionTops[i] - optionScroll;
+		const int h = optionHeights[i];
+		if (top + h <= panelTop || top >= usableBottom) continue;
+		if (static_cast<int>(i) == optionSelection) SetRgb(canvas, kAccent);
+		else canvas->SetColor(58, 58, 70);
+		// 单行时是胶囊形；多行时圆角不超过单行按钮的一半，否则长选项两端圆得太厉害。
+		FillRoundRect(canvas, side, top, width - side, top + h, min(optionButtonHeight / 2, h / 2));
+		SetRgb(canvas, kText);
+		const vector<string>& lines = optionLines[i];
+		const int textTop = top + (h - static_cast<int>(lines.size()) * lineHeight) / 2;
+		for (size_t k = 0; k < lines.size(); k++) {
+			canvas->PutString(lines[k], side + padX, textTop + static_cast<int>(k) * lineHeight);
+		}
+	}
+	if (OptionMaxScroll() > 0) { // 选项多到要滚：右侧滚动条
+		const int view = optionBarHeight;
+		const int barLength = max(20, view * view / max(1, optionContentHeight));
+		const int barTop = panelTop + (view - barLength) * optionScroll / max(1, OptionMaxScroll());
+		canvas->SetColor(80, 80, 92);
+		canvas->PutRect(width - 4, barTop, width - 2, barTop + barLength, true);
+	}
+	canvas->SetColor(40, 40, 52);
+	canvas->PutLine(0, panelTop, width - 1, panelTop);
 }
