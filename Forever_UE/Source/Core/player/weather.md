@@ -37,5 +37,5 @@
 ## 依赖关系
 
 - 依赖：`common/utility.h`(`GetRandom`/`GetRandomNormal`/`debugf`)。
-- 被谁依赖：`player/player.{h,cpp}`、`player/player_save.cpp`、`Forever/Framework/ForeverFrameworkActor.cpp`、
+- 被谁依赖：`player/player.{h,cpp}`、`player/player.cpp`、`Forever/Framework/ForeverFrameworkActor.cpp`、
   `Forever/Framework/ForeverWeatherFrameworkComponent.cpp`(`Forever.SetWeather`控制台命令)。

@@ -4,7 +4,7 @@
 
 #include "map/zone_mod.h"
 #include "map/zone_factory.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 
 #include <string>
 #include <unordered_map>
@@ -16,7 +16,7 @@ class Script;
 // 已落地的Zone占位(继承Quad表示自己占据的矩形)，独占一个ZoneMod实例，设计见zone.md。
 // GetRotation()转发parentLot的值，必须在SetParentLot之后调用，之前返回0。
 class Zone : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 	// 实体脚本：Map::BuildZoneScript/BuildBuildingScripts直接读写快照字段并挂Script。
 	friend class Map;
@@ -55,7 +55,7 @@ public:
 	// 朝北定义的yaw(度)->世界朝向(弧度)
 	float NorthYawToWorld(float yawDegrees) const;
 
-	// mod->decorations换算后的世界摆位(DecorationInstance见feature_spec.h)，常驻显示。
+	// mod->decorations换算后的世界摆位(DecorationInstance见feature.h)，常驻显示。
 	const std::vector<DecorationInstance>& GetDecorations() const;
 
 	Lot* GetParentLot() const;
@@ -68,7 +68,7 @@ public:
 	Road* GetBoundaryRoad(int direction) const;
 	const std::unordered_map<int, Road*>& GetBoundaryRoads() const;
 
-	// Layout()时从mod拷贝的快照(读档时mod是空实例)，见map_save.md
+	// Layout()时从mod拷贝的快照(读档时mod是空实例)，见map.md
 	const std::vector<ZoneWallSpec>& GetWalls() const;
 	const std::vector<ZoneGateSpec>& GetGates() const;
 	// 园区地面材质软路径(mod->gapMaterial在Layout时的快照，空=不铺)

@@ -1,9 +1,8 @@
 #pragma once
 
-#include "common/mod_test.h"
-#include "common/mod_state.h"
+#include "common/mod.h"
 #include "player/canvas.h"
-#include "common/request_handle.h"
+#include "common/handle.h"
 
 #include <string>
 
@@ -24,7 +23,7 @@ public:
 	// Phone::BuildAppList据此跳过它。
 	bool showOnDesktop = true;
 
-	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod_test.h)。
+	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
 	// 第一次打开时调用一次;canvas只用来读尺寸布局初始状态(分辨率动态),不持有所有权。
 	virtual void Init(Canvas* canvas, RequestHandle* request) = 0;
@@ -42,7 +41,7 @@ public:
 	// 只有关掉才调：退回桌面/切到别的App不算退出；整局结束(手机随世界销毁)也不调。默认什么都不做。
 	virtual void Exit(RequestHandle* request) {}
 
-	// ---- 存档(见common/mod_state.md) ----
+	// ---- 存档(见common/mod.md) ----
 	virtual void SaveState(StateWriter&) const {}
 	virtual void LoadState(StateReader&) {}
 	virtual int GetStateVersion() const { return 0; }

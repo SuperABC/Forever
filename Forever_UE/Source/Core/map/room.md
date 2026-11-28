@@ -20,7 +20,7 @@
   `WorkspaceCapacity()`（工位数）/`IsStorage()`/`StorageType()`（对应StorageMod id，Industry据此生成Storage）/`Rent()`（每日房租，分）/
   `IsManufacture()`/`ManufactureTypes()`（产线描述），读构造时`mod->SetProperty()`之后从`RoomMod`同名字段
   拷贝的快照`properties`（见`Source/Dependence/map/room_mod.h`）——读档时直接按存档恢复这份快照，不依赖重新
-  创建的mod再算一遍（见`map_save.md`）。`Source/Basic/map/room_*.cpp`里的各`RoomMod`子类按用途设置这些标志（住宅、工位、仓储、制造等）。
+  创建的mod再算一遍（见`map.md`）。`Source/Basic/map/room_*.cpp`里的各`RoomMod`子类按用途设置这些标志（住宅、工位、仓储、制造等）。
   消费方：`Map::ComputeAccommodationTarget()`/`Map::Checkin()`（居住）、`Organization`（工位）、`Industry`（仓储/制造）、
   `Traffic`（停车位见下"停车位"，不走这4类能力）。
 - **`RoomMod`极简，只有`GetType()`/`GetName()`**：`Room`不是像`Zone`/`Building`那样要参与
@@ -78,7 +78,7 @@
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/room_mod.h`（`RoomMod`）、`room_factory.h`、
-  `Source/Dependence/map/general_geometry.h`（`Quad`/`WallHole`/`Node`/`FACE_DIRECTION`）、
+  `Source/Dependence/map/geometry.h`（`Quad`/`WallHole`/`Node`/`FACE_DIRECTION`）、
   `Source/Core/populace/citizen.h`（`Citizen`，`owner`/`households`/`occupants`只存指针，
   前向声明即可，见room.h顶部）。
 - 被谁依赖：`Source/Core/map/building.h`/`.cpp`（`Building::AssignRoom`/`ArrangeRow`创建，
@@ -104,7 +104,7 @@
 
 - `LayoutFurniture()`：`Building::AssignRoom`/`ArrangeRow`在设好位置/朝向/门窗/墙样式/门牌号之后调用(创建room时就算，不是读档时)。流程：`BuildLayoutInfo()`构造`RoomLayoutInfo` -> 在`RandomScope(RandomRegistry::GetInstanceStream(mod))`里调`mod->Layout(info)` -> 读`mod->furniture`，每件换算：`x,y=LocalToWorld(u/10,v/10)`(地图单位=10米)、`z=building->GetFloorBaseZ(layer)+spec.z/10`、`yaw=LocalYawToWorld(spec.yaw)`。**只读不清**`mod->furniture`(跨DLL堆)；mod对象是新建的、vector本来为空。
 - `BuildLayoutInfo()`：宽/深取房间局部系(`AxisSizeU/V`，乘10转米)，层高取所在层；每个`WallHole`洞按房间朝向用`BuildingOffsetToLocal`(`LocalToBuildingLocal`的逆)换回房间局部(u,v)，再判定落在哪面墙(`ROOM_WALL_*`)、沿墙范围、离地高度(洞口高度是从天花板往下量的，这里换成离地)。门窗方向/位置的换算和墙体开洞(`ComputeDoorFaces`)是同一套。
-- **存档**：`map_save.cpp`房间段在`wallStyles`之后写读`furniture`(`WriteDecorations`/`ReadDecorations`)，读档**不重新布局**(否则读档会改摆放)；没升版本号，旧存档不兼容。
+- **存档**：`map.cpp`房间段在`wallStyles`之后写读`furniture`(`WriteDecorations`/`ReadDecorations`)，读档**不重新布局**(否则读档会改摆放)；没升版本号，旧存档不兼容。
 
 ## 墙样式（wallStyles）
 `Room::GetWallStyle(dir)/SetWallStyle`/`GetWallStyles()`：按墙朝向存四个侧面的标签与材质路径，来源见 building.md"墙的侧面标签"。
@@ -123,12 +123,12 @@
   `ParkingSlot::offRoad`来自`ParkingSlotSpec::offRoad`(建筑mod用`AssignParking(level, slot, spec)`声明)：true=船位/机位这类不接公路的车位，节点不在车行导航图里，公路车辆寻路到不了；Core只抄这个标记，不认识具体种类。进存档。
 - **查询**：`FindFreeSlot(category)`(第一个空闲且允许该种类，没有=-1，寻路据此拒绝)、`HasSlotFor(category)`、
   `FindSlotContaining(x,y,yawDegrees)`(玩家下车判定：车头朝里=朝向与开口朝向点积<-0.8、车中心在矩形内、车位没有已停的车)。
-- **存档**：房间存车位几何+categories+offRoad+导航节点id；占用由车辆反推(`traffic_save.md`)。
+- **存档**：房间存车位几何+categories+offRoad+导航节点id；占用由车辆反推(`traffic.md`)。
 
 ## 房间mod放的物品(2026-11-26)
 
 房间mod在`Layout`里除了`AddFurniture`摆纯装饰的家具，还能用`PlaceAsset`/`PlaceFixture`往自己房间里放物品(规格见
-`Dependence/map/feature_spec.md`)。Core这边：
+`Dependence/map/feature.md`)。Core这边：
 
 - `Room::CreatePlacedAssets(assetFactory, warned)`只读遍历mod的`placedAssets`/`placedFixtures`两张清单，创建`Asset`实例、
   算好地面摆位(房间局部米→`LocalToWorld`/`LocalYawToWorld`/`GetFloorWorldZ`，和家具同一条换算；yaw换成度)，放进`assets`。

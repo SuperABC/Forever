@@ -4,7 +4,7 @@
 #include "player/phone.h"
 #include "common/registry.h"
 #include "story/event.h"
-#include "common/utf8_path.h"
+#include "common/path.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -147,7 +147,7 @@ namespace {
 		return RequestStatus::Ok;
 	}
 
-	// ---- sms *：JSON字段和Core/player/player_requests.cpp一致(那份要链Core，这里照抄一份) ----
+	// ---- sms *：JSON字段和Core/player/player.cpp一致(那份要链Core，这里照抄一份) ----
 	JsonValue MessageJson(const SmsMessage& message) {
 		JsonValue item(DATA_OBJECT);
 		item["id"] = static_cast<int>(message.id);

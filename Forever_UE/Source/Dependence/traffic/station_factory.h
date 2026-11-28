@@ -1,7 +1,7 @@
 #pragma once
 
 #include "traffic/station_mod.h"
-#include "map/transit_data.h"
+#include "map/transit.h"
 
 #include <string>
 #include <unordered_map>

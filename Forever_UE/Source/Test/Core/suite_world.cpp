@@ -16,7 +16,6 @@
 #include "society/ledger.h"
 #include "traffic/traffic.h"
 #include "traffic/vehicle.h"
-#include "player/vehicle_asset.h"
 #include "player/asset.h"
 #include "traffic/route.h"
 #include "traffic/junction.h"

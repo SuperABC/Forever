@@ -1,7 +1,7 @@
 // JunctionTest：路口通行管理(Core/traffic/junction.h)的单测。不需要Map/Registry，手工摆一个十字路口的连线，
 // 用例见README.md。返回值=失败用例数。
 #include "traffic/junction.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 
 #include <algorithm>
 #include <cmath>

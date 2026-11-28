@@ -45,7 +45,7 @@
 - [ ] #18 **分支选项的嵌套内容不能引用 `local.` 变量**；暂无脚本用到（`ForeverStoryFrameworkComponent.md`）。
 - [ ] #19 多剧情共享同一份里程碑缓存时的命名冲突机制，真需要时再加（`script.md`）。
 - [ ] #20 表达式语法等剧情作者反馈缺什么再扩展（`expression.md`）。
-- [ ] #21 `implement` 的请求/响应 JSON 字段命名没有统一约定；`society`/`story`/`traffic` 三个域指针只存不用（`Core/common/request_implement.md`）。
+- [ ] #21 `implement` 的请求/响应 JSON 字段命名没有统一约定；`society`/`story`/`traffic` 三个域指针只存不用（`Core/common/implement.md`）。
 
 ---
 
@@ -132,9 +132,9 @@
 
 不打算马上改，记在这里免得被当成遗漏。
 
-- #75 读档失败时已经建出来的部分对象没有释放；读档失败本来就会退回重新生成世界（`map_save.md`）。
+- #75 读档失败时已经建出来的部分对象没有释放；读档失败本来就会退回重新生成世界（`map.md`）。
 - #76 `Map::InitTerrains` 依赖 `Config::ReadConfig` 先跑过，这个顺序只是约定，代码里没有强制（`map.md`）。
-- #77 跳时间"按小时步进 + 午夜对齐"的步进器在 UE 层，测试里有一份等价实现，两处要保持一致（`world_step.md`）。
+- #77 跳时间"按小时步进 + 午夜对齐"的步进器在 UE 层，测试里有一份等价实现，两处要保持一致（`step.md`）。
 - #78 同一个 Release 版 dll 在两个 `dll_paths` 目录里都有时，注册顺序决定用哪份；建议只保留一份构建产物（`config.md`）。
 - #79 mod 的 UE 内容（pak、Content 目录）挂载后不卸载：去掉一个带内容的 mod，pak 仍被占用到退出程序（`ForeverModSubsystem.md`）。
 - #80 `IsModLocked` 每次调用都重算整个依赖闭包，蓝图逐行调用、行数多时可以缓存（`ForeverConfigBridgeSubsystem.md`）。
@@ -143,7 +143,7 @@
 - #83 `ACitizenElement` 构造函数里的 `bRunPhysicsWithNoController=true` 可能是遗留，涉及行为风险没改（`CitizenElement.md`）。
 - #84 `World.umap` 里一旦手动放了真实的 `AForeverFrameworkActor`，就要删掉 `ForeverPlayerGameMode` 里的动态兜底生成（`ForeverFrameworkActor.md`、`ForeverPlayerGameMode.md`）。
 - #85 Factory 没有"探测阶段/正式生效阶段"两段式注册的隔离（`Dependence/README.md`）。
-- #86 短信（2026-11-28）：玩家不能主动发短信，手机也没有文字输入，只能回复脚本给的选项；全城短信总数上限 2000 条，超出删最旧的，不区分有没有待回复；新短信只有左上角文字提示和桌面角标，没有提示音和弹窗（`Core/player/sms.md`、`app_sms.md`）。
+- #86 短信（2026-11-28）：玩家不能主动发短信，手机也没有文字输入，只能回复脚本给的选项；全城短信总数上限 2000 条，超出删最旧的，不区分有没有待回复；新短信只有左上角文字提示和桌面角标，没有提示音和弹窗（`Core/player/sms.md`、`sms.md`）。
 
 ---
 
@@ -151,7 +151,7 @@
 
 - [ ] #87 **ModTest 的 SDK**：给 mod 作者的包（Dependence 头文件、`Dependence.lib`、`ModTest.exe`、`Basic.dll`/`Empty.dll`）还没有打包脚本（`ModTest.md`）。
 - [ ] #88 **ModTest 查不到的**：写在 mod 代码判断条件里的 id（比如组织里的 `if (roomType == "room_shop")`）；依赖声明是否完整（`ModTest.md`）。
-- [ ] #89 **逐 concept 的深度单元测试**，替换通用宏（`mod_test.md`）。
+- [ ] #89 **逐 concept 的深度单元测试**，替换通用宏（`mod.md`）。
 - [ ] #90 **无头测试**：车辆流式压测、带画面的 GPU 采样。
 - [ ] #91 **字段检查**：组织、路线、路网、地块、脚本、名字、组件、应用、谜题没有可校验的静态字段，靠 UnitTest 和 world 套件覆盖（`Test/README.md`）。
 - [ ] #92 **异常穿过 mod dll 边界**这一段没有自动化覆盖（`puzzle_fault` 已删）（`CONVENTIONS.md` 第 14 节、`Test/README.md`）。

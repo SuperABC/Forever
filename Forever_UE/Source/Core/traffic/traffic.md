@@ -38,7 +38,7 @@ Possess切换逻辑在那边）不是一回事——`Traffic`不知道UE Actor/C
 ### AssignVehicles：按人分配载具（`Traffic::AssignVehicles`）
 
 不在`Init`里：`Init`在人口/社会之前，分配要用人。框架在"构建社会与产业"最后（`Map::BuildEstateAssets`之后）调用一次
-（`ForeverFrameworkActor::EnsureAssetsGenerated`），**读档不调用**（载具和所有者随存档恢复，见`traffic_save.md`）。
+（`ForeverFrameworkActor::EnsureAssetsGenerated`），**读档不调用**（载具和所有者随存档恢复，见`traffic.md`）。
 - **市民**：每个成年(≥18)市民20%概率尝试；在`citizen->GetBuilding()`（家所在建筑）里找**任何带停车位的房间**（和是不是
   `room_parking`无关）的空闲、`Accepts("car")`的车位（多个时随机一个）；没有就不分配。成功：`VehicleFactory::GetIdsByCategory("car")`
   随机车型，`CreateVehicle`+`BindSlot`，建`VehicleAsset`挂到市民资产列表。
@@ -46,7 +46,7 @@ Possess切换逻辑在那边）不是一回事——`Traffic`不知道UE Actor/C
   没有空位就停止；成功则生成truck和`VehicleAsset`挂到组织资产列表。
 - 车位的类别标记（`ParkingSlot::categories`）起检查作用：找不到包含要生成的载具类别的空闲车位就当没有空位（目前住宅车位都是
   car、工厂车位都是truck，不会出现类别拒绝）。
-- `VehicleAsset`归`Traffic`（`vehicleAssets`），销毁车时同步删除并从所有者列表摘除，见`player/vehicle_asset.md`。
+- `VehicleAsset`归`Traffic`（`vehicleAssets`），销毁车时同步删除并从所有者列表摘除，见`player/asset.md`。
 
 ### 停车位坐标
 
@@ -87,14 +87,16 @@ Possess切换逻辑在那边）不是一回事——`Traffic`不知道UE Actor/C
 ## 依赖关系
 
 - 依赖：`traffic/vehicle.h`/`station.h`/`route.h`、`Dependence/traffic/*_factory.h`、
-  `common/registry.h`、`common/class.h`（`Time`/`Change`）、`Dependence/common/request_handle.h`
+  `common/registry.h`、`common/class.h`（`Time`/`Change`）、`Dependence/common/handle.h`
   （`RequestHandle`）、`map/map.h`。
-- 被谁依赖：`common/request_implement.h`（`RequestImplement`）、`traffic_save.cpp`、
+- 被谁依赖：`common/implement.h`（`RequestImplement`）、
   `Forever/Framework/ForeverFrameworkActor.h/.cpp`（持有+`Tick`驱动+`ApplyChange`转发）、
   `Forever/Framework/ForeverTrafficFrameworkComponent.cpp`（`CreateVehicle`/`DestroyVehicle`）。
+- 存档`TrafficSaveCodec`依赖：`traffic/*`、`common/save.h`。
+- `TrafficSaveCodec`被谁依赖：`common/save.cpp`、`Forever/Framework/ForeverFrameworkActor.cpp`（`EnsureTrafficGenerated`）、`Forever/Mod/ForeverSaveSubsystem.cpp`（`Forever.SaveRoundTrip`）。
 
 ## 通勤行程（开车上下班）
-`BeginCommute(citizen, finalDest)`：市民当前所在建筑里停着自己的车(`VehicleAsset`、Parked、非线路)、目的地建筑有接受该车类别且有navigationNode的空闲车位、两栋建筑不同，则预订目的车位并登记`CommuteTrip{citizen, vehicle, finalDest, parkOrigin, parkDest, destSlot, phase}`(phase=WalkToCar/Driving)，返回行程；否则返回nullptr(走路)。`FindTrip/FindTripByVehicle/EndTrip/CancelTrip`管理行程，`CancelTrip`在WalkToCar阶段释放预订。行程状态机在UE层(`ForeverPopulaceFrameworkComponent`)，行程记录随traffic段存档(见traffic_save.md)，读档由`ResolveVehicleAssets`还原。
+`BeginCommute(citizen, finalDest)`：市民当前所在建筑里停着自己的车(`VehicleAsset`、Parked、非线路)、目的地建筑有接受该车类别且有navigationNode的空闲车位、两栋建筑不同，则预订目的车位并登记`CommuteTrip{citizen, vehicle, finalDest, parkOrigin, parkDest, destSlot, phase}`(phase=WalkToCar/Driving)，返回行程；否则返回nullptr(走路)。`FindTrip/FindTripByVehicle/EndTrip/CancelTrip`管理行程，`CancelTrip`在WalkToCar阶段释放预订。行程状态机在UE层(`ForeverPopulaceFrameworkComponent`)，行程记录随traffic段存档(见traffic.md)，读档由`ResolveVehicleAssets`还原。
 
 ## 通勤统计报告
 `Traffic::CommuteReport(populace)`返回若干行文本，UE层写日志：成年人数、有车人数、每种职位(无业记`(none)`)的人数和其中有车人数、开车寻路累计(started)/到达/失败/进行中，以及各种走路原因计数。开局分配车之后和读档恢复后各打一次；每次开车通勤出发(`Commute drive pathfinding`)和到达/失败也各打一行累计。
@@ -110,3 +112,53 @@ Possess切换逻辑在那边）不是一回事——`Traffic`不知道UE Actor/C
 都不行就不建行程、不占车，`failReason`=`no_worker`/`no_vehicle`/`no_slot`/`already_there`。**没有原车位预留**：车开走后原车位空出来，返程由脚本再派任务另找车。
 到达(走进目的房间)`EndTask`；`CancelTask`在非WalkOut阶段清车的预订；车被销毁`DestroyVehicle`会连带取消行程(任务行程和通勤行程都取消，让出它占着/预订的车位，挂在线路上的车还会从线路上拿掉`Route::RemoveVehicle`，见`DetachVehicle`)；员工死亡/离城时`worker=nullptr`，车仍开到站。
 任务期间员工脚本变量`task`被置位。存档：traffic段末尾任务行程块(task/员工下标/车名/parkOrigin/parkDest/destSlot/destRoom/originRoom/phase)，`ResolveVehicleAssets`还原。
+
+## 存档(TrafficSaveCodec)
+
+交通域的存档读写，类名 `TrafficSaveCodec`，写成二进制段 `world.traffic`。内容：
+- 站点；
+- 线路；
+- 车辆；
+- 公交计时 `elapsedSeconds`(`double`，写成 F64)；
+- 车辆和站点的命名计数器。
+
+存档系统总说明见 `Source/Core/common/save.md`。
+
+### 内容
+
+- **站点**（按名字排序），分两类：
+  - 建筑站点（`Traffic::InitStations`），记所在 Building 的名字；
+  - 贴路站点（`InitRoadsideStations`），记所挂道路在 `map->GetRoads()` 里的下标。
+
+  每个站点都记 mod 注册 id、mod 状态，以及世界坐标的 `inlets`/`outlets`/`stops` 和站内 `connections`（含每段 `TrackSegment` 的几何和 `mesh`/`meshUnit`）。
+- **线路**（按名字排序），每条记：
+  - mod 注册 id 和 mod 状态；
+  - 站点表（`stopStations` 的站名，`RouteEndpoint::station` 下标指向它）；
+  - `externs`（名字、位置、朝向）；
+  - `links`（两个端点、`withinStation`、**最终几何**的 `TrackSegment` 列表）；
+  - `lines`（每条线路的 `{name,stopIndex}` 条目）；
+  - 每条线路上的车：车名，顺序决定发车相位。
+- **车辆**（按名字排序），每辆记：mod 注册 id、mod 状态、交互选项、停车位（房间 + 局部坐标 + 朝向 + `parkState` + `parkingSlotIndex`；读档后对`Parked`的车`BindSlot`、`Vanished`的车`SetVanished`重建占用，在途预定不存）、线路绑定、位置。
+- **载具资产**（分配给市民/组织的车，`VehicleAsset`），追加在车辆之后：车名 + 所有者种类(0市民/1组织) + 所有者在人口/社会里的下标。读档时人口/社会段比交通晚恢复，所以`Load`只把它们记进`Traffic::pendingVehicleAssets`，人口/社会恢复后由`Traffic::ResolveVehicleAssets`按下标建`VehicleAsset`并挂回所有者列表（下标越界的丢弃）。`Save`因此多收`Populace*`/`Society*`参数（可空）。旧存档没有这一段（`AtEnd`）则不恢复载具资产。不动产资产不存（由`owner`/`stated`推导）。
+
+### 关键设计
+
+- **桥墩**：`Route::piers`(选位结果)在每条 route 的 lines 之后、车辆名单之前写 `count × (x,y,topZ,radius,mesh)`；读档不重跑 `PlacePiers`。
+- **线路不重新排，也不存寻路图/运动学**。`Route::Build` 按传入站点顺序给站点编号再交给 mod 的 `LayoutRoute`，站点顺序来自 `unordered_map` 的遍历顺序，读档后会变，所以不能重跑 `Build`。改为直接存 mod 的输出（站点表、externs、links、lines），读档把它们填回 `route->mod`，然后调 `Route::Assemble()` 重建寻路图和每条线路的运动学。这样不需要存逐边/逐腿数据，地图按存档原样恢复，规划结果一致。
+- **instantiate 线路的 links 几何要存最终值**：地形已经按它抬升/挖洞，读档不能重新采样。公交的 links 为空。
+- **站点用原来的构造函数重建**：mod 的创建和 `SetProperty` 和新开局一样，再用存档里的端口和连线覆盖，读档时不会重新调用 mod 的 `Layout` 换算。
+- **公交位置**由 `elapsedSeconds` 推算，读档时恢复它，但不恢复 `lastTickTime`（`hasLastTickTime=false`）：读档后游戏时钟可能和存档时不一致，用旧值会算出负的时间差。
+- **交互选项**只在存档带脚本状态段时恢复（这时读档跳过 game_start 广播），否则 game_start 会再加一遍。
+- **不做版本迁移**：游戏尚未发布，旧存档（旧的节点/leg 格式）会读不了。
+
+### 停站事件
+
+读档创建线路后调用 `route->SilenceInitialStopEvents()`：读档后第一次 `Route::Update` 只记录各车停靠状态、不发 `enter_stop`（车辆 script 的变量/选项已随存档恢复，再发会重复加选项）。`on_route` 在恢复线路绑定时同步置 1。
+
+### 载具行驶状态与通勤行程(追加在原有字段之后，AtEnd容错，不升版本)
+每辆车追加：`wasSpawned`、预订车位(房间+下标)、行驶快照(目的房间、速度、路径点)；载具资产记录之后追加行程记录(市民下标、车名、finalDest、parkOrigin、parkDest、destSlot、phase)。市民下标读档时等人口恢复后由`ResolveVehicleAssets`解析。
+
+### 组织任务行程块（2026-11-16）
+
+追加在通勤行程块之后：`U32 数量`，每条：`Str task`、`I32 员工下标(-1=已不在)`、`Str 车名(走路任务为空)`、`Room 出发停车房parkOrigin`、`Room 目的停车房`、
+`I32 目的车位`、`Room 目的房间`、`Room 出发房间originRoom`、`U8 阶段`(单程，2026-11-19改，没有原车位)。读档后等`ResolveVehicleAssets`(员工下标要等人口恢复)再还原。

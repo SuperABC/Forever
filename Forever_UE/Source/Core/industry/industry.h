@@ -5,13 +5,14 @@
 #include "industry/manufacture.h"
 
 #include "common/class.h"
-#include "common/request_handle.h"
+#include "common/handle.h"
 
 #include <map>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "common/archive.h"
 
 // 一笔货物流向。from/to为nullptr表示城市外：from为空=进口，to为空=出口，否则是城内流转。
 // Industry只记录"谁给谁多少货"，不涉及任何金额，付款由Society按这份流水结算，见industry.md。
@@ -112,4 +113,19 @@ private:
 
 	std::vector<GoodsFlow> flows;
 	std::map<std::string, double> dailyProduction;
+};
+
+
+class Map;
+class Industry;
+
+#define SAVE_SECTION_INDUSTRY "world.industry"
+
+// 工业域的存档读写，见industry.md。
+class IndustrySaveCodec {
+public:
+	static void Save(const Industry& industry, SaveArchive& archive);
+
+	// 按存档重建Industry（map必须已经恢复）。没有工业段或段损坏时返回nullptr并给出error。
+	static Industry* Load(const SaveArchive& archive, const Map& map, std::string& error);
 };

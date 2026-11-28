@@ -6,11 +6,11 @@
 `std::variant<int, double, bool, std::string>`）及其与字符串的相互转换（`ToInt`/`ToDouble`/
 `ToBool`/`ToString`/`FromString`）、`Container`键值查询接口、`Time`日期时间类、`Counter`倒计时
 计数器、`debugf`调试输出、`GetRandom`/`GetRandomNormal`随机数。`story/expression.h`（脚本
-表达式引擎）、`map/general_geometry.h`（几何原语）都直接依赖这里的`ValueType`/`OBJECT_HOLDER`宏。
+表达式引擎）、`map/geometry.h`（几何原语）都直接依赖这里的`ValueType`/`OBJECT_HOLDER`宏。
 
 ## 关键设计
 
-- **头文件不`#include <windows.h>`/`<strsafe.h>`**(`.cpp`现在也不用了)。这个头文件会被`expression.h`/`general_geometry.h`间接include，进而被
+- **头文件不`#include <windows.h>`/`<strsafe.h>`**(`.cpp`现在也不用了)。这个头文件会被`expression.h`/`geometry.h`间接include，进而被
   `script_mod.h`等Dependence层Mod接口headers传递依赖，最终被`Forever_Mod`下的Mod DLL和
   UE侧`Forever`模块都间接include——和`Core/common/loader.md`"头文件不
   `#include <windows.h>`，句柄只在.cpp里出现"的约定一致，避免和UE的`CoreMinimal.h`宏
@@ -40,7 +40,7 @@
   - 宿主用`SetDebugSink`换掉：UE的Forever模块在`StartupModule`里换成打`UE_LOG(LogForeverCore, ...)`的函数，日志进`Forever.log`。
     传`nullptr`恢复默认。指针是`atomic`，换和调用可以不在同一个线程。
   - **每个mod dll各有一份自己的`debugf`和输出函数指针**(Dependence是静态库)。宿主加载dll后通过`BindModHost`把自己的
-    输出函数交过去(`common/mod_concepts.h`)，mod里的`debugf`才进宿主的日志；没绑的dll走默认的标准错误。
+    输出函数交过去(`common/mod.h`)，mod里的`debugf`才进宿主的日志；没绑的dll走默认的标准错误。
   - 调用方的格式串习惯以`\n`结尾，消息文本里不再写`Warning:`/`Log:`前缀(级别是参数)。输出函数可能在任意线程、
     从任意dll被调用，只能做线程安全的事。
   - 以前是`OutputDebugStringA`，只有挂调试器才看得到，控制台程序和`Forever.log`里都没有。
@@ -57,5 +57,5 @@
 
 - 依赖：`error.h`（`THROW_EXCEPTION`，`Time`字段校验失败、时间字符串解析不了时抛`DataException`；
   不想抛异常的调用方用`Time::TryParse`、`TryParseInt`、`TryParseDouble`）。`.cpp`只用标准库。
-- 被谁依赖：`story/expression.h`（`ValueType`）、`map/general_geometry.h`（`OBJECT_HOLDER`宏、
+- 被谁依赖：`story/expression.h`（`ValueType`）、`map/geometry.h`（`OBJECT_HOLDER`宏、
   `GetRandom`）、Core层各domain代码（`Time`常被城市模拟里的日程/日历系统使用）。

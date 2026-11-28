@@ -143,7 +143,7 @@ void Route::Build(Map* map, const vector<Station*>& stations) {
 
 	// instantiate线路：让mod按地形把每条link的几何改成最终形状(过山抬升/挖隧道)，请求转发给
 	// Map——和Map::InitRoadnet对路网的做法一致，所以Traffic必须在地形网格生成之前构建。读档不走这里
-	// (地形已经烘焙，几何从存档读)，见traffic_save.md。
+	// (地形已经烘焙，几何从存档读)，见traffic.md。
 	if (mod->instantiate && !mod->useRoadnet) {
 		auto getTerrain = [map](int x, int y) -> const string& { return map->GetTerrainRef(x, y); };
 		auto getWater = [map](int x, int y) -> pair<bool, float> { return map->GetWater(x, y); };
@@ -198,7 +198,7 @@ void Route::PlacePiers(Map* map, const vector<const Route*>& others) {
 	for (const PierRequest& request : mod->piers) {
 		// 链是mod DLL分配的：Connection的弧长缓存是mutable、首次CalcDistance/GetPoint时在本模块(Core)里惰性resize，
 		// 直接在mod的链上算会把Core分配的缓冲挂到mod堆的对象上，销毁时跨堆释放(STATUS_HEAP_CORRUPTION)。
-		// 所以先在本模块深拷贝一份再算，见Dependence/map/general_geometry.md。
+		// 所以先在本模块深拷贝一份再算，见Dependence/map/geometry.md。
 		vector<vector<Connection>> chains;
 		for (const vector<Connection>& sourceChain : request.chains) {
 			chains.emplace_back();

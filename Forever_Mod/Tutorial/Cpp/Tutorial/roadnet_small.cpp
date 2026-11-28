@@ -5,7 +5,7 @@
 
 #include "roadnet_small_data.inc"
 
-#include "common/mod_args.h"
+#include "common/mod.h"
 #include "common/json.h"
 #include "common/utility.h"
 
@@ -379,7 +379,7 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 		presets.push_back(std::move(preset));
 	}
 
-	// 独立线路(output.transit，MapEditor"线路"工具)：节点/连线/线路环，只搬数据，route mod在--skip时才用，见transit_data.h。
+	// 独立线路(output.transit，MapEditor"线路"工具)：节点/连线/线路环，只搬数据，route mod在--skip时才用，见transit.h。
 	const JsonValue& transitObject = output["transit"];
 	if (transitObject.IsObject()) {
 		const JsonValue& nodeArray = transitObject["nodes"];

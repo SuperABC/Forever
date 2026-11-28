@@ -29,7 +29,7 @@
 #include "UnrealClient.h"
 
 #include "common/registry.h"
-#include "common/request_implement.h"
+#include "common/implement.h"
 #include "player/weapon.h"
 #include "story/event.h"
 #include "player/player.h"

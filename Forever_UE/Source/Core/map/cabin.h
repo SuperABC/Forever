@@ -10,7 +10,7 @@ class ScriptFactory;
 
 // 一台电梯(轿厢)，状态全在Core、UE层只负责摆放和推进行程。楼层用人类直觉层号(0=1楼，负数=地下)，详见cabin.md
 class Cabin {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 
 public:

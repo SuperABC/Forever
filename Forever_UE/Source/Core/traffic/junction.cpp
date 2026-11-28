@@ -2,7 +2,7 @@
 
 #include "map/map.h"
 #include "map/roadnet.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 
 #include <algorithm>
 #include <cfloat>

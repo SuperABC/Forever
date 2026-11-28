@@ -39,7 +39,7 @@ struct TrackPath {
 // 收集stationType匹配的Station端口、调mod->LayoutRoute()得到extern点/站间连线/停站顺序，建寻路图，按停站顺序寻路，
 // 预算好每条线路的运动学；Update()按预算好的运动学驱动绑定在这条线路上的载具，见Core/traffic/route.md。
 class Route {
-	// 存档：TrafficSaveCodec直接读写私有字段(traffic_save.md)。
+	// 存档：TrafficSaveCodec直接读写私有字段(traffic.md)。
 	friend class TrafficSaveCodec;
 public:
 	Route(RouteFactory* factory, const std::string& modId, const std::string& name);

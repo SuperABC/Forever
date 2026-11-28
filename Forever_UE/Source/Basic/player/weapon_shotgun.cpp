@@ -1,6 +1,6 @@
 #include "weapon_shotgun.h"
 
-#include "common/request_handle.h"
+#include "common/handle.h"
 #include "common/json.h"
 
 using namespace std;

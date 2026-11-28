@@ -70,7 +70,7 @@ public:
 	// ---- 23个concept的唯一清单 ----
 	// 对每个concept调一次fn(conceptKey, factory, &Factory::CreateXxx, &Factory::DestroyXxx)，fn用泛型lambda。
 	// 注册、灌参数、查询、数活实例、注销(本类)和存档的逐concept操作(save.cpp)全都从这里遍历，别处不再各列一遍。
-	// 新增concept：Dependence的mod_concepts.cpp加一行(导出符号)，这里加一行，下面加getter和成员。这份清单漏了或者
+	// 新增concept：Dependence的mod.cpp加一行(导出符号)，这里加一行，下面加getter和成员。这份清单漏了或者
 	// 和mod_concepts对不上，构造时的自检会抛异常(CheckConceptList)，不会悄悄不对。
 	template <typename Fn>
 	void ForEachConcept(Fn&& fn) {

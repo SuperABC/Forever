@@ -78,7 +78,7 @@ UE这边照常读`SampleHeight`。hatch只用来挖洞。
    **数据是cook后的压缩块，原样拷进数组切片**(`ReadCompressedMips`经`UTexture2D::GetMipData`取每级mip的原始字节，编辑器走DDC、打包版走资产内联的bulk data，同一条路径；不碰像素，所以打包版也能用)。
    前提由`Tools/TerrainMaterial/prepare_terrain_textures.py`保证：层贴图必须是1024最大尺寸、不流送、漫反射BC7/法线BC5/遮罩BC7(法线的`flip_green_channel`在cook时生效，Megascans的ORM是R=AO、G=粗糙度、B=金属度)。
    格式/尺寸/mip数不符时对应层打Error(提示去跑脚本)、渲染成灰，不退回任何贴图。单独的粗糙度图(Plain)当遮罩用，层表里标志"无AO"(AO=1)。各工程的`pak.bat`cook前自动跑这个脚本。
-3. **覆盖图**`TerrainCoverageArray`：`Core/map/terrain_coverage`把每格的one-hot地形展开成2 texel/element，做σ=1 element的高斯模糊，4种地形一个RGBA8切片，带mip，clamp。模糊把阶梯边界(含45°斜线)磨成圆滑曲线。
+3. **覆盖图**`TerrainCoverageArray`：`Core/map/terrain`把每格的one-hot地形展开成2 texel/element，做σ=1 element的高斯模糊，4种地形一个RGBA8切片，带mip，clamp。模糊把阶梯边界(含45°斜线)磨成圆滑曲线。
 4. **类型表**`TerrainTypeTable`(2×8，RGBA32F：layerA,layerB,selector,0 / range0,range1)和**层表**`TerrainLayerTable`(1×层数：tile cm,三向标志,遮罩有无AO)；**噪声**`TerrainNoise`(256²四通道可平铺值噪声，固定哈希)。
 5. MID参数：纹理同名，`TerrainMapInfo`=(宽,高,种类数,覆盖切片数)，`TerrainWaterEncoding`=(水深编码min,range)。调参向量`TerrainTuning0/1/2`的默认值在材质里(见Tools README)。
 
@@ -96,7 +96,7 @@ UE这边照常读`SampleHeight`。hatch只用来挖洞。
 
 ## 依赖关系
 
-- 依赖：`Source/Core/map/map.h`（`Map`，非拥有指针；`GetTerrainAppearances`、`GetWater`）、`Source/Core/map/terrain_coverage.h`（覆盖图烘焙、mip降采样，纯标准库）、
+- 依赖：`Source/Core/map/map.h`（`Map`，非拥有指针；`GetTerrainAppearances`、`GetWater`）、`Source/Core/map/terrain.h`（覆盖图烘焙、mip降采样，纯标准库）、
   UE的`ProceduralMeshComponent`/`Water`插件模块（见`Forever.Build.cs`）、`Content/Asset/Terrain/M_Terrain.uasset`(脚本生成)、
   各地形mod声明的贴图(`Content/3rdParty/Megascans/Surfaces/*`、`Content/Asset/Terrain/Plain/*`)。
 - 被谁依赖：`AForeverFrameworkActor`（`CreateDefaultSubobject`创建、`GenerateTerrainMesh()`里调用`GenerateTerrain`）、

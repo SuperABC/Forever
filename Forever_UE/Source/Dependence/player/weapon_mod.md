@@ -18,7 +18,7 @@
 
 ## 依赖关系
 
-- 依赖：`common/mod_state.h`。
+- 依赖：`common/mod.h`。
 - 被谁依赖：`weapon_factory.h`创建它；`Core/player/weapon.h`消费它；`Source/Forever/Player/ForeverWeaponComponent`、`ForeverWeaponVisualComponent`读它的字段；具体实现在`Source/Basic/player/weapon_*.*`。
 
 ## 开火方式 `FireMode`

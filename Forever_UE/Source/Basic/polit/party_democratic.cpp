@@ -1,7 +1,7 @@
 #include "party_democratic.h"
 
 #include "party_common.h"
-#include "polit/policy_ids.h"
+#include "polit/agenda.h"
 
 using namespace std;
 

@@ -42,7 +42,7 @@ struct StationRoadLink {
 // Station：一个上下车点的实体。两种构造场景(建筑站点/贴路站点)和"必须在建筑落地后创建"
 // 的约束见station.md。
 class Station {
-	// 存档：TrafficSaveCodec直接读写私有字段(traffic_save.md)。
+	// 存档：TrafficSaveCodec直接读写私有字段(traffic.md)。
 	friend class TrafficSaveCodec;
 public:
 	// 真实站点：factory创建modId对应的StationMod实例，调一次

@@ -1,12 +1,12 @@
 #include "map/terrain_factory.h"
 #include "map/roadnet_factory.h"
-#include "common/mod_concepts.h"
+#include "common/mod.h"
 #include "terrain_small.h"
 #include "roadnet_small.h"
 
 #pragma comment(lib, "Dependence.lib")
 
-// 把宿主的随机host和debugf输出函数绑进本DLL自己那份Dependence，见Dependence/common/mod_concepts.md
+// 把宿主的随机host和debugf输出函数绑进本DLL自己那份Dependence，见Dependence/common/mod.md
 FOREVER_MOD_BIND_HOST
 
 // 新手教学专用的mod。terrain_small/roadnet_small由Tools/MapEmbed从Forever_UE/Resource/Mod/Basic/small.terrain/.roadnet生成，勿手改。

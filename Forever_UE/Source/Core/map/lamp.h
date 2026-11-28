@@ -1,6 +1,6 @@
 #pragma once
 
-#include "map/feature_spec.h"
+#include "map/feature.h"
 #include "map/vegetation.h"
 
 #include <string>
@@ -20,7 +20,7 @@ struct LampInstance {
 
 // 全图路灯的统一存储，详见lamp.md
 class Lamps {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	// 返回false表示这个位置不能放灯(水面/挖洞等)，由Map提供。

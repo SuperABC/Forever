@@ -273,7 +273,7 @@ UE对"同一个Actor根组件下挂大量Static简单碰撞子组件"会做"焊�
   `SpawnActor<ABuildingElement>()`）、`map/map.h`（`Map::GetBuildings()`）、
   `map/building.h`（`Building`，读层数、装饰物和各层的楼梯/坡道资产路径）、
   `UObject/ConstructorHelpers.h`（默认资产加载）、`UMaterialInstanceDynamic`、
-  `Engine/Engine.h`。真正的楼体几何生成依赖（`map/room.h`/`map/general_geometry.h`/
+  `Engine/Engine.h`。真正的楼体几何生成依赖（`map/room.h`/`map/geometry.h`/
   `ProceduralMeshComponent`/`Components/StaticMeshComponent.h`/`Components/
   BoxComponent.h`/`Kismet/GameplayStatics.h`/`Containers/Queue.h`）现在都在
   `BuildingElement.cpp`里，这个组件自己不再需要。

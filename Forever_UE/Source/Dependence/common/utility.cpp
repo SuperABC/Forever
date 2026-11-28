@@ -312,8 +312,12 @@ void Time::SetToCurrentTime() {
 
 	struct tm tm;
 	time_t t = time(nullptr);
-	// 成功获取本地时间时写入各字段
+	// 成功获取本地时间时写入各字段(ModWeb用emscripten编，没有localtime_s)
+#ifdef _WIN32
 	if (localtime_s(&tm, &t) == 0) {
+#else
+	if (localtime_r(&t, &tm) != nullptr) {
+#endif
 		year = tm.tm_year + 1900;
 		month = tm.tm_mon + 1;
 		day = tm.tm_mday;

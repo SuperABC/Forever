@@ -1,6 +1,6 @@
 #pragma once
 
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 #include "traffic/station_mod.h"
 
 #include <string>

@@ -17,7 +17,7 @@
 #include "map/map.h"
 #include "map/zone.h"
 #include "map/building.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 #include "traffic/traffic.h"
 #include "traffic/route.h"
 

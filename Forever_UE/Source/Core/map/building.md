@@ -16,7 +16,7 @@
 ## 关键设计
 
 - **地坪高度(2026-11-23)**：`GetGroundZ()`=所属地块`parentLot->GetZ()`（没有地块为0；地块可放在抹平出来的非0高度平台上）。`GetFloorBaseZ(level)`语义不变，仍是"相对地坪"的楼层底高度；**写进世界坐标的z一律用`GetFloorWorldZ(level)`=`GetGroundZ()+GetFloorBaseZ(level)`**：房间导航节点、停车位、导航模板节点、门(`CreateDoor`的floorBaseZ参数)、站口(`Station`)、家具、电梯轿厢初始高度、装饰(`decoration.z=GetGroundZ()+spec.z`)。UE侧渲染把楼层相对高度叠在`GetGroundZ()*世界缩放`上。园区内部建筑的`parentLot`是`zone->GetParentLot()`，所以同样跟随园区高度。
-- **自定义模型(`DecorationInstance`/`GetDecorations()`，结构体定义在feature_spec.h，和园区共用)**——mod在`Layout()`里用
+- **自定义模型(`DecorationInstance`/`GetDecorations()`，结构体定义在feature.h，和园区共用)**——mod在`Layout()`里用
   `BuildingMod::AddDecoration(DecorationSpec)`指定放置的StaticMesh，`Building::Layout()`在
   `mod->Layout()`、算完body尺寸之后按**最终**`direction`换算成世界摆位：
   `BuildingLayoutLibrary::InversePoint(spec.position, face)`(和.layout模板同一个函数，face=-1按
@@ -28,14 +28,14 @@
   hatch转发这些按`floors`或`mod->floors`遍历的循环自然什么都不做。给只有植被、
   不放楼体的"建筑"用(植被走`BuildingMod::AddTreeArea`，见`vegetation.md`)；UE层
   `ForeverBuildingFrameworkComponent`直接跳过这种building，不生成`ABuildingElement`。
-- **模板数据模型（`RectParams`/`PointParams`/`WallHole`，定义在`general_geometry.h`）**：`.layout`
+- **模板数据模型（`RectParams`/`PointParams`/`WallHole`，定义在`geometry.h`）**：`.layout`
   模板文件里的矩形/点位置都是"ratio+offset相对某个尺寸"的描述——`worldCoord = ratio*W_or_H +
   offset`，同一份模板换到不同实际楼层尺寸时套用同一个公式即可复用。`RectParams`(8个float，
   两个对角点各自的x/y两套ratio+offset)描述一个矩形，`PointParams`(4个float)描述一个点，
   `WallHole`(`unordered_map<int,vector<RectParams>>`，key是`FACE_DIRECTION`)描述一面墙上的
   门/窗开口列表。
 - **`Stair`/`Elevator`/`Ramp`/`Ceiling`/`Ground`/`Corridor`/`Hatch`/`Single`/`Row`九个元素类
-  - **地板/天花板标签与材质**：`.layout`的`ceilings`/`grounds`条目可写成`{"rect":[8个数], "tag":"roof"}`(纯数组写法仍可用，无标签)；`Ceiling`/`Ground`多存`tag`和`material`(材质实例软路径)，`Building::ReadFloor`实例化时按tag查`mod->surfaceMaterials`(`BuildingMod::SetSurfaceMaterial`)抄上，没有tag或没登记就留空，Forever层渲染时空=退回白色默认。两个字段随存档保存(`map_save`的ceilings/grounds多写两个字符串，没升存档版本)。
+  - **地板/天花板标签与材质**：`.layout`的`ceilings`/`grounds`条目可写成`{"rect":[8个数], "tag":"roof"}`(纯数组写法仍可用，无标签)；`Ceiling`/`Ground`多存`tag`和`material`(材质实例软路径)，`Building::ReadFloor`实例化时按tag查`mod->surfaceMaterials`(`BuildingMod::SetSurfaceMaterial`)抄上，没有tag或没登记就留空，Forever层渲染时空=退回白色默认。两个字段随存档保存(`map`的ceilings/grounds多写两个字符串，没升存档版本)。
   +`Floor`+`BuildingLayoutLibrary`**：九个元素类都是`Quad`的子类，构造时只存一份`RectParams`，
   调`InstanciateQuad(width,height)`才按楼层实际宽高换算出绝对`Quad`(局部坐标，原点在楼体
   左下角，未旋转)。`Floor`是一层楼实例化完的完整数据(9个vector)。`BuildingLayoutLibrary`
@@ -166,12 +166,12 @@
   另有`scriptModName`/`milestoneNames`(非空才有`Script`，由`Map::BuildBuildingScripts`创建、析构时释放)，
   UE层(`BuildingElement`读楼层材质/buildShell、电梯轿厢)、Traffic(`InitStations`)、存档manifest(布局模板名)都读
   `GetFloorSpec`/`GetFloorSpecs`/`GetCabins`/`GetStationMod`，不直接读mod——读档时mod是重新创建的空实例、`Layout`
-  不会再跑，见`map_save.md`。以后新增"运行时要读的mod公共字段"也照这个做法加快照。
+  不会再跑，见`map.md`。以后新增"运行时要读的mod公共字段"也照这个做法加快照。
 
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`/`FloorAssetSpec`/
-  `FloorLayoutSpec`)、`building_factory.h`、`Source/Dependence/map/general_geometry.h`
+  `FloorLayoutSpec`)、`building_factory.h`、`Source/Dependence/map/geometry.h`
   (`RectParams`/`PointParams`/`WallHole`/`NavigationXxxTemplate`/`Quad`/`Node`/`Connection`/
   `Road`)、`Source/Core/map/room.h`/`component.h`、`Source/Dependence/common/json.h`
   (`BuildingLayoutLibrary::ReadTemplates`解析`.layout`文件)。
@@ -203,7 +203,7 @@ debugf警告）。车行导航**不再支持`outside`**（出现会被忽略并�
 `vehicleNavigation`里每条`connections`和每条`lines`可选带两个布尔字段：`"forward"`（沿begin->end通行）和
 `"backward"`（沿end->begin通行），都为true就是双向。缺省值`forward=true, backward=false`，等价于旧layout的
 行为（只顺向）。行人导航恒定双向，忽略这两个字段。`NavigationConnectionTemplate/NavigationLineTemplate`在
-`Dependence/map/general_geometry.h`，解析在`ParseNavigationBlock`，展开在`BuildNavigationGraph`的
+`Dependence/map/geometry.h`，解析在`ParseNavigationBlock`，展开在`BuildNavigationGraph`的
 `addConnection`（line投影连接按模板begin/end确定方向）。**上下楼(upstair/downstair)匹配出来的连线车行导航恒定
 双向**，entrance/exit/outside这类标记端点不受影响。`Tools/LayoutEditor/layout_editor.html`在车行导航模式的连接/路径面板里有
 "顺/逆"两个勾选，画布上用箭头显示方向。
@@ -213,13 +213,13 @@ debugf警告）。车行导航**不再支持`outside`**（出现会被忽略并�
 外层键是墙所在的边（FACE_DIRECTION 0西 1东 2北 3南），内层是这面墙四个侧面朝向的标签，缺省=无标签。
 模板旋转时外层键和内层方位都经 `InverseDirection` 换算（`ReadWallTags`，与 `walls`/`doors` 一致）。
 
-每个元素带 `WallStyle wallStyles[4]`（`general_geometry.h`，下标=墙朝向，`tags[4]`/`materials[4]` 下标=侧面方向）。
+每个元素带 `WallStyle wallStyles[4]`（`geometry.h`，下标=墙朝向，`tags[4]`/`materials[4]` 下标=侧面方向）。
 `Building::ReadFloor` 用 `mod->surfaceMaterials`（和地板/天花板同一张 `SetSurfaceMaterial` 表）把标签翻成材质路径填进 `materials`。
 每一面墙单独设置，不合并相邻元素共用的边、不去重；门窗把墙切成多段时每段沿用这面墙的设置。
 `AssignRoom` 把 single 的 4 面全部继承给 Room；`ArrangeRow` 只继承落在联排外边界上的面（房间之间的隔墙不带标签）。
 
 ## 楼体空隙填充
-`Building::GetGapMaterialPath()` 是 `mod->gapMaterial` 的快照（`map_save` 随 Building 写读，没升版本号）。渲染层据此在 1 楼把 quad 与楼体之间的回形空隙铺成地面，见 BuildingElement.md。
+`Building::GetGapMaterialPath()` 是 `mod->gapMaterial` 的快照（`map` 随 Building 写读，没升版本号）。渲染层据此在 1 楼把 quad 与楼体之间的回形空隙铺成地面，见 BuildingElement.md。
 
 ## 停车位(`parkings`)
 

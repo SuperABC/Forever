@@ -3,7 +3,7 @@
 #include "test_framework.h"
 
 #include "common/json.h"
-#include "common/mod_concepts.h"
+#include "common/mod.h"
 #include "common/random.h"
 
 #include <windows.h>

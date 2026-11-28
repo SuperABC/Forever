@@ -6,7 +6,7 @@
 所有`society.GetPolicy()`调用点不用改。
 
 ## 关键设计
-- **政策值是状态**：由`Polit`持有，党派选举后调整基础值，随`world.polit`段存档(见`polit_save.md`)。没有启用任何党派时一直是默认值，
+- **政策值是状态**：由`Polit`持有，党派选举后调整基础值，随`world.polit`段存档(见`polit.md`)。没有启用任何党派时一直是默认值，
   经济结果和没有政治域时逐字节一致(迁移时用同一种子的`econ`报告对比证实过)。
 - 默认值：养老金50元/天、失业补助50元/天、未成年补助20元/天；企业税25%、所得税20%、消费税10%、房租税20%、关税25%；
   移民目标比例`immigrationTargetRatio`=1.5。
@@ -17,11 +17,11 @@
 - 关税只对进口征收，出口无关税。税收一律在交易发生时即时缴纳，见`economy.md`。
 
 ## 可调政策目录`PolicyCatalog`
-9项政策(id见`Dependence/polit/policy_ids.h`，统一两个单词)：`corporate_tax`/`income_tax`/`consumption_tax`/`rent_tax`/`import_tariff`、
+9项政策(id见`Dependence/polit/agenda.h`，统一两个单词)：`corporate_tax`/`income_tax`/`consumption_tax`/`rent_tax`/`import_tariff`、
 `retirement_pension`/`unemployment_benefit`/`minor_allowance`、`immigration_ratio`。每项`PolicyDef{id,name,kind,get,set,defaultValue,minValue,maxValue}`：
 - 下限=默认值×0.25，上限=默认值×4，税率另外不超过100%；
 - `PolicyCatalog::Apply`把值夹到[min,max]后写入(补助取整到分)，返回实际写入的值；
-- 以后加政策：在目录里多登记一项并在`policy_ids.h`加id即可，党派mod用同一个id提议。
+- 以后加政策：在目录里多登记一项并在`agenda.h`加id即可，党派mod用同一个id提议。
 
 ## 三重负反馈
 

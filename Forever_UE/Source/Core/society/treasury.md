@@ -9,7 +9,7 @@
 - 国债：`Subscribe`记一张`Bond{持有人, 本金, 年利率基点, 到期天序号}`；`RepayMatured`每天把到期本金还给持有人（`BOND_REPAY`），`RedeemBonds`是离城时的提前赎回。到期还款可能把政府账户打成负数，由`Economy::FundGovernment`当天重新发债/印钞补上。
 - 天序号`day`：每次`Economy::Daily`加1（`AdvanceDay`），国债到期按它算。
 - **结息**（`PayInterest`，每月一次，由`Economy::Monthly`调用）：存款按`policy.depositRateBp`、债券按各自利率，年利率/12，政府付给市民，市民当场按所得税率缴税，和分红的处理一致。
-- 状态：天序号、存款表、国债表随社会段存档（`society_save.md`）。利率等参数在`GovernmentPolicy`里，不存档。
+- 状态：天序号、存款表、国债表随社会段存档（`society.md`）。利率等参数在`GovernmentPolicy`里，不存档。
 
 ## 依赖关系
 - 依赖：`Ledger`、`GovernmentPolicy`、`Citizen`（只用指针）。

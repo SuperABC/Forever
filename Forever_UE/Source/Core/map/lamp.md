@@ -3,7 +3,7 @@
 ## 职责
 
 `Lamps`是全图路灯的统一存储：把宿主(目前只有路网)提交的`LampRequests`(单盏/一排/一片，定义在
-`Source/Dependence/map/feature_spec.h`)按宿主参考系换算后展开成一盏盏`LampInstance`(位置、世界朝向、蓝图下标)。
+`Source/Dependence/map/feature.h`)按宿主参考系换算后展开成一盏盏`LampInstance`(位置、世界朝向、蓝图下标)。
 由`Map`持有(`Map::GetLamps()`)，UE层`UForeverLampFrameworkComponent`读出来逐盏生成`ALampElement`蓝图Actor。
 
 ## 关键设计
@@ -18,9 +18,9 @@
   `RoadnetMod::LayoutLamps(hostRoads)`再拷贝`mod->lamps`)后用路网的整图参考系展开。园区/建筑宿主目前没接，要接时照
   `InitVegetation`的写法给`ZoneMod`/`BuildingMod`加`LayoutLamps`/`lamps`即可，`ExpandRequests`已经与宿主无关。
 - **不存高度**——Z由UE层按`Map::SampleHeight`取。`id`从0递增。
-- **存档**：`world.map.lamps`段(蓝图路径表、全部`LampInstance`、`nextId`)，读档直接还原，不重新布置，见`map_save.md`。
+- **存档**：`world.map.lamps`段(蓝图路径表、全部`LampInstance`、`nextId`)，读档直接还原，不重新布置，见`map.md`。
 
 ## 依赖关系
 
-- 依赖：`map/feature_spec.h`(Dependence)、`map/vegetation.h`(`TreeFrame`)、`common/utility.h`(`GetRandom`)。
-- 被谁依赖：`map.h`(`Map::lamps`)、`map_save.cpp`、`Source/Forever/Framework/ForeverLampFrameworkComponent`。
+- 依赖：`map/feature.h`(Dependence)、`map/vegetation.h`(`TreeFrame`)、`common/utility.h`(`GetRandom`)。
+- 被谁依赖：`map.h`(`Map::lamps`)、`map.cpp`、`Source/Forever/Framework/ForeverLampFrameworkComponent`。

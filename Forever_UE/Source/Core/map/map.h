@@ -2,7 +2,7 @@
 
 #include "class.h"
 
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 #include "map/terrain_factory.h"
 #include "map/roadnet_factory.h"
 #include "map/zone_factory.h"
@@ -18,7 +18,7 @@
 #include "map/vegetation.h"
 #include "map/lamp.h"
 
-#include "common/request_handle.h"
+#include "common/handle.h"
 
 #include <string>
 #include <vector>
@@ -31,6 +31,7 @@
 #include <mutex>
 #include <atomic>
 #include <algorithm>
+#include "common/archive.h"
 
 
 // 10m*10m地图元素；hatches是地形挖洞标记(隧道口/地下室)，详见map.md。
@@ -97,7 +98,7 @@ private:
 
 // 地图聚合：Element存储、地形/路网/Zone/Building/植被/路灯的生成流程、导航图、寻址、门/电梯实体，详见map.md
 class Map {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	Map(int width, int height);
@@ -322,7 +323,7 @@ public:
 	// Forever层渲染小路时查。roadnet为空(InitRoadnet没跑或没有可用mod)时返回空字符串。
 	const std::string& GetPathRoadMaterial() const;
 
-	// 路网里编辑器手工设计的独立线路(见transit_data.h)，roadnet为空时返回空数据；Route::Build在--skip的route mod里用。
+	// 路网里编辑器手工设计的独立线路(见transit.h)，roadnet为空时返回空数据；Route::Build在--skip的route mod里用。
 	const TransitData& GetTransit() const;
 	// 该建筑是不是路网预设放出来的：是返回预设在output.presets里的原下标，否则-1。
 	int GetPresetIndexOfBuilding(const Building* building) const;
@@ -514,7 +515,7 @@ private:
 
 	// 读档时重建出来的"游离"Lot：自适应占位(PromoteAdaptiveRemainder)用过的嵌套子块，生成时
 	// 已经从父块的freeLots里摘掉、不归任何Lot持有，但还被building->GetParentLot()引用着。新开局
-	// 时这类子块没有任何持有者(一直存活到进程结束)；读档时由Map持有、析构时释放，见map_save.md。
+	// 时这类子块没有任何持有者(一直存活到进程结束)；读档时由Map持有、析构时释放，见map.md。
 	std::vector<Lot*> orphanLots;
 
 	// 门索引——不持有所有权(Door*的生命周期归Zone/Building/Room各自的doorEntities管)，
@@ -694,4 +695,58 @@ private:
 	mutable std::unordered_map<int, const Node*> nodeIndex;
 	mutable size_t nodeIndexAnchorCount = (size_t)-1;
 	mutable size_t nodeIndexExternCount = (size_t)-1;
+};
+
+
+// 段名。地图拆成5段，各自带段版本(版本表见common/save.cpp的GetSaveSectionVersions)
+#define SAVE_SECTION_MAP_TERRAIN "world.map.terrain"
+#define SAVE_SECTION_MAP_ROADNET "world.map.roadnet"
+#define SAVE_SECTION_MAP_STRUCTURES "world.map.structures"
+#define SAVE_SECTION_MAP_VEGETATION "world.map.vegetation"
+#define SAVE_SECTION_MAP_LAMPS "world.map.lamps"
+
+// 地图域的存档读写：存生成结果、指针换成编号，读档时重建对象，不调用任何mod的Layout/Distribute。
+// 相关类都把它声明成friend以直接读写私有字段。详见map.md
+class MapSaveCodec {
+public:
+	// 把map写进archive的5个地图段。
+	static void Save(const Map& map, SaveArchive& archive);
+
+	// 按archive里的5个地图段重建一张Map。失败返回nullptr并给出原因(这时已经建出来的部分
+	// 对象不保证释放干净——读档失败本来就要退回重新生成世界)。
+	static Map* Load(const SaveArchive& archive, std::string& error);
+
+	// 最近一次Save/Load的统计(各类对象数量、无法解析的引用数)，由UE层取出来打进Output Log。
+	static const std::string& GetLastReport();
+
+private:
+	static std::string lastReport;
+
+	struct SaveTables;
+	struct LoadTables;
+
+	static void WriteTerrain(const Map& map, ByteWriter& w);
+	static bool ReadTerrain(Map& map, ByteReader& r, std::string& error);
+
+	static void BuildSaveTables(const Map& map, SaveTables& t);
+	static void WriteRoadnet(const Map& map, const SaveTables& t, ByteWriter& w);
+	static bool ReadRoadnet(Map& map, LoadTables& t, ByteReader& r, std::string& error);
+
+	static void WriteStructures(const Map& map, const SaveTables& t, ByteWriter& w);
+	static bool ReadStructures(Map& map, LoadTables& t, ByteReader& r, std::string& error);
+
+	static void WriteVegetation(const Map& map, ByteWriter& w);
+	static bool ReadVegetation(Map& map, ByteReader& r, std::string& error);
+
+	static void WriteLamps(const Map& map, ByteWriter& w);
+	static bool ReadLamps(Map& map, ByteReader& r, std::string& error);
+
+	static void WriteNode(const Node& node, ByteWriter& w);
+	static Node ReadNode(ByteReader& r);
+	static void WriteConnection(const Connection& c, ByteWriter& w);
+	static Connection* ReadConnection(ByteReader& r);
+	static void WriteRoad(const Road& road, ByteWriter& w);
+	static Road* ReadRoad(ByteReader& r);
+	static void WriteFloor(const Floor& floor, ByteWriter& w);
+	static void ReadFloor(Floor& floor, ByteReader& r);
 };

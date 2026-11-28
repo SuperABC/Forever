@@ -13,7 +13,7 @@
 #pragma comment(lib, "gdi32.lib")
 #endif
 
-#include "request_handle.h"
+#include "common/handle.h"
 #include "json.h"
 
 // 图片解码：stb_image(公共领域单头文件)，整个实现编进这个.cpp。Windows下让它按UTF-8解读路径。

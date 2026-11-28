@@ -1,5 +1,5 @@
 #include "building_yuanshen.h"
-#include "common/mod_concepts.h"
+#include "common/mod.h"
 
 #include "map/building_factory.h"
 #include "story/script_factory.h"
@@ -9,7 +9,7 @@
 
 
 // 依赖声明见building_yuanshen.md。
-// 把宿主的随机host和debugf输出函数绑进本DLL自己那份Dependence，见Dependence/common/mod_concepts.md
+// 把宿主的随机host和debugf输出函数绑进本DLL自己那份Dependence，见Dependence/common/mod.md
 FOREVER_MOD_BIND_HOST
 
 extern "C" __declspec(dllexport) void* GetModDependencies() {

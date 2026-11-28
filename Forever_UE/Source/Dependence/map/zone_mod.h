@@ -1,9 +1,8 @@
 #pragma once
 
-#include "common/mod_test.h"
-#include "common/mod_state.h"
-#include "map/feature_spec.h"
-#include "map/general_geometry.h"
+#include "common/mod.h"
+#include "map/feature.h"
+#include "map/geometry.h"
 
 #include <string>
 #include <unordered_map>
@@ -21,7 +20,7 @@ struct ZoneWallSpec {
 	float unit = 0.f;
 };
 
-// 大门:位置数据(围墙据此让出空当)+door,door.mesh为空=只是空当,见feature_spec.h。
+// 大门:位置数据(围墙据此让出空当)+door,door.mesh为空=只是空当,见feature.h。
 struct ZoneGateSpec {
 	int direction = FACE_WEST;
 	float marginStart = 0.f;
@@ -69,7 +68,7 @@ public:
 	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
 	virtual const char* GetDisplay() { return GetName(); }
 
-	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod_test.h)。
+	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
 	// 被政府(公有)拥有的概率[0,1],Map::Checkin读取。
 	float stateOwnedChance = 0.2f;
@@ -112,7 +111,7 @@ public:
 
 	// 子类还必须实现static Assign(lots, emit, context)(基类不声明),通过RegisterZone注册,见zone_mod.md。
 
-	// ---- 存档(见common/mod_state.md) ----
+	// ---- 存档(见common/mod.md) ----
 	virtual void SaveState(StateWriter&) const {}
 	virtual void LoadState(StateReader&) {}
 	virtual int GetStateVersion() const { return 0; }

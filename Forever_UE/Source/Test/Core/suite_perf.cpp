@@ -4,7 +4,7 @@
 #include "world_build.h"
 
 #include "common/json.h"
-#include "common/world_step.h"
+#include "common/step.h"
 #include "map/map.h"
 #include "map/building.h"
 #include "map/room.h"

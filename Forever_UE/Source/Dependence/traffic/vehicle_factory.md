@@ -11,7 +11,7 @@
 - **`DestroyVehicle`必须走注册时mod提供的`deleter`**，不能Factory直接`delete`：通过`liveInstances`反查实例对应的注册id再取出`deleter`调用，保证跨DLL的`new`/`delete`成对。
 - **"启用"的含义**：已注册且在`config.json`的`vehicle_mods`数组里列出(即`configuredArgs`里有这个id)才算启用，`CreateVehicle`/`CheckRegistered`/`GetRegisteredIds`都据此判断，见`Source/Core/story/script.md`"mod_dependences"一节。
 - **参数传递**：调用方在`RegisterConcept`之前调用`SetModArgs`，把`config.json`数组解析出的(id, 参数字符串)表交给Factory，一直保留在`configuredArgs`里；`CreateVehicle`直接按id查出参数字符串传给`creator`，由mod自己的`creator`决定怎么用，Factory不替mod调用任何"创建后初始化"钩子。
-- **`GetLiveInstances()`**：返回当前存活实例和它们的注册id，存档收集各mod的命名计数器/状态版本用，见`Source/Dependence/common/mod_state.md`。
+- **`GetLiveInstances()`**：返回当前存活实例和它们的注册id，存档收集各mod的命名计数器/状态版本用，见`Source/Dependence/common/mod.md`。
 - `RegisterVehicle`多一个`CategoryFunc category`(static、无捕获，返回`const char*`的裸函数指针)，`GetCategory(id)`转发调用、`GetIdsByCategory(category)`返回该种类下所有已启用车型id：载具种类("car"/"bus"/"truck"/"plane"...)是车型的静态属性，不需要创建实例就能查。种类字符串是在注册时由工厂拷进自己的`std::string`里，不让Core持有mod那一侧的指针。停车位按种类挑车型，多个车型可以共用同一个种类名，见`Core/traffic/traffic.md`。
 
 ## 依赖关系

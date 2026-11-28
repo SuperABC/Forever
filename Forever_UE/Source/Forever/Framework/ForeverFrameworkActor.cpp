@@ -4,7 +4,7 @@
 #include "map/map.h"
 #include "map/room.h"
 #include "map/green.h"
-#include "map/polygon_util.h"
+#include "map/polygon.h"
 #include "populace/populace.h"
 #include "populace/citizen.h"
 #include "society/society.h"
@@ -26,22 +26,13 @@
 #include "player/player.h"
 #include "common/registry.h"
 #include "common/utility.h"
-#include "common/request_implement.h"
-#include "common/world_step.h"
+#include "common/implement.h"
+#include "common/step.h"
 #include "common/config.h"
 #include "common/error.h"
 #include "common/save.h"
 #include "common/random.h"
-#include "map/map_save.h"
-#include "industry/industry_save.h"
-#include "populace/populace_save.h"
-#include "society/society_save.h"
 #include "polit/polit.h"
-#include "polit/polit_save.h"
-#include "polit/polit_log.h"
-#include "traffic/traffic_save.h"
-#include "story/script_save.h"
-#include "player/player_save.h"
 #include "Player/ForeverCharacter.h"
 #include "Player/ForeverWeaponComponent.h"
 #include "common/json.h"
@@ -84,11 +75,9 @@
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Framework/ForeverTerrainFrameworkComponent.h"
 #include "Framework/ForeverWaterFrameworkComponent.h"
-#include "Framework/ForeverTrafficFrameworkComponent.h"
 #include "Framework/ForeverVegetationFrameworkComponent.h"
 #include "Framework/ForeverLampFrameworkComponent.h"
 #include "Mod/ForeverSaveSubsystem.h"
-#include "Framework/ForeverZoneFrameworkComponent.h"
 #include "Components/SceneComponent.h"
 
 AForeverFrameworkActor::AForeverFrameworkActor()
@@ -1306,7 +1295,7 @@ void AForeverFrameworkActor::TickSocietyDomain(bool crossedDay, RequestImplement
 
 void AForeverFrameworkActor::StepWorld(bool crossedDay)
 {
-	// 各Core域按固定顺序推进一步(Player已经推进了全局时钟)：和自动化测试共用同一份实现，见Core/common/world_step.md。
+	// 各Core域按固定顺序推进一步(Player已经推进了全局时钟)：和自动化测试共用同一份实现，见Core/common/step.md。
 	bool economyRan = false;
 	WorldStepHooks hooks = MakeStepHooks();
 	int32 immigrated = 0;

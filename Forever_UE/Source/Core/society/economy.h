@@ -7,7 +7,7 @@
 #include "society/market.h"
 #include "society/treasury.h"
 
-#include "common/request_handle.h"
+#include "common/handle.h"
 #include "common/utility.h"
 
 #include <cstdint>

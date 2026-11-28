@@ -6,7 +6,7 @@
 #include "map/building_factory.h"
 #include "map/room_factory.h"
 #include "map/component_factory.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 #include "map/cabin.h"
 
 #include <string>
@@ -19,7 +19,7 @@ struct ParkingSlot;
 // 楼梯/电梯/坡道：矩形+朝向+四面是否有墙。params是ratio+offset相对参数，InstanciateQuad(width,height)按楼体尺寸
 // 换算成楼体局部坐标(原点楼体左下角，未旋转)的绝对Quad，世界坐标转换见Building::LocalToWorld
 class Stair : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	explicit Stair(RectParams params);
@@ -28,7 +28,7 @@ public:
 	void SetDirection(int direction);
 	bool GetWall(int direction) const;
 	void AddWall(int direction);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见general_geometry.h WallStyle。
+	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
 	const WallStyle& GetWallStyle(int direction) const;
 	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
 	WallStyle& MutableWallStyle(int direction);
@@ -42,7 +42,7 @@ private:
 };
 
 class Elevator : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	explicit Elevator(RectParams params);
@@ -51,7 +51,7 @@ public:
 	void SetDirection(int direction);
 	bool GetWall(int direction) const;
 	void AddWall(int direction);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见general_geometry.h WallStyle。
+	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
 	const WallStyle& GetWallStyle(int direction) const;
 	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
 	WallStyle& MutableWallStyle(int direction);
@@ -65,7 +65,7 @@ private:
 };
 
 class Ramp : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	explicit Ramp(RectParams params);
@@ -74,7 +74,7 @@ public:
 	void SetDirection(int direction);
 	bool GetWall(int direction) const;
 	void AddWall(int direction);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见general_geometry.h WallStyle。
+	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
 	const WallStyle& GetWallStyle(int direction) const;
 	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
 	WallStyle& MutableWallStyle(int direction);
@@ -90,7 +90,7 @@ private:
 // 天花板/地板：纯矩形，没有方向/墙的概念——照抄老工程Ceiling/Ground，渲染层统一用一份
 // 薄slab表示(见ForeverBuildingFrameworkComponent.md)。
 class Ceiling : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	explicit Ceiling(RectParams params);
@@ -109,7 +109,7 @@ private:
 };
 
 class Ground : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	explicit Ground(RectParams params);
@@ -129,7 +129,7 @@ private:
 
 // 地板/天花板洞口：只有位置矩形。只有地下一层(离地表最近的basement)的Hatch会被Map转发进Map::AddHatch挖世界地形，见building.md
 class Hatch : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	explicit Hatch(RectParams params);
@@ -142,7 +142,7 @@ private:
 // 停车位矩形：矩形+开口朝向(朝通道)。BuildingMod::AssignParking按间距沿垂直朝向的方向把它切成若干ParkingSlot
 // 挂到某个房间上，见building.md"停车位"。矩形中心是车行导航里"parking"端点的位置。
 class Parking : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	explicit Parking(RectParams params);
@@ -159,7 +159,7 @@ private:
 // 走廊：矩形+四面是否有墙+门/窗开口，没有朝向概念(老工程Corridor没有direction字段，
 // 门/窗方向各自独立指定)。
 class Corridor : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	explicit Corridor(RectParams params);
@@ -171,7 +171,7 @@ public:
 	void AddDoor(int direction, std::vector<RectParams> positions, std::string tag = "");
 	const WallHole& GetWindows() const;
 	void AddWindow(int direction, std::vector<RectParams> positions);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见general_geometry.h WallStyle。
+	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
 	const WallStyle& GetWallStyle(int direction) const;
 	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
 	WallStyle& MutableWallStyle(int direction);
@@ -189,7 +189,7 @@ private:
 // 独立房间槽位：矩形+朝向+门/窗开口，隐含四面都有墙(不需要walls数组)——照抄老工程Single，
 // AssignRoom按这个槽位实例化出一个真正的Room。
 class Single : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	explicit Single(RectParams params);
@@ -201,7 +201,7 @@ public:
 	void AddDoor(int direction, std::vector<RectParams> positions, std::string tag = "");
 	const WallHole& GetWindows() const;
 	void AddWindow(int direction, std::vector<RectParams> positions);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见general_geometry.h WallStyle。
+	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
 	const WallStyle& GetWallStyle(int direction) const;
 	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
 	WallStyle& MutableWallStyle(int direction);
@@ -218,7 +218,7 @@ private:
 
 // 联排房间槽位：和Single同结构，ArrangeRow按目标面积把它切成若干个真正的Room。
 class Row : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	explicit Row(RectParams params);
@@ -230,7 +230,7 @@ public:
 	void AddDoor(int direction, std::vector<RectParams> positions, std::string tag = "");
 	const WallHole& GetWindows() const;
 	void AddWindow(int direction, std::vector<RectParams> positions);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见general_geometry.h WallStyle。
+	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
 	const WallStyle& GetWallStyle(int direction) const;
 	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
 	WallStyle& MutableWallStyle(int direction);
@@ -249,7 +249,7 @@ private:
 // 未做building自身旋转/世界偏移——渲染层/Map::InitBuildings()按需转换成世界坐标
 // (Building::LocalToWorld)。
 class Floor : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	Floor(int level, float width, float height);
@@ -296,7 +296,7 @@ private:
 	std::vector<Parking> parkings;
 };
 
-// 一个方向(0-3)的行人/车辆导航模板，结构相同——见general_geometry.h的NavigationXxxTemplate。
+// 一个方向(0-3)的行人/车辆导航模板，结构相同——见geometry.h的NavigationXxxTemplate。
 struct NavigationTemplate {
 	std::vector<NavigationNodeTemplate> nodes;
 	// 和nodes一一对应：独立节点在本层地面(0)到天花板(1)之间的高度比例，layout里节点的可选"height"字段，缺省0。
@@ -385,7 +385,7 @@ struct BuildingNavResult {
 // 已落地的Building(继承Quad)，独占一个BuildingMod实例，设计见building.md。
 // rotation不自存：转发parentLot->GetRotation()再叠加relativeRotation(园区内部建筑用，见SetParentLot)
 class Building : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 	// 实体脚本：Map::BuildZoneScript/BuildBuildingScripts直接读写快照字段并挂Script。
 	friend class Map;
@@ -420,12 +420,12 @@ public:
 	const std::vector<float>& GetFloorHeights() const; // 长度basements+layers，从下到上
 	// 楼体与building quad之间空隙的填充材质(mod->gapMaterial在Layout时的快照，空=不填充)。
 	const std::string& GetGapMaterialPath() const;
-	// mod->decorations按最终朝向换算后的世界摆位(DecorationInstance见feature_spec.h)，UE层只在
+	// mod->decorations按最终朝向换算后的世界摆位(DecorationInstance见feature.h)，UE层只在
 	// 近处LOD按这份数据生成组件，见building.md"自定义模型"一节。
 	const std::vector<DecorationInstance>& GetDecorations() const;
 
 	// mod声明式字段在Layout()时拷贝下来的快照——UE层/Traffic读这几份，不直接读mod：读档时mod是
-	// 重新创建的空实例(Layout不会再跑，见map_save.md)，mod->floors/cabins/stationMod都是空的。
+	// 重新创建的空实例(Layout不会再跑，见map.md)，mod->floors/cabins/stationMod都是空的。
 	// 查不到这一层的模板记录时GetFloorSpec返回nullptr。
 	const FloorLayoutSpec* GetFloorSpec(int level) const;
 	const std::unordered_map<int, FloorLayoutSpec>& GetFloorSpecs() const;

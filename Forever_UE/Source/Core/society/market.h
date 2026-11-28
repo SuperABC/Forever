@@ -12,7 +12,7 @@
 // 股市：每个组织一支股票，股价由基本面（组织账户余额/总股数）乘一个随买卖压力浮动的系数得出，
 // 当天的买卖单在Clear里按同一成交价撮合。详见market.md。
 class Market {
-	// 存档：SocietySaveCodec直接读写私有字段(society_save.md)。
+	// 存档：SocietySaveCodec直接读写私有字段(society.md)。
 	friend class SocietySaveCodec;
 public:
 	// 成交价下限(分/股)，避免账户余额很小时股价归零。

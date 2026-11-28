@@ -5,7 +5,7 @@
 持有全部23个concept(对照表见`common/loader.md`)的`ModLoader`+23个Factory，把"mod dll的发现/注册"和
 "每个持有者(`Map`/`Populace`/`Society`/`Story`/`Industry`/`Traffic`/`Player`)每次开局实际生成一遍对象、
 结束时释放、下次开局重新生成"这两件事在生命周期上彻底分开：dll只加载一次，持有者只持有Factory的引用。
-`common/`是Core里各域都可以依赖的顶层位置(和`request_implement.h`的`RequestHandle`实现同款定位)。
+`common/`是Core里各域都可以依赖的顶层位置(和`implement.h`的`RequestHandle`实现同款定位)。
 
 ## 关键设计
 
@@ -38,11 +38,11 @@
   Core里凡是"对23个concept各做一遍"的事都从它遍历：`RegisterMods`(注册)、`ReloadModArgs`(灌参数)、`CheckModRegistered`(查询)、
   `GetLiveInstanceCounts`/`UnloadMods`(数活实例、注销)，以及`save.cpp`的`GetConceptOps`(存档的逐concept操作)。
   以前这些地方各列一遍23行，加一个concept要改六七处，漏一处编译不报错、运行时悄悄不对。
-- **导出函数名和json key不在这里重复写**：`RegisterMods`用`FindModConceptDescriptor(conceptKey)`从Dependence的`mod_concepts`表里查
+- **导出函数名和json key不在这里重复写**：`RegisterMods`用`FindModConceptDescriptor(conceptKey)`从Dependence`common/mod.h`的concept描述表里查
   `RegisterMod<Concepts>`/`FinishMod<Concepts>`，`ReloadModArgs`用`ModConceptJsonKey(conceptKey)`算`"<concept>_mods"`。
 - **自检**：`Registry`构造时`CheckConceptList()`核对这份清单和`GetModConceptDescriptors()`一一对上(不多、不少、不重复)，
   对不上抛`InternalException`。CoreTest的mods套件另有一条看得见的检查。
-- **新增concept要改的地方**：①`Dependence/common/mod_concepts.cpp`的导出符号表加一行；②`registry.h`的`ForEachConcept`加一行、
+- **新增concept要改的地方**：①`Dependence/common/mod.cpp`的导出符号表加一行；②`registry.h`的`ForEachConcept`加一行、
   加getter和成员(这三处挨在一起)；③`Test/Mod/mod_checks.cpp`的`AllFactories`和`ModTestHost`各加一行(ModTest启动时也会核对)。
   ②里漏了`ForEachConcept`那一行，自检会报错；别的地方不用再动。
 - 为什么不用宏从一张表生成成员和getter：那样能只剩一份，但`GetTerrainFactory`这类名字由宏拼出来，编辑器里跳转和搜索都不好用。
@@ -105,4 +105,4 @@
   `Source/Forever/Framework/ForeverFrameworkActor.cpp`(`BeginPlay()`里调`RefreshMods()`)。
 
 ## 种子(`--seed`)
-`ReloadModArgs`先`RandomRegistry::Reset()`，再读config顶层`seed`登记全局种子，并对每个`<concept>_mods`条目用`RandomRegistry::ExtractSeed`剥掉`--seed N`(mod构造函数收到的参数里没有它)、把种子登记给该mod id。23个concept因此都自动支持`--seed`。`ModLoader::LoadHandle`加载DLL后调用它导出的`BindModHost`(见`FOREVER_MOD_BIND_HOST`，`Dependence/common/mod_concepts.md`)，把Core的随机host和`debugf`输出函数交给DLL自己那份Dependence。详见`Dependence/common/random.md`。
+`ReloadModArgs`先`RandomRegistry::Reset()`，再读config顶层`seed`登记全局种子，并对每个`<concept>_mods`条目用`RandomRegistry::ExtractSeed`剥掉`--seed N`(mod构造函数收到的参数里没有它)、把种子登记给该mod id。23个concept因此都自动支持`--seed`。`ModLoader::LoadHandle`加载DLL后调用它导出的`BindModHost`(见`FOREVER_MOD_BIND_HOST`，`Dependence/common/mod.md`)，把Core的随机host和`debugf`输出函数交给DLL自己那份Dependence。详见`Dependence/common/random.md`。

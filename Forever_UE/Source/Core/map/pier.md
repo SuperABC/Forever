@@ -13,4 +13,4 @@
 - **链必须是 Core 深拷贝**：mod DLL 里分配的 `Connection` 内部缓存不能在 Core 里直接改（跨 DLL 分配器），调用方先在 Core 里复制再传进来。
 
 ## 依赖关系
-`map/general_geometry.h`（`Connection`、`PierRequest`），读地形高度用 `Map::SampleHeight`（`pier.cpp` 里 include `map/map.h`）。使用方：`traffic/route.cpp`、`map/roadnet.cpp`。
+`map/geometry.h`（`Connection`、`PierRequest`），读地形高度用 `Map::SampleHeight`（`pier.cpp` 里 include `map/map.h`）。使用方：`traffic/route.cpp`、`map/roadnet.cpp`。

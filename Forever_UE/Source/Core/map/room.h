@@ -4,7 +4,7 @@
 
 #include "map/room_mod.h"
 #include "map/room_factory.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 
 #include <cstdint>
 #include <string>
@@ -41,7 +41,7 @@ struct ParkingSlot {
 
 // Building内部布局实例化出来的房间，继承Quad(建筑楼体局部坐标系下的矩形)，设计见room.md
 class Room : public Quad {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 	// 实体脚本：Map::BuildZoneScript/BuildBuildingScripts直接读写快照字段并挂Script。
 	friend class Map;
@@ -106,7 +106,7 @@ public:
 	void SetNavigationNode(Node* node);
 
 	// 4类占位能力：构造时mod->SetProperty()之后从mod同名字段拷贝的快照(读档时直接按存档恢复，
-	// 不依赖重新创建的mod再算一遍)。见room_mod.h、map_save.md。
+	// 不依赖重新创建的mod再算一遍)。见room_mod.h、map.md。
 	bool IsResidence() const;
 	int ResidenceCapacity() const;
 	bool IsWorkspace() const;
@@ -122,7 +122,7 @@ public:
 	// 调mod->Layout(BuildLayoutInfo())，把mod用AddFurniture摆的家具(房间局部米)换算成世界摆位存到这里；
 	// 随Room存档，读档不再重新Layout。UE层只读GetFurniture()。
 	void LayoutFurniture();
-	// 房间局部矩形(米)、层高和门窗洞(换算到房间局部系的墙)，见feature_spec.h的RoomLayoutInfo。
+	// 房间局部矩形(米)、层高和门窗洞(换算到房间局部系的墙)，见feature.h的RoomLayoutInfo。
 	RoomLayoutInfo BuildLayoutInfo() const;
 	const std::vector<DecorationInstance>& GetFurniture() const;
 	// 房间mod在Layout里用PlaceAsset/PlaceFixture放的物品：按mod的两张清单创建Asset实例，算好地面摆位(同家具的换算)，

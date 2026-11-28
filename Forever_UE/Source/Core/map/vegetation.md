@@ -3,7 +3,7 @@
 ## 职责
 
 `Vegetation`是全图植被的统一存储：把三个宿主(路网/园区/建筑)提交的`TreeRequests`(单棵/一排/一片，定义在
-`Source/Dependence/map/feature_spec.h`)按宿主参考系换算后展开成一棵棵`TreeInstance`（位置、绕Z轴旋转、最终缩放、
+`Source/Dependence/map/feature.h`)按宿主参考系换算后展开成一棵棵`TreeInstance`（位置、绕Z轴旋转、最终缩放、
 mesh下标）。由`Map`持有（`Map::GetVegetation()`），UE层`UForeverVegetationFrameworkComponent`一次性
 读出来按mesh分组实例化渲染。
 
@@ -33,7 +33,7 @@ mesh下标）。由`Map`持有（`Map::GetVegetation()`），UE层`UForeverVeget
 
 ## 依赖关系
 
-- 依赖：`map/feature_spec.h`(Dependence)、`common/utility.h`(`GetRandom`/`GetRandomNormal`)。
+- 依赖：`map/feature.h`(Dependence)、`common/utility.h`(`GetRandom`/`GetRandomNormal`)。
 - 被谁依赖：`map.h`(`Map::vegetation`)、`Source/Forever/Framework/ForeverVegetationFrameworkComponent`。
 
 ## 补充说明

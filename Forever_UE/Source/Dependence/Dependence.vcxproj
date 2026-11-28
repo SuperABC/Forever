@@ -80,18 +80,16 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="common\path.cpp" />
     <ClCompile Include="common\error.cpp" />
     <ClCompile Include="common\json.cpp" />
-    <ClCompile Include="common\mod_state.cpp" />
-    <ClCompile Include="common\mod_args.cpp" />
-    <ClCompile Include="common\mod_test.cpp" />
-    <ClCompile Include="common\mod_concepts.cpp" />
-    <ClCompile Include="common\save_archive.cpp" />
+    <ClCompile Include="common\mod.cpp" />
+    <ClCompile Include="common\archive.cpp" />
     <ClCompile Include="common\random.cpp" />
     <ClCompile Include="common\utility.cpp" />
-    <ClCompile Include="common\request_handle.cpp" />
-    <ClCompile Include="map\general_geometry.cpp" />
-    <ClCompile Include="map\feature_spec.cpp" />
+    <ClCompile Include="common\handle.cpp" />
+    <ClCompile Include="map\geometry.cpp" />
+    <ClCompile Include="map\feature.cpp" />
     <ClCompile Include="map\roadnet_mod.cpp" />
     <ClCompile Include="map\building_mod.cpp" />
     <ClCompile Include="story\expression.cpp" />
@@ -124,7 +122,7 @@
     <ClCompile Include="map\terrain_mod.cpp" />
     <ClCompile Include="map\zone_mod.cpp" />
     <ClCompile Include="map\green_mod.cpp" />
-    <ClCompile Include="map\polygon_util.cpp" />
+    <ClCompile Include="map\polygon.cpp" />
     <ClCompile Include="map\component_mod.cpp" />
     <ClCompile Include="map\room_mod.cpp" />
     <ClCompile Include="player\asset_mod.cpp" />
@@ -143,33 +141,30 @@
     <ClCompile Include="traffic\station_mod.cpp" />
     <ClCompile Include="traffic\vehicle_mod.cpp" />
     <ClCompile Include="polit\party_factory.cpp" />
-    <ClCompile Include="map\transit_data.cpp" />
+    <ClCompile Include="map\transit.cpp" />
     <ClCompile Include="polit\party_mod.cpp" />
-    <ClCompile Include="polit\policy_ids.cpp" />
+    <ClCompile Include="polit\agenda.cpp" />
 </ItemGroup>
   <ItemGroup>
     <ClInclude Include="common\error.h" />
     <ClInclude Include="common\json.h" />
-    <ClInclude Include="common\save_archive.h" />
-    <ClInclude Include="common\mod_state.h" />
-    <ClInclude Include="common\mod_args.h" />
-    <ClInclude Include="common\mod_test.h" />
-    <ClInclude Include="common\mod_concepts.h" />
+    <ClInclude Include="common\archive.h" />
+    <ClInclude Include="common\mod.h" />
     <ClInclude Include="common\random.h" />
     <ClInclude Include="common\utility.h" />
-    <ClInclude Include="common\request_handle.h" />
-    <ClInclude Include="map\general_geometry.h" />
-    <ClInclude Include="map\feature_spec.h" />
+    <ClInclude Include="common\handle.h" />
+    <ClInclude Include="map\geometry.h" />
+    <ClInclude Include="map\feature.h" />
     <ClInclude Include="story\expression.h" />
     <ClInclude Include="story\change.h" />
     <ClInclude Include="story\event.h" />
     <ClInclude Include="story\dialog.h" />
     <ClInclude Include="map\terrain_mod.h" />
     <ClInclude Include="map\roadnet_mod.h" />
-    <ClInclude Include="map\transit_data.h" />
+    <ClInclude Include="map\transit.h" />
     <ClInclude Include="map\zone_mod.h" />
     <ClInclude Include="map\green_mod.h" />
-    <ClInclude Include="map\polygon_util.h" />
+    <ClInclude Include="map\polygon.h" />
     <ClInclude Include="map\building_mod.h" />
     <ClInclude Include="map\component_mod.h" />
     <ClInclude Include="map\room_mod.h" />
@@ -213,7 +208,7 @@
     <ClInclude Include="traffic\vehicle_factory.h" />
     <ClInclude Include="polit\party_mod.h" />
     <ClInclude Include="polit\party_factory.h" />
-    <ClInclude Include="polit\policy_ids.h" />
+    <ClInclude Include="polit\agenda.h" />
 </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

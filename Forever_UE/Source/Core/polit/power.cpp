@@ -1,6 +1,6 @@
 #include "polit/power.h"
 
-#include "polit/policy_ids.h"
+#include "polit/agenda.h"
 
 
 using namespace std;

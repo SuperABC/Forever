@@ -63,7 +63,7 @@ mod 在 `BuildTrack` 里用 `AddPier(mesh, chains, defaultSpacing, minSpacing, r
 ## 依赖关系
 
 - 依赖：`Core/map/map.h`、`Core/traffic/station.h`、`Core/traffic/vehicle.h`、`traffic/route_mod.h`/`route_factory.h`。
-- 被谁依赖：`Core/traffic/traffic.cpp`（`InitRoutes`/`InitTransitVehicles`/`Tick`）、`traffic_save.cpp`、`Forever/Framework/ForeverTrafficFrameworkComponent.cpp`（调试线/铺轨/公交物理接管）、`Forever/UI/MapWidget.cpp`。
+- 被谁依赖：`Core/traffic/traffic.cpp`（`InitRoutes`/`InitTransitVehicles`/`Tick`）、`traffic.cpp`、`Forever/Framework/ForeverTrafficFrameworkComponent.cpp`（调试线/铺轨/公交物理接管）、`Forever/UI/MapWidget.cpp`。
 
 ## 手动线路（2026-11-23）
 

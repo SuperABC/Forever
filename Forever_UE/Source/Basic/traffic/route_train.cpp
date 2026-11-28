@@ -2,7 +2,7 @@
 
 #include "route_common.h"
 #include "station_train.h"
-#include "common/mod_args.h"
+#include "common/mod.h"
 
 #include <algorithm>
 #include <array>

@@ -4,7 +4,7 @@
 
 #include "map/green_mod.h"
 #include "map/green_factory.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 
 #include <string>
 #include <utility>
@@ -13,7 +13,7 @@
 
 // 已落地的绿化区(路网指定的多边形)，独占一个GreenMod实例，设计见green.md。
 class Green {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 	// 导航节点由Map::InitGreens建，直接读写圆的节点字段。
 	friend class Map;

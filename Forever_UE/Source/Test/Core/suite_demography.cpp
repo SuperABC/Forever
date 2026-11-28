@@ -6,7 +6,7 @@
 
 #include "common/random.h"
 #include "common/utility.h"
-#include "common/world_step.h"
+#include "common/step.h"
 #include "map/building.h"
 #include "map/map.h"
 #include "map/room.h"

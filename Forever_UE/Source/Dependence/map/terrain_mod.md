@@ -43,9 +43,9 @@
 
 ## 依赖关系
 
-- 依赖：`common/mod_state.h`（纯C++，不依赖Core/UE）。
+- 依赖：`common/mod.h`（纯C++，不依赖Core/UE）。
 - 被谁依赖：`Source/Core/map/terrain.h`（`Terrain`包装类持有`TerrainMod*`）、
   `Source/Basic/map/terrain_*.h`（`OceanTerrain`/`MountainTerrain`）、
   `Forever_Mod/Empty`的`EmptyTerrain`demo mod。
 
-- 带存档钩子(`SaveState`/`LoadState`/`GetStateVersion`/`GetInstanceCounter`/`SetInstanceCounter`)，默认不存任何东西，见`common/mod_state.md`。
+- 带存档钩子(`SaveState`/`LoadState`/`GetStateVersion`/`GetInstanceCounter`/`SetInstanceCounter`)，默认不存任何东西，见`common/mod.md`。

@@ -2,7 +2,7 @@
 
 #include "player/app.h"
 #include "player/canvas.h"
-#include "common/request_handle.h"
+#include "common/handle.h"
 
 #include <string>
 #include <vector>
@@ -32,7 +32,7 @@ public:
 	// 每帧调用一次
 	// @canvas: 画布，不持有所有权
 	// @ms: 距上一帧的毫秒数
-	// @request: 向Core发请求的句柄(主屏日期/时间靠Get "game time"，见Core/common/request_implement.md)
+	// @request: 向Core发请求的句柄(主屏日期/时间靠Get "game time"，见Core/common/implement.md)
 	// @return: 0表示继续，非0表示请求关闭整个手机UI(目前只有Home界面按ESC才会触发)
 	// 打开过(在最近任务里、还没被关掉)的App每帧都跑：前台那个用canvas画，其余的用一块关掉绘制的画布(hiddenCanvas)
 	// 只跑逻辑(比如Music app放完一首接下一首)。后台App没有输入。

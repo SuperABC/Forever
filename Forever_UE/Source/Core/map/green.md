@@ -6,7 +6,7 @@
 
 ## 关键设计
 
-- **多边形规整**：读入后用`EnsurePositiveArea`统一成有符号面积>0(`Dependence/map/polygon_util.md`)；顶点顺序翻转时每条连路边的下标按`(n-2-i+2n)%n`重映射(编辑器导出时已规整过，Core再做一次兜底)。自交/少于3点的多边形跳过并打警告。
+- **多边形规整**：读入后用`EnsurePositiveArea`统一成有符号面积>0(`Dependence/map/polygon.md`)；顶点顺序翻转时每条连路边的下标按`(n-2-i+2n)%n`重映射(编辑器导出时已规整过，Core再做一次兜底)。自交/少于3点的多边形跳过并打警告。
 - **连路(`Link{edge, road}`)**：多边形第`edge`条边(`points[edge]→points[(edge+1)%n]`)连到一条`Road`。可以多条边连多条路，也可以一条都不连(`IsLinked()==false`，只做景观，没有行人入口、不能地址导航)。接入点**不存**，按每个圆各自算(见下)。
 - **`Layout(xy, links)`**：先拷多边形/包围盒，在mod实例的`RandomScope(GetInstanceStream(mod))`里调`mod->Layout(shape)`，然后把mod输出整理成Core自己的快照(读档时mod是空实例，运行时只读快照)：
   - **装饰物**：包围盒系→世界坐标(`position[0]*宽+position[1]`，高同理)，**多边形外的丢弃**；`yaw`度→弧度。`z`是离地高度，UE层再加地形高度。
@@ -18,9 +18,9 @@
 
 ## 存档
 
-`map_save.cpp`在structures段末尾追加greens块：mod id+mod状态、名字、多边形、links(road下标)、保留的圆(含节点id)、装饰物快照；读档`CreateGreen`+`ReadModState`再回填，**不重跑Layout**。按项目约定没升版本。
+`map.cpp`在structures段末尾追加greens块：mod id+mod状态、名字、多边形、links(road下标)、保留的圆(含节点id)、装饰物快照；读档`CreateGreen`+`ReadModState`再回填，**不重跑Layout**。按项目约定没升版本。
 
 ## 依赖关系
 
-- 依赖：`map/green_mod.h`、`map/green_factory.h`、`map/polygon_util.h`、`map/general_geometry.h`。
-- 被谁依赖：`map/map.h/.cpp`(`greens`、`InitGreens`、`LocateGreen`、`PlanPedestrianRouteToGreen/FromGreen`、植被展开)、`map_save.cpp`、`populace/citizen.*`(`currentGreen`)、UE层`ForeverGreenFrameworkComponent`/`ForeverTrafficFrameworkComponent`。
+- 依赖：`map/green_mod.h`、`map/green_factory.h`、`map/polygon.h`、`map/geometry.h`。
+- 被谁依赖：`map/map.h/.cpp`(`greens`、`InitGreens`、`LocateGreen`、`PlanPedestrianRouteToGreen/FromGreen`、植被展开)、`map.cpp`、`populace/citizen.*`(`currentGreen`)、UE层`ForeverGreenFrameworkComponent`/`ForeverTrafficFrameworkComponent`。

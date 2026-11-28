@@ -11,7 +11,7 @@
 #include "UObject/ConstructorHelpers.h"
 
 #include "map/map.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 
 #define HEIGHT_EPSILON 0.002f
 // 顶点法线用高度场中心差分求，差分步长(element)：各级LOD统一，大于L0顶点间距(1/16)以抹开单个格点的台阶感。

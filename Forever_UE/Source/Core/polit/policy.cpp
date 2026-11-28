@@ -1,6 +1,6 @@
 #include "polit/policy.h"
 
-#include "polit/policy_ids.h"
+#include "polit/agenda.h"
 
 #include <algorithm>
 #include <cmath>

@@ -5,7 +5,7 @@
 // 全局天气状态，由Player持有(和游戏时钟同域)。只管"现在是什么天气"和"什么时候自动换"，
 // 表现(云/雨雪/风/光照)全在UE层的UForeverWeatherFrameworkComponent。详见weather.md。
 class Weather {
-	// 存档：PlayerSaveCodec直接读写私有字段(player_save.md)。
+	// 存档：PlayerSaveCodec直接读写私有字段(player.md)。
 	friend class PlayerSaveCodec;
 public:
 	enum class Type {

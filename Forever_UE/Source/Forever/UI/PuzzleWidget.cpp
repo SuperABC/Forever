@@ -14,7 +14,7 @@
 #include "UI/CanvasInputTranslation.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
-#include "common/request_implement.h"
+#include "common/implement.h"
 #include "common/registry.h"
 #include "common/error.h"
 #include "story/event.h"

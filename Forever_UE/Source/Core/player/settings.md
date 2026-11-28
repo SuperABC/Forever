@@ -28,4 +28,4 @@
 
 ## 依赖关系
 - 依赖：`common/utility.h`(`ValueType`)、`common/json.h`(`FromJson`)。
-- 被谁依赖：`Player`、`player_save.cpp`、`common/request_implement.cpp`、`story/script.cpp`(`global_settings`解析)、UE的`AForeverFrameworkActor`(开局应用)和`UForeverStoryFrameworkComponent`(同步system变量)。
+- 被谁依赖：`Player`、`player.cpp`、`common/implement.cpp`、`story/script.cpp`(`global_settings`解析)、UE的`AForeverFrameworkActor`(开局应用)和`UForeverStoryFrameworkComponent`(同步system变量)。

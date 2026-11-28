@@ -52,7 +52,7 @@
     清醒16小时(68%)约睡7.5小时；0%睡16小时。
   - **睡觉**：`BeginSleep(now, hours)`记下`sleepUntil`；睡着期间不掉瞌睡值，到点`Populace::Tick`调`WakeUp()`回满。`Citizen`不管"跳过这段时间"。
   - **强制睡觉**：瞌睡值掉到0时`Populace::Tick`就地`BeginSleep(now, kForcedSleepHours=16)`并把他记进`forcedSleepers`。这一步写在Core里，不走脚本；
-    世界要跟着跳时间，由`WorldStep::TickPopulace`发一条`player_sleep`(见`common/world_step.md`)。能掉到0的只有玩家正在操控的市民。
+    世界要跟着跳时间，由`WorldStep::TickPopulace`发一条`player_sleep`(见`common/step.md`)。能掉到0的只有玩家正在操控的市民。
   - 玩家主动睡觉走脚本指令`player_sleep`(床的脚本`Resource/Story/fixture_bed.script`)，UE层执行。瞌睡值、是否在睡、`sleepUntil`随人口段存档。
 - **`IsInEconomy`**：false的市民不分配住处、不产生每日需求、不参与招聘/交税/补助（钱包照开）。开局市民默认true，
   `spawn_npc`的`economy`字段可置false。**不存档**：读档时开局市民都是true，spawn出来的false市民存档里本来
@@ -113,4 +113,4 @@
 行进目的地可以是绿化区：`BeginWalkToGreen(path, green, circle, now, speed)`写`walkGreen/walkGreenCircle`(此时`walkDestination`为空)，`GetWalkGreen/GetWalkGreenCircle`读；
 `IsWalking()`两种目的地都算。`AdvanceWalk`走完：目的地是绿化区=`SetCurrentGreen`+位置落在路径终点(不`ClearPosition`)，是房间=`SetCurrentRoom`+`ClearPosition`；
 `RebaseWalk`(存档时改写剩余路径)和`BeginWalk`/`EndWalk`/`Die`/`Depart`都认绿化目的地并清绿化状态。
-存档(`populace_save.cpp`，追加在人口段末尾)：`currentGreen`(`Map::GetGreens()`下标+圆序号)和`walkGreen`(同)，读档依赖地图绿化区先恢复。
+存档(`populace.cpp`，追加在人口段末尾)：`currentGreen`(`Map::GetGreens()`下标+圆序号)和`walkGreen`(同)，读档依赖地图绿化区先恢复。

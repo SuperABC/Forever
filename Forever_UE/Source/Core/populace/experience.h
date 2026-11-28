@@ -77,7 +77,7 @@ private:
 
 // 一对多：指向“我自己”任职的组织。
 class JobExperience : public Experience {
-	// 存档：SocietySaveCodec直接读写私有字段(society_save.md)。
+	// 存档：SocietySaveCodec直接读写私有字段(society.md)。
 	friend class SocietySaveCodec;
 public:
 	JobExperience(Organization* organization, int beginYear, int endYear = -1);

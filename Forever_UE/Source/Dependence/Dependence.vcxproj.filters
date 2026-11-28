@@ -30,37 +30,31 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="common\path.cpp">
+      <Filter>common</Filter>
+    </ClCompile>
     <ClCompile Include="common\error.cpp">
       <Filter>common</Filter>
     </ClCompile>
     <ClCompile Include="common\json.cpp">
       <Filter>common</Filter>
     </ClCompile>
-    <ClCompile Include="common\mod_state.cpp">
+    <ClCompile Include="common\mod.cpp">
       <Filter>common</Filter>
     </ClCompile>
-    <ClCompile Include="common\mod_args.cpp">
-      <Filter>common</Filter>
-    </ClCompile>
-    <ClCompile Include="common\mod_test.cpp">
-      <Filter>common</Filter>
-    </ClCompile>
-    <ClCompile Include="common\mod_concepts.cpp">
-      <Filter>common</Filter>
-    </ClCompile>
-    <ClCompile Include="common\save_archive.cpp">
+    <ClCompile Include="common\archive.cpp">
       <Filter>common</Filter>
     </ClCompile>
     <ClCompile Include="common\utility.cpp">
       <Filter>common</Filter>
     </ClCompile>
-    <ClCompile Include="common\request_handle.cpp">
+    <ClCompile Include="common\handle.cpp">
       <Filter>common</Filter>
     </ClCompile>
-    <ClCompile Include="map\general_geometry.cpp">
+    <ClCompile Include="map\geometry.cpp">
       <Filter>map</Filter>
     </ClCompile>
-    <ClCompile Include="map\feature_spec.cpp">
+    <ClCompile Include="map\feature.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="map\roadnet_mod.cpp">
@@ -159,7 +153,7 @@
     <ClCompile Include="map\green_mod.cpp">
       <Filter>map</Filter>
     </ClCompile>
-    <ClCompile Include="map\polygon_util.cpp">
+    <ClCompile Include="map\polygon.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="map\component_mod.cpp">
@@ -216,13 +210,13 @@
     <ClCompile Include="polit\party_factory.cpp">
       <Filter>polit</Filter>
     </ClCompile>
-    <ClCompile Include="map\transit_data.cpp">
+    <ClCompile Include="map\transit.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="polit\party_mod.cpp">
       <Filter>polit</Filter>
     </ClCompile>
-    <ClCompile Include="polit\policy_ids.cpp">
+    <ClCompile Include="polit\agenda.cpp">
       <Filter>polit</Filter>
     </ClCompile>
     <ClCompile Include="common\random.cpp">
@@ -236,31 +230,22 @@
     <ClInclude Include="common\json.h">
       <Filter>common</Filter>
     </ClInclude>
-    <ClInclude Include="common\save_archive.h">
+    <ClInclude Include="common\archive.h">
       <Filter>common</Filter>
     </ClInclude>
-    <ClInclude Include="common\mod_state.h">
-      <Filter>common</Filter>
-    </ClInclude>
-    <ClInclude Include="common\mod_args.h">
-      <Filter>common</Filter>
-    </ClInclude>
-    <ClInclude Include="common\mod_test.h">
-      <Filter>common</Filter>
-    </ClInclude>
-    <ClInclude Include="common\mod_concepts.h">
+    <ClInclude Include="common\mod.h">
       <Filter>common</Filter>
     </ClInclude>
     <ClInclude Include="common\utility.h">
       <Filter>common</Filter>
     </ClInclude>
-    <ClInclude Include="common\request_handle.h">
+    <ClInclude Include="common\handle.h">
       <Filter>common</Filter>
     </ClInclude>
-    <ClInclude Include="map\general_geometry.h">
+    <ClInclude Include="map\geometry.h">
       <Filter>map</Filter>
     </ClInclude>
-    <ClInclude Include="map\feature_spec.h">
+    <ClInclude Include="map\feature.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="story\expression.h">
@@ -281,7 +266,7 @@
     <ClInclude Include="map\roadnet_mod.h">
       <Filter>map</Filter>
     </ClInclude>
-    <ClInclude Include="map\transit_data.h">
+    <ClInclude Include="map\transit.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\zone_mod.h">
@@ -290,7 +275,7 @@
     <ClInclude Include="map\green_mod.h">
       <Filter>map</Filter>
     </ClInclude>
-    <ClInclude Include="map\polygon_util.h">
+    <ClInclude Include="map\polygon.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\building_mod.h">
@@ -422,7 +407,7 @@
     <ClInclude Include="polit\party_factory.h">
       <Filter>polit</Filter>
     </ClInclude>
-    <ClInclude Include="polit\policy_ids.h">
+    <ClInclude Include="polit\agenda.h">
       <Filter>polit</Filter>
     </ClInclude>
     <ClInclude Include="common\random.h">

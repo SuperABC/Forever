@@ -35,7 +35,7 @@
 
 ## 依赖关系
 
-- 依赖：`Framework/ForeverBuildingFrameworkComponent.h`(`framework` 弱引用回调)、`Core/map/{map,building,room,door,general_geometry}.h`、`Element/DoorComponent.h`、`ProceduralMeshComponent`(远处 LOD)、`UInstancedStaticMeshComponent`、`UBoxComponent`、`UMaterialInstanceDynamic`、`TQueue`。
+- 依赖：`Framework/ForeverBuildingFrameworkComponent.h`(`framework` 弱引用回调)、`Core/map/{map,building,room,door,geometry}.h`、`Element/DoorComponent.h`、`ProceduralMeshComponent`(远处 LOD)、`UInstancedStaticMeshComponent`、`UBoxComponent`、`UMaterialInstanceDynamic`、`TQueue`。
 - 被谁依赖：`UForeverBuildingFrameworkComponent::GenerateBuildings()`(`SpawnActor<ABuildingElement>()`+`Init()`)；`AForeverFrameworkActor::DescribeLocation`/玩家房间判定通过 `FindBuildingOfBox`/`FindRoomOfBox`/`FindForBuilding`；`RefreshCabinOptions` 供 `RefreshInteractOptions` 调用。
 
 ## 补充说明

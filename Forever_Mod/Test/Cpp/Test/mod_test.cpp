@@ -1,10 +1,10 @@
 #include "story/script_factory.h"
-#include "common/mod_concepts.h"
+#include "common/mod.h"
 #include "script_test.h"
 
 #pragma comment(lib, "Dependence.lib")
 
-// 把宿主的随机host和debugf输出函数绑进本DLL自己那份Dependence，见Dependence/common/mod_concepts.md
+// 把宿主的随机host和debugf输出函数绑进本DLL自己那份Dependence，见Dependence/common/mod.md
 FOREVER_MOD_BIND_HOST
 
 extern "C" __declspec(dllexport) void* GetModDependencies() {

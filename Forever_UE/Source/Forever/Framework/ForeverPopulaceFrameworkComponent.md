@@ -115,7 +115,7 @@ Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从
 ## 依赖关系
 
 - 依赖：`Element/CitizenElement.h`、`Controller/CitizenController.h`、`Source/Core`的`populace/populace.h`/`citizen.h`、
-  `map/map.h`/`building.h`/`room.h`/`general_geometry.h`、`UForeverTrafficFrameworkComponent`（测试折线）、
+  `map/map.h`/`building.h`/`room.h`/`geometry.h`、`UForeverTrafficFrameworkComponent`（测试折线）、
   `UForeverStoryFrameworkComponent`（`BroadcastNpcArrive`）、`Async/Async.h`、`Containers/Queue.h`、`HAL/PlatformProcess.h`。
 - 被依赖：`AForeverFrameworkActor`（`EnsurePopulaceGenerated`、`Tick`里转发`RequestWalk`/`TeleportCitizen`/`AddCitizen`、`EndPlay`/析构里`WaitForPendingPathfinding`）、
   `UForeverStoryFrameworkComponent`（`FindOrSpawnCitizenByName`）、武器系统（`HandleCitizenDeath`）、

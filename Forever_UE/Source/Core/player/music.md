@@ -6,7 +6,7 @@
 
 - **改**：两个入口，同一套操作(`MusicTracks::Apply(op, track, asset, loop, position)`)：
   - 请求：`Post "music track" {"track":"…","op":"play|pause|resume|stop|seek","asset":"…","loop":true,"position":12.5}`，
-    成功200，没有这条音轨404，其它不合法400，失败原因在响应体`error`里(见`Core/common/request_implement.md`)；
+    成功200，没有这条音轨404，其它不合法400，失败原因在响应体`error`里(见`Core/common/implement.md`)；
   - change：`{"type":"music", "track", "op", "asset", "loop", "position"}`，字段都是表达式，`Player::ApplyChange`求值后调`Apply`
     (见`Dependence/story/change.md`)。
 - **播**：Core只记"应该是什么样"，不发命令。UE的`UForeverMusicFrameworkComponent`每帧对照一遍：Core有它没有、或者`generation`变了

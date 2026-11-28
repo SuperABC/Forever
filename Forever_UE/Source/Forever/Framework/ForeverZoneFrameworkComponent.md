@@ -56,7 +56,7 @@
 
 - 依赖：`map/map.h`（`Map::GetZones()`）、`map/zone.h`（`Zone`，`GetWalls()`/
   `GetInternalBuildings()`/`GetAddress()`）、`map/building.h`（`Building`，算碰撞盒Z范围
-  用）、`map/door.h`+`Element/DoorComponent.h`（大门）、`ForeverStoryFrameworkComponent`（进出事件）、`map/general_geometry.h`（`FACE_DIRECTION`）、`Components/InstancedStaticMeshComponent.h`、
+  用）、`map/door.h`+`Element/DoorComponent.h`（大门）、`ForeverStoryFrameworkComponent`（进出事件）、`map/geometry.h`（`FACE_DIRECTION`）、`Components/InstancedStaticMeshComponent.h`、
   `Components/BoxComponent.h`、`Kismet/GameplayStatics.h`、`Engine/Engine.h`。
 - 被谁依赖：`Source/Forever/Framework/ForeverFrameworkActor.h/.cpp`
   （`GenerateZoneMesh()`阶段排在`GenerateRoadnetMesh()`之后，调用一次`GenerateZones`）。

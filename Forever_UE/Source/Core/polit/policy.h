@@ -6,7 +6,7 @@
 
 
 // 政府财政参数：补助额（分/天）和各税种税率（百分比）。政策值是状态：由政治域(Polit)持有，党派选举后调整，随polit段存档
-// (见polit_save.md)；没有启用任何党派时就一直是下面的默认值。年龄分界、金融参数目前不可调。
+// (见polit.md)；没有启用任何党派时就一直是下面的默认值。年龄分界、金融参数目前不可调。
 struct GovernmentPolicy {
 	int64_t pension = 5000;           // 养老金 50元/天
 	int64_t unemploymentBenefit = 5000; // 失业补助 50元/天
@@ -54,7 +54,7 @@ int64_t TaxOf(int64_t amount, double percent);
 struct PolicyDef {
 	enum Kind { TAX, BENEFIT, IMMIGRATION };
 
-	std::string id;    // PolicyId::*，见Dependence/polit/policy_ids.h
+	std::string id;    // PolicyId::*，见Dependence/polit/agenda.h
 	std::string name;  // 中文名，日志/界面用
 	Kind kind = TAX;
 	double (*get)(const GovernmentPolicy&) = nullptr;

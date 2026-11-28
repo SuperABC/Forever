@@ -37,7 +37,7 @@ void BroadcastGameStart(const std::function<void(const std::vector<ScriptAction>
 `mod->WrapScript`）——mod侧要用`RequestHandle`向Core发起查询（唯一的例子是"随机挑一个citizen"，
 见`Dependence/story/script_mod.md`），必须先能拿到这个句柄，`Story`这一层只是编排调用的中间人，
 不需要关心`request`具体指向哪个`RequestHandle`实现（调用方`UForeverStoryFrameworkComponent::
-BroadcastGameStart`现场构造一个`RequestImplement`传进来，见`Core/common/request_implement.md`）。
+BroadcastGameStart`现场构造一个`RequestImplement`传进来，见`Core/common/implement.md`）。
 
 用回调而不是返回值，是因为`ScriptContext.local`指向函数栈上的局部`GameStartEvent`——如果把
 `vector<ScriptAction>`和`ScriptContext`直接返回给调用方、让调用方以后再处理，`local`就会变成
@@ -86,7 +86,7 @@ milestone超时之类）时再补内容。
 - 归属用`ScriptSaveCodec::CollectScripts`的稳定键记录(`story.main`/`scheduler:<i>`/`vehicle:<名>`/...)，不存`Script*`，持有者被销毁或读档重建都不会悬垂，到时按键查不到就丢弃。
 - 解析归属要用到全部域，所以`create_timer`/`remove_timer`在`AForeverFrameworkActor::ApplyChange`的UE层分支里转给`UForeverStoryFrameworkComponent::ApplyCreateTimer/ApplyRemoveTimer`。
 - `AForeverFrameworkActor::Tick`在`Story::Tick`之后调`FireExpiredTimers`，按到时先后发`time_up`。
-- 存档写在scripts段末尾(`script_save`)。
+- 存档写在scripts段末尾(`script`)。
 
 ## spawn_npc
 
@@ -109,7 +109,7 @@ milestone超时之类）时再补内容。
 - 依赖：`script.h`、`script_factory.h`、`common/registry.h`（`Story`构造函数绑定
   `scriptFactory`，见`registry.md`）、`common/config.h`（`Config::
   GetMainStoryScriptModName()`/`GetScriptPath()`）、`event.h`（`GameStartEvent`）、
-  `change.h`（`SetValueChange`）、`Dependence/common/request_handle.h`（`RequestHandle`，
+  `change.h`（`SetValueChange`）、`Dependence/common/handle.h`（`RequestHandle`，
   `BroadcastGameStart`透传给`Script::MatchEvent`）。
 - 被谁依赖：`Forever/Framework/ForeverFrameworkActor.cpp`（持有`Story*`，生命周期管理方式和
   `Map*`/`Populace*`完全一致）、`Forever/Framework/ForeverStoryFrameworkComponent.cpp`

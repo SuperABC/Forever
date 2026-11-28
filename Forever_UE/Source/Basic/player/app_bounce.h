@@ -30,7 +30,7 @@ private:
 	int boxSize = 0;
 
 public:
-	// 存档保存/恢复下面这个命名计数器(count)，见Source/Dependence/common/mod_state.md。
+	// 存档保存/恢复下面这个命名计数器(count)，见Source/Dependence/common/mod.md。
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:

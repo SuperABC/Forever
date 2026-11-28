@@ -14,7 +14,7 @@
 - **"启用"的含义**：已注册且在`config.json`的`script_mods`数组里列出(即`configuredArgs`里有这个id)才算启用，`CreateScript`/`CheckRegistered`/`GetRegisteredIds`都据此判断，见`Source/Core/story/script.md`"mod_dependences"一节。
 - **参数传递**：调用方在`RegisterConcept`之前调用`SetModArgs`，把`config.json`数组解析出的(id, 参数字符串)表交给Factory，一直保留在`configuredArgs`里；`CreateScript`直接按id查出参数字符串传给`creator`，由mod自己的`creator`决定怎么用，Factory不替mod调用任何"创建后初始化"钩子。
 - **`CreateFunc = ScriptMod*(*)(const std::string&)`/`DestroyFunc`必须保持裸函数指针**，不要改成`std::function`。
-- **`GetLiveInstances()`**：返回当前存活实例和它们的注册id，存档收集各mod的命名计数器/状态版本用，见`Source/Dependence/common/mod_state.md`。
+- **`GetLiveInstances()`**：返回当前存活实例和它们的注册id，存档收集各mod的命名计数器/状态版本用，见`Source/Dependence/common/mod.md`。
 
 ## 依赖关系
 

@@ -51,7 +51,7 @@
 
 `player_sleep`(2026-11-26实现)：玩家操控的市民睡觉，`{ "type": "player_sleep" }`。`hour`(表达式，游戏小时)可选：省略=按瞌睡值算要睡多久
 (`Citizen::SleepHoursFor`；瞌睡值还在80%以上时不困、不睡，只提示一句)，给了就睡那么久。UE层执行：`Citizen::BeginSleep`后跳时间，醒来瞌睡值回满。
-Core在瞌睡值掉到0时自己构造一条`hour=16`的发给UE(`Core/common/world_step.md`)。
+Core在瞌睡值掉到0时自己构造一条`hour=16`的发给UE(`Core/common/step.md`)。
 
 ## 字段类型是`std::string`（DSL源码），不是`Expression`
 

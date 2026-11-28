@@ -4,7 +4,7 @@
 
 ## 结构
 - `RandomStream`：xoshiro256**，POD、无堆分配(Core分配，各DLL里的GetRandom也直接操作它，所以不能有std容器)。
-- `RandomHost{current, unscopedDraws}`：当前流的共享槽。**每个DLL静态链接各自一份Dependence**，看不到Core的全局，所以Core加载DLL时通过DLL导出的`BindModHost`把自己的host交给它(每个mod DLL入口cpp写一行`FOREVER_MOD_BIND_HOST`，见`mod_concepts.md`"宿主绑定"；没导出的DLL退回不可控随机，不崩)。
+- `RandomHost{current, unscopedDraws}`：当前流的共享槽。**每个DLL静态链接各自一份Dependence**，看不到Core的全局，所以Core加载DLL时通过DLL导出的`BindModHost`把自己的host交给它(每个mod DLL入口cpp写一行`FOREVER_MOD_BIND_HOST`，见`mod.md`"宿主绑定"；没导出的DLL退回不可控随机，不崩)。
 - `RandomScope`：局部对象，构造时把当前流设成某条流，析构自动还原(栈式，可嵌套；传空指针=什么也不做)。
 - `RandomRegistry`(宿主Core那份用)：mod流按mod id、Core域流按域名；`Reset/SetGlobalSeed/SetModSeed/GetModStream/GetDomainStream/Snapshot/Restore/ExtractSeed/BindInstance...`。
 
@@ -15,7 +15,7 @@
 
 ## 种子
 - `<concept>_mods`条目`--seed N` → 该mod流；顶层`"seed"` → Core各域(`hash(seed,域名)`)。不给=`random_device`，实际种子写日志`Random: <key> seed=N`。
-- `--seed`由Core在mod构造前从参数串里剥掉(`ExtractSeed`，用`ModArgs::Remove`，其余参数原样留给mod，见`mod_args.md`)，mod自己的参数里读不到它。
+- `--seed`由Core在mod构造前从参数串里剥掉(`ExtractSeed`，用`ModArgs::Remove`，其余参数原样留给mod，见`mod.md`)，mod自己的参数里读不到它。
 - 存档：`world.random`段存每条流的seed+state，读档最后覆盖，见`Core/common/save.md`。
 - `puzzle_common.h`的`PuzzleRng`有自己的`seed`参数(显式传才用它)，缺省取种子时走GetRandom，因此自动受puzzle mod流控制。Wxdj战斗里的`mt19937`是战斗内部随机，不受此约束。
 

@@ -2,7 +2,7 @@
 
 #include "station_common.h"
 
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 
 using namespace std;
 

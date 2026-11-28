@@ -13,7 +13,7 @@
 #include "map/map.h"
 #include "player/canvas.h"
 #include "player/phone.h"
-#include "player/builtin_apps.h"
+#include "player/app.h"
 #include "player/player.h"
 #include "player/puzzle.h"
 #include "player/puzzle_factory.h"

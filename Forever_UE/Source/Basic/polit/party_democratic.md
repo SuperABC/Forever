@@ -27,7 +27,7 @@
 
 ## 依赖关系
 
-- 依赖：`Dependence/polit/party_mod.h`、`policy_ids.h`、`party_common.h`。
+- 依赖：`Dependence/polit/party_mod.h`、`agenda.h`、`party_common.h`。
 
 ## 显示名(2026-11-28)
 重写`GetDisplay()`返回"民主党"，短信/党首事件的`$$local.party_name`用它(`Party::GetDisplayName`)。`GetName()`仍是每个实例唯一的`DemocraticParty<n>`(ModTest要求两个实例不同名)。

@@ -10,7 +10,7 @@
 
 // Name实体：持有一个NameMod实例(由NameFactory创建/销毁)并转发取名方法，见name.md。
 class Name {
-	// 存档：PopulaceSaveCodec直接读写私有字段(populace_save.md)。
+	// 存档：PopulaceSaveCodec直接读写私有字段(populace.md)。
 	friend class PopulaceSaveCodec;
 public:
 	Name() = delete;

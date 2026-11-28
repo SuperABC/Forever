@@ -17,5 +17,5 @@
 
 ## 依赖关系
 
-- 依赖：`Dependence/traffic/station_mod.h`、`Dependence/map/general_geometry.h`
+- 依赖：`Dependence/traffic/station_mod.h`、`Dependence/map/geometry.h`
   (`FACE_DIRECTION`/`PointParams`/`Road`)。

@@ -5,14 +5,13 @@
 #include "common/utility.h"
 #include "common/random.h"
 #include "map/map.h"
-#include "map/map_save.h"
-#include "populace/populace_save.h"
-#include "society/society_save.h"
-#include "polit/polit_save.h"
-#include "industry/industry_save.h"
-#include "traffic/traffic_save.h"
-#include "story/script_save.h"
-#include "player/player_save.h"
+#include "populace/populace.h"
+#include "society/society.h"
+#include "polit/polit.h"
+#include "industry/industry.h"
+#include "traffic/traffic.h"
+#include "story/script.h"
+#include "player/player.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -396,7 +395,7 @@ SaveManifest SaveGame::BuildManifest(const SaveWorld& world) {
 	}
 
 	// 布局：所有建筑登记的楼层模板名。读Building自己的快照，不读mod->floors——读档恢复出来的
-	// 建筑mod是新建的空实例，floors是空的(见map_save.md)。
+	// 建筑mod是新建的空实例，floors是空的(见map.md)。
 	unordered_set<string> layoutSet;
 	if (map) {
 		for (auto& [name, building] : map->GetBuildings()) {

@@ -2,6 +2,8 @@
 
 #include "common/random.h"
 #include "common/error.h"
+#include "player/sms.h"
+#include <algorithm>
 
 
 using namespace std;
@@ -59,4 +61,20 @@ void App::Refresh(Canvas* canvas, RequestHandle* request) {
 
 void App::Exit(RequestHandle* request) {
 	MOD_CALL(mod, mod->Exit(request));
+}
+
+
+const vector<string>& BuiltinApps::GetIds() {
+	static const vector<string> ids = { SmsApp::GetId() };
+	return ids;
+}
+
+bool BuiltinApps::IsBuiltin(const string& id) {
+	const vector<string>& ids = GetIds();
+	return find(ids.begin(), ids.end(), id) != ids.end();
+}
+
+AppMod* BuiltinApps::Create(const string& id) {
+	if (id == SmsApp::GetId()) return new SmsApp();
+	return nullptr;
 }

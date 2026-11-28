@@ -6,7 +6,7 @@
 #include "test_framework.h"
 #include "world_build.h"
 
-#include "common/world_step.h"
+#include "common/step.h"
 #include "common/utility.h"
 #include "common/random.h"
 #include "society/job.h"

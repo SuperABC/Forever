@@ -10,7 +10,7 @@ using namespace std;
 
 // Mohar模型和它的默认摆位(先给默认值，看过效果再调)：位置是楼体局部的PointParams
 // (xRatio,xOffset,yRatio,yOffset)，按face=2(朝北)定义；Z是离地高度(地图单位)；缩放是资产原尺寸
-// 的倍数；YAW是度，同样按朝北定义——实际朝向不同时Core会自动旋转，见feature_spec.h的DecorationSpec。
+// 的倍数；YAW是度，同样按朝北定义——实际朝向不同时Core会自动旋转，见feature.h的DecorationSpec。
 #define MOHAR_MESH_PATH "/Game/3rdParty/Mohar/StaticMeshes/mohar.mohar"
 #define MOHAR_POS_X_RATIO 0.5f
 #define MOHAR_POS_X_OFFSET 0.f

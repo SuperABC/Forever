@@ -10,7 +10,7 @@
 
 #include "UI/CanvasInputTranslation.h"
 #include "Framework/ForeverFrameworkActor.h"
-#include "common/request_implement.h"
+#include "common/implement.h"
 
 #undef UpdateResource
 

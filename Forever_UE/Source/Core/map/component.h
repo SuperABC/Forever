@@ -11,7 +11,7 @@
 
 // 若干Room的集合，设计见component.md
 class Component {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	Component() = delete;

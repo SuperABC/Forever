@@ -18,9 +18,9 @@
 - **`WrapScript`带`RequestHandle* request`参数**：mod侧改写`actionStack`顶层动作时，如果需要的
   内容不是mod自己能算出来的、必须问Core要（比如"随便挑一个citizen的姓名"），就通过这个
   参数向Core发请求——`request->Get(type, params)`/`request->Post(type, params)`，`request->GetResponse()`取响应体引用，见
-  `common/request_handle.md`。这个参数遵循"引用/裸指针跨DLL传递安全，STL容器按值传递不安全"的
+  `common/handle.md`。这个参数遵循"引用/裸指针跨DLL传递安全，STL容器按值传递不安全"的
   约定：参数`JsonValue`由调用方（mod侧）在自己模块里构造+析构，`GetResponse()`
-  返回的结果`JsonValue`引用由提供查询的一侧（`RequestImplement`，见`Core/common/request_implement.md`）
+  返回的结果`JsonValue`引用由提供查询的一侧（`RequestImplement`，见`Core/common/implement.md`）
   管理，mod侧只读，不持有、不释放。
 - **非虚方法`FindLabel(label, context)`**：在`actionStack`当前层（`actionStack.back()`）里
   按标签字符串查找第一个匹配的`PlaceHolderChange`，返回它在这一层vector里的下标，找不到返回
@@ -80,12 +80,12 @@ Core对象的STL容器mutator"，而是"mod的编译产物里默认实现构造�
 ## 存档钩子
 
 `SaveState`/`LoadState`（mod私有数据，默认不存）、`GetStateVersion`（SaveState格式版本，默认0）、`GetInstanceCounter`/`SetInstanceCounter`
-（唯一实例名用的静态计数器，存档保存、读档恢复；没有计数器的类保持默认）。基类里的公共声明字段由Core直接快照。见`Source/Dependence/common/mod_state.md`。
+（唯一实例名用的静态计数器，存档保存、读档恢复；没有计数器的类保持默认）。基类里的公共声明字段由Core直接快照。见`Source/Dependence/common/mod.md`。
 
 ## 依赖关系
 
-- 依赖：`common/mod_state.h`、`expression.h`（`ScriptContext`、`EvaluateExpression`）、`change.h`（`FindLabel`里
-  `ChangeCast<PlaceHolderChange>`）、`../common/request_handle.h`（`RequestHandle`）、
+- 依赖：`common/mod.h`、`expression.h`（`ScriptContext`、`EvaluateExpression`）、`change.h`（`FindLabel`里
+  `ChangeCast<PlaceHolderChange>`）、`../common/handle.h`（`RequestHandle`）、
   `<deque>`。
 - 被谁依赖：`script_factory.h`（`ScriptFactory::CreateFunc`/`DestroyFunc`按`ScriptMod*`工作）、
   `Core/story/script.h`（`ScriptAction`、`Script::mod`、`Script::WrapScript`/`AutoPop`转调

@@ -15,7 +15,7 @@
 #include "map/map.h"
 #include "map/zone.h"
 #include "map/building.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 #include "story/event.h"
 
 #define ZONE_WORLD_SCALE 1000.f

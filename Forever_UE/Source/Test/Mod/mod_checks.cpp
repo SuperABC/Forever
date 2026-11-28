@@ -3,7 +3,7 @@
 
 #include "test_framework.h"
 
-#include "common/mod_test.h"
+#include "common/mod.h"
 #include "common/random.h"
 #include "map/terrain_factory.h"
 #include "map/roadnet_factory.h"
@@ -556,7 +556,7 @@ struct ModTestHost::Factories : AllFactories {};
 
 ModTestHost::ModTestHost() : factories(new Factories()) {
 	Factories& f = *factories;
-	// 和Dependence/common/mod_concepts.cpp的表一一对应(main.cpp启动时会核对有没有漏)。
+	// 和Dependence/common/mod.cpp的表一一对应(main.cpp启动时会核对有没有漏)。
 	ops.push_back(MakeOps("Terrains", f, f.terrain, &TerrainFactory::CreateTerrain, &TerrainFactory::DestroyTerrain));
 	ops.push_back(MakeOps("Roadnets", f, f.roadnet, &RoadnetFactory::CreateRoadnet, &RoadnetFactory::DestroyRoadnet));
 	ops.push_back(MakeOps("Zones", f, f.zone, &ZoneFactory::CreateZone, &ZoneFactory::DestroyZone));

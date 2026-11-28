@@ -11,7 +11,7 @@
 - 没有`transitMeshPath`/航线：`boardable=false`、`capacity=0`，暂时没有公交船。
 - 脚本：不指定`scriptModName`(脚本没有ScriptMod)，`milestoneNames={"vehicle_boat"}`(`Resource/Story/vehicle_boat.script`)，只有"驾驶"选项(进入`enter_vehicle`)。上船/下船走载具通用链路(`ApplyEnterVehicle`/`ExitVehicle`)，下船后船留在水上(`ParkPlayerVehicle`在不在房间里时是空操作)。
 - `size`=(2500,700,800)、`exitOffset`=(0,-500,300)(左舷外、抬高)都是占位估计值，按实际船调。
-- `GetName()`必须全局唯一：static计数器+id+现拼，计数器存档见`Dependence/common/mod_state.md`。
+- `GetName()`必须全局唯一：static计数器+id+现拼，计数器存档见`Dependence/common/mod.md`。
 
 ## 依赖关系
 

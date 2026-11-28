@@ -33,7 +33,7 @@
 
 ## 存档
 
-`pregnancyDue`、`lastBirth`、`pendingMoveOut` 追加在人口段每个市民记录的最后（`populace_save.md`，按项目约定不升段版本）。户的成员变化（移出）直接体现在存档的户成员表里。`Flow::INHERIT` 让账本的流水总表多一类，旧存档读不了（游戏未发布，按约定不做迁移）。
+`pregnancyDue`、`lastBirth`、`pendingMoveOut` 追加在人口段每个市民记录的最后（`populace.md`，按项目约定不升段版本）。户的成员变化（移出）直接体现在存档的户成员表里。`Flow::INHERIT` 让账本的流水总表多一类，旧存档读不了（游戏未发布，按约定不做迁移）。
 
 ## 依赖关系
 

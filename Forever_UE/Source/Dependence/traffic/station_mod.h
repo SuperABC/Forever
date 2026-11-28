@@ -1,8 +1,7 @@
 #pragma once
 
-#include "common/mod_test.h"
-#include "common/mod_state.h"
-#include "map/general_geometry.h"
+#include "common/mod.h"
+#include "map/geometry.h"
 
 #include <string>
 #include <vector>
@@ -73,7 +72,7 @@ public:
 	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
 	virtual const char* GetDisplay() { return GetName(); }
 
-	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod_test.h)。
+	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
 	// 子类在这里填stationType(不在构造函数里;AssignRoads是static,不能在那里设),Core创建实例后立刻调一次。
 	virtual void SetProperty() {}
@@ -92,7 +91,7 @@ public:
 	// 挂道路的站点类型还须实现static void AssignRoads(const std::vector<Road*>&, RoadStationEmitFunc, void*)
 	// (基类不声明,通过RegisterStation注册),不需要的给空实现,见station_mod.md。
 
-	// ---- 存档(见common/mod_state.md) ----
+	// ---- 存档(见common/mod.md) ----
 	virtual void SaveState(StateWriter&) const {}
 	virtual void LoadState(StateReader&) {}
 	virtual int GetStateVersion() const { return 0; }

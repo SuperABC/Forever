@@ -14,7 +14,7 @@
 
 // Scheduler：每个市民独占持有一个，构造时就绑定Citizen，详见scheduler.md。
 class Scheduler {
-	// 存档：PopulaceSaveCodec直接读写私有字段(populace_save.md)。
+	// 存档：PopulaceSaveCodec直接读写私有字段(populace.md)。
 	friend class PopulaceSaveCodec;
 public:
 	Scheduler() = delete;

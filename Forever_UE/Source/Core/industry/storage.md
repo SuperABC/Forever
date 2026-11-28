@@ -48,7 +48,7 @@
 （工坊output cache），可取可放=独立仓库。需求有两种、二选一（同时给出只认精确product需求）：
 `productDemand`（product id→占容量比例）和`serviceTypeDemand`（服务类型→占容量比例）。
 mod驱动的仓库从mod读这些字段；工坊cache由`Manufacture::ComputeRecipe`用`SetAccess`/`SetProductDemand`设置
-（`SetProductDemand`同时清空服务类型需求）。`stock`进存档（`industry_save.md`），其余结构数据不存。
+（`SetProductDemand`同时清空服务类型需求）。`stock`进存档（`industry.md`），其余结构数据不存。
 
 ## 依赖关系
 

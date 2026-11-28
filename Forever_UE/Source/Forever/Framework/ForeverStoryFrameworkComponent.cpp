@@ -59,9 +59,8 @@
 #include "map/zone.h"
 #include "map/building.h"
 #include "map/room.h"
-#include "story/script_save.h"
 #include "player/player.h"
-#include "common/request_implement.h"
+#include "common/implement.h"
 
 using namespace std;
 
@@ -138,7 +137,7 @@ void UForeverStoryFrameworkComponent::BroadcastGameStart() {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastGameStart")
 	if (!story || !GEngine) return;
 
-	// 现场构造一个RequestImplement，供WrapScript通过请求查询Core状态(如"random citizen"，见Core/common/request_implement.md)，
+	// 现场构造一个RequestImplement，供WrapScript通过请求查询Core状态(如"random citizen"，见Core/common/implement.md)，
 	// 生命周期只覆盖这次广播。
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	Society* society = framework ? framework->GetSociety() : nullptr;

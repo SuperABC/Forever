@@ -39,10 +39,10 @@
   和`Lot::boundaryRoads`语义完全一致——非持有指针，不管理生命周期。`Map::InitZones()`落地
   成功后从`Lot::RequestPlacement`的`outBoundaryRoads`输出参数里拷贝过来（这个参数是为了
   解决"`RequestPlacement`内部真正裁剪出来的`Lot`在返回前就被`delete`了，边界Road信息本来
-  会跟着丢失"这个问题而加的，见`general_geometry.md`）。
+  会跟着丢失"这个问题而加的，见`geometry.md`）。
 - **围墙/大门/内部道路/内部建筑（Zone内部布局）**：`GetWalls()`/`GetGates()`返回`Layout()`时从
   `mod->walls`/`mod->gates`拷贝的快照，不直接转发mod字段——读档时mod是重新创建的空实例、`Layout`不会
-  再跑（见`map_save.md`）。`internalRoads`(`vector<Road*>`，真正实例化
+  再跑（见`map.md`）。`internalRoads`(`vector<Road*>`，真正实例化
   出来的`Road`)/`internalBuildings`(`vector<Building*>`，真正实例化出来的`Building`)这两个
   **是**`Zone`自己的字段——它们和`mod->internalRoads`(`vector<ZoneInternalRoadSpec>`)/
   `mod->internalBuildings`(`vector<ZoneInternalBuildingSpec>`)类型完全不同（前者是Core
@@ -55,7 +55,7 @@
 - **`gapMaterialPath`**：`Layout`时从`mod->gapMaterial`拷贝的园区地面材质快照（`GetGapMaterialPath()`），进存档（紧跟gates之后）。
 - **`Layout(int direction)`**：转发`mod->Layout(direction, *this, GetBoundaryRoads())`，并把`walls`/`gates`/
   脚本字段(`scriptModName`/`milestoneNames`)快照到`Zone`自己身上、记下`direction`、换算`decorations`——读档时mod是
-  重新创建的空实例、`Layout`不会再跑，这些快照由`MapSaveCodec`直接还原（`map_save.md`）。`BuildDoors`遍历快照`gates`；读档后门由存档里的`Door`记录重建，不再调用`BuildDoors`
+  重新创建的空实例、`Layout`不会再跑，这些快照由`MapSaveCodec`直接还原（`map.md`）。`BuildDoors`遍历快照`gates`；读档后门由存档里的`Door`记录重建，不再调用`BuildDoors`
   （它判断车辆门时读的`mod->vehicleEntries/vehicleExits`没有快照，所以只能在新开局`Layout`之后调用）。
 - **寻址唯一性**：`GetName()`直接转发`mod->GetName()`，唯一性由mod自己在**构造函数**里维护
   static计数器保证，`Zone`本身不做任何消歧——`Map::AddZone`发现重名只是拒绝加入+`debugf`
@@ -99,7 +99,7 @@
 
 ## 依赖关系
 
-- 依赖：`map/zone_mod.h`、`map/zone_factory.h`、`map/general_geometry.h`（`Quad`/`Lot`）、
+- 依赖：`map/zone_mod.h`、`map/zone_factory.h`、`map/geometry.h`（`Quad`/`Lot`）、
   `map/door.h`（`BuildDoors`调`Map::CreateDoor`）、
   `building.h`（`vector<Building*> internalBuildings`需要完整类型，只存指针可以只前向声明，
   但`.cpp`里`Building*`没有调用任何方法所以`zone.cpp`本身不需要include `building.h`，

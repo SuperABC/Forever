@@ -12,11 +12,11 @@
 2. 存档是单个文件（`.fsav`）。
 3. 存档里不出现任何文件路径，换电脑、换文件夹都能用。
 4. 加载时检查存档用到的 mod 是否都在，缺了就拒绝并报错。
-5. 每个 mod 可以有自己的序列化函数（`SaveState`/`LoadState`，见 `Dependence/common/mod_state.md`）。
+5. 每个 mod 可以有自己的序列化函数（`SaveState`/`LoadState`，见 `Dependence/common/mod.md`）。
 
 ## 文件格式
 
-- **外层**（UE 写）：`"FEVR"` + `SAVE_FILE_VERSION`（u32）+ 未压缩长度（u64）+ zlib 压缩体，见 `Dependence/common/save_archive.md`。
+- **外层**（UE 写）：`"FEVR"` + `SAVE_FILE_VERSION`（u32）+ 未压缩长度（u64）+ zlib 压缩体，见 `Dependence/common/archive.md`。
 - **压缩体** = `SaveArchive`：若干个段，每段有名字、段版本、类型（JSON 或二进制）、数据。
 
 ## 段
@@ -24,14 +24,14 @@
 | 段 | 内容 | 说明文档 |
 |---|---|---|
 | `manifest` | 用到的 mod、脚本名、布局名、计数器、版本 | 本文 |
-| `world.map.terrain/roadnet/structures/vegetation/lamps` | 地图与建筑 | `Source/Core/map/map_save.md` |
-| `world.industry` | 产业（产品、仓储、制造） | `Source/Core/industry/industry_save.md` |
-| `world.populace` | 市民、班级、定时器、房产和住处归属 | `Source/Core/populace/populace_save.md` |
-| `world.society` | 组织、岗位、组织定时器 | `Source/Core/society/society_save.md` |
-| `world.polit` | 政策值、各党成员/党首/会议室/执政期数/党代会进度/权力 | `Source/Core/polit/polit_save.md` |
-| `world.traffic` | 站点、线路、车辆 | `Source/Core/traffic/traffic_save.md` |
-| `world.scripts` | 全部 Script 的状态 | `Source/Core/story/script_save.md` |
-| `world.player` | 时钟、生命值、物品、房间里的物品 | `Source/Core/player/player_save.md` |
+| `world.map.terrain/roadnet/structures/vegetation/lamps` | 地图与建筑 | `Source/Core/map/map.md` |
+| `world.industry` | 产业（产品、仓储、制造） | `Source/Core/industry/industry.md` |
+| `world.populace` | 市民、班级、定时器、房产和住处归属 | `Source/Core/populace/populace.md` |
+| `world.society` | 组织、岗位、组织定时器 | `Source/Core/society/society.md` |
+| `world.polit` | 政策值、各党成员/党首/会议室/执政期数/党代会进度/权力 | `Source/Core/polit/polit.md` |
+| `world.traffic` | 站点、线路、车辆 | `Source/Core/traffic/traffic.md` |
+| `world.scripts` | 全部 Script 的状态 | `Source/Core/story/script.md` |
+| `world.player` | 时钟、生命值、物品、房间里的物品 | `Source/Core/player/player.md` |
 | `ue`（JSON） | 操控的市民/车辆、位置朝向、视角、激活的武器、弹匣余量 | `Source/Forever/Mod/ForeverSaveSubsystem.md` |
 
 `BuildArchive`/`BuildManifest` 接收 `SaveWorld`，即 map/populace/society/industry/traffic/story/player 的指针。`map` 为 nullptr 时不是可存档状态，`BuildArchive` 返回空档案（不写只有 manifest 的残档：`ValidateArchive` 要求每个段都在、读不回来），调用方应先判断有 map。其余没生成的域传 nullptr，对应的段就不写（
@@ -53,7 +53,7 @@
 
 | 层 | 位置 | 管什么 | 谁维护 |
 |---|---|---|---|
-| 文件格式版本 | 外层头 | 外壳布局：头字段、压缩方式、段表结构 | `SAVE_FILE_VERSION`/`SAVE_FILE_MIN_VERSION`（`Dependence/common/save_archive.h`） |
+| 文件格式版本 | 外层头 | 外壳布局：头字段、压缩方式、段表结构 | `SAVE_FILE_VERSION`/`SAVE_FILE_MIN_VERSION`（`Dependence/common/archive.h`） |
 | 段版本 | 段表里每段各带一个 | 该段的数据布局 | `GetSaveSectionVersions`（本文件），每段 `{名字, current, minimum}` |
 | mod 状态版本 | manifest 里每个 (concept, id) 各一个，每份 mod 状态前面也带一个 | mod 自己 `SaveState` 写出的数据 | mod 自己的 `GetStateVersion()` |
 | 游戏版本字符串 | manifest | 只用于显示和排查，不参与判断 | `SAVE_GAME_VERSION`，发版时手动改 |
@@ -77,7 +77,7 @@
 
 ## 跨域引用
 
-`common/save_refs.h`（`SaveRefs` 命名空间）统一各域段之间的引用编码，只用各类的公开接口：
+`common/save.h`（`SaveRefs` 命名空间）统一各域段之间的引用编码，只用各类的公开接口：
 - Room/Component：（所属 Building 名字, 在 `GetRooms()`/`GetComponents()` 里的下标）；
 - Time：年月日时分秒毫秒逐个写。
 
@@ -115,9 +115,23 @@
 
 ## 依赖关系
 
-- 依赖：`Dependence/common/{save_archive,mod_state,json}.h`、`common/config.h`、`common/registry.h`、各域的 `*_save.h`。
+- 依赖：`Dependence/common/{archive,mod,json}.h`、`common/config.h`、`common/registry.h`、各域主头文件里的 `XxxSaveCodec`。
 - 被谁依赖：`Source/Forever/Mod/ForeverSaveSubsystem`、`Source/Forever/Framework/ForeverFrameworkActor`。
+- 存档引用`SaveRefs`依赖：`archive.h`(`ByteWriter`/`ByteReader`)、`json.h`、`utility.h`(`Time`)、`map/map.h`/`building.h`/`room.h`/`component.h`。
+- `SaveRefs`被谁依赖：`populace`/`society`/`traffic`/`industry`/`player`各域的存档读写代码。
 
 ## 随机流状态(`world.random`)
 
 `BuildArchive`最后追加`world.random`段(`SAVE_SECTION_RANDOM`)：每条流 `key("mod:<id>"/"domain:<name>")、seed、state[4]`(`RandomRegistry::Snapshot`)。**这一段是可选的**——`ValidateArchive`不要求它存在，旧档没有就按config重新播种；不升版本号。读档在所有阶段之后(`ForeverFrameworkActor`的最后一个阶段)调`SaveGame::RestoreRandom`覆盖流状态——重建过程中构造Citizen等会抽随机，最后覆盖才能让随机序列停在存档那一刻。manifest里mod的`args`保留`--seed N`原样，读档`ReloadModArgs`会重新登记同样的mod种子。
+
+## 存档引用(SaveRefs)
+
+**跨域存档引用的统一编码**：人口/社会/交通等域的存档都用这一套(只用各类的公开接口)，是头文件内联实现的`namespace SaveRefs`，没有`.cpp`。
+
+### 关键设计
+
+- **Room/Component**：编码成(所属Building名字, 在`building->GetRooms()`/`GetComponents()`里的下标)。地图段按存档原样恢复，读回来的下标和保存时一致；建筑名为空/下标无效/越界一律读回`nullptr`，不崩溃。
+- **Time**：年月日时分秒毫秒逐个写成`I32`。
+- **mod实例 <-> 注册id**：`LiveIds(factory)`从Factory的存活实例表(`GetLiveInstances`)建一张"实例 -> 注册id"的表，`LookupId`查表。要用Factory的注册id而不是`mod->GetType()`，因为两者不一定相等。
+- **mod自己的状态**：`WriteModState`/`ReadModState`写/读"状态版本+JSON文本"(`JsonStateWriter`/`JsonStateReader`)，mod没有实现`SaveState`时是`"{}"`；读时文本解析失败返回false(调用方打警告，mod保持新建时的状态)，文本为空视为成功。
+- 详见`save.md`"跨域引用"一节。

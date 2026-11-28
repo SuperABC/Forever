@@ -8,7 +8,7 @@
 
 - `mobility=Object`、重量7、体积12(比狙击枪更重更大)；`milestoneNames={"asset_test"}`(同其它武器资产)。
 - 模型来自`WeaponMod`(`weapon_rpg`)，资产本身没有`meshPath`。
-- `GetName()`必须全局唯一：`GetType()`+id现拼，计数器存档见`Dependence/common/mod_state.md`。
+- `GetName()`必须全局唯一：`GetType()`+id现拼，计数器存档见`Dependence/common/mod.md`。
 
 ## 依赖关系
 

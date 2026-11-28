@@ -13,20 +13,20 @@
 - **`presets`(2026-11-21)是`vector<PlacementPreset>`**：路网指定的园区/建筑预设，`{lotIndex(lots下标), modId, direction(0西1东2北3南，矩形贴靠的有路的边), x0,x1,y0,y1}`，矩形在**顶层lot本地坐标系**(原点=缩进后lot的西北角，x向东y向南，单位=地图element)。`Roadnet::DistributeRoadnet`把lotIndex解析成`Lot*`(越界丢弃)，`Map::PlacePresets`在`InitZones`开头先于所有Assign按顺序放，见`map.md`。
 - **`lots`是`vector<Lot>`，边界`Road`映射记在每个`Lot`自己身上**(`Lot::SetBoundaryRoad`/`GetBoundaryRoads`，键是`FACE_DIRECTION`0-3，缺失=那一侧没有路；`Lot`构造函数的可选`boundary`参数等价于构造后逐个`SetBoundaryRoad`)。不存边界`Intersection`映射：车行/行人导航图直接挂在`Road`/`Intersection`上(`Source/Core/map/roadnet.h`的`RoadJunction`)，不经lot中转。
 - **边界`Road*`必须指向`this->roads`里的同一个元素，不能是独立拷贝**：Zone/Building裁剪Lot空间时(`Lot::SplitWithPath`)会通过这个指针给"大路"加`RoadOpening`，独立拷贝会让开口加不到真正被渲染的那条路上(PIE里看不到开口)。实现方要保证指针有效：取地址前必须把所有往`roads`增长的调用做完，`vector`扩容会让之前取的地址失效，做法见`roadnet_jing.md`的`makeBoundaryRoad`。
-- **车道/开口数据挂在`Road`自己身上**(`vehicleLanes`/`parkingLanes`/`pedestrianLanes`/`openings`，见`general_geometry.h`)，`RoadnetMod`只负责产出`Road`实例。
+- **车道/开口数据挂在`Road`自己身上**(`vehicleLanes`/`parkingLanes`/`pedestrianLanes`/`openings`，见`geometry.h`)，`RoadnetMod`只负责产出`Road`实例。
 - **桥墩**：`AddPier(mesh, chains, defaultSpacing, minSpacing, radius)`镜像`RouteMod::AddPier`，把一个`PierRequest`追加进`piers`（链按值存，Core用`Roadnet::PlacePiers`深拷贝后选位，见`Core/map/pier.md`）。要求链是路面中轴线(`Connection`)，端点Node沿用对应`Road`的Node（保留id），Core据此把链自己的路段从障碍里排除。`mesh`空串用UE默认圆柱。
-- **挖洞/贴地**：`AddHatch`/`AddTunnelHatch`/`AddTerrainFit`三个非虚工具方法只是转调`general_geometry.h`的`BuildHatch`/`BuildTerrainFit`(`RouteMod`火车铺轨共用同一份实现)。
+- **挖洞/贴地**：`AddHatch`/`AddTunnelHatch`/`AddTerrainFit`三个非虚工具方法只是转调`geometry.h`的`BuildHatch`/`BuildTerrainFit`(`RouteMod`火车铺轨共用同一份实现)。
   - `AddHatch(connection, t1, t2, width)`：取`connection`在`[t1,t2]`两端的点，中点定位、连线方向定朝向、弧长定长度、`width`定宽度，包成`TerrainHatch`追加进`hatches`。消费方`ForeverTerrainFrameworkComponent::BuildLevel`的`clipGridCell`对"这个格子有hatch"的格子挖洞，隧道口靠这条规则在山体上挖出缺口，否则隧道段被实心地形挡住，见`Source/Forever/Framework/ForeverTerrainFrameworkComponent.md`。
   - `AddTunnelHatch`：隧道口专用，`TerrainHatch`带`wall=true`、`floorStart/floorEnd`=`connection`在`t1/t2`处的路面高度，UE层据此在洞的两条长边生成竖直侧壁；其它挖洞一律用`AddHatch`。
   - `AddTerrainFit(connection, t1, t2, width, falloff)`：沿`[t1,t2]`按弧长约0.5单位一个点采样成路面中轴折线(x,y,z，z=Node Z即路面高度)，连同`width`(路面整宽)和`falloff`(边缘向外渐变回原地形的距离)包成`TerrainFitRequest`追加进`terrainFits`。存折线而不是`Connection*`，因为mod的`roads`会扩容、指针失效。宿主`Map::InitRoadnet`把请求交给`Map::ApplyTerrainFits`，路面比地形高就填、低就切，见`Source/Core/map/map.md`"地形贴合"。
 - **`pathRoadMaterial`**：Zone/Building裁剪`Lot`自由空间时每次真正的切分都会自动生成一条1单位宽的小路(`Lot::SplitWithPath`)。小路不走"按左右车道数选`default_x_x_x`资产"的管线(0.3车行/0.2人行这种非整车道宽度套不进去)，Forever层直接画贴材质的扁cube，材质就是这个字段；留空退化用`Road`(`JingRoadnet`不设置也是合法状态)。`Roadnet`在`DistributeRoadnet`时原样拷贝一份。
-- **行道树**：`LayoutTrees(hostRoads)`(默认空)+非虚`AddTreeSingle/AddTreeLine/AddTreeArea`+`trees`。`Map::InitVegetation`在路网/园区/建筑/房间全部生成完之后调一次，`hostRoads`是Core持有的路网深拷贝(已带全部开口`Road::GetOpenings`，可避开出入口，不是mod自己`roads`那份旧拷贝)，只读，不要调会修改它的方法。参考系是整张地图(不旋转)，世界坐标写成`{0,x,0,y}`。宿主`Roadnet::LayoutTrees`按值拷贝走`trees`，再由Core的`Vegetation`展开，见`feature_spec.md`。
+- **行道树**：`LayoutTrees(hostRoads)`(默认空)+非虚`AddTreeSingle/AddTreeLine/AddTreeArea`+`trees`。`Map::InitVegetation`在路网/园区/建筑/房间全部生成完之后调一次，`hostRoads`是Core持有的路网深拷贝(已带全部开口`Road::GetOpenings`，可避开出入口，不是mod自己`roads`那份旧拷贝)，只读，不要调会修改它的方法。参考系是整张地图(不旋转)，世界坐标写成`{0,x,0,y}`。宿主`Roadnet::LayoutTrees`按值拷贝走`trees`，再由Core的`Vegetation`展开，见`feature.md`。
 - **路灯**：`LayoutLamps(hostRoads)`+`AddLampSingle/AddLampLine/AddLampArea`+`lamps`，完全同行道树；`Map::InitLamps`在`InitVegetation`之后调一次，宿主`Roadnet::LayoutLamps`拷贝走交给Core的`Lamps`展开。
-- 带存档钩子(`SaveState`/`LoadState`/`GetStateVersion`/`GetInstanceCounter`/`SetInstanceCounter`)，默认不存任何东西，见`common/mod_state.md`。
+- 带存档钩子(`SaveState`/`LoadState`/`GetStateVersion`/`GetInstanceCounter`/`SetInstanceCounter`)，默认不存任何东西，见`common/mod.md`。
 
 ## 依赖关系
 
-- 依赖：`map/general_geometry.h`(`Node`/`Intersection`/`Road`/`Lot`/`TerrainHatch`/`TerrainFitRequest`)、`map/feature_spec.h`、`common/mod_state.h`。
+- 依赖：`map/geometry.h`(`Node`/`Intersection`/`Road`/`Lot`/`TerrainHatch`/`TerrainFitRequest`)、`map/feature.h`、`common/mod.h`。
 - 被谁依赖：`Source/Core/map/roadnet.h`(`Roadnet`包装类持有`RoadnetMod*`)、`Source/Basic/map/roadnet_jing.h`(`JingRoadnet`)、`Forever_Mod/Empty`的`EmptyRoadnet`、`Source/Core/map/zone.md`/`building.md`(读取lot的边界`Road`映射)。
 
 ## 端墙（2026-11-20）
@@ -34,4 +34,4 @@
 
 ## 独立线路 `transit`（2026-11-23）
 
-`RoadnetMod::transit`（`TransitData`，见 `transit_data.h`）：MapEditor"线路"工具设计的实体线路（节点/连线）和线路环，route mod 在 `--skip` 时使用。`roadnet_file` 填它，Core 在 `Roadnet::Init` 里拷一份，原样不解释。`PlacementPreset::outputIndex` = 预设在 `.roadnet output.presets` 里的原下标（解析时丢弃无效项也不会错位），线路环用它引用预设。
+`RoadnetMod::transit`（`TransitData`，见 `transit.h`）：MapEditor"线路"工具设计的实体线路（节点/连线）和线路环，route mod 在 `--skip` 时使用。`roadnet_file` 填它，Core 在 `Roadnet::Init` 里拷一份，原样不解释。`PlacementPreset::outputIndex` = 预设在 `.roadnet output.presets` 里的原下标（解析时丢弃无效项也不会错位），线路环用它引用预设。

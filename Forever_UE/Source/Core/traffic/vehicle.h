@@ -13,7 +13,7 @@ struct ParkingSlot;
 
 // Vehicle：一辆车的实体，独占持有一个VehicleMod实例(照抄Job持有JobMod)，详见vehicle.md。
 class Vehicle {
-	// 存档：TrafficSaveCodec直接读写私有字段(traffic_save.md)。
+	// 存档：TrafficSaveCodec直接读写私有字段(traffic.md)。
 	friend class TrafficSaveCodec;
 public:
 	Vehicle(VehicleFactory* factory, ScriptFactory* scriptFactory, const std::string& id, const std::string& name);
@@ -118,7 +118,7 @@ public:
 	void EndDrive();
 	float GetDriveSpeed() const { return driveSpeed; }
 
-	// ---- 存档用的行驶快照和"存档时是否有Actor"（见traffic_save.md） ----
+	// ---- 存档用的行驶快照和"存档时是否有Actor"（见traffic.md） ----
 	// 行驶状态平时纯运行时；存档前UE层把正在行驶的车的剩余路径/目的房间/速度写成快照(不论车有没有Actor)，
 	// 存完清掉；读档后快照留到UE层GenerateVehicles里用BeginDrive恢复，再清掉。
 	struct DriveSnapshot {

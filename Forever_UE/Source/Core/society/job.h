@@ -15,7 +15,7 @@
 // Job：一份具体工作岗位，独占持有一个JobMod实例+一份自己的Script，见job.md。
 // Job由Organization持有所有权，Citizen只存不持有所有权的Job*。
 class Job {
-	// 存档：SocietySaveCodec直接读写私有字段(society_save.md)。
+	// 存档：SocietySaveCodec直接读写私有字段(society.md)。
 	friend class SocietySaveCodec;
 public:
 	Job(JobFactory* factory, ScriptFactory* scriptFactory, const std::string& id, Room* position);

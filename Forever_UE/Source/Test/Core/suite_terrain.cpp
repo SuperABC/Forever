@@ -9,11 +9,11 @@
 
 #include "test_framework.h"
 
-#include "map/terrain_coverage.h"
+#include "map/terrain.h"
 
 using namespace std;
 
-// terrain套件：覆盖图烘焙(Core/map/terrain_coverage)。纯函数测试，不需要世界。
+// terrain套件：覆盖图烘焙(Core/map/terrain)。纯函数测试，不需要世界。
 //   - 和为1(量化误差内)、没出现的种类全0、均匀地图内部满值；
 //   - sigma=0 退化为硬边；对称性；
 //   - 45度阶梯边界模糊后沿边界的残余起伏远小于不模糊时；

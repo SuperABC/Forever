@@ -46,14 +46,14 @@
 ## 存档
 
 - `world.map.structures` 里每栋楼的电梯都会写：所在楼层、当前高度、行程状态和交互选项。交互选项只在存档带脚本状态段时恢复，和门一样。
-- 电梯 Script 的状态由 `script_save` 存，键是 `cabin:<交互名>`。
+- 电梯 Script 的状态由 `story/script` 存，键是 `cabin:<交互名>`。
 
 ## 依赖关系
 
 - 依赖：`story/script`（Script）、`common/config`（`GetScriptPath`）。
 - 被谁依赖：
-  - `map/building`（持有）、`map/map`（创建/索引/ApplyChange）、`map/map_save`；
-  - `story/script_save`；
+  - `map/building`（持有）、`map/map`（创建/索引/ApplyChange、存档）；
+  - `story/script`；
   - `Forever/Element/BuildingElement`（摆放、推进行程、触发盒）；
   - `Forever/Framework/ForeverFrameworkActor`（`RefreshInteractOptions`）；
   - `Forever/Framework/ForeverStoryFrameworkComponent`（广播和选项点击）。

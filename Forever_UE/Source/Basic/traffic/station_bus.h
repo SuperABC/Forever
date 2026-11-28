@@ -1,7 +1,7 @@
 #pragma once
 
 #include "traffic/station_mod.h"
-#include "map/transit_data.h"
+#include "map/transit.h"
 
 #include <string>
 #include <vector>
@@ -22,7 +22,7 @@ public:
 	static void AssignManualRoads(const std::vector<Road*>& roads, const TransitData& data, RoadStationEmitFunc emit, void* context);
 
 public:
-	// 存档保存/恢复下面这个命名计数器(count)，见Source/Dependence/common/mod_state.md。
+	// 存档保存/恢复下面这个命名计数器(count)，见Source/Dependence/common/mod.md。
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:

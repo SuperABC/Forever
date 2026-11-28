@@ -6,6 +6,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "class.h"
 
 class Script;
 
@@ -38,7 +39,7 @@ struct AssetFixtureDesc {
 //
 // 容器：volume>0即为容器，可以AddContent，一个容器本身还能被装进另一个容器(没有限制)。
 class Asset {
-	// 存档：PlayerSaveCodec直接读写私有字段(player_save.md)。
+	// 存档：PlayerSaveCodec直接读写私有字段(player.md)。
 	friend class PlayerSaveCodec;
 public:
 	// id需要在config.json的"asset_mods"里启用，否则mod为空、IsValid()返回false。
@@ -131,7 +132,7 @@ public:
 
 protected:
 	// Core内置资产(EstateAsset/VehicleAsset)用：没有AssetMod，名字/类型/分类由子类直接给，
-	// 不拷贝mod字段，IsValid()恒为true。见estate_asset.md/vehicle_asset.md。
+	// 不拷贝mod字段，IsValid()恒为true。见asset.md/asset.md。
 	Asset(AssetMobility builtinMobility, const std::string& builtinName, const std::string& builtinType);
 
 private:
@@ -170,4 +171,55 @@ private:
 	Script* script = nullptr; // 独占持有，可为空
 	std::vector<std::string> options;
 	bool scriptStarted = false;
+};
+
+
+// EstateAsset：不动产资产(AssetMobility::Estate)，Core内置的Asset子类，没有AssetMod——不动产没有mod
+// 的概念，指向的是已经存在的Zone/Building/Room，本身不拥有它们。由Map持有，Map::BuildEstateAssets()
+// 按归属(owner/stated)建立，挂到Citizen或政府(Society)的资产列表上。详见asset.md。
+class EstateAsset : public Asset {
+public:
+	enum class Level { Zone, Building, Room };
+
+	EstateAsset(Zone* zone, Citizen* owner);
+	EstateAsset(Building* building, Citizen* owner);
+	EstateAsset(Room* room, Citizen* owner);
+
+	Level GetLevel() const { return level; }
+	Zone* GetZone() const { return zone; }
+	Building* GetBuilding() const { return building; }
+	Room* GetRoom() const { return room; }
+
+	// 所有者：私有归属是对应市民，公有(stated)为nullptr(即政府)。
+	Citizen* GetOwner() const { return owner; }
+	// 继承(自然死亡，见populace/demography.md)：只改资产自己记的所有者，对应Zone/Building/Room的owner和
+	// 资产列表由调用方一起改。
+	void SetOwner(Citizen* value) { owner = value; }
+
+private:
+	Level level;
+	Zone* zone = nullptr;
+	Building* building = nullptr;
+	Room* room = nullptr;
+	Citizen* owner = nullptr;
+};
+
+
+// VehicleAsset：载具资产(AssetMobility::Vehicle)，Core内置的Asset子类，没有AssetMod——载具之间的差异
+// 已经由VehicleMod承担，不需要每个载具mod再配一个资产mod。指向一辆Vehicle，不拥有它(Vehicle归Traffic)。
+// 资产本身由Traffic持有，挂在所有者(Citizen或Organization)的资产列表上。详见asset.md。
+class VehicleAsset : public Asset {
+public:
+	VehicleAsset(Vehicle* vehicle, Citizen* ownerCitizen, Organization* ownerOrganization);
+
+	Vehicle* GetVehicle() const { return vehicle; }
+	Citizen* GetOwnerCitizen() const { return ownerCitizen; }
+	// 继承(自然死亡，见populace/demography.md)：只改字段，调用方负责把资产从旧主人的资产列表挪到新主人的。
+	void SetOwnerCitizen(Citizen* value) { ownerCitizen = value; }
+	Organization* GetOwnerOrganization() const { return ownerOrganization; }
+
+private:
+	Vehicle* vehicle;
+	Citizen* ownerCitizen;
+	Organization* ownerOrganization; // 两者都空=政府(目前没有)
 };

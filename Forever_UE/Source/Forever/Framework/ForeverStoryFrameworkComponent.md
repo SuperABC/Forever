@@ -115,8 +115,8 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 
 ## 依赖关系
 
-- 依赖：`Core/story/story.h`/`script.h`/`dialog.h`/`change.h`/`event.h`/`script_save.h`、`Core/society/society.h`/`organization.h`/`job.h`/`economy.h`、`Core/populace/populace.h`/`citizen.h`/`scheduler.h`、
-  `Core/traffic/traffic.h`/`vehicle.h`、`Core/map/map.h`/`door.h`/`cabin.h`/`zone.h`/`building.h`/`room.h`、`Core/player/player.h`/`asset.h`、`Core/common/request_implement.h`（`RequestImplement`）、
+- 依赖：`Core/story/story.h`/`script.h`/`dialog.h`/`change.h`/`event.h`/`script.h`、`Core/society/society.h`/`organization.h`/`job.h`/`economy.h`、`Core/populace/populace.h`/`citizen.h`/`scheduler.h`、
+  `Core/traffic/traffic.h`/`vehicle.h`、`Core/map/map.h`/`door.h`/`cabin.h`/`zone.h`/`building.h`/`room.h`、`Core/player/player.h`/`asset.h`、`Core/common/implement.h`（`RequestImplement`）、
   `Framework/ForeverFrameworkActor.h`（聚合各domain指针+`ApplyChange`统一入口）、`Framework/ForeverPopulaceFrameworkComponent.h`（`FindOrSpawnCitizenByName`）、
   `Framework/ForeverBuildingFrameworkComponent.h`（`RequestFreezeUntilLodSettled`）、`Framework/ForeverTrafficFrameworkComponent.h`（载具Change）、`Framework/ForeverAssetFrameworkComponent.h`（按名查资产Actor）、
   `UI/SectionSpeakingWidget.h`/`BackgroundSpeakingWidget.h`/`SectionOptionWidget.h`/`MeetOptionWidget.h`/`PuzzleWidget.h`/`ShopWidget.h`、`Player/ForeverPlayerController.h`（持有上述Widget）。

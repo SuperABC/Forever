@@ -39,7 +39,7 @@
 ## 每个mod DLL必须导出的三个函数
 
 以`Building`概念为例(其余概念符号名把`Buildings`换成对应复数,参见
-`Forever_UE/Source/Dependence/common/mod_concepts.h`的23个concept符号表):
+`Forever_UE/Source/Dependence/common/mod.h`的23个concept符号表):
 
 ```cpp
 extern "C" __declspec(dllexport) void* GetModBuildings();                    // 返回该dll提供的static id列表
@@ -72,8 +72,8 @@ lambda内部完成到基类指针的隐式转换。
 
 除了每个concept的这三个函数，dll还要：
 
-- 在入口cpp里`#include "common/mod_concepts.h"`并写一行`FOREVER_MOD_BIND_HOST`(导出`BindModHost`)。宿主靠它把随机流和日志输出交给你的dll：
-  没有的话dll里的`GetRandom`不受种子控制，`debugf`打的日志也进不了游戏的`Forever.log`。见`Dependence/common/mod_concepts.md`"宿主绑定"。
+- 在入口cpp里`#include "common/mod.h"`并写一行`FOREVER_MOD_BIND_HOST`(导出`BindModHost`)。宿主靠它把随机流和日志输出交给你的dll：
+  没有的话dll里的`GetRandom`不受种子控制，`debugf`打的日志也进不了游戏的`Forever.log`。见`Dependence/common/mod.md`"宿主绑定"。
 - 打日志用`debugf(DebugLevel::Warning, "...\n", ...)`(`common/utility.h`，级别`Log`/`Warning`/`Error`)：游戏里进`Forever.log`(类别`LogForeverCore`)，
   ModTest里打到标准错误。
 - 导出`GetModDependencies`，声明自己每个mod id依赖哪些mod id(配置界面据此联动启用：启用了你的mod，它依赖的mod也必须启用)，

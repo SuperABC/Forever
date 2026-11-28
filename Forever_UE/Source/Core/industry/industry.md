@@ -14,7 +14,7 @@
   Manufacture（名字=`房间名#mod id`）。`GetStorageRoom()`/`GetManufactureRoom()`反查所属房间，
   Society据此找到付款的组织；工坊的两个cache也映射到工坊所在房间。
 - **开局播种**：新开局`Init`之后调`SeedInitialStock()`，每个工坊的产出cache放半天产量（每个目标
-  product：批数×批量÷2，取整）。读档不播种，库存完全以存档为准，见`industry_save.md`。
+  product：批数×批量÷2，取整）。读档不播种，库存完全以存档为准，见`industry.md`。
 - **有序容器**：`products`/`storages`/`manufactures`都用`std::map`，物流先后顺序必须确定，同一份数据
   每次跑出同一个结果。
 - **目录key=type**：`CreateProduct(modId)`创建后以`Product::GetType()`为key入目录，与`FindProduct(type)`
@@ -58,3 +58,19 @@ B) `Distribute()`物流；C) 全体工坊`StartProduce(产能比例)`按input ca
 - 依赖：`Product`/`Storage`/`Manufacture`、`Room`（Init时读StorageType/ManufactureTypes）。
 - 被谁依赖：`AForeverFrameworkActor::EnsureIndustryGenerated`（Init）、Society（`Settlement`读流水按批发价
   付款收款，`Economy::SyncIndustry`同步派生数据）、`RequestImplement`（"product info"）、`IndustrySaveCodec`（友元）。
+- 存档`IndustrySaveCodec`依赖：`Industry`/`Storage`/`Manufacture`（友元访问私有库存）、`Map`（取Component）。
+- `IndustrySaveCodec`被谁依赖：`SaveGame::BuildArchive`，`AForeverFrameworkActor::EnsureIndustryGenerated`读档分支。
+
+## 存档(IndustrySaveCodec)
+
+工业域存档：`world.industry`段，保存所有会变化的状态——各product城内批发价、每个仓库库存、每个工坊
+input/output cache库存和已开工未结算的`pendingProduction`。
+
+### 关键设计
+- **结构不存档，状态存档**：有哪些Storage/Manufacture、容量、取放权限、需求都由Room和mod决定，读档时
+  `Industry::Init(map.GetAllComponents())`重新生成，再按名字（房间名/`房间名#mod id`）放回库存。
+  房间名是全局唯一的命名计数器，随地图存档恢复，所以名字稳定。
+- **读档不播种**：开局的"产出cache放半天产量"只在新开局调`SeedInitialStock()`，读档完全以存档为准。
+- 世界里已不存在的仓库/工坊（mod变了）的库存直接丢弃。
+- 货物流水`flows`是当天`Tick`的派生结果，不存。
+- 段是必须存在的，没有工业段的存档拒绝读取（所有存档段都是必须的）。

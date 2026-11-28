@@ -6,7 +6,7 @@
 #include "Materials/MaterialInterface.h"
 
 #include "map/map.h"
-#include "map/terrain_coverage.h"
+#include "map/terrain.h"
 
 #include <algorithm>
 #include <cmath>

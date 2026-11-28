@@ -1,7 +1,6 @@
 #pragma once
 
-#include "common/mod_test.h"
-#include "common/mod_state.h"
+#include "common/mod.h"
 
 #include <string>
 #include <utility>
@@ -20,7 +19,7 @@ public:
 	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
 	virtual const char* GetDisplay() { return GetName(); }
 
-	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod_test.h)。
+	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
 	// 子类在这里填下面的字段(不在构造函数里),Core创建实例后立刻调一次。
 	virtual void SetProperty() = 0;
@@ -36,7 +35,7 @@ public:
 	std::vector<std::pair<std::string, float>> serviceTypeDemand;
 	std::vector<std::pair<std::string, float>> productDemand;
 
-	// ---- 存档(见common/mod_state.md) ----
+	// ---- 存档(见common/mod.md) ----
 	virtual void SaveState(StateWriter&) const {}
 	virtual void LoadState(StateReader&) {}
 	virtual int GetStateVersion() const { return 0; }

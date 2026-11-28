@@ -2,7 +2,7 @@
 
 #include "class.h"
 
-#include "common/request_handle.h"
+#include "common/handle.h"
 #include "common/utility.h"
 #include "polit/party.h"
 #include "polit/policy.h"
@@ -10,6 +10,9 @@
 
 #include <string>
 #include <vector>
+#include <functional>
+#include "common/archive.h"
+#include "polit/party_factory.h"
 
 
 // 党代会开始/结束的通知：Core不发脚本事件，调用方(UE层)用ConsumeMeetingNotices取走后转发给党员的脚本。
@@ -45,7 +48,7 @@ struct ElectionSummary {
 // 政治域：党派、政策值、选举、党代会、权力。和Map/Populace/Society平级，设计见polit.md。
 // 没有启用任何党派时只持有一份默认的GovernmentPolicy，什么都不做，经济结果和没有政治域时完全一致。
 class Polit {
-	// 存档：PolitSaveCodec直接读写私有字段(polit_save.md)。
+	// 存档：PolitSaveCodec直接读写私有字段(polit.md)。
 	friend class PolitSaveCodec;
 public:
 	Polit(); // 党派工厂取自Registry
@@ -94,11 +97,11 @@ private:
 	void RemoveGoneMembers(Party& party, const Time& now);
 	void AssignPowers(Party& party, const Time& now);
 
-	// election.cpp：对每项政策把党派提议换算成相对当前值的比例(夹到[0.9,1.1])。
+	// polit.cpp：对每项政策把党派提议换算成相对当前值的比例(夹到[0.9,1.1])。
 	std::vector<double> ComputeRatios(Party& party, const Time& now);
 	void ApplyRatios(const std::vector<double>& ratios, const Time& now);
 
-	// congress.cpp
+	// polit.cpp
 	void UpdateCongress(Party& party, const Time& now);
 	void ElectLeader(Party& party, const Time& now);
 	void PushNotice(const Party& party, bool start);
@@ -116,4 +119,31 @@ private:
 	std::vector<MeetingNotice> notices;
 	std::vector<LeaderNotice> leaderNotices;
 	ElectionSummary lastElection;
+};
+
+
+// 政治域日志：Core里所有政治事件只调PolitLog，由调用方决定落点(CoreTest写stdout/polit.log，UE接UE_LOG)。
+// 每行格式 "[polit] <游戏时间> <类别> key=value ..."，机器可grep。没设sink时丢弃。见polit.md。
+using PolitLogSink = std::function<void(const std::string&)>;
+
+void SetPolitLogSink(PolitLogSink sink);
+bool HasPolitLogSink();
+
+void PolitLog(const Time& now, const std::string& category, const std::string& body);
+
+// 日志里的小数统一格式(保留3位)。
+std::string PolitNum(double value);
+
+
+#define SAVE_SECTION_POLIT "world.polit"
+
+// 政治域的存档读写，见polit.md。
+class PolitSaveCodec {
+public:
+	static void Save(const Polit& polit, const Populace& populace, SaveArchive& archive);
+
+	// 按存档重建Polit：政策值、各党(mod按id重建+状态)、党员/党首/会议室/执政期数/党代会进度/权力。
+	// map/populace/society必须已按同一份存档恢复；成功时已经Bind好。
+	// 没有该段或段损坏时返回nullptr并给出error。
+	static Polit* Load(const SaveArchive& archive, Map& map, Populace& populace, Society& society, std::string& error);
 };

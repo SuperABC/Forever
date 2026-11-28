@@ -35,5 +35,5 @@
 
 ## 依赖关系
 
-- 依赖：`map/map.h`（`GetJunctions`/导航图，仅 `BuildFromMap`）、`map/roadnet.h`（`RoadJunction`）、`map/general_geometry.h`（`Connection`/`Node`）。
+- 依赖：`map/map.h`（`GetJunctions`/导航图，仅 `BuildFromMap`）、`map/roadnet.h`（`RoadJunction`）、`map/geometry.h`（`Connection`/`Node`）。
 - 被谁依赖：UE 层 `UForeverTrafficFrameworkComponent`（持有）、`AVehicleCommandController`、`ACitizenController`；测试 `Tools/JunctionTest`。

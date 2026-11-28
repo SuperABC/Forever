@@ -4,8 +4,7 @@
 #include "test_framework.h"
 
 #include "common/config.h"
-#include "common/mod_args.h"
-#include "common/mod_concepts.h"
+#include "common/mod.h"
 #include "common/random.h"
 
 #ifndef NOMINMAX
@@ -175,7 +174,7 @@ namespace {
 		RandomRegistry::Reset();
 	}
 
-	// 统一参数解析器(Dependence/common/mod_args.h)：语法、取值规则、--seed剥离。
+	// 统一参数解析器(Dependence/common/mod.h)：语法、取值规则、--seed剥离。
 	void CheckModArgs() {
 		TestRun& run = TestRun::Get();
 		ModArgs a("--merge 0.3 --bridge=0.5 --min 4 --flag --path C:/my maps/a.terrain --max -2");

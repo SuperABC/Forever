@@ -1,7 +1,7 @@
 #include "terrain_ocean.h"
 
 #include "common/utility.h"
-#include "common/mod_args.h"
+#include "common/mod.h"
 
 #include <vector>
 #include <cmath>

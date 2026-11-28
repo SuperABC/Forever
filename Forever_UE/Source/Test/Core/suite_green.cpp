@@ -10,21 +10,19 @@
 #include "common/json.h"
 #include "common/random.h"
 #include "common/registry.h"
-#include "common/save_archive.h"
+#include "common/archive.h"
 #include "map/building.h"
 #include "map/green.h"
 #include "map/map.h"
-#include "map/map_save.h"
-#include "map/polygon_util.h"
+#include "map/polygon.h"
 #include "map/room.h"
 #include "populace/citizen.h"
 #include "populace/populace.h"
-#include "populace/populace_save.h"
 
 using namespace std;
 
 // green套件：绿化区(路网指定的多边形)。
-//   1) polygon_util 纯函数；
+//   1) polygon 纯函数；
 //   2) 直接构造Green(green_park)：凹多边形里的最大圆、连路时圆心->边连线穿出多边形的圆被丢弃；
 //   3) 用Tools/MapEditor/samples/demo.roadnet(带一块连路的绿化+一块不连路的凹多边形绿化)生成整个世界，检查圆/导航/地址/存档。
 // 套件在子进程里跑(世界生成)，父进程负责把config里的roadnet_mods/terrain_mods换成demo文件。

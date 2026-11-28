@@ -4,8 +4,8 @@
 
 `Source/Dependence`是和UE完全无关的纯C++静态库，为每个domain的每个concept提供一套
 `<Concept>Mod`(可扩展接口)+`<Concept>Factory`(创建/销毁/枚举)，共23个concept。`common/`放`error.h/.cpp`
-(异常类)、`json.h/.cpp`(JSON解析器)、`mod_args`(mod参数串解析)、`mod_state`(mod存档读写器)、
-`mod_test`(mod单元测试接口)、`random`(可复现随机流)、`save_archive`(存档二进制归档)这类不属于任何
+(异常类)、`json.h/.cpp`(JSON解析器)、`mod`(mod参数串解析、存档读写器、单元测试接口、concept描述表)、
+`handle`(mod向Core发请求的`RequestHandle`)、`random`(可复现随机流)、`archive`(存档二进制归档)、`path`(UTF-8路径转换)这类不属于任何
 具体concept的共享支持代码。
 
 ## concept对照表
@@ -41,9 +41,9 @@
 
 ## 关键设计
 
-- **每个`<Concept>Mod`共有的接口只有`GetType()`/`GetName()`、`UnitTest()`(见`common/mod_test.md`)和
+- **每个`<Concept>Mod`共有的接口只有`GetType()`/`GetName()`、`UnitTest()`(见`common/mod.md`)和
   存档相关的`SaveState`/`LoadState`/`GetStateVersion`/`GetInstanceCounter`/`SetInstanceCounter`
-  (见`common/mod_state.md`)**——这几项在每个`<concept>_mod.h`里各写一份，没有公共基类；业务接口因
+  (见`common/mod.md`)**——这几项在每个`<concept>_mod.h`里各写一份，没有公共基类；业务接口因
   concept而异，分别在各自的`<concept>_mod.h`/对应`.md`里定义。参数不经过Mod基类的任何钩子方法——
   `Create<Concept>(id)`创建实例那一刻直接把参数字符串传给注册的creator函数，mod自己决定
   怎么用(传给具体子类的构造函数最常见)，见下面"Mod参数传递"一条。
@@ -81,7 +81,7 @@
   `Registry::RefreshMods()`触发)对每个concept调用`Config::GetConceptMods("<concept>_mods")`
   解析出`(id, 参数)`列表，剥掉其中的`--seed N`登记给`RandomRegistry`，其余转成map后调用
   `factory.SetModArgs(...)`，存进`Factory::configuredArgs`(下一次`ReloadModArgs`前不变)；
-  参数串统一用`common/mod_args.h`的`ModArgs`解析；`CreateFunc`的函数指针类型是`<Concept>Mod*(*)(const std::string&)`，`RegisterX`
+  参数串统一用`common/mod.h`的`ModArgs`解析；`CreateFunc`的函数指针类型是`<Concept>Mod*(*)(const std::string&)`，`RegisterX`
   只登记creator/deleter，不复制参数(`Entry`没有`args`字段，避免同一份参数存两份)。
   `Factory::Create<Concept>(id)`创建实例时按`id`查`configuredArgs`，把参数字符串传给
   `it->second.creator(args)`，mod自己的creator决定怎么用(传给具体子类构造函数最常见，
@@ -116,14 +116,14 @@
 
 - `common/utility.h/.cpp`：`ValueType`(脚本引擎值类型)、`Time`、`Counter`、`debugf`等，
   详见`common/utility.md`。
-- `common/request_handle.h/.cpp`：`RequestHandle`跨模块查询接口，详见`common/request_handle.md`。
-- `map/general_geometry.h/.cpp`：`Node`/`Connection`/`Quad`/`Lot`等几何与导航图原语，详见
-  `map/general_geometry.md`。
+- `common/handle.h/.cpp`：`RequestHandle`跨模块查询接口，详见`common/handle.md`。
+- `map/geometry.h/.cpp`：`Node`/`Connection`/`Quad`/`Lot`等几何与导航图原语，详见
+  `map/geometry.md`。
 - `story/expression.h/.cpp`、`story/change.h/.cpp`、`story/event.h/.cpp`、`story/dialog.h/.cpp`：
   通用脚本表达式引擎+"动作"/"事件"词汇表+对话结构，详见各自同名`.md`。这几个文件不是某个具体
   concept本身(`Script`才是)，是`Script`会用到的底层机制。
-- `map/feature_spec.h`(mod向Core声明树/家具/装饰/门等摆放请求的结构)、`map/polygon_util.h`、
-  `map/transit_data.h`(编辑器手工线路数据)、`polit/policy_ids.h`(可调政策id)、`player/canvas.h`
+- `map/feature.h`(mod向Core声明树/家具/装饰/门等摆放请求的结构)、`map/polygon.h`、
+  `map/transit.h`(编辑器手工线路数据)、`polit/agenda.h`(可调政策id)、`player/canvas.h`
   (App/Puzzle的软件画布)。
 
 `utility.h`把`debugf`的`LPCSTR`参数改成了`const char*`、不引入`<windows.h>`，避免

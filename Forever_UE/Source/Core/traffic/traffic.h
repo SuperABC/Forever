@@ -9,7 +9,7 @@
 #include "traffic/route.h"
 #include "traffic/route_factory.h"
 
-#include "common/request_handle.h"
+#include "common/handle.h"
 #include "common/utility.h"
 
 #include <unordered_set>
@@ -18,6 +18,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "common/archive.h"
 
 
 // Traffic：按name索引持有全部当前存在的Vehicle*/Station*/Route*。Init(Map*)的五步顺序和细节见traffic.md。
@@ -25,7 +26,7 @@
 // 切换逻辑在那边，见ForeverTrafficFrameworkComponent.md）不是一回事，Traffic不知道UE
 // Actor/Controller的存在，两者没有互相持有关系。
 class Traffic {
-	// 存档：TrafficSaveCodec直接读写私有字段(traffic_save.md)。
+	// 存档：TrafficSaveCodec直接读写私有字段(traffic.md)。
 	friend class TrafficSaveCodec;
 public:
 	Traffic(); // 绑定Registry::Get().GetVehicleFactory()/GetStationFactory()/GetRouteFactory()/GetScriptFactory()
@@ -202,4 +203,23 @@ private:
 	bool hasLastTickTime = false;
 	Time lastTickTime;
 	double elapsedSeconds = 0.0; // 游戏总秒数，一直累加：必须是double(float到2^24秒≈194游戏天后每帧的增量加不进去)
+};
+
+
+class Map;
+class Traffic;
+class Populace;
+class Society;
+
+#define SAVE_SECTION_TRAFFIC "world.traffic"
+
+// 交通域的存档读写：站点、线路、车辆和公交计时；详见traffic.md。
+class TrafficSaveCodec {
+public:
+	// populace/society用来把载具资产的所有者写成下标(市民/组织)，可为空(没有对应段就不写所有者)。
+	static void Save(const Traffic& traffic, const Map& map, const Populace* populace, const Society* society, SaveArchive& archive);
+
+	// 按存档重建Traffic(map必须已经按同一份存档恢复)，包括车辆的交互选项。
+	// 缺交通段或段损坏时返回nullptr并给出原因。
+	static Traffic* Load(const SaveArchive& archive, Map& map, std::string& error);
 };

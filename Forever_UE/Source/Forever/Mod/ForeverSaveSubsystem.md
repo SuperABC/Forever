@@ -27,7 +27,7 @@
 - **测试用控制台命令**：`Forever.Save [路径]`、`Forever.Load [路径]`，不给路径就弹对话框。正式入口是暂停界面
   （`UI/PausePanelWidget`，Tab）的保存/加载按钮和开始菜单的`LoadGameButton`（`UI/ConfigMenuWidget`）。
 - **往返一致性检查**：控制台命令 `Forever.SaveRoundTrip`——当前世界写段 → 读回成新的 Map/Populace/Society/Traffic/Story(含脚本状态)/Player → 再写段，
-  逐段比较字节(跳过 manifest)，结果打在日志和屏幕上（见 `Source/Core/map/map_save.md`"往返一致性"）。
+  逐段比较字节(跳过 manifest)，结果打在日志和屏幕上（见 `Source/Core/map/map.md`"往返一致性"）。
 
 ## 依赖关系
 

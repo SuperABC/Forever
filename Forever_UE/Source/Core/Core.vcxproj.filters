@@ -30,6 +30,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="common\class.cpp">
+      <Filter>common</Filter>
+    </ClCompile>
     <ClCompile Include="common\config.cpp">
       <Filter>common</Filter>
     </ClCompile>
@@ -39,13 +42,10 @@
     <ClCompile Include="common\loader.cpp">
       <Filter>common</Filter>
     </ClCompile>
-    <ClCompile Include="common\request_implement.cpp">
+    <ClCompile Include="common\implement.cpp">
       <Filter>common</Filter>
     </ClCompile>
-    <ClCompile Include="common\config_requests.cpp">
-      <Filter>common</Filter>
-    </ClCompile>
-    <ClCompile Include="common\world_step.cpp">
+    <ClCompile Include="common\step.cpp">
       <Filter>common</Filter>
     </ClCompile>
     <ClCompile Include="common\registry.cpp">
@@ -90,9 +90,6 @@
     <ClCompile Include="society\society.cpp">
       <Filter>society</Filter>
     </ClCompile>
-    <ClCompile Include="society\society_save.cpp">
-      <Filter>society</Filter>
-    </ClCompile>
     <ClCompile Include="society\job.cpp">
       <Filter>society</Filter>
     </ClCompile>
@@ -100,9 +97,6 @@
       <Filter>society</Filter>
     </ClCompile>
     <ClCompile Include="industry\industry.cpp">
-      <Filter>industry</Filter>
-    </ClCompile>
-    <ClCompile Include="industry\industry_requests.cpp">
       <Filter>industry</Filter>
     </ClCompile>
     <ClCompile Include="industry\product.cpp">
@@ -115,12 +109,6 @@
       <Filter>industry</Filter>
     </ClCompile>
     <ClCompile Include="traffic\traffic.cpp">
-      <Filter>traffic</Filter>
-    </ClCompile>
-    <ClCompile Include="industry\industry_save.cpp">
-      <Filter>industry</Filter>
-    </ClCompile>
-    <ClCompile Include="traffic\traffic_save.cpp">
       <Filter>traffic</Filter>
     </ClCompile>
     <ClCompile Include="traffic\vehicle.cpp">
@@ -138,19 +126,7 @@
     <ClCompile Include="player\player.cpp">
       <Filter>player</Filter>
     </ClCompile>
-    <ClCompile Include="player\player_requests.cpp">
-      <Filter>player</Filter>
-    </ClCompile>
-    <ClCompile Include="player\player_save.cpp">
-      <Filter>player</Filter>
-    </ClCompile>
     <ClCompile Include="player\asset.cpp">
-      <Filter>player</Filter>
-    </ClCompile>
-    <ClCompile Include="player\estate_asset.cpp">
-      <Filter>player</Filter>
-    </ClCompile>
-    <ClCompile Include="player\vehicle_asset.cpp">
       <Filter>player</Filter>
     </ClCompile>
     <ClCompile Include="player\weapon.cpp">
@@ -168,12 +144,6 @@
     <ClCompile Include="player\settings.cpp">
       <Filter>player</Filter>
     </ClCompile>
-    <ClCompile Include="player\app_sms.cpp">
-      <Filter>player</Filter>
-    </ClCompile>
-    <ClCompile Include="player\builtin_apps.cpp">
-      <Filter>player</Filter>
-    </ClCompile>
     <ClCompile Include="player\app.cpp">
       <Filter>player</Filter>
     </ClCompile>
@@ -186,16 +156,13 @@
     <ClCompile Include="map\terrain.cpp">
       <Filter>map</Filter>
     </ClCompile>
-    <ClCompile Include="map\terrain_coverage.cpp">
-      <Filter>map</Filter>
-    </ClCompile>
     <ClCompile Include="map\vegetation.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="map\lamp.cpp">
       <Filter>map</Filter>
     </ClCompile>
-    <ClCompile Include="map\map_save.cpp">
+    <ClCompile Include="map\map.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="map\roadnet.cpp">
@@ -219,12 +186,6 @@
     <ClCompile Include="map\component.cpp">
       <Filter>map</Filter>
     </ClCompile>
-    <ClCompile Include="map\map.cpp">
-      <Filter>map</Filter>
-    </ClCompile>
-    <ClCompile Include="map\map_requests.cpp">
-      <Filter>map</Filter>
-    </ClCompile>
     <ClCompile Include="map\door.cpp">
       <Filter>map</Filter>
     </ClCompile>
@@ -238,12 +199,6 @@
       <Filter>populace</Filter>
     </ClCompile>
     <ClCompile Include="populace\populace.cpp">
-      <Filter>populace</Filter>
-    </ClCompile>
-    <ClCompile Include="populace\populace_requests.cpp">
-      <Filter>populace</Filter>
-    </ClCompile>
-    <ClCompile Include="populace\populace_save.cpp">
       <Filter>populace</Filter>
     </ClCompile>
     <ClCompile Include="populace\experience.cpp">
@@ -261,9 +216,6 @@
     <ClCompile Include="story\script.cpp">
       <Filter>story</Filter>
     </ClCompile>
-    <ClCompile Include="story\script_save.cpp">
-      <Filter>story</Filter>
-    </ClCompile>
     <ClCompile Include="story\story.cpp">
       <Filter>story</Filter>
     </ClCompile>
@@ -276,21 +228,6 @@
     <ClCompile Include="polit\polit.cpp">
       <Filter>polit</Filter>
     </ClCompile>
-    <ClCompile Include="polit\election.cpp">
-      <Filter>polit</Filter>
-    </ClCompile>
-    <ClCompile Include="polit\congress.cpp">
-      <Filter>polit</Filter>
-    </ClCompile>
-    <ClCompile Include="polit\polit_log.cpp">
-      <Filter>polit</Filter>
-    </ClCompile>
-    <ClCompile Include="polit\polit_save.cpp">
-      <Filter>polit</Filter>
-    </ClCompile>
-    <ClCompile Include="common\save_refs.cpp">
-      <Filter>common</Filter>
-    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="common\class.h">
@@ -302,16 +239,13 @@
     <ClInclude Include="common\save.h">
       <Filter>common</Filter>
     </ClInclude>
-    <ClInclude Include="common\save_refs.h">
-      <Filter>common</Filter>
-    </ClInclude>
     <ClInclude Include="common\loader.h">
       <Filter>common</Filter>
     </ClInclude>
-    <ClInclude Include="common\request_implement.h">
+    <ClInclude Include="common\implement.h">
       <Filter>common</Filter>
     </ClInclude>
-    <ClInclude Include="common\world_step.h">
+    <ClInclude Include="common\step.h">
       <Filter>common</Filter>
     </ClInclude>
     <ClInclude Include="common\registry.h">
@@ -356,9 +290,6 @@
     <ClInclude Include="society\society.h">
       <Filter>society</Filter>
     </ClInclude>
-    <ClInclude Include="society\society_save.h">
-      <Filter>society</Filter>
-    </ClInclude>
     <ClInclude Include="society\job.h">
       <Filter>society</Filter>
     </ClInclude>
@@ -380,12 +311,6 @@
     <ClInclude Include="traffic\traffic.h">
       <Filter>traffic</Filter>
     </ClInclude>
-    <ClInclude Include="industry\industry_save.h">
-      <Filter>industry</Filter>
-    </ClInclude>
-    <ClInclude Include="traffic\traffic_save.h">
-      <Filter>traffic</Filter>
-    </ClInclude>
     <ClInclude Include="traffic\vehicle.h">
       <Filter>traffic</Filter>
     </ClInclude>
@@ -401,16 +326,7 @@
     <ClInclude Include="player\player.h">
       <Filter>player</Filter>
     </ClInclude>
-    <ClInclude Include="player\player_save.h">
-      <Filter>player</Filter>
-    </ClInclude>
     <ClInclude Include="player\asset.h">
-      <Filter>player</Filter>
-    </ClInclude>
-    <ClInclude Include="player\estate_asset.h">
-      <Filter>player</Filter>
-    </ClInclude>
-    <ClInclude Include="player\vehicle_asset.h">
       <Filter>player</Filter>
     </ClInclude>
     <ClInclude Include="player\weapon.h">
@@ -428,12 +344,6 @@
     <ClInclude Include="player\settings.h">
       <Filter>player</Filter>
     </ClInclude>
-    <ClInclude Include="player\app_sms.h">
-      <Filter>player</Filter>
-    </ClInclude>
-    <ClInclude Include="player\builtin_apps.h">
-      <Filter>player</Filter>
-    </ClInclude>
     <ClInclude Include="player\app.h">
       <Filter>player</Filter>
     </ClInclude>
@@ -446,16 +356,13 @@
     <ClInclude Include="map\terrain.h">
       <Filter>map</Filter>
     </ClInclude>
-    <ClInclude Include="map\terrain_coverage.h">
-      <Filter>map</Filter>
-    </ClInclude>
     <ClInclude Include="map\vegetation.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\lamp.h">
       <Filter>map</Filter>
     </ClInclude>
-    <ClInclude Include="map\map_save.h">
+    <ClInclude Include="map\map.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\roadnet.h">
@@ -479,9 +386,6 @@
     <ClInclude Include="map\component.h">
       <Filter>map</Filter>
     </ClInclude>
-    <ClInclude Include="map\map.h">
-      <Filter>map</Filter>
-    </ClInclude>
     <ClInclude Include="map\door.h">
       <Filter>map</Filter>
     </ClInclude>
@@ -495,9 +399,6 @@
       <Filter>populace</Filter>
     </ClInclude>
     <ClInclude Include="populace\populace.h">
-      <Filter>populace</Filter>
-    </ClInclude>
-    <ClInclude Include="populace\populace_save.h">
       <Filter>populace</Filter>
     </ClInclude>
     <ClInclude Include="populace\experience.h">
@@ -515,9 +416,6 @@
     <ClInclude Include="story\script.h">
       <Filter>story</Filter>
     </ClInclude>
-    <ClInclude Include="story\script_save.h">
-      <Filter>story</Filter>
-    </ClInclude>
     <ClInclude Include="story\story.h">
       <Filter>story</Filter>
     </ClInclude>
@@ -528,12 +426,6 @@
       <Filter>polit</Filter>
     </ClInclude>
     <ClInclude Include="polit\polit.h">
-      <Filter>polit</Filter>
-    </ClInclude>
-    <ClInclude Include="polit\polit_log.h">
-      <Filter>polit</Filter>
-    </ClInclude>
-    <ClInclude Include="polit\polit_save.h">
       <Filter>polit</Filter>
     </ClInclude>
   </ItemGroup>

@@ -29,5 +29,5 @@
 
 ## 依赖关系
 
-- 依赖：`Dependence/map/general_geometry.h`（`PointParams`/`Road`）。
+- 依赖：`Dependence/map/geometry.h`（`PointParams`/`Road`）。
 - 被谁依赖：`Core/traffic/station.h`、`traffic.cpp`、`route_mod.h`（`TrackSegment`）、`Basic/traffic/station_*.h`。

@@ -29,21 +29,6 @@
 
 using namespace std;
 
-// Dependence/common/utility.cpp依赖<windows.h>，网页版不编它，这里只提供用到的GetRandom和debugf。
-int GetRandom(int range) {
-	if (range <= 0) return 0;
-	int value = static_cast<int>(emscripten_random() * range);
-	return value >= range ? range - 1 : value;
-}
-
-// 网页版不编utility.cpp，这里直接打到stderr(浏览器控制台)；级别不区分。
-void debugf(DebugLevel, const char* format, ...) {
-	va_list args;
-	va_start(args, format);
-	vfprintf(stderr, format, args);
-	va_end(args);
-}
-
 namespace {
 	ModHost* host = nullptr;
 	vector<uint8_t> rgba;

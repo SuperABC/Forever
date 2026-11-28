@@ -14,7 +14,7 @@
 `AssetMobility`(`Estate`/`Vehicle`/`Object`/`Containee`，另有只给固定物品用的`Fixed`，见下面"固定物品")是`mobility`一个字段，`Object`/`Containee`用
 `Asset`本身（带`AssetMod`）。`Estate`/`Vehicle`是`Asset`的Core内置子类`EstateAsset`/`VehicleAsset`（没有`AssetMod`，
 `Asset`的无mod保护构造+虚析构为此而加），只存在于`Citizen`/`Organization`/`Society`的资产列表里，不进玩家背包，
-见`estate_asset.md`/`vehicle_asset.md`。"是否为容器"是独立的正交属性：`volume > 0`即为容器，和`mobility`无关——
+见`asset.md`。"是否为容器"是独立的正交属性：`volume > 0`即为容器，和`mobility`无关——
 一个容器本身还能被装进另一个容器/背包，没有限制。
 
 ## 武器弹匣余量：`magazineAmmo`字段
@@ -72,7 +72,7 @@ UE加载界面预热物品网格要知道每种已启用物品mod的`meshPath`/`
   持有非owning指针，真正所有权仍在`Room`/容器里）。
 
 ## 脚本与选项
-`AssetMod::scriptModName/milestoneNames`(默认都空)→`Asset`构造时`MakeScript`创建Script(都空则为空)，`$$self.name`=资产实例名、`$$self.type`=mod id。`Asset`有自己的`options`(`AddOption/RemoveOption/GetOptions`)和`scriptStarted`(是否已收过game_start；新建资产在第一次变成场景物体或`grant_asset`后由`StartAssetScript`补发)。`FindDescendant(name)`递归按名字找容器内容。存档：`options`和`scriptStarted`追加在mod状态之后；脚本状态由`script_save`的`asset:<名字>`键保存。
+`AssetMod::scriptModName/milestoneNames`(默认都空)→`Asset`构造时`MakeScript`创建Script(都空则为空)，`$$self.name`=资产实例名、`$$self.type`=mod id。`Asset`有自己的`options`(`AddOption/RemoveOption/GetOptions`)和`scriptStarted`(是否已收过game_start；新建资产在第一次变成场景物体或`grant_asset`后由`StartAssetScript`补发)。`FindDescendant(name)`递归按名字找容器内容。存档：`options`和`scriptStarted`追加在mod状态之后；脚本状态由`script`的`asset:<名字>`键保存。
 
 ## productType
 `GetProductType()`(对应Industry里的产品，购买定价用)，由AssetMod的同名字段拷贝。使用资产的效果不在Asset里：背包使用时发`use_asset`事件给资产自己的脚本，见`Forever/UI/InventoryWidget.md`。
@@ -89,7 +89,7 @@ UE加载界面预热物品网格要知道每种已启用物品mod的`meshPath`/`
 
 固定物品挪不走：`Player::StoreAsset`、`Player::AddWorldAsset`、`Asset::AddContent`都拒绝它，手/背槽位本来就要求`Object`。
 名字由创建方保证全局唯一且读档后稳定(房间布局生成的是`"<房间地址> <type><序号>"`)，脚本存档的键`asset:<名字>`靠它对上。
-规格整份存在`Asset`上(`GetFixtureDesc()`)，存档时原样写出、读档按它重建，见`player_save.md`。
+规格整份存在`Asset`上(`GetFixtureDesc()`)，存档时原样写出、读档按它重建，见`player.md`。
 目前唯一的来源是房间mod的`PlaceFixture`(`Core/map/room.md`"房间mod放的物品")。
 
 ## 地面摆位`AssetGround`(2026-11-26)
@@ -99,3 +99,35 @@ UE侧乘除1000)，`pitch/yaw/roll`是度。房间里的(`Room::assets`)和室�
 UE层在实体被流式销毁、以及存档之前把场景里的实际位置写回来，之后按它重新生成实体(速度不存，从静止开始模拟)。
 `restOnBottom=true`表示`z`是"网格底面该落的高度"——房间mod布局时给的就是这个；UE层第一次生成实体时按网格包围盒把
 原点抬到合适的位置并把实际位置写回，同时把它清成false。不在地上(在身上/容器里)时这个值没有意义。
+
+## 不动产资产(EstateAsset)
+
+`EstateAsset`：不动产资产（`AssetMobility::Estate`），`Asset`的Core内置子类，**没有`AssetMod`**——不动产没有
+mod的概念，指向的是已经存在的`Zone`/`Building`/`Room`，本身不拥有它们。名字取被指对象的`GetAddress()`。
+
+### 持有与挂接
+
+- **`Map`持有**（`Map::estateAssets`，析构时delete，`Asset`有虚析构）。
+- **`Map::BuildEstateAssets()`建立**：按`Map::Checkin`写下的归属（`owner`/`stated`）扫描，只记"最高层"——
+  园区整体归属就只有园区一个资产，不再给下属建筑/房间各建一个；建筑整体归属同理；房间只有在和所在建筑归属不同
+  （各自独立分配）时才建。私有归属挂进该`Citizen::GetAssets()`，公有(`stated`)的收进`Map::GetStatedEstateAssets()`，
+  由框架交给`Society::SetGovernmentAssets`（政府资产列表）。
+- **不存档**：完全由已存的`owner`/`stated`推导，读档在人口/社会恢复后同样调用`BuildEstateAssets`重建。
+- 为什么是"事后一次扫描"而不是"指定owner时就建"：`Checkin`发生在`Society`创建之前（政府的列表在`Society`），
+  且读档本来就要重建，一次扫描同时覆盖新游戏和读档。
+
+### 注意
+
+- 组织不能拥有不动产（房产`owner`只能是市民，`stated`=政府），所以组织的资产列表里没有`EstateAsset`。
+
+## 载具资产(VehicleAsset)
+
+`VehicleAsset`：载具资产（`AssetMobility::Vehicle`），`Asset`的Core内置子类，**没有`AssetMod`**——载具之间的差异
+已经由`VehicleMod`承担，不需要每个载具mod再配一个资产mod。指向一辆`Vehicle`（不拥有它，`Vehicle`归`Traffic`），
+名字取车名；记录所有者（`ownerCitizen`或`ownerOrganization`，都空=政府，目前没有）。
+
+### 持有与挂接
+
+- **`Traffic`持有**（`Traffic::vehicleAssets`，`DestroyVehicle`/`CreateVehicle`覆盖同名车时同步删除并从所有者列表摘除）。
+- 分配规则：市民可有`car`，组织只有`truck`，见`traffic.md`"AssignVehicles"。机场的飞机不挂资产（没有机场组织，等有了再改）。
+- 存档：随traffic段，见`traffic.md`。

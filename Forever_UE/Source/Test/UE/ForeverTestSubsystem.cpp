@@ -34,7 +34,6 @@
 #include "map/room.h"
 #include "Engine/DirectionalLight.h"
 #include "Components/LightComponent.h"
-#include "GameFramework/PlayerController.h"
 #include "NavigationSystem.h"
 
 #include "common/random.h"

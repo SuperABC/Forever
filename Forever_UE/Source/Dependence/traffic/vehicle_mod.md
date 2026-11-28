@@ -16,9 +16,9 @@
 - **操控/搭乘**：`boardable`决定线路车辆能否搭乘(UE层`ATransitVehicleElement`据此提供上下车)；`drivable`/`capacity`目前Core和UE层都没有读取——能不能驾驶实际由车辆脚本给不给"驾驶"选项决定。线路车辆运动学地沿线路移动，不接受玩家直接操控。
 - **立方体占位外观**：`sizeX/Y/Z`——`transitMeshPath`为空时，`ATransitVehicleElement`按这个缩放`/Engine/BasicShapes/Cube`。
 - **`transitMeshPath`+`meshTransform`**：公交/火车/飞机这类线路载具的真实网格路径(不给小汽车用，两个字段服务两种外观机制，不要混用)；非空时直接`LoadObject`这个路径当外观，不再按`sizeX/Y/Z`缩放立方体。`meshTransform`只修正这条路径加载出的mesh(缩放+`yawOffsetDegrees`朝向修正)；Actor自身朝向每帧仍由行驶方向决定，两者各管一段。
-- 带存档钩子(含命名计数器)，默认不存任何东西，见`common/mod_state.md`。
+- 带存档钩子(含命名计数器)，默认不存任何东西，见`common/mod.md`。
 
 ## 依赖关系
 
-- 依赖：`common/mod_state.h`。
+- 依赖：`common/mod.h`。
 - 被谁依赖：`vehicle_factory.h`创建它；`Core/traffic/vehicle.h`消费它；`Source/Forever/Element/VehicleElement`/`TransitVehicleElement`渲染它；具体实现在`Source/Basic/traffic/vehicle_*.h/.cpp`。

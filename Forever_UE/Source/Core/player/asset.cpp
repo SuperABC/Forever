@@ -7,6 +7,10 @@
 
 #include <algorithm>
 #include <vector>
+#include "map/building.h"
+#include "map/room.h"
+#include "map/zone.h"
+#include "traffic/vehicle.h"
 
 using namespace std;
 
@@ -215,3 +219,25 @@ int Asset::ConsumeUpTo(const string& queryType, int amount) {
 
 	return consumed;
 }
+
+
+using namespace std;
+
+EstateAsset::EstateAsset(Zone* zone, Citizen* owner) :
+	Asset(AssetMobility::Estate, zone ? zone->GetAddress() : string(), "estate"),
+	level(Level::Zone), zone(zone), owner(owner) {}
+
+EstateAsset::EstateAsset(Building* building, Citizen* owner) :
+	Asset(AssetMobility::Estate, building ? building->GetAddress() : string(), "estate"),
+	level(Level::Building), building(building), owner(owner) {}
+
+EstateAsset::EstateAsset(Room* room, Citizen* owner) :
+	Asset(AssetMobility::Estate, room ? room->GetAddress() : string(), "estate"),
+	level(Level::Room), room(room), owner(owner) {}
+
+
+using namespace std;
+
+VehicleAsset::VehicleAsset(Vehicle* vehicle, Citizen* ownerCitizen, Organization* ownerOrganization) :
+	Asset(AssetMobility::Vehicle, vehicle ? vehicle->GetName() : string(), "vehicle"),
+	vehicle(vehicle), ownerCitizen(ownerCitizen), ownerOrganization(ownerOrganization) {}

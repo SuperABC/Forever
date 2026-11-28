@@ -8,7 +8,7 @@
 #include "world_build.h"
 
 #include "common/json.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 #include "traffic/route.h"
 #include "traffic/station.h"
 #include "traffic/traffic.h"

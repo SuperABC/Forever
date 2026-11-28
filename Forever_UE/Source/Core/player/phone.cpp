@@ -7,8 +7,8 @@
 #include "common/registry.h"
 #include "common/json.h"
 
-#include "player/builtin_apps.h"
-#include "player/app_sms.h"
+#include "player/app.h"
+#include "player/sms.h"
 
 #include <algorithm>
 

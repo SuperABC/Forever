@@ -13,7 +13,7 @@
 // 政府的负债簿：市民存款和国债。钱本身已经转进Ledger的政府账户，这里只记政府欠谁多少，
 // 所以政府净头寸 = 政府账户 − 存款 − 国债本金。详见treasury.md。
 class Treasury {
-	// 存档：SocietySaveCodec直接读写私有字段(society_save.md)。
+	// 存档：SocietySaveCodec直接读写私有字段(society.md)。
 	friend class SocietySaveCodec;
 public:
 	struct Bond {

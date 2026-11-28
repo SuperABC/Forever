@@ -6,7 +6,7 @@
 #include "terrain_small_data.inc"
 
 #include "common/utility.h"
-#include "common/mod_args.h"
+#include "common/mod.h"
 
 #include <fstream>
 #include <vector>

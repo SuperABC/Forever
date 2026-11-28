@@ -28,7 +28,7 @@
 #include "map/cabin.h"
 #include "map/room.h"
 #include "map/zone.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 #include "player/player.h"
 #include "player/asset.h"
 #include "story/event.h"

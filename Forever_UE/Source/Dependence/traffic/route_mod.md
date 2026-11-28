@@ -39,16 +39,16 @@ run 两端（停靠位）速度为 0；中间按各段速度上限做前向/后�
 
 - `BuildTrack(getTerrain, getWater, getHeight)`（虚，默认不处理）：`Route::Build` 在 `LayoutRoute` 之后、建图之前对 instantiate 线路调用一次。mod 把 `links[i].segments` 改成最终几何（沿线采样地形、过山抬升/挖隧道），用 `AddTunnelHatch`/`AddTerrainFit`/`AddDemolition` 提交请求，和 `RoadnetMod::DistributeRoadnet` 同一个模式。
 - `AddDemolition(centerline, width)`：折线扫过 width 宽的条带，Core（`Map::DemolishAlongStrips`）拆掉所有相交的楼体及其园区，带 `stationMod` 的建筑除外。
-- `AddPier(mesh, chains, defaultSpacing, minSpacing, radius)`：桥墩请求(`PierRequest`，`general_geometry.h`)。`chains` 每条是一根轨道的 `Connection` 链(按值存，按行驶顺序首尾相接)，请求链附近(不到 `trackWidth/2`)的本 route 轨道不算障碍；`mesh` 空串=Asset/Common 默认圆柱；`radius` 是墩半径。Core 的 `Route::PlacePiers` 沿链选位(默认墩距→缩短到最短→再加长，避开路网和已有 route 线路)，墩顶贴链上该点高度，墩底贴地形，见 `Core/traffic/route.md`"桥墩"。`BuildTrack` 里调用，结果在 `piers`。
-- `AddHatch`/`AddTunnelHatch`/`AddTerrainFit` 转调 `general_geometry.h` 的 `BuildHatch`/`BuildTerrainFit`。
+- `AddPier(mesh, chains, defaultSpacing, minSpacing, radius)`：桥墩请求(`PierRequest`，`geometry.h`)。`chains` 每条是一根轨道的 `Connection` 链(按值存，按行驶顺序首尾相接)，请求链附近(不到 `trackWidth/2`)的本 route 轨道不算障碍；`mesh` 空串=Asset/Common 默认圆柱；`radius` 是墩半径。Core 的 `Route::PlacePiers` 沿链选位(默认墩距→缩短到最短→再加长，避开路网和已有 route 线路)，墩顶贴链上该点高度，墩底贴地形，见 `Core/traffic/route.md`"桥墩"。`BuildTrack` 里调用，结果在 `piers`。
+- `AddHatch`/`AddTunnelHatch`/`AddTerrainFit` 转调 `geometry.h` 的 `BuildHatch`/`BuildTerrainFit`。
 
 ## 存档
 
-`SaveState`/`LoadState` 只管 mod 自己的状态；`externs`/`links`（最终几何）/`lines` 由 `TrafficSaveCodec` 存读，读档后 `Route::Assemble` 重建寻路图和运动学，见 `traffic_save.md`。
+`SaveState`/`LoadState` 只管 mod 自己的状态；`externs`/`links`（最终几何）/`lines` 由 `TrafficSaveCodec` 存读，读档后 `Route::Assemble` 重建寻路图和运动学，见 `traffic.md`。
 
 ## 依赖关系
 
-- 依赖：`station_mod.h`（`TrackSegment`/`PortKind`）、`general_geometry.h`。
+- 依赖：`station_mod.h`（`TrackSegment`/`PortKind`）、`geometry.h`。
 - 被谁依赖：`Core/traffic/route.h`；`Basic/traffic/route_*.h` 扩展这个基类。
 
 ## 端墙（2026-11-20）
@@ -56,9 +56,9 @@ run 两端（停靠位）速度为 0；中间按各段速度上限做前向/后�
 
 ## 手动线路 `--skip`（2026-11-23）
 
-MapEditor 的"线路"工具可以手动设计火车/飞机线路：**实体线路**（节点 + 连线，每个节点有高度 z，连线有类型 ground/hug/mouth/tunnel/bridge 和所属 route id = route mod id）和**线路环**（预设建筑 + 实体线路节点依次连成的闭环，预设可设"停靠"，节点只表示"经过"）。数据在 `.roadnet` 的 `output.transit`，格式见 `map/transit_data.h`、`roadnet_file.md`。
+MapEditor 的"线路"工具可以手动设计火车/飞机线路：**实体线路**（节点 + 连线，每个节点有高度 z，连线有类型 ground/hug/mouth/tunnel/bridge 和所属 route id = route mod id）和**线路环**（预设建筑 + 实体线路节点依次连成的闭环，预设可设"停靠"，节点只表示"经过"）。数据在 `.roadnet` 的 `output.transit`，格式见 `map/transit.h`、`roadnet_file.md`。
 
-- **`TransitData`**（`map/transit_data.h`）：纯值类型，`RoadnetMod::transit` 持有，Core 在 `Roadnet::Init` 里拷一份（`Map::GetTransit()`）。route mod 只读，**不要往里写**（跨 DLL 堆规则）。
+- **`TransitData`**（`map/transit.h`）：纯值类型，`RoadnetMod::transit` 持有，Core 在 `Roadnet::Init` 里拷一份（`Map::GetTransit()`）。route mod 只读，**不要往里写**（跨 DLL 堆规则）。
 - **`RouteMod::skipAuto`**：mod 在自己的构造函数里按参数设置（config 写 `"route_train --skip"` / `"route_air --skip"`，creator 把参数串交给 `ModArgs(args).GetBool("skip")`）。`true`=跳过自己的自动几何/连环逻辑，`LayoutRoute` 改走 `LayoutManual`；没写就和以前完全一样，手动数据被忽略。
 - **`RouteMod::SetManualTransit(const TransitData*)`**（非虚）：`Route::Build` 在 `LayoutRoute` 之前给，`BuildTrack`（instantiate 线路）之后清空；指针指向 Core 持有的数据，生命周期覆盖 `Build`。`manual` 为空或没有数据时 `LayoutManual` 只打一行警告、不出任何线路。
 - **`RouteStationInfo::presetIndex`**：站所在建筑是路网预设放出来的，则为该预设在 `.roadnet output.presets` 里的原下标（`PlacementPreset::outputIndex`→`Map::GetPresetIndexOfBuilding`），否则 -1。线路环里的预设项靠它找站（站名是 `"Station"+计数器`，哈希序，不稳定，不能用来引用）。

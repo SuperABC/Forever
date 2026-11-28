@@ -107,8 +107,8 @@ Dependence层只能用字符串/int/Time/Change*表达"要什么"，不能反过
 ### 按需查地址：RequestHandle参数
 
 `DailyPlan`/`ExecNode`都有`RequestHandle* request`参数（`Dependence/common/
-request_handle.h`，"向Core发起查询的句柄"，另一个用途见`Dependence/story/script_mod.h`
-的`ScriptMod::WrapScript`/`Core/common/request_implement.md`）——`ExecNode`需要知道
+handle.h`，"向Core发起查询的句柄"，另一个用途见`Dependence/story/script_mod.h`
+的`ScriptMod::WrapScript`/`Core/common/implement.md`）——`ExecNode`需要知道
 occupant的家/工位地址时发一个Get请求：
 
 ```cpp
@@ -119,7 +119,7 @@ if (request->Get("citizen home", params) == RequestStatus::Ok) { // 或"citizen 
 }
 ```
 
-Core在`Core/populace/populace_requests.cpp`里实现这两种请求：按`name`找到`Citizen*`，`citizen home`取
+Core在`Core/populace/populace.cpp`里实现这两种请求：按`name`找到`Citizen*`，`citizen home`取
 `citizen->GetRoom()->GetAddress()`，`citizen workplace`取`citizen->GetJob()->GetPosition()->GetAddress()`
 （`Job::GetPosition()`就是这份工作的工位room），查不到citizen/citizen没有家/没有job都返回404和`{"error":"..."}`。`WarehouseKeeperJob::ExecNode`把这段
 查询逻辑提炼成`job_warehouse_keeper.cpp`匿名namespace里的`QueryAddress`辅助函数，查询失败（理论上

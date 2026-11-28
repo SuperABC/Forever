@@ -86,7 +86,7 @@ public:
 private:
 	std::string lastName;
 public:
-	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod_state.md。
+	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod.md。
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:
@@ -108,7 +108,7 @@ public:
 private:
 	std::string lastName;
 public:
-	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod_state.md。
+	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod.md。
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:
@@ -128,7 +128,7 @@ public:
 private:
 	std::string lastName;
 public:
-	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod_state.md。
+	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod.md。
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:
@@ -153,7 +153,7 @@ public:
 private:
 	std::string lastName;
 public:
-	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod_state.md。
+	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod.md。
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:

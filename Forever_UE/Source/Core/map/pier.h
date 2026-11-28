@@ -1,6 +1,6 @@
 #pragma once
 
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 
 #include <functional>
 #include <string>

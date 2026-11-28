@@ -23,7 +23,7 @@ ModTest <mod.dll|目录>... [--with <mod.dll|目录>]... [--config config.json] 
 ```
 
 - `<mod.dll|目录>`：要测的mod dll。给目录就递归扫描里面的dll(不导出任何`GetMod<Concepts>`的dll不是mod，调试版的dll不能和Release宿主混用，这两种都忽略，而且**不加载**——
-  只读文件判断，见`Dependence/common/mod_concepts.md`"探测")。
+  只读文件判断，见`Dependence/common/mod.md`"探测")。
 - `--with`：只加载、不测的dll。它们的mod id用来解析被测mod的引用和依赖声明，也参与重名检查。
 - `--config`：从这份`config.json`的`"<concept>_mods"`数组里取每个mod的参数(没写的mod参数为空串)；没给任何dll/目录时，
   测它的`dll_paths`下的全部dll。
@@ -55,7 +55,7 @@ ModTest --config Resource\Config\config.json --out Saved\TestReports\<时间>\mo
 
 - 是mod dll、不是调试版、能`LoadLibrary`(命令行直接点名的文件才报，并说明是哪种原因；目录里扫到的直接忽略)。
 - 导出`BindModHost`(入口cpp写`FOREVER_MOD_BIND_HOST`；没有的话这个dll里的`GetRandom`不受种子控制、`debugf`进不了宿主的日志，
-  见`Dependence/common/mod_concepts.md`"宿主绑定")。
+  见`Dependence/common/mod.md`"宿主绑定")。
 - 至少提供一个mod。
 - `GetModDependencies`声明的依赖：声明方必须是这个dll自己提供的id；被依赖的id必须由加载进来的某个dll提供(否则用`--with`带上)。
 - **依赖不能成环**(含自己依赖自己)：配置界面把"被某个已启用的mod依赖"的mod锁成不能取消，成环的几个mod一旦都启用就互相锁死。
@@ -105,7 +105,7 @@ ModTest --config Resource\Config\config.json --out Saved\TestReports\<时间>\mo
 ## 关键设计
 
 - **只依赖Dependence**：工程只链接`Dependence.lib`，include路径没有`Core`。所以它不能用Core的`Config`/`ModLoader`/`Registry`，
-  自己做了一份很小的加载：`LoadLibrary`、按`Dependence/common/mod_concepts.h`的符号表`GetProcAddress`、把随机host交给dll
+  自己做了一份很小的加载：`LoadLibrary`、按`Dependence/common/mod.h`的符号表`GetProcAddress`、把随机host交给dll
   (`BindModHost`)、调`RegisterMod<Concepts>`。23个Factory是ModTest自己的实例(`ModTestHost`)。
 - **发现的mod一律视为启用**：ModTest把所有发现的id都放进Factory的参数表(参数来自`--config`或空串)，不受`config.json`里
   启用/禁用的影响。`--seed`参数像游戏里一样被剥掉，不传给mod的构造函数。
@@ -120,7 +120,7 @@ ModTest --config Resource\Config\config.json --out Saved\TestReports\<时间>\mo
 
 ## 依赖关系
 
-- 依赖：`Dependence`(各`<concept>_mod.h`/`<concept>_factory.h`、`common/mod_concepts.h`、`common/random.h`、`common/json.h`)、
+- 依赖：`Dependence`(各`<concept>_mod.h`/`<concept>_factory.h`、`common/mod.h`、`common/random.h`、`common/json.h`)、
   `Source/Test/Core/test_framework.*`、`Basic/map/room_furniture_catalog.h`(只是一张内置家具尺寸表)。
 - 被谁依赖：`Source/Test/run_tests.bat`(`core`管线先跑ModTest再跑CoreTest)。
 
@@ -131,5 +131,5 @@ ModTest --config Resource\Config\config.json --out Saved\TestReports\<时间>\mo
   房间家具布局检查、`RunMod`。
 
 ## 补充说明
-- 新增concept时：`AllFactories`加一个成员、`ModTestHost`构造函数里加一行(启动时会核对和`mod_concepts`的表有没有对上)，
+- 新增concept时：`AllFactories`加一个成员、`ModTestHost`构造函数里加一行(启动时会核对和`Dependence/common/mod.h`的concept表有没有对上)，
   需要字段检查就加一个`ValidateConcept`重载。新增引用别的mod的字段时：在对应的`ValidateConcept`里加一行`Refer`。

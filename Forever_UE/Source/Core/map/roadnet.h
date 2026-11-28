@@ -69,7 +69,7 @@ private:
 
 // 持有RoadnetMod产出的路网数据的深拷贝(Node/Intersection/Road/Lot)，供Map长期使用
 class Roadnet {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	Roadnet() = delete;
@@ -143,7 +143,7 @@ public:
 	};
 	const std::vector<Preset>& GetPresets() const;
 
-	// 编辑器手工设计的独立线路(见transit_data.h)：Init时从mod拷一份，Route::Build在--skip的route mod里读。
+	// 编辑器手工设计的独立线路(见transit.h)：Init时从mod拷一份，Route::Build在--skip的route mod里读。
 	const TransitData& GetTransit() const;
 
 private:

@@ -6,7 +6,7 @@
 #include "populace/scheduler_factory.h"
 #include "story/script_factory.h"
 #include "common/utility.h"
-#include "common/request_handle.h"
+#include "common/handle.h"
 #include "populace/citizen.h"
 
 #include <climits>
@@ -16,11 +16,13 @@
 #include <string>
 #include <tuple>
 #include <vector>
+#include "common/archive.h"
+#include <utility>
 
 // Populace：和Map平级的顶层Core类，不是挂在Map底下的工具函数集合——自己管理Citizen*的
 // 生命周期，不知道Map的存在，详见Source/Core/populace/populace.md。
 class Populace {
-	// 存档：PopulaceSaveCodec直接读写私有字段(populace_save.md)。
+	// 存档：PopulaceSaveCodec直接读写私有字段(populace.md)。
 	friend class PopulaceSaveCodec;
 public:
 	Populace();
@@ -39,7 +41,7 @@ public:
 	bool HasDueTimers(const Time& currentTime) const;
 
 	// Tick里瞌睡值掉到0的市民已经被强制睡下(Citizen::kForcedSleepHours小时)，这里取走名单并清空。
-	// 只有玩家正在操控的市民会扣瞌睡值，所以名单里最多就他一个；WorldStep据此发player_sleep(世界跟着跳过这段时间)，见world_step.md。
+	// 只有玩家正在操控的市民会扣瞌睡值，所以名单里最多就他一个；WorldStep据此发player_sleep(世界跟着跳过这段时间)，见step.md。
 	std::vector<Citizen*> ConsumeForcedSleepers();
 	// controlled=玩家正在操控的市民(没有传nullptr)：只有他扣瞌睡值。
 	void Tick(const Time& currentTime, bool crossedDay,
@@ -119,4 +121,26 @@ private:
 	// Scheduler独立的一套timer，和jobTimerSet平行。
 	std::set<std::tuple<Time, Citizen*, std::string>> schedulerTimerSet;
 	static constexpr int kMaxSchedulerTimersPerTick = 16;
+};
+
+
+class Map;
+class Populace;
+class Society;
+class JobExperience;
+
+#define SAVE_SECTION_POPULACE "world.populace"
+
+// 人口域的存档读写，见populace.md。
+class PopulaceSaveCodec {
+public:
+	// society用来给JobExperience里的Organization*编号(可以为nullptr，这时这些引用存成空)。
+	static void Save(const Populace& populace, const Map& map, const Society* society, SaveArchive& archive);
+
+	// 按存档重建Populace，并把归属关系写回map(map必须已经按同一份存档恢复)。
+	// 没有人口段或段损坏时返回nullptr并给出error。
+	// JobExperience里的Organization*要等社会段读完才能连上，先留空，(经历, 组织下标)列表放进
+	// outPendingOrganizations交给SocietySaveCodec::Load。
+	static Populace* Load(const SaveArchive& archive, Map& map,
+		std::vector<std::pair<JobExperience*, int>>& outPendingOrganizations, std::string& error);
 };

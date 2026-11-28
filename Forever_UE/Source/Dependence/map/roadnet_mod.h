@@ -1,10 +1,9 @@
 #pragma once
 
-#include "common/mod_test.h"
-#include "common/mod_state.h"
-#include "map/general_geometry.h"
-#include "map/feature_spec.h"
-#include "map/transit_data.h"
+#include "common/mod.h"
+#include "map/geometry.h"
+#include "map/feature.h"
+#include "map/transit.h"
 
 #include <string>
 #include <vector>
@@ -24,7 +23,7 @@ public:
 	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
 	virtual const char* GetDisplay() { return GetName(); }
 
-	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod_test.h)。
+	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
 	// 构建路网,结果填进下面externs/intersections/roads/lots。nodeStaticCount是宿主的Node::count,
 	// 实现开头必须先Node::SetCount(nodeStaticCount),否则跨DLL的id会冲突。
@@ -42,7 +41,7 @@ public:
 	// 整张地图生成完后由Map::InitVegetation调用一次,hostRoads是Core持有的路网(只读,已带全部开口)。
 	// 在这里用AddTree*提交请求。默认不种树。
 	virtual void LayoutTrees(const std::vector<Road*>& hostRoads) {}
-	// 同LayoutTrees的时机和只读约定,用AddLamp*提交路灯请求(见feature_spec.h的LampRequests)。默认不放灯。
+	// 同LayoutTrees的时机和只读约定,用AddLamp*提交路灯请求(见feature.h的LampRequests)。默认不放灯。
 	virtual void LayoutLamps(const std::vector<Road*>& hostRoads) {}
 
 	// 工具方法(非虚):把connection上[t1,t2]这一段包成Quad追加进hatches,挖地形洞用。
@@ -90,7 +89,7 @@ public:
 	};
 	std::vector<PlacementPreset> presets;
 
-	// 编辑器手工设计的独立线路(火车铁轨/飞机航线)和线路环，见transit_data.h；Core原样拷贝，Route mod在--skip时使用。
+	// 编辑器手工设计的独立线路(火车铁轨/飞机航线)和线路环，见transit.h；Core原样拷贝，Route mod在--skip时使用。
 	TransitData transit;
 
 	// 工具方法(非虚):请求给一段桥(chains里每条链是按行驶顺序首尾相接的Connection，通常是同一座桥拆出的几段Road)放桥墩,
@@ -127,7 +126,7 @@ public:
 		const std::string& blueprintPath);
 	LampRequests lamps;
 
-	// ---- 存档(见common/mod_state.md) ----
+	// ---- 存档(见common/mod.md) ----
 	virtual void SaveState(StateWriter&) const {}
 	virtual void LoadState(StateReader&) {}
 	virtual int GetStateVersion() const { return 0; }

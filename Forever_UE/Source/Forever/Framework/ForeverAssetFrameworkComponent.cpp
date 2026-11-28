@@ -24,7 +24,7 @@
 #include "story/script.h"
 #include "common/utility.h"
 #include "common/registry.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"

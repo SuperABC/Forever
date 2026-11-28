@@ -11,15 +11,15 @@ id、类型名或它的业务含义。
 
 | 目录 | 内容 | 入口文档 |
 |---|---|---|
-| `common/` | `config`(读写`config.json`、扫描mod dll/资源目录)、`loader`(`ModLoader`：`LoadLibrary`并调用dll导出的注册符号)、`registry`(`Registry`全局单例，持有23个concept的Factory)、`implement`(`RequestImplement`：mod通过`RequestHandle`向Core查询的实现)、`world_step`(世界按时间推进一步的唯一实现)、`save`/`save_refs`(存档编排与跨域引用编码)、`class.h`(前向声明汇总) | `common/*.md` |
-| `map/` | `Map`(地形网格、导航图、占位/落地流程)、`Terrain`、`Roadnet`、`Zone`、`Green`、`Building`/`Component`/`Room`、`Door`、`Cabin`(电梯)、`Vegetation`、`Lamps`、桥墩(`pier`)、`terrain_coverage`、`MapSaveCodec` | `map/map.md` |
+| `common/` | `config`(读写`config.json`、扫描mod dll/资源目录)、`loader`(`ModLoader`：`LoadLibrary`并调用dll导出的注册符号)、`registry`(`Registry`全局单例，持有23个concept的Factory)、`implement`(`RequestImplement`：mod通过`RequestHandle`向Core查询的实现)、`step`(世界按时间推进一步的唯一实现)、`save`(存档编排与跨域引用编码`SaveRefs`)、`class`(前向声明汇总) | `common/*.md` |
+| `map/` | `Map`(地形网格、导航图、占位/落地流程)、`Terrain`、`Roadnet`、`Zone`、`Green`、`Building`/`Component`/`Room`、`Door`、`Cabin`(电梯)、`Vegetation`、`Lamps`、桥墩(`pier`)、地形覆盖图烘焙(在`terrain`里)、存档`MapSaveCodec`(在`map`里) | `map/map.md` |
 | `populace/` | `Populace`、`Citizen`、`Household`、`Name`、`Scheduler`、学历/班级(`experience`/`school`)、存档 | `populace/populace.md` |
 | `society/` | `Society`、`Organization`、`Job`、账本(`ledger`)、经济日结/月结(`economy`)、结算(`settlement`)、股市(`market`)、投资(`investor`)、国库(`treasury`)、迁入/离城、存档 | `society/society.md` |
 | `polit/` | `Polit`、`Party`、可调政策(`policy`)、权力词汇(`power`)、选举、党代会、政治日志、存档 | `polit/polit.md` |
 | `story/` | `Story`、`Script`、`Milestone`、脚本存档 | `story/story.md`、`story/script.md` |
 | `industry/` | `Industry`、`Product`、`Storage`、`Manufacture`、存档 | `industry/industry.md` |
 | `traffic/` | `Traffic`、`Vehicle`、`Station`、`Route`、路口通行(`junction`)、存档 | `traffic/traffic.md` |
-| `player/` | `Player`(时钟、背包槽位、武器)、`Asset`/`EstateAsset`/`VehicleAsset`、`Phone`/`App`、`Puzzle`、`Weapon`、`Weather`、存档 | `player/player.md` |
+| `player/` | `Player`(时钟、背包槽位、武器)、`Asset`/`EstateAsset`/`VehicleAsset`、`Phone`/`App`(含Core内置App)、短信(`sms`)、全局设置(`settings`)、`Puzzle`、`Weapon`、`Weather`、存档 | `player/player.md` |
 
 ## 关键设计
 

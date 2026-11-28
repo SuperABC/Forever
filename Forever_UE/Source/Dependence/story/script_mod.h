@@ -1,10 +1,9 @@
 #pragma once
 
-#include "common/mod_test.h"
-#include "common/mod_state.h"
+#include "common/mod.h"
 #include "expression.h"
 #include "change.h"
-#include "../common/request_handle.h"
+#include "../common/handle.h"
 
 #include <deque>
 #include <string>
@@ -30,7 +29,7 @@ public:
 	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
 	virtual const char* GetDisplay() { return GetName(); }
 
-	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod_test.h)。
+	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
 	// 脚本逻辑重载入口，Script::MatchEvent匹配出一批actions后调用；重载时先AutoCopy(actions)再改写actionStack.back()。
 	// 默认实现原样透传。必须返回void而不是按值返回vector（跨DLL堆损坏），见script_mod.md
@@ -70,7 +69,7 @@ public:
 	// 脚本动作栈：每次WrapScript对应一层，Core只读actionStack.back()的引用，不持有/析构
 	std::deque<std::vector<ScriptAction>> actionStack;
 
-	// ---- 存档(见Source/Dependence/common/mod_state.md) ----
+	// ---- 存档(见Source/Dependence/common/mod.md) ----
 	// mod私有数据的存档/读档钩子，默认不存任何东西
 	virtual void SaveState(StateWriter&) const {}
 	virtual void LoadState(StateReader&) {}

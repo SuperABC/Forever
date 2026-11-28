@@ -1,13 +1,13 @@
 #pragma once
 
-#include "common/mod_concepts.h"
+#include "common/mod.h"
 
 #include <string>
 #include <vector>
 #include <unordered_map>
 
 
-// 23个concept的导出符号表(GetModConceptDescriptors/kModDependenciesSymbol)在Dependence的common/mod_concepts.h。
+// 23个concept的导出符号表(GetModConceptDescriptors/kModDependenciesSymbol)在Dependence的common/mod.h。
 // 不include windows.h避免和UE宏冲突，句柄一律存成void*。mod参数不经过ModLoader，见loader.md
 class ModLoader {
 public:

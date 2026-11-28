@@ -6,28 +6,23 @@
 #include "common/random.h"
 #include "common/save.h"
 #include "polit/polit.h"
-#include "polit/polit_save.h"
-#include "common/save_archive.h"
-#include "common/world_step.h"
+#include "common/archive.h"
+#include "common/step.h"
 #include "map/map.h"
 #include "map/building.h"
 #include "map/room.h"
-#include "map/map_save.h"
 #include "populace/populace.h"
 #include "common/utility.h"
-#include "common/request_implement.h"
+#include "common/implement.h"
 #include "story/change.h"
 #include "populace/citizen.h"
-#include "populace/populace_save.h"
 #include "society/society.h"
-#include "society/society_save.h"
 #include "player/player.h"
-#include "player/player_save.h"
 #include "player/asset.h"
-#include "player/app_sms.h"
+#include "player/sms.h"
 #include "story/event.h"
 #include "common/config.h"
-#include "common/utf8_path.h"
+#include "common/path.h"
 
 #include <algorithm>
 #include <cmath>
@@ -767,7 +762,7 @@ namespace {
 }
 
 namespace {
-	// 请求路由表(Core/common/request_implement.md)：每种type都是两个小写英文词；未知类型404、方法不对405、缺域503、缺参数400。
+	// 请求路由表(Core/common/implement.md)：每种type都是两个小写英文词；未知类型404、方法不对405、缺域503、缺参数400。
 	void CheckRequestRoutes(TestWorld& world) {
 		TestRun& run = TestRun::Get();
 		auto twoWords = [](const string& type) {

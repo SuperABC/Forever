@@ -14,5 +14,5 @@
 
 ## 依赖关系
 
-- 依赖：`common/mod_state.h`、`common/utility.h`(`Time`)、`common/request_handle.h`、`Change`(前向声明)。
+- 依赖：`common/mod.h`、`common/utility.h`(`Time`)、`common/handle.h`、`Change`(前向声明)。
 - 被谁依赖：`scheduler_factory.h`创建它；`Core/populace/scheduler.h`消费它；具体实现在`Source/Basic/populace/scheduler_basic.*`。

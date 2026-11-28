@@ -2,7 +2,7 @@
 
 #include "common/error.h"
 
-#include "../common/mod_args.h"
+#include "../common/mod.h"
 #include "common/random.h"
 
 

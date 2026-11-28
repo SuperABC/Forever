@@ -19,5 +19,5 @@
 
 ## 依赖关系
 
-- 依赖：`common/mod_test.h`、`common/mod_state.h`、`map/feature_spec.h`(TreeRequests/DecorationSpec/PointParams)、`map/general_geometry.h`、`map/polygon_util.h`。
+- 依赖：`common/mod.h`、`common/mod.h`、`map/feature.h`(TreeRequests/DecorationSpec/PointParams)、`map/geometry.h`、`map/polygon.h`。
 - 被谁依赖：`green_factory.h`、`Core/map/green.h`、`Basic/map/green_park.*`。

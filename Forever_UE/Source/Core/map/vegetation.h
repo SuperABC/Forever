@@ -1,6 +1,6 @@
 #pragma once
 
-#include "map/feature_spec.h"
+#include "map/feature.h"
 
 #include <string>
 #include <vector>
@@ -48,7 +48,7 @@ struct TreeFrame {
 
 // 全图植被的统一存储，详见vegetation.md
 class Vegetation {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	// 返回false表示这个位置不能种树(水面/挖洞等)，由Map提供。

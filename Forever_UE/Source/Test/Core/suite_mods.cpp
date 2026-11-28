@@ -48,7 +48,7 @@ void RunModsSuite(const TestOptions& options) {
 		for (const string& key : keys) {
 			if (!FindModConceptDescriptor(key)) problem += " unknown " + key;
 		}
-		run.Check(problem.empty() && keys.size() == descriptors.size(), "Registry lists exactly the concepts in mod_concepts",
+		run.Check(problem.empty() && keys.size() == descriptors.size(), "Registry lists exactly the concepts in the Dependence concept table",
 			to_string(keys.size()) + " vs " + to_string(descriptors.size()) + ":" + problem);
 		run.Metric("concepts", static_cast<double>(keys.size()), "");
 	}

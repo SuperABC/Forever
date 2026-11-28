@@ -122,7 +122,7 @@ private:
 	int coverSize = 0, coverTop = 0, npTitleTop = 0, progressY = 0, progressLeft = 0, progressRight = 0, controlsY = 0;
 
 public:
-	// 实例名唯一用的命名计数器(和NotesApp一样)，存档保存/恢复，见Source/Dependence/common/mod_state.md。
+	// 实例名唯一用的命名计数器(和NotesApp一样)，存档保存/恢复，见Source/Dependence/common/mod.md。
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:

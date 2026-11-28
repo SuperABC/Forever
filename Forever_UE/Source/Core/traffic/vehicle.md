@@ -26,7 +26,7 @@
 
 **不存`driver`字段**："谁在开这辆车"这份信息由UE侧`AVehicleElement::previousPawn`自己保留（上车前被占有的pawn，
 下车时要恢复谁），不需要`Vehicle`重复记一份。**`Vehicle`也不存`owner`**：车归谁由`VehicleAsset`（`Traffic`持有，
-记所有者市民/组织）和所有者的资产列表表达，见`player/vehicle_asset.md`。
+记所有者市民/组织）和所有者的资产列表表达，见`player/asset.md`。
 
 ## 外观资源路径：`GetBlueprintPath()`转发`mod->blueprintPath`
 
@@ -97,7 +97,7 @@ ToggleVehicle`在生成车辆**之前**（这时已经通过`traffic->CreateVehi
   它没有Actor，下次寻路由`StartVehicleNavigation`直接瞬移到目的车位(`ArriveAtReservedSlot`+写位姿)。
 - **倒车出库**：`DrivePoint.reverse`标记"以这个点为起点的那一段是倒车"，车头朝向取行进方向的反向；`SampleDrive`/`BeginDrive`据此算yaw，
   `IsDriveReversing(now)`查当前是否在倒车段。车长取`VehicleMod::sizeX`(UE单位)。
-- 存档：`parkState`(U8)+`parkingSlotIndex`(I32)，见`traffic_save.md`；预定不存(读档没有行驶路径)。
+- 存档：`parkState`(U8)+`parkingSlotIndex`(I32)，见`traffic.md`；预定不存(读档没有行驶路径)。
 
 ## 行驶快照与wasSpawned
 `DriveSnapshot`(路径/目的房间/速度)仅供存档：存前由UE层`SyncDrivesToCore`写入、存后`ClearDriveSnapshots`清掉；`WasSpawned`记录存档时是否有Actor，读档后强制生成。

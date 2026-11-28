@@ -1,9 +1,8 @@
 #pragma once
 
-#include "common/mod_test.h"
-#include "common/mod_state.h"
+#include "common/mod.h"
 #include "player/canvas.h"
-#include "common/request_handle.h"
+#include "common/handle.h"
 #include "common/json.h"
 
 #include <string>
@@ -21,7 +20,7 @@ public:
 	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
 	virtual const char* GetDisplay() { return GetName(); }
 
-	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod_test.h)。
+	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
 	// 剧情脚本start_puzzle的param动态启动参数,Init之前调一次,默认忽略;不同于config.json的静态args,不进存档,见puzzle_mod.md。
 	virtual void SetParam(const std::string& param) {}
@@ -33,7 +32,7 @@ public:
 	// 返回nullptr继续;非空=这局结束,指针是结果(root必须是object),由实例自己持有,Core只读不改不释放。
 	virtual JsonValue* Loop(Canvas* canvas, int ms, RequestHandle* request) = 0;
 
-	// ---- 存档(见common/mod_state.md) ----
+	// ---- 存档(见common/mod.md) ----
 	virtual void SaveState(StateWriter&) const {}
 	virtual void LoadState(StateReader&) {}
 	virtual int GetStateVersion() const { return 0; }

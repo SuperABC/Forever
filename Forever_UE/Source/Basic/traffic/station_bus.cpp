@@ -1,7 +1,7 @@
 #include "station_bus.h"
 
 #include "bus_stop_name.h"
-#include "map/general_geometry.h"
+#include "map/geometry.h"
 
 #include <algorithm>
 #include <cfloat>

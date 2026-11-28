@@ -12,7 +12,7 @@
 #include "society/market.h"
 
 #include "common/utility.h"
-#include "common/request_handle.h"
+#include "common/handle.h"
 
 #include <functional>
 #include <set>
@@ -20,11 +20,13 @@
 #include <tuple>
 #include <unordered_map>
 #include <vector>
+#include "common/archive.h"
+#include <utility>
 
 
 // Society：Job+Organization域的聚合入口，同时持有账本和财政参数。见society.md。
 class Society {
-	// 存档：SocietySaveCodec直接读写私有字段(society_save.md)。
+	// 存档：SocietySaveCodec直接读写私有字段(society.md)。
 	friend class SocietySaveCodec;
 public:
 	Society(); // 绑定Registry::Get()对应的三个Factory引用成员，mod注册不在这里做
@@ -120,4 +122,24 @@ private:
 
 	std::set<std::tuple<Time, Organization*, std::string>> organizationTimerSet;
 	static constexpr int kMaxOrganizationTimersPerTick = 16;
+};
+
+
+class Map;
+class Populace;
+class Society;
+class JobExperience;
+
+#define SAVE_SECTION_SOCIETY "world.society"
+
+// 社会域的存档读写，见society.md。
+class SocietySaveCodec {
+public:
+	static void Save(const Society& society, const Map& map, const Populace& populace, SaveArchive& archive);
+
+	// 按存档重建Society，并把市民的Job连回去、给人口段留下的JobExperience连上组织
+	// (pendingOrganizations见PopulaceSaveCodec::Load)。map/populace必须已经按同一份存档恢复。
+	// 没有社会段或段损坏时返回nullptr并给出error。
+	static Society* Load(const SaveArchive& archive, Map& map, Populace& populace,
+		const std::vector<std::pair<JobExperience*, int>>& pendingOrganizations, std::string& error);
 };

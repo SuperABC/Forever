@@ -2,7 +2,7 @@
 
 #include "class.h"
 
-#include "map/feature_spec.h"
+#include "map/feature.h"
 
 #include <string>
 #include <unordered_map>
@@ -19,7 +19,7 @@ enum DOOR_ACCESS_TYPE : int { DOOR_ACCESS_OPEN, DOOR_ACCESS_OWNER, DOOR_ACCESS_L
 
 // 一扇真正放了门扇的门的运行期实体(mesh为空的纯门洞不会创建)，外观/开关方式来自创建时的DoorSpec快照，设计见door.md
 class Door {
-	// 存档：MapSaveCodec直接读写私有字段(map_save.md)。
+	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 public:
 	Door() = delete;

@@ -4,6 +4,7 @@
 #include "player/app_factory.h"
 
 #include <string>
+#include <vector>
 
 
 // App：手机里的一个App实例，薄包装类，持有Mod*+Factory*，方法直接转发——照抄
@@ -23,7 +24,7 @@ public:
 	App(AppFactory* factory, const std::string& id);
 
 	/*
-	* 构造Core内置App实例(不经过工厂、不受config的app_mods控制，比如短信app，见builtin_apps.h)
+	* 构造Core内置App实例(不经过工厂、不受config的app_mods控制，比如短信app，见app.h)
 	* @builtin: Core自己new出来的AppMod，App接管所有权，析构时直接delete(同一个dll，安全)
 	*/
 	explicit App(AppMod* builtin);
@@ -88,3 +89,14 @@ private:
 	// 模组对象
 	AppMod* mod;
 };
+
+
+// Core内置App(手机厂家自带的，不经过AppFactory、不受config.json的app_mods控制，任何配置下桌面上都有)。
+// 目前只有短信app(app_sms)。Phone::BuildAppList/LaunchApp先查这里再查工厂，同名id内置优先。见app.md。
+namespace BuiltinApps {
+	// 内置App的id，桌面图标顺序(排在工厂App前面)。
+	const std::vector<std::string>& GetIds();
+	bool IsBuiltin(const std::string& id);
+	// 新建一个实例，id不是内置的返回nullptr。所有权交给调用方(包成App(AppMod*)，析构时delete)。
+	AppMod* Create(const std::string& id);
+}

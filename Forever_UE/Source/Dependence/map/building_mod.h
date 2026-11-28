@@ -1,9 +1,8 @@
 #pragma once
 
-#include "common/mod_test.h"
-#include "common/mod_state.h"
-#include "map/feature_spec.h"
-#include "map/general_geometry.h"
+#include "common/mod.h"
+#include "map/feature.h"
+#include "map/geometry.h"
 
 #include <string>
 #include <vector>
@@ -85,7 +84,7 @@ public:
 	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
 	virtual const char* GetDisplay() { return GetName(); }
 
-	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod_test.h)。
+	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
 	// 被政府(公有)拥有的概率[0,1],Map::Checkin读取。
 	float stateOwnedChance = 0.2f;
@@ -177,7 +176,7 @@ public:
 	void SetSurfaceMaterial(const std::string& tag, const std::string& materialPath);
 	std::unordered_map<std::string, std::string> surfaceMaterials;
 
-	// 非single/row元素(目前只有corridor)上的门,tag->DoorSpec,在Layout()里填写,见feature_spec.h/door.h。
+	// 非single/row元素(目前只有corridor)上的门,tag->DoorSpec,在Layout()里填写,见feature.h/door.h。
 	std::unordered_map<std::string, DoorSpec> doorSpecs;
 
 	// 在LayoutTrees里提交树请求(记进trees),参考系见building_mod.md。
@@ -188,13 +187,13 @@ public:
 		const std::string& meshPath);
 	TreeRequests trees;
 
-	// 放一个自定义StaticMesh(如成品建筑模型),在Layout()里调用,见feature_spec.h的DecorationSpec。
+	// 放一个自定义StaticMesh(如成品建筑模型),在Layout()里调用,见feature.h的DecorationSpec。
 	void AddDecoration(const DecorationSpec& spec);
 
 	// AddDecoration的记录。
 	std::vector<DecorationSpec> decorations;
 
-	// ---- 存档(见common/mod_state.md) ----
+	// ---- 存档(见common/mod.md) ----
 	virtual void SaveState(StateWriter&) const {}
 	virtual void LoadState(StateReader&) {}
 	virtual int GetStateVersion() const { return 0; }

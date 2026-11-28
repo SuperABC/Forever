@@ -30,7 +30,7 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
   错误"这两种根因不同的情况——否则排查"为什么回退扫描了默认目录"时无法区分。调用方
   （`ForeverModSubsystem`）据此决定要不要回退扫描默认目录(和`UForeverKeyBindingSubsystem`
   读`KeyBindings.ini`的容错风格一致)。
-- **`AddDllPath`先预筛、再加载**(2026-11-25)——递归扫到的每个dll先用`ProbeModDll`(`Dependence/common/mod_concepts.h`)只读文件
+- **`AddDllPath`先预筛、再加载**(2026-11-25)——递归扫到的每个dll先用`ProbeModDll`(`Dependence/common/mod.h`)只读文件
   看导出表：没有导出任何`GetMod<Concepts>`的不是mod，直接跳过，**不`LoadLibrary`**。以前是"加载→问→不是就卸载"，
   无关dll的`DllMain`和全局构造在"问"之前就已经跑过了，`dll_paths`配到范围大的目录时有风险。mod自己的dll仍然要加载
   (取id列表必须调它的函数)。
@@ -93,7 +93,7 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
   `GetResourceRootPaths`、写回`config.json`都按这个顺序；扫描时发现同名脚本、同名layout会打警告说明用了哪个。
   这个函数
   给`RequestImplement`的`"resource path"`查询用，让mod能读`.txt`等非`.script`/`.layout`数据文件。
-  **索引的键(文件名)和值(完整路径)都是UTF-8**(`Dependence/common/utf8_path.h`的`PathToUtf8`/`Utf8ToPath`)：Windows上
+  **索引的键(文件名)和值(完整路径)都是UTF-8**(`Dependence/common/path.h`的`PathToUtf8`/`Utf8ToPath`)：Windows上
   `path.string()`给的是系统代码页(GBK)，而脚本、mod、UE都按UTF-8传文件名，中文名(比如`冰心月光.mp3`)以前查不到。
   用返回的路径开文件要先`Utf8ToPath`(UE侧`UTF8_TO_TCHAR`)。
   `ListResourceFiles(folder, extensions)`：每次调用都现场扫一遍每个根目录下的`<root>/<folder>`(不递归)，扩展名不分大小写、

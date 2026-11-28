@@ -7,7 +7,7 @@
 
 // 音乐音轨：按轨道名各自独立的一条音乐，详见music.md。Core只记"应该是什么样"(哪首、放没放、从哪开始)，
 // UE层(UForeverMusicFrameworkComponent)每帧对照着去播，并把实际进度/时长/状态写回来——存档存的就是真实进度。
-// 两个入口：请求 Get/Post "music track"(player_requests.cpp) 和 music change(Player::ApplyChange)。
+// 两个入口：请求 Get/Post "music track"(player.cpp) 和 music change(Player::ApplyChange)。
 class MusicTracks {
 public:
 	enum class Status { Loading, Playing, Ended, Error };

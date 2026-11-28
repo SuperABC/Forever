@@ -8,7 +8,7 @@
 using namespace std;
 
 // 园区自定义模型/树的测试配置(先给默认值，看过效果再调)。坐标都按"朝北"(大门在北边、quad
-// 局部y=0那条边)写，Core按园区实际大门方向旋转，见feature_spec.h的DecorationSpec/TreeRequests。
+// 局部y=0那条边)写，Core按园区实际大门方向旋转，见feature.h的DecorationSpec/TreeRequests。
 // 急救包：大门开口两端各一个，离北边ZONE_KIT_INSET(在0.2厚的栅栏内侧)。
 #define ZONE_KIT_MESH_PATH "/Game/3rdParty/Individual_First_Aid_Kit__IFAK_Black_color_/StaticMeshes/individual_first_aid_kit_ifakblack_color.individual_first_aid_kit_ifakblack_color"
 #define ZONE_KIT_INSET 0.3f
@@ -33,7 +33,7 @@ const char* ResidenceHighZone::GetName() {
 
 void ResidenceHighZone::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 目标面积换算成近似正方形的边长；沿路宽度和进深是最小值，切完某一侧剩下的地不到3个单位时园区会被
-	// 拉伸到那条边(见general_geometry.md的RequestPlacement)，Layout()按实际quad尺寸排布。
+	// 拉伸到那条边(见geometry.md的RequestPlacement)，Layout()按实际quad尺寸排布。
 	constexpr float TARGET_ACREAGE = 20000.f;
 	const float side = sqrtf(TARGET_ACREAGE / ACREAGE_SCALE_FACTOR);
 

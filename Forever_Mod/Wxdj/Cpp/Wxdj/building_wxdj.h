@@ -81,7 +81,7 @@ public:
 	static float GetAcreageMax() { return 36.f; }
 	static float GetPower(AREA_TYPE area) { return 0.f; }
 
-	// 存档保存/恢复命名计数器(count)，见Source/Dependence/common/mod_state.md。
+	// 存档保存/恢复命名计数器(count)，见Source/Dependence/common/mod.md。
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 

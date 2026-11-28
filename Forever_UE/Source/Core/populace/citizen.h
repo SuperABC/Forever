@@ -140,7 +140,7 @@ struct Relation {
 
 // 市民数据类：纯Core类型，3D坐标用裸float三元组，设计见citizen.md。
 class Citizen {
-	// 存档：PopulaceSaveCodec直接读写私有字段(populace_save.md)。
+	// 存档：PopulaceSaveCodec直接读写私有字段(populace.md)。
 	friend class PopulaceSaveCodec;
 public:
 	Citizen(const std::string& name, GENDER_TYPE gender, int birthYear, int birthMonth, int birthDay);
