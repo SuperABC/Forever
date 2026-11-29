@@ -206,7 +206,10 @@ void AForeverFrameworkActor::BeginPlay()
 void AForeverFrameworkActor::BuildGenerationStages()
 {
 	const bool bLoading = FetchActiveLoad() != nullptr;
-	auto add = [this](const TCHAR* label, TFunction<void()> run) {
+	// 新游戏：建Story和广播game_start("加载并执行主线剧情")放在"加载场景外壳"和"加载近处细节"之间，见RunGenerationStep。
+	// 读档恢复脚本失败时EnsureStoryGenerated把bGameStartPending改成true，同样补这一格。
+	bGameStartPending = !bLoading;
+	auto add =[this](const TCHAR* label, TFunction<void()> run) {
 		FGenerationStage stage;
 		stage.label = FText::FromString(label);
 		stage.run = MoveTemp(run);
@@ -250,7 +253,8 @@ void AForeverFrameworkActor::BuildGenerationStages()
 		EnsureIndustryGenerated();
 		EnsureAssetsGenerated();
 	});
-	add(bLoading ? TEXT("恢复存档") : TEXT("执行开局剧情"), [this]() { EnsureStoryGenerated(); });
+	// 读档：按存档恢复脚本状态，下一格恢复玩家操控要用它的结果。新游戏的剧情在"加载场景外壳"之后，见RunGenerationStep。
+	if (bLoading) add(TEXT("恢复存档"), [this]() { EnsureStoryGenerated(); });
 	add(bLoading ? TEXT("恢复载具与玩家") : TEXT("构建载具"), [this]() {
 		if (trafficFramework) {
 			trafficFramework->GenerateVehicles(map, traffic);
@@ -296,6 +300,33 @@ void AForeverFrameworkActor::RunGenerationStep()
 {
 	if (bInitialGenerationDone) return;
 
+	// 生成阶段都走完了：加载场景外壳(等全城建筑外壳建完，IsShellSettled) → 加载并执行主线剧情(要广播game_start时才有：
+	// 新游戏在这里建Story，再广播) → 加载近处细节(置bInitialGenerationDone，近处LOD从这时起才建，黑屏等IsLodSettled)。
+	if (bWorldGenerated) {
+		if (sceneStep == ESceneLoadStep::Shell) {
+			if (buildingFramework && !buildingFramework->IsShellSettled()) return;
+			if (!bGameStartPending) {
+				BeginNearDetail();
+				return;
+			}
+			sceneStep = ESceneLoadStep::Story;
+			bStageLabelShown = true; // 这一帧刚换成"加载并执行主线剧情"的文字，下一帧执行
+			return;
+		}
+		if (!bStageLabelShown) {
+			bStageLabelShown = true;
+			return;
+		}
+		bStageLabelShown = false;
+		{
+			ErrorScope stageScope(kErrorScopeStep, "加载并执行主线剧情");
+			EnsureStoryGenerated(); // 读档恢复失败时Story已经在"恢复存档"里建好，这里直接返回
+			StartOpeningStory();
+		}
+		BeginNearDetail();
+		return;
+	}
+
 	// LoadMap刚结束的头几帧先空等：让黑屏和第0格进度先真正渲染出来。
 	if (generationStartDelayFrames > 0) {
 		generationStartDelayFrames--;
@@ -328,28 +359,52 @@ void AForeverFrameworkActor::RunGenerationStep()
 				}
 			}
 		}
-		bInitialGenerationDone = true;
+		bWorldGenerated = true;
+		// "加载场景外壳"期间冻结世界(和占有市民时一样)：车辆物理不跑，外壳排空后由建筑组件解冻。
+		if (buildingFramework) buildingFramework->RequestFreezeUntilLodSettled();
 	}
+}
+
+void AForeverFrameworkActor::BeginNearDetail()
+{
+	sceneStep = ESceneLoadStep::Detail;
+	// 整段生成流程结束：时钟/市民/物品/门……开始工作，建筑从这时起按玩家位置建近处LOD，黑屏等IsLodSettled才渐隐。
+	bInitialGenerationDone = true;
+	// 读档：玩家在"恢复载具与玩家"里就已经回到存档位置，那次冻结在外壳排空时已经解开，这里重新冻结到近处细节建完。
+	// 新游戏不另外冻结：剧情里占有市民时自己会冻结，而game_start打开的小游戏也把时间倍率置0，冻结解除时会被改回1。
+	if (!bGameStartPending && buildingFramework) buildingFramework->RequestFreezeUntilLodSettled();
 }
 
 void AForeverFrameworkActor::GetLoadProgress(int32& outDone, int32& outTotal, FText& outLabel) const
 {
 	// 阶段还没登记(BeginPlay之前)返回total=0。
+	// 生成阶段之后："加载场景外壳"、(要广播game_start时)"加载并执行主线剧情"、"加载近处细节"各一格。
 	const int32 stageCount = generationStages.Num();
-	outTotal = stageCount > 0 ? stageCount + 1 : 0;
+	const int32 tailCells = 2 + (bGameStartPending ? 1 : 0);
+	outTotal = stageCount > 0 ? stageCount + tailCells : 0;
 	if (stageCount == 0) {
 		outDone = 0;
 		outLabel = FText::GetEmpty();
 		return;
 	}
-	if (!bInitialGenerationDone) {
+	if (!bWorldGenerated) {
 		outDone = generationStageIndex;
 		outLabel = generationStages[FMath::Min(generationStageIndex, stageCount - 1)].label;
 		return;
 	}
+	if (sceneStep == ESceneLoadStep::Shell) {
+		outDone = stageCount;
+		outLabel = FText::FromString(TEXT("加载场景外壳"));
+		return;
+	}
+	if (sceneStep == ESceneLoadStep::Story) {
+		outDone = stageCount + 1;
+		outLabel = FText::FromString(TEXT("加载并执行主线剧情"));
+		return;
+	}
 	const bool bSettled = buildingFramework == nullptr || buildingFramework->IsLodSettled();
-	outDone = bSettled ? outTotal : stageCount;
-	outLabel = FText::FromString(TEXT("构建场景"));
+	outDone = bSettled ? outTotal : outTotal - 1;
+	outLabel = FText::FromString(TEXT("加载近处细节"));
 }
 
 void AForeverFrameworkActor::ValidateMainStoryDependencies() {
@@ -1964,9 +2019,9 @@ void AForeverFrameworkActor::EnsureTrafficGenerated()
 {
 	if (traffic) return;
 
-	// 这里只建Core对象。AVehicleElement::Init会立刻烘焙vehicle->GetOptions()快照，而"上车"选项要等
-	// game_start广播后才加上，所以GenerateVehicles放在EnsureStoryGenerated之后的"构建载具"阶段
-	// (和ACitizenElement等game_start后才流式生成同理)。
+	// 这里只建Core对象，Actor在"构建载具"阶段(GenerateVehicles)生成。AVehicleElement::Init会烘焙
+	// vehicle->GetOptions()快照，"上车"选项要等game_start(加载场景外壳之后才广播)才加上——add_option/remove_option
+	// 会刷新已经生成的载具Actor的选项(ApplySelfOption/RefreshInteractOptions)，所以先生成不丢选项。
 	// 读档：按存档恢复站点/线路/车辆。
 	if (FForeverPendingLoad* load = FetchActiveLoad()) {
 		std::string error;
@@ -2002,6 +2057,7 @@ void AForeverFrameworkActor::EnsureStoryGenerated()
 		bScriptsRestored = ScriptSaveCodec::Load(load->archive, map, populace, society, traffic, story, error, player);
 		if (bScriptsRestored) {
 			UE_LOG(LogTemp, Log, TEXT("AForeverFrameworkActor: script states restored from the save, game_start not broadcast."));
+			bGameStartPending = false;
 			return;
 		}
 		if (!error.empty()) {
@@ -2009,7 +2065,14 @@ void AForeverFrameworkActor::EnsureStoryGenerated()
 		}
 	}
 
-	if (storyFramework) storyFramework->BroadcastGameStart();
+	// 新游戏/读档恢复失败：game_start由"加载并执行主线剧情"一格里的StartOpeningStory广播。
+	bGameStartPending = true;
+}
+
+void AForeverFrameworkActor::StartOpeningStory()
+{
+	if (!bGameStartPending || !storyFramework) return;
+	storyFramework->BroadcastGameStart();
 }
 
 void AForeverFrameworkActor::RestoreControlledPawn(const FForeverPendingLoad& load)

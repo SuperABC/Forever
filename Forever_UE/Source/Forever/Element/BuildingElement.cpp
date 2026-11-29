@@ -1234,7 +1234,7 @@ void ABuildingElement::Tick(float DeltaTime) {
 
 	if (!building || !framework.IsValid()) return;
 
-	// 世界还在分阶段生成：玩家只是过渡用的DefaultPawn，先不做LOD切换(见AForeverFrameworkActor::BeginPlay)。
+	// 世界还在分阶段生成：先不做LOD切换(见AForeverFrameworkActor::BeginPlay)。
 	if (!framework->IsWorldGenerationDone()) return;
 
 	// 电梯行程放在最前面：不依赖玩家Pawn，也不管LOD(远景下电梯照样到站)。
@@ -1253,7 +1253,9 @@ void ABuildingElement::Tick(float DeltaTime) {
 
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 
-	if (!transitionPending && pawn) {
+	// 近处LOD等game_start广播完(开局剧情把玩家交给某个市民)才开始：生成阶段刚结束时玩家还是过渡用的DefaultPawn，
+	// 这时只建外壳("加载场景外壳")，见AForeverFrameworkActor.md"分阶段生成"。
+	if (!transitionPending && pawn && framework->IsGameStarted()) {
 		FVector pawnMapPos = pawn->GetActorLocation() / BUILDING_WORLD_SCALE;
 		float dist = FVector2D::Distance(FVector2D(pawnMapPos.X, pawnMapPos.Y),
 			FVector2D(building->GetPosX(), building->GetPosY()));

@@ -197,7 +197,8 @@ void UForeverTrafficFrameworkComponent::GenerateVehicles(Map* map, Traffic* traf
 	junctionTraffic.Reset(); // 换了地图：路口表按新Map重建
 	lineVehicleStates.Empty();
 	stationByNodeId.Empty();
-	// pendingNavigations不清：game_start（车辆脚本的vehicle_navigate）比GenerateVehicles先发生，请求要留到车辆登记好之后处理。
+	// pendingNavigations不清：开局game_start现在在GenerateVehicles之后广播，但读档恢复失败等路径下导航请求仍可能先于
+	// 车辆登记排进来，留到车辆登记好之后由ProcessPendingNavigations处理。
 	pendingNavResults.Empty();
 	carDrivers.Empty();
 	navTargets.Empty();

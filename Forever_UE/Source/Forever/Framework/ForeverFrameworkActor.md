@@ -29,8 +29,17 @@
 `AForeverPlayerController::InitializeOnce`(打包版里本Actor的BeginPlay先于Controller的，game_start里的小游戏/对话要用Widget)。
 
 阶段顺序(新游戏/读档同一套)：加载模组(`Registry::RefreshMods`+`Script::ClearCache`清脚本解析缓存+新开局`SaveGame::ResetInstanceCounters`把mod命名计数器清零+`ValidateMainStoryDependencies`) → 预热截屏(`UForeverWeaponComponent::WarmUpScreenshot`，相机拍照第一次GPU回读约0.5s卡顿，趁加载界面先偷偷截一张丢掉) → 构建地形 → 路网 → 园区 → 建筑 → 栽种植被 → 布置路灯 →
-构建交通 → 生成地形/道路/园区/建筑/植被/路灯模型 → 构建人口 → 构建社会与产业(Society+Player+Industry，最后`EnsureAssetsGenerated`：重建不动产资产+给政府；新游戏`Traffic::AssignVehicles`按人分配载具、读档`ResolveVehicleAssets`按存档恢复所有者) → 执行开局剧情(读档：恢复存档，即`EnsureStoryGenerated`) →
-构建载具(读档：恢复载具与玩家，含`RestoreControlledPawn`/`RestoreWorldAssets`) → 预热物品(`UForeverAssetFrameworkComponent::WarmUpAssets`，所有已启用物品mod、世界里现有物品、房间家具和固定物品的网格提前加载(编辑器里等网格编译完)，物品各临时生成销毁一次，免得第一次走近商店时卡一下) → 预热车辆(`UForeverTrafficFrameworkComponent::WarmVehicleClasses`，停车位车辆蓝图提前加载并临时生成销毁一次，免得第一次走近船/飞机等大模型卡2-3秒) → 预热交通(`UForeverTrafficFrameworkComponent::GetJunctionTraffic`) → (进图后)构建场景。
+构建交通 → 生成地形/道路/园区/建筑/植被/路灯模型 → 构建人口 → 构建社会与产业(Society+Player+Industry，最后`EnsureAssetsGenerated`：重建不动产资产+给政府；新游戏`Traffic::AssignVehicles`按人分配载具、读档`ResolveVehicleAssets`按存档恢复所有者) → (只有读档)恢复存档(`EnsureStoryGenerated`恢复全部脚本状态) →
+构建载具(读档：恢复载具与玩家，含`RestoreControlledPawn`/`RestoreWorldAssets`) → 预热物品(`UForeverAssetFrameworkComponent::WarmUpAssets`，所有已启用物品mod、世界里现有物品、房间家具和固定物品的网格提前加载(编辑器里等网格编译完)，物品各临时生成销毁一次，免得第一次走近商店时卡一下) → 预热车辆(`UForeverTrafficFrameworkComponent::WarmVehicleClasses`，停车位车辆蓝图提前加载并临时生成销毁一次，免得第一次走近船/飞机等大模型卡2-3秒) → 预热交通(`UForeverTrafficFrameworkComponent::GetJunctionTraffic`) → 加载场景外壳 → 加载并执行主线剧情(新游戏，或读档恢复脚本失败时) → 加载近处细节。新游戏23个生成阶段+3格，读档24个生成阶段+2格，都是26格。
+
+**生成阶段之后的三格(2026-11-30，`ESceneLoadStep`/`sceneStep`)**：生成阶段全部走完置`bWorldGenerated`(`IsWorldGenerated()`)并`RequestFreezeUntilLodSettled`冻结世界，之后`RunGenerationStep`按`sceneStep`走，每格同样先空一帧把文字画出来：
+1. **加载场景外壳**(`Shell`)：建筑从`IsWorldGenerated`起建全城外壳，等`UForeverBuildingFrameworkComponent::IsShellSettled()`(外壳排空、冻结已解开)。
+2. **加载并执行主线剧情**(`Story`，只在`bGameStartPending`时有：新游戏，或读档恢复脚本失败)：`EnsureStoryGenerated`(新游戏在这里新建Story、Init；读档已在"恢复存档"建好，直接返回) + `StartOpeningStory`(`BroadcastGameStart`)。
+3. **加载近处细节**(`Detail`，`BeginNearDetail`)：置`bInitialGenerationDone`，近处LOD从这时起按玩家位置建，进度满格要等`IsLodSettled()`。读档在这里重新冻结到近处细节建完(玩家在"恢复载具与玩家"就已回到存档位置，那次冻结在外壳排空时解开了)；新游戏不另外冻结：剧情里占有市民自己会冻结，而game_start打开的小游戏也把时间倍率置0，冻结解除时会被改回1。
+- 读档的"恢复存档"留在生成阶段里，因为下一格"恢复载具与玩家"的`RestoreControlledPawn`要看`bScriptsRestored`。新游戏里"构建载具"/预热几格执行时Story还不存在。
+- 近处LOD(`ABuildingElement`按玩家距离建楼梯/房间/家具)等`IsInitialGenerationDone`才开始，免得在过渡用的DefaultPawn(地图中心)附近白建一圈；只有外壳用`IsWorldGenerated`。
+- 市民/物品/门/地形LOD环/水面/路口信号/线路车物理切换仍等`IsInitialGenerationDone`(game_start之后)，和原来一样。
+- "构建载具"阶段现在早于game_start：载具Actor生成时烘焙的选项快照是空的，game_start里的`add_option`会刷新已生成的载具Actor(`ApplySelfOption`/`RefreshInteractOptions`)；`vehicle_navigate`排进`pendingNavigations`照常处理。
 
 **路口通行表预热**：`JunctionTraffic`原来是懒构建的：第一个市民开始走路、`ACitizenController::GateCrosswalk`第一次调`GetJunctionTraffic()`才`BuildFromMap`(日志"junction traffic built (N connections)"出现在第一个市民走路那一刻，约2秒)，现在"预热交通"阶段提前建好。
 
@@ -42,10 +51,10 @@
 - 每个阶段占两帧：第一帧只让`GetLoadProgress`的"当前阶段名"被控件读到并画出来，第二帧才执行(阶段会同步卡住主线程)。`LoadMap`结束后先空等2帧让黑屏渲染。
   每个阶段执行时登记一个`ErrorScope(kErrorScopeStep, 阶段名)`，自己不接异常：阶段里抛出的任何异常由`Tick`外面那层`CORE_GUARD`接住，这一局结束、回菜单并显示原因(类别、消息、在哪个阶段/mod/文件)，见`CoreGuard.md`。
   所有"生成世界过程中的致命错误"(mod依赖缺失、取名重试耗尽、取名器未启用等)都在Core层`THROW_EXCEPTION`，一路穿到这里处理，中间层不感知。
-- 最后一个阶段完成后置`bInitialGenerationDone`(`IsInitialGenerationDone()`只读，开局黑屏`UI/FadeWidget`用它加`IsLodSettled()`判断世界就绪；game_start广播是同步的，这个标志就是"响应完"的等价物)；
-  玩家如果还是过渡用的`ADefaultPawn`，会被挪到地形上方的地图中心。生成完成前`Tick`只驱动生成、不推进时钟/调度。
-- `GetLoadProgress(done, total, label)`：total=阶段数+1(最后一格"构建场景"，等`IsLodSettled()`)；`BeginPlay`之前total=0。
-- 生成完成前其它组件不干活：`ForeverBuildingFrameworkComponent`/`ABuildingElement::Tick`(不做LOD切换，`IsLodSettled()`要生成完再过2帧才为真)、`ForeverTerrainFrameworkComponent`(地形LOD环)、
+- 最后一个阶段完成后置`bWorldGenerated`，玩家如果还是过渡用的`ADefaultPawn`，会被挪到地形上方的地图中心；进入"加载近处细节"时(game_start已广播完/读档外壳已排空)置`bInitialGenerationDone`
+  (`IsInitialGenerationDone()`只读，game_start广播是同步的，这个标志就是"响应完"的等价物)。`bInitialGenerationDone`之前`Tick`只驱动生成、不推进时钟/调度。
+- `GetLoadProgress(done, total, label)`：total=阶段数+2("加载场景外壳"、"加载近处细节"，后者等`IsLodSettled()`)，要广播game_start时再+1("加载并执行主线剧情")；进度满格才渐隐(`UI/FadeWidget`)；`BeginPlay`之前total=0。
+- 生成完成前其它组件不干活：`ForeverBuildingFrameworkComponent`/`ABuildingElement::Tick`(`IsWorldGenerated`之前什么都不做，之后建外壳；近处LOD等`IsInitialGenerationDone`；`IsLodSettled()`要game_start后再过2帧才为真)、`ForeverTerrainFrameworkComponent`(地形LOD环)、
   `ForeverPopulaceFrameworkComponent`(否则game_start前就流式生成市民，选项快照为空)。
 
 ### `ValidateMainStoryDependencies()`

@@ -178,6 +178,14 @@ building自身的世界旋转，看起来永远朝同一个方向，和building�
 移动全部停摆，市民不会掉空），`TickComponent`每帧检查`pendingLodTransitionCount`是否
 清零，清零后自动恢复成`1.f`。
 
+**开局的两段等待(2026-11-30)**：`IsWorldGenerationDone()`现在读`AForeverFrameworkActor::IsWorldGenerated()`(生成阶段走完)，
+外壳从这时起建；`IsGameStarted()`读`IsInitialGenerationDone()`(进入"加载近处细节"，新游戏即game_start广播完)，`ABuildingElement`的近处LOD从这时起才做。
+`IsShellSettled()`=旧的判定(生成完过2帧、没冻结、没有待处理转场)，FrameworkActor用它等"加载场景外壳"排空再执行主线剧情；
+`IsLodSettled()`=`IsShellSettled()`且游戏开始后又过了2帧(`postGameStartFrames`)，"加载近处细节"和开局黑屏用它。
+**帧数门槛**：各`ABuildingElement`的Tick可能排在本组件Tick之后才把LOD排进队列，所以解冻要求生成完后过了`kPostGenerationGateFrames`(2)帧(`postGenerationFrames`)，
+游戏开始后(近处LOD从那时起才排队)同样要过2帧(`postGameStartFrames`)，免得剧情占有市民的冻结被提前解开。游戏进行中这两个计数早已过了门槛，运行时的占有/瞬移冻结行为不变。
+见`ForeverFrameworkActor.md`"分阶段生成"。
+
 这个机制之所以能生效，关键在于**时间倍率只缩放`Tick`函数收到的`DeltaTime`参数，不会
 阻止`Tick`函数本身按正常帧率被调用**——`frameOpBudgetRemaining`的重置、
 `ABuildingElement::Tick`里drain`floorTierOpQueue`的循环都不读

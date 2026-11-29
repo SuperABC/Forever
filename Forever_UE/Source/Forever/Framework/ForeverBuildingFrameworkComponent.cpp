@@ -145,7 +145,11 @@ void UForeverBuildingFrameworkComponent::TickComponent(float DeltaTime, ELevelTi
 		if (!bMeshesPrewarmed) PrewarmMeshes();
 		postGenerationFrames++;
 	}
-	if (bFrozenForLod && postGenerationFrames > kPostGenerationGateFrames && pendingLodTransitionCount <= 0) {
+	const bool bGameStarted = IsGameStarted();
+	if (bGameStarted) postGameStartFrames++;
+	// 开局剧情之后近处LOD才开始排队：game_start后同样多等几帧，免得剧情占有市民的冻结被提前解开。
+	if (bFrozenForLod && postGenerationFrames > kPostGenerationGateFrames
+		&& (!bGameStarted || postGameStartFrames > kPostGenerationGateFrames) && pendingLodTransitionCount <= 0) {
 		bFrozenForLod = false;
 		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.f);
 	}
@@ -176,6 +180,11 @@ void UForeverBuildingFrameworkComponent::PrewarmMeshes() {
 }
 
 bool UForeverBuildingFrameworkComponent::IsWorldGenerationDone() const {
+	const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(GetOwner());
+	return frameworkActor == nullptr || frameworkActor->IsWorldGenerated();
+}
+
+bool UForeverBuildingFrameworkComponent::IsGameStarted() const {
 	const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(GetOwner());
 	return frameworkActor == nullptr || frameworkActor->IsInitialGenerationDone();
 }

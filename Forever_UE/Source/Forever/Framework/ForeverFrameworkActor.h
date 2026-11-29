@@ -54,6 +54,9 @@ class UForeverZoneFrameworkComponent;
 class UForeverGreenFrameworkComponent;
 class UForeverDoorFrameworkComponent;
 
+// 生成阶段之后的三格："加载场景外壳"(等全城建筑外壳) → "加载并执行主线剧情"(要广播game_start时才有) → "加载近处细节"。
+enum class ESceneLoadStep : uint8 { Shell, Story, Detail };
+
 // 场景里唯一的Framework入口Actor,持有Core的7个顶层域对象,按域组件划分UE层职责,
 // 负责世界分阶段生成、每帧Tick编排和Change分发。详见ForeverFrameworkActor.md。
 UCLASS()
@@ -106,11 +109,16 @@ public:
 	// 产业:按地图的Room生成仓库/工坊。
 	void EnsureIndustryGenerated();
 
-	// 交通:只创建Core对象,AVehicleElement要等game_start之后才生成(见.cpp)。
+	// 交通:只创建Core对象,载具Actor在"构建载具"阶段生成(见.cpp)。
 	void EnsureTrafficGenerated();
 
-	// 剧情:Story::Init后交给storyFramework并广播game_start(读档恢复脚本状态时不广播),见ForeverStoryFrameworkComponent.md。
+	// 剧情:Story::Init后交给storyFramework,读档时恢复脚本状态。新游戏在"加载场景外壳"之后才调("加载并执行主线剧情")。
+	// 不在这里广播game_start——新游戏(和读档恢复失败)只置bGameStartPending,由StartOpeningStory广播,见.md"分阶段生成"。
 	void EnsureStoryGenerated();
+	// 广播game_start(开局剧情),只在bGameStartPending时做。
+	void StartOpeningStory();
+	// 进入"加载近处细节"：置bInitialGenerationDone，读档时冻结世界到近处LOD建完。
+	void BeginNearDetail();
 
 	Map* GetMap() const { return map; }
 	Populace* GetPopulace() const { return populace; }
@@ -176,6 +184,12 @@ protected:
 	std::vector<std::pair<JobExperience*, int>> pendingJobExperienceOrganizations;
 	// 读档时脚本状态按存档恢复了:不广播game_start,玩家操控谁改由RestoreControlledPawn按存档UE段恢复。
 	bool bScriptsRestored = false;
+	// 要广播game_start(新游戏，或读档时脚本状态没恢复成)：生成阶段走完、建筑外壳建完之后才广播。
+	bool bGameStartPending = false;
+	// 生成阶段走完之后处在哪一格(见ESceneLoadStep)。
+	ESceneLoadStep sceneStep = ESceneLoadStep::Shell;
+	// 生成阶段(generationStages)全部执行完：建筑LOD从这时开始建(IsWorldGenerated)。
+	bool bWorldGenerated = false;
 	// 整段世界生成流程(新游戏含game_start广播，读档含RestoreControlledPawn)已经走完。
 	bool bInitialGenerationDone = false;
 	void RestoreControlledPawn(const FForeverPendingLoad& load);
@@ -339,13 +353,16 @@ public:
 	// BeginPlay的世界生成流程是否已经全部结束(game_start已广播完/读档的玩家与世界物品已恢复)。
 	// 开局黑屏(UFadeWidget)用它判断世界是否就绪。
 	FORCEINLINE bool IsInitialGenerationDone() const { return bInitialGenerationDone; }
+	// 生成阶段全部执行完(game_start可能还没广播)：建筑LOD用它，开局剧情之前先把全城外壳建好。
+	// 其它组件(市民/物品/门/地形LOD……)仍等IsInitialGenerationDone。
+	FORCEINLINE bool IsWorldGenerated() const { return bWorldGenerated; }
 
 	// 没包随机作用域的GetRandom抽取次数。Core是静态库、每个链接它的模块各有一份静态状态，
 	// 测试模块(ForeverTest)必须通过这里读Forever模块里的那份，直接调RandomRegistry读到的是自己的副本。
 	static uint64 GetUnscopedRandomDraws();
 
-	// 开局进度条用：总格数(生成阶段数+最后一格"构建场景")、已完成格数、当前阶段名。每个阶段完成算一格；
-	// 生成完之后"构建场景"(等建筑LOD排空，IsLodSettled)再占最后一格。BeginPlay之前total为0。
+	// 开局进度条用：总格数、已完成格数、当前阶段名。每个生成阶段完成算一格；之后"加载场景外壳"(等全城建筑外壳)一格，
+	// 要广播game_start时"加载并执行主线剧情"一格，最后"加载近处细节"(等IsLodSettled)一格。BeginPlay之前total为0。
 	void GetLoadProgress(int32& outDone, int32& outTotal, FText& outLabel) const;
 	FORCEINLINE UForeverPopulaceFrameworkComponent* GetPopulaceFramework() const { return populaceFramework; }
 	FORCEINLINE UForeverRoadnetFrameworkComponent* GetRoadnetFramework() const { return roadnetFramework; }

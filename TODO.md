@@ -34,12 +34,14 @@
 - [ ] **电梯来到本层**：电梯开到玩家所在的这一层；开关门动画和市民乘电梯不打算做（`Core/map/cabin.md`、`Core/map/building.md`）。
 - [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorComponent.md`）。
 - [ ] **窗户 mesh**：窗户资产有问题已经去掉显示，现在门窗只是墙上的几何缺口（`building.md`、`ForeverBuildingFrameworkComponent.md`）。
+- [ ] **材质标签语义与材质名分离**：`.layout` 里地板/天花板的 `tag` 和墙的 `wallTags` 现在直接用材质名当标签(`brick`/`concrete`/`clay`/`roof`/`pavement`/`specular`/`stone`)，建筑 mod 再用 `SetSurfaceMaterial("brick", ".../Brick.Brick")` 翻成材质，标签和材质其实是一回事：同一个 layout 模板想换一种外墙材质，要么登记一个名不副实的映射("brick"→混凝土)，要么改模板里的标签。标签应该只表示部位语义(比如 `middle`/`side`/`gate`/`roof`)，具体用什么材质完全由建筑 mod 的登记表决定。要做的：定一套部位标签，改所有 `.layout`(含 `Tools/LayoutEditor` 的标签选项)和各 `building_*` mod 的登记（`Dependence/map/building_mod.md`、`Core/map/building.md`、`Basic/map/building_*.md`、`BuildingElement.md`）。
 - [ ] **园区内部道路**：园区里的道路没有模型（`ForeverZoneFrameworkComponent.md`）。
 - [ ] **树和灯避开园区建筑行人出入口**：行道树、路灯摆放时不避开园区里建筑的行人出入口（`ForeverVegetationFrameworkComponent.md`、`lamp.md`）。
 - [ ] **地形资产**：地形现在只显示纹理(`TerrainMod::SetMaterial`)，地形上没有任何摆放物。要让地形 mod 也能声明自己地形上的物件：森林地形带树、山体地形带石头等，按地形覆盖范围撒、避开路网和地块，远处走 HISM/LOD。现在只有建筑和绿化 mod 能摆树(`AddTreeLine`/`AddTreeArea` → Core Vegetation)，地形 mod 没有这类接口（`terrain_mod.md`、`Core/map/vegetation.md`、`ForeverTerrainFrameworkComponent.md`）。
 - [ ] **原材料分配**：`StartProduce()` 的 `overallRatio` 按整个工坊统一限制，多条产线争同一种紧缺原料时怎么分要重新设计（`manufacture.md`）。
 - [ ] **火车驾驶**：线路车(火车)不能由玩家驾驶，`VehicleMod::drivable` 是预留的（`TransitVehicleElement.md`）。
 - [ ] **大角度转弯带倒车**：起步朝向和首段路径差很大时现在靠打满方向盘宽转弯，可能蹭墙；要能倒车调头（`VehicleCommandController.md`）。
+- [ ] **线路载具倒车**：线路车(火车、公交)现在只会往前开，线路必须成环，到头靠几何掉头：火车在地图边界和掉头节点铺一段半圆轨道(`boundaryExtern`/`addUTurn`)，公交靠路口的 U 形连接回到对侧站。要让线路载具能倒着开，比如火车在尽头站停车后换向原路返回(不用铺半圆)，线路条目里要能表达"在这里换向"（`Dependence/traffic/route_mod.md`、`Basic/traffic/route_train.md`、`Core/traffic/route.md`、`Core/traffic/vehicle.md`、`TransitVehicleElement.md`）。
 - [ ] **路网自定义是否放置红绿灯**：现在多于两条路的路口全放，要能由路网(地图编辑器)指定哪些路口放（`junction.md`、`ForeverTrafficLightFrameworkComponent.md`）。
 - [ ] **载具细节及UI**：飞机起落架收放、襟翼、油量、碰撞损毁；轮子没刷权重时不随转动画（`PlaneElement.md`）。
 - [ ] **载具受到伤害**：子弹、爆炸打不坏载具（`ForeverDamage.md`）。
@@ -50,6 +52,7 @@
 - [ ] **播放视频**：弹出一个 UI 播放视频(播放/暂停/跳过、播完自动关)。脚本用 change(新 ChangeKind) 触发，mod 和脚本也能用 Post 请求(RequestHandle，类型两个词，进 `Core/common/implement.md` 总表)触发和查询状态，做法参照音乐的 `music` change 和 `music track` 请求；视频来源规则同音乐/对话语音(/开头是 UE 资产，否则从 resource_paths 读文件)，播完/被跳过要发事件给脚本（`Core/player/music.md`、`ForeverMusicFrameworkComponent.md`、`Dependence/story/change.md`）。
 - [ ] **资源打包**：脚本、mod 图片、对话语音和音乐这些从 `resource_paths` 读的原始文件，现在靠 `pak.bat` 把 `Resource/` 做成 junction 指回开发目录才能读到，正式分发时要 stage 进包（`config.md`、`ForeverVoiceSubsystem.md`）。
 - [ ] **夜晚天空**：没有月光和星空（`ForeverSkyFrameworkComponent.md`）。
+- [ ] **夜间室内灯光**：建筑和房间里现在没有任何灯，天黑后室内全靠自动曝光拉亮；街上只有路灯(`ALampElement`)。要让夜里房间开灯：室内用灯光照明，从外面看窗户是亮的；开关按时间走，也可以按房间里有没有人。灯多了很费，实时光源只给玩家附近、已加载楼层的房间(跟楼层近 LOD 一起加载卸载)，远处的楼只用窗户自发光材质（`ForeverSkyFrameworkComponent.md` 的夜间曝光、`ForeverBuildingFrameworkComponent.md`、`Core/map/room.md`、`LampElement.md`）。
 - [ ] **天气音效**：雨雪音效、雷声没做，闪电也没有（`ForeverWeatherFrameworkComponent.md`）。
 - [ ] **对话历史记录**：说过的对话没有地方回看（`SectionSpeakingWidget.md`）。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。
@@ -79,6 +82,7 @@
 - [ ] **烟雾弹效果**：烟雾弹落地后没有烟雾效果（`asset_smoke_grenade.md`、`ForeverThrowableComponent.md`）。
 - [ ] **投掷物mesh**：除手雷、烟雾弹、汉堡外，其余物品掉在地上仍是 Cube 占位，美术资产到了在各自的 `AssetMod` 里填 `meshPath`（`ForeverAssetFrameworkComponent.md`）。
 - [ ] **火车隧道资产**：隧道内没有专用的轨道资产（`route_train.md`、`ForeverTrafficFrameworkComponent.md`）。
+- [ ] **默认道路桥梁**：公路桥(`kind=bridge`)现在用的是平地的路面断面资产(`/Game/Asset/Roadnet/Default/Mesh/default_<lanes>`)，桥墩是默认圆柱(`/Game/Asset/Common/Mesh/Cylinder`)，没有桥梁专用的资产。要给 `default` 车道资产配一套桥梁版：带桥面厚度/梁底的断面、两侧护栏，以及配套的桥墩 mesh(含墩帽)，像隧道那样按 kind 换后缀（`Basic/map/roadnet_file.md`、`ForeverRoadnetFrameworkComponent.md`、`Core/map/pier.md`）。
 - [ ] **机场跑道**：没有专用的起飞/降落跑道，互联线路现在只用前两条跑道（`route_air.md`）。
 - [ ] **绿化区资产**：`green_park` 的长椅、路灯等装饰还没放（`green_park.md`）。
 - [ ] **Mohar精细布局**：Mohar 建筑的二楼模板 `fu2` 目前和一楼 `fg1` 内容一样，要按模型的二楼房间范围重做（`Basic/map/building_*.md`，共 15 个建筑）。
@@ -86,6 +90,7 @@
 ## Bug
 
 - [ ] **游戏内地图绘制效果有问题**：M 键打开的地图(`UMapWidget`，用软件光栅 `Canvas` 把地形、大路、园区、建筑、火车线路一次画进一张贴图)现在的绘制效果不对，具体表现待补充（`Forever/UI/MapWidget.md`）。
+- [ ] **斜坡上的桥墩穿模**：公路桥和火车桥的桥墩放在斜坡上时会穿模。现在墩底只在墩中心取一次 `Map::SampleHeight`、墩顶是链上该点的 `topZ`，圆柱整体是竖直的平头平底，所以地形倾斜时上坡一侧会插进地形、下坡一侧会悬空，桥面有坡度时墩顶也会和桥面互相穿插。可以考虑墩底取墩半径范围内的最低地形高度并往下埋一段、墩顶往桥面下方收一点（`Forever/Framework/ForeverRoadnetFrameworkComponent.md`、`ForeverTrafficFrameworkComponent.md` 的 `BuildPiers`，`Core/map/pier.md`）。
 
 ## 安全
 

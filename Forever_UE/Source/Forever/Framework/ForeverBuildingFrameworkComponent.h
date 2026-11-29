@@ -112,11 +112,17 @@ public:
 
 	// 世界是否"视觉稳定"：没有处于RequestFreezeUntilLodSettled的冻结中，且没有building还在切换LOD。
 	// 供开局黑屏(UFadeWidget)判断什么时候可以渐隐。
-	bool IsLodSettled() const { return postGenerationFrames > kPostGenerationGateFrames && !bFrozenForLod && pendingLodTransitionCount <= 0; }
+	// 还要求game_start广播完之后过了几帧(近处LOD从那时起才开始排队)。
+	bool IsLodSettled() const { return IsShellSettled() && postGameStartFrames > kPostGenerationGateFrames; }
+	// 同上但不看game_start：开局剧情之前等全城外壳建完("加载场景外壳")用。
+	bool IsShellSettled() const { return postGenerationFrames > kPostGenerationGateFrames && !bFrozenForLod && pendingLodTransitionCount <= 0; }
 
-	// 世界生成流程(AForeverFrameworkActor::IsInitialGenerationDone)是否已经走完。生成期间玩家只是个
-	// 过渡用的DefaultPawn，building/terrain/市民的Tick都要等生成完再开始干活(见各自的TickComponent)。
+	// 生成阶段是否已经全部执行完(AForeverFrameworkActor::IsWorldGenerated)：从这时起建全城外壳("加载场景外壳")，
+	// 此时game_start可能还没广播，玩家还是过渡用的DefaultPawn。
 	bool IsWorldGenerationDone() const;
+	// game_start已广播完(AForeverFrameworkActor::IsInitialGenerationDone)：玩家已经是真正要操控的Pawn，
+	// ABuildingElement从这时起才按玩家距离做近处LOD，免得先在过渡Pawn(地图中心)附近白建一圈近处LOD。
+	bool IsGameStarted() const;
 
 	// 供ABuildingElement在自己的Tick里transitionPending置true/false时同步调用，维护一个
 	// 全局"还有多少栋building正在切换LOD"的计数——不需要框架组件反过来遍历所有Element逐个
@@ -230,6 +236,8 @@ private:
 	// 近处LOD排进队列，立刻判定"没有待处理的转场"会提前解冻/误报稳定，所以多等几帧。
 	int32 postGenerationFrames = 0;
 	static constexpr int32 kPostGenerationGateFrames = 2;
+	// game_start广播完(IsGameStarted)之后经过的帧数，理由同上：近处LOD从那时起才开始排队。
+	int32 postGameStartFrames = 0;
 	// 生成完成后一次性把所有建筑用到的楼梯/坡道/墙网格同步加载并等编译完成：否则运行中第一次用到某个网格时在游戏线程
 	// 同步加载+等待静态网格编译，造成数百毫秒的卡顿(测试管线perf套件抓到过)。
 	void PrewarmMeshes();

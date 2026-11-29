@@ -16,12 +16,12 @@
 
 ## 就绪条件（新游戏、读档共用）
 
-`AForeverFrameworkActor::IsInitialGenerationDone()` **且** `UForeverBuildingFrameworkComponent::IsLodSettled()`。
+`AForeverFrameworkActor::IsInitialGenerationDone()` **且** `UForeverBuildingFrameworkComponent::IsLodSettled()`（即`GetLoadProgress`满格）。
 
-- 新游戏：`BeginPlay`里整段生成流程走完，意味着`EnsureStoryGenerated`里的`BroadcastGameStart`已经同步
-  响应完所有game_start（包括`change_control`占有市民）；
-- 读档：`RestoreControlledPawn`/`RestoreWorldAssets`走完，人物已恢复；
-- 两种情况占有市民时都调了`RequestFreezeUntilLodSettled()`，`IsLodSettled()`为真即附近建筑LOD已建完。
+- 新游戏：生成阶段走完、全城建筑外壳建完("加载场景外壳")之后才建Story并`StartOpeningStory`广播game_start("加载并执行主线剧情")，
+  广播同步响应完所有game_start（包括`change_control`占有市民）才置`IsInitialGenerationDone`；
+- 读档：`RestoreControlledPawn`/`RestoreWorldAssets`走完，人物已恢复，外壳排空后才置`IsInitialGenerationDone`；
+- 两种情况占有市民时都调了`RequestFreezeUntilLodSettled()`，`IsLodSettled()`为真即全城外壳和玩家附近的近处LOD都已建完。
 - 脚本里的对话/定时器是异步的，不算"响应完"，不会拖住黑屏。
 - 没有超时兜底：世界没就绪就渐隐，进去也是卡着的，所以只在进度满格时才渐隐。
 
@@ -44,7 +44,7 @@ C++只写逻辑，外观在`WBP_Fade`（父类`UFadeWidget`）里设计：
 (阶段列表和说明见`Framework/ForeverFrameworkActor.md`"分阶段生成 + 开局进度")。控件每帧轮询：
 
 - 进度条百分比 = done/total，显示值以`barInterpSpeed`(默认3/秒)追赶，每完成一格滑过去；
-- 状态文字 = `"{当前阶段名}  ({序号}/{总格数})"`，如`构建地形  (2/18)`；最后一格是进图后的"构建场景"(等建筑LOD排空)；
+- 状态文字 = `"{当前阶段名}  ({序号}/{总格数})"`，如`构建地形  (2/18)`；生成阶段之后是"加载场景外壳"(等全城建筑外壳建完)、"加载并执行主线剧情"(新游戏才有)、"加载近处细节"(等玩家附近LOD建完)；
   找不到FrameworkActor(OpenLevel还在阻塞加载)时显示`正在载入…`、进度0；
 - 进度满格(显示值也滑到头)才开始渐隐；没有超时兜底，没就绪就一直黑屏
   (生成阶段异常会自己退出游戏)。

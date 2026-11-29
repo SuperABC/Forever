@@ -248,7 +248,7 @@ void AVehicleElement::BuildProximityBox()
 	box->OnComponentEndOverlap.AddDynamic(this, &AVehicleElement::OnOverlapEnd);
 	box->RegisterComponent();
 
-	// 只烘焙一份快照，Overlap回调绝不解引用vehicle(同ACitizenElement)；此时game_start广播已跑完，选项已稳定。
+	// 只烘焙一份快照，Overlap回调绝不解引用vehicle(同ACitizenElement)；之后脚本增删选项走RefreshOptions重新烘焙(开局的"构建载具"阶段早于game_start广播，靠的也是它)。
 	vehicleNameOnly = UTF8_TO_TCHAR(vehicle->GetName().c_str());
 	cachedOptions.Reset();
 	for (const std::string& option : vehicle->GetOptions()) {
