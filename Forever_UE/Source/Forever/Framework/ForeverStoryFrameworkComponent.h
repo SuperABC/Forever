@@ -412,6 +412,7 @@ private:
 	uint64 backgroundVoiceItem = 0;
 	uint64 nextItemId = 0;
 	// 停掉slot上正在播的语音，再播voice(空=只停)。
-	void PlayVoice(TWeakObjectPtr<UAudioComponent>& slot, const FString& voice);
+	// 返回语音时长(秒)，没有语音/解析不到/时长未知返回0。后台台词用它决定显示多久。
+	float PlayVoice(TWeakObjectPtr<UAudioComponent>& slot, const FString& voice);
 	static void StopVoice(TWeakObjectPtr<UAudioComponent>& slot);
 };

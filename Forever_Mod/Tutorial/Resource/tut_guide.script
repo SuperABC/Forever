@@ -17,7 +17,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "$$self.name", "content": "\"喂！你朝我开什么枪？打靶冲陪练去！\"", "label": "", "voice": "", "background": 3 }
+						{ "speaker": "$$self.name", "content": "\"喂！你朝我开什么枪？打靶冲陪练去！\"", "label": "", "voice": "\"tut_guide_75968c37b7ef.mp3\"", "background": 3 }
 					]
 				}
 			],
@@ -51,7 +51,7 @@
 				{
 					"condition": "$$local.killer == $$system.player.name",
 					"list": [
-						{ "speaker": "$$self.name", "content": "\"你……你居然对我下死手！\"", "label": "", "voice": "", "background": 3 }
+						{ "speaker": "$$self.name", "content": "\"你……你居然对我下死手！\"", "label": "", "voice": "\"tut_guide_5f52d6d5e7dc.mp3\"", "background": 3 }
 					]
 				}
 			],
@@ -71,7 +71,7 @@
 				{
 					"condition": "$$self.killed_by_player",
 					"list": [
-						{ "speaker": "$$self.name", "content": "\"我是来教你的，不是来给你当靶子的！在这座城里乱杀人，是要付出代价的。再有下次，我可不管你了！\"", "label": "", "voice": "" }
+						{ "speaker": "$$self.name", "content": "\"我是来教你的，不是来给你当靶子的！在这座城里乱杀人，是要付出代价的。再有下次，我可不管你了！\"", "label": "", "voice": "\"tut_guide_e711deaff378.mp3\"" }
 					]
 				}
 			],

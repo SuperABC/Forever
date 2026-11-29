@@ -98,7 +98,9 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 
 - **等待规则**：后台等前台，前台不等后台（f1 f2 b3 f3：f2结束后b3和f3同时出现）。
 - **实现**：后台条目照常按序排在`pendingQueue`；`ShowCurrentItem`开头把队首连续的后台条目转进`backgroundQueue`（能排到队首说明前面的前台都播完了），再显示下一条前台。整个list都是后台条目时不会弹出前台界面。
-- **计时**：`ShowCurrentBackground`用世界计时器`backgroundTimer`，跟随时间缩放，暂停时冻结；到时`AdvanceBackground`弹出队首、先显示下一条再广播`speaking_finish`（避免广播命中的里程碑往`backgroundQueue`追加台词时重复启动计时）。控件没配置时照样计时推进队列。
+- **时长**(2026-11-29)：这一句有语音且解析得到时，显示时长=语音时长+0.4秒(`PlayVoice`返回`USoundBase::GetDuration()`，循环/未知时长当没有)；没有语音或解析不到才用脚本里的`background`秒数(`background>0`仍是"这是后台台词"的标记)。`speaking_finish`在这一句到时撤下时才发。
+- **前后台互斥靠脚本**：引擎里前台不等后台，要避免两边同时说话，就在脚本里用`speaking_finish`的label串起来(后台最后一句带label，下一段前台等这个label；新手教学`tutorial.script`的写法)。
+- **计时**：`ShowCurrentBackground`用世界计时器`backgroundTimer`，跟随时间缩放，暂停时冻结；同一句重复调用(条目id没变)直接返回，不重设计时器；到时`AdvanceBackground`弹出队首、先显示下一条再广播`speaking_finish`（避免广播命中的里程碑往`backgroundQueue`追加台词时重复启动计时）。控件没配置时照样计时推进队列。
 - 后台对话不算`IsDialogActive()`（不阻止存档），存档时丢弃；`TogglePause`也不因它拒绝暂停。
 
 ### 对话语音

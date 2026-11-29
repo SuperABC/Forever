@@ -7,6 +7,7 @@
 | 目录 | 用途 | 构建/运行 |
 |---|---|---|
 | AvatarGen | 生成市民头像 PNG（按年龄段/性别），输出 `Resource/Avatars`（被 git 忽略，新机器需重新生成） | Node.js：`npm install` 后 `node generate.mjs`，详见其 README |
+| DialogVoice | 给 `.script` 里的对话台词批量合成语音（Azure 神经音色，另有离线 dummy 后端），文件名带内容哈希、不变不重合成，回写每句的 `voice` 字段（保留注释和格式）；带变量的台词跳过并列出 | `python Tools/DialogVoice/dialog_voice.py <script或目录> --voices <voices.json> [--backend azure\|dummy] [--dry-run] [--prune]`，azure 读环境变量 `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION`，详见其 README |
 | DoorRig | 用 UE Python 重写门骨骼网格的蒙皮权重 | `UnrealEditor-Cmd.exe Forever.uproject -run=pythonscript -script=Tools/DoorRig/fix_door_weights.py`，编辑器须关闭；环境变量 `DOOR_APPLY=1` 才写回，否则只打印 |
 | JunctionTest | `Core/traffic/junction.h` 单测控制台程序，返回值=失败数 | `MSBuild Tools\JunctionTest\JunctionTest.vcxproj /p:Configuration=Release /p:Platform=x64`，运行 `x64\Release\JunctionTest.exe` |
 | LayoutEditor | `.layout`（`Resource/Layouts/`）可视化编辑器，平面 + three.js 3D 视图，单个 HTML | 用 Chromium 系浏览器直接打开 `layout_editor.html`（需要 File System Access API 才能原地保存） |

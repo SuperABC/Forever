@@ -1783,15 +1783,17 @@ void UForeverStoryFrameworkComponent::ShowCurrentBackground() {
 	// 不碰输入模式/鼠标/MeetOption——后台对话不抢操控。控件没配置时照样计时推进队列。
 	const FPendingItem& item = backgroundQueue[0];
 	if (widget) widget->ShowLine(item.speaker, item.content);
-	// 后台语音一律2D，显示多久只看background秒数，切下一句时没播完的停掉。
-	if (item.id != backgroundVoiceItem) {
-		backgroundVoiceItem = item.id;
-		PlayVoice(backgroundVoice, item.voice);
-	}
+	// 后台语音一律2D。显示多久：有语音就按语音时长(再留kBackgroundVoiceTail秒收尾)，没有语音或解析不到才用
+	// 脚本里的background秒数——background>0仍是"这是后台台词"的标记。这一句到时撤下时才发speaking_finish(AdvanceBackground)。
+	constexpr float kBackgroundVoiceTail = 0.4f;
+	if (item.id == backgroundVoiceItem) return; // 同一句已经在播、计时器已经开着
+	backgroundVoiceItem = item.id;
+	float duration = item.background;
+	const float voiceDuration = PlayVoice(backgroundVoice, item.voice);
+	if (voiceDuration > 0.f) duration = voiceDuration + kBackgroundVoiceTail;
 	// 世界计时器跟随时间缩放：暂停(时间缩放为0)期间计时冻结。
 	if (UWorld* world = GetWorld()) {
-		world->GetTimerManager().SetTimer(backgroundTimer, this, &UForeverStoryFrameworkComponent::AdvanceBackground,
-			item.background, false);
+		world->GetTimerManager().SetTimer(backgroundTimer, this, &UForeverStoryFrameworkComponent::AdvanceBackground, duration, false);
 	}
 	CORE_GUARD_END
 }
@@ -1837,15 +1839,18 @@ void UForeverStoryFrameworkComponent::StopVoice(TWeakObjectPtr<UAudioComponent>&
 	slot = nullptr;
 }
 
-void UForeverStoryFrameworkComponent::PlayVoice(TWeakObjectPtr<UAudioComponent>& slot, const FString& voice) {
+float UForeverStoryFrameworkComponent::PlayVoice(TWeakObjectPtr<UAudioComponent>& slot, const FString& voice) {
 	StopVoice(slot);
-	if (voice.IsEmpty()) return;
+	if (voice.IsEmpty()) return 0.f;
 	UGameInstance* gameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
 	UForeverVoiceSubsystem* voices = gameInstance ? gameInstance->GetSubsystem<UForeverVoiceSubsystem>() : nullptr;
 	USoundBase* sound = voices ? voices->ResolveVoice(voice) : nullptr;
-	if (!sound) return;
+	if (!sound) return 0.f;
 	// 2D、非UI声音：暂停游戏时跟着暂停；播完自动销毁组件(弱引用随之失效)。
 	slot = UGameplayStatics::SpawnSound2D(this, sound, 1.f, 1.f, 0.f, nullptr, false, true);
+	// 循环/时长未知的声音GetDuration返回INDEFINITELY_LOOPING_DURATION(很大)或0，都当作"不知道"。
+	const float duration = sound->GetDuration();
+	return (duration > 0.f && duration < 600.f) ? duration : 0.f;
 }
 
 void UForeverStoryFrameworkComponent::BroadcastSpeakingFinish(const string& label) {
