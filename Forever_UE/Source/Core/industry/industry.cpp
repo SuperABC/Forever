@@ -8,6 +8,7 @@
 #include "map/room.h"
 
 #include <algorithm>
+#include <memory>
 #include <cmath>
 #include <vector>
 #include "common/error.h"
@@ -467,10 +468,11 @@ Industry* IndustrySaveCodec::Load(const SaveArchive& archive, const Map& map, st
 		return nullptr;
 	}
 
-	Industry* industry = new Industry();
-	industry->Init(map.GetAllComponents());
-
 	try {
+		// Init(按地图生成仓库/工坊，会调mod)也可能抛异常，放进try里由guard统一释放。
+		unique_ptr<Industry> guard(new Industry());
+		Industry* industry = guard.get();
+		industry->Init(map.GetAllComponents());
 		ByteReader r(section->data);
 
 		uint32_t productCount = r.U32();
@@ -512,16 +514,14 @@ Industry* IndustrySaveCodec::Load(const SaveArchive& archive, const Map& map, st
 
 		if (r.Failed()) {
 			error = "the industry section is truncated";
-			delete industry;
 			return nullptr;
 		}
+		return guard.release();
 	}
 	catch (...) {
 		error = "industry load failed: " + DescribeCurrentException().ToLine();
-		delete industry;
 		return nullptr;
 	}
-	return industry;
 }
 
 

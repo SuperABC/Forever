@@ -320,8 +320,11 @@ void UForeverWeaponComponent::FireHitscan(AForeverCharacter* character) {
 		info.pellet = pellet;
 		info.asset = asset;
 		info.fire = fire;
-		info.direction = direction;
 		info.hit = bHit ? FVector(hit.ImpactPoint) : end;
+		// 交给脚本的出射方向是枪口→瞄准点(射线交点，没打中是射程终点)的连线：射线从眼睛出发，枪口在旁边，
+		// 沿镜头方向从枪口放出的弹射物(火箭弹)会偏离准星。瞄准点几乎贴着枪口时退回镜头方向。
+		const FVector muzzleToHit = info.hit - fire;
+		info.direction = muzzleToHit.SizeSquared() > 1.f ? muzzleToHit.GetSafeNormal() : direction;
 		info.normal = bHit ? FVector(hit.ImpactNormal) : FVector::UpVector;
 		info.distance = FVector::Dist(start, info.hit);
 		if (bHit) {

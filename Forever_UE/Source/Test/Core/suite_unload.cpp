@@ -147,7 +147,6 @@ void UnloadSuiteBody(TestWorld& world, const TestOptions& options) {
 			run.Check(false, "world generation after unload/reload" + label, error);
 			return;
 		}
-		run.Check(true, "world generation after unload/reload" + label);
 		// 同一个种子：卸载重载不应该改变生成结果(mod和Core都不能有跨局残留的状态影响生成)。
 		const string difference = DiffFingerprint(first, ComputeFingerprint(again));
 		run.Check(difference.empty(), "world rebuilt after unload/reload matches the first one" + label, difference);
@@ -174,5 +173,8 @@ void UnloadSuiteBody(TestWorld& world, const TestOptions& options) {
 
 void RunUnloadSuite(const TestOptions& options) {
 	TestRun::Get().Begin("unload", 0, options.selfCommand + " --suite unload");
-	RunSuiteInChildren(options, "unload", options.EffectiveMapSize());
+	// 泄漏和卸载跟种子、地图大小无关：一个种子、256的小地图(每个子进程要建3次世界，full档按1024建4个种子要几分钟)。
+	TestOptions copy = options;
+	copy.seeds = { options.EffectiveSeeds().front() };
+	RunSuiteInChildren(copy, "unload", 256);
 }

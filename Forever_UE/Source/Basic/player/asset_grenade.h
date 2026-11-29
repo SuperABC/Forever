@@ -13,6 +13,7 @@ public:
 	static const char* GetId() { return "asset_grenade"; }
 	virtual const char* GetType() const override { return "asset_grenade"; }
 	virtual const char* GetName() override;
+	virtual const char* GetDisplay() override { return "手雷"; } // 投掷列表等界面显示
 	virtual void SetProperty() override;
 
 public:

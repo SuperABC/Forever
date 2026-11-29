@@ -179,7 +179,7 @@ ForeverFrameworkActor.md`"统一的Change消费入口：`ApplyChange`"一节。
   - Component 和房间用 `common/save.h` 里的（Building 名字, 下标）编码。
 - **工作经历**：读完后，把人口段留下的 `JobExperience` 连上组织（`JobExperience` 把这个类声明成 friend）。
 - **定时器顺序**：组织定时器按 (时间, 组织下标, 节点名) 排序后写出，原因同人口段。
-- `Load` 用 `unique_ptr<Society>` 暂存新建的 `Society`，失败路径（段截断、异常）自动析构，成功才 `release`。
+- `Load` 用 `unique_ptr<Society>` 暂存新建的 `Society`，失败路径（段截断、异常）自动析构，成功才 `release`；析构之前先把市民身上的岗位改回读之前的值，见 `Core/common/save.md`"读档失败的回收"。
 
 ### 补充说明
 - 组织和 Job 的 Script 状态由 `story/script` 恢复（键 `org:<i>`、`job:<i>:<k>`）。

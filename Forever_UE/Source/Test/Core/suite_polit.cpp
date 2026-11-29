@@ -384,7 +384,6 @@ namespace {
 			else if (category == "congress_start") startLines++;
 			else if (category == "congress_end") endLines++;
 			else if (category == "leader_vote") {
-				if (Field(line, "skipped").empty() && line.find(" skipped ") != string::npos) continue;
 				if (line.find(" skipped ") != string::npos) continue;
 				voteLines++;
 				const string voterName = Field(line, "voter"), choiceName = Field(line, "choice");
@@ -557,12 +556,12 @@ namespace {
 
 void PolitSuiteBody(TestWorld& world, const TestOptions& options) {
 	TestRun& run = TestRun::Get();
-	CheckPureFunctions();
+	const string tag = EnvOr("CORETEST_POLIT_RUN", "a");
+	if (tag == "a") CheckPureFunctions(); // 纯函数和世界无关，只在第一遍查
 	run.Check(world.polit != nullptr, "the world has a polit domain");
 	if (!world.polit) return;
 
 	const int months = max(13, options.EffectiveMonths());
-	const string tag = EnvOr("CORETEST_POLIT_RUN", "a");
 	const string dir = EnvOr("CORETEST_POLIT_DIR", "");
 
 	Sim sim;
@@ -603,7 +602,7 @@ void PolitSuiteBody(TestWorld& world, const TestOptions& options) {
 	}
 
 	if (world.polit->GetParties().empty()) {
-		CheckNoParties(sim, months);
+		CheckNoParties(sim, 3); // 3个月：跨过几次月末选举时点就够了
 		SetPolitLogSink(nullptr);
 		return;
 	}
@@ -709,8 +708,6 @@ void PolitSuiteBody(TestWorld& world, const TestOptions& options) {
 	for (const PolicyDef& def : PolicyCatalog::All()) {
 		run.Note("final policy " + def.id + " = " + PolitNum(def.get(world.polit->GetPolicy())) + " (default " + PolitNum(def.defaultValue) + ")");
 	}
-	// 事件通知里党首选举至少发生过一次(模式0全到场的月份)。
-	run.Check(sim.leaderChanges >= 0, "leader bookkeeping ran");
 	run.Check(sim.leaderElectedNotices == sim.leaderChanges, "every leader change produces exactly one elected notice (re-elections produce none)",
 		to_string(sim.leaderElectedNotices) + " notices vs " + to_string(sim.leaderChanges) + " changes");
 	run.Metric("polit.leader_ended_notices", sim.leaderEndedNotices);
@@ -745,7 +742,8 @@ void RunPolitSuite(const TestOptions& options) {
 	_putenv_s("CORETEST_POLIT_RUN", "a");
 	RunSuiteInChildren(options, "polit", options.EffectiveMapSize());
 	_putenv_s("CORETEST_POLIT_RUN", "b");
-	RunSuiteInChildren(options, "polit", options.EffectiveMapSize());
+	// 第二遍只为了拿日志比较，检查和指标第一遍已经记过，不再导入。
+	RunSuiteInChildren(options, "polit", options.EffectiveMapSize(), {}, false, "_b");
 	for (unsigned long long seed : options.EffectiveSeeds()) {
 		const string a = ReadWholeFile(dir + "/polit_seed" + to_string(seed) + "_a.log");
 		const string b = ReadWholeFile(dir + "/polit_seed" + to_string(seed) + "_b.log");
@@ -771,10 +769,12 @@ void RunPolitSuite(const TestOptions& options) {
 				StyledWriter writer;
 				out << writer.Write(root);
 			}
+			// "政策始终默认"和种子、地图大小无关：一个种子、256的小地图(月数在CheckNoParties里限到3个月)。
 			TestOptions copy = options;
 			copy.configPath = derived.string();
+			copy.seeds = { options.EffectiveSeeds().front() };
 			_putenv_s("CORETEST_POLIT_RUN", "none");
-			RunSuiteInChildren(copy, "polit", options.EffectiveMapSize());
+			RunSuiteInChildren(copy, "polit", 256, {}, true, "_none");
 		}
 	}
 	_putenv_s("CORETEST_POLIT_DIR", "");

@@ -19,6 +19,7 @@
 #include "player/asset.h"
 
 #include <algorithm>
+#include <memory>
 #include <cmath>
 #include <map>
 #include <set>
@@ -1006,7 +1007,22 @@ Traffic* TrafficSaveCodec::Load(const SaveArchive& archive, Map& map, string& er
 
 	try {
 		ByteReader r(section->data);
-		Traffic* traffic = new Traffic();
+		// 失败路径由guard析构Traffic(站点/线路/车辆)，成功才release。车辆读档时会占/预定地图上的
+		// 车位(ParkingSlot记着Vehicle*)，~Vehicle不放车位，所以析构前先由slotUndo放掉，不然退回重新
+		// 生成交通时这些车位还被悬空指针占着。slotUndo声明在guard之后，析构在它之前。
+		unique_ptr<Traffic> guard(new Traffic());
+		Traffic* traffic = guard.get();
+		struct SlotUndo {
+			Traffic* traffic;
+			bool released = false;
+			~SlotUndo() {
+				if (released) return;
+				for (auto& [name, vehicle] : traffic->vehicles) {
+					vehicle->ReleaseSlot();
+					vehicle->ClearReservation();
+				}
+			}
+		} slotUndo{ traffic };
 		traffic->vehicleCounter = r.I32();
 		traffic->stationCounter = r.I32();
 		traffic->elapsedSeconds = r.F64();
@@ -1235,7 +1251,8 @@ Traffic* TrafficSaveCodec::Load(const SaveArchive& archive, Map& map, string& er
 			return nullptr;
 		}
 		traffic->restoredFromSave = true;
-		return traffic;
+		slotUndo.released = true;
+		return guard.release();
 	}
 	catch (...) {
 		error = "traffic load failed: " + DescribeCurrentException().ToLine();

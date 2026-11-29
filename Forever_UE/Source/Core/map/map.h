@@ -712,8 +712,8 @@ public:
 	// 把map写进archive的5个地图段。
 	static void Save(const Map& map, SaveArchive& archive);
 
-	// 按archive里的5个地图段重建一张Map。失败返回nullptr并给出原因(这时已经建出来的部分
-	// 对象不保证释放干净——读档失败本来就要退回重新生成世界)。
+	// 按archive里的5个地图段重建一张Map。失败返回nullptr并给出原因，已经建出来的部分对象全部释放
+	// (挂到Map上的随Map析构，还没挂上的由DiscardUnowned补删)。
 	static Map* Load(const SaveArchive& archive, std::string& error);
 
 	// 最近一次Save/Load的统计(各类对象数量、无法解析的引用数)，由UE层取出来打进Output Log。
@@ -724,6 +724,10 @@ private:
 
 	struct SaveTables;
 	struct LoadTables;
+
+	// 读档失败时，删掉已经读进LoadTables、但还没挂到任何持有者上的对象(Map析构管不到它们)：
+	// 没登记进map的园区/建筑、没挂到园区/建筑/房间上的门、没有持有者的道路、不在导航图里的边。
+	static void DiscardUnowned(Map& map, LoadTables& t);
 
 	static void WriteTerrain(const Map& map, ByteWriter& w);
 	static bool ReadTerrain(Map& map, ByteReader& r, std::string& error);

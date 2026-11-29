@@ -36,11 +36,10 @@ concept,真正`LoadLibraryA`并常驻句柄、解析`RegisterMod<Concept>`/`Fini
   Factory(见`Forever_Mod/README.md`),两者都在mod自己的DLL里,`Factory::Destroy<Concept>`
   调用的正是这对函数指针里的deleter,而不是Factory自己`delete`——保证分配和释放发生在同一
   模块。`ModLoader`本身不直接涉及对象生命周期,只负责把这对函数指针"运进"Factory。
-- **已知限制:同一个dll在`Debug`/`Release`两个目录都存在时会被扫描到两次**——如果
-  `Forever_Mod/`下同时有Debug和Release构建产物,`Config::GetMods()`按绝对路径去重后仍会是
-  两条不同路径(一个在`x64/Debug/`,一个在`x64/Release/`),`RegisterConcept`会对同一个mod id
-  重复调用`RegisterMod<Concept>`,后一次覆盖前一次——目前不处理这个情况,建议开发时只保留
-  一份构建产物在`Forever_Mod/`下。
+- **同一个mod id由两个dll提供时不拦，只警告**——Debug版dll扫描时已经跳过(见`config.md`)，剩下的情况是
+  同一个mod的Release构建产物在两个目录里各有一份：`Config::GetMods()`按绝对路径去重后仍是两条路径，
+  `RegisterConcept`会对同一个mod id重复调用`RegisterMod<Concept>`，后一次覆盖前一次，用哪份取决于注册顺序。
+  `Config::AddDllPath`发现时打一条Warning(两个dll的路径都写上，2026-11-29)，处理办法是只保留一份构建产物。
 
 ### concept与domain对照
 

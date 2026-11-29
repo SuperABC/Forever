@@ -401,5 +401,6 @@ void RunGreenSuite(const TestOptions& options) {
 	}
 	TestOptions copy = options;
 	copy.configPath = derived.string();
+	copy.seeds = { options.EffectiveSeeds().front() }; // 路网/地形来自固定夹具，种子只影响建筑填充，一个种子就够
 	RunSuiteInChildren(copy, "green", 256);
 }

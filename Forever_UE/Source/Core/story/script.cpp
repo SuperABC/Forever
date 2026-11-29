@@ -31,9 +31,40 @@
 #include <algorithm>
 #include <functional>
 #include <unordered_map>
+#include <unordered_set>
 
 
 using namespace std;
+
+namespace {
+	// 解析.script时new出的本体在交给持有者之前先由它托管：中途抛异常(剧情写错)时析构delete全部，
+	// 交出去之后置released。
+	template <typename T>
+	struct DeleteOnThrow {
+		vector<T*>& owned;
+		bool released = false;
+		~DeleteOnThrow() {
+			if (!released) for (T* item : owned) delete item;
+		}
+	};
+
+	// 跨文件重名里程碑已经警告过的组合("名字\n先读的文件\n后读的文件")：几千个市民各自构造Script会把同一组文件读几千遍，
+	// 每组只警告一次。ClearCache时清空(下一局重新读盘，改过的脚本重新检查)。
+	unordered_set<string> warnedDuplicateMilestones;
+
+	// 分支段的选项列表在交给Dialog之前同样托管：每个选项嵌套的dialogs/changes本体。
+	struct OptionsGuard {
+		vector<Option>& owned;
+		bool released = false;
+		~OptionsGuard() {
+			if (released) return;
+			for (const Option& option : owned) {
+				for (Dialog* nested : option.GetDialogs()) delete nested;
+				for (const Change* nested : option.GetChanges()) delete nested;
+			}
+		}
+	};
+}
 
 unordered_map<string, Script::FileCache> Script::caches = {};
 int Script::liveCount = 0;
@@ -71,6 +102,7 @@ bool Script::ClearCache() {
 		for (auto& [milestoneName, milestone] : fileCache.milestones) delete milestone;
 	}
 	caches.clear();
+	warnedDuplicateMilestones.clear();
 	return true;
 }
 
@@ -180,19 +212,39 @@ void Script::ReadScript(const string& path) {
 
 	if (reader.Parse(fin, root)) {
 		FileCache fileCache;
+		// 解析中途抛异常(写错的事件/Change类型等)时释放已经建好的Milestone，正常进caches前release。
+		struct MilestoneGuard {
+			unordered_map<string, Milestone*>& owned;
+			bool released = false;
+			~MilestoneGuard() {
+				if (!released) for (auto& [milestoneName, milestone] : owned) delete milestone;
+			}
+		} milestoneGuard{ fileCache.milestones };
 		for (auto milestone : root["milestones"]) {
+			// 三类本体逐个建、各自托管：后一个抛异常时前面已建好的也要释放(写成构造参数的话求值顺序不定、无从回收)。
+			vector<Event*> triggers = BuildEvent(milestone["triggers"]);
+			DeleteOnThrow<Event> triggersGuard{ triggers };
+			vector<Change*> changes = BuildChanges(milestone["changes"]);
+			DeleteOnThrow<Change> changesGuard{ changes };
+			vector<Dialog*> dialogs = BuildDialogs(milestone["dialogs"]);
+			DeleteOnThrow<Dialog> dialogsGuard{ dialogs };
 			Milestone* content = new Milestone(
 				milestone["milestone"].AsString(),
-				BuildEvent(milestone["triggers"]),
+				move(triggers),
 				milestone["visible"].AsBool(),
 				milestone["drop"].AsString(),
 				milestone["description"].AsString(),
 				milestone["goal"].AsString(),
-				BuildChanges(milestone["changes"]),
-				BuildDialogs(milestone["dialogs"]),
+				move(changes),
+				move(dialogs),
 				BuildSubsequences(milestone["subsequences"])
 			);
-			fileCache.milestones.insert(make_pair(content->GetName(), content));
+			triggersGuard.released = changesGuard.released = dialogsGuard.released = true;
+			if (!fileCache.milestones.insert(make_pair(content->GetName(), content)).second) {
+				// 同名里程碑只保留第一个(原来的行为)，后面的本体没人持有，直接释放。
+				debugf(DebugLevel::Warning, "Duplicate milestone '%s' in %s, ignored.\n", content->GetName().c_str(), path.c_str());
+				delete content;
+			}
 		}
 		// name_reserve/global_settings/mod_dependences三个新增顶层字段——都是纯JSON
 		// 数据，字段不存在就保持空，和BuildChanges里各处xxx.IsNull()判断可选字段是同一个
@@ -218,6 +270,7 @@ void Script::ReadScript(const string& path) {
 		for (auto dep : root["mod_dependences"]) {
 			fileCache.modDependences.push_back(dep.AsString());
 		}
+		milestoneGuard.released = true;
 		caches.insert(make_pair(path, move(fileCache)));
 	}
 	else {
@@ -245,6 +298,22 @@ void Script::ReadMilestones(const string& path) {
 	}
 
 	for (auto& [msName, content] : caches[path].milestones) {
+		auto existing = milestones.find(msName);
+		if (existing != milestones.end() && existing->second.content != content) {
+			// 同一个Script合并的多个文件里有同名里程碑：后读的覆盖先读的(先读的那个从此不会触发)，打警告。
+			string earlierPath = "?";
+			for (const auto& [cachedPath, fileCache] : caches) {
+				auto found = fileCache.milestones.find(msName);
+				if (found != fileCache.milestones.end() && found->second == existing->second.content) {
+					earlierPath = cachedPath;
+					break;
+				}
+			}
+			if (warnedDuplicateMilestones.insert(msName + "\n" + earlierPath + "\n" + path).second) {
+				debugf(DebugLevel::Warning, "Duplicate milestone '%s': %s overrides the one in %s.\n",
+					msName.c_str(), path.c_str(), earlierPath.c_str());
+			}
+		}
 		milestones[msName] = MilestoneNode(content);
 	}
 	for (auto& [name, node] : milestones) {
@@ -367,6 +436,7 @@ void Script::ClearContext() {
 
 vector<Event*> Script::BuildEvent(const JsonValue& root) {
 	vector<Event*> events;
+	DeleteOnThrow<Event> guard{ events };
 
 	for (auto obj : root) {
 		Event* event = nullptr;
@@ -511,6 +581,7 @@ vector<Event*> Script::BuildEvent(const JsonValue& root) {
 		events.push_back(event);
 	}
 
+	guard.released = true;
 	return events;
 }
 
@@ -518,13 +589,7 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 	vector<Change*> changes;
 
 	// 解析中途抛异常时释放已经new出的Change(for_range的子项由ForRangeChange析构释放)，正常返回前release
-	struct Guard {
-		vector<Change*>& owned;
-		bool released = false;
-		~Guard() {
-			if (!released) for (Change* item : owned) delete item;
-		}
-	} guard{ changes };
+	DeleteOnThrow<Change> guard{ changes };
 
 	for (auto obj : root) {
 		string type = obj["type"].AsString();
@@ -1083,9 +1148,12 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 
 vector<Dialog*> Script::BuildDialogs(const JsonValue& root) {
 	vector<Dialog*> dialogs;
+	// 解析中途抛异常时释放已经new出的Dialog(连同已经加进去的分支段嵌套内容，见Dialog::~Dialog)。
+	DeleteOnThrow<Dialog> guard{ dialogs };
 
 	for (auto obj : root) {
 		Dialog* dialog = new Dialog();
+		dialogs.push_back(dialog);
 
 		dialog->SetCondition(obj["condition"].AsString());
 
@@ -1098,20 +1166,26 @@ vector<Dialog*> Script::BuildDialogs(const JsonValue& root) {
 			}
 			else if (section.IsArray()) {
 				vector<Option> options;
+				OptionsGuard optionsGuard{ options };
 				for (auto item : section) {
 					// 分支选项嵌套的dialogs/changes直接new出本体交给Option引用——这些嵌套本体
 					// 不在Milestone的顶层列表里，由包含该分支段的Dialog析构时释放，见dialog.md。
-					auto nestedChanges = BuildChanges(item["changes"]);
+					// 交给Dialog之前由上面的optionsGuard托管；还没进options的这一个选项由下面两个guard托管。
+					vector<Change*> nestedChanges = BuildChanges(item["changes"]);
+					DeleteOnThrow<Change> changesGuard{ nestedChanges };
+					vector<Dialog*> nestedDialogs = BuildDialogs(item["dialogs"]);
+					DeleteOnThrow<Dialog> dialogsGuard{ nestedDialogs };
 					options.emplace_back(item["condition"].AsString(), item["option"].AsString(),
-						BuildDialogs(item["dialogs"]), vector<const Change*>(nestedChanges.begin(), nestedChanges.end()));
+						nestedDialogs, vector<const Change*>(nestedChanges.begin(), nestedChanges.end()));
+					changesGuard.released = dialogsGuard.released = true;
 				}
 				dialog->AddDialog(options);
+				optionsGuard.released = true;
 			}
 		}
-
-		dialogs.push_back(dialog);
 	}
 
+	guard.released = true;
 	return dialogs;
 }
 

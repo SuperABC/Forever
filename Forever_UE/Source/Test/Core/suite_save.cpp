@@ -28,10 +28,14 @@
 #include "society/job.h"
 #include "society/ledger.h"
 #include "story/script.h"
+#include "industry/industry.h"
+#include "map/zone.h"
+#include "traffic/traffic.h"
 #include "story/story.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -104,8 +108,7 @@ namespace {
 			string truncError;
 			if (truncated.Parse(bytes.data(), length, truncError)) accepted++;
 		}
-		run.Check(true, "truncated archives never crash Parse", to_string(accepted) + "/40 prefixes accepted");
-		run.Check(accepted < 40, "most truncated archives are rejected");
+		run.Check(accepted < 40, "most truncated archives are rejected", to_string(accepted) + "/40 prefixes accepted");
 
 		// 小型fuzz：翻转头部和随机位置的字节。
 		unsigned long long state = 0x9E3779B97F4A7C15ULL;
@@ -118,7 +121,7 @@ namespace {
 			string fuzzError;
 			fuzzed.Parse(broken.data(), broken.size(), fuzzError);
 		}
-		run.Check(true, "200 single-bit corruptions never crash Parse");
+		// 不崩就算过：崩了整个子进程失败，由"child process finished"那条检查报出来。
 	}
 
 	void CheckPopulaceRoundTrip(TestWorld& world) {
@@ -450,20 +453,28 @@ namespace {
 		const bool hasRandom = archive.Find(SAVE_SECTION_RANDOM) != nullptr;
 		run.Check(hasRandom, "archive contains the world.random section");
 		const vector<RandomRegistry::Entry> before = RandomRegistry::Snapshot();
-		// 把所有域流抽一些，再用存档里的状态覆盖，应该回到抽之前的状态。
-		{
-			RandomScope scope(RandomRegistry::GetDomainStream("core.test.restore"));
-			for (int k = 0; k < 100; k++) GetRandom(0, 1000);
-		}
-		SaveGame::RestoreRandom(archive);
-		const vector<RandomRegistry::Entry> after = RandomRegistry::Snapshot();
-		int mismatched = 0;
+		// 存档时已有的每一条流(域流和mod流)都往前抽几下，再用存档里的状态覆盖，应该全部回到抽之前的状态。
+		// (2026-11-29以前只抽了一条存档之后才新建的流，比较又只看存档里的流，RestoreRandom什么都不做也能通过。)
 		for (const RandomRegistry::Entry& entry : before) {
-			for (const RandomRegistry::Entry& other : after) {
-				if (other.key != entry.key) continue;
-				if (!equal(begin(entry.state), end(entry.state), begin(other.state))) mismatched++;
-			}
+			RandomStream* stream = nullptr;
+			if (entry.key.rfind("domain:", 0) == 0) stream = RandomRegistry::GetDomainStream(entry.key.substr(7));
+			else if (entry.key.rfind("mod:", 0) == 0) stream = RandomRegistry::GetModStream(entry.key.substr(4));
+			if (stream) for (int k = 0; k < 7; k++) stream->NextU64();
 		}
+		auto countMoved = [&before]() {
+			int moved = 0;
+			for (const RandomRegistry::Entry& now : RandomRegistry::Snapshot()) {
+				for (const RandomRegistry::Entry& entry : before) {
+					if (now.key == entry.key && !equal(begin(entry.state), end(entry.state), begin(now.state))) moved++;
+				}
+			}
+			return moved;
+		};
+		const int perturbed = countMoved();
+		run.Check(!before.empty() && perturbed == static_cast<int>(before.size()), "every stream in the snapshot was advanced before restoring",
+			to_string(perturbed) + "/" + to_string(before.size()));
+		SaveGame::RestoreRandom(archive);
+		const int mismatched = countMoved();
 		run.Check(mismatched == 0, "RestoreRandom puts every saved stream back at its saved position", to_string(mismatched) + " streams");
 	}
 }
@@ -916,6 +927,139 @@ namespace {
 		return value;
 	}
 
+	// 载入.script中途抛异常时，已经new出的Milestone/Event/Change/Dialog(含分支选项的嵌套内容)都要释放(Core/story/script.md)。
+	// 泄漏看不见，只能反复载入同一份写错的脚本，看进程私有内存涨不涨：每次漏掉的是整个第一个里程碑+半个对话。
+	void CheckScriptLoadFailureCleanup(const TestOptions& options) {
+		TestRun& run = TestRun::Get();
+		error_code ec;
+		const filesystem::path dir = filesystem::absolute(filesystem::path(options.outDir) / "save");
+		filesystem::create_directories(dir, ec);
+
+		string changes;
+		for (int i = 0; i < 40; ++i) {
+			if (i > 0) changes += ", ";
+			changes += R"({ "type": "set_value", "variable": "self.coretest_load_failure_long_name_)" + to_string(i) +
+				R"(", "value": "'a string value long enough to live on the heap'" })";
+		}
+		const string goodMilestone = R"({ "milestone": "first", "triggers": [ { "type": "game_start" }, { "type": "time_up", "name": "coretest_timer_name_long" } ],
+  "visible": false, "drop": "false", "description": "", "goal": "", "changes": [ )" + changes + R"( ],
+  "dialogs": [ { "condition": "true", "list": [ { "speaker": "coretest speaker name", "content": "coretest dialog content long enough" },
+    [ { "condition": "true", "option": "coretest option one", "changes": [ )" + changes + R"( ], "dialogs": [] } ] ] } ],
+  "subsequences": [] })";
+		// 第二个里程碑：分支段第一个选项已经建好(嵌套Change+嵌套对话)，第二个选项的嵌套Change写错了请求类型。
+		const string badMilestone = R"({ "milestone": "second", "triggers": [ { "type": "game_start" } ], "visible": false, "drop": "false",
+  "description": "", "goal": "", "changes": [ )" + changes + R"( ],
+  "dialogs": [ { "condition": "true", "list": [ { "speaker": "coretest speaker name", "content": "coretest dialog content long enough" },
+    [ { "condition": "true", "option": "coretest option one", "changes": [ )" + changes + R"( ],
+        "dialogs": [ { "condition": "true", "list": [ { "speaker": "coretest nested speaker", "content": "coretest nested content long" } ] } ] },
+      { "condition": "true", "option": "coretest option two", "changes": [ )" + changes +
+			R"(, { "type": "request_get", "request": "no such", "variable": "self.x" } ], "dialogs": [] } ] ] } ],
+  "subsequences": [] })";
+		const filesystem::path path = dir / "coretest_load_failure.script";
+		{
+			ofstream out(path, ios::binary);
+			out << R"({ "milestones": [ )" << goodMilestone << ", " << badMilestone << " ] }";
+		}
+
+		auto loadOnce = [&]() {
+			try {
+				Script script(&Registry::Get().GetScriptFactory(), "");
+				script.ReadMilestones(path.string());
+			}
+			catch (const DataException&) {
+				return true;
+			}
+			return false;
+		};
+		run.Check(loadOnce(), "script load: an error inside a nested option's changes fails at load time");
+		for (int i = 0; i < 50; ++i) loadOnce(); // 先让堆长到稳定大小
+		const double before = ReadProcessMemory().privateMB;
+		constexpr int kLoads = 2000;
+		bool allFailed = true;
+		for (int i = 0; i < kLoads; ++i) allFailed = loadOnce() && allFailed;
+		const double growth = ReadProcessMemory().privateMB - before;
+		run.Check(allFailed, "script load: a failed load is not cached (every retry fails again)");
+		run.Metric("script load failure memory growth", growth, "MB");
+		// 修之前每次漏约百余个本体(几十KB)，2000次是几十MB；不漏时只有堆碎片的抖动。
+		run.Check(growth < 4.0, "script load: repeated failed loads do not leak", to_string(growth) + " MB after " + to_string(kLoads) + " loads");
+
+		// 同名里程碑只保留第一个，后面的本体直接释放，载入照常成功。
+		const filesystem::path duplicatePath = dir / "coretest_duplicate_milestone.script";
+		{
+			ofstream out(duplicatePath, ios::binary);
+			out << R"({ "milestones": [ )" << goodMilestone << ", " << goodMilestone << " ] }";
+		}
+		bool duplicateLoaded = true;
+		try {
+			Script script(&Registry::Get().GetScriptFactory(), "");
+			script.ReadMilestones(duplicatePath.string());
+		}
+		catch (const DataException&) {
+			duplicateLoaded = false;
+		}
+		run.Check(duplicateLoaded, "script load: a duplicate milestone name is ignored, not an error");
+	}
+
+	// 一个Script合并多个文件时的跨文件重名里程碑(Core/story/script.md)：后读的覆盖先读的，打Warning，同一组文件只警告一次。
+	int duplicateMilestoneWarnings = 0;
+	void CountDuplicateMilestoneWarning(DebugLevel level, const char* text) {
+		if (level == DebugLevel::Warning && text && strstr(text, "Duplicate milestone 'coretest_shared'")) duplicateMilestoneWarnings++;
+	}
+
+	void CheckCrossFileDuplicateMilestones(TestWorld& world, const TestOptions& options) {
+		TestRun& run = TestRun::Get();
+		error_code ec;
+		const filesystem::path dir = filesystem::absolute(filesystem::path(options.outDir) / "save");
+		filesystem::create_directories(dir, ec);
+		auto writeFile = [&](const string& file, const string& value, const string& own) {
+			const filesystem::path path = dir / file;
+			ofstream out(path, ios::binary);
+			out << R"({ "milestones": [
+	{ "milestone": "coretest_shared", "triggers": [ { "type": "game_start" } ], "visible": false, "drop": "false", "description": "", "goal": "",
+	  "changes": [ { "type": "set_value", "variable": "self.coretest_shared", "value": ")" << value << R"(" } ], "dialogs": [], "subsequences": [] },
+	{ "milestone": ")" << own << R"(", "triggers": [ { "type": "game_start" } ], "visible": false, "drop": "false", "description": "", "goal": "",
+	  "changes": [ { "type": "set_value", "variable": "self.)" << own << R"(", "value": "1" } ], "dialogs": [], "subsequences": [] }
+] })";
+			return path.string();
+		};
+		const string first = writeFile("coretest_duplicate_first.script", "1", "coretest_only_first");
+		const string second = writeFile("coretest_duplicate_second.script", "2", "coretest_only_second");
+
+		const DebugSink previousSink = GetDebugSink();
+		SetDebugSink(&CountDuplicateMilestoneWarning);
+		duplicateMilestoneWarnings = 0;
+		{
+			Script script(&Registry::Get().GetScriptFactory(), "");
+			script.ReadMilestones(first);
+			script.ReadMilestones(second);
+			script.ReadMilestones(second); // 同一个文件再读一遍不算重名
+
+			ScriptContext context;
+			context.system = world.story->GetSystemScript();
+			context.global = world.story->GetGlobalScript();
+			GameStartEvent start;
+			context.local = &start;
+			const vector<ScriptAction> actions = script.MatchEvent(&start, context, nullptr);
+			context.self = &script;
+			for (const ScriptAction& action : actions) {
+				if (const Change* const* change = get_if<const Change*>(&action)) world.story->ApplyChange(*change, context);
+			}
+			const ValueType* shared = script.FindValue("coretest_shared");
+			run.Check(shared && ToString(*shared) == "2", "duplicate milestone across files: the later file wins",
+				shared ? ToString(*shared) : string("missing"));
+			run.Check(actions.size() == 3 && script.FindValue("coretest_only_first") && script.FindValue("coretest_only_second"),
+				"duplicate milestone across files: the other milestones of both files still run", to_string(actions.size()) + " actions");
+		}
+		for (int i = 0; i < 20; ++i) { // 很多市民各自读同一组文件
+			Script script(&Registry::Get().GetScriptFactory(), "");
+			script.ReadMilestones(first);
+			script.ReadMilestones(second);
+		}
+		SetDebugSink(previousSink);
+		run.Check(duplicateMilestoneWarnings == 1, "duplicate milestone across files: warned once per file pair, not once per Script",
+			to_string(duplicateMilestoneWarnings) + " warnings");
+	}
+
 	// request_get / request_post(Dependence/story/change.md)：载入时校验请求类型和方法，params求值，结果展平进接收变量。
 	void CheckScriptRequests(TestWorld& world, const TestOptions& options) {
 		TestRun& run = TestRun::Get();
@@ -1069,6 +1213,142 @@ namespace {
 			"a request whose domain is missing is 503");
 		run.Check(empty.Post("screen capture") == RequestStatus::Unavailable, "screen capture without an injected handler is 503");
 	}
+
+	// 读档中途失败(段被截断)时，各域已经建出来的对象都要释放；写到别处的(地图上的房主/住户/在场的人、
+	// 车位、房间里的物品，市民身上的岗位)要撤回，否则退回重新生成时留着悬空指针。
+	void CheckDomainLoadFailureCleanup(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		const SaveArchive full = SaveGame::BuildArchive(ToSaveWorld(world));
+		// half=截掉后一半；否则只少最后一个字节(这一段前面写的东西都已经做完，最后一次读才失败)。
+		auto cut = [&](const char* name, bool half) {
+			SaveArchive copy = full;
+			if (const SaveSection* section = full.Find(name)) {
+				SaveSection shorter = *section;
+				shorter.data.resize(half ? shorter.data.size() / 2 : (shorter.data.empty() ? 0 : shorter.data.size() - 1));
+				copy.SetSection(move(shorter));
+			}
+			return copy;
+		};
+		auto has = [&](const char* name) { return full.Find(name) != nullptr; };
+		const SaveArchive mapHalf = cut(SAVE_SECTION_MAP_STRUCTURES, true);
+		const SaveArchive mapTail = cut(SAVE_SECTION_MAP_STRUCTURES, false);
+		const SaveArchive populaceTail = cut(SAVE_SECTION_POPULACE, false);
+		const SaveArchive societyTail = cut(SAVE_SECTION_SOCIETY, false);
+		const SaveArchive politTail = cut(SAVE_SECTION_POLIT, false);
+		const SaveArchive trafficTail = cut(SAVE_SECTION_TRAFFIC, false);
+		const SaveArchive playerTail = cut(SAVE_SECTION_PLAYER, false);
+		const SaveArchive industryTail = cut(SAVE_SECTION_INDUSTRY, false);
+
+		string error;
+		Map* map = MapSaveCodec::Load(full, error);
+		run.Check(map != nullptr, "load failure: the full map loads", error);
+		if (!map) return;
+		run.Check(MapSaveCodec::Load(mapHalf, error) == nullptr, "load failure: a map with half its structures fails");
+		run.Check(MapSaveCodec::Load(mapTail, error) == nullptr, "load failure: a map missing its last byte fails");
+
+		struct MapWrites {
+			size_t owners = 0, households = 0, occupants = 0, slotsTaken = 0, roomAssets = 0;
+			bool operator==(const MapWrites& o) const {
+				return owners == o.owners && households == o.households && occupants == o.occupants &&
+					slotsTaken == o.slotsTaken && roomAssets == o.roomAssets;
+			}
+		};
+		auto countWrites = [&]() {
+			MapWrites w;
+			for (const auto& [name, zone] : map->GetZones()) if (zone->GetOwner()) w.owners++;
+			for (const auto& [name, building] : map->GetBuildings()) {
+				if (building->GetOwner()) w.owners++;
+				for (Room* room : building->GetRooms()) {
+					if (room->GetOwner()) w.owners++;
+					w.households += room->GetHouseholds().size();
+					w.occupants += room->GetOccupants().size();
+					w.roomAssets += room->GetAssets().size();
+					for (const ParkingSlot* slot : room->GetParkingSlots()) {
+						if (slot->parkedVehicle || slot->reservedBy) w.slotsTaken++;
+					}
+				}
+			}
+			return w;
+		};
+		const MapWrites pristine = countWrites();
+
+		vector<pair<JobExperience*, int>> pending;
+		if (has(SAVE_SECTION_POPULACE)) {
+			run.Check(PopulaceSaveCodec::Load(populaceTail, *map, pending, error) == nullptr && pending.empty(),
+				"load failure: a truncated populace section fails", error);
+			run.Check(countWrites() == pristine, "load failure: a failed populace load takes back its owners, households and occupants");
+		}
+		Populace* populace = PopulaceSaveCodec::Load(full, *map, pending, error);
+		run.Check(populace != nullptr, "load failure: the same map still takes the full populace afterwards", error);
+		Society* society = nullptr;
+		if (populace) {
+			auto employed = [&]() {
+				size_t n = 0;
+				for (const Citizen* citizen : populace->GetCitizens()) if (citizen->GetJob()) n++;
+				return n;
+			};
+			const size_t employedBefore = employed();
+			if (has(SAVE_SECTION_SOCIETY)) {
+				run.Check(SocietySaveCodec::Load(societyTail, *map, *populace, pending, error) == nullptr,
+					"load failure: a truncated society section fails", error);
+				run.Check(employed() == employedBefore, "load failure: a failed society load takes back the citizens' jobs",
+					to_string(employed()) + " employed, " + to_string(employedBefore) + " before");
+			}
+			society = SocietySaveCodec::Load(full, *map, *populace, pending, error);
+			run.Check(society != nullptr, "load failure: the full society loads after a failed one", error);
+		}
+		const MapWrites withPopulace = countWrites();
+		if (has(SAVE_SECTION_TRAFFIC)) {
+			run.Check(TrafficSaveCodec::Load(trafficTail, *map, error) == nullptr, "load failure: a truncated traffic section fails", error);
+			run.Check(countWrites() == withPopulace, "load failure: a failed traffic load frees the parking slots it took");
+		}
+		if (has(SAVE_SECTION_PLAYER)) {
+			run.Check(PlayerSaveCodec::Load(playerTail, *map, error) == nullptr, "load failure: a truncated player section fails", error);
+			run.Check(countWrites() == withPopulace, "load failure: a failed player load takes its assets back out of the rooms");
+		}
+		if (has(SAVE_SECTION_INDUSTRY)) {
+			run.Check(IndustrySaveCodec::Load(industryTail, *map, error) == nullptr, "load failure: a truncated industry section fails", error);
+		}
+		if (has(SAVE_SECTION_POLIT) && populace && society) {
+			run.Check(PolitSaveCodec::Load(politTail, *map, *populace, *society, error) == nullptr, "load failure: a truncated polit section fails", error);
+		}
+
+		// 泄漏看不见，只能反复失败读档看进程私有内存涨不涨。修之前每轮漏两张整图加一个交通域，
+		// 所以门槛按一张图的内存开销定。
+		auto failAll = [&]() {
+			delete MapSaveCodec::Load(mapHalf, error);
+			delete MapSaveCodec::Load(mapTail, error);
+			vector<pair<JobExperience*, int>> scratch;
+			if (has(SAVE_SECTION_POPULACE)) delete PopulaceSaveCodec::Load(populaceTail, *map, scratch, error);
+			if (populace && has(SAVE_SECTION_SOCIETY)) delete SocietySaveCodec::Load(societyTail, *map, *populace, pending, error);
+			if (has(SAVE_SECTION_TRAFFIC)) delete TrafficSaveCodec::Load(trafficTail, *map, error);
+			if (has(SAVE_SECTION_PLAYER)) delete PlayerSaveCodec::Load(playerTail, *map, error);
+			if (has(SAVE_SECTION_INDUSTRY)) delete IndustrySaveCodec::Load(industryTail, *map, error);
+			if (populace && society && has(SAVE_SECTION_POLIT)) delete PolitSaveCodec::Load(politTail, *map, *populace, *society, error);
+		};
+		const double beforeProbe = ReadProcessMemory().privateMB;
+		Map* probe = MapSaveCodec::Load(full, error);
+		const double mapCost = ReadProcessMemory().privateMB - beforeProbe;
+		delete probe;
+		// 先让堆长到稳定大小。堆不一定把释放的页还给系统，总增长会有十几MB的抖动(同一种子两次运行
+		// 0MB/19MB都见过)，所以按每轮平均增长判断：漏的话每轮至少两张图，不漏时抖动摊到每轮很小。
+		failAll();
+		failAll();
+		const double before = ReadProcessMemory().privateMB;
+		constexpr int kRounds = 4;
+		for (int i = 0; i < kRounds; i++) failAll();
+		const double growth = ReadProcessMemory().privateMB - before;
+		const double perRound = growth / kRounds;
+		run.Metric("one loaded map memory", mapCost, "MB");
+		run.Metric("failed loads memory growth", growth, "MB");
+		const double limit = max(4.0, mapCost * 0.25);
+		run.Check(perRound < limit, "load failure: repeated failed loads do not leak",
+			to_string(perRound) + " MB per round over " + to_string(kRounds) + " rounds, limit " + to_string(limit) + " MB");
+
+		delete society;
+		delete populace;
+		delete map;
+	}
 }
 
 void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
@@ -1098,6 +1378,9 @@ void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckRequestRoutes(world);
 	CheckScriptChangesAndRemoval(world, options);
 	CheckScriptRequests(world, options);
+	CheckScriptLoadFailureCleanup(options);
+	CheckCrossFileDuplicateMilestones(world, options);
+	CheckDomainLoadFailureCleanup(world);
 	RecordMemory("save: after round trips"); // 回环重建的域如果没释放会在这里涨
 	CheckSleepiness(world); // 会推进世界时间，放最后
 }

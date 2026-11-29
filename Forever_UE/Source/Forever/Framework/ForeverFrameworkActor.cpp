@@ -1399,10 +1399,8 @@ void AForeverFrameworkActor::StepWorld(bool crossedDay)
 namespace {
 	// 跳时间每帧最多花的墙钟时间(秒)：剩下的留给渲染，进度条才能刷新。
 	constexpr double kTimeSkipFrameBudgetSeconds = 0.008;
-	// 单步最长的游戏时间(小时)：必须小于任何循环计时器的间隔，见jump_time的文档。
-	constexpr int kTimeSkipMaxStepHours = 1;
-	// 同一时刻反复Tick排空到期项的批数上限(防死循环)。
-	constexpr int kTimeSkipMaxDrainRounds = 256;
+	// 排空到期项的批数上限和测试共用。
+	constexpr int kTimeSkipMaxDrainRounds = WorldStep::kTimeSkipMaxDrainRounds;
 }
 
 bool AForeverFrameworkActor::BeginTimeSkip(const Time& target, TFunction<void()> onFinished)
@@ -1459,14 +1457,8 @@ void AForeverFrameworkActor::RunTimeSkipBudget()
 			return;
 		}
 
-		// 下一站：1小时后、下一个0点、目标，取最近的。0点单独成站保证每个日子的"每日体"恰好跑一次。
-		Time next = *player->GetTime();
-		next.AddHours(kTimeSkipMaxStepHours);
-		Time midnight = *player->GetTime();
-		midnight.SetTime(0, 0, 0, 0);
-		midnight.AddDays(1);
-		if (midnight < next) next = midnight;
-		if (*skipTarget < next) next = *skipTarget;
+		// 下一站(1小时后、下一个0点、目标里最早的)，和测试共用Core的同一份，见Core/common/step.md。
+		const Time next = WorldStep::NextTimeSkipStop(*player->GetTime(), *skipTarget);
 
 		const double stepSeconds = player->GetTime()->DifferenceInSeconds(next);
 		player->SetTime(next);                       // SetTime记下旧的日，CrossDay()据此判断这一步是否跨了0点

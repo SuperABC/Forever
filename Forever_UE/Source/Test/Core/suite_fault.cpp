@@ -47,7 +47,7 @@ using namespace std;
 //   - ErrorScope：正常返回不留痕迹；异常穿过时按从里到外的顺序记进报告；过期的轨迹不会混进下一份报告。
 //   - GuardData只接数据错误，别的照常往外抛。
 //   - 坏的config/script/layout/表达式都是数据错误，报告里带文件；读坏config之后配置是空的而不是半份。
-//   - mod dll里抛出的异常(标准库异常、Dependence的异常、不认识的类型)能被宿主接住并指名到那个mod。
+//   - mod里抛出的异常(标准库异常、Dependence的异常、不认识的类型)能被宿主接住并指名到那个mod(测试自带的假小游戏mod，不经过dll)。
 //   - 出过这些错之后，世界仍然能正常销毁、mod dll仍然能卸干净。
 // 前半在父进程里跑(不需要mod)，后半在子进程里跑(世界已经生成、mod已经加载)。
 namespace {

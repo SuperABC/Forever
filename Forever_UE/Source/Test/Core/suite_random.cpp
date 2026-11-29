@@ -82,20 +82,7 @@ namespace {
 		}
 	}
 
-	// 2. 每个被加载的mod DLL都导出BindModHost(否则它的GetRandom退回random_device，且unscoped计数宿主看不到)。
-	void CheckBindModHost() {
-		TestRun& run = TestRun::Get();
-		int dllCount = 0;
-		for (const string& path : Config::GetMods()) {
-			HMODULE module = GetModuleHandleA(path.c_str());
-			if (!module) module = LoadLibraryA(path.c_str());
-			if (!module) continue;
-			dllCount++;
-			run.Check(GetProcAddress(module, kBindModHostSymbol) != nullptr, "dll exports BindModHost: " + path,
-				"add FOREVER_MOD_BIND_HOST to the dll entry file, otherwise its GetRandom ignores the seed");
-		}
-		run.Metric("mod dlls inspected", dllCount, "");
-	}
+	// 2. 每个mod dll导出BindModHost：由ModTest查(run_tests.bat在CoreTest之前跑，同一批dll)。
 
 	// 3. 源码里不允许出现绕过GetRandom的随机源。
 	void CheckRandomSources(const TestOptions& options) {
@@ -214,7 +201,6 @@ void RunRandomSuite(const TestOptions& options) {
 		TestRun::Get().Check(false, "load config", error);
 		return;
 	}
-	CheckBindModHost();
 	CheckModArgs();
 	CheckRandomSources(options);
 	CheckSnapshotRestore();

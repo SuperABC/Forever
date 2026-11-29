@@ -1363,39 +1363,74 @@ Populace* PopulaceSaveCodec::Load(const SaveArchive& archive, Map& map,
 		readTimers(populace->jobTimerSet);
 		readTimers(populace->schedulerTimerSet);
 
+		// 下面这些写在地图对象上(房主、住户、在场的人)，指向guard持有的市民：失败时guard删市民之前
+		// 先由undo撤回，否则地图上留着悬空指针，退回重新生成人口时Map::Checkin会接着往上加。
+		// undo声明在guard之后，析构在它之前。
+		struct MapWriteUndo {
+			vector<pair<Zone*, Citizen*>> zoneOwners;         // 改之前的房主
+			vector<pair<Building*, Citizen*>> buildingOwners;
+			vector<pair<Room*, Citizen*>> roomOwners;
+			vector<pair<Room*, Citizen*>> residents;
+			vector<pair<Room*, Citizen*>> occupants;
+			bool released = false;
+			~MapWriteUndo() {
+				if (released) return;
+				for (auto& [room, citizen] : occupants) room->RemoveOccupant(citizen);
+				for (auto& [room, citizen] : residents) room->RemoveResident(citizen);
+				for (auto it = roomOwners.rbegin(); it != roomOwners.rend(); ++it) it->first->SetOwner(it->second);
+				for (auto it = buildingOwners.rbegin(); it != buildingOwners.rend(); ++it) it->first->SetOwner(it->second);
+				for (auto it = zoneOwners.rbegin(); it != zoneOwners.rend(); ++it) it->first->SetOwner(it->second);
+			}
+		} undo;
+
 		uint32_t zoneCount = r.U32();
 		for (uint32_t i = 0; i < zoneCount && !r.Failed(); i++) {
 			string zoneName = r.Str();
 			Citizen* owner = citizenAt(r.I32());
-			if (Zone* zone = map.GetZone(zoneName)) zone->SetOwner(owner);
+			if (Zone* zone = map.GetZone(zoneName)) {
+				undo.zoneOwners.emplace_back(zone, zone->GetOwner());
+				zone->SetOwner(owner);
+			}
 		}
 		uint32_t buildingCount = r.U32();
 		for (uint32_t i = 0; i < buildingCount && !r.Failed(); i++) {
 			string buildingName = r.Str();
 			Citizen* owner = citizenAt(r.I32());
 			Building* building = map.GetBuilding(buildingName);
-			if (building) building->SetOwner(owner);
+			if (building) {
+				undo.buildingOwners.emplace_back(building, building->GetOwner());
+				building->SetOwner(owner);
+			}
 			uint32_t roomCount = r.U32();
 			for (uint32_t k = 0; k < roomCount && !r.Failed(); k++) {
 				Room* room = (building && k < building->GetRooms().size()) ? building->GetRooms()[k] : nullptr;
 				Citizen* roomOwner = citizenAt(r.I32());
-				if (room) room->SetOwner(roomOwner);
+				if (room) {
+					undo.roomOwners.emplace_back(room, room->GetOwner());
+					room->SetOwner(roomOwner);
+				}
 				uint32_t households = r.U32();
 				for (uint32_t m = 0; m < households && !r.Failed(); m++) {
-					Household* household = room ? room->AddHousehold() : nullptr;
+					// 有第一个成员才建户：空户撤回不掉(Room::RemoveResident只在户空时删户)，正常存档里也没有空户。
+					Household* household = nullptr;
 					uint32_t members = r.U32();
 					for (uint32_t n = 0; n < members && !r.Failed(); n++) {
 						Citizen* member = citizenAt(r.I32());
-						if (household && member) {
+						if (room && member) {
+							if (!household) household = room->AddHousehold();
 							household->AddMember(member);
 							member->SetHousehold(household);
+							undo.residents.emplace_back(room, member);
 						}
 					}
 				}
 				uint32_t occupants = r.U32();
 				for (uint32_t m = 0; m < occupants && !r.Failed(); m++) {
 					Citizen* occupant = citizenAt(r.I32());
-					if (room && occupant) room->AddOccupant(occupant);
+					if (room && occupant) {
+						room->AddOccupant(occupant);
+						undo.occupants.emplace_back(room, occupant);
+					}
 				}
 			}
 		}
@@ -1405,6 +1440,7 @@ Populace* PopulaceSaveCodec::Load(const SaveArchive& archive, Map& map,
 			outPendingOrganizations.clear(); // 指向guard将释放的JobExperience
 			return nullptr;
 		}
+		undo.released = true;
 		return guard.release();
 	}
 	catch (...) {

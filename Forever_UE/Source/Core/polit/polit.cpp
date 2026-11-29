@@ -762,12 +762,13 @@ Polit* PolitSaveCodec::Load(const SaveArchive& archive, Map& map, Populace& popu
 		for (uint32_t i = 0; i < partyCount && !r.Failed(); i++) {
 			string id = r.Str();
 			PartyMod* mod = id.empty() ? nullptr : factory.CreateParty(id);
-			if (!SaveRefs::ReadModState(mod, r)) {
-				debugf(DebugLevel::Warning, "failed to parse saved state of party mod %s.\n", id.c_str());
-			}
+			// 先交给Party持有再读mod状态：读状态抛异常时mod随owner销毁，不漏。
 			Party scratchParty(nullptr, nullptr, id); // mod不可用时也要把数据读完
 			Party* party = mod ? new Party(&factory, mod, id) : &scratchParty;
 			unique_ptr<Party> owner(mod ? party : nullptr);
+			if (!SaveRefs::ReadModState(mod, r)) {
+				debugf(DebugLevel::Warning, "failed to parse saved state of party mod %s.\n", id.c_str());
+			}
 
 			party->meetingAddress = r.Str();
 			party->terms = r.I32();

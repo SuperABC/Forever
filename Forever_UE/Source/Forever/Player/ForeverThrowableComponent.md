@@ -14,7 +14,7 @@
 - **预览曲线画成世界里的平面带网格**(`pathMesh`，`UProceduralMeshComponent`，每帧重建：顶点写世界坐标，朝向摄像机的平面带，宽度正比于到摄像机的距离，所以屏幕上粗细恒定，约1.5像素，效果等同DrawDebugLine；落点是正对镜头的小方块)：和场景一起深度测试，被墙/地形挡住的部分看不见。不用HUD的屏幕空间线条(没有遮挡关系)，也不用`DrawDebugLine`(Shipping/Test构建里被编译掉)。材质复用爆炸特效的`ExplosionFire`(白色)。瞄准投掷时`AForeverHUD`不画准星。
 - **什么都可以标记成可投掷**：只看`Asset::IsThrowable()`，和是不是武器无关，比如汉堡把`throwable`设为true就能被扔(Containee机动性的物品只能放容器里，不能拿在手上)。
 
-- **选择列表接口**：`GetThrowableList()`(先`Refresh`，返回`FThrowListItem{type,count}`)、`GetActiveType()`、`ActivateByType(type)`(先`Refresh`，type不存在返回false)，供`UThrowListWidget`使用(长按3)。
+- **选择列表接口**：`GetThrowableList()`(先`Refresh`，返回`FThrowListItem{type,display,count}`，display取自`Player::ThrowableEntry::display`)、`GetActiveType()`、`ActivateByType(type)`(先`Refresh`，type不存在返回false)，供`UThrowListWidget`使用(长按3)。
 
 ## 依赖关系
 - 依赖：`Core/player/player.h`(`CollectThrowables`/`TakeOneThrowable`/`HasThrowableInHand`)、`AForeverCharacter`(瞄准状态、`GetWeaponComponent`，是它的friend)、`UForeverAssetFrameworkComponent::SpawnThrownAsset`、`AAssetElement::LoadAssetMesh`。

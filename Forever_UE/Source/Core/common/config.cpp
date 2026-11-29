@@ -388,6 +388,17 @@ void Config::AddDllPath(const string& rawPath) {
 		}
 
 		if (valid) {
+			// 同一个mod id由两个不同的dll提供(通常是同一个mod的构建产物在两个dll_paths目录里各有一份)：
+			// 两份都会注册，后注册的覆盖先注册的，用哪份取决于注册顺序。不拦，只提醒只保留一份。
+			for (const auto& [conceptKey, modId] : ids) {
+				for (const auto& [otherDll, otherIds] : dllConceptIds) {
+					if (otherDll == full) continue;
+					if (find(otherIds.begin(), otherIds.end(), make_pair(conceptKey, modId)) == otherIds.end()) continue;
+					debugf(DebugLevel::Warning, "[Config] mod id '%s' (%s) is provided by two dlls: %s and %s. "
+						"Which one is used depends on the registration order; keep only one build.\n",
+						modId.c_str(), conceptKey.c_str(), otherDll.c_str(), full.c_str());
+				}
+			}
 			dllPaths[path].push_back(full);
 			dllConceptIds[full] = ids;
 			// 按modId拆开存进扁平map——modId本身全局唯一，不需要再按dllPath分组。

@@ -18,6 +18,7 @@
 #include "story/script.h"
 
 #include <algorithm>
+#include <memory>
 #include <cmath>
 #include <cfloat>
 #include <cstdint>
@@ -6031,6 +6032,64 @@ void MapSaveCodec::Save(const Map& map, SaveArchive& archive) {
 	debugf(DebugLevel::Log, "%s.\n", lastReport.c_str());
 }
 
+void MapSaveCodec::DiscardUnowned(Map& map, LoadTables& t) {
+	// 园区/建筑读完最后一个字段才登记进map.zones/buildings，中途失败的那一个只在t里。
+	unordered_set<Zone*> attachedZones;
+	for (auto& [name, zone] : map.zones) attachedZones.insert(zone);
+	unordered_set<Building*> attachedBuildings;
+	for (auto& [name, building] : map.buildings) attachedBuildings.insert(building);
+	vector<Zone*> looseZones;
+	for (Zone* zone : t.zones) if (!attachedZones.count(zone)) looseZones.push_back(zone);
+	vector<Building*> looseBuildings;
+	for (Building* building : t.buildings) if (!attachedBuildings.count(building)) looseBuildings.push_back(building);
+
+	// 下面几类对象的持有者(含即将删掉的游离园区/建筑)：析构时会delete的都算有主。
+	unordered_set<Door*> ownedDoors;
+	unordered_set<Road*> ownedRoads;
+	auto collectZone = [&](Zone* zone) {
+		for (Door* door : zone->doorEntities) ownedDoors.insert(door);
+		for (Road* road : zone->internalRoads) ownedRoads.insert(road);
+		};
+	auto collectBuilding = [&](Building* building) {
+		for (Door* door : building->doorEntities) ownedDoors.insert(door);
+		for (Room* room : building->rooms) {
+			for (Door* door : room->doorEntities) ownedDoors.insert(door);
+		}
+		};
+	for (auto& [name, zone] : map.zones) collectZone(zone);
+	for (Zone* zone : looseZones) collectZone(zone);
+	for (auto& [name, building] : map.buildings) collectBuilding(building);
+	for (Building* building : looseBuildings) collectBuilding(building);
+	if (map.roadnet) {
+		for (Road* road : map.roadnet->roads) ownedRoads.insert(road);
+		for (Lot* lot : map.roadnet->lots) {
+			for (auto& [dir, road] : lot->boundaryRoads) ownedRoads.insert(road);
+		}
+	}
+	for (Lot* lot : t.lots) {
+		for (const PathRoadLink& link : lot->pathRoadLinks) ownedRoads.insert(link.road);
+	}
+	unordered_set<Connection*> ownedEdges;
+	for (const NavGraph* graph : { &map.vehicleNavGraph, &map.pedestrianNavGraph }) {
+		for (auto& [id, edges] : *graph) {
+			for (auto& [toId, edge] : edges) ownedEdges.insert(edge);
+		}
+	}
+
+	int discarded = static_cast<int>(looseZones.size() + looseBuildings.size());
+	for (Door* door : t.doors) if (!ownedDoors.count(door)) { delete door; discarded++; }
+	for (Road* road : t.roads) if (!ownedRoads.count(road)) { delete road; discarded++; }
+	for (Connection* edge : t.edges) if (!ownedEdges.count(edge)) { delete edge; discarded++; }
+	for (Zone* zone : looseZones) delete zone;
+	for (Building* building : looseBuildings) delete building;
+	// 门在创建时就进了这几张索引表，删掉的门不能留在里面(随后~Map不读它们，这里只是不留悬空指针)。
+	map.allDoors.clear();
+	map.doorsById.clear();
+	map.doorsByInteractName.clear();
+	map.cabinsByInteractName.clear();
+	if (discarded > 0) debugf(DebugLevel::Log, "MapSaveCodec: discarded %d unattached object(s) of the failed load.\n", discarded);
+}
+
 Map* MapSaveCodec::Load(const SaveArchive& archive, string& error) {
 	const SaveSection* terrain = archive.Find(SAVE_SECTION_MAP_TERRAIN);
 	const SaveSection* roadnet = archive.Find(SAVE_SECTION_MAP_ROADNET);
@@ -6051,11 +6110,17 @@ Map* MapSaveCodec::Load(const SaveArchive& archive, string& error) {
 			error = "invalid map size";
 			return nullptr;
 		}
-		Map* map = new Map(width, height);
+		// 失败路径(返回false或抛异常)由guard先补删没挂上的对象、再析构整张Map；成功才release。
+		LoadTables tables;
+		struct PartialMapGuard {
+			unique_ptr<Map> map;
+			LoadTables& tables;
+			~PartialMapGuard() { if (map) MapSaveCodec::DiscardUnowned(*map, tables); }
+		} guard{ unique_ptr<Map>(new Map(width, height)), tables };
+		Map* map = guard.map.get();
 		ByteReader terrainBody(terrain->data);
 		if (!ReadTerrain(*map, terrainBody, error)) return nullptr;
 
-		LoadTables tables;
 		ByteReader roadnetReader(roadnet->data);
 		if (!ReadRoadnet(*map, tables, roadnetReader, error)) return nullptr;
 		ByteReader structuresReader(structures->data);
@@ -6069,7 +6134,7 @@ Map* MapSaveCodec::Load(const SaveArchive& archive, string& error) {
 			static_cast<int>(tables.edges.size()), static_cast<int>(tables.zones.size()), static_cast<int>(tables.buildings.size()),
 			static_cast<int>(tables.doors.size()), static_cast<int>(map->vegetation.trees.size()), tables.unresolved);
 		debugf(DebugLevel::Log, "%s.\n", lastReport.c_str());
-		return map;
+		return guard.map.release();
 	}
 	catch (...) {
 		error = "map load failed: " + DescribeCurrentException().ToLine();

@@ -31,6 +31,7 @@ public:
 	int Passes() const;
 	const std::vector<TestCheck>& GetChecks() const { return checks; }
 	const std::vector<TestMetric>& GetMetrics() const { return metrics; }
+	const std::string& GetSuite() const { return suite; }
 
 	// 写 <dir>/<suite>.json 和 <suite>.txt，返回是否成功。
 	bool Write(const std::string& dir) const;

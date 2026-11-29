@@ -3,6 +3,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <set>
 
 #include "test_framework.h"
 #include "world_build.h"
@@ -21,7 +22,7 @@ using namespace std;
 //   平台高度h(!=0)，平台上方框路(节点z=h)围着一块地块(corners带z)，放了建筑/园区预设；另有一条z=0的路贴着地块的另一条边。
 //   检查(对所有"所属地块z!=0"的建筑/园区)：
 //     - 地块自己的z、平台格子被标成construction但不在z=0(construction只表示平，路网mod要z=0得自己判断高度)；
-//     - Building/Zone::GetGroundZ()==所属地块z；房间导航节点z=地坪+楼层相对高度；建筑门/园区大门/园区内部路的z不低于地坪；
+//     - 房间导航节点z=地坪+楼层相对高度；建筑门/园区大门/园区内部路的z不低于地坪；
 //     - 地块的每条边界路都是水平的、高度等于地块z(不等高的路不算边界路)。
 // 夹具缺失=失败。重新生成夹具后不需要改常量(检查都按"地块z!=0"自适应)。
 
@@ -35,8 +36,10 @@ void PlateauSuiteBody(TestWorld& world, const TestOptions& options) {
 	(void)options;
 	TestRun& run = TestRun::Get();
 	int elevatedBuildings = 0, elevatedZones = 0;
+	set<const Lot*> checkedLots; // 同一块地上有好几栋楼/园区，地块本身只查一次
 
 	auto checkLot = [&](const Lot* lot, const string& label) {
+		if (!checkedLots.insert(lot).second) return;
 		float z = lot->GetZ();
 		run.Check(fabsf(z) > kTolerance, "an elevated lot has a non-zero z", label + " z=" + to_string(z));
 		// 平台中心格：construction为真，但不是z=0的平地。
@@ -57,8 +60,7 @@ void PlateauSuiteBody(TestWorld& world, const TestOptions& options) {
 		if (!lot || fabsf(lot->GetZ()) <= kTolerance) continue;
 		elevatedBuildings++;
 		checkLot(lot, name);
-		run.Check(IsNear(building->GetGroundZ(), lot->GetZ()), "building ground z equals its lot z", name);
-		run.Check(IsNear(building->GetFloorWorldZ(0), lot->GetZ() + building->GetFloorBaseZ(0)), "world floor z = ground + relative floor z", name);
+		// GetGroundZ()就是所属地块的z、GetFloorWorldZ=GetGroundZ+楼层相对高度(building.cpp)，不再单独查；下面查用到它们的导航节点和门。
 		for (const Room* room : building->GetRooms()) {
 			const Node* node = room ? room->GetNavigationNode() : nullptr;
 			if (!node) continue;
@@ -74,7 +76,6 @@ void PlateauSuiteBody(TestWorld& world, const TestOptions& options) {
 		if (!lot || fabsf(lot->GetZ()) <= kTolerance) continue;
 		elevatedZones++;
 		checkLot(lot, name);
-		run.Check(IsNear(zone->GetGroundZ(), lot->GetZ()), "zone ground z equals its lot z", name);
 		for (const Door* door : zone->GetDoorEntities()) {
 			if (door) run.Check(IsNear(door->GetZ(), lot->GetZ()), "zone gate door sits on the zone ground", name);
 		}
@@ -84,6 +85,21 @@ void PlateauSuiteBody(TestWorld& world, const TestOptions& options) {
 	}
 	run.Check(elevatedBuildings + elevatedZones > 0, "the fixture produced at least one building/zone on an elevated lot",
 		to_string(elevatedBuildings) + " buildings, " + to_string(elevatedZones) + " zones");
+
+	// 小路(划地切出来的)在所在地块的平台高度上：2026-11-29以前两端节点固定z=0，高地块上的小路埋在平台里看不见。
+	int elevatedPathRoads = 0, sunkenPathRoads = 0;
+	for (const Lot* lot : world.map->GetLots()) {
+		if (!lot || fabsf(lot->GetZ()) <= kTolerance) continue;
+		for (const Road* road : lot->GetPathRoads()) {
+			if (!road) continue;
+			elevatedPathRoads++;
+			if (!IsNear(road->GetStart().GetZ(), lot->GetZ()) || !IsNear(road->GetEnd().GetZ(), lot->GetZ())) sunkenPathRoads++;
+		}
+	}
+	run.Metric("path roads on elevated lots", static_cast<double>(elevatedPathRoads), "");
+	run.Check(elevatedPathRoads > 0, "the fixture has path roads on an elevated lot", to_string(elevatedPathRoads));
+	run.Check(sunkenPathRoads == 0, "path roads on an elevated lot sit at the lot's z",
+		to_string(sunkenPathRoads) + "/" + to_string(elevatedPathRoads) + " off");
 }
 
 void RunPlateauSuite(const TestOptions& options) {
@@ -121,5 +137,6 @@ void RunPlateauSuite(const TestOptions& options) {
 	}
 	TestOptions copy = options;
 	copy.configPath = derived.string();
+	copy.seeds = { options.EffectiveSeeds().front() }; // 路网/地形来自固定夹具，种子只影响建筑填充，一个种子就够
 	RunSuiteInChildren(copy, "plateau", 256);
 }

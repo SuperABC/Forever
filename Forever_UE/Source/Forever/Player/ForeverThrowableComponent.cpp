@@ -80,7 +80,7 @@ void UForeverThrowableComponent::Refresh()
 	});
 	entries.clear();
 	for (const Player::ThrowableEntry& entry : fresh) {
-		entries.push_back({ entry.type, entry.count, entry.meshPath, entry.meshScale });
+		entries.push_back({ entry.type, entry.count, entry.display, entry.meshPath, entry.meshScale });
 	}
 
 	if (!IsActive() || IndexOfType(activeType) >= 0) return;
@@ -105,6 +105,7 @@ TArray<FThrowListItem> UForeverThrowableComponent::GetThrowableList()
 	for (const FThrowableEntry& entry : entries) {
 		FThrowListItem item;
 		item.type = UTF8_TO_TCHAR(entry.type.c_str());
+		item.display = UTF8_TO_TCHAR(entry.display.c_str());
 		item.count = entry.count;
 		list.Add(item);
 	}

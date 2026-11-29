@@ -1072,7 +1072,8 @@ Lot::SplitResult Lot::SplitWithPath(bool splitAlongX, float splitCoordinate, con
 		return failResult;
 	}
 
-	Road* pathRoad = new Road("path", Node("path", wx1, wy1), Node("path", wx2, wy2), "", 0.f);
+	// 小路在这块地的平台高度上(非0高度地块，见GetZ)；两端接大路时导航锚点另取大路在接点的高度。
+	Road* pathRoad = new Road("path", Node("path", wx1, wy1, z), Node("path", wx2, wy2, z), "", 0.f);
 	pathRoad->SetPathRoad(true);
 	pathRoad->AddVehicleLane(0, spec.vehicleWidth);
 	pathRoad->AddVehicleLane(1, spec.vehicleWidth);

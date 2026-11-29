@@ -46,7 +46,7 @@ bool UThrowListWidget::Open(const TArray<FThrowListItem>& items, const FString& 
 		if (!row) continue;
 		const bool bActive = item.type == activeType;
 		row->onSelected.BindUObject(this, &UThrowListWidget::Select);
-		row->Setup(item.type, item.count, bActive);
+		row->Setup(item.type, item.display, item.count, bActive);
 		if (UScrollBoxSlot* slot = Cast<UScrollBoxSlot>(ListContainer->AddChild(row))) {
 			slot->SetPadding(FMargin(0.f, rowVerticalPadding, 0.f, rowVerticalPadding));
 		}

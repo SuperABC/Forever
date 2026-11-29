@@ -53,6 +53,10 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
   vector再`AutoPop`，`AutoPop`之后引用失效。
 - **`ReadMilestones`**：按`subsequences`建图（`premise`计数），`premise==0`的节点进`actives`；`caches`按路径缓存(`ClearCache()`每局开始清一次，见下)，
   同一文件只解析一次，多个Script实例共享里程碑本体（不持有所有权）。
+  一个Script可以读多个文件(主线的`story_scripts`、mod的`milestoneNames`列表)，按里程碑名合并进同一张表，`subsequences`可以跨文件指。
+  **跨文件重名**：后读的覆盖先读的(先读的那个从此不会触发，指向这个名字的前驱也连到后读的那个，存档按名字记的状态跟着胜出的那个)，打Warning写明名字和两个文件；
+  几千个市民各自构造Script会把同一组文件读几千遍，所以每组(名字, 先读文件, 后读文件)只警告一次，`ClearCache`时清掉重新检查。同一个文件再读一遍不算重名。
+  只警告不报错：重名是剧情写错，不会崩也不漏内存。共用脚本的里程碑名加前缀避开(`citizen_common.script`的`common_`)。同一个文件里的重名见下"载入失败的回收"(保留先出现的)。
 - **`ClearCache()`**：释放`caches`里全部`Milestone`并清空，下次`ReadScript`重新读盘。UE在每局的"加载模组"阶段
   和菜单`ValidateAndStartGame`里各调一次，所以编辑器不重启、改过的`.script`下一局就生效。缓存里的`Milestone`被
   活着的`Script`裸指针引用，所以用`liveCount`(构造+1、析构-1)把关：还有`Script`活着时什么都不做并返回`false`。
@@ -197,3 +201,11 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 ## request_get / request_post 的解析(2026-11-28)
 `BuildChanges`读`request`(必填，载入时对照`RequestImplement::GetTypes`/`PostTypes`检查类型和方法)、`params`(可选，必须是对象，字符串叶子逐个检查表达式语法，`WriteCompact`存成源码)、`variable`(可选)。`remove_value`多读一个可选的`recursive`(布尔表达式)。
 `Script::RemoveValue(name, recursive)`：不递归只删这一个键；递归时遍历变量表，删掉`name`本身和以`name.`/`name[`开头的键。见`Dependence/story/change.md`。
+
+## 载入失败的回收(2026-11-28)
+剧情写错(不认识的事件/Change类型、`request_get`请求类型不对等)时解析函数抛`DataException`，这时已经`new`出的本体都要释放，否则每次载入失败漏一整份里程碑。
+`script.cpp`匿名命名空间里的`DeleteOnThrow<T>`(托管一个`vector<T*>`)和`OptionsGuard`(托管分支段还没交给`Dialog`的选项及其嵌套内容)负责，交给持有者后置`released`：
+- `BuildEvent`/`BuildChanges`/`BuildDialogs`各托管自己的结果；`BuildDialogs`里`Dialog`一`new`就进结果列表(已加进去的分支段由`Dialog::~Dialog`连带释放)，每个选项的嵌套changes/dialogs先各自托管、进了`options`归`OptionsGuard`。
+- `ReadScript`逐个建triggers/changes/dialogs再构造`Milestone`(不写成构造参数：参数求值顺序不定，后一个抛异常时无从回收前一个)，已建好的`Milestone`由局部的`MilestoneGuard`托管到存进`caches`为止，失败的文件不进缓存。
+- 同名里程碑只保留第一个，后面的直接释放并打Warning(原来是悄悄漏掉)。
+CoreTest `save`套件`CheckScriptLoadFailureCleanup`把一份在第二个选项的嵌套Change里写错的脚本连续载入2000次，看进程私有内存(去掉回收时涨约95MB)。

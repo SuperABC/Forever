@@ -31,7 +31,10 @@ int RunSuiteChild(const TestOptions& options, SuiteBody body);
 
 // 父进程：对每个种子启动子进程跑suiteName，把子进程的check/metric导入当前TestRun(名字带"[seed N]"标签)。
 // extraArgs追加给子进程(如--months)。
-void RunSuiteInChildren(const TestOptions& options, const std::string& suiteName, int mapSize, const std::vector<std::string>& extraArgs = {});
+// importResults=false：只检查子进程正常结束，不导入它的检查和指标——同一套件跑第二遍只为比较摘要/日志时用(检查第一遍已经记过)。
+// runTag：子进程.chk/.log文件名后缀，同一套件跑两遍时区分，免得第二遍覆盖第一遍的日志。
+void RunSuiteInChildren(const TestOptions& options, const std::string& suiteName, int mapSize, const std::vector<std::string>& extraArgs = {},
+	bool importResults = true, const std::string& runTag = std::string());
 
 // 两份指纹逐项比较，返回第一处差异的描述(完全一致返回空串)。
 std::string DiffFingerprint(const std::map<std::string, std::string>& a, const std::map<std::string, std::string>& b);

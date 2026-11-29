@@ -12,6 +12,7 @@
 - 备弹资产重量/体积很小(0.01~0.02)；武器资产重量3~4.5、体积8~10；`WeaponMod::ammoType`引用备弹资产id。
 - 投掷物是`Object`机动性：能拿在手上、放进容器，不能挂肩膀。破片雷网格用`/Game/3rdParty/Pineapple_grenade/StaticMeshes/pineapple_grenade`，`meshScale=1`；烟雾弹是引擎球体小球，不共用。
 - `GetName()`必须全局唯一：`GetType()`+id现拼，计数器存档见`Dependence/common/mod.md`。
+- `GetDisplay()`返回"手雷"(投掷列表显示，2026-11-29)。
 
 ## 依赖关系
 

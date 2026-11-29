@@ -51,11 +51,11 @@
 // building碰撞盒在X/Y/Z三个方向各放大的量(地图单位)，和Room碰撞盒的-0.01配对，保证两者
 // 贴合的边界不会因为完全重合而在Overlap判定上抖动。
 #define BUILDING_COLLISION_MARGIN 0.01f
-// Room碰撞盒在X/Y/Z三个方向各缩小的量(地图单位)，和上面BUILDING_COLLISION_MARGIN的+0.01配对
-// (原来在ForeverRoomFrameworkComponent.cpp里叫ROOM_COLLISION_MARGIN，同一个值挪过来)。
-#define ROOM_COLLISION_MARGIN 0.01f
+// Room碰撞盒四周和顶面各缩小的量(地图单位，0.005=5cm)，和上面BUILDING_COLLISION_MARGIN的+0.01错开，贴合边界不会完全重合。
+// 物品离开房间按"原点出了这个盒子"判断，缩得越多，贴墙放的物品越容易被误判成出了房间，所以只缩5cm(2026-11-29从10cm改小)。
+#define ROOM_COLLISION_MARGIN 0.005f
 // Room碰撞盒底面只比地板高这么多(cm)，不缩ROOM_COLLISION_MARGIN那么多：放在地板上的小物品(汉堡)也要和盒子重叠，
-// 才能在被推出房间时收到EndOverlap。和下一层房间盒顶面(缩了ROOM_COLLISION_MARGIN)之间仍隔着11cm。
+// 才能在被推出房间时收到EndOverlap。和下一层房间盒顶面(缩了ROOM_COLLISION_MARGIN)之间仍隔着6cm。
 #define ROOM_FLOOR_MARGIN_CM 1.f
 
 using namespace std;
@@ -347,7 +347,7 @@ void ABuildingElement::BuildRoomCollisionBoxes(int32 onlyLevel) {
 	if (!building) return;
 
 	// Room局部矩形按Building::LocalToWorld换算世界中心+building旋转，垂直范围是Room所在楼层的Z范围，
-	// 三个方向各-0.01(地图单位)，与building碰撞盒的各+0.01配对，贴合边界不会因完全重合而在Overlap判定上抖动。
+	// 四周和顶面各缩ROOM_COLLISION_MARGIN(5cm)，与building碰撞盒的各+0.01错开，贴合边界不会因完全重合而在Overlap判定上抖动。
 	const vector<float>& floorHeights = building->GetFloorHeights();
 	int32 basements = building->GetBasementCount();
 	float margin = ROOM_COLLISION_MARGIN * BUILDING_WORLD_SCALE;

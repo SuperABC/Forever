@@ -55,60 +55,27 @@ namespace {
 		return seen;
 	}
 
-	// 机场停机坪：layout的4个parkings矩形各只切一个机位(AssignParking spacing=-1)，每个机位停一架飞机；
-	// 恰好2个机位=2个矩形各一份，没有被切成多份。
-	void CheckAirportBays(TestWorld& world) {
+	// 所有stocked车位(机场飞机/港口船，ParkingSlotSpec::stocked)开局都停了车(Traffic::InitStockedVehicles)。
+	// 由人/组织拥有的车才走AssignVehicles，所以这里只验stocked那一侧。机位/船位各有几个是mod的常量(building_airport/building_port)，不在这里复测。
+	void CheckStockedSlots(TestWorld& world) {
 		TestRun& run = TestRun::Get();
-		int airports = 0, badCount = 0, unparked = 0;
+		int airports = 0, ports = 0, stockedSlots = 0, stockedUnparked = 0;
 		for (const auto& [name, building] : world.map->GetBuildings()) {
-			if (string(building->GetType()) != "building_airport") continue;
-			airports++;
-			int planeSlots = 0;
+			const string type = building->GetType();
+			if (type == "building_airport") airports++;
+			if (type == "building_port") ports++;
 			for (Room* room : building->GetRooms()) {
 				for (ParkingSlot* slot : room->GetParkingSlots()) {
-					if (!slot->Accepts("plane")) continue;
-					planeSlots++;
-					if (!slot->parkedVehicle) unparked++;
+					if (!slot->stocked) continue;
+					stockedSlots++;
+					if (!slot->parkedVehicle) stockedUnparked++;
 				}
 			}
-			if (planeSlots != 2) badCount++;
 		}
 		run.Metric("airports", airports, "");
-		if (airports == 0) return;
-		run.Check(badCount == 0, "every airport has exactly 2 plane bays (one slot per parking rect)", to_string(badCount) + " of " + to_string(airports) + " airports differ");
-		run.Check(unparked == 0, "every plane bay has a parked plane", to_string(unparked) + " empty");
-	}
-
-	// 港口：layout的1个parkings矩形只切一个船位(spacing=-1)，开局停一艘船。
-	// 另外通用检查：所有stocked车位(机场飞机/港口船)开局都停了车(Traffic::InitStockedVehicles)，没有stocked的车位不会被它抢先占用
-	// ——由人/组织拥有的车才走AssignVehicles，所以这里只验stocked那一侧。
-	void CheckPortBoats(TestWorld& world) {
-		TestRun& run = TestRun::Get();
-		int ports = 0, badCount = 0, unparked = 0, stockedSlots = 0, stockedUnparked = 0;
-		for (const auto& [name, building] : world.map->GetBuildings()) {
-			const bool isPort = string(building->GetType()) == "building_port";
-			if (isPort) ports++;
-			int boatSlots = 0;
-			for (Room* room : building->GetRooms()) {
-				for (ParkingSlot* slot : room->GetParkingSlots()) {
-					if (slot->stocked) {
-						stockedSlots++;
-						if (!slot->parkedVehicle) stockedUnparked++;
-					}
-					if (isPort && slot->Accepts("boat")) {
-						boatSlots++;
-						if (!slot->parkedVehicle) unparked++;
-					}
-				}
-			}
-			if (isPort && boatSlots != 8) badCount++;
-		}
 		run.Metric("ports", ports, "");
 		run.Metric("stocked slots", stockedSlots, "");
 		run.Check(stockedUnparked == 0, "every stocked parking slot has a parked vehicle", to_string(stockedUnparked) + " empty");
-		if (ports == 0) return;
-		run.Check(badCount == 0, "every port has exactly 8 boat slots (one slot per parking rect)", to_string(badCount) + " of " + to_string(ports) + " ports differ");
-		run.Check(unparked == 0, "every boat slot has a parked boat", to_string(unparked) + " empty");
 	}
 
 	// 车行导航图：每个停车位的导航节点必须和参照点双向连通(隧道出口方向、停车位单向的历史坑)。
@@ -385,16 +352,15 @@ namespace {
 		run.Metric("citizens", static_cast<double>(citizens.size()), "");
 		run.Check(!citizens.empty(), "world has citizens");
 
-		int withoutHousehold = 0, jobMismatch = 0, employed = 0;
+		// 有房间就有户：demography套件的CheckResidency查得更严(同一个生成)，这里不再查。
+		int jobMismatch = 0, employed = 0;
 		for (Citizen* citizen : citizens) {
-			if (citizen->GetRoom() && !citizen->GetHousehold()) withoutHousehold++;
 			if (citizen->GetJob()) {
 				employed++;
 				if (citizen->GetJob()->GetOccupant() != citizen) jobMismatch++;
 			}
 		}
 		run.Metric("employed citizens", employed, "");
-		run.Check(withoutHousehold == 0, "a citizen with a room always belongs to a household", to_string(withoutHousehold) + " citizens");
 		run.Check(jobMismatch == 0, "citizen->job->occupant points back at the citizen", to_string(jobMismatch) + " citizens");
 
 		int badShares = 0, filledJobs = 0;
@@ -748,10 +714,21 @@ namespace {
 					const JunctionTraffic::Signal signal = traffic.GetSignal(id, static_cast<int>(i), 1.0);
 					const bool expected = signal != JunctionTraffic::Signal::Green && signal != JunctionTraffic::Signal::Yellow;
 					const int64_t ped = JunctionTraffic::MakeEntity(JunctionTraffic::EntityKind::Pedestrian, static_cast<int>(crosswalkChecks));
-					if (traffic.Request(crosswalk, ped, 1.0, 0.f, 1e9f) != expected) {
+					const bool granted = traffic.Request(crosswalk, ped, 1.0, 0.f, 1e9f);
+					if (granted != expected) {
 						fail(where + " crosswalk over road " + to_string(i) + (expected ? " refused on red" : " granted on green"));
 					}
+					// 查询接口(UE路口性能场景数过马路的人用)：横道属于这个路口；放行后持有者里有这个行人，Leave后没有。
+					auto holdsPed = [&](const JunctionTraffic& t) {
+						for (const auto& item : t.GetCrosswalkHolders(id, 1.0)) {
+							if (item.connection == crosswalk && find(item.pedestrians.begin(), item.pedestrians.end(), ped) != item.pedestrians.end()) return true;
+						}
+						return false;
+					};
+					if (traffic.GetJunctionId(crosswalk) != id) fail(where + " crosswalk reports junction " + to_string(traffic.GetJunctionId(crosswalk)));
+					if (granted && !holdsPed(traffic)) fail(where + " granted pedestrian missing from GetCrosswalkHolders");
 					traffic.Leave(crosswalk, ped);
+					if (holdsPed(traffic)) fail(where + " pedestrian still listed by GetCrosswalkHolders after Leave");
 				}
 				traffic.SetSignalActive(id, false, 2.0);
 			}
@@ -814,8 +791,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckBuildings(world);
 	CheckTerrainSampling(world);
 	CheckVehicleConnectivity(world);
-	CheckAirportBays(world);
-	CheckPortBoats(world);
+	CheckStockedSlots(world);
 	CheckVehicleEdgeGeometry(world);
 	RecordMemory("world: after connectivity checks"); // 寻路校验会填满寻路缓存和线程局部缓冲，这里能看到它们的内存
 	// 行道树/路灯总数(信息性，看roadnet mod有没有放；不同路网差异很大，不做通过条件)。

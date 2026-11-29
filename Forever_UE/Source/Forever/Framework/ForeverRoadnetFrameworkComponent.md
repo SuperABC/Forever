@@ -70,7 +70,8 @@ mesh生成，以及可开关的导航图调试可视化。模式上参照`Foreve
   世界坐标，中间计算全部保持地图单位，避免在算式里混用两种单位。
 - **`BuildPiers`**（`GenerateRoadnet`末尾调用）：遍历`map->GetRoadPiers()`（公路桥桥墩，选位在Core，见`Core/map/pier.md`），每根一个ISM实例，复用`GetOrCreateRoadISM`；mesh空串用`/Game/Asset/Common/Mesh/Cylinder`。适配方式与`ForeverTrafficFrameworkComponent::BuildPiers`（火车桥墩）完全一致：墩底`Map::SampleHeight`贴地形，墩顶贴`topZ`，按mesh包围盒把水平直径缩放到`2*radius`、竖直撑满墩高。
 - **`BuildPathRoadMeshes`**：遍历`map->GetPathRoads()`（Zone/Building裁剪Lot自由空间时
-  自动生成的小路），每条按起止点+`Road::GetTotalWidth()`生成一个贴材质的扁平ribbon，不接入
+  自动生成的小路），每条按起止点+`Road::GetTotalWidth()`生成一个贴材质的扁平ribbon，高度取两端节点的z
+  (=所在地块的平台高度`Lot::GetZ()`，2026-11-29以前写死0，非0高度地块上的小路埋在平台里看不见)+`ROADNET_HEIGHT_EPSILON`，不接入
   `BuildRoadInstances`那套按`default_x_x_x`资产选mesh的ISM管线——小路车道宽度是0.3/0.2这种
   非整车道宽度，套不进那套命名约定，见`Source/Basic/map/roadnet_jing.md`。材质优先按
   `map->GetPathRoadMaterial()`的字符串路径**运行时**`StaticLoadObject`加载（不是

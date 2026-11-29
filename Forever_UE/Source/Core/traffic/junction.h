@@ -77,6 +77,11 @@ public:
 	// 只有点没有边信息的路径(Core推算交给控制器的那段)靠它补上路口区间。
 	struct PathSpan { const Connection* connection; int fromIndex; int toIndex; };
 	std::vector<PathSpan> FindVehicleSpans(const std::vector<std::pair<float, float>>& points, float tolerance = 0.05f) const;
+	// connection所属路口的id(=路口Intersection节点id)；不是路口连线返回-1。
+	int GetJunctionId(const Connection* connection) const;
+	// 路口junctionId的每条人行横道，以及此刻持有它(租约没过期)的行人entity。测试/调试用(UE带画面的路口性能场景数过马路的人)。
+	struct CrosswalkHolders { const Connection* connection = nullptr; std::vector<int64_t> pedestrians; };
+	std::vector<CrosswalkHolders> GetCrosswalkHolders(int junctionId, double now) const;
 
 	// ---- 运行 ----
 	// 返回true=可以进(含续租)，false=停。length是车长(地图单位，行人传0)；

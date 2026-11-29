@@ -183,6 +183,7 @@ public:
 	struct ThrowableEntry {
 		std::string type;
 		int count = 0;
+		std::string display; // 取自该type第一个堆叠的Asset::GetDisplayName()，投掷列表显示用
 		// 取自该type第一个堆叠，供UE侧显示投掷预览模型(同type的资产网格相同)。
 		std::string meshPath;
 		float meshScale = 1.f;

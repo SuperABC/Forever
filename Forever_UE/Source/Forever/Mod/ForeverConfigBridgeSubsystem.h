@@ -71,12 +71,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Config")
 	void SetModArgs(const FString& ConceptKey, const FString& ModId, const FString& Args);
 
-	// 这个(ConceptKey,ModId)当前是否被锁定(被其它已启用mod的DLL级依赖，或任一Story screen
-	// 脚本的mod_dependences，声明为必需)——锁定判定不看concept，只认mod id字符串，和
-	// Registry::CheckModRegistered同一套匹配规则。
-	UFUNCTION(BlueprintCallable, Category = "Config")
-	bool IsModLocked(const FString& ConceptKey, const FString& ModId) const;
-
 	// ---- Resource screen ----
 
 	UFUNCTION(BlueprintCallable, Category = "Config")
@@ -141,7 +135,7 @@ public:
 	bool SelectFile(const FString& FileFilter, FString& OutPath) const;
 
 private:
-	// GetModRows/IsModLocked共用的闭包计算：当前"必需启用"的mod id集合=全部Story
+	// GetModRows用的闭包计算：当前"必需启用"的mod id集合=全部Story
 	// screen脚本的mod_dependences(无条件计入)∪每个已启用的mod id自己声明的
 	// GetModDependences(按modId粒度条件计入)。key=被依赖的mod id，value=依赖它的一方
 	// (mod id或"剧情脚本 <文件名>"，去重)。

@@ -360,7 +360,7 @@ Organization类型已经在用同一套CDF算法，见`society.md`），详见`s
 - **options**：读档会跳过 game_start 广播，所以按存档恢复。
 - **不存档的字段**：`inEconomy`（见 `citizen.md`）、`lastTickTime`。行进模拟状态不再丢弃，见末尾"行进与实例化"。
 - **段必须存在**：没有人口段或段损坏时 `Load` 返回 nullptr 并给出 error。
-- `Load` 用 `unique_ptr<Populace>` 暂存新建的 `Populace`，失败路径（取名 mod 不可用、段截断、异常）自动析构并清空 `outPendingOrganizations`（其中的 `JobExperience*` 随之失效），成功才 `release`。
+- `Load` 用 `unique_ptr<Populace>` 暂存新建的 `Populace`，失败路径（取名 mod 不可用、段截断、异常）自动析构并清空 `outPendingOrganizations`（其中的 `JobExperience*` 随之失效），成功才 `release`。析构之前还要撤回写在地图上的房主/户/在场的人（改回读之前的值），见 `Core/common/save.md`"读档失败的回收"。户在读到第一个有效成员时才建，存档里的空户不恢复（正常不会有空户）。
 
 ### 补充说明
 - 房间里的物品（`Room::assets`）存在玩家段，见 `Source/Core/player/player.md`。

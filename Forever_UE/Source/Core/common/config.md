@@ -46,6 +46,8 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
   (`MSVCP140D.dll`/`VCRUNTIME140D.dll`/`ucrtbased.dll`)，不执行dll。2026-11-25以前靠"路径里有没有`Debug`这一段
   目录名"判断，那只是个约定，Debug版dll放到别的目录名下就挡不住。静态链接调试CRT(`/MTd`)的dll导入表里看不出来，
   本工程的mod统一用动态CRT，不会出现。
+- **同一个mod id由两个dll提供时打警告**(2026-11-29)——`AddDllPath`收下一个dll前，拿它的`(concept, modId)`和已经发现的其它dll比，
+  撞了就打一条Warning写明两个dll的路径。两份都照常登记、注册，后注册的覆盖先注册的，见`loader.md`；处理办法是只保留一份构建产物。
 - **路径只有一种写法（`NormalizePath`，2026-11-25）**——`AddDllPath`/`RemoveDllPath`/`AddResourcePath`/`RemoveResourcePath`/`AddStoryScript`/`RemoveStoryScript`六个入口一进来就把路径规范化：转成绝对路径、去掉`.`/`..`和多余的分隔符、正斜杠、结尾不带斜杠、盘符大写。
   `dllPaths`/`resourcePaths`等map都拿路径字符串当键，同一个目录写法不同就会被当成两个根
   (config.json里出现过`.../Test/Resource/../../../../../Projects/Forever/Forever_UE/Resource/Layouts`)。

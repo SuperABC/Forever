@@ -9,6 +9,7 @@
 #include "story/expression.h"
 
 #include <algorithm>
+#include <memory>
 #include <cmath>
 #include "common/error.h"
 #include "player/asset.h"
@@ -258,7 +259,7 @@ namespace {
 		if (asset->IsThrowable() && asset->GetCount() > 0) {
 			auto it = find_if(out.begin(), out.end(),
 				[&](const Player::ThrowableEntry& e) { return e.type == asset->GetType(); });
-			if (it == out.end()) out.push_back({ asset->GetType(), asset->GetCount(), asset->GetMeshPath(), asset->GetMeshScale() });
+			if (it == out.end()) out.push_back({ asset->GetType(), asset->GetCount(), asset->GetDisplayName(), asset->GetMeshPath(), asset->GetMeshScale() });
 			else it->count += asset->GetCount();
 		}
 		for (const Asset* child : SortedContents(asset)) CollectThrowablesFrom(child, out);
@@ -797,7 +798,19 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 
 	try {
 		ByteReader r(section->data);
-		Player* player = new Player();
+		// 失败路径由guard析构Player(时钟、身上的物品、房间外的物品)，成功才release。
+		unique_ptr<Player> guard(new Player());
+		Player* player = guard.get();
+		// 房间里的物品放进了地图上的房间(房间持有)：失败时摘下来删掉，不然退回新开局时这些读到一半的
+		// 物品还留在房间里。
+		struct RoomAssetUndo {
+			vector<pair<Room*, string>> added;
+			bool released = false;
+			~RoomAssetUndo() {
+				if (released) return;
+				for (auto& [room, name] : added) delete room->RemoveAsset(name);
+			}
+		} undo;
 		if (r.U8() != 0) player->time = new Time(SaveRefs::ReadTime(r));
 		else player->time = new Time();
 		player->day = r.I32();
@@ -819,7 +832,8 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 				Asset* asset = ReadAsset(player->assetFactory, r);
 				if (asset) asset->SetGround(ground);
 				// 没有房间、或者房间里已经有同名物品(存档被改过)：这件没处放，丢掉。
-				if (!(asset && room && room->AddAsset(asset))) delete asset;
+				if (asset && room && room->AddAsset(asset)) undo.added.emplace_back(room, asset->GetName());
+				else delete asset;
 			}
 		}
 
@@ -894,7 +908,7 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 				else if (type == 1) value = ValueType(r.F64());
 				else if (type == 2) value = ValueType(r.U8() != 0);
 				else if (type == 3) value = ValueType(r.Str());
-				else { error = "player section has a global setting of unknown type"; delete player; return nullptr; }
+				else { error = "player section has a global setting of unknown type"; return nullptr; }
 				if (r.Failed()) break;
 				const string setError = player->settings.Set(key, value);
 				if (!setError.empty()) debugf(DebugLevel::Warning, "Load: global setting dropped: %s.\n", setError.c_str());
@@ -905,7 +919,8 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 			error = "player section is truncated";
 			return nullptr;
 		}
-		return player;
+		undo.released = true;
+		return guard.release();
 	}
 	catch (...) {
 		error = "player load failed: " + DescribeCurrentException().ToLine();

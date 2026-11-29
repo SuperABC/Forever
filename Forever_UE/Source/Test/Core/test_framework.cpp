@@ -98,6 +98,11 @@ bool TestRun::Write(const string& dir) const {
 			out << "    {\"name\": \"" << JsonEscape(m.name) << "\", \"value\": " << m.value << ", \"unit\": \""
 				<< JsonEscape(m.unit) << "\"}" << (i + 1 < metrics.size() ? "," : "") << "\n";
 		}
+		// notes也进json(提示、"某分支没覆盖到"之类)，summarize.py才看得到。
+		out << "  ],\n  \"notes\": [\n";
+		for (size_t i = 0; i < notes.size(); i++) {
+			out << "    \"" << JsonEscape(notes[i]) << "\"" << (i + 1 < notes.size() ? "," : "") << "\n";
+		}
 		out << "  ]\n}\n";
 	}
 	{

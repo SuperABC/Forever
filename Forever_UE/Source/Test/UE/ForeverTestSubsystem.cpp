@@ -15,6 +15,12 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 
+#include "ForeverPerfRecorder.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/Engine.h"
+#include "map/geometry.h"
+#include "traffic/junction.h"
+#include "Element/CitizenElement.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Player/ForeverVoiceSubsystem.h"
 #include "UI/FadeSubsystem.h"
@@ -68,11 +74,16 @@ void UForeverTestSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	IFileManager::Get().MakeDirectory(*OutDir, true);
 	StartSeconds = FPlatformTime::Seconds();
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UForeverTestSubsystem::Tick), 0.0f);
+	// 引擎只在有consumer时才每帧分析各单元耗时，正常游戏不挂(这个子系统只在测试时创建)。
+	PerfRecorder = MakeShared<FForeverPerfRecorder>();
+	if (GEngine) GEngine->AddPerformanceDataConsumer(PerfRecorder);
 	UE_LOG(LogForeverTest, Log, TEXT("ForeverTest active: suites=%s out=%s"), *SuiteList, *OutDir);
 }
 
 void UForeverTestSubsystem::Deinitialize()
 {
+	if (GEngine && PerfRecorder) GEngine->RemovePerformanceDataConsumer(PerfRecorder);
+	PerfRecorder.Reset();
 	FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
 	Super::Deinitialize();
 }
@@ -133,29 +144,26 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 		}
 		if (WantSuite(TEXT("changes"))) {
 			RunChangesSuite();
+			// jump_time 会启动一次跳时间(要等黑屏渐变和分步推进)：等它结束再写报告、接下一个套件。
+			if (Framework.IsValid() && Framework->IsTimeSkipping()) {
+				ChangesSkipStart = FPlatformTime::Seconds();
+				Phase = EPhase::ChangesSkipWait;
+				break;
+			}
 			WriteReport(TEXT("changes"));
 		}
-		if (WantSuite(TEXT("skip"))) {
-			BeginSkip();
-		}
-		else if (WantSuite(TEXT("perform"))) {
-			BeginPerfSample();
-			Phase = EPhase::SamplePerf;
-		}
-		else if (WantSuite(TEXT("commute")) || WantSuite(TEXT("traffic"))) {
-			BeginCommute();
-			Phase = EPhase::CommuteSkip;
-		}
-		else if (WantSuite(TEXT("ride"))) {
-			BeginRide();
-		}
-		else if (WantSuite(TEXT("saveload"))) {
-			Phase = EPhase::SaveLoadSave;
-		}
-		else {
-			Phase = EPhase::Finish;
-		}
+		BeginTimedSuites();
 		break;
+	case EPhase::ChangesSkipWait: {
+		const double Waited = FPlatformTime::Seconds() - ChangesSkipStart;
+		const bool bSkipping = Framework.IsValid() && Framework->IsTimeSkipping();
+		if (bSkipping && Waited < 300.0) break;
+		Metric(TEXT("change.jump_time.skip_seconds"), Waited, TEXT("s"));
+		Check(!bSkipping, TEXT("changes: the time skip started by jump_time finishes"), FString::Printf(TEXT("%.0fs"), Waited));
+		WriteReport(TEXT("changes"));
+		BeginTimedSuites();
+		break;
+	}
 	case EPhase::RideBoard:
 	case EPhase::RideRun:
 		TickRide(DeltaTime);
@@ -163,6 +171,8 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 	case EPhase::CommuteSkip:
 	case EPhase::CommuteRun:
 	case EPhase::CommuteDrain:
+	case EPhase::JunctionSettle:
+	case EPhase::JunctionRun:
 		TickCommute(DeltaTime);
 		break;
 	case EPhase::TrafficRun:
@@ -195,13 +205,14 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 		if (Framework.IsValid() && Framework->GetBuildingFramework() && !Framework->GetBuildingFramework()->IsLodSettled()
 			&& FPlatformTime::Seconds() - PerfSettleStart < 60.0) {
 			PerfStart = FPlatformTime::Seconds();
+			BeginUnits();
 			break;
 		}
 		FrameTimes.Add(DeltaTime);
 		if (FPlatformTime::Seconds() - PerfStart >= PerfSeconds) {
 			EndPerfSample();
 			WriteReport(TEXT("perform"));
-			if (WantSuite(TEXT("commute")) || WantSuite(TEXT("traffic"))) { BeginCommute(); Phase = EPhase::CommuteSkip; }
+			if (WantSuite(TEXT("commute")) || WantSuite(TEXT("junction")) || WantSuite(TEXT("traffic"))) { Phase = EPhase::CommuteSkip; BeginCommute(); }
 			else if (WantSuite(TEXT("ride"))) BeginRide();
 			else Phase = WantSuite(TEXT("saveload")) ? EPhase::SaveLoadSave : EPhase::Finish;
 		}
@@ -211,6 +222,30 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 		break;
 	}
 	return true;
+}
+
+void UForeverTestSubsystem::BeginTimedSuites()
+{
+	if (WantSuite(TEXT("skip"))) {
+		BeginSkip();
+	}
+	else if (WantSuite(TEXT("perform"))) {
+		BeginPerfSample();
+		Phase = EPhase::SamplePerf;
+	}
+	else if (WantSuite(TEXT("commute")) || WantSuite(TEXT("junction")) || WantSuite(TEXT("traffic"))) {
+		Phase = EPhase::CommuteSkip;
+		BeginCommute();
+	}
+	else if (WantSuite(TEXT("ride"))) {
+		BeginRide();
+	}
+	else if (WantSuite(TEXT("saveload"))) {
+		Phase = EPhase::SaveLoadSave;
+	}
+	else {
+		Phase = EPhase::Finish;
+	}
 }
 
 void UForeverTestSubsystem::RunBootSuite()
@@ -229,36 +264,9 @@ void UForeverTestSubsystem::RunBootSuite()
 		Metric(TEXT("core.citizens"), static_cast<double>(Actor->GetPopulace()->GetCitizens().size()));
 		Check(!Actor->GetPopulace()->GetCitizens().empty(), TEXT("core has citizens"));
 	}
-	if (Actor->GetSociety()) Check(Actor->GetSociety()->GetLedger().Total() == 0, TEXT("ledger total is zero after boot"));
 	if (Actor->GetTraffic()) Metric(TEXT("core.vehicles"), static_cast<double>(Actor->GetTraffic()->GetVehicles().size()));
 
-	// 线路站间规划路径(含公交站辅助边)的点必须有限、在范围内、相邻点不离谱：坏点会让 BuildPath 细分上亿段卡死(见Core world套件同名检查)。
-	if (Actor->GetTraffic() && Actor->GetMap()) {
-		int32 Legs = 0, Bad = 0;
-		FString First;
-		for (const auto& [RouteName, RoutePtr] : Actor->GetTraffic()->GetRoutes()) {
-			if (!RoutePtr) continue;
-			for (size_t Line = 0; Line < RoutePtr->GetLines().size(); Line++) {
-				const std::vector<int> Ids = RoutePtr->GetLineStopNodeIds(Line);
-				for (size_t I = 0; I < Ids.size() && Ids.size() >= 2; I++) {
-					const int From = Ids[I], To = Ids[(I + 1) % Ids.size()];
-					if (From == To) continue;
-					Legs++;
-					const Map::VehicleRoutePlan Plan = Actor->GetMap()->PlanVehicleLeg(From, To);
-					if (Plan.status != Map::VehicleRoutePlan::OK) continue;
-					bool bOk = true;
-					for (size_t K = 0; K < Plan.points.size(); K++) {
-						const auto& P = Plan.points[K];
-						if (!std::isfinite(P.x) || !std::isfinite(P.y) || std::fabs(P.x) > 1.0e6f || std::fabs(P.y) > 1.0e6f) bOk = false;
-						if (K > 0 && !(std::hypot(P.x - Plan.points[K - 1].x, P.y - Plan.points[K - 1].y) < 5000.f)) bOk = false;
-					}
-					if (!bOk) { Bad++; if (First.IsEmpty()) First = FString::Printf(TEXT("%s line %d %d->%d (%d points)"), UTF8_TO_TCHAR(RouteName.c_str()), static_cast<int32>(Line), From, To, static_cast<int32>(Plan.points.size())); }
-				}
-			}
-		}
-		Metric(TEXT("core.route_legs"), Legs);
-		Check(Bad == 0, TEXT("every route leg plans to finite, contiguous points"), FString::Printf(TEXT("%d of %d legs, first: %s"), Bad, Legs, *First));
-	}
+	// 线路站间规划点有限且连续、开局账本为0：CoreTest world套件查(同一份config的Core生成，CheckRouteLegGeometry逐行相同)。
 
 	// 没包随机作用域的抽取必须为0(行为不固定的信号)。
 	Check(AForeverFrameworkActor::GetUnscopedRandomDraws() == 0, TEXT("no GetRandom outside a random scope"),
@@ -275,9 +283,22 @@ void UForeverTestSubsystem::RunBootSuite()
 	Metric(TEXT("memory.used_physical"), static_cast<double>(Stats.UsedPhysical) / (1024.0 * 1024.0), TEXT("MB"));
 }
 
+// perform = 开局静息：玩家(开局被分到的市民)站在房间里，时钟几乎停住(流速0.001，10秒现实=0.6秒游戏)，
+// 不会有计时器触发、没人出门，只剩渲染和每帧固定开销。开局是07:00，不停时钟的话默认流速10秒就是100分钟，会跑进08:00的出门潮。
 void UForeverTestSubsystem::BeginPerfSample()
 {
+	if (AForeverFrameworkActor* Actor = Framework.Get(); Actor && Actor->GetPlayer()) {
+		PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		SetTimeFlow(0.001);
+		UWorld* World = Actor->GetWorld();
+		APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+		const ACitizenElement* Element = Controller ? Cast<ACitizenElement>(Controller->GetPawn()) : nullptr;
+		const Room* PlayerRoom = Element && Element->GetCitizen() ? Element->GetCitizen()->GetCurrentRoom() : nullptr;
+		Check(PlayerRoom != nullptr, TEXT("perf: the player starts inside a room"),
+			PlayerRoom ? UTF8_TO_TCHAR(PlayerRoom->GetAddress().c_str()) : (Element ? TEXT("controlled citizen has no current room") : TEXT("player is not a citizen")));
+	}
 	FrameTimes.Reset();
+	BeginUnits();
 	PerfStart = FPlatformTime::Seconds();
 	PerfSettleStart = PerfStart;
 	UE_LOG(LogForeverTest, Log, TEXT("perf sampling %.0fs of idle frames"), PerfSeconds);
@@ -285,13 +306,12 @@ void UForeverTestSubsystem::BeginPerfSample()
 
 void UForeverTestSubsystem::EndPerfSample()
 {
-	Check(FrameTimes.Num() > 10, TEXT("perf: collected frames"), FString::FromInt(FrameTimes.Num()));
-	if (FrameTimes.Num() == 0) return;
+	if (FrameTimes.Num() == 0) { ReportUnits(TEXT("perf.idle")); SetTimeFlow(PerfSavedFlow); return; } // 帧数够不够由ReportUnits的"收到逐帧数据"查
 	TArray<float> Sorted = FrameTimes;
 	Sorted.Sort();
 	double Sum = 0;
-	int32 Over33 = 0, Over100 = 0;
-	for (float T : Sorted) { Sum += T; if (T > 0.033f) Over33++; if (T > 0.1f) Over100++; }
+	int32 Over100 = 0; // >33ms的帧数见ReportUnits的perf.idle.slow.frames
+	for (float T : Sorted) { Sum += T; if (T > 0.1f) Over100++; }
 	auto Percentile = [&](double P) { return static_cast<double>(Sorted[FMath::Min(Sorted.Num() - 1, static_cast<int32>(Sorted.Num() * P))]) * 1000.0; };
 	Metric(TEXT("perf.idle.frames"), Sorted.Num());
 	Metric(TEXT("perf.idle.avg"), Sum / Sorted.Num() * 1000.0, TEXT("ms"));
@@ -299,26 +319,60 @@ void UForeverTestSubsystem::EndPerfSample()
 	Metric(TEXT("perf.idle.p95"), Percentile(0.95), TEXT("ms"));
 	Metric(TEXT("perf.idle.p99"), Percentile(0.99), TEXT("ms"));
 	Metric(TEXT("perf.idle.max"), static_cast<double>(Sorted.Last()) * 1000.0, TEXT("ms"));
-	Metric(TEXT("perf.idle.over33ms"), Over33);
 	Metric(TEXT("perf.idle.over100ms"), Over100);
 	// 站着不动时不该有100ms以上的卡顿(首版阈值，基线稳定后收紧)。
 	Check(Over100 == 0, TEXT("perf: no idle frame over 100ms"), FString::Printf(TEXT("%d frames"), Over100));
+	ReportUnits(TEXT("perf.idle"));
+	Metric(TEXT("perf.idle.walking_citizens"), CountWalkingCitizens());
+	SetTimeFlow(PerfSavedFlow);
+}
+
+void UForeverTestSubsystem::BeginUnits()
+{
+	if (PerfRecorder) PerfRecorder->Begin();
+}
+
+void UForeverTestSubsystem::ReportUnits(const FString& Prefix)
+{
+	if (!PerfRecorder) return;
+	const int32 Frames = PerfRecorder->Report(Prefix, [this](const FString& Name, double Value, const FString& Unit) { Metric(Name, Value, Unit); });
+	// 带画面跑时引擎每帧都该交来一份分析；收不到说明consumer没挂上，各单元的指标全是空的。
+	Check(Frames > 10, Prefix + TEXT(": engine per-unit frame data collected"), FString::FromInt(Frames));
+
+	// 采样结束时的场景规模和内存，和上面的耗时对照着看(帧慢了是不是因为Actor多了)。
+	if (AForeverFrameworkActor* Actor = Framework.Get()) {
+		if (UWorld* World = Actor->GetWorld()) {
+			int32 Citizens = 0, Vehicles = 0;
+			for (TActorIterator<ACitizenElement> It(World); It; ++It) Citizens++;
+			for (TActorIterator<AVehicleElement> It(World); It; ++It) Vehicles++;
+			Metric(Prefix + TEXT(".scene.actors"), World->GetActorCount());
+			Metric(Prefix + TEXT(".scene.citizen_actors"), Citizens);
+			Metric(Prefix + TEXT(".scene.vehicle_actors"), Vehicles);
+		}
+	}
+	const FPlatformMemoryStats Stats = FPlatformMemory::GetStats();
+	Metric(Prefix + TEXT(".memory.used_physical"), static_cast<double>(Stats.UsedPhysical) / (1024.0 * 1024.0), TEXT("MB"));
+	Metric(Prefix + TEXT(".memory.peak_used_physical"), static_cast<double>(Stats.PeakUsedPhysical) / (1024.0 * 1024.0), TEXT("MB"));
 }
 
 void UForeverTestSubsystem::WriteReport(const FString& Suite)
 {
+	int32 Failed = 0;
+	for (int32 i = ReportedChecks; i < Checks.Num(); i++) if (!Checks[i].bPassed) Failed++;
 	FString Json = FString::Printf(TEXT("{\n  \"suite\": \"ue_%s\",\n  \"passed\": %d,\n  \"failed\": %d,\n  \"checks\": [\n"), *Suite,
-		Checks.Num() - TotalFailures, TotalFailures);
-	for (int32 i = 0; i < Checks.Num(); i++) {
+		Checks.Num() - ReportedChecks - Failed, Failed);
+	for (int32 i = ReportedChecks; i < Checks.Num(); i++) {
 		Json += FString::Printf(TEXT("    {\"name\": \"%s\", \"passed\": %s, \"detail\": \"%s\"}%s\n"), *Checks[i].Name.ReplaceCharWithEscapedChar(),
 			Checks[i].bPassed ? TEXT("true") : TEXT("false"), *Checks[i].Detail.ReplaceCharWithEscapedChar(), i + 1 < Checks.Num() ? TEXT(",") : TEXT(""));
 	}
 	Json += TEXT("  ],\n  \"metrics\": [\n");
-	for (int32 i = 0; i < Metrics.Num(); i++) {
+	for (int32 i = ReportedMetrics; i < Metrics.Num(); i++) {
 		Json += FString::Printf(TEXT("    {\"name\": \"%s\", \"value\": %f, \"unit\": \"%s\"}%s\n"), *Metrics[i].Name, Metrics[i].Value, *Metrics[i].Unit,
 			i + 1 < Metrics.Num() ? TEXT(",") : TEXT(""));
 	}
 	Json += TEXT("  ]\n}\n");
+	ReportedChecks = Checks.Num();
+	ReportedMetrics = Metrics.Num();
 	FFileHelper::SaveStringToFile(Json, *(OutDir / FString::Printf(TEXT("ue_%s.json"), *Suite)), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
 

@@ -36,34 +36,13 @@ void RunModsSuite(const TestOptions& options) {
 		return;
 	}
 
-	// Core里23个concept的清单只有Registry::ForEachConcept那一份(注册、灌参数、查询、卸载、存档都从它遍历)，
-	// 它必须和Dependence的导出符号表一一对上。Registry构造时也会自检并抛异常，这里再留一条看得见的检查。
-	{
-		const vector<string> keys = Registry::Get().GetConceptKeys();
-		const vector<ModConceptDescriptor>& descriptors = GetModConceptDescriptors();
-		string problem;
-		for (const ModConceptDescriptor& descriptor : descriptors) {
-			if (find(keys.begin(), keys.end(), descriptor.conceptKey) == keys.end()) problem += string(" missing ") + descriptor.conceptKey;
-		}
-		for (const string& key : keys) {
-			if (!FindModConceptDescriptor(key)) problem += " unknown " + key;
-		}
-		run.Check(problem.empty() && keys.size() == descriptors.size(), "Registry lists exactly the concepts in the Dependence concept table",
-			to_string(keys.size()) + " vs " + to_string(descriptors.size()) + ":" + problem);
-		run.Metric("concepts", static_cast<double>(keys.size()), "");
-	}
-
+	// Core的concept清单(Registry::ForEachConcept)和Dependence导出符号表对不上时，Registry构造就抛InternalException(CheckConceptList)，
+	// 上面LoadTestConfig已经构造过了，不再单独查。mod id全局唯一由ModTest查(run_tests.bat在CoreTest之前跑，同一批dll)。
 	const vector<Config::ModEntry> entries = Config::GetModEnables();
 	run.Metric("mods discovered", static_cast<double>(entries.size()), "");
 
-	// 所有mod的id全局唯一(不分concept、不分dll)：随机流、依赖表、CheckModRegistered都只按id找mod。
-	// ModTest对它加载的那批dll也查这一条；这里按config的dll_paths再查一次，保证游戏实际会加载的集合没有重名。
-	set<string> seenIds;
 	map<string, int> perConcept;
 	for (const Config::ModEntry& entry : entries) {
-		run.Check(seenIds.insert(entry.modId).second, "mod id is globally unique: " + entry.modId,
-			"another mod discovered under dll_paths uses the same id (this one: " + entry.conceptKey + " in " + entry.dllPath + ")");
-
 		// 启用它(单选concept会顶掉别的)并重载参数表，Core的Registry应当认得。
 		Config::SetModEnabled(entry.conceptKey, entry.modId, true);
 		Registry::Get().ReloadModArgs();

@@ -131,3 +131,6 @@ mod的概念，指向的是已经存在的`Zone`/`Building`/`Room`，本身不�
 - **`Traffic`持有**（`Traffic::vehicleAssets`，`DestroyVehicle`/`CreateVehicle`覆盖同名车时同步删除并从所有者列表摘除）。
 - 分配规则：市民可有`car`，组织只有`truck`，见`traffic.md`"AssignVehicles"。机场的飞机不挂资产（没有机场组织，等有了再改）。
 - 存档：随traffic段，见`traffic.md`。
+
+## 显示名(`GetDisplayName`，2026-11-29)
+给玩家看的名字取`AssetMod::GetDisplay()`(当场调用，不缓存)。mod没重写时`GetDisplay`默认返回mod自己现拼的实例名，这时退回`Asset::GetName()`：读档后Asset名是存档里的，mod实例名是新拼的，两者不一样。固定物品没有mod，也返回`GetName()`。目前投掷列表用它(`Player::ThrowableEntry::display`)。

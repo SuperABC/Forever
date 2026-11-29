@@ -79,6 +79,8 @@ public:
 	const std::string& GetProductType() const; // 零售查价用的Product类型，空=不能买
 	bool IsThrowable() const;
 	const std::string& GetMeshPath() const; // 空=沿用Cube占位
+	// 给玩家看的名字(AssetMod::GetDisplay())；mod没重写、固定物品(没有mod)时退回GetName()。
+	std::string GetDisplayName() const;
 	float GetMeshScale() const;
 	bool IsContainer() const; // volume > 0
 	// 固定物品(没有AssetMod)：不能移动、不能进背包/上手/进容器。

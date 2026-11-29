@@ -50,12 +50,15 @@ int RunSuiteChild(const TestOptions& options, SuiteBody body) {
 		return 3;
 	}
 	double previousMB = 0;
+	string unscopedStages;
 	for (const WorldStage& stage : world.stages) {
 		run.Metric("stage." + stage.name, stage.seconds, "s");
 		run.Metric("stage." + stage.name + " memory", stage.privateMB - previousMB, "MB");
 		previousMB = stage.privateMB;
-		run.Check(stage.unscopedDelta == 0, "no unscoped GetRandom in stage " + stage.name, to_string(stage.unscopedDelta) + " draws");
+		if (stage.unscopedDelta != 0) unscopedStages += (unscopedStages.empty() ? "" : ", ") + stage.name + " " + to_string(stage.unscopedDelta);
 	}
+	// 各阶段的逐条检查在random套件；这里每个子进程只记一条(配置可能和random不同，例如换了路网/地形的夹具)。
+	run.Check(unscopedStages.empty(), "no unscoped GetRandom during world generation", unscopedStages + " draws");
 	RecordMemory("after world generation");
 	body(world, options);
 	RecordMemory("after suite body");
@@ -64,21 +67,25 @@ int RunSuiteChild(const TestOptions& options, SuiteBody body) {
 	return 0;
 }
 
-void RunSuiteInChildren(const TestOptions& options, const string& suiteName, int mapSize, const vector<string>& extraArgs) {
+void RunSuiteInChildren(const TestOptions& options, const string& suiteName, int mapSize, const vector<string>& extraArgs,
+	bool importResults, const string& runTag) {
 	TestRun& run = TestRun::Get();
 	error_code ec;
 	const filesystem::path dir = filesystem::path(options.outDir) / "child";
 	filesystem::create_directories(dir, ec);
 	for (unsigned long long seed : options.EffectiveSeeds()) {
-		const string base = (dir / (suiteName + "_s" + to_string(seed))).string();
+		const string base = (dir / (suiteName + runTag + "_s" + to_string(seed))).string();
 		const string outFile = base + ".chk";
 		const string logPath = base + ".log";
 		vector<string> args = { options.configPath, "--child", "suite", "--child-suite", suiteName, "--child-out", outFile,
 			"--seed", to_string(seed), "--size", to_string(mapSize) };
 		for (const string& extra : extraArgs) args.push_back(extra);
-		const string tag = "[seed " + to_string(seed) + "]";
+		// 标签：种子；子进程套件名和当前报告不同(transit的几份夹具)时带上夹具名；第二遍等带上runTag。失败时能看出是哪一份。
+		string tag = "[seed " + to_string(seed) + "]";
+		if (suiteName != run.GetSuite()) tag += "[" + suiteName + "]";
+		if (!runTag.empty()) tag += "[" + (runTag[0] == '_' ? runTag.substr(1) : runTag) + "]";
 		const int exitCode = RunSelf(args, logPath, 3600);
-		run.Import(outFile, tag);
+		if (importResults) run.Import(outFile, tag);
 		const string repro = options.selfCommand + " --suite " + suiteName + " --seed " + to_string(seed) + " --size " + to_string(mapSize);
 		run.Check(exitCode == 0, suiteName + " child process finished " + tag,
 			(exitCode == -2 ? string("timeout") : "exit code " + to_string(exitCode)) + " (log " + logPath + ")  repro: " + repro);

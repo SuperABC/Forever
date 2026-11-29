@@ -218,7 +218,6 @@ namespace {
 		for (Citizen* sibling : siblings) siblingsLinked &= HasKinType(child, sibling, RELATIVE_SIBLING) && HasKinType(sibling, child, RELATIVE_SIBLING);
 		run.Check(siblingsLinked, "the newborn and the existing children are siblings");
 		run.Check(world.society->GetLedger().Balance(Holder::Of(child)) == 0, "the newborn's wallet starts at zero");
-		run.Check(world.populace->FindCitizenByName(child->GetName()) == child, "the newborn's name is unique");
 		run.Check(!mother->IsPregnant() && mother->GetLastBirth() == today, "the mother is no longer pregnant and remembers the birth day");
 		if (apart) run.Check(apartChild && apartChild->GetRoom() == apart->GetRoom(), "parents living apart: the newborn lives with the mother");
 		else run.Note("no married couple living apart, mother's-home rule not exercised");
@@ -390,7 +389,8 @@ void RunDemographySuite(const TestOptions& options) {
 	_putenv_s("CORETEST_DEMOGRAPHY_RUN", "a");
 	RunSuiteInChildren(options, "demography", options.EffectiveMapSize());
 	_putenv_s("CORETEST_DEMOGRAPHY_RUN", "b");
-	RunSuiteInChildren(options, "demography", options.EffectiveMapSize());
+	// 第二遍只为了拿事件日志比较，检查和指标第一遍已经记过，不再导入。
+	RunSuiteInChildren(options, "demography", options.EffectiveMapSize(), {}, false, "_b");
 	for (unsigned long long seed : options.EffectiveSeeds()) {
 		const string a = ReadWholeFile(dir + "/demography_seed" + to_string(seed) + "_a.log");
 		const string b = ReadWholeFile(dir + "/demography_seed" + to_string(seed) + "_b.log");

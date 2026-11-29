@@ -9,7 +9,8 @@
 - **人口推进**(2026-11-27)：跨天段里`Economy::Daily`(及`onDeparted`)之后、`Immigration::Daily`之前调`Demography::Daily`(自然死亡/出生/怀孕/配对结婚同居/成年搬出，见`populace/demography.md`)，整份报告交给`hooks.onDemography`；`Step`的可选参数`demographyOut`把报告带回给调用方(UE写日汇总日志、测试统计)。
 - **两个"玩家的人"**：`controlledCitizen`=Pawn就是他时的市民，只用于扣瞌睡值；`protectedCitizen`=玩家所扮演的市民(开车/坐公交时也算，UE用`GetPlayerCitizen`)，离城判定和人口推进都跳过他，空时取`controlledCitizen`。
 - 经济链只在`crossedDay`且产业/社会/地图/人口都在时才跑。账本总和校验留给调用方(UE打日志，测试做断言)。
-- `TickPopulace/TickSociety`单独暴露，跳时间"同一时刻反复Tick排空到期计时器"要用。
+- `TickPopulace/TickSociety`单独暴露，跳时间"同一时刻反复Tick排空到期计时器"要用，批数上限`kTimeSkipMaxDrainRounds`(256)。
+- **跳时间的步法**(2026-11-29)：`NextTimeSkipStop(now, target)`给出下一站=`kTimeSkipMaxStepHours`(1)小时后、下一个0点、target里最早的(0点单独成站，保证每天的每日体恰好跑一次；单步要短于任何循环计时器的间隔)。UE的`AForeverFrameworkActor::RunTimeSkipBudget`、CoreTest econ套件前3天的按小时步进、perform套件的`skip15`都调它，改步长只改这一处。
 - **强制睡觉**(2026-11-26)：`TickPopulace`在`Populace::Tick`之后取`ConsumeForcedSleepers()`(瞌睡值掉到0、已经被强制睡下的市民)。
   只有玩家正在操控的市民扣瞌睡值(`Populace::Tick`收`hooks.controlledCitizen`)，所以名单里最多就他一个，世界要跟着跳过这16小时：Core现场构造一条`PlayerSleepChange("16")`交给`hooks.onCitizenChanges`，
   UE层执行它时跳时间。这条逻辑不经过任何脚本。

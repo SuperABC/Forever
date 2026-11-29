@@ -3,26 +3,22 @@
 #include "test_framework.h"
 #include "world_build.h"
 
-#include "common/json.h"
 #include "common/step.h"
 #include "map/map.h"
-#include "map/building.h"
-#include "map/room.h"
 #include "populace/populace.h"
 #include "player/player.h"
 #include "society/society.h"
 
 #include <algorithm>
 #include <chrono>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
 
 using namespace std;
 
-// perf套件(子进程里)：车行寻路耗时分布、每日tick耗时分布，与 Source/Test/budgets.json 对比。
-// 预算只告警(Note)，不判失败，首版基线稳定后再收紧。
+// perf套件(子进程里)：每日tick耗时分布、按UE跳时间的步法跳15天的分域耗时。只记指标，不判失败。
+// 生成各阶段耗时见所有世界子进程都记的stage.*；车位间车辆寻路的耗时和失败率在route套件(样本更多)。
+// 2026-11-29删掉了预算文件budgets.json(阈值是实测的20~60倍、超了只写进不落json的Note，等于没有)和这里重复route套件的寻路抽样。
 
 namespace {
 	struct Stats { double p50 = 0, p95 = 0, max = 0; };
@@ -37,57 +33,11 @@ namespace {
 		return stats;
 	}
 
-	double LoadBudget(const TestOptions& options, const string& key) {
-		ifstream in(options.sourceRoot + "/Test/budgets.json");
-		if (!in) return 0;
-		stringstream buffer;
-		buffer << in.rdbuf();
-		const string text = buffer.str();
-		const size_t at = text.find("\"" + key + "\"");
-		if (at == string::npos) return 0;
-		const size_t colon = text.find(':', at);
-		return colon == string::npos ? 0 : atof(text.c_str() + colon + 1);
-	}
-
-	void Report(const TestOptions& options, const string& name, const Stats& stats, const char* unit) {
+	void Report(const string& name, const Stats& stats, const char* unit) {
 		TestRun& run = TestRun::Get();
 		run.Metric(name + " p50", stats.p50, unit);
 		run.Metric(name + " p95", stats.p95, unit);
 		run.Metric(name + " max", stats.max, unit);
-		const double budget = LoadBudget(options, name + ".p95");
-		if (budget > 0 && stats.p95 > budget) {
-			run.Note("PERF WARNING: " + name + " p95 " + to_string(stats.p95) + unit + " exceeds budget " + to_string(budget) + unit);
-		}
-	}
-
-	struct SlotRef { Room* room; ParkingSlot* slot; };
-
-	void MeasureRouting(TestWorld& world, const TestOptions& options) {
-		TestRun& run = TestRun::Get();
-		vector<SlotRef> slots;
-		for (const auto& [name, building] : world.map->GetBuildings()) {
-			for (Room* room : building->GetRooms()) {
-				// offRoad车位(船位/机位这类)不在车行图里，不参与公路寻路抽样；它们的核对在route套件。
-				for (ParkingSlot* slot : room->GetParkingSlots()) if (slot->navigationNode && !slot->offRoad) slots.push_back({ room, slot });
-			}
-		}
-		run.Check(slots.size() > 1, "world has parking slots to route between");
-		if (slots.size() < 2) return;
-		const int samples = options.quick ? 200 : 1000;
-		vector<double> millis;
-		int failed = 0;
-		for (int i = 0; i < samples; i++) {
-			const SlotRef& from = slots[(static_cast<size_t>(i) * 7919) % slots.size()];
-			const SlotRef& to = slots[(static_cast<size_t>(i) * 104729 + 13) % slots.size()];
-			const auto begin = chrono::steady_clock::now();
-			const Map::VehicleRoutePlan plan = world.map->PlanVehicleRouteFromSlot(from.room, from.slot, to.slot->navigationNode->GetId(), 4.5f);
-			millis.push_back(chrono::duration<double, milli>(chrono::steady_clock::now() - begin).count());
-			if (plan.status != Map::VehicleRoutePlan::OK) failed++;
-		}
-		Stats stats = Summarize(millis);
-		Report(options, "route", stats, "ms");
-		run.Metric("route failures", failed, "");
-		run.Check(failed * 20 <= samples, "at most 5% of random slot-to-slot routes fail", to_string(failed) + "/" + to_string(samples));
 	}
 
 	void MeasureDailyTick(TestWorld& world, const TestOptions& options) {
@@ -112,13 +62,13 @@ namespace {
 			WorldStep::Step(domains, crossed, WorldStepHooks());
 			seconds.push_back(chrono::duration<double>(chrono::steady_clock::now() - begin).count());
 		}
-		Report(options, "daily_tick", Summarize(seconds), "s");
+		Report("daily_tick", Summarize(seconds), "s");
 		// 规模外推：按每千市民的单日耗时。
 		const double citizens = static_cast<double>(world.populace->GetCitizens().size());
 		if (citizens > 0) TestRun::Get().Metric("daily tick per 1000 citizens", Summarize(seconds).p50 / citizens * 1000.0, "s");
 	}
 
-	// 跳时间15天(死亡复活用的天数)的Core部分，步法同AForeverFrameworkActor::RunTimeSkipBudget：每步最多1小时、0点单独成站，
+	// 跳时间15天(死亡复活用的天数)的Core部分，步法和AForeverFrameworkActor::RunTimeSkipBudget共用WorldStep::NextTimeSkipStop：每步最多1小时、0点单独成站，
 	// 每步Step之后同一时刻反复TickPopulace/TickSociety排空到期项。不含UE层(应用Change、Actor、渲染)。分域耗时见WorldStepProfile。
 	void MeasureTimeSkip(TestWorld& world) {
 		TestRun& run = TestRun::Get();
@@ -139,17 +89,10 @@ namespace {
 		int drainRounds = 0;
 		const auto begin = chrono::steady_clock::now();
 		while (*world.player->GetTime() < target) {
-			Time next = *world.player->GetTime();
-			next.AddHours(1);
-			Time midnight = *world.player->GetTime();
-			midnight.SetTime(0, 0, 0, 0);
-			midnight.AddDays(1);
-			if (midnight < next) next = midnight;
-			if (target < next) next = target;
-			world.player->SetTime(next);
+			world.player->SetTime(WorldStep::NextTimeSkipStop(*world.player->GetTime(), target));
 			WorldStep::Step(domains, world.player->CrossDay(), hooks);
 			RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
-			for (int round = 0; round < 256; round++) {
+			for (int round = 0; round < WorldStep::kTimeSkipMaxDrainRounds; round++) {
 				const bool populaceDue = world.populace->HasDueTimers(*world.player->GetTime());
 				const bool societyDue = world.society->HasDueTimers(*world.player->GetTime());
 				if (!populaceDue && !societyDue) break;
@@ -179,16 +122,7 @@ namespace {
 }
 
 void PerfSuiteBody(TestWorld& world, const TestOptions& options) {
-	for (const WorldStage& stage : world.stages) {
-		TestRun::Get().Metric("generate." + stage.name, stage.seconds, "s");
-		const double budget = LoadBudget(options, "generate." + stage.name);
-		if (budget > 0 && stage.seconds > budget) {
-			TestRun::Get().Note("PERF WARNING: generate." + stage.name + " " + to_string(stage.seconds) + "s exceeds budget " + to_string(budget) + "s");
-		}
-	}
-	RecordMemory("perform: before routing");
-	MeasureRouting(world, options);
-	RecordMemory("perform: after routing");
+	RecordMemory("perform: before daily ticks");
 	MeasureDailyTick(world, options);
 	RecordMemory("perform: after daily ticks");
 	MeasureTimeSkip(world);

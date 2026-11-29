@@ -12,6 +12,7 @@
 - 备弹资产重量/体积很小(0.01~0.02)；武器资产重量3~4.5、体积8~10；`WeaponMod::ammoType`引用备弹资产id。
 - 投掷物是`Object`机动性：能拿在手上、放进容器，不能挂肩膀。烟雾弹网格用引擎自带球体`/Engine/BasicShapes/Sphere`，`meshScale=0.1`(直径10cm的小球，和投掷预览里"没有meshPath时缩到0.1"一致)；没有脚本，扔出去后不会自己消失。
 - `GetName()`必须全局唯一：`GetType()`+id现拼，计数器存档见`Dependence/common/mod.md`。
+- `GetDisplay()`返回"烟雾弹"(投掷列表显示，2026-11-29)。
 
 ## 依赖关系
 

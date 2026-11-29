@@ -67,4 +67,12 @@ public:
 	// 单独Tick人口/社会域，跳时间排空到期计时器时反复调用。
 	static void TickPopulace(const WorldDomains& domains, bool crossedDay, RequestImplement& request, const WorldStepHooks& hooks);
 	static void TickSociety(const WorldDomains& domains, bool crossedDay, RequestImplement& request, const WorldStepHooks& hooks);
+
+	// 跳时间单步最长的游戏时间(小时)：必须小于任何循环计时器的间隔，见jump_time的文档。
+	static constexpr int kTimeSkipMaxStepHours = 1;
+	// 同一时刻反复TickPopulace/TickSociety排空到期计时器的批数上限(防死循环)。
+	static constexpr int kTimeSkipMaxDrainRounds = 256;
+	// 跳时间的下一站：kTimeSkipMaxStepHours小时后、下一个0点、target，取最早的。0点单独成站保证
+	// 每个日子的"每日体"恰好跑一次。UE的跳时间和测试的按小时步进共用这一份。
+	static Time NextTimeSkipStop(const Time& now, const Time& target);
 };

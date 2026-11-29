@@ -11,7 +11,7 @@
 所有权，析构时delete），别处（`Option::dialogs`、`Script::MatchEvent`返回的`ScriptAction`）
 一律用裸指针引用，绝不delete。分支选项里嵌套的`dialogs`/`changes`本体（`Script::BuildDialogs`
 解析时`new`出）不在`Milestone`的顶层列表里，由包含该分支段的`Dialog`在析构时递归`delete`——`Option`是被拷贝的值类型，
-不能由它释放。
+不能由它释放。载入中途抛异常(嵌套内容还没交给`Dialog`)时由`Script::BuildDialogs`的guard释放，见`Core/story/script.md`"载入失败的回收"。
 
 ## 语音(`voice`)
 

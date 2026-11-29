@@ -74,3 +74,4 @@ input/output cache库存和已开工未结算的`pendingProduction`。
 - 世界里已不存在的仓库/工坊（mod变了）的库存直接丢弃。
 - 货物流水`flows`是当天`Tick`的派生结果，不存。
 - 段是必须存在的，没有工业段的存档拒绝读取（所有存档段都是必须的）。
+- 读档失败(含`Init`里抛异常)时新建的`Industry`由`unique_ptr`释放；工业段不写别的域，见`Core/common/save.md`"读档失败的回收"。

@@ -92,6 +92,16 @@ bool Asset::IsValid() const { return builtin || mod != nullptr; }
 const string& Asset::GetName() const { return name; }
 const string& Asset::GetType() const { return type; }
 
+string Asset::GetDisplayName() const {
+	if (!mod) return name;
+	// 先拷走：mod的GetDisplay默认返回GetName()，两者可能是同一块mod内部缓冲。
+	const char* display = mod->GetDisplay();
+	const string text = display ? string(display) : string();
+	// 没重写(默认退回mod自己现拼的实例名)时用Asset记下的名字：读档后Asset名是存档里的，mod实例名是新拼的。
+	if (text.empty() || text == mod->GetName()) return name;
+	return text;
+}
+
 AssetMobility Asset::GetMobility() const { return mobility; }
 float Asset::GetWeight() const { return weight; }
 float Asset::GetSize() const { return size; }

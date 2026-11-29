@@ -218,9 +218,9 @@ void UForeverRoadnetFrameworkComponent::BuildPathRoadMeshes() {
 		dir2D /= len;
 		FVector offset(-dir2D.Y * halfWidth, dir2D.X * halfWidth, 0.f);
 
-		float z = ROADNET_HEIGHT_EPSILON;
-		FVector from(start.GetX() * ROAD_WORLD_SCALE, start.GetY() * ROAD_WORLD_SCALE, z);
-		FVector to(end.GetX() * ROAD_WORLD_SCALE, end.GetY() * ROAD_WORLD_SCALE, z);
+		// 高度取小路两端节点的z(=所在地块的平台高度，Lot::GetZ)，和大路一样换算+抬一点防z-fighting。
+		FVector from(start.GetX() * ROAD_WORLD_SCALE, start.GetY() * ROAD_WORLD_SCALE, start.GetZ() * ROAD_WORLD_SCALE + ROADNET_HEIGHT_EPSILON);
+		FVector to(end.GetX() * ROAD_WORLD_SCALE, end.GetY() * ROAD_WORLD_SCALE, end.GetZ() * ROAD_WORLD_SCALE + ROADNET_HEIGHT_EPSILON);
 
 		int32 base = vertices.Num();
 		vertices.Add(from - offset); vertices.Add(to - offset); vertices.Add(to + offset); vertices.Add(from + offset);

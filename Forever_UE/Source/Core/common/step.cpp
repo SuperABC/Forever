@@ -16,11 +16,23 @@
 #include "story/story.h"
 #include "player/player.h"
 #include "polit/polit.h"
+#include "common/utility.h"
 
 #include <chrono>
 
 
 using namespace std;
+
+Time WorldStep::NextTimeSkipStop(const Time& now, const Time& target) {
+	Time next = now;
+	next.AddHours(kTimeSkipMaxStepHours);
+	Time midnight = now;
+	midnight.SetTime(0, 0, 0, 0);
+	midnight.AddDays(1);
+	if (midnight < next) next = midnight;
+	if (target < next) next = target;
+	return next;
+}
 
 namespace {
 	// 作用域计时：hooks.profile非空时把这段的墙钟秒累加到*slot。

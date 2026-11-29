@@ -98,14 +98,6 @@ void UForeverConfigBridgeSubsystem::SetModEnabled(const FString& ConceptKey, con
 	Config::SetModEnabled(TCHAR_TO_UTF8(*ConceptKey), TCHAR_TO_UTF8(*ModId), bEnabled);
 }
 
-bool UForeverConfigBridgeSubsystem::IsModLocked(const FString& ConceptKey, const FString& ModId) const {
-	// 锁定判定不看concept，只认mod id字符串，和Registry::CheckModRegistered同一套匹配
-	// 规则——ConceptKey这个参数只是为了和GetModRows()的FModRow对称，调用方传什么
-	// 都不影响结果。
-	(void)ConceptKey;
-	return ComputeRequiredModIds().Contains(ModId);
-}
-
 TArray<FString> UForeverConfigBridgeSubsystem::GetResourceRootPaths() const {
 	TArray<FString> result;
 	for (const std::string& path : Config::GetResourceRootPaths()) {

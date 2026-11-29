@@ -76,7 +76,7 @@ Core在瞌睡值掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 
 `ForRangeChange::changes`（循环体）是`ForRangeChange`自己持有的本体，析构时逐个`delete`（`Script::BuildChanges`解析`do`
 时`new`出来的）。其余Change的本体都由`Milestone::changes`持有（`OBJECT_HOLDER`）；`Option::changes`引用的嵌套Change
-由包含该分支段的`Dialog`析构时回收，见`dialog.md`；`Script::BuildChanges`解析中途抛异常时已`new`出的Change由函数内的guard释放。
+由包含该分支段的`Dialog`析构时回收，见`dialog.md`；载入`.script`中途抛异常时，已`new`出的Event/Change/Dialog/Milestone(含分支选项的嵌套内容)都由`Script`解析函数里的guard释放，见`Core/story/script.md`"载入失败的回收"。
 
 ## `SetValueChange`
 

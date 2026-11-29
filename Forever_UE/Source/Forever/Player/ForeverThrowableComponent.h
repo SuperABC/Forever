@@ -19,7 +19,10 @@ struct FThrowListItem
 	GENERATED_BODY()
 
 	UPROPERTY()
-	FString type; // 资产id
+	FString type; // 资产id(激活用)
+
+	UPROPERTY()
+	FString display; // 给玩家看的名字(AssetMod::GetDisplay())
 
 	UPROPERTY()
 	int32 count = 0;
@@ -102,6 +105,7 @@ private:
 	struct FThrowableEntry {
 		std::string type;
 		int count = 0;
+		std::string display; // Asset::GetDisplayName()，投掷列表显示用
 		std::string meshPath;
 		float meshScale = 1.f;
 	};

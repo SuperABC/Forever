@@ -580,6 +580,16 @@ Society* SocietySaveCodec::Load(const SaveArchive& archive, Map& map, Populace& 
 		auto citizenAt = [&](int index) -> Citizen* {
 			return (index >= 0 && index < static_cast<int>(citizens.size())) ? citizens[index] : nullptr;
 			};
+		// 市民身上记的岗位指向guard持有的Job：失败时guard删Job之前先撤回(改回读之前的值)，否则退回
+		// 重新生成社会时RecruitCitizens看到的是悬空的GetJob()。undo声明在guard之后，析构在它之前。
+		struct JobUndo {
+			vector<pair<Citizen*, Job*>> previous;
+			bool released = false;
+			~JobUndo() {
+				if (released) return;
+				for (auto it = previous.rbegin(); it != previous.rend(); ++it) it->first->SetJob(it->second);
+			}
+		} undo;
 
 		uint32_t organizationCount = r.U32();
 		for (uint32_t i = 0; i < organizationCount && !r.Failed(); i++) {
@@ -623,6 +633,7 @@ Society* SocietySaveCodec::Load(const SaveArchive& archive, Map& map, Populace& 
 				if (job->script && !jobName.empty()) job->script->SetValue("name", ValueType(jobName));
 				if (occupant) {
 					job->SetOccupant(occupant);
+					undo.previous.emplace_back(occupant, occupant->GetJob());
 					occupant->SetJob(job);
 				}
 			}
@@ -713,6 +724,7 @@ Society* SocietySaveCodec::Load(const SaveArchive& archive, Map& map, Populace& 
 		for (auto& [experience, index] : pendingOrganizations) {
 			if (experience) experience->organization = organizationAt(index);
 		}
+		undo.released = true;
 		return guard.release();
 	}
 	catch (...) {

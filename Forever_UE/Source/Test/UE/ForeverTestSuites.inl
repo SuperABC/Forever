@@ -105,17 +105,55 @@ void UForeverTestSubsystem::RunSaveLoadVerify()
 	Check(RestoredTime.Left(10) == SavedTime.Left(10), TEXT("saveload: game date survives"), SavedTime + TEXT(" vs ") + RestoredTime);
 }
 
-// commute：跳到早高峰前(07:50)，把时间流速调高实时跑过通勤高峰到09:00，记录帧时间和异步寻路队列，再等队列排空。
+// commute：跳到出门潮前一分钟(08:59，岗位脚本的leave_home计时器在08:00/09:00/10:00整点触发，09:00那一波人最多)，
+// 时间流速调到1(现实1秒=游戏1分钟)，采样CommuteSampleSeconds秒：09:00整点一大批市民同时寻路出门，记帧、异步寻路队列峰值、在路上的人数峰值。
+// 市民走路按现实时间走(和时间流速无关)，所以采样结束时路上还有大量步行者，junction接着用。
+// 以前是07:50出发、流速60(现实1秒=游戏1小时)跑到09:00：实际只采到1秒多，而且在09:00那一波出门之前就结束了。
+namespace {
+	constexpr int32 kCommuteSkipHour = 8, kCommuteSkipMinute = 59;
+	constexpr double kCommuteFlow = 1.0;
+	constexpr double kCommuteMinSampleSeconds = 20.0;
+	constexpr double kJunctionSettleSeconds = 5.0;
+	// 路口采样至少这么久(现实秒)：市民走路按现实时间，约1.4m/s，太短的话附近的人还没走到横道。
+	constexpr double kJunctionMinSampleSeconds = 30.0;
+	// 选路口时只数路线上这个距离(UE单位，沿路线)以内就要过横道的步行者。
+	constexpr double kJunctionApproachDistance = 4000.0;
+	constexpr float kTestWorldScale = 1000.f; // 地图单位 -> UE单位(和POPULACE_WORLD_SCALE/ROAD_WORLD_SCALE一致)
+}
+
+void UForeverTestSubsystem::SetTimeFlow(double Ratio)
+{
+	if (AForeverFrameworkActor* Actor = Framework.Get()) {
+		if (Actor->GetPlayer()) Actor->GetPlayer()->GetSettings().Set(GlobalSettings::kTimeFlowRatio, ValueType(Ratio));
+	}
+}
+
+int32 UForeverTestSubsystem::CountWalkingCitizens() const
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	if (!Actor || !Actor->GetPopulace()) return 0;
+	UForeverPopulaceFrameworkComponent* PopulaceFramework = Actor->FindComponentByClass<UForeverPopulaceFrameworkComponent>();
+	int32 Walking = 0;
+	for (Citizen* C : Actor->GetPopulace()->GetCitizens()) {
+		if (!C) continue;
+		if (C->IsWalking()) { Walking++; continue; }
+		ACitizenElement* Element = PopulaceFramework ? PopulaceFramework->FindActiveCitizen(C) : nullptr;
+		if (Element && Element->GetWalkDestination()) Walking++;
+	}
+	return Walking;
+}
+
 void UForeverTestSubsystem::BeginCommute()
 {
 	AForeverFrameworkActor* Actor = Framework.Get();
 	if (!Actor || !Actor->GetPlayer()) {
 		Check(false, TEXT("commute: framework available"));
 		WriteReport(TEXT("commute"));
+		Phase = EPhase::Finish;
 		return;
 	}
 	Time target = *Actor->GetPlayer()->GetTime();
-	target.SetTime(7, 50, 0, 0);
+	target.SetTime(kCommuteSkipHour, kCommuteSkipMinute, 0, 0);
 	if (!(*Actor->GetPlayer()->GetTime() < target)) target.AddDays(1);
 	CommutePhaseStart = FPlatformTime::Seconds();
 	CommuteLastLog = 0.0;
@@ -123,7 +161,7 @@ void UForeverTestSubsystem::BeginCommute()
 	CommuteLastProgress = FPlatformTime::Seconds();
 	UE_LOG(LogTemp, Display, TEXT("ForeverTest commute: begin skip %s -> %s"), UTF8_TO_TCHAR(Actor->GetPlayer()->GetTime()->ToString(true, true).c_str()), UTF8_TO_TCHAR(target.ToString(true, true).c_str()));
 	Actor->BeginTimeSkip(target);
-	Check(Actor->IsTimeSkipping(), TEXT("commute: time skip to 07:50 started"));
+	Check(Actor->IsTimeSkipping(), TEXT("commute: time skip to 08:59 started"));
 }
 
 void UForeverTestSubsystem::TickCommute(float DeltaTime)
@@ -131,6 +169,7 @@ void UForeverTestSubsystem::TickCommute(float DeltaTime)
 	AForeverFrameworkActor* Actor = Framework.Get();
 	if (!Actor) { Phase = EPhase::Finish; return; }
 	const double Now = FPlatformTime::Seconds();
+	const double CommuteSampleSeconds = FMath::Max(PerfSeconds, kCommuteMinSampleSeconds);
 	switch (Phase) {
 	case EPhase::CommuteSkip:
 		if (Actor->IsTimeSkipping()) {
@@ -158,10 +197,12 @@ void UForeverTestSubsystem::TickCommute(float DeltaTime)
 		}
 		if (!Actor->IsTimeSkipping()) {
 			Metric(TEXT("commute.skip_seconds"), Now - CommutePhaseStart, TEXT("s"));
-			if (!WantSuite(TEXT("commute")) && WantSuite(TEXT("traffic"))) { BeginTraffic(); break; }
-			Actor->GetPlayer()->GetSettings().Set(GlobalSettings::kTimeFlowRatio, ValueType(60.0)); // 70分钟的高峰压缩到约70秒
+			if (!WantSuite(TEXT("commute")) && !WantSuite(TEXT("junction")) && WantSuite(TEXT("traffic"))) { BeginTraffic(); break; }
+			SetTimeFlow(kCommuteFlow);
 			CommuteFrames.Reset();
-			CommutePeakPending = 0;
+			BeginUnits();
+			CommutePeakPending = CommutePeakWalking = 0;
+			CommuteLastWalkScan = 0.0;
 			CommutePhaseStart = Now;
 			Phase = EPhase::CommuteRun;
 		}
@@ -174,33 +215,37 @@ void UForeverTestSubsystem::TickCommute(float DeltaTime)
 	case EPhase::CommuteRun: {
 		CommuteFrames.Add(DeltaTime);
 		CommutePeakPending = FMath::Max(CommutePeakPending, UForeverPopulaceFrameworkComponent::GetPendingPathfindingTasks());
+		if (Now - CommuteLastWalkScan >= 1.0) {
+			CommuteLastWalkScan = Now;
+			CommutePeakWalking = FMath::Max(CommutePeakWalking, CountWalkingCitizens());
+		}
+		if (Now - CommutePhaseStart < CommuteSampleSeconds) break;
+		CommuteEndClock = UTF8_TO_TCHAR(Actor->GetPlayer()->GetTime()->ToString(true, true).c_str());
+		TArray<float> Sorted = CommuteFrames;
+		Sorted.Sort();
+		if (Sorted.Num() > 0) {
+			double Sum = 0;
+			int32 Over100 = 0, Over250 = 0;
+			for (float T : Sorted) { Sum += T; if (T > 0.1f) Over100++; if (T > 0.25f) Over250++; }
+			auto Percentile = [&](double P) { return static_cast<double>(Sorted[FMath::Min(Sorted.Num() - 1, static_cast<int32>(Sorted.Num() * P))]) * 1000.0; };
+			Metric(TEXT("commute.frames"), Sorted.Num());
+			Metric(TEXT("commute.avg"), Sum / Sorted.Num() * 1000.0, TEXT("ms"));
+			Metric(TEXT("commute.p95"), Percentile(0.95), TEXT("ms"));
+			Metric(TEXT("commute.p99"), Percentile(0.99), TEXT("ms"));
+			Metric(TEXT("commute.max"), static_cast<double>(Sorted.Last()) * 1000.0, TEXT("ms"));
+			Metric(TEXT("commute.over100ms"), Over100);
+			Metric(TEXT("commute.over250ms"), Over250);
+			Check(Sorted.Last() < 1.0f, TEXT("commute: no frame over 1s during the morning rush"), FString::Printf(TEXT("max %.0fms"), Sorted.Last() * 1000.0));
+		}
+		ReportUnits(TEXT("commute"));
+		Metric(TEXT("commute.peak_pending_pathfinding"), CommutePeakPending);
+		Metric(TEXT("commute.peak_walking_citizens"), CommutePeakWalking);
 		Time nine = *Actor->GetPlayer()->GetTime();
 		nine.SetTime(9, 0, 0, 0);
-		const bool bDone = !(*Actor->GetPlayer()->GetTime() < nine) || Now - CommutePhaseStart > 240.0;
-		if (bDone) {
-			CommuteEndClock = UTF8_TO_TCHAR(Actor->GetPlayer()->GetTime()->ToString(true, true).c_str());
-			TArray<float> Sorted = CommuteFrames;
-			Sorted.Sort();
-			if (Sorted.Num() > 0) {
-				double Sum = 0;
-				int32 Over100 = 0, Over250 = 0;
-				for (float T : Sorted) { Sum += T; if (T > 0.1f) Over100++; if (T > 0.25f) Over250++; }
-				auto Percentile = [&](double P) { return static_cast<double>(Sorted[FMath::Min(Sorted.Num() - 1, static_cast<int32>(Sorted.Num() * P))]) * 1000.0; };
-				Metric(TEXT("commute.frames"), Sorted.Num());
-				Metric(TEXT("commute.avg"), Sum / Sorted.Num() * 1000.0, TEXT("ms"));
-				Metric(TEXT("commute.p95"), Percentile(0.95), TEXT("ms"));
-				Metric(TEXT("commute.p99"), Percentile(0.99), TEXT("ms"));
-				Metric(TEXT("commute.max"), static_cast<double>(Sorted.Last()) * 1000.0, TEXT("ms"));
-				Metric(TEXT("commute.over100ms"), Over100);
-				Metric(TEXT("commute.over250ms"), Over250);
-				Check(Sorted.Last() < 1.0f, TEXT("commute: no frame over 1s during the morning rush"), FString::Printf(TEXT("max %.0fms"), Sorted.Last() * 1000.0));
-			}
-			Metric(TEXT("commute.peak_pending_pathfinding"), CommutePeakPending);
-			Check(Now - CommutePhaseStart <= 240.0, TEXT("commute: reached 09:00 within the time limit"), CommuteEndClock);
-			Actor->GetPlayer()->GetSettings().Set(GlobalSettings::kTimeFlowRatio, ValueType(10.0));
-			CommutePhaseStart = Now;
-			Phase = EPhase::CommuteDrain;
-		}
+		Check(!(*Actor->GetPlayer()->GetTime() < nine), TEXT("commute: the sample covers the 09:00 leave-home wave"), CommuteEndClock);
+		// 出门潮真的发生了：采样期间同时在路上的人不是0(全城没人出门说明岗位脚本/计时器没生效，这个场景就白测了)。
+		Check(CommutePeakWalking > 0, TEXT("commute: citizens are walking during the rush"), FString::Printf(TEXT("peak %d walking"), CommutePeakWalking));
+		BeginCommuteDrain();
 		break;
 	}
 	case EPhase::CommuteDrain:
@@ -210,17 +255,160 @@ void UForeverTestSubsystem::TickCommute(float DeltaTime)
 			Check(Left == 0, TEXT("commute: async pathfinding queue drains after the rush"), FString::Printf(TEXT("%d tasks left"), Left));
 			Check(Actor->GetSociety()->GetLedger().Total() == 0, TEXT("commute: ledger total is zero after the rush"));
 			WriteReport(TEXT("commute"));
-			if (WantSuite(TEXT("ride"))) BeginRide();
+			if (WantSuite(TEXT("junction"))) BeginJunction();
+			else if (WantSuite(TEXT("ride"))) BeginRide();
 			else Phase = WantSuite(TEXT("saveload")) ? EPhase::SaveLoadSave : EPhase::Finish;
 		}
+		break;
+	case EPhase::JunctionSettle:
+	case EPhase::JunctionRun:
+		TickJunction(DeltaTime);
 		break;
 	default:
 		break;
 	}
 }
 
+void UForeverTestSubsystem::BeginCommuteDrain()
+{
+	SetTimeFlow(10.0);
+	CommutePhaseStart = FPlatformTime::Seconds();
+	Phase = EPhase::CommuteDrain;
+}
+
+// junction：出门潮之后(路上还有大量步行者)，用每个在走的市民的剩余路线找出"接下来要过它的人行横道的人数"最多的路口，
+// 把玩家放到这个路口人数最多的那条横道的一端(人行道上)，等kJunctionSettleSeconds秒让附近的市民Actor流式生成出来，
+// 再采样PerfSeconds秒。采样期间数持有这个路口横道的行人(JunctionTraffic::GetCrosswalkHolders)：见过的不同行人数、同时在横道上的峰值。
+void UForeverTestSubsystem::BeginJunction()
+{
+	auto Fail = [this](const FString& Name, const FString& Detail) {
+		Check(false, Name, Detail);
+		WriteReport(TEXT("junction"));
+		if (WantSuite(TEXT("ride"))) BeginRide();
+		else Phase = WantSuite(TEXT("saveload")) ? EPhase::SaveLoadSave : EPhase::Finish;
+	};
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	UForeverPopulaceFrameworkComponent* PopulaceFramework = Actor ? Actor->FindComponentByClass<UForeverPopulaceFrameworkComponent>() : nullptr;
+	JunctionTraffic* Junctions = Actor && Actor->GetTrafficFramework() ? Actor->GetTrafficFramework()->GetJunctionTraffic() : nullptr;
+	if (!Actor || !Controller || !Controller->GetPawn() || !PopulaceFramework || !Junctions || !Actor->GetPopulace()) {
+		Fail(TEXT("junction: framework, player pawn and junction traffic available"), FString());
+		return;
+	}
+
+	// 每个在走的市民，沿剩余路线往前kJunctionApproachDistance以内，第一段正好是人行横道的，给那个路口和那条横道各记一人。
+	// 只数"快走到横道的人"：路线更远处才过横道的人，采样的这点时间里走不到；而且只有玩家附近的市民有Actor，Actor才真的按横道放行过马路。
+	TMap<int32, int32> WalkersByJunction;
+	TMap<const Connection*, int32> WalkersByCrosswalk;
+	TArray<FVector> Path;
+	for (Citizen* C : Actor->GetPopulace()->GetCitizens()) {
+		if (!C || !PopulaceFramework->GetRoutePath(C, Path)) continue;
+		double Along = 0.0;
+		for (int32 I = 0; I + 1 < Path.Num() && Along <= kJunctionApproachDistance; I++) {
+			const Connection* Crosswalk = Junctions->FindCrosswalk(Path[I].X / kTestWorldScale, Path[I].Y / kTestWorldScale,
+				Path[I + 1].X / kTestWorldScale, Path[I + 1].Y / kTestWorldScale);
+			Along += FVector::Dist2D(Path[I], Path[I + 1]);
+			if (!Crosswalk) continue;
+			const int32 Id = Junctions->GetJunctionId(Crosswalk);
+			if (Id < 0) continue;
+			WalkersByJunction.FindOrAdd(Id)++;
+			WalkersByCrosswalk.FindOrAdd(Crosswalk)++;
+			break;
+		}
+	}
+	JunctionId = -1;
+	JunctionRoutedWalkers = 0;
+	for (const TPair<int32, int32>& Pair : WalkersByJunction) {
+		if (Pair.Value > JunctionRoutedWalkers) { JunctionRoutedWalkers = Pair.Value; JunctionId = Pair.Key; }
+	}
+	Metric(TEXT("junction.candidate_junctions"), WalkersByJunction.Num());
+	Metric(TEXT("junction.routed_walkers"), JunctionRoutedWalkers);
+	if (JunctionId < 0) {
+		Fail(TEXT("junction: some walking citizen's route crosses a crosswalk"), FString::Printf(TEXT("%d walking citizens"), CountWalkingCitizens()));
+		return;
+	}
+	const Connection* Best = nullptr;
+	int32 BestCount = -1;
+	for (const JunctionTraffic::CrosswalkHolders& Item : Junctions->GetCrosswalkHolders(JunctionId, 0.0)) {
+		const int32* Count = WalkersByCrosswalk.Find(Item.connection);
+		if (Count && *Count > BestCount) { BestCount = *Count; Best = Item.connection; }
+	}
+	if (!Best) {
+		Fail(TEXT("junction: the chosen junction has a crosswalk"), FString::FromInt(JunctionId));
+		return;
+	}
+	// 横道起点是人行道上的锚点(带路面高度)，玩家脚底放在这里，胶囊中心再抬半高。
+	const Node Anchor = Best->GetStart();
+	APawn* Pawn = Controller->GetPawn();
+	float HalfHeight = 100.f;
+	if (ACharacter* Character = Cast<ACharacter>(Pawn)) HalfHeight = Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector Feet(Anchor.GetX() * kTestWorldScale, Anchor.GetY() * kTestWorldScale, Anchor.GetZ() * kTestWorldScale);
+	Pawn->SetActorLocation(Feet + FVector(0.f, 0.f, HalfHeight + 20.f), false, nullptr, ETeleportType::TeleportPhysics);
+	UE_LOG(LogTemp, Display, TEXT("ForeverTest junction: junction %d, %d walkers routed through it, player at %s"), JunctionId, JunctionRoutedWalkers, *Feet.ToString());
+
+	JunctionCrossers.Reset();
+	JunctionPeakCrossing = 0;
+	JunctionFrames.Reset();
+	JunctionStart = JunctionLastScan = FPlatformTime::Seconds();
+	Phase = EPhase::JunctionSettle;
+}
+
+void UForeverTestSubsystem::TickJunction(float DeltaTime)
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	JunctionTraffic* Junctions = Actor && Actor->GetTrafficFramework() ? Actor->GetTrafficFramework()->GetJunctionTraffic() : nullptr;
+	if (!Actor || !Junctions) {
+		Check(false, TEXT("junction: junction traffic still available"));
+		WriteReport(TEXT("junction"));
+		Phase = EPhase::Finish;
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	if (Phase == EPhase::JunctionSettle) {
+		if (Now - JunctionStart < kJunctionSettleSeconds) return;
+		BeginUnits();
+		JunctionStart = JunctionLastScan = Now;
+		Phase = EPhase::JunctionRun;
+		return;
+	}
+	JunctionFrames.Add(DeltaTime);
+	if (Now - JunctionLastScan >= 0.2) {
+		JunctionLastScan = Now;
+		int32 OnCrosswalks = 0;
+		for (const JunctionTraffic::CrosswalkHolders& Item : Junctions->GetCrosswalkHolders(JunctionId, Actor->GetTrafficFramework()->GetTrafficClock())) {
+			OnCrosswalks += Item.pedestrians.size();
+			for (int64_t Entity : Item.pedestrians) JunctionCrossers.Add(Entity);
+		}
+		JunctionPeakCrossing = FMath::Max(JunctionPeakCrossing, OnCrosswalks);
+	}
+	if (Now - JunctionStart < FMath::Max(PerfSeconds, kJunctionMinSampleSeconds)) return;
+
+	TArray<float> Sorted = JunctionFrames;
+	Sorted.Sort();
+	if (Sorted.Num() > 0) {
+		double Sum = 0;
+		for (float T : Sorted) Sum += T;
+		Metric(TEXT("junction.frames"), Sorted.Num());
+		Metric(TEXT("junction.avg"), Sum / Sorted.Num() * 1000.0, TEXT("ms"));
+		Metric(TEXT("junction.p99"), static_cast<double>(Sorted[FMath::Min(Sorted.Num() - 1, static_cast<int32>(Sorted.Num() * 0.99))]) * 1000.0, TEXT("ms"));
+		Metric(TEXT("junction.max"), static_cast<double>(Sorted.Last()) * 1000.0, TEXT("ms"));
+		Check(Sorted.Last() < 1.0f, TEXT("junction: no frame over 1s while citizens cross"), FString::Printf(TEXT("max %.0fms"), Sorted.Last() * 1000.0));
+	}
+	ReportUnits(TEXT("junction"));
+	Metric(TEXT("junction.crossing_pedestrians"), JunctionCrossers.Num());
+	Metric(TEXT("junction.peak_on_crosswalks"), JunctionPeakCrossing);
+	Metric(TEXT("junction.signal_active"), Junctions->IsSignalActive(JunctionId) ? 1 : 0);
+	// 这个场景要测的就是"有人在过马路"：一个都没看到说明选的路口/时间不对，或市民Actor没有走横道。
+	Check(JunctionCrossers.Num() > 0, TEXT("junction: citizens crossed the junction during the sample"),
+		FString::Printf(TEXT("junction %d, %d routed walkers"), JunctionId, JunctionRoutedWalkers));
+	WriteReport(TEXT("junction"));
+	if (WantSuite(TEXT("ride"))) BeginRide();
+	else Phase = WantSuite(TEXT("saveload")) ? EPhase::SaveLoadSave : EPhase::Finish;
+}
+
 // ride：把玩家放上飞机/火车(搭乘模式，车自己按Core时刻表跑)，实时采样PerfSeconds秒的帧时间，再下车。
-// 世界里没有这类可搭乘载具(config没启用对应mod)时只记指标不判失败。
+// 世界里没有这类可搭乘载具(config没启用对应mod)判失败。
 void UForeverTestSubsystem::BeginRide()
 {
 	RideCategories = { TEXT("plane"), TEXT("train") };
@@ -254,7 +442,9 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 			if (Element && Element->CanBoard()) { Found = VehicleName; break; }
 		}
 		if (Found.IsEmpty()) {
+			// 搭乘火车/飞机是要覆盖的场景之一：config里没有可搭乘的这类载具就判失败，不悄悄跳过。
 			Metric(TEXT("ride.") + Category + TEXT(".available"), 0);
+			Check(false, TEXT("ride: a boardable ") + Category + TEXT(" exists"));
 			RideIndex++;
 			return;
 		}
@@ -264,6 +454,7 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 		if (!bOnBoard) { RideIndex++; return; }
 		Metric(TEXT("ride.") + Category + TEXT(".available"), 1);
 		RideFrames.Reset();
+		BeginUnits();
 		RideStart = FPlatformTime::Seconds();
 		Phase = EPhase::RideRun;
 		return;
@@ -282,6 +473,7 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 		Metric(TEXT("ride.") + Category + TEXT(".max"), static_cast<double>(Sorted.Last()) * 1000.0, TEXT("ms"));
 		Check(Sorted.Last() < 1.0f, TEXT("ride: no frame over 1s while riding a ") + Category, FString::Printf(TEXT("max %.0fms"), Sorted.Last() * 1000.0));
 	}
+	ReportUnits(TEXT("ride.") + Category);
 	Check(Cast<ATransitVehicleElement>(Controller->GetPawn()) != nullptr, TEXT("ride: still aboard the ") + Category + TEXT(" after the sample"));
 	Actor->GetTrafficFramework()->ApplyLeaveVehicle(FString(), Controller, true);
 	Check(Cast<ATransitVehicleElement>(Controller->GetPawn()) == nullptr, TEXT("ride: left the ") + Category);
@@ -334,9 +526,22 @@ void UForeverTestSubsystem::RunChangesSuite()
 		if (Vehicle && Vehicle->GetScript()) { VehicleScript = Vehicle->GetScript(); break; }
 	}
 	Script* CitizenScript = (A && A->GetScheduler()) ? A->GetScheduler()->GetScript() : nullptr;
-	struct FEntry { const char* Type; bool bRealArgs; TFunction<Change*()> Make; Container* Self = nullptr; };
+	struct FEntry { const char* Type; bool bRealArgs; TFunction<Change*()> Make; Container* Self = nullptr; int32 Repeats = 10; };
 	TArray<FEntry> Entries;
 	auto Add = [&](const char* Type, bool bReal, TFunction<Change*()> Make) { Entries.Add({ Type, bReal, MoveTemp(Make) }); };
+	// 位置类Change(特效/音效/放Actor/范围伤害)用玩家脚下附近的点；单体伤害挑一个已经有Actor、不是玩家的市民(没Actor的目标直接跳过，测不到)。
+	FVector PlayerAt = FVector::ZeroVector;
+	UWorld* ChangesWorld = Actor->GetWorld();
+	APlayerController* ChangesController = ChangesWorld ? ChangesWorld->GetFirstPlayerController() : nullptr;
+	if (ChangesController && ChangesController->GetPawn()) PlayerAt = ChangesController->GetPawn()->GetActorLocation();
+	const std::string Here = Q(TCHAR_TO_UTF8(*FString::Printf(TEXT("(%.1f, %.1f, %.1f)"), PlayerAt.X + 300.f, PlayerAt.Y, PlayerAt.Z)));
+	const std::string Above = Q(TCHAR_TO_UTF8(*FString::Printf(TEXT("(%.1f, %.1f, %.1f)"), PlayerAt.X, PlayerAt.Y, PlayerAt.Z + 500.f)));
+	std::string Victim = "nobody";
+	if (UForeverPopulaceFrameworkComponent* PopulaceFramework = Actor->FindComponentByClass<UForeverPopulaceFrameworkComponent>()) {
+		PopulaceFramework->ForEachActiveCitizen([&](ACitizenElement* Element) {
+			if (Victim == "nobody" && Element && !Element->IsPlayerControlled() && Element->GetCitizen()) Victim = Element->GetCitizen()->GetName();
+		});
+	}
 	auto AddSelf = [&](const char* Type, Container* Self, TFunction<Change*()> Make) { Entries.Add({ Type, Self != nullptr, MoveTemp(Make), Self }); };
 	// ---- 纯数据/脚本变量类 ----
 	Add("place_holder", true, [] { return new PlaceHolderChange("x"); });
@@ -372,6 +577,8 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("create_timer_vehicle", CarName != "none", [&] { return new CreateTimerChange("changes_test_timer_v", "23:00:00", "vehicle", Q(CarName), "next"); });
 	Add("create_timer_citizen", bCitizens, [&] { return new CreateTimerChange("changes_test_timer_c", "23:00:00", "citizen", Q(NameA), "next"); });
 	Add("record_object", true, [&] { return new RecordObjectChange(Q("building"), Q("building_empty"), Q("first"), "changes_obj"); });
+	// for_range：容器本身的开销(10次循环，每次一个debug_print)。子Change归for_range持有，随它一起删。
+	Add("for_range", true, [] { return new ForRangeChange("self.changes_i", "0", "9", "1", { new DebugPrintChange("changes for_range") }); });
 	// ---- 市民 ----
 	Add("npc_teleport", bCitizens, [&] { return new NPCTeleportChange(Q(NameA), Q(AddrB)); });
 	Add("npc_navigate", bCitizens, [&] { return new NPCNavigateChange(Q(NameA), Q(AddrB)); });
@@ -386,6 +593,16 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("change_control", bCitizens, [&] { return new ChangeControlChange(Q(NameB)); });
 	Add("change_weather", true, [] { return new ChangeWeatherChange(Q("rain")); });
 	Add("player_sleep", true, [] { return new PlayerSleepChange("0"); });
+	Add("add_satiety", true, [] { return new AddSatietyChange("", "0.01"); }); // 空target=玩家当前操控的市民
+	// ---- 武器/特效/音效(脚本统一的开火和爆炸，见weapon_script_unification) ----
+	Add("spawn_effect", true, [&] { return new SpawnEffectChange(Q("/Game/Asset/Effects/BP_BulletImpact"), "1", "", Here); });
+	Add("sound_effect", true, [&] { return new SoundEffectChange(Q("/Game/Asset/Sound/camera"), Here); });
+	// 火箭弹朝正上方飞走，不打到人；撞击后的projectile_hit发回主线脚本(没人响应)。
+	Add("spawn_actor", true, [&] { return new SpawnActorChange(Q("/Game/Asset/Projectile/BP_RPG7Rocket"), Above, Q("(0, 0, 1)")); });
+	Add("single_damage", Victim != "nobody", [&] { return new SingleDamageChange(Q(Victim), "1", "", "", Q("body")); });
+	Add("area_damage", true, [&] { return new AreaDamageChange(Here, "300", "1", "true", "1", "", ""); });
+	// 找不到的资产名：只走"查找并登记"的入口(真正销毁在下一帧)。
+	Add("destroy_asset", false, [] { return new DestroyAssetChange(Q("changes_no_such_asset")); });
 	// ---- 背包 ----
 	Add("grant_asset", true, [] { return new GrantAssetChange(Q("asset_ammo_pistol"), "1"); });
 	Add("deduct_asset", true, [] { return new DeductAssetChange(Q("asset_ammo_pistol"), "1"); });
@@ -413,28 +630,29 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("remove_npc", true, [] { return new RemoveNpcChange(Q("changes_npc")); });
 	// visualize_navigation会留下一条活动导航线，之后每次换Pawn(上下车)都要按新Pawn重新规划路线(几十毫秒)，所以放在最后。
 	Add("visualize_navigation", bCitizens, [&] { return new VisualizeNavigationChange(Q(AddrB)); });
-	// 不测：jump_time(耗时由 commute 套件记录)、for_range(容器，子Change各自已测)。
+	// jump_time 只执行一次(启动一次跳时间，往后跳1小时)：这里计的是启动的开销；跳时间本身在后面的帧里跑，
+	// Tick 的 ChangesSkipWait 等它结束(change.jump_time.skip_seconds)。跳时间期间其它Change不该再执行，所以放最后。
+	Entries.Add({ "jump_time", true, [] { return new JumpTimeChange("01:00:00", "relative"); }, nullptr, 1 });
 
-	constexpr int Repeats = 10;
 	constexpr double LimitMs = 100.0;
 	int32 Slow = 0;
 	for (const FEntry& Entry : Entries) {
 		double First = 0, Max = 0, Sum = 0;
-		for (int32 I = 0; I < Repeats; I++) {
+		for (int32 I = 0; I < Entry.Repeats; I++) {
 			std::unique_ptr<Change> Item(Entry.Make());
 			const double Start = FPlatformTime::Seconds();
 			ScriptContext RunContext = Context;
 			if (Entry.Self) RunContext.self = Entry.Self;
 			Actor->ApplyChange(Item.get(), RunContext);
 			const double Ms = (FPlatformTime::Seconds() - Start) * 1000.0;
-			if (I == 0) { First = Ms; continue; }
+			if (I == 0) { First = Ms; if (Entry.Repeats == 1) Max = Ms; continue; }
 			Max = FMath::Max(Max, Ms);
 			Sum += Ms;
 		}
 		const FString Key = FString(TEXT("change.")) + UTF8_TO_TCHAR(Entry.Type);
 		Metric(Key + TEXT(".first_ms"), First, TEXT("ms"));
 		Metric(Key + TEXT(".max_ms"), Max, TEXT("ms"));
-		Metric(Key + TEXT(".avg_ms"), Sum / (Repeats - 1), TEXT("ms"));
+		Metric(Key + TEXT(".avg_ms"), Entry.Repeats > 1 ? Sum / (Entry.Repeats - 1) : First, TEXT("ms"));
 		Metric(Key + TEXT(".real_args"), Entry.bRealArgs ? 1 : 0);
 		const double Worst = FMath::Max(First, Max);
 		if (Worst > LimitMs) Slow++;
@@ -456,6 +674,7 @@ void UForeverTestSubsystem::BeginTraffic()
 	TrafficStart = TrafficLastHop = FPlatformTime::Seconds();
 	TrafficHops = TrafficPeakVehicles = TrafficCursor = 0;
 	TrafficFrames.Reset();
+	BeginUnits();
 	Phase = EPhase::TrafficRun;
 }
 
@@ -486,9 +705,7 @@ void UForeverTestSubsystem::TickTraffic(float DeltaTime)
 			TrafficHops++;
 		}
 		int32 Spawned = 0;
-		FString Classes;
-		for (TActorIterator<AVehicleElement> It(World); It; ++It) { Spawned++; Classes += It->GetClass()->GetName() + TEXT(" "); }
-		UE_LOG(LogTemp, Display, TEXT("ForeverTest traffic: vehicle actors: %s"), *Classes);
+		for (TActorIterator<AVehicleElement> It(World); It; ++It) Spawned++;
 		TrafficPeakVehicles = FMath::Max(TrafficPeakVehicles, Spawned);
 		UE_LOG(LogTemp, Display, TEXT("ForeverTest traffic: %.0fs, %d driving cars, %d vehicle actors, %d hops"), Now - TrafficStart, Driving.Num(), Spawned, TrafficHops);
 	}
@@ -501,8 +718,8 @@ void UForeverTestSubsystem::TickTraffic(float DeltaTime)
 		Metric(TEXT("traffic.p99"), static_cast<double>(Sorted[FMath::Min(Sorted.Num() - 1, static_cast<int32>(Sorted.Num() * 0.99))]) * 1000.0, TEXT("ms"));
 		Metric(TEXT("traffic.max"), static_cast<double>(Sorted.Last()) * 1000.0, TEXT("ms"));
 	}
+	ReportUnits(TEXT("traffic"));
 	Check(TrafficHops > 0, TEXT("traffic: found driving cars to follow"), FString::Printf(TEXT("%d hops"), TrafficHops));
-	Check(true, TEXT("traffic: survived the run without crashing"));
 	WriteReport(TEXT("traffic"));
 	Phase = EPhase::Finish;
 }

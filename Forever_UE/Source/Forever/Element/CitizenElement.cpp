@@ -73,9 +73,6 @@ ACitizenElement::ACitizenElement() {
 	// mesh/anim/摄像机/移动/输入全部由基类AForeverCharacter负责。默认禁用移动模式，避免重力/地面检测把Init()摆好的位置挪走；
 	// 被玩家占有时切MOVE_Walking，被自己的ACitizenController带着走路时由Controller切换。
 	GetCharacterMovement()->SetMovementMode(MOVE_None);
-
-	// 玩家占有/Controller被摘走的短暂空窗期里，已有的物理移动不应被卡住。
-	GetCharacterMovement()->bRunPhysicsWithNoController = true;
 }
 
 void ACitizenElement::PossessedBy(AController* NewController) {

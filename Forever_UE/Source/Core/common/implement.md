@@ -31,6 +31,13 @@
 再把它加进下面的表。新的域就在它的主文件里加一个`Register*`，在`implement.h`声明、在`GetRoutes()`里调用。
 type必须是两个小写英文词、同一个资源查和改同名，CoreTest(save套件`CheckRequestRoutes`)会检查。
 
+**参数/响应的字段命名**(现有请求全部遵守，新请求照着写，没有测试兜底)：
+- 全小写、单词之间用下划线(`retail_price`、`reply_to`)，不用驼峰。
+- 数组字段用复数名(`addresses`、`files`、`threads`、`messages`、`options`)，单个值用单数(`address`)。
+- 同一种东西各处同名：`name`=市民名(或文件名，看请求)，`type`=mod id，`address`=地址字符串，`date`/`time`=`YYYY-MM-DD`/`HH:mm`，`id`=对象自己的编号。
+- 失败时响应体只有`error`(由`Fail`写)，成功的响应里不要再用`error`这个名字。
+- 脚本侧响应会被展平成`变量.字段`/`变量.数组[i]`(见上"脚本也能发")，所以字段名里不要带`.`和`[`。
+
 ## 全部请求类型
 
 | 方法 | type | 参数 | 响应(Ok时) | 失败 | 谁在用 |
@@ -61,7 +68,8 @@ type必须是两个小写英文词、同一个资源查和改同名，CoreTest(s
 
 ## 构造与生命周期
 
-- 不是单例，按需现场构造，构造函数直接收7个域指针(可以为空，缺的请求返回503)，只活一次调用：UE层的事件广播、`WorldStep::Step`、
+- 不是单例，按需现场构造，构造函数直接收7个域指针(可以为空，缺的请求返回503)，只活一次调用。其中`society`/`story`/`traffic`目前没有请求用到，
+  是预留的(以后查组织、线路之类的请求要用)，所以不从构造函数里删，免得那时UE层各构造点再改一遍：UE层的事件广播、`WorldStep::Step`、
   手机/小游戏界面每帧各自构造一个，见`Forever/Framework/ForeverStoryFrameworkComponent.md`等。
 - `SetScreenshotHandler`：Core看不到UE，截屏由`UForeverWeaponComponent`在相机开火时注入(`FScreenshotRequest`，存到`Saved/Photos/`)。
 - `GetResponse()`返回成员的引用(跨DLL约定，见`handle.md`)，下一次请求之前有效。

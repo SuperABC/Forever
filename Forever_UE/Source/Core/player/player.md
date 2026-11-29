@@ -81,7 +81,7 @@ player->SetTime(Time(populace->GetCurrentYear(), 1, 1, 8));
 投掷物(`Asset::IsThrowable()`)可能在手上、手持容器里、背包及嵌套容器里。三个方法用同一套固定扫描顺序：
 **左手 -> 右手 -> 背包**，每个位置先看资产本身再递归进`contents`(子项按name排序，`unordered_map`遍历顺序
 不确定，不排序会让"按3切换"的顺序飘)。`CollectThrowables`按type合并数量并带上第一个堆叠的
-`meshPath`/`meshScale`(供UE侧显示预览模型)；`TakeOneThrowable`取出一个单位——堆叠`count>1`时`count-1`并
+`meshPath`/`meshScale`(供UE侧显示预览模型)和`display`(`Asset::GetDisplayName()`，投掷列表显示)；`TakeOneThrowable`取出一个单位——堆叠`count>1`时`count-1`并
 `SplitAsset(found, 1)`新建一个`count=1`的Asset(名字由mod保证唯一)，`count==1`时整个摘出，所有权交给
 调用方；`HasThrowableInHand`只认手槽里**直接**拿着的，在手持容器里面的不算(那只手仍被容器占用)。
 UE侧缓存/激活逻辑见`Source/Forever/Player/ForeverThrowableComponent.md`。
@@ -164,6 +164,7 @@ mod可以通过请求`Get "game time"`拿到`{"date":"YYYY-MM-DD","time":"HH:mm"
   - 装着的东西直接放回容器，不走 `AddContent` 的空间检查：存档里本来就装得下，这样 mod 改了尺寸也不会丢东西。
   - 类型已经不可用（mod 没了）的物品，连同它装着的东西一起丢弃，并打警告。
 - **初始装备只在开局发一次**：装备由剧情脚本在 `game_start` 里用 `grant_asset` 发(UE 的 `PossessedBy` 不发)，读档时不广播 `game_start`，所以读档恢复出来的物品不会被覆盖。
+- **读档失败不留东西**(2026-11-29)：`Load` 用 `unique_ptr<Player>` 持有，失败时已经放进房间的物品先摘下来删掉，再析构 Player，见 `Core/common/save.md`"读档失败的回收"。
 
 ### 相关的 UE 侧状态
 

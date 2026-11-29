@@ -447,6 +447,24 @@ void JunctionTraffic::Leave(const Connection* connection, int64_t entity) {
 	entries[found->second].waiters.erase(entity);
 }
 
+int JunctionTraffic::GetJunctionId(const Connection* connection) const {
+	auto found = index.find(connection);
+	return found == index.end() ? -1 : entries[found->second].junctionId;
+}
+
+vector<JunctionTraffic::CrosswalkHolders> JunctionTraffic::GetCrosswalkHolders(int junctionId, double now) const {
+	vector<CrosswalkHolders> result;
+	for (const Entry& entry : entries) {
+		if (entry.kind != Kind::Crosswalk || entry.junctionId != junctionId) continue;
+		CrosswalkHolders& item = result.emplace_back();
+		item.connection = entry.connection;
+		for (const auto& [entity, holder] : entry.holders) {
+			if (holder.expire >= now && GetEntityKind(entity) == EntityKind::Pedestrian) item.pedestrians.push_back(entity);
+		}
+	}
+	return result;
+}
+
 bool JunctionTraffic::Holds(const Connection* connection, int64_t entity) const {
 	auto found = index.find(connection);
 	return found != index.end() && entries[found->second].holders.count(entity) != 0;

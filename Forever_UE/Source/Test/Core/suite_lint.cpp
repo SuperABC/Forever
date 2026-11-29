@@ -54,6 +54,5 @@ void RunLintSuite(const TestOptions& options) {
 		run.Check(time >= newestHeader, "mod dll is newer than every Dependence header: " + fs::path(path).filename().string(),
 			"rebuild it (build.bat) - " + newestPath + " changed after the dll was built");
 	}
-	run.Metric("mod dlls checked", dlls, "");
-	run.Check(dlls > 0, "at least one mod dll is configured");
+	run.Metric("mod dlls checked", dlls, ""); // "至少有一个mod dll"由ModTest查
 }

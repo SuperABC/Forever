@@ -235,6 +235,7 @@ void RunTransitSuite(const TestOptions& options) {
 		if (!WriteTransitConfig(options, stem, derived, string(stem) == "transit_bus" ? "route_bus --skip" : "route_train --skip")) continue;
 		TestOptions copy = options;
 		copy.configPath = derived.string();
+		copy.seeds = { options.EffectiveSeeds().front() }; // 路网/地形来自固定夹具，种子只影响建筑填充，一个种子就够
 		RunSuiteInChildren(copy, stem, 256);
 	}
 }

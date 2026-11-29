@@ -23,6 +23,8 @@ for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmmss
 set "RUNDIR=%ROOT%\Saved\TestReports\%STAMP%"
 set "OUT=%RUNDIR%\core"
 mkdir "%RUNDIR%" 2>nul
+rem summarize.py only compares metrics with earlier runs of the same mode (quick and full use different map sizes, seeds and months).
+>"%RUNDIR%\mode.txt" echo %MODE%
 
 if "%WHICH%"=="ue" goto :ue
 if "%WHICH%"=="package" goto :package
@@ -53,7 +55,7 @@ echo ==== UE pipeline (%MODE%): headless suites ====
 if errorlevel 1 set "RESULT=1"
 rem Time skip and the rush-hour run need the fade widget to tick, which only happens with rendering, so they run in a window.
 echo ==== UE pipeline (%MODE%): rendered suites ====
-"%ENGINE_GUI%" "%ROOT%\Forever.uproject" /Game/Levels/World -game -windowed -ResX=960 -ResY=540 -unattended -nosplash -nosound -log -ForeverTest=perform,commute,ride -ForeverTestPerfSeconds=%PERFSEC% -ForeverTestOut="%RUNDIR%\ue_rendered"
+"%ENGINE_GUI%" "%ROOT%\Forever.uproject" /Game/Levels/World -game -windowed -ResX=960 -ResY=540 -unattended -nosplash -nosound -log -ForeverTest=perform,commute,junction,ride -ForeverTestPerfSeconds=%PERFSEC% -ForeverTestOut="%RUNDIR%\ue_rendered"
 if errorlevel 1 set "RESULT=1"
 rem changes modifies world state (weather, NPCs, vehicles...), so it gets its own process, last.
 echo ==== UE pipeline (%MODE%): changes suite ====
@@ -101,10 +103,8 @@ if errorlevel 1 (
 )
 
 :summary
-rem Summarize (compares metrics with Saved\TestReports\baseline\core when it exists)
-set "BASELINE="
-if exist "%ROOT%\Saved\TestReports\baseline\core" set "BASELINE=%ROOT%\Saved\TestReports\baseline\core"
-if exist "%OUT%" python "%~dp0summarize.py" "%OUT%" %BASELINE% > nul
+rem Summarize every report of this run (core, mod, ue*, package) into summary.md; metrics are compared with the latest earlier run that has the same report.
+python "%~dp0summarize.py" "%RUNDIR%" > nul
 
 echo Reports: %RUNDIR%
 exit /b %RESULT%
