@@ -74,9 +74,16 @@ public:
 
 	const std::vector<const Change*>& GetChanges() const;
 
+	// 可选的提前结束条件(布尔表达式，空=不提前结束)：每轮开始、循环变量写好之后求值，为真就结束整个循环。
+	void SetUntil(std::string until);
+	const std::string& GetUntil() const;
+
 private:
 	// 循环变量名
 	std::string var;
+
+	// 提前结束条件表达式
+	std::string until;
 
 	// 起始表达式
 	std::string from;

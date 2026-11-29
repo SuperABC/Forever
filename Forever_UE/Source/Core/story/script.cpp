@@ -796,8 +796,8 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			break;
 		}
 		case ChangeKind::ForRange: {
-			// {"var","from","to","step"(可选，默认1),"do":[changes]}，含两端；循环变量写进当前脚本自己的
-			// 变量池($$self.<var>)，见AForeverFrameworkActor::ApplyChange的for_range分支。
+			// {"var","from","to","step"(可选，默认1),"until"(可选，提前结束条件),"do":[changes]}，含两端；
+			// 循环变量和until的求值时机见AForeverFrameworkActor::ApplyChange的for_range分支。
 			auto var = obj["var"];
 			auto from = obj["from"];
 			auto to = obj["to"];
@@ -806,7 +806,9 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			}
 			vector<const Change*> nested;
 			for (Change* child : BuildChanges(obj["do"])) nested.push_back(child);
-			change = new ForRangeChange(var.AsString(), from.AsString(), to.AsString(), obj["step"].AsString(), move(nested));
+			auto* forRange = new ForRangeChange(var.AsString(), from.AsString(), to.AsString(), obj["step"].AsString(), move(nested));
+			forRange->SetUntil(obj["until"].AsString());
+			change = forRange;
 			break;
 		}
 		case ChangeKind::PickAsset: {

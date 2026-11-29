@@ -4,7 +4,7 @@ using namespace std;
 
 int TrainVehicle::count = 0;
 
-TrainVehicle::TrainVehicle() : id(count++) {
+TrainVehicle::TrainVehicle(const std::string& args) : id(count++), extraScripts(ModArgs(args).GetList("script")) {
 }
 
 const char* TrainVehicle::GetName() {
@@ -20,6 +20,7 @@ void TrainVehicle::SetProperty() {
 
 	// 脚本：停站时的上车/下车选项，见Resource/Story/vehicle_train.script。
 	milestoneNames = { "vehicle_train" };
+	milestoneNames.insert(milestoneNames.end(), extraScripts.begin(), extraScripts.end()); // --script追加的脚本
 
 	// 下车点(车身局部坐标)：车头+X，乘客从右侧(+Y)车身中段下。是估计值，不合适再调。
 	exitOffsetX = 0.f;

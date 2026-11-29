@@ -16,6 +16,9 @@
 
 `sizeX/Y/Z`=786/312/347(PAZ_652包围盒)，`transitMeshPath`=`/Game/3rdParty/PAZ_652/StaticMeshes/SKM_paz_652.SKM_paz_652`(骨骼网格，车头+X，原点在车身中心地面)、`blueprintPath`=`/Game/3rdParty/PAZ_652/Actor/BP_BusElement.BP_BusElement_C`(停车场驾驶和线路近处的物理段共用，CarMesh同一个骨骼网格；这个蓝图的`Line Controller Class`要选`BusController`，否则线路公交不切物理)，`milestoneNames={"vehicle_bus"}`，`exitOffset`=(250,250,100)(右侧前门)，`drivable`/`boardable`=true。`capacity=30`。
 
+## 参数
+- `--script a,b`：额外挂的剧情脚本(文件名不带扩展名，按`resource_paths`查找)，构造时用`ModArgs::GetList("script")`读进`extraScripts`，`SetProperty()`里追加到`milestoneNames`后面(原有脚本不变)。约定见`Source/Dependence/common/mod.md`"约定参数"。例：新手教学`config_tutorial.json`给它挂中继脚本，把只发给本实体脚本的事件用`global_message`转给主线。
+
 ## 依赖关系
 
 - 依赖：`traffic/vehicle_mod.h`。

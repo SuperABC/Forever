@@ -7,7 +7,7 @@ using namespace std;
 
 int CameraWeapon::count = 0;
 
-CameraWeapon::CameraWeapon() : id(count++) {
+CameraWeapon::CameraWeapon(const std::string& args) : id(count++), extraScripts(ModArgs(args).GetList("script")) {
 }
 
 const char* CameraWeapon::GetName() {
@@ -16,6 +16,7 @@ const char* CameraWeapon::GetName() {
 }
 
 void CameraWeapon::SetProperty() {
+	milestoneNames = extraScripts; // 本身没有脚本，只有--script追加的
 	// 相机：不用弹药(magazineCapacity=0)、没有伤害/散射/后坐力，开火走Custom：OnFire里向Core发Post "screen capture"请求截屏。
 	fireMode = FireMode::Custom;
 	fireRate = 1.f;      // 两次拍照最小间隔

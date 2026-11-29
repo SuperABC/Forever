@@ -1221,7 +1221,28 @@ void UForeverTrafficFrameworkComponent::RefreshGuide() {
 				plan = map->PlanVehicleRouteToPoint(startRoom, x, y, circle.x, circle.y, true, forward.X, forward.Y);
 			}
 		}
-		else plan = map->PlanVehicleRoute(startRoom, x, y, guide.target);
+		else {
+			// 目标房间名下有能停这辆车的车位(停车场)：终点定在车位节点上。车位节点在车行图里，房间自己的导航节点
+			// 一般不在(只有步行图用它)，直接规划到房间会失败、退成外部连接点。优先离车最近的空车位，没有空位就取最近的
+			// 能停的车位；规划不通再试房间节点。
+			const std::string category = vehicle->GetVehicle() ? vehicle->GetVehicle()->GetCategory() : std::string();
+			const ParkingSlot* bestSlot = nullptr;
+			bool bestFree = false;
+			float bestSlotDistance = FLT_MAX;
+			for (const ParkingSlot* slot : guide.target->GetParkingSlots()) {
+				if (!slot || !slot->navigationNode || !slot->Accepts(category)) continue;
+				const bool free = slot->IsFree();
+				const float dx = slot->navigationNode->GetX() - x, dy = slot->navigationNode->GetY() - y;
+				const float distance = dx * dx + dy * dy;
+				if (bestSlot && (bestFree && !free)) continue;
+				if (bestSlot && bestFree == free && distance >= bestSlotDistance) continue;
+				bestSlot = slot;
+				bestFree = free;
+				bestSlotDistance = distance;
+			}
+			if (bestSlot) plan = map->PlanVehicleRouteToNode(startRoom, x, y, bestSlot->navigationNode->GetId());
+			if (plan.status != Map::VehicleRoutePlan::OK || plan.points.empty()) plan = map->PlanVehicleRoute(startRoom, x, y, guide.target);
+		}
 		if (!guide.green && (plan.status != Map::VehicleRoutePlan::OK || plan.points.empty())) {
 			bOutside = true;
 			plan = Map::VehicleRoutePlan();

@@ -3,12 +3,14 @@
 #include "traffic/vehicle_mod.h"
 
 #include <string>
+#include <vector>
 
 
 class SedanVehicle : public VehicleMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("vehicle")
-	SedanVehicle();
+	// args：config.json里这个mod条目的参数串，支持--script(见本mod的.md)。
+	explicit SedanVehicle(const std::string& args = "");
 
 	static const char* GetId() { return "vehicle_sedan"; }
 	static const char* GetCategory() { return "car"; }
@@ -24,4 +26,5 @@ private:
 	static int count;
 	int id;
 	std::string name;
+	std::vector<std::string> extraScripts; // --script a,b：追加到milestoneNames后面的脚本
 };

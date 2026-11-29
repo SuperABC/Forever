@@ -14,6 +14,9 @@
 - `GetName()`必须全局唯一：`GetType()`+id现拼，计数器存档见`Dependence/common/mod.md`。
 - `GetDisplay()`返回"手雷"(投掷列表显示，2026-11-29)。
 
+## 参数
+- `--script a,b`：额外挂的剧情脚本(文件名不带扩展名，按`resource_paths`查找)，构造时用`ModArgs::GetList("script")`读进`extraScripts`，`SetProperty()`里追加到`milestoneNames`后面(原有脚本不变)。约定见`Source/Dependence/common/mod.md`"约定参数"。例：新手教学`config_tutorial.json`给它挂中继脚本，把只发给本实体脚本的事件用`global_message`转给主线。
+
 ## 依赖关系
 
 - 依赖：`player/asset_mod.h`。

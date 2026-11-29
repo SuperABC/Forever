@@ -40,7 +40,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 - `enter_zone`/`leave_zone`(zone)、`enter_building`/`leave_building`(zone/building)、`enter_room`/`leave_room`(zone/building/room)：
   只认玩家本人(当前操控的Pawn，开车时就是车)进出园区/建筑/房间的Trigger碰撞盒，字段都是表达式、留空不限。字段值是
   `Zone/Building/Room::GetName()`，不在园区里的建筑zone为空。由`UForeverStoryFrameworkComponent::BroadcastPlayerLocation`**只发给被进出的那个
-  园区/建筑/房间自己的Script**(没挂脚本就谁也不发)，同时更新系统变量`system.player.zone`/`building`/`room`(离开时只有当前值还是这个名字才清空)。脚本里`local.zone`/
+  园区/建筑/房间自己的Script**(没挂脚本就谁也不发)，同时更新系统变量`system.player.zone`/`building`/`room`(离开时只有当前值还是这个名字才清空)；另有每帧同步的`system.player.address`(所在房间地址)和`system.player.vehicle`(所在载具名)，主线脚本可以轮询它们代替收不到的进出事件(见`Forever/Framework/ForeverStoryFrameworkComponent.md`的`UpdatePlayerLocation`)。脚本里`local.zone`/
   `local.building`/`local.room`。园区碰撞盒只有带内部建筑的园区才有。
 - `enter_stop`/`leave_stop`(stop，留空=不限站点)：公交(公共交通载具)停稳进站/启动离站。Core的`Route::Update`检测停靠边沿产出队列，
   `AForeverFrameworkActor::Tick`在`traffic->Tick`之后取走(`Traffic::ConsumeStopEvents`)，**只发给这辆载具自己的Script**
@@ -109,7 +109,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 
 `weapon_fire`(`weapon_type`表达式，留空=不限)：玩家用一把武器开枪，通过瞄准/冷却/弹药闸门之后，由`UForeverWeaponComponent::FireHitscan`
 射线求交后经`UForeverStoryFrameworkComponent::NotifyWeaponFire`发出，**只发给这把武器自己的脚本**(`Weapon::GetScript()`，没有脚本=不发)。
-霰弹每颗弹丸各发一次(散射各自独立)，没打中也发。脚本里的local变量：
+霰弹每颗弹丸各发一次(散射各自独立)，没打中也发。`Custom`开火方式(相机)在`FireCustom`调完mod的`OnFire`之后也发一次(2026-11-29)：没有射线，`sufferer`/`part`为空，`hit`是镜头正前方射程处(没设射程=100米)，`direction`是镜头朝向。脚本里的local变量：
 
 - 字符串/浮点：`weapon`(武器id)、`shooter`(开火市民姓名)、`sufferer`(被射线打中的活着的市民姓名，没有则空)、`part`(`head`/`body`/`legs`，没有则空)、
   `distance`(浮点，摄像机到`hit`的距离)，`pellet`(浮点，这一发里第几颗弹丸，从0开始；每次开火只想做一次的事如开火声用`$$local.pellet == 0`)。

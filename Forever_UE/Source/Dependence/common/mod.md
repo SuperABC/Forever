@@ -80,6 +80,7 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 - `GetString/GetInt/GetFloat/GetDouble/GetBool(key, def)`：没写返回def。
 - 数字必须整个值都能解析(`"12abc"`不行)，否则当没写返回def；带`min,max`的重载把结果夹到范围里(不需要自己再`max(…min(…))`)。
 - `GetBool`：`false/0/no/off`(不分大小写)是false；`--flag`没有值或其它值是true。
+- `GetList(key)`：逗号分隔的列表，按`,`切开、每项去首尾空白、丢空项；没写或`--flag`没有值返回空表。
 - 错误参数一律静默退回默认值，不抛异常、不崩——参数是配置不是脚本，写错了该让mod按默认跑起来。
 
 ### 关键设计
@@ -96,6 +97,10 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 
 - `--seed N`：Core剥掉，mod读不到。
 - `--skip`(zone/building mod)：`ZoneFactory/BuildingFactory::Assign`在工厂层读，mod本体不用处理。
+
+### 约定参数(mod自己处理)
+
+- `--script a,b`：给这个mod挂额外的剧情脚本(脚本文件名，不带扩展名，按`resource_paths`查找)。**不是保留参数**，工厂和Core都不读它；支持它的mod在构造函数里`extraScripts = ModArgs(args).GetList("script")`，在设置`milestoneNames`的地方把`extraScripts`追加到后面，脚本照常由Core的`MakeScript`/`MakeEntityScript`创建。哪些mod支持写在各自的`.md`里(目前是`Basic`里的`asset_burger`/`asset_grenade`/`weapon_pistol`/`weapon_camera`/`vehicle_sedan`/`vehicle_bus`/`vehicle_train`/`vehicle_boat`/`vehicle_plane`)，不支持的mod写了也被忽略。用途：比如新手教学给物品挂一个把`use_asset`转成`global_message`发给主线的中继脚本。
 
 ## concept描述与宿主绑定
 

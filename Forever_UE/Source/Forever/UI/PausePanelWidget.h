@@ -44,6 +44,9 @@ protected:
 	// 可选：状态文本框(饱食度/金钱)，见md。暂停时NativeTick不受时间缩放影响，打开期间每帧刷新。
 	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UTextBlock> StatusText;
 
+	// 可选：当前目标文本框(所有脚本active里程碑的goal/description)，见md。打开时写一次，没有目标时收起。
+	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UTextBlock> GoalText;
+
 	UFUNCTION() void HandleSaveClicked();
 	UFUNCTION() void HandleLoadClicked();
 	UFUNCTION() void HandleCloseClicked();
@@ -52,6 +55,8 @@ protected:
 private:
 	// 打开时记下的全局时间膨胀，关闭时还原(打开时置0暂停世界)。
 	float previousDilation = 1.f;
+	// 打开时把"当前目标"(所有脚本active里程碑的goal/description，见md)写进GoalText，暂停期间不变所以不每帧刷新。
+	void RefreshGoals();
 	void RefreshStatus();
 	void ShowMessage(const FString& message, bool bError);
 	// 文件对话框关掉之后键盘焦点不一定回到这个widget，重新抢一次，Tab/Esc才能继续关界面。

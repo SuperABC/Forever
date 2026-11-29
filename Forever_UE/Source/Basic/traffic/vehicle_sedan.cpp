@@ -4,7 +4,7 @@ using namespace std;
 
 int SedanVehicle::count = 0;
 
-SedanVehicle::SedanVehicle() : id(count++) {
+SedanVehicle::SedanVehicle(const std::string& args) : id(count++), extraScripts(ModArgs(args).GetList("script")) {
 }
 
 const char* SedanVehicle::GetName() {
@@ -18,6 +18,7 @@ void SedanVehicle::SetProperty() {
 
 	// 没有ScriptMod，"靠近弹出上车选项"完全靠milestone触发，见Resource/Story/vehicle_basic.script。
 	milestoneNames = { "vehicle_basic" };
+	milestoneNames.insert(milestoneNames.end(), extraScripts.begin(), extraScripts.end()); // --script追加的脚本
 
 	drivable = true;
 

@@ -692,22 +692,22 @@ extern "C" __declspec(dllexport) void* GetModVehicles() {
 }
 extern "C" __declspec(dllexport) void RegisterModVehicles(VehicleFactory* factory) {
 	factory->RegisterVehicle(SedanVehicle::GetId(),
-		[](const std::string&) -> VehicleMod* { return new SedanVehicle(); },
+		[](const std::string& args) -> VehicleMod* { return new SedanVehicle(args); },
 		[](VehicleMod* m) { delete m; }, &SedanVehicle::GetCategory);
 	factory->RegisterVehicle(BusVehicle::GetId(),
-		[](const std::string&) -> VehicleMod* { return new BusVehicle(); },
+		[](const std::string& args) -> VehicleMod* { return new BusVehicle(args); },
 		[](VehicleMod* m) { delete m; }, &BusVehicle::GetCategory);
 	factory->RegisterVehicle(TruckVehicle::GetId(),
 		[](const std::string&) -> VehicleMod* { return new TruckVehicle(); },
 		[](VehicleMod* m) { delete m; }, &TruckVehicle::GetCategory);
 	factory->RegisterVehicle(TrainVehicle::GetId(),
-		[](const std::string&) -> VehicleMod* { return new TrainVehicle(); },
+		[](const std::string& args) -> VehicleMod* { return new TrainVehicle(args); },
 		[](VehicleMod* m) { delete m; }, &TrainVehicle::GetCategory);
 	factory->RegisterVehicle(PlaneVehicle::GetId(),
-		[](const std::string&) -> VehicleMod* { return new PlaneVehicle(); },
+		[](const std::string& args) -> VehicleMod* { return new PlaneVehicle(args); },
 		[](VehicleMod* m) { delete m; }, &PlaneVehicle::GetCategory);
 	factory->RegisterVehicle(BoatVehicle::GetId(),
-		[](const std::string&) -> VehicleMod* { return new BoatVehicle(); },
+		[](const std::string& args) -> VehicleMod* { return new BoatVehicle(args); },
 		[](VehicleMod* m) { delete m; }, &BoatVehicle::GetCategory);
 }
 extern "C" __declspec(dllexport) void FinishModVehicles(VehicleFactory* factory) {
@@ -733,7 +733,7 @@ extern "C" __declspec(dllexport) void RegisterModAssets(AssetFactory* factory) {
 		[](const std::string&) -> AssetMod* { return new BeefAsset(); },
 		[](AssetMod* m) { delete m; });
 	factory->RegisterAsset(BurgerAsset::GetId(),
-		[](const std::string&) -> AssetMod* { return new BurgerAsset(); },
+		[](const std::string& args) -> AssetMod* { return new BurgerAsset(args); },
 		[](AssetMod* m) { delete m; });
 	factory->RegisterAsset(PistolAmmoAsset::GetId(),
 		[](const std::string&) -> AssetMod* { return new PistolAmmoAsset(); },
@@ -769,7 +769,7 @@ extern "C" __declspec(dllexport) void RegisterModAssets(AssetFactory* factory) {
 		[](const std::string&) -> AssetMod* { return new CameraWeaponAsset(); },
 		[](AssetMod* m) { delete m; });
 	factory->RegisterAsset(GrenadeAsset::GetId(),
-		[](const std::string&) -> AssetMod* { return new GrenadeAsset(); },
+		[](const std::string& args) -> AssetMod* { return new GrenadeAsset(args); },
 		[](AssetMod* m) { delete m; });
 	factory->RegisterAsset(SmokeGrenadeAsset::GetId(),
 		[](const std::string&) -> AssetMod* { return new SmokeGrenadeAsset(); },
@@ -848,7 +848,7 @@ extern "C" __declspec(dllexport) void* GetModWeapons() {
 }
 extern "C" __declspec(dllexport) void RegisterModWeapons(WeaponFactory* factory) {
 	factory->RegisterWeapon(PistolWeapon::GetId(),
-		[](const std::string&) -> WeaponMod* { return new PistolWeapon(); },
+		[](const std::string& args) -> WeaponMod* { return new PistolWeapon(args); },
 		[](WeaponMod* m) { delete m; });
 	factory->RegisterWeapon(RifleWeapon::GetId(),
 		[](const std::string&) -> WeaponMod* { return new RifleWeapon(); },
@@ -863,7 +863,7 @@ extern "C" __declspec(dllexport) void RegisterModWeapons(WeaponFactory* factory)
 		[](const std::string&) -> WeaponMod* { return new RpgWeapon(); },
 		[](WeaponMod* m) { delete m; });
 	factory->RegisterWeapon(CameraWeapon::GetId(),
-		[](const std::string&) -> WeaponMod* { return new CameraWeapon(); },
+		[](const std::string& args) -> WeaponMod* { return new CameraWeapon(args); },
 		[](WeaponMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModWeapons(WeaponFactory* factory) {

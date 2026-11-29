@@ -198,6 +198,8 @@ void UInventoryWidget::ClosePanel() {
 		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
 		UWidgetBlueprintLibrary::SetFocusToGameViewport();
 	}
+	// 使用物品等触发的前台对话还在：把焦点还给对话，不然关掉背包后对话收不到输入。
+	UForeverStoryFrameworkComponent::ReclaimDialogFocus(this);
 }
 
 void UInventoryWidget::ClickSlot(EInvZone zone) {

@@ -16,6 +16,9 @@
 
 `transitMeshPath`=`/Game/3rdParty/SciFiTram/StaticMeshes/SciFiTram.SciFiTram`(静态网格，长边沿X，包围盒约2134x399x577)，`milestoneNames={"vehicle_train"}`，`exitOffset`=(0,320,100)(右侧车身中段)，`boardable=true`，`capacity=80`，`drivable=false`。模型车头朝向和下车点都是估计值，不对再调`meshTransform.yawOffsetDegrees`/`exitOffset`。
 
+## 参数
+- `--script a,b`：额外挂的剧情脚本(文件名不带扩展名，按`resource_paths`查找)，构造时用`ModArgs::GetList("script")`读进`extraScripts`，`SetProperty()`里追加到`milestoneNames`后面(原有脚本不变)。约定见`Source/Dependence/common/mod.md`"约定参数"。例：新手教学`config_tutorial.json`给它挂中继脚本，把只发给本实体脚本的事件用`global_message`转给主线。
+
 ## 依赖关系
 
 - 依赖：`traffic/vehicle_mod.h`。

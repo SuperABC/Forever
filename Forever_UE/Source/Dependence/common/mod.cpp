@@ -157,6 +157,25 @@ bool ModArgs::GetBool(const string& key, bool def) const {
 	return !(value == "false" || value == "0" || value == "no" || value == "off");
 }
 
+vector<string> ModArgs::GetList(const string& key) const {
+	vector<string> items;
+	const Option* option = Find(key);
+	if (!option || !option->hasValue) return items;
+	const string& value = option->value;
+	size_t begin = 0;
+	while (begin <= value.size()) {
+		size_t end = value.find(',', begin);
+		if (end == string::npos) end = value.size();
+		size_t first = value.find_first_not_of(" \t", begin);
+		if (first != string::npos && first < end) {
+			size_t last = value.find_last_not_of(" \t", end - 1);
+			items.push_back(value.substr(first, last - first + 1));
+		}
+		begin = end + 1;
+	}
+	return items;
+}
+
 vector<string> ModArgs::Keys() const {
 	vector<string> keys;
 	for (const Option& option : options) {

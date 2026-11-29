@@ -5,6 +5,7 @@
 #include "Input/ForeverKeyBindingSubsystem.h"
 #include "Mod/ForeverSaveSubsystem.h"
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/ForeverStoryFrameworkComponent.h"
 
 #include "populace/citizen.h"
 #include "society/society.h"
@@ -80,6 +81,22 @@ void UPausePanelWidget::RefreshStatus() {
 	StatusText->SetText(FText::FromString(FString::Printf(TEXT("饱食度：%s\n瞌睡值：%s\n金钱：%s"), *satiety, *sleepiness, *money)));
 }
 
+void UPausePanelWidget::RefreshGoals() {
+	if (!GoalText) return;
+	FString goals;
+	CORE_GUARD_BEGIN("UPausePanelWidget::RefreshGoals")
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
+		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
+	if (UForeverStoryFrameworkComponent* storyFramework = framework ? framework->GetStoryFramework() : nullptr) {
+		goals = UTF8_TO_TCHAR(storyFramework->GetActiveTasks().c_str());
+		goals.TrimEndInline();
+	}
+	CORE_GUARD_END
+	GoalText->SetText(FText::FromString(goals));
+	// 没有任何写了goal的active里程碑：整块收起，不留空白。
+	GoalText->SetVisibility(goals.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+}
+
 void UPausePanelWidget::TogglePanel() {
 	if (IsOpen()) ClosePanel();
 	else OpenPanel();
@@ -95,6 +112,7 @@ void UPausePanelWidget::OpenPanel() {
 
 	SetVisibility(ESlateVisibility::Visible);
 	if (MessageText) MessageText->SetVisibility(ESlateVisibility::Collapsed);
+	RefreshGoals(); // 世界暂停期间里程碑不会变，打开时写一次就够
 	previousDilation = UGameplayStatics::GetGlobalTimeDilation(this);
 	UGameplayStatics::SetGlobalTimeDilation(this, 0.f);
 

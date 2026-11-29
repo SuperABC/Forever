@@ -4,7 +4,7 @@ using namespace std;
 
 int GrenadeAsset::count = 0;
 
-GrenadeAsset::GrenadeAsset() : id(count++) {
+GrenadeAsset::GrenadeAsset(const std::string& args) : id(count++), extraScripts(ModArgs(args).GetList("script")) {
 }
 
 const char* GrenadeAsset::GetName() {
@@ -21,4 +21,5 @@ void GrenadeAsset::SetProperty() {
 	meshScale = 1.f; // 先按模型原始尺寸，PIE里看大小再调
 	// 脚本：扔出后(throw_asset)计时，到时生成爆炸特效并销毁自己，见Resource/Story/asset_grenade.script。
 	milestoneNames = { "asset_grenade" };
+	milestoneNames.insert(milestoneNames.end(), extraScripts.begin(), extraScripts.end()); // --script追加的脚本
 }

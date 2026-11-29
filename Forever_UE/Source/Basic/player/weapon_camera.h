@@ -2,11 +2,15 @@
 
 #include "player/weapon_mod.h"
 
+#include <string>
+#include <vector>
+
 
 class CameraWeapon : public WeaponMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("weapon")
-	CameraWeapon();
+	// args：config.json里这个mod条目的参数串，支持--script(见本mod的.md)。
+	explicit CameraWeapon(const std::string& args = "");
 
 	static const char* GetId() { return "weapon_camera"; }
 	virtual const char* GetType() const override { return "weapon_camera"; }
@@ -23,4 +27,5 @@ private:
 	static int count;
 	int id;
 	std::string name;
+	std::vector<std::string> extraScripts; // --script a,b：追加到milestoneNames后面的脚本
 };

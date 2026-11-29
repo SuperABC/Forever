@@ -12,7 +12,8 @@
   `parentBuilding`/`parentComponent`、`layer`（第几层，`Building::GetFloor(level)`的
   `level`）、`direction`（房间朝向，`FACE_DIRECTION`，见下"房间局部坐标系"）、`doors`/`windows`（`WallHole`，每侧的
   开门开窗位置，供`ForeverBuildingFrameworkComponent`渲染墙体开洞用）、`number`（门牌号，
-  `"b3-0001"`这种格式，`SetNumber(level,seq)`拼出——basement前缀+4位序号）、
+  `"b3-0001"`这种格式，`SetNumber(level,seq)`拼出——basement前缀+4位序号；`GetSequence()`反过来取出最后4位序号，
+  格式只在`room.cpp`这一处维护，`record_object`返回房间的`number`字段用它)、
   `navigationNode`（这个房间中心点的导航锚点，供`Building::BuildPedestrianNavigation()`里
   `"single"`/`"row"`类型的导航端点引用）。`Room`本身不持有
   Industry/Populace/Society侧的运行时对象（Storage/Manufacture/Job等由各自的域按`Room`的属性快照创建并反向引用`Room`）。

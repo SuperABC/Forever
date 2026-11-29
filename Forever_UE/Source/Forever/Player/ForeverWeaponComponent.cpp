@@ -262,7 +262,29 @@ void UForeverWeaponComponent::FireCustom(AForeverCharacter* character) {
 		return string(TCHAR_TO_UTF8(*path));
 	});
 
-	currentWeapon->FireCustom(&request);
+	Weapon* weapon = currentWeapon;
+	weapon->FireCustom(&request);
+
+	// Custom开火也发一次weapon_fire(同FireHitscan，给武器自己的脚本)：没有射线，命中对象/部位留空，hit是镜头正前方
+	// maxRange处(没设射程就100米)，方向取镜头朝向。这样任何开火方式脚本都能知道"开火了"(比如新手教学检测拍照)。
+	UCameraComponent* camera = character->IsFirstPerson() ? character->GetFirstPersonCamera() : character->GetFollowCamera();
+	UForeverStoryFrameworkComponent* story = framework ? framework->GetStoryFramework() : nullptr;
+	if (!camera || !story || currentWeapon != weapon) return;
+	FWeaponFireInfo info;
+	if (ACitizenElement* shooterElement = Cast<ACitizenElement>(GetOwner())) {
+		if (Citizen* core = shooterElement->GetCitizen()) info.shooter = core->GetName();
+	}
+	info.asset = GetOwner()->GetActorLocation();
+	info.fire = camera->GetComponentLocation();
+	if (UForeverWeaponVisualComponent* visual = character->GetWeaponVisualComponent()) {
+		visual->GetActiveWeaponWorldLocation(info.asset);
+		visual->GetActiveMuzzleWorldLocation(info.fire);
+	}
+	const float range = weapon->GetMaxRange() > 0.f ? weapon->GetMaxRange() : 10000.f;
+	info.direction = camera->GetForwardVector();
+	info.hit = camera->GetComponentLocation() + info.direction * range;
+	info.distance = range;
+	story->NotifyWeaponFire(weapon, info);
 }
 
 void UForeverWeaponComponent::ApplyRecoil(AForeverCharacter* character) {

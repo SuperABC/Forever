@@ -14,6 +14,7 @@
 #include "player/asset.h"
 #include "populace/populace.h"
 #include "populace/citizen.h"
+#include "populace/household.h"
 #include "society/job.h"
 #include "story/script.h"
 
@@ -4178,6 +4179,7 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 		string kind = ToString(EvaluateExpression(record->GetKind(), context));
 		string policy = ToString(EvaluateExpression(record->GetPolicy(), context));
 		vector<string> candidates;
+		unordered_map<string, const Room*> candidateRooms; // object为room时：地址 -> 房间，选中后展平它的字段
 		if (object == "zone") {
 			for (const auto& [name, zone] : zones) {
 				if (zone && (kind.empty() || zone->GetType() == kind)) candidates.push_back(zone->GetAddress());
@@ -4192,7 +4194,10 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 			for (const auto& [name, building] : buildings) {
 				if (!building) continue;
 				for (Room* room : building->GetRooms()) {
-					if (room && (kind.empty() || room->GetType() == kind)) candidates.push_back(room->GetAddress());
+					if (room && (kind.empty() || room->GetType() == kind)) {
+						candidates.push_back(room->GetAddress());
+						candidateRooms[room->GetAddress()] = room;
+					}
 				}
 			}
 		}
@@ -4213,7 +4218,30 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 		VARIABLE_SCOPE scope = ResolveVariableName(record->GetVariable(), key);
 		Container* target = scope == VARIABLE_SCOPE_SELF ? context.self
 			: scope == VARIABLE_SCOPE_GLOBAL ? context.global : nullptr;
-		if (target) target->SetValue(key, ValueType(address));
+		if (target) {
+			// 结果按展平方式写在variable下(规则同request_get)：variable本身是地址，各kind的附加字段挂在它下面。
+			// 先整棵清掉上一次的结果(上次住户3个这次1个，不能留下[1]、[2])。
+			target->RemoveValue(key, true);
+			target->SetValue(key, ValueType(address));
+			auto roomIt = candidateRooms.find(address);
+			if (roomIt != candidateRooms.end()) {
+				// 房间：floor是显示楼层(1楼=1、2楼=2…，地下B1=-1，和电梯选项"前往N层"的N一致)，number是本层门牌序号
+				// (Room::GetSequence)，residents是住在这里的市民(活着、没离城)名字数组，数组名本身的值是人数。
+				const Room* room = roomIt->second;
+				const int layer = room->GetLayer();
+				target->SetValue(key + ".floor", ValueType(layer >= 0 ? layer + 1 : layer));
+				target->SetValue(key + ".number", ValueType(room->GetSequence()));
+				int residentCount = 0;
+				for (const Household* household : room->GetHouseholds()) {
+					for (const Citizen* member : household->GetMembers()) {
+						if (!member || !member->IsActive()) continue;
+						target->SetValue(key + ".residents[" + to_string(residentCount) + "]", ValueType(member->GetName()));
+						residentCount++;
+					}
+				}
+				target->SetValue(key + ".residents", ValueType(residentCount));
+			}
+		}
 		else debugf(DebugLevel::Warning, "record_object cannot write read-only variable %s.\n", record->GetVariable().c_str());
 		return true;
 	}

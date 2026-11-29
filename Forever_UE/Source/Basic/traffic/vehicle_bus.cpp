@@ -4,7 +4,7 @@ using namespace std;
 
 int BusVehicle::count = 0;
 
-BusVehicle::BusVehicle() : id(count++) {
+BusVehicle::BusVehicle(const std::string& args) : id(count++), extraScripts(ModArgs(args).GetList("script")) {
 }
 
 const char* BusVehicle::GetName() {
@@ -21,6 +21,7 @@ void BusVehicle::SetProperty() {
 
 	// 脚本：上下车/驾驶选项，见Resource/Story/vehicle_bus.script。
 	milestoneNames = { "vehicle_bus" };
+	milestoneNames.insert(milestoneNames.end(), extraScripts.begin(), extraScripts.end()); // --script追加的脚本
 
 	// 下车点(车身局部坐标)：车头+X，乘客从右侧(+Y)靠前的车门下。是估计值，不合适再调。
 	exitOffsetX = 250.f;

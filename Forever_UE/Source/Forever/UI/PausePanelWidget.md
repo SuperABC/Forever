@@ -32,3 +32,5 @@
 
 ## 状态文本
 可选`StatusText`(BindWidgetOptional)：打开期间每帧写三行："饱食度：xx%"和"瞌睡值：xx%"(被操控市民未实例化显示"--")，以及"金钱：xx.xx元"(被操控市民在Ledger里的余额，没有操控市民显示"--")。蓝图里加一个名为`StatusText`的TextBlock(Is Variable)。
+
+**当前目标**(2026-11-29)：可选`GoalText`(BindWidgetOptional，`WBP_PausePanel`里名为`GoalText`的TextBlock，和`StatusText`分开放)。`OpenPanel`时`RefreshGoals`调一次`UForeverStoryFrameworkComponent::GetActiveTasks()`，把所有脚本(主线在最前)active里程碑的`goal`/`description`(`Script::GetTask()`的"目标：…/详细内容：…")写进去；没有任何目标时`GoalText`收起(Collapsed)。暂停期间世界不走，里程碑不会变，所以不每帧收集(要遍历全部脚本)。`goal`为空的里程碑不显示，所以一般只有主线(比如新手教学)写了目标的才会出现。文字可能很长，`GoalText`最好放进ScrollBox、勾Auto Wrap。

@@ -3,12 +3,14 @@
 #include "player/asset_mod.h"
 
 #include <string>
+#include <vector>
 
 
 class GrenadeAsset : public AssetMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("asset")
-	GrenadeAsset();
+	// args：config.json里这个mod条目的参数串，支持--script(见本mod的.md)。
+	explicit GrenadeAsset(const std::string& args = "");
 
 	static const char* GetId() { return "asset_grenade"; }
 	virtual const char* GetType() const override { return "asset_grenade"; }
@@ -24,4 +26,5 @@ private:
 	static int count;
 	int id;
 	std::string name;
+	std::vector<std::string> extraScripts; // --script a,b：追加到milestoneNames后面的脚本
 };

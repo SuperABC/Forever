@@ -662,8 +662,9 @@ void RunFaultSuite(const TestOptions& options) {
 	CheckEventLocalValue();
 	CheckVehicleCategory();
 	// 后半要mod和世界：一个种子、小地图就够了。子进程用一份派生的config：把script_mods里的script_empty去掉
-	// (世界还能生成出来就说明Core不依赖这个占位脚本mod；main_story用的是别的脚本mod时才这么做)，
-	// 再启用占位的应用/线路/站点mod。
+	// (世界还能生成出来就说明Core不依赖这个占位脚本mod)，再启用占位的应用/线路/站点mod。不管当前config.json
+	// 的主线是什么都这样派生(菜单"读取配置"会把别的故事的config写进config.json)：主线本身就是script_empty时，
+	// 子进程的config不要主线(main_story/story_scripts清空，Story::Init只打一条警告跳过)，这部分检查本来就和主线无关。
 	TestOptions copy = options;
 	copy.seeds = { options.EffectiveSeeds().front() };
 	{
@@ -672,7 +673,11 @@ void RunFaultSuite(const TestOptions& options) {
 		JsonValue root;
 		const bool parsed = in && reader.Parse(in, root);
 		TestRun::Get().Check(parsed, "the config parses for the no-placeholder-script child", reader.GetErrorMessages());
-		if (parsed && root["main_story"].AsString() != "script_empty") {
+		if (parsed) {
+			if (root["main_story"].AsString() == "script_empty") {
+				root["main_story"] = JsonValue(string());
+				root["story_scripts"] = JsonValue(DATA_ARRAY);
+			}
 			JsonValue kept(DATA_ARRAY);
 			for (const auto& entry : root["script_mods"]) {
 				const string raw = entry.AsString();

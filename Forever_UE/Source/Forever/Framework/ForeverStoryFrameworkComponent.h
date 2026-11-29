@@ -88,6 +88,23 @@ public:
 	// (手机短信app的"我")，变化时写系统变量system.player.name(脚本给玩家发短信用"to":"$$system.player.name")。
 	void UpdatePlayerName(const std::string& name);
 
+	// 玩家所在房间的地址(Player::GetCurrentRoom()->GetAddress()，不在房间里为空)和所在载具名(驾驶或搭乘，步行为空)：
+	// AForeverFrameworkActor::Tick每帧调，第一次和变化时写系统变量system.player.address/system.player.vehicle。
+	// 和system.player.room(房间名，不唯一)不同，address可以直接和record_object拿到的地址比较，脚本用real计时器轮询判断"到没到"。
+	void UpdatePlayerLocation(const std::string& address, const std::string& vehicle);
+
+	// 所有脚本(主线在最前)里active里程碑的goal/description，拼成"目标：…\n详细内容：…"多行文字(Script::GetTask)，没有就返回空串。
+	// Tab暂停页打开时调一次(要遍历全部脚本，别每帧调)。
+	std::string GetActiveTasks();
+
+	// 手机/背包这类面板关闭时调用(它们先自己切回游戏输入)：要是前台对话正在进行(比如回复短信/使用物品触发的对话)，
+	// 把输入和键盘焦点重新交给当前台词/分支并显示鼠标，否则对话收不到空格和点击，剧情卡住。
+	// 同时把"对话结束后还焦点"的去向改成回到游戏(原来记的那个面板已经关了)。没有前台对话时什么都不做。
+	void ReclaimDialogFocus();
+
+	// 从任意控件/Actor找到本组件再调ReclaimDialogFocus，面板的Close函数用。
+	static void ReclaimDialogFocus(const UObject* worldContext);
+
 	// 玩家点击MeetOption选项时调用：构造OptionDialogEvent，匹配主线Script和name对应目标
 	// (市民/车辆/门/资产/电梯)自己的Script，见.md。
 	// @name: 对话目标（市民）姓名字面量
@@ -286,6 +303,10 @@ private:
 	// category(逗号分隔的脚本类别，空=全部)只给global_message用，限定遍历哪几类脚本。
 	void BroadcastToAllScripts(Event& event, RequestImplement& requestImplement, bool includeMain, const std::string& category = std::string());
 
+	// 按BroadcastToAllScripts的顺序遍历全部Script(category同上，空=全部；includeMain控制主线)。visit的第二个参数
+	// 是资产脚本的所属资产(别的为nullptr)，资产先摊平成快照再遍历。BroadcastToAllScripts和GetActiveTasks共用。
+	void ForEachScript(bool includeMain, const std::string& category, const TFunctionRef<void(Script*, Asset*)>& visit);
+
 	// 只把event发给一个Script(进出事件用)，匹配出的Dialog/Change交给ProcessScriptActions。
 	void BroadcastToScript(Event& event, Script* script, RequestImplement& requestImplement);
 
@@ -309,6 +330,10 @@ private:
 
 	// 上次写进system.player.name的值(UpdatePlayerName只在变化时写)。
 	std::string playerNameWritten;
+	// 上次写进system.player.address/vehicle的值；playerLocationWritten=false时不管值是否相同先写一次(没写过的变量读出来是0不是"")。
+	std::string playerAddressWritten;
+	std::string playerVehicleWritten;
+	bool playerLocationWritten = false;
 
 	// 全局设置字典同步进system.setting.*的进度(UpdateSystemTime里，字典的变更计数变了才重写)。
 	bool settingsSynced = false;

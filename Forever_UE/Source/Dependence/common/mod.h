@@ -96,6 +96,8 @@ public:
 	double GetDouble(const std::string& key, double def) const;
 	// false/0/no/off(大小写不敏感)是false；没有值或其它值是true；没写返回def。
 	bool GetBool(const std::string& key, bool def = false) const;
+	// 逗号分隔的列表("--script a,b")：按逗号切开、去掉每项首尾空白、丢掉空项；没写或没有值返回空表。
+	std::vector<std::string> GetList(const std::string& key) const;
 
 	// 没挂在任何--key后面的散装参数(出现在第一个--key之前的部分)，按空白切分。
 	const std::vector<std::string>& Positionals() const { return positionals; }

@@ -137,6 +137,14 @@ const vector<const Change*>& ForRangeChange::GetChanges() const {
 	return changes;
 }
 
+void ForRangeChange::SetUntil(std::string until) {
+	this->until = move(until);
+}
+
+const std::string& ForRangeChange::GetUntil() const {
+	return until;
+}
+
 PlaceHolderChange::PlaceHolderChange() :
 	Change(Kind), label() {
 

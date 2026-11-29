@@ -565,8 +565,11 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 				UE_LOG(LogTemp, Warning, TEXT("AForeverFrameworkActor::ApplyChange: for_range exceeded %d iterations, truncated."), kMaxForRangeIterations);
 				break;
 			}
+			// until：每轮开始、循环变量写好之后求值(能用到本轮的循环变量和上一轮子Change的结果)，为真就结束整个循环。
+			// 本轮中途满足了条件，本轮剩下的子Change照常执行，要跳过就给它们写condition。
 			if (bSelfVar) {
 				if (context.self) context.self->SetValue(key, ValueType(value));
+				if (!forRange->GetUntil().empty() && EvaluateExpressionBool(forRange->GetUntil(), context)) break;
 				for (const Change* child : forRange->GetChanges()) {
 					if (child) ApplyChange(child, context);
 				}
@@ -575,6 +578,7 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 			ForRangeLocalEvent loopLocal(context.local, key, value);
 			ScriptContext childContext = context;
 			childContext.local = &loopLocal;
+			if (!forRange->GetUntil().empty() && EvaluateExpressionBool(forRange->GetUntil(), childContext)) break;
 			for (const Change* child : forRange->GetChanges()) {
 				if (child) ApplyChange(child, childContext);
 			}
@@ -1201,6 +1205,14 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 	if (storyFramework) {
 		const Citizen* playerCitizen = GetPlayerCitizen();
 		storyFramework->UpdatePlayerName(playerCitizen ? playerCitizen->GetName() : std::string());
+		// system.player.address/vehicle：所在房间地址(驾驶时是车所在的房间，房间盒只认玩家Pawn)、Possess的载具(驾驶的Vehicle/Plane/Boat、搭乘的公交物理段或线路载具)。
+		Room* currentRoom = player->GetCurrentRoom();
+		const Vehicle* currentVehicle = nullptr;
+		APawn* playerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+		if (const AVehicleElement* vehicleElement = Cast<AVehicleElement>(playerPawn)) currentVehicle = vehicleElement->GetVehicle();
+		else if (const ATransitVehicleElement* transitElement = Cast<ATransitVehicleElement>(playerPawn)) currentVehicle = transitElement->GetVehicle();
+		storyFramework->UpdatePlayerLocation(currentRoom ? currentRoom->GetAddress() : std::string(),
+			currentVehicle ? currentVehicle->GetName() : std::string());
 	}
 
 	// 固定key(不是-1)让每帧原地刷新同一行;显示1秒避免偶尔跳帧闪烁。

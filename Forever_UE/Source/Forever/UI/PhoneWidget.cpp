@@ -10,6 +10,7 @@
 
 #include "UI/CanvasInputTranslation.h"
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/ForeverStoryFrameworkComponent.h"
 #include "common/implement.h"
 
 #undef UpdateResource
@@ -81,6 +82,8 @@ void UPhoneWidget::ClosePhone() {
 		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
 		UWidgetBlueprintLibrary::SetFocusToGameViewport();
 	}
+	// 回复短信等触发的前台对话还在：把焦点还给对话，不然关掉手机后对话收不到输入、剧情卡住。
+	UForeverStoryFrameworkComponent::ReclaimDialogFocus(this);
 
 	// 不delete phone/canvas——手机要跨越开关手机保持多任务状态(桌面/正在跑的App/最近任务
 	// 列表)，只有Widget自己被销毁(NativeDestruct)时才真正释放，见类注释第1点。

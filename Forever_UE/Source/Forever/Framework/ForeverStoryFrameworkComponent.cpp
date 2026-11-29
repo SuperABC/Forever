@@ -134,6 +134,22 @@ void UForeverStoryFrameworkComponent::UpdatePlayerName(const string& name) {
 	CORE_GUARD_END
 }
 
+void UForeverStoryFrameworkComponent::UpdatePlayerLocation(const string& address, const string& vehicle) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::UpdatePlayerLocation")
+	if (!story || !story->GetSystemScript()) return;
+	Script* systemScript = story->GetSystemScript();
+	if (!playerLocationWritten || address != playerAddressWritten) {
+		playerAddressWritten = address;
+		systemScript->SetValue("player.address", ValueType(address));
+	}
+	if (!playerLocationWritten || vehicle != playerVehicleWritten) {
+		playerVehicleWritten = vehicle;
+		systemScript->SetValue("player.vehicle", ValueType(vehicle));
+	}
+	playerLocationWritten = true;
+	CORE_GUARD_END
+}
+
 void UForeverStoryFrameworkComponent::BroadcastGameStart() {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastGameStart")
 	if (!story || !GEngine) return;
@@ -233,24 +249,38 @@ namespace {
 void UForeverStoryFrameworkComponent::BroadcastToAllScripts(Event& event, RequestImplement& requestImplement, bool includeMain, const string& category) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastToAllScripts")
 	if (!story) return;
+	// 资产脚本的game_start同时置scriptStarted，之后新建的资产在StartAssetScript里补发。
+	const bool bGameStart = dynamic_cast<GameStartEvent*>(&event) != nullptr;
+	ForEachScript(includeMain, category, [&](Script* script, Asset* asset) {
+		if (asset && bGameStart) {
+			if (asset->IsScriptStarted()) return;
+			asset->SetScriptStarted(true);
+		}
+		BroadcastToScript(event, script, requestImplement);
+	});
+	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::ForEachScript(bool includeMain, const string& category, const TFunctionRef<void(Script*, Asset*)>& visit) {
+	if (!story) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 
-	auto broadcastOne = [&](Script* script) {
-		BroadcastToScript(event, script, requestImplement);
+	auto visitOne = [&](Script* script) {
+		if (script) visit(script, nullptr);
 		};
 
 	// 只遍历category指定的那几类脚本(几千个岗位/日程/房间脚本全遍历一遍很慢)；空=全部。
 	const uint32 kinds = ParseScriptKinds(category);
 
-	if (includeMain && (kinds & KindMain)) broadcastOne(story->GetMainScript());
+	if (includeMain && (kinds & KindMain)) visitOne(story->GetMainScript());
 
 	if ((kinds & (KindOrganization | KindJob)) != 0) {
 		if (Society* society = framework ? framework->GetSociety() : nullptr) {
 			for (Organization* org : society->GetOrganizations()) {
-				if (kinds & KindOrganization) broadcastOne(org->GetScript());
+				if (kinds & KindOrganization) visitOne(org->GetScript());
 				if (kinds & KindJob) {
 					for (Job* job : org->GetJobs()) {
-						broadcastOne(job->GetScript());
+						visitOne(job->GetScript());
 					}
 				}
 			}
@@ -261,7 +291,7 @@ void UForeverStoryFrameworkComponent::BroadcastToAllScripts(Event& event, Reques
 	if (Populace* populace = (kinds & KindCitizen) ? (framework ? framework->GetPopulace() : nullptr) : nullptr) {
 		for (Citizen* citizen : populace->GetCitizens()) {
 			if (citizen && citizen->GetScheduler()) {
-				broadcastOne(citizen->GetScheduler()->GetScript());
+				visitOne(citizen->GetScheduler()->GetScript());
 			}
 		}
 	}
@@ -269,7 +299,7 @@ void UForeverStoryFrameworkComponent::BroadcastToAllScripts(Event& event, Reques
 	// 每辆车独占持有一份Script(读哪个脚本文件由它的VehicleMod决定)。
 	if (Traffic* traffic = (kinds & KindVehicle) ? (framework ? framework->GetTraffic() : nullptr) : nullptr) {
 		for (auto& [name, vehicle] : traffic->GetVehicles()) {
-			if (vehicle) broadcastOne(vehicle->GetScript());
+			if (vehicle) visitOne(vehicle->GetScript());
 		}
 	}
 
@@ -279,7 +309,7 @@ void UForeverStoryFrameworkComponent::BroadcastToAllScripts(Event& event, Reques
 	if (Map* map = (kinds & (KindDoor | KindElevator | KindBuilding | KindRoom | KindZone)) ? (framework ? framework->GetMap() : nullptr) : nullptr) {
 		if (kinds & KindDoor) {
 			for (Door* door : map->GetAllDoors()) {
-				if (door && door->GetScript()) broadcastOne(door->GetScript());
+				if (door) visitOne(door->GetScript());
 			}
 		}
 		for (auto& [name, building] : map->GetBuildings()) {
@@ -287,39 +317,41 @@ void UForeverStoryFrameworkComponent::BroadcastToAllScripts(Event& event, Reques
 			if (!building) continue;
 			if (kinds & KindElevator) {
 				for (Cabin* cabin : building->GetCabinEntities()) {
-					if (cabin && cabin->GetScript()) broadcastOne(cabin->GetScript());
+					if (cabin) visitOne(cabin->GetScript());
 				}
 			}
 			// 实体脚本(建筑/房间/园区)：收game_start、计时器等普通广播；它们的进出事件不走这里，
 			// 只由BroadcastPlayerLocation发给被进出的那一个。
-			if (kinds & KindBuilding) broadcastOne(building->GetScript());
+			if (kinds & KindBuilding) visitOne(building->GetScript());
 			if (kinds & KindRoom) {
 				for (Room* room : building->GetRooms()) {
-					if (room) broadcastOne(room->GetScript());
+					if (room) visitOne(room->GetScript());
 				}
 			}
 		}
 		if (kinds & KindZone) {
 			for (auto& [name, zone] : map->GetZones()) {
-				if (zone) broadcastOne(zone->GetScript());
+				if (zone) visitOne(zone->GetScript());
 			}
 		}
 	}
 
-	// 资产(玩家身上/地上/房间里，含容器内容)带的脚本。game_start同时置scriptStarted，之后新建的资产
-	// 在StartAssetScript里补发。
+	// 资产(玩家身上/地上/房间里，含容器内容)带的脚本，先摊平成快照(脚本里的Change可能改动容器)。
 	TArray<Asset*> assets;
 	if (kinds & KindAsset) CollectAllAssets(framework, assets);
-	bool bGameStart = dynamic_cast<GameStartEvent*>(&event) != nullptr;
 	for (Asset* asset : assets) {
-		if (!asset->GetScript()) continue;
-		if (bGameStart) {
-			if (asset->IsScriptStarted()) continue;
-			asset->SetScriptStarted(true);
-		}
-		broadcastOne(asset->GetScript());
+		if (asset->GetScript()) visit(asset->GetScript(), asset);
 	}
+}
+
+std::string UForeverStoryFrameworkComponent::GetActiveTasks() {
+	string tasks;
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::GetActiveTasks")
+	ForEachScript(/*includeMain=*/true, string(), [&](Script* script, Asset*) {
+		tasks += script->GetTask();
+	});
 	CORE_GUARD_END
+	return tasks;
 }
 
 void UForeverStoryFrameworkComponent::StartAssetScript(Asset* asset) {
@@ -1903,6 +1935,25 @@ void UForeverStoryFrameworkComponent::AbortDialogsForDeath() {
 		UWidgetBlueprintLibrary::SetFocusToGameViewport();
 	}
 	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::ReclaimDialogFocus() {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ReclaimDialogFocus")
+	if (!bForegroundDialogActive || pendingQueue.Num() == 0) return;
+	// 对话开始前记下的焦点是刚关掉的面板：对话结束时改成回到游戏(ShowCurrentItem收尾分支见previous不可见也会回游戏，这里显式清掉)。
+	savedFocus.Reset();
+	bSavedCursor = false;
+	// 重复显示同一项没有副作用(语音按项id判断不会重播)，借它重新切UIOnly并把焦点给当前台词/分支控件。
+	ShowCurrentItem();
+	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::ReclaimDialogFocus(const UObject* worldContext) {
+	UWorld* world = worldContext ? worldContext->GetWorld() : nullptr;
+	if (!world) return;
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
+		UGameplayStatics::GetActorOfClass(world, AForeverFrameworkActor::StaticClass()));
+	if (UForeverStoryFrameworkComponent* story = framework ? framework->GetStoryFramework() : nullptr) story->ReclaimDialogFocus();
 }
 
 void UForeverStoryFrameworkComponent::ResumeDialogsAfterRevive() {

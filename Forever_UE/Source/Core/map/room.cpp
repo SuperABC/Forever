@@ -283,6 +283,18 @@ void Room::SetNumber(int level, int seq) {
 	number = oss.str();
 }
 
+int Room::GetSequence() const {
+	// 格式见SetNumber："<层号或b+地下层数><4位序号>"，序号固定是最后4位数字。
+	constexpr size_t kSequenceDigits = 4;
+	if (number.size() < kSequenceDigits) return -1;
+	int seq = 0;
+	for (size_t i = number.size() - kSequenceDigits; i < number.size(); i++) {
+		if (number[i] < '0' || number[i] > '9') return -1;
+		seq = seq * 10 + (number[i] - '0');
+	}
+	return seq;
+}
+
 Script* Room::GetScript() const { return script; }
 
 Node* Room::GetNavigationNode() const { return navigationNode; }

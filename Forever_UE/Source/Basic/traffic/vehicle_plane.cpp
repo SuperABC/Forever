@@ -4,7 +4,7 @@ using namespace std;
 
 int PlaneVehicle::count = 0;
 
-PlaneVehicle::PlaneVehicle() : id(count++) {
+PlaneVehicle::PlaneVehicle(const std::string& args) : id(count++), extraScripts(ModArgs(args).GetList("script")) {
 }
 
 const char* PlaneVehicle::GetName() {
@@ -24,6 +24,7 @@ void PlaneVehicle::SetProperty() {
 
 	// 脚本：停机位里的飞机提供"驾驶"选项，线路上的飞机停靠跑道中点时提供"上车/下车"，见Resource/Story/vehicle_plane.script。
 	milestoneNames = { "vehicle_plane" };
+	milestoneNames.insert(milestoneNames.end(), extraScripts.begin(), extraScripts.end()); // --script追加的脚本
 
 	// 下车点(车身局部坐标)：机身左后方(-X后、-Y左)，避开机翼；是估计值，不合适再调。
 	exitOffsetX = -300.f;

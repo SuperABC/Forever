@@ -1,0 +1,81 @@
+{
+	// 向导林夏自己的脚本(scheduler_tutorial_guide的milestoneNames)。不带schedule_empty/citizen_common：没有测试选项，挨打也不逃跑。
+	//   - 被玩家打伤：指责一句(后台)。self.scold_cd是3现实秒冷却，连开几枪只说一次。
+	//   - 被玩家打死：更严厉地指责，3现实秒后原地复活再补一句。被别人打死也复活，只是不指责玩家。
+	"milestones": [
+		{
+			"milestone": "guide_injured",
+			"triggers": [ { "type": "citizen_injured", "name": "$$self.name", "condition": "$$local.attacker == $$system.player.name && $$self.scold_cd != 1" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "set_value", "variable": "self.scold_cd", "value": "1" },
+				{ "type": "create_timer", "name": "\"guide_scold_cd\"", "time": "\"00:00:03\"", "mode": "\"real\"" }
+			],
+			"dialogs": [
+				{
+					"list": [
+						{ "speaker": "$$self.name", "content": "\"喂！你朝我开什么枪？打靶冲陪练去！\"", "label": "", "voice": "", "background": 3 }
+					]
+				}
+			],
+			"subsequences": []
+		},
+		{
+			"milestone": "guide_scold_reset",
+			"triggers": [ { "type": "time_up", "name": "\"guide_scold_cd\"" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "set_value", "variable": "self.scold_cd", "value": "0" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "guide_decease",
+			"triggers": [ { "type": "citizen_decease", "name": "$$self.name" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "set_value", "variable": "self.killed_by_player", "value": "$$local.killer == $$system.player.name" },
+				{ "type": "create_timer", "name": "\"guide_revive\"", "time": "\"00:00:03\"", "mode": "\"real\"" }
+			],
+			"dialogs": [
+				{
+					"condition": "$$local.killer == $$system.player.name",
+					"list": [
+						{ "speaker": "$$self.name", "content": "\"你……你居然对我下死手！\"", "label": "", "voice": "", "background": 3 }
+					]
+				}
+			],
+			"subsequences": []
+		},
+		{
+			"milestone": "guide_revive",
+			"triggers": [ { "type": "time_up", "name": "\"guide_revive\"" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "npc_revive", "name": "$$self.name" }
+			],
+			"dialogs": [
+				{
+					"condition": "$$self.killed_by_player",
+					"list": [
+						{ "speaker": "$$self.name", "content": "\"我是来教你的，不是来给你当靶子的！在这座城里乱杀人，是要付出代价的。再有下次，我可不管你了！\"", "label": "", "voice": "" }
+					]
+				}
+			],
+			"subsequences": []
+		}
+	]
+}

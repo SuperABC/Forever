@@ -4,7 +4,7 @@ using namespace std;
 
 int BoatVehicle::count = 0;
 
-BoatVehicle::BoatVehicle() : id(count++) {
+BoatVehicle::BoatVehicle(const std::string& args) : id(count++), extraScripts(ModArgs(args).GetList("script")) {
 }
 
 const char* BoatVehicle::GetName() {
@@ -21,6 +21,7 @@ void BoatVehicle::SetProperty() {
 
 	// 脚本：只有最基础的"驾驶"选项，没有公交船，见Resource/Story/vehicle_boat.script。
 	milestoneNames = { "vehicle_boat" };
+	milestoneNames.insert(milestoneNames.end(), extraScripts.begin(), extraScripts.end()); // --script追加的脚本
 
 	// 下船点(船体局部坐标，船头+X)：船舷左侧(-Y)半宽外再加一点，抬高一些落入水里(玩家落水后自动进入游泳)；
 	// 占位估计值，按真实船宽调。

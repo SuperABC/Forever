@@ -95,6 +95,9 @@ public:
 	// 门牌号，"b3-0001"这种格式(basement前缀+4位序号)，照抄老工程Room::SetNumber。
 	const std::string& GetNumber() const;
 	void SetNumber(int level, int number);
+	// 本层门牌序号(SetNumber的number，即门牌号最后4位)，门牌号不是SetNumber写出的格式时返回-1。
+	// 解析和SetNumber的格式放在一起维护，别在脚本里拆门牌号字符串。
+	int GetSequence() const;
 
 	// "<parentBuilding地址> <门牌号>"，照抄老工程Room::GetAddress。
 	std::string GetAddress() const;

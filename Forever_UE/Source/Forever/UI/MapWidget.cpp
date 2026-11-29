@@ -20,6 +20,7 @@
 #include "map/geometry.h"
 #include "traffic/traffic.h"
 #include "traffic/route.h"
+#include "traffic/station.h"
 
 #include <cmath>
 #include <unordered_map>
@@ -113,6 +114,68 @@ namespace {
 		for (int i = 0; i < 4; i++) {
 			int j = (i + 1) % 4;
 			canvas.PutLine(pts[i].X, pts[i].Y, pts[j].X, pts[j].Y);
+		}
+	}
+
+	// 公共交通叠加层(画在轨道之后、最上层)，见MapWidget.md"公共交通"一节：
+	// 1) 不铺轨的线路(公交走路网车道、航线走空中连线)按Route::GetLines()的run->piece->connection采样画细线，
+	//    每条运行线路一个颜色(按"线路名#下标"哈希，跨session稳定)；铺轨线路(火车)已经画了真实轨道，不重复画。
+	// 2) 站点：白边实心圆，颜色按站点类别(Station::GetStationType()，由站点mod决定)哈希，同类站同色；挂在建筑上的
+	//    站(火车站、机场)画大圈、取建筑中心，贴路站(公交站)画小圈、取唯一的停靠位。Core的站名是"Station<n>"编号，不写字。
+	void DrawTransitOverlay(Canvas& canvas, const Traffic& traffic, int scale) {
+		std::unordered_map<std::string, Color> lineColors;
+		const int linePixels = FMath::Max(1, scale / 3);
+		for (const auto& [routeName, route] : traffic.GetRoutes()) {
+			if (!route || route->ShouldInstantiate()) continue;
+			const auto& lines = route->GetLines();
+			for (size_t lineIndex = 0; lineIndex < lines.size(); lineIndex++) {
+				const Color color = Darken(ColorForName(routeName + "#" + std::to_string(lineIndex), lineColors), 0.8f);
+				canvas.SetColor(color.r, color.g, color.b);
+				std::unordered_set<const TrackPath*> drawnPaths;
+				for (const auto& run : lines[lineIndex].runs) {
+					for (const auto& piece : run.pieces) {
+						if (!piece.path || !drawnPaths.insert(piece.path.get()).second) continue;
+						for (const Connection* segment : piece.path->connections) {
+							if (!segment) continue;
+							constexpr int kSamples = 8;
+							Node prev = segment->GetPoint(0.f);
+							for (int i = 1; i <= kSamples; i++) {
+								Node cur = segment->GetPoint(static_cast<float>(i) / kSamples);
+								canvas.PutLine(
+									FMath::RoundToInt(prev.GetX() * scale), FMath::RoundToInt(prev.GetY() * scale),
+									FMath::RoundToInt(cur.GetX() * scale), FMath::RoundToInt(cur.GetY() * scale),
+									linePixels);
+								prev = cur;
+							}
+						}
+					}
+				}
+			}
+		}
+
+		std::unordered_map<std::string, Color> stationColors;
+		for (const auto& [stationName, station] : traffic.GetStations()) {
+			if (!station || !station->IsValid()) continue;
+			const Building* stationBuilding = station->GetBuilding();
+			float x = 0.f, y = 0.f;
+			if (stationBuilding) {
+				x = stationBuilding->GetPosX();
+				y = stationBuilding->GetPosY();
+			}
+			else if (!station->GetStops().empty()) {
+				x = station->GetStops().front().x;
+				y = station->GetStops().front().y;
+			}
+			else {
+				continue;
+			}
+			const Color color = ColorForName("station:" + station->GetStationType(), stationColors);
+			const int radius = FMath::Max(3, FMath::RoundToInt(scale * (stationBuilding ? 2.5f : 1.2f)));
+			const int px = FMath::RoundToInt(x * scale), py = FMath::RoundToInt(y * scale);
+			canvas.SetColor(255, 255, 255);
+			canvas.PutCircle(px, py, radius + FMath::Max(1, scale / 4), true);
+			canvas.SetColor(color.r, color.g, color.b);
+			canvas.PutCircle(px, py, radius, true);
 		}
 	}
 
@@ -299,6 +362,8 @@ void UMapWidget::DrawFullMap() {
 				}
 			}
 		}
+
+		DrawTransitOverlay(canvas, *traffic, scale);
 	}
 }
 

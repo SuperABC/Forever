@@ -7,7 +7,7 @@ using namespace std;
 
 int PistolWeapon::count = 0;
 
-PistolWeapon::PistolWeapon() : id(count++) {
+PistolWeapon::PistolWeapon(const std::string& args) : id(count++), extraScripts(ModArgs(args).GetList("script")) {
 }
 
 const char* PistolWeapon::GetName() {
@@ -19,6 +19,7 @@ void PistolWeapon::SetProperty() {
 	fireMode = FireMode::Hitscan;
 	// 开火后的特效和伤害由武器脚本(Resource/Story/weapon_pistol.script)响应weapon_fire事件完成。
 	milestoneNames = { "weapon_pistol" };
+	milestoneNames.insert(milestoneNames.end(), extraScripts.begin(), extraScripts.end()); // --script追加的脚本
 	fireRate = 0.2f;     // 每秒最多5发
 	fullAuto = false;
 	maxRange = 5000.f;    // 50米

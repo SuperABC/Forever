@@ -1,0 +1,37 @@
+{
+	// 新手教学的物品中继脚本：config_tutorial.json里用"asset_burger --script tut_asset"这类写法追加挂到物品上，
+	// 和物品原本的脚本(asset_burger.script等)合在同一个Script里，互不影响。
+	// use_asset/throw_asset和背包拖拽引起的get_asset/lose_asset只发给物品自己的脚本，主线收不到，
+	// 这里原样转成global_message(只发给主线)：
+	//   "use:<物品类型>"、"throw:<物品类型>"、"get:<物品类型>:<success|fail>"、"lose:<物品类型>:<success|fail>"。
+	"milestones": [
+		{
+			"milestone": "tut_relay_use",
+			"triggers": [ { "type": "use_asset" } ],
+			"visible": false, "drop": "false", "description": "", "goal": "",
+			"changes": [ { "type": "global_message", "message": "\"use:\" + $$local.type", "category": "main" } ],
+			"dialogs": [], "subsequences": []
+		},
+		{
+			"milestone": "tut_relay_throw",
+			"triggers": [ { "type": "throw_asset" } ],
+			"visible": false, "drop": "false", "description": "", "goal": "",
+			"changes": [ { "type": "global_message", "message": "\"throw:\" + $$local.type", "category": "main" } ],
+			"dialogs": [], "subsequences": []
+		},
+		{
+			"milestone": "tut_relay_get",
+			"triggers": [ { "type": "get_asset" } ],
+			"visible": false, "drop": "false", "description": "", "goal": "",
+			"changes": [ { "type": "global_message", "message": "\"get:\" + $$local.type + \":\" + $$local.result", "category": "main" } ],
+			"dialogs": [], "subsequences": []
+		},
+		{
+			"milestone": "tut_relay_lose",
+			"triggers": [ { "type": "lose_asset" } ],
+			"visible": false, "drop": "false", "description": "", "goal": "",
+			"changes": [ { "type": "global_message", "message": "\"lose:\" + $$local.type + \":\" + $$local.result", "category": "main" } ],
+			"dialogs": [], "subsequences": []
+		}
+	]
+}
