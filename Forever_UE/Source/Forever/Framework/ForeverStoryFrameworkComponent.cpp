@@ -1216,13 +1216,13 @@ void UForeverStoryFrameworkComponent::BroadcastToVehicle(Event& event, Vehicle* 
 	CORE_GUARD_END
 }
 
-void UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const ScriptContext& context, int32 insertIndex) {
+bool UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const ScriptContext& context, int32 insertIndex) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::EnqueueDialog")
-	if (!dialog) return;
+	if (!dialog) return false;
 
 	// Dialog自己的condition：非空且求值为假就整段不展示(求值时机是入队的这一刻，所以同一个里程碑里
 	// 排在前面的changes已经生效，见Script::MatchEvent先放changes再放dialogs)。
-	if (!dialog->GetCondition().empty() && !EvaluateExpressionBool(dialog->GetCondition(), context)) return;
+	if (!dialog->GetCondition().empty() && !EvaluateExpressionBool(dialog->GetCondition(), context)) return false;
 
 	// self/system指向长期存活的Script*/systemScript，照抄传入的context；local指向调用方栈上的Event，
 	// 这次调用一结束就悬垂，强制清空。
@@ -1252,6 +1252,7 @@ void UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const 
 			item.label = label;
 			item.voice = UTF8_TO_TCHAR(voice.data());
 			item.background = section.GetBackground();
+			item.bInterrupt = section.GetInterrupt();
 			// 玩家死了：后台台词(路人闲聊)没人听，直接丢；前台的照常入队，压到复活以后再播。
 			if (item.background > 0.f && IsPlayerDead()) continue;
 		}
@@ -1263,16 +1264,31 @@ void UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const 
 		items.Add(MoveTemp(item));
 	}
 
+	// 打断：同一个Dialog里的台词仍按顺序走，带interrupt的台词等本Dialog前面的条目走完、轮到它时才打断。
+	// 所以只有开头连续带interrupt的那几句不排队，插到pendingQueue队头(正在显示的前台台词/分支被挤到后面，
+	// 相当于塞回队列，之后从头重新显示)；从第一句不带interrupt的开始，后面全部照常插到insertIndex。
+	// 后台的打断在它从pendingQueue队首转进backgroundQueue时生效，见ShowCurrentItem。
+	int32 leadCount = 0;
+	while (leadCount < items.Num() && !items[leadCount].bBranch && items[leadCount].bInterrupt) leadCount++;
+
+	TArray<FPendingItem> lead;
+	for (int32 i = 0; i < leadCount; i++) lead.Add(MoveTemp(items[i]));
+	items.RemoveAt(0, leadCount);
+
 	insertIndex = FMath::Clamp(insertIndex, 0, pendingQueue.Num());
 	pendingQueue.Insert(items, insertIndex);
+	if (lead.Num() > 0) pendingQueue.Insert(lead, 0);
+	return lead.Num() > 0;
 	CORE_GUARD_END
+	return false;
 }
 
 void UForeverStoryFrameworkComponent::ShowDialog(const Dialog* dialog, const ScriptContext& context) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ShowDialog")
 	bool wasEmpty = pendingQueue.Num() == 0;
-	EnqueueDialog(dialog, context, pendingQueue.Num());
-	if (wasEmpty) {
+	const bool interrupted = EnqueueDialog(dialog, context, pendingQueue.Num());
+	// 开头有打断的台词插到了队头：重新显示(前台换句；后台的由ShowCurrentItem转走去打断后台)，重复显示同一项没有副作用。
+	if (wasEmpty || interrupted) {
 		ShowCurrentItem();
 	}
 	CORE_GUARD_END
@@ -1789,8 +1805,10 @@ void UForeverStoryFrameworkComponent::ShowCurrentBackground() {
 	if (item.id == backgroundVoiceItem) return; // 同一句已经在播、计时器已经开着
 	backgroundVoiceItem = item.id;
 	float duration = item.background;
-	const float voiceDuration = PlayVoice(backgroundVoice, item.voice);
+	const float voiceDuration = PlayVoice(backgroundVoice, item.voice, item.voiceOffset);
 	if (voiceDuration > 0.f) duration = voiceDuration + kBackgroundVoiceTail;
+	// 被打断后塞回来的：只播剩下的时长，语音从voiceOffset接着播(见InterruptBackground)。
+	if (item.remaining > 0.f) duration = item.remaining;
 	// 世界计时器跟随时间缩放：暂停(时间缩放为0)期间计时冻结。
 	if (UWorld* world = GetWorld()) {
 		world->GetTimerManager().SetTimer(backgroundTimer, this, &UForeverStoryFrameworkComponent::AdvanceBackground, duration, false);
@@ -1809,6 +1827,41 @@ void UForeverStoryFrameworkComponent::AdvanceBackground() {
 	ShowCurrentBackground();
 	if (!finishedLabel.empty()) BroadcastSpeakingFinish(finishedLabel);
 	CORE_GUARD_END
+}
+
+std::string UForeverStoryFrameworkComponent::InterruptBackground(TArray<FPendingItem>&& items) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::InterruptBackground")
+	if (items.Num() == 0) return std::string();
+
+	// 正在播的是backgroundQueue队首(backgroundVoiceItem记着它的id，计时器开着)。
+	std::string droppedLabel;
+	UWorld* world = GetWorld();
+	if (backgroundQueue.Num() > 0 && backgroundQueue[0].id == backgroundVoiceItem && world &&
+		world->GetTimerManager().IsTimerActive(backgroundTimer)) {
+		FTimerManager& timers = world->GetTimerManager();
+		const float remaining = timers.GetTimerRemaining(backgroundTimer);
+		const float elapsed = timers.GetTimerElapsed(backgroundTimer);
+		timers.ClearTimer(backgroundTimer);
+		if (remaining < kBackgroundInterruptMinRemaining) {
+			// 快播完了：直接作废，算它播完(带label照样广播，脚本里等这个label的门禁不用等兜底)。
+			droppedLabel = backgroundQueue[0].label;
+			backgroundQueue.RemoveAt(0);
+		}
+		else {
+			// 塞回队列，之后只播剩下的时长，语音接着当前进度播。
+			FPendingItem& current = backgroundQueue[0];
+			current.remaining = remaining;
+			current.voiceOffset += elapsed;
+		}
+	}
+
+	backgroundQueue.Insert(MoveTemp(items), 0);
+	// 队首换成了插队的那句(id和backgroundVoiceItem不同)，ShowCurrentBackground会重新播语音、重设计时器。
+	ShowCurrentBackground();
+	// 不在这里广播：调用方(ShowCurrentItem)正在转移队首的后台台词，转完再广播，免得广播嵌套改动pendingQueue。
+	return droppedLabel;
+	CORE_GUARD_END
+	return std::string();
 }
 
 void UForeverStoryFrameworkComponent::BeginPlay() {
@@ -1839,7 +1892,7 @@ void UForeverStoryFrameworkComponent::StopVoice(TWeakObjectPtr<UAudioComponent>&
 	slot = nullptr;
 }
 
-float UForeverStoryFrameworkComponent::PlayVoice(TWeakObjectPtr<UAudioComponent>& slot, const FString& voice) {
+float UForeverStoryFrameworkComponent::PlayVoice(TWeakObjectPtr<UAudioComponent>& slot, const FString& voice, float startTime) {
 	StopVoice(slot);
 	if (voice.IsEmpty()) return 0.f;
 	UGameInstance* gameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
@@ -1847,7 +1900,7 @@ float UForeverStoryFrameworkComponent::PlayVoice(TWeakObjectPtr<UAudioComponent>
 	USoundBase* sound = voices ? voices->ResolveVoice(voice) : nullptr;
 	if (!sound) return 0.f;
 	// 2D、非UI声音：暂停游戏时跟着暂停；播完自动销毁组件(弱引用随之失效)。
-	slot = UGameplayStatics::SpawnSound2D(this, sound, 1.f, 1.f, 0.f, nullptr, false, true);
+	slot = UGameplayStatics::SpawnSound2D(this, sound, 1.f, 1.f, startTime, nullptr, false, true);
 	// 循环/时长未知的声音GetDuration返回INDEFINITELY_LOOPING_DURATION(很大)或0，都当作"不知道"。
 	const float duration = sound->GetDuration();
 	return (duration > 0.f && duration < 600.f) ? duration : 0.f;
@@ -1974,12 +2027,32 @@ void UForeverStoryFrameworkComponent::ShowCurrentItem() {
 
 	// 队首的后台台词放行：它能排到队首，说明它前面的前台条目都播完了(后台等前台)；转走后马上
 	// 显示下一条前台条目(前台不等后台)。
+	// 带interrupt的不排到backgroundQueue队尾，而是打断正在播的后台台词(连续几句一起插，保持顺序)。
 	bool backgroundWasIdle = backgroundQueue.Num() == 0;
+	TArray<std::string> droppedLabels;
+	TArray<FPendingItem> interruptRun;
+	auto flushInterruptRun = [&]() {
+		if (interruptRun.Num() == 0) return;
+		std::string dropped = InterruptBackground(MoveTemp(interruptRun));
+		interruptRun.Reset();
+		if (!dropped.empty()) droppedLabels.Add(MoveTemp(dropped));
+	};
 	while (pendingQueue.Num() > 0 && !pendingQueue[0].bBranch && pendingQueue[0].background > 0.f) {
-		backgroundQueue.Add(pendingQueue[0]);
+		FPendingItem item = MoveTemp(pendingQueue[0]);
 		pendingQueue.RemoveAt(0);
+		if (item.bInterrupt) {
+			interruptRun.Add(MoveTemp(item));
+			continue;
+		}
+		flushInterruptRun();
+		backgroundQueue.Add(MoveTemp(item));
 	}
+	flushInterruptRun();
 	if (backgroundWasIdle && backgroundQueue.Num() > 0) ShowCurrentBackground();
+	// 被打断作废的后台台词算播完：后台已经换好再广播(同AdvanceBackground)。广播命中的里程碑可能又弹对话、
+	// 嵌套调用本函数，下面重新读pendingQueue队首显示，重复显示同一项没有副作用(同AdvanceDialog先广播再显示)。
+	for (const std::string& label : droppedLabels) BroadcastSpeakingFinish(label);
+	if (IsPlayerDead()) return;
 
 	// 前台语音：显示的那一项换了才重新播(本函数会对同一项重复调用)；换成分支/对话结束时停掉。
 	const uint64 headId = pendingQueue.Num() > 0 ? pendingQueue[0].id : 0;

@@ -1163,8 +1163,10 @@ vector<Dialog*> Script::BuildDialogs(const JsonValue& root) {
 			if (section.IsObject()) {
 				// background(秒，可选)：大于0时是后台对话，见Dependence/story/dialog.h Section。
 				float background = section["background"].IsNull() ? 0.f : section["background"].AsFloat();
+				// interrupt(可选，JSON字面量true/false)：打断排队直接显示，见Dependence/story/dialog.md。
+				bool interrupt = section["interrupt"].IsNull() ? false : section["interrupt"].AsBool();
 				dialog->AddDialog(section["speaker"].AsString(), section["content"].AsString(),
-					section["label"].AsString(), section["voice"].AsString(), background);
+					section["label"].AsString(), section["voice"].AsString(), background, interrupt);
 			}
 			else if (section.IsArray()) {
 				vector<Option> options;

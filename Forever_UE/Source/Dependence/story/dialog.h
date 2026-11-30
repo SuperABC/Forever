@@ -47,7 +47,7 @@ private:
 // 对话段：普通台词或分支选项二选一。台词字段延迟求值，见dialog.md
 class Section {
 public:
-	Section(std::string speaker, std::string content, std::string label, std::string voice, float background = 0.f);
+	Section(std::string speaker, std::string content, std::string label, std::string voice, float background = 0.f, bool interrupt = false);
 
 	Section(std::vector<Option> options);
 
@@ -62,6 +62,8 @@ public:
 	std::vector<Option> GetOptions() const;
 
 	float GetBackground() const;
+
+	bool GetInterrupt() const;
 
 	void SetOwnerScript(Script* script);
 
@@ -86,6 +88,9 @@ private:
 	// 后台对话的显示秒数，0表示前台对话
 	float background = 0.f;
 
+	// 打断：不排队，插到对应队列最前面显示，见dialog.md
+	bool interrupt = false;
+
 	// 所属脚本（引用，不持有所有权）
 	Script* ownerScript;
 
@@ -98,7 +103,7 @@ public:
 
 	~Dialog();
 
-	void AddDialog(std::string speaker, std::string content, std::string label, std::string voice, float background = 0.f);
+	void AddDialog(std::string speaker, std::string content, std::string label, std::string voice, float background = 0.f, bool interrupt = false);
 
 	void AddDialog(std::vector<Option> options);
 

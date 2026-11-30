@@ -29,11 +29,12 @@ vector<const Change*> Option::GetChanges() const {
 	return changes;
 }
 
-Section::Section(std::string speaker, std::string content, std::string label, std::string voice, float background) :
+Section::Section(std::string speaker, std::string content, std::string label, std::string voice, float background, bool interrupt) :
 	branch(false),
 	speakerExpr(move(speaker)), contentExpr(move(content)), labelExpr(move(label)), voiceExpr(move(voice)),
 	speaking(),
 	background(background),
+	interrupt(interrupt),
 	ownerScript(nullptr) {
 
 }
@@ -76,6 +77,10 @@ float Section::GetBackground() const {
 	return background;
 }
 
+bool Section::GetInterrupt() const {
+	return interrupt;
+}
+
 void Section::SetOwnerScript(Script* script) {
 	ownerScript = script;
 }
@@ -100,8 +105,8 @@ Dialog::~Dialog() {
 	}
 }
 
-void Dialog::AddDialog(std::string speaker, std::string content, std::string label, std::string voice, float background) {
-	list.emplace_back(move(speaker), move(content), move(label), move(voice), background);
+void Dialog::AddDialog(std::string speaker, std::string content, std::string label, std::string voice, float background, bool interrupt) {
+	list.emplace_back(move(speaker), move(content), move(label), move(voice), background, interrupt);
 }
 
 void Dialog::AddDialog(vector<Option> options) {

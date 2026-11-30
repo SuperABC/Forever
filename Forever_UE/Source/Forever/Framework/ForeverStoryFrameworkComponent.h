@@ -358,6 +358,11 @@ private:
 		// 大于0时是后台对话(显示秒数)：排在pendingQueue里等前面的前台条目播完，轮到队首时由
 		// ShowCurrentItem转进backgroundQueue，见ForeverStoryFrameworkComponent.md"后台对话"。
 		float background = 0.f;
+		// 打断：轮到它时不等别的对话。开头的插到pendingQueue队头，后台的转进backgroundQueue时插队首，见ForeverStoryFrameworkComponent.md"打断"。
+		bool bInterrupt = false;
+		// 后台台词被打断后塞回队列：remaining>0时重播只显示这么多秒(不再按语音时长重算)，语音从voiceOffset秒接着播。
+		float remaining = 0.f;
+		float voiceOffset = 0.f;
 		// 台词的label(已求值)，非空时这一句播完广播speaking_finish
 		std::string label;
 		// 台词的语音(已求值)：'/'开头=UE声音资产路径，否则=resource_paths里的.wav/.ogg文件名，空=没有语音。
@@ -375,9 +380,11 @@ private:
 	};
 
 	// 把dialog->GetDialogs()展平成若干FPendingItem，插入pendingQueue的insertIndex位置，求值在这里同步完成。
+	// 开头连续带interrupt的台词不走insertIndex，插到pendingQueue队头；后面的(不管带不带interrupt)照常插到insertIndex。
 	// @insertIndex: 0表示插到队头（SelectDialogOption的嵌套对话用），
 	// pendingQueue.Num()表示追加到队尾（ShowDialog用）
-	void EnqueueDialog(const Dialog* dialog, const ScriptContext& context, int32 insertIndex);
+	// @return 是否有台词插到了队头(调用方要ShowCurrentItem刷新显示/转走后台台词)
+	bool EnqueueDialog(const Dialog* dialog, const ScriptContext& context, int32 insertIndex);
 
 	// 显示pendingQueue最前面那一项（不弹出，弹出由AdvanceDialog/SelectDialogOption做）；
 	// 队列为空时：前台对话刚结束才隐藏两个Widget并把焦点还给对话前的状态(只有后台台词时什么都不碰)。
@@ -393,6 +400,11 @@ private:
 	void ShowCurrentBackground();
 	// 计时到：弹出队首(带label就广播speaking_finish)，显示下一条。
 	void AdvanceBackground();
+	// 后台打断(ShowCurrentItem把带interrupt的后台台词从pendingQueue转过来时调用)：items插到backgroundQueue队首。
+	// 正在播的那句剩余不到kBackgroundInterruptMinRemaining秒就作废，返回它的label由调用方广播speaking_finish；
+	// 否则塞回第items.Num()位并记下剩余时长和语音进度，返回空。
+	std::string InterruptBackground(TArray<FPendingItem>&& items);
+	static constexpr float kBackgroundInterruptMinRemaining = 2.f;
 
 	Story* story = nullptr;
 
@@ -412,7 +424,8 @@ private:
 	uint64 backgroundVoiceItem = 0;
 	uint64 nextItemId = 0;
 	// 停掉slot上正在播的语音，再播voice(空=只停)。
-	// 返回语音时长(秒)，没有语音/解析不到/时长未知返回0。后台台词用它决定显示多久。
-	float PlayVoice(TWeakObjectPtr<UAudioComponent>& slot, const FString& voice);
+	// 返回语音时长(秒，整段的)，没有语音/解析不到/时长未知返回0。后台台词用它决定显示多久。
+	// @startTime 从第几秒开始播(被打断后塞回的后台台词接着播)
+	float PlayVoice(TWeakObjectPtr<UAudioComponent>& slot, const FString& voice, float startTime = 0.f);
 	static void StopVoice(TWeakObjectPtr<UAudioComponent>& slot);
 };

@@ -15,7 +15,7 @@
 
 ## 语音(`voice`)
 
-求值结果以`/`开头=UE声音资产路径(`/Game/...`、mod插件`/<Mod>/...`)，否则=config的`resource_paths`里的`.wav`/`.ogg`文件名(带扩展名)，空=没有语音。和其它字段一样是表达式，字面量要带内层引号：`"voice": "\"greeting.ogg\""`。UE层播放规则：前台台词显示时开始播2D语音，换句/显示选项/对话结束时停；后台台词也是2D，显示多久只看`background`秒数，切下一句时停。解析、解码和缓存见`Source/Forever/Player/ForeverVoiceSubsystem.md`，播放见`ForeverStoryFrameworkComponent.md`"对话语音"。
+求值结果以`/`开头=UE声音资产路径(`/Game/...`、mod插件`/<Mod>/...`)，否则=config的`resource_paths`里的`.wav`/`.ogg`文件名(带扩展名)，空=没有语音。和其它字段一样是表达式，字面量要带内层引号：`"voice": "\"greeting.ogg\""`。UE层播放规则：前台台词显示时开始播2D语音，换句/显示选项/对话结束时停；后台台词也是2D，显示时长优先按语音时长、没有语音才用`background`秒数，切下一句时停。解析、解码和缓存见`Source/Forever/Player/ForeverVoiceSubsystem.md`，播放见`ForeverStoryFrameworkComponent.md`"对话语音"。
 
 ## 延迟求值
 
@@ -32,6 +32,15 @@
 ## 后台对话
 
 普通台词`Section`有一个`background`(秒，默认0)：大于0时是后台对话，由`Script::BuildDialogs`从JSON的`"background"`读入，展示规则见`Source/Forever/Framework/ForeverStoryFrameworkComponent.md`"后台对话"。分支选项段恒为0。
+
+## 打断(`interrupt`，2026-11-30)
+
+普通台词`Section`有一个`interrupt`(bool，默认false)，由`Script::BuildDialogs`从JSON的`"interrupt"`读入。和`background`一样是JSON字面量(`true`/`false`)，不是表达式。为true时，这句**轮到它时**不等别的对话，被打断的那句塞回队列。同一个Dialog里仍按顺序走，它前面的条目要先走完：
+- Dialog开头连续标了的几句，入队时直接插到前台队头。正在显示的前台台词或分支被挤到后面，之后从头重新显示。
+- 后台台词轮到它时(本Dialog前面的前台都播完)不排到后台队尾，而是打断正在播的后台台词：那句剩余不到2秒就直接作废，否则塞回队列，之后按剩余时长接着播。
+- 例：`f1 f2 b3(interrupt)`要等f1、f2播完，b3才去打断后台。
+
+按句生效：没标的句子照常排队。分支选项段没有这个字段，恒为false，但可以被打断。展示规则见`ForeverStoryFrameworkComponent.md`"打断"。
 
 ## 分支选项
 

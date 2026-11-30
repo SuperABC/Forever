@@ -17,7 +17,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "$$self.name", "content": "\"喂！你朝我开什么枪？打靶冲陪练去！\"", "label": "", "voice": "\"tut_guide_75968c37b7ef.mp3\"", "background": 3 }
+						{ "speaker": "$$self.name", "content": "\"喂！你朝我开什么枪？打靶冲陪练去！\"", "label": "", "voice": "\"tut_guide_75968c37b7ef.mp3\"", "background": 3, "interrupt": true }
 					]
 				}
 			],
@@ -51,7 +51,7 @@
 				{
 					"condition": "$$local.killer == $$system.player.name",
 					"list": [
-						{ "speaker": "$$self.name", "content": "\"你……你居然对我下死手！\"", "label": "", "voice": "\"tut_guide_5f52d6d5e7dc.mp3\"", "background": 3 }
+						{ "speaker": "$$self.name", "content": "\"你……你居然对我下死手！\"", "label": "", "voice": "\"tut_guide_5f52d6d5e7dc.mp3\"", "background": 3, "interrupt": true }
 					]
 				}
 			],

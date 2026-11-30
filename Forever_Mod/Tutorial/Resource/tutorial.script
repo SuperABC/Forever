@@ -96,7 +96,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"你要听话！我还没说可以出门呢。\"", "label": "", "voice": "\"tutorial_cb80fe8976f2.mp3\"", "background": 3 }
+						{ "speaker": "\"林夏\"", "content": "\"你要听话！我还没说可以出门呢。\"", "label": "", "voice": "\"tutorial_cb80fe8976f2.mp3\"", "background": 3, "interrupt": true }
 					]
 				}
 			],

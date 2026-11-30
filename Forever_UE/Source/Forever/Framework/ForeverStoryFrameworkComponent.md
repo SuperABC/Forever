@@ -102,12 +102,27 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 - **前后台互斥靠脚本**：引擎里前台不等后台，要避免两边同时说话，就在脚本里用`speaking_finish`的label串起来(后台最后一句带label，下一段前台等这个label；新手教学`tutorial.script`的写法)。
 - **计时**：`ShowCurrentBackground`用世界计时器`backgroundTimer`，跟随时间缩放，暂停时冻结；同一句重复调用(条目id没变)直接返回，不重设计时器；到时`AdvanceBackground`弹出队首、先显示下一条再广播`speaking_finish`（避免广播命中的里程碑往`backgroundQueue`追加台词时重复启动计时）。控件没配置时照样计时推进队列。
 - 后台对话不算`IsDialogActive()`（不阻止存档），存档时丢弃；`TogglePause`也不因它拒绝暂停。
+- 带`interrupt`的后台台词轮到它时不排到`backgroundQueue`队尾，而是打断正在播的那句，见下面"打断"。
+
+### 打断(2026-11-30)
+
+台词写`"interrupt": true`(`Dependence/story/dialog.md`"打断")：**轮到它时**不等别的对话。同一个Dialog里仍按顺序走，排在它前面的条目(包括后台等前台的规则)要先走完。
+- **入队**(`EnqueueDialog`)：开头连续带`interrupt`的那几句插到`pendingQueue`队头，顺序不变；从第一句不带的开始，后面全部(带不带`interrupt`都一样)照常插到`insertIndex`，后面带`interrupt`的句子等走到队首时才打断。
+  - 插到队头时，原来正在显示的前台台词或分支被挤到后面，相当于塞回队列；之后从头显示，语音从头播，因为前台本来就要玩家点击确认读完。
+  - `EnqueueDialog`有插队头时返回true，`ShowDialog`据此`ShowCurrentItem()`。`SelectDialogOption`的嵌套对话走同一个`EnqueueDialog`，末尾本来就会`ShowCurrentItem()`。死亡期间照常入队、不显示。
+- **前台**：轮到它时它就是`pendingQueue`队首，和普通台词一样显示。区别只在开头那几句能插到别的对话前面。
+- **后台**：`ShowCurrentItem`把队首连续的后台台词转进`backgroundQueue`时，带`interrupt`的(连续几句一组，保持顺序)交给`InterruptBackground`插到`backgroundQueue`队首，不带的照常排队尾。
+  - 当前有后台台词在播(队首`id==backgroundVoiceItem`且`backgroundTimer`开着)时，先取它的剩余时长`GetTimerRemaining`和已播时长`GetTimerElapsed`。
+  - 剩余不到`kBackgroundInterruptMinRemaining`(2秒)：直接弹掉作废。它带label照样广播`speaking_finish`，算它播完了。`InterruptBackground`只返回label，由`ShowCurrentItem`转移完、后台换好之后再广播，然后重新读`pendingQueue`队首显示前台，免得广播嵌套改动正在转移的队列。
+  - 否则留在原处，于是排到插队条目后面：`FPendingItem::remaining`=剩余时长，`voiceOffset`累加已播时长。重播时`ShowCurrentBackground`显示`remaining`秒，语音用`PlayVoice(..., voiceOffset)`(`SpawnSound2D`的`StartTime`)接着播。
+  - 死亡期间后台台词入队时就丢了，不会走到这里。
+- 例子：别的对话还在排队时来了一段`f1 f2 b3(interrupt)`，f1、f2排队尾；f2点掉以后b3转进后台，打断正在播的后台台词。来的是`b1(interrupt) f2`时，b1立刻打断后台，f2排队尾。
 
 ### 对话语音
 
 `EnqueueDialog`把求值后的`voice`存进`FPendingItem::voice`，每一项入队时分配编号`id`。`PlayVoice(slot, voice)`先停掉这个槽位的语音，再用`UForeverVoiceSubsystem::ResolveVoice`拿声音、`UGameplayStatics::SpawnSound2D`播放(2D、非UI声音，暂停游戏时跟着暂停；组件播完自动销毁，槽位是弱引用)。
 - **前台**(`foregroundVoice`)：`ShowCurrentItem`里队首那一项的`id`变了才重播(这个函数会对同一项重复调用)——是台词就播它的语音，是分支或队列空了就只停。所以点击/空格前进、选了选项、对话结束都会立刻停掉上一句。不会因为语音播完自动前进。
-- **后台**(`backgroundVoice`)：`ShowCurrentBackground`同样按`id`播；队列空了停掉。显示时长只看`background`秒数，切下一句时没播完的语音被停掉。
+- **后台**(`backgroundVoice`)：`ShowCurrentBackground`同样按`id`播；队列空了停掉。显示时长见上面"时长"，切下一句时没播完的语音被停掉。被打断后塞回的那句从`voiceOffset`秒接着播(见"打断")。
 - `EndPlay`两个都停。语音不存档、不影响`IsDialogActive`。
 
 ## 计时器
