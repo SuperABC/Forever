@@ -4,6 +4,7 @@
 
 #include "Input/ForeverKeyBindingSubsystem.h"
 #include "Mod/ForeverSaveSubsystem.h"
+#include "Mod/ForeverModSubsystem.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 
@@ -180,6 +181,11 @@ void UPausePanelWidget::ExitToMainMenu(UObject* worldContext) {
 	if (!worldContext) return;
 	// 时间缩放挂在关卡的WorldSettings上，切关卡本来就会丢；这里还原只是防止切关卡这一帧里还有东西按0缩放跑。
 	UGameplayStatics::SetGlobalTimeDilation(worldContext, 1.f);
+	// 命令行带了配置文件启动的：不回菜单，直接退出程序(见UForeverModSubsystem::IsCommandLineSession)。
+	if (UForeverModSubsystem::IsCommandLineSession()) {
+		UForeverModSubsystem::QuitCommandLineSession(worldContext, FString());
+		return;
+	}
 	UGameplayStatics::OpenLevel(worldContext, FName(TEXT("/Game/Levels/Menu")));
 }
 

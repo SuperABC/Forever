@@ -12,7 +12,8 @@
 - **配置存取**：
   - `SaveConfigWithDialog`：弹保存对话框，把当前内存配置`WriteConfig`到所选json，不校验依赖，不动`config.json`。取消时返回false且error为空。
   - `LoadConfigWithDialog`：弹打开对话框，`UForeverModSubsystem::ReloadConfigFrom(所选文件)`，成功后立即`WriteConfig`覆盖`config.json`(写绝对路径，所选文件里的相对路径按它自己所在目录解析)。文件无效时配置恢复为`config.json`并返回error"配置文件无效或为空"。成功后调用方需刷新三个面板。
-  - 游戏实际生效的配置固定是`config.json`。
+  - 游戏实际生效的配置是这个进程的配置文件`UForeverModSubsystem::GetConfigFilePath()`：默认`config.json`，命令行带了配置文件路径(`Forever.exe <config路径>`)时是那个文件(上面写回`config.json`的地方都写回它)。
+- **`StartGameWithCommandLineConfig`**(2026-11-30)：用命令行配置文件直接开局，`AForeverMenuController::BeginPlay`调用。和`ValidateAndStartGame`共用私有的`StartGame(out, bWriteConfig)`，只是不写回配置文件(没编辑过，也不改动测试自带的config)。见`ForeverModSubsystem.md`"命令行配置文件"。
 - `SelectFolder`/`SelectFile`：原生文件夹/文件选择器(`IDesktopPlatform`，父窗口见`ForeverDialogUtils`)；返回false表示用户取消，`OutPath`不变。
 - 菜单按钮`SaveConfigButton`/`LoadConfigButton`是`BindWidgetOptional`，需在`WBP_ConfigMenu`里手工放置同名Button。
 

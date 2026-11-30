@@ -79,6 +79,7 @@
 #include "Framework/ForeverVegetationFrameworkComponent.h"
 #include "Framework/ForeverLampFrameworkComponent.h"
 #include "Mod/ForeverSaveSubsystem.h"
+#include "Mod/ForeverModSubsystem.h"
 #include "Components/SceneComponent.h"
 
 AForeverFrameworkActor::AForeverFrameworkActor()
@@ -184,6 +185,11 @@ void AForeverFrameworkActor::BeginPlay()
 	CORE_GUARD_BEGIN("AForeverFrameworkActor::BeginPlay")
 
 	UE_LOG(LogTemp, Log, TEXT("AForeverFrameworkActor initialized with its framework components"));
+
+	// 已经进了一局(包括不经菜单直接打开World关卡)：命令行配置文件的自动开局作废(这种进程退出这一局时直接退出程序，不回菜单)。
+	if (UGameInstance* gameInstance = GetGameInstance()) {
+		if (UForeverModSubsystem* modSubsystem = gameInstance->GetSubsystem<UForeverModSubsystem>()) modSubsystem->ConsumeCommandLineStart();
+	}
 
 	// 先让玩家Controller初始化好(创建Widget、重置输入模式)：打包版里本BeginPlay先于Controller的
 	// BeginPlay，而game_start广播里的start_puzzle/对话要用这些Widget，见

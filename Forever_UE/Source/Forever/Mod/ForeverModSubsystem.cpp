@@ -3,6 +3,11 @@
 #include "common/config.h"
 
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/App.h"
+#include "Misc/MessageDialog.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Misc/PackageName.h"
 #include "Misc/CoreDelegates.h"
 #include "AssetRegistry/IAssetRegistry.h"
@@ -12,16 +17,69 @@ void UForeverModSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
-	const FString configPath = FPaths::Combine(FPaths::ProjectDir(), TEXT("Resource/Config/config.json"));
-	ReadConfigWithFallbacks(configPath);
+	bCommandLineStartPending = !GetCommandLineConfigPath().IsEmpty();
+	ReadConfigWithFallbacks(GetConfigFilePath());
+}
+
+FString UForeverModSubsystem::commandLineConfigPath;
+
+void UForeverModSubsystem::CaptureCommandLineConfig() {
+	const FString original = FCommandLine::Get();
+	const TCHAR* begin = *original;
+	const TCHAR* cursor = begin;
+	while (true) {
+		while (*cursor && FChar::IsWhitespace(*cursor)) cursor++;
+		const TCHAR* tokenStart = cursor;
+		FString token;
+		if (!FParse::Token(cursor, token, false)) break;
+		if (token.StartsWith(TEXT("-"))) continue; // 开关参数
+		const FString value = token.TrimQuotes();
+		if (!value.EndsWith(TEXT(".json"), ESearchCase::IgnoreCase)) continue; // .uproject、地图名等
+		commandLineConfigPath = FPaths::ConvertRelativePathToFull(FPaths::LaunchDir(), value);
+		// 删掉这个参数，剩下的原样拼回去(UE会把第一个不带'-'的参数当地图URL)。
+		const FString rest = FString::ConstructFromPtrSize(begin, static_cast<int32>(tokenStart - begin)) + FString(cursor);
+		FCommandLine::Set(*rest);
+		UE_LOG(LogTemp, Log, TEXT("ForeverModSubsystem: 命令行配置文件 %s"), *commandLineConfigPath);
+		return;
+	}
+}
+
+FString UForeverModSubsystem::GetCommandLineConfigPath() {
+	return commandLineConfigPath;
+}
+
+FString UForeverModSubsystem::GetConfigFilePath() {
+	const FString commandLinePath = GetCommandLineConfigPath();
+	return commandLinePath.IsEmpty() ? FPaths::Combine(FPaths::ProjectDir(), TEXT("Resource/Config/config.json")) : commandLinePath;
+}
+
+bool UForeverModSubsystem::ConsumeCommandLineStart() {
+	const bool bPending = bCommandLineStartPending;
+	bCommandLineStartPending = false;
+	return bPending;
+}
+
+bool UForeverModSubsystem::IsCommandLineSession() {
+	return !commandLineConfigPath.IsEmpty();
+}
+
+void UForeverModSubsystem::QuitCommandLineSession(const UObject* worldContext, const FString& failure) {
+	if (failure.IsEmpty()) {
+		// 走玩家控制器的quit命令(PIE里只结束PIE，不会关掉编辑器)。
+		UKismetSystemLibrary::QuitGame(worldContext, nullptr, EQuitPreference::Quit, false);
+		return;
+	}
+	UE_LOG(LogTemp, Error, TEXT("ForeverModSubsystem: 命令行配置文件%s的这一局失败，退出程序：\n%s"), *commandLineConfigPath, *failure);
+	if (!FApp::IsUnattended()) FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(failure));
+	FPlatformMisc::RequestExitWithStatus(false, 1);
 }
 
 bool UForeverModSubsystem::ReloadConfigFrom(const FString& Path) {
 	Config::ReadConfig(TCHAR_TO_UTF8(*Path));
 
-	// ReadConfig对打不开/语法错误的文件只会留空状态、不报错，这里据此判定无效，恢复成config.json。
+	// ReadConfig对打不开/语法错误的文件只会留空状态、不报错，这里据此判定无效，恢复成这个进程的配置文件。
 	if (Config::GetDllPaths().empty() && !Config::HasResourcePaths() && Config::GetStoryScripts().empty()) {
-		ReadConfigWithFallbacks(FPaths::Combine(FPaths::ProjectDir(), TEXT("Resource/Config/config.json")));
+		ReadConfigWithFallbacks(GetConfigFilePath());
 		return false;
 	}
 

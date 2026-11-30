@@ -115,6 +115,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Config")
 	bool ValidateAndStartGame(FString& OutFailureMessage);
 
+	// 用命令行配置文件直接开局(Forever.exe <config路径>，菜单BeginPlay调用)：校验和进World同ValidateAndStartGame，但不写回配置文件。
+	bool StartGameWithCommandLineConfig(FString& OutFailureMessage);
+
 	// 弹保存对话框，把当前内存配置存成所选json(不校验、不动config.json)。取消时返回false
 	// 且OutError为空。
 	UFUNCTION(BlueprintCallable, Category = "Config")
@@ -135,6 +138,9 @@ public:
 	bool SelectFile(const FString& FileFilter, FString& OutPath) const;
 
 private:
+	// ValidateAndStartGame/StartGameWithCommandLineConfig共用：bWriteConfig决定校验通过后要不要写回配置文件。
+	bool StartGame(FString& OutFailureMessage, bool bWriteConfig);
+
 	// GetModRows用的闭包计算：当前"必需启用"的mod id集合=全部Story
 	// screen脚本的mod_dependences(无条件计入)∪每个已启用的mod id自己声明的
 	// GetModDependences(按modId粒度条件计入)。key=被依赖的mod id，value=依赖它的一方

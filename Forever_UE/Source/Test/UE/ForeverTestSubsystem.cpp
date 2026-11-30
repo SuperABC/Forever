@@ -127,7 +127,7 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 			Phase = EPhase::RunBoot;
 		}
 		else if (Elapsed > WaitDeadlineSeconds) {
-			Check(false, TEXT("world generated within the timeout"), FString::Printf(TEXT("%.0fs; is the level /Game/Levels/World?"), Elapsed));
+			Check(false, TEXT("world generated within the timeout"), FString::Printf(TEXT("%.0fs; started with the test config path as the only argument (or on /Game/Levels/World)? a failed start is logged by AForeverMenuController"), Elapsed));
 			WriteReport(TEXT("boot"));
 			Finish();
 		}

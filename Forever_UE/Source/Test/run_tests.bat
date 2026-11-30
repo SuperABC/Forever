@@ -15,6 +15,9 @@ set "WHICH=%~2"
 if "%WHICH%"=="" set "WHICH=all"
 set "ENGINE=C:\Workspace\UE5\Engine\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "ENGINE_GUI=C:\Workspace\UE5\Engine\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe"
+rem Tests use their own config (Source\Test\config.json), never the game's Resource\Config\config.json (the menu rewrites that one).
+rem UE runs pass the config path as the only argument (no map): the menu is skipped and a game starts with that config, which is not written back.
+set "TESTCONFIG=%ROOT%\Source\Test\config.json"
 set "PERFSEC=10"
 if "%MODE%"=="full" set "PERFSEC=30"
 set "RESULT=0"
@@ -39,27 +42,27 @@ if not exist "%ROOT%\x64\Release\ModTest.exe" (
 )
 echo ==== Mod pipeline: ModTest on all configured mod dlls ====
 pushd "%ROOT%"
-x64\Release\ModTest.exe --config Resource\Config\config.json --out "%RUNDIR%\mod"
+x64\Release\ModTest.exe --config "%TESTCONFIG%" --out "%RUNDIR%\mod"
 if errorlevel 1 set "RESULT=1"
 popd
 echo ==== Core pipeline (%MODE%) ====
 pushd "%ROOT%"
-x64\Release\CoreTest.exe Resource\Config\config.json --suite all --%MODE% --out "%OUT%"
+x64\Release\CoreTest.exe "%TESTCONFIG%" --suite all --%MODE% --out "%OUT%"
 if errorlevel 1 set "RESULT=1"
 popd
 
 :ue
 if "%WHICH%"=="core" goto :summary
 echo ==== UE pipeline (%MODE%): headless suites ====
-"%ENGINE%" "%ROOT%\Forever.uproject" /Game/Levels/World -game -nullrhi -unattended -nosplash -nosound -stdout -ForeverTest=boot,components,saveload -ForeverTestOut="%RUNDIR%\ue" > "%RUNDIR%\ue_headless.log" 2>&1
+"%ENGINE%" "%ROOT%\Forever.uproject" "%TESTCONFIG%" -game -nullrhi -unattended -nosplash -nosound -stdout -ForeverTest=boot,components,saveload -ForeverTestOut="%RUNDIR%\ue" > "%RUNDIR%\ue_headless.log" 2>&1
 if errorlevel 1 set "RESULT=1"
 rem Time skip and the rush-hour run need the fade widget to tick, which only happens with rendering, so they run in a window.
 echo ==== UE pipeline (%MODE%): rendered suites ====
-"%ENGINE_GUI%" "%ROOT%\Forever.uproject" /Game/Levels/World -game -windowed -ResX=960 -ResY=540 -unattended -nosplash -nosound -log -ForeverTest=perform,commute,junction,ride -ForeverTestPerfSeconds=%PERFSEC% -ForeverTestOut="%RUNDIR%\ue_rendered"
+"%ENGINE_GUI%" "%ROOT%\Forever.uproject" "%TESTCONFIG%" -game -windowed -ResX=960 -ResY=540 -unattended -nosplash -nosound -log -ForeverTest=perform,commute,junction,ride -ForeverTestPerfSeconds=%PERFSEC% -ForeverTestOut="%RUNDIR%\ue_rendered"
 if errorlevel 1 set "RESULT=1"
 rem changes modifies world state (weather, NPCs, vehicles...), so it gets its own process, last.
 echo ==== UE pipeline (%MODE%): changes suite ====
-"%ENGINE_GUI%" "%ROOT%\Forever.uproject" /Game/Levels/World -game -windowed -ResX=960 -ResY=540 -unattended -nosplash -nosound -log -ForeverTest=changes -ForeverTestOut="%RUNDIR%\ue_changes"
+"%ENGINE_GUI%" "%ROOT%\Forever.uproject" "%TESTCONFIG%" -game -windowed -ResX=960 -ResY=540 -unattended -nosplash -nosound -log -ForeverTest=changes -ForeverTestOut="%RUNDIR%\ue_changes"
 if errorlevel 1 set "RESULT=1"
 
 if "%WHICH%"=="ue" goto :summary

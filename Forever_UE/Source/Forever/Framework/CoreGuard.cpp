@@ -7,6 +7,7 @@
 #include "Misc/ScopeLock.h"
 
 #include "Framework/ForeverFrameworkActor.h"
+#include "Mod/ForeverModSubsystem.h"
 #include "UI/FadeSubsystem.h"
 
 #include <atomic>
@@ -41,6 +42,11 @@ namespace {
 			if (UFadeSubsystem* fade = gameInstance->GetSubsystem<UFadeSubsystem>()) fade->Dismiss();
 		}
 		UGameplayStatics::SetGamePaused(world, false);
+		// 命令行带了配置文件启动的：不回菜单，弹框说明原因后以退出码1退出程序。
+		if (UForeverModSubsystem::IsCommandLineSession()) {
+			UForeverModSubsystem::QuitCommandLineSession(world, CoreGuard::ConsumePendingMessage());
+			return;
+		}
 		// OpenLevel销毁当前世界：AForeverFrameworkActor::EndPlay同步释放Core各域并卸载mod dll。
 		UGameplayStatics::OpenLevel(world, FName(TEXT("/Game/Levels/Menu")));
 	}

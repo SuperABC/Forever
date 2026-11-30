@@ -7,6 +7,7 @@
 ## 关键设计
 
 - **`debugf`进UE日志(2026-11-25)**：`StartupModule`第一件事是`SetDebugSink(&ForeverDebugSink)`(`Dependence/common/utility.md`)。
+- **命令行配置文件(2026-11-30)**：接着(非commandlet)调`UForeverModSubsystem::CaptureCommandLineConfig()`，把`Forever.exe <config路径>`的路径参数记下并从命令行删掉——要赶在引擎把它当地图URL读之前，见`Mod/ForeverModSubsystem.md`"命令行配置文件"。
   之后Core/Dependence里的`debugf`，以及之后加载的每个mod dll里的`debugf`(`ModLoader`经`BindModHost`把这个函数交过去)，
   都按级别打成`UE_LOG(LogForeverCore, Log/Warning/Error)`，进`Forever.log`。函数里只做UTF-8转码、去掉结尾换行和`UE_LOG`，
   不碰游戏对象——它可能在任意线程、从任意dll被调用。`ShutdownModule`里恢复默认。

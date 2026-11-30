@@ -13,6 +13,7 @@
 #include "CoreGlobals.h"
 
 #include "common/utility.h"
+#include "Mod/ForeverModSubsystem.h"
 
 // Core/Dependence/各mod里不带UE的代码用debugf打的日志，统一进这个类别(Forever.log里搜LogForeverCore)。
 DEFINE_LOG_CATEGORY_STATIC(LogForeverCore, Log, All);
@@ -78,6 +79,8 @@ public:
 	virtual void StartupModule() override {
 		// 最先装：之后任何Core代码(包括加载mod)打的日志都进UE日志。
 		SetDebugSink(&ForeverDebugSink);
+		// Forever.exe <config路径>：在引擎读地图参数之前把它从命令行里取走，见ForeverModSubsystem.md"命令行配置文件"。
+		if (!IsRunningCommandlet()) UForeverModSubsystem::CaptureCommandLineConfig();
 		preWorldInitHandle = FWorldDelegates::OnPreWorldInitialization.AddStatic(&FForeverGameModule::DisableNavigation);
 		// 烘焙/打包(cook、pak等commandlet)里游戏线程根本不跑游戏帧，GFrameCounter一直是0，看门狗会每2秒误报一次(栈也没符号)，所以只在真正运行游戏时开。
 		if (!IsRunningCommandlet()) watchdog = MakeUnique<FForeverHitchWatchdog>();

@@ -21,6 +21,7 @@ public:
 	bool IsOpen() const { return GetVisibility() == ESlateVisibility::Visible; }
 
 	// 退出这一局、回主菜单(暂停界面的退出按钮、死亡界面的退出游戏共用)：时间缩放还原成1再OpenLevel(Menu)，不存档。
+	// 命令行带了配置文件启动的进程不回菜单，直接退出程序(UForeverModSubsystem::IsCommandLineSession)。
 	static void ExitToMainMenu(UObject* worldContext);
 
 protected:

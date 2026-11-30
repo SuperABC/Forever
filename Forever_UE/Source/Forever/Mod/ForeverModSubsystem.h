@@ -22,7 +22,29 @@ public:
 	// 只更新内存发现状态，不挂载不注册。
 	bool ReloadConfigFrom(const FString& Path);
 
+	// Forever模块StartupModule里调用一次：命令行里第一个不带'-'、以.json结尾的参数就是配置文件
+	// (Forever.exe <config路径>，拖到图标上打开也是这样传)。记下它(相对路径按启动目录解析)并从命令行里删掉，
+	// 否则UE会把它当成要打开的地图URL。必须在引擎读地图参数(UGameEngine::Init)之前调用。
+	static void CaptureCommandLineConfig();
+	// 命令行带的配置文件路径(CaptureCommandLineConfig记下的)；没带时返回空。
+	static FString GetCommandLineConfigPath();
+	// 这个进程用的配置文件：命令行指定了就是它，否则是Resource/Config/config.json。读配置和菜单写回都用它。
+	static FString GetConfigFilePath();
+
+	// 命令行指定了config、还没开过局时返回true并清掉标记(只生效一次)：菜单据此跳过界面直接开局。
+	// 不经菜单直接进World关卡时也会清掉，免得之后退回菜单又自动开局。
+	bool ConsumeCommandLineStart();
+
+	// 命令行带了配置文件的进程不回菜单(不给用户在菜单里改那份配置的机会)：退出这一局、开局失败、
+	// 这一局出异常都直接退出程序。
+	static bool IsCommandLineSession();
+	// failure为空：正常退出程序。非空：打Error日志，有人值守时弹框显示原因，再以退出码1退出。
+	static void QuitCommandLineSession(const UObject* worldContext, const FString& failure);
+
 private:
+	static FString commandLineConfigPath;
+	bool bCommandLineStartPending = false;
+
 	// ReadConfig + dll_paths缺省时回退扫描默认目录(resource_paths不回退)，Initialize和ReloadConfigFrom共用。
 	void ReadConfigWithFallbacks(const FString& configPath);
 

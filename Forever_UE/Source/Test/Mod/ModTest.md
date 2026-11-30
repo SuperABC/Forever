@@ -40,8 +40,8 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 rem 项目这边：全量(Basic + Forever_Mod下所有mod)，重名检查覆盖全部
 ModTest x64\Release ..\Forever_Mod
 
-rem run_tests.bat里的那一步：按config.json的dll_paths和参数
-ModTest --config Resource\Config\config.json --out Saved\TestReports\<时间>\mod
+rem run_tests.bat里的那一步：按测试自带config(Source\Test\config.json)的dll_paths和参数
+ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
 ```
 
 ## 检查项

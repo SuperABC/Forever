@@ -16,10 +16,10 @@
 
 namespace {
 
-	// 配置界面所有Config读写都走这同一个固定路径——和UForeverModSubsystem::Initialize()
-	// 读config.json用的是同一个路径，Start Game校验通过时写回这里。
+	// 配置界面所有Config读写都走这同一个路径——和UForeverModSubsystem::Initialize()读的是同一个文件
+	// (默认config.json，命令行带了配置文件路径时是那个文件)，Start Game校验通过时写回这里。
 	FString GetConfigPath() {
-		return FPaths::Combine(FPaths::ProjectDir(), TEXT("Resource/Config/config.json"));
+		return UForeverModSubsystem::GetConfigFilePath();
 	}
 
 } // namespace
@@ -149,7 +149,15 @@ void UForeverConfigBridgeSubsystem::RemoveStoryScript(const FString& Path) {
 	Config::RemoveStoryScript(TCHAR_TO_UTF8(*Path));
 }
 
-bool UForeverConfigBridgeSubsystem::ValidateAndStartGame(FString& OutFailureMessage) try {
+bool UForeverConfigBridgeSubsystem::ValidateAndStartGame(FString& OutFailureMessage) {
+	return StartGame(OutFailureMessage, true);
+}
+
+bool UForeverConfigBridgeSubsystem::StartGameWithCommandLineConfig(FString& OutFailureMessage) {
+	return StartGame(OutFailureMessage, false);
+}
+
+bool UForeverConfigBridgeSubsystem::StartGame(FString& OutFailureMessage, bool bWriteConfig) try {
 	TArray<FString> failures;
 
 	// 刷新缓存的.layout/.script文件列表，让运行中往资源目录里增删的文件在这次开局生效。
@@ -205,7 +213,8 @@ bool UForeverConfigBridgeSubsystem::ValidateAndStartGame(FString& OutFailureMess
 	}
 
 	// 全部校验通过才写回config.json——只在这一刻保存一次，中途编辑不自动保存。
-	Config::WriteConfig(TCHAR_TO_UTF8(*GetConfigPath()));
+	// 用命令行配置文件直接开局时没经过编辑，不写回(不改动那个文件)。
+	if (bWriteConfig) Config::WriteConfig(TCHAR_TO_UTF8(*GetConfigPath()));
 
 	UGameInstance* gameInstance = GetGameInstance();
 	if (gameInstance) {

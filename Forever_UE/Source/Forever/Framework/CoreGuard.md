@@ -24,6 +24,8 @@ Core里大量用裸`new`/`delete`，异常从中间抛出时世界停在半更�
    关卡销毁时`AForeverFrameworkActor::EndPlay`照常释放Core各域、卸载mod dll。
 4. 菜单的`UConfigMenuWidget::NativeConstruct`用`ConsumePendingMessage()`取走错误文字，显示在`FailureMessage`上。
 
+命令行带了配置文件启动的进程(`UForeverModSubsystem::IsCommandLineSession`)不回菜单：第3步撤完黑屏后改成取走错误文字，`UForeverModSubsystem::QuitCommandLineSession`弹框显示(`-unattended`时不弹)、以退出码1退出程序。见`Mod/ForeverModSubsystem.md`"命令行配置文件"。
+
 想要"跳过这一步继续玩"，不能靠这一层：要在更靠里的地方用`GuardData`接（一条脚本指令、一个里程碑的触发条件），见`error.md`。
 
 ### 入口

@@ -3,7 +3,7 @@
 ## 职责
 负责mod的发现和mod自带UE内容(Plugin/Pak)的挂载。**不负责mod dll的加载和Factory注册**——那是Core的`Registry`单例的事(每局开始`Registry::RefreshMods()`，见`Source/Core/common/registry.md`)。
 
-- `Initialize()`在GameInstance启动时只做纯发现：读取`Resource/Config/config.json`，`dll_paths`缺失时回退扫描`../Forever_Mod`(`resource_paths`不回退，没配置就是没有)，把结果写进`Config`静态状态供配置界面UI展示，不做任何挂载。`ReadConfig`对缺失/无效文件只留空状态不报错，所以回退按"结果为空"判定；`Config`内部的警告走`std::cerr`，不一定进`Forever.log`，这里另用`UE_LOG`打印诊断。
+- `Initialize()`在GameInstance启动时只做纯发现：读取这个进程的配置文件(`GetConfigFilePath()`，见下"命令行配置文件")，`dll_paths`缺失时回退扫描`../Forever_Mod`(`resource_paths`不回退，没配置就是没有)，把结果写进`Config`静态状态供配置界面UI展示，不做任何挂载。`ReadConfig`对缺失/无效文件只留空状态不报错，所以回退按"结果为空"判定；`Config`内部的警告走`std::cerr`，不一定进`Forever.log`，这里另用`UE_LOG`打印诊断。
 - `MountModContent()`挂载mod自带的UE内容，由`UForeverConfigBridgeSubsystem::ValidateAndStartGame`校验通过、`OpenLevel`进入正式关卡之前显式调用，读档时`UForeverSaveSubsystem::RequestLoad`应用存档的mod集合后也调一次。可以重复调用(退出游戏回菜单后再开始游戏)：已挂载过的Plugin/Pak按挂载点(`mountedMountPoints`)跳过。
 
 ## 关键设计
@@ -22,6 +22,22 @@
 ## 补充说明
 - 回菜单后再开始游戏：一局结束时mod dll已经全部卸载(`Registry::UnloadMods`，见`CONVENTIONS.md`第13节)，开局时`Registry::RefreshMods()`按当时的配置重新加载。所以菜单里新增、去掉、替换dll都会在下一局生效。
 
+## 命令行配置文件(2026-11-30)
+
+`Forever.exe <config路径>`：主程序只带一个参数，就是配置文件路径(把配置文件拖到程序图标/快捷方式上，Windows也是这样传)。编辑器里是`UnrealEditor Forever.uproject <config路径> -game`。
+- `CaptureCommandLineConfig()`：`FForeverGameModule::StartupModule`里调用(commandlet不调)。逐个取参数(`FParse::Token`)，第一个不带`-`、以`.json`结尾(不分大小写)的就是配置文件：相对路径按启动目录解析成绝对路径记下，并把这个参数从命令行里删掉(`FCommandLine::Set`)。**必须删**：UE把第一个不带`-`的参数当成要打开的地图URL(`UGameEngine::Init`里读)，留着会去加载一张叫这个路径的地图。游戏模块在PreInit加载，早于引擎读地图参数。不检查文件是否存在：路径写错时读到的配置是空的，开局校验失败、按下面的规则报错。
+- 不用再传地图参数：默认地图是Menu，菜单直接开局进World。
+- `GetCommandLineConfigPath()`：上面记下的路径，没带时返回空。
+- `GetConfigFilePath()`：这个进程用的配置文件——指定了就是它，否则`Resource/Config/config.json`。`Initialize`读它，`ReloadConfigFrom`失败时恢复它，配置界面"开始游戏"/"读取配置"也写回它。
+- `ConsumeCommandLineStart()`：指定了config时`Initialize`置一个一次性标记。`AForeverMenuController::BeginPlay`取到它就不显示菜单，调`UForeverConfigBridgeSubsystem::StartGameWithCommandLineConfig`直接开局(校验、挂载、进World同"开始游戏"，但不写回配置文件)；失败走下面的`QuitCommandLineSession`退出程序，不显示菜单。`AForeverFrameworkActor::BeginPlay`也会取掉它(不经菜单直接打开World关卡时)。
+- **这种进程不回菜单**：`IsCommandLineSession()`(命令行带了配置文件)为真时，凡是本来回菜单的地方都改成退出程序，不给用户在菜单里改这份配置(菜单的"开始游戏"/"读取配置"会写回它)：
+  - 暂停界面"退出"、死亡界面"退出游戏"(`UPausePanelWidget::ExitToMainMenu`)：`QuitCommandLineSession(ctx, "")`正常退出。
+  - 这一局出异常(`CoreGuard`本来回菜单显示错误)：`QuitCommandLineSession(world, 错误信息)`。
+  - 开局失败(上一条)：`QuitCommandLineSession(this, 失败原因)`。
+- `QuitCommandLineSession(worldContext, failure)`：failure为空时`UKismetSystemLibrary::QuitGame`(走玩家控制器的quit命令，PIE里只结束PIE)；非空时打Error日志，有人值守时`FMessageDialog`弹框显示原因(`-unattended`时不弹)，再`RequestExitWithStatus(false, 1)`以退出码1退出——测试据此判失败，不用停在菜单等超时。
+- 没带配置文件时行为不变：进菜单，退出一局回菜单。
+- 用途：测试用自己的`Source/Test/config.json`开局，不受菜单改写的`config.json`影响，见`Source/Test/README.md`。
+
 ## ReloadConfigFrom(path)
 
-菜单"读取配置"用：`Config::ReadConfig(path)` 后若 dll_paths、resource_paths、story_scripts 全空，视为文件无效(ReadConfig 对打不开/语法错误只留空状态不报错)，恢复读回 config.json 并返回 false；否则套用与 `Initialize()` 相同的缺省目录回退(`ReadConfigWithFallbacks`，只对 dll_paths 回退，resource_paths 没配置就是没有)。只更新内存发现状态，不挂载不注册。
+菜单"读取配置"用：`Config::ReadConfig(path)` 后若 dll_paths、resource_paths、story_scripts 全空，视为文件无效(ReadConfig 对打不开/语法错误只留空状态不报错)，恢复读回这个进程的配置文件(`GetConfigFilePath()`)并返回 false；否则套用与 `Initialize()` 相同的缺省目录回退(`ReadConfigWithFallbacks`，只对 dll_paths 回退，resource_paths 没配置就是没有)。只更新内存发现状态，不挂载不注册。
