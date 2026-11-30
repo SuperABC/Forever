@@ -698,14 +698,22 @@ void AVehicleElement::RefreshOptions() {
 	for (const std::string& option : vehicle->GetOptions()) {
 		cachedOptions.Add(UTF8_TO_TCHAR(option.c_str()));
 	}
-	if (!proximityBox) {
-		BuildProximityBox(); // 之前没有脚本/选项没建盒，现在有选项了
-		if (!bRideMode) return;
-	}
+	const bool bNewBox = !proximityBox;
+	if (bNewBox) BuildProximityBox(); // 之前没有脚本/选项没建盒，现在有选项了
 	if (bRideMode) {
 		// 搭乘中：ReplaceOptions 在名下没有按钮时是空操作（上车被撤掉后列表为空，再加"下车"就丢了），
 		// 所以直接先清再加，同 ATransitVehicleElement::RefreshOptions。
 		ShowOptions();
+		return;
+	}
+	if (!proximityBox) return;
+	// 新注册的盒子不会对已经站在里面的玩家发Begin(要等有人动)：静默刷新一次重叠记录，下面按"在盒内"补弹。
+	if (bNewBox) proximityBox->UpdateOverlaps(nullptr, /*bDoNotifies=*/false);
+	// 玩家(步行人物，同OnOverlapBegin的过滤)正压着触发盒：直接整组弹出。不能只靠ReplaceOptions——玩家进盒时
+	// 这辆车还没有选项的话屏幕上没有这个名字，ReplaceOptions是空操作，要走出去再回来才会出现。
+	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	if (pawn && pawn != this && Cast<AForeverCharacter>(pawn) && proximityBox->IsOverlappingActor(pawn)) {
+		EnsureOptionsForPlayer(pawn);
 		return;
 	}
 	if (AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0))) {

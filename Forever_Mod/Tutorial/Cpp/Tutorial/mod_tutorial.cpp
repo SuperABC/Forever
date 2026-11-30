@@ -7,6 +7,7 @@
 #include "app_tutorial.h"
 #include "populace/scheduler_factory.h"
 #include "scheduler_tutorial_guide.h"
+#include "scheduler_tutorial_sparring.h"
 
 #pragma comment(lib, "Dependence.lib")
 
@@ -14,13 +15,15 @@
 FOREVER_MOD_BIND_HOST
 
 // 新手教学专用的mod。terrain_small/roadnet_small由Tools/MapEmbed从Forever_UE/Resource/Mod/Basic/small.terrain/.roadnet生成，勿手改；
-// app_tutorial是手机上的"新手教程"App；scheduler_tutorial_guide是向导林夏专用的Scheduler(权重0，只给spawn_npc指定)。
+// app_tutorial是手机上的"新手教程"App；scheduler_tutorial_guide是向导林夏专用的Scheduler、
+// scheduler_tutorial_sparring是练枪陪练专用的Scheduler(都是权重0，只给spawn_npc指定)。
 extern "C" __declspec(dllexport) void* GetModDependencies() {
 	static std::vector<std::pair<std::string, std::vector<std::string>>> dependencies = {
 		{ SmallTerrain::GetId(), {} },
 		{ SmallRoadnet::GetId(), {} },
 		{ TutorialApp::GetId(), {} },
 		{ TutorialGuideScheduler::GetId(), {} },
+		{ TutorialSparringScheduler::GetId(), {} },
 	};
 	return (void*)&dependencies;
 }
@@ -68,7 +71,7 @@ extern "C" __declspec(dllexport) void FinishModApps(AppFactory* factory) {
 }
 
 extern "C" __declspec(dllexport) void* GetModSchedulers() {
-	static std::vector<std::string> mods = { TutorialGuideScheduler::GetId() };
+	static std::vector<std::string> mods = { TutorialGuideScheduler::GetId(), TutorialSparringScheduler::GetId() };
 	return (void*)&mods;
 }
 
@@ -77,6 +80,10 @@ extern "C" __declspec(dllexport) void RegisterModSchedulers(SchedulerFactory* fa
 		[](const std::string&) -> SchedulerMod* { return new TutorialGuideScheduler(); },
 		[](SchedulerMod* m) { delete m; },
 		&TutorialGuideScheduler::GetPower);
+	factory->RegisterScheduler(TutorialSparringScheduler::GetId(),
+		[](const std::string&) -> SchedulerMod* { return new TutorialSparringScheduler(); },
+		[](SchedulerMod* m) { delete m; },
+		&TutorialSparringScheduler::GetPower);
 }
 
 extern "C" __declspec(dllexport) void FinishModSchedulers(SchedulerFactory* factory) {

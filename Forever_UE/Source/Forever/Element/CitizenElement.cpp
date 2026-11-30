@@ -333,9 +333,20 @@ void ACitizenElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, A
 
 	// 把这个市民当前的对话选项(cachedOptions快照)推给MeetOption UI——不解引用citizen，
 	// 见citizenNameOnly/cachedOptions字段声明处的安全原则说明。
+	ShowOptions();
+}
+
+bool ACitizenElement::IsPlayerInProximity() const {
+	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	if (!proximityBox || !pawn || pawn == this || !Cast<AForeverCharacter>(pawn)) return false;
+	return proximityBox->IsOverlappingActor(pawn);
+}
+
+void ACitizenElement::ShowOptions() {
 	if (AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0))) {
 		if (UMeetOptionWidget* meetOption = playerController->GetMeetOptionWidget()) {
 			AForeverFrameworkActor* frameworkActor = framework.IsValid() ? Cast<AForeverFrameworkActor>(framework->GetOwner()) : nullptr;
+			meetOption->RemoveName(citizenNameOnly); // 先清再加，重复的Begin事件/RefreshOptions不会叠出两份
 			for (int32 idx = 0; idx < cachedOptions.Num(); idx++) {
 				meetOption->AddOption(frameworkActor, cachedOptions[idx], citizenNameOnly, idx);
 			}
@@ -364,6 +375,15 @@ void ACitizenElement::RefreshOptions() {
 	}
 	if (!proximityBox) {
 		BuildProximityBox(); // 之前没有脚本/选项没建盒，现在有选项了
+		if (!proximityBox) return;
+		// 新注册的盒子不会对已经站在里面的玩家发Begin(要等有人动)：静默刷新一次重叠记录，下面按"在盒内"补弹。
+		// 不发通知，同UForeverDoorComponent::BuildTriggerBox。
+		proximityBox->UpdateOverlaps(nullptr, /*bDoNotifies=*/false);
+	}
+	// 玩家正压着触发盒：直接整组弹出。不能只靠ReplaceOptions——玩家进盒时这个市民还没有选项的话，
+	// 屏幕上没有这个名字，ReplaceOptions是空操作，要走出去再回来才会出现。
+	if (IsPlayerInProximity()) {
+		ShowOptions();
 		return;
 	}
 	if (AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0))) {

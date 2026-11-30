@@ -49,6 +49,8 @@
 				// 林夏用自己的scheduler_tutorial_guide：没有测试选项、挨打不逃跑，被玩家打伤/打死会指责玩家(tut_guide.script)。
 				{ "type": "spawn_npc", "name": "\"陈安\"", "gender": "\"male\"", "birthday": "$$system.time.year - 22 + \"年5月1日\"", "home": "$$tut_home" },
 				{ "type": "spawn_npc", "name": "\"林夏\"", "gender": "\"female\"", "birthday": "$$system.time.year - 28 + \"年10月12日\"", "home": "$$tut_home", "scheduler": "\"scheduler_tutorial_guide\"" },
+				// tut_guide_room：林夏现在被安排在哪个房间，被打死后tut_guide.script按它把她放回来。之后每次npc_teleport林夏都同步改。
+				{ "type": "set_value", "variable": "tut_guide_room", "value": "$$tut_home" },
 				{ "type": "change_control", "name": "\"陈安\"" },
 				{ "type": "grant_asset", "asset_type": "\"asset_container\"", "slot": "\"back\"" },
 				{ "type": "jump_time", "time": "\"08:00:00\"", "mode": "\"next\"", "condition": "$$system.time.hour < 7 || $$system.time.hour >= 20" },
@@ -600,6 +602,7 @@
 				{ "type": "set_value", "variable": "tut_shop", "value": "$$tut_try", "condition": "$$tut_shop == \"\"" },
 				{ "type": "remove_value", "variable": "tut_try", "recursive": "true" },
 				{ "type": "npc_teleport", "name": "\"林夏\"", "destination": "$$tut_shop" },
+				{ "type": "set_value", "variable": "tut_guide_room", "value": "$$tut_shop" },
 				{ "type": "visualize_navigation", "address": "$$tut_shop" },
 				{ "type": "create_timer", "name": "\"tut_map_hint_to\"", "time": "\"00:00:20\"", "mode": "\"real\"" }
 			],
@@ -804,7 +807,8 @@
 			"goal": "",
 			"changes": [
 				{ "type": "teleport_player", "destination": "$$tut_home" },
-				{ "type": "npc_teleport", "name": "\"林夏\"", "destination": "$$tut_home" }
+				{ "type": "npc_teleport", "name": "\"林夏\"", "destination": "$$tut_home" },
+				{ "type": "set_value", "variable": "tut_guide_room", "value": "$$tut_home" }
 			],
 			"dialogs": [
 				{
@@ -920,7 +924,7 @@
 			"subsequences": [ "tut_park_leave", "tut_park_arrive_hint_gate" ]
 		},
 		{
-			// 下车后在这个停车场练枪：两个陪练(打倒了几秒后会自己站起来，见schedule_empty.script)、林夏过来，发手枪/子弹/手雷/相机。
+			// 下车后在这个停车场练枪：两个陪练(用scheduler_tutorial_sparring，打倒了几秒后会在停车场站起来，见tut_sparring.script)、林夏过来，发手枪/子弹/手雷/相机。
 			// 走了短信兜底(tut_drive_skip)时由第二条tut_drive_skipped触发。
 			"milestone": "tut_park_leave",
 			"triggers": [
@@ -934,11 +938,12 @@
 			"changes": [
 				// 正常开到了：之后再回复那条短信也不再瞬移。
 				{ "type": "deactivate_milestone", "milestone": "tut_drive_skip" },
-				{ "type": "spawn_npc", "name": "\"周强\"", "gender": "\"male\"", "birthday": "$$system.time.year - 31 + \"年3月15日\"" },
-				{ "type": "spawn_npc", "name": "\"吴明\"", "gender": "\"male\"", "birthday": "$$system.time.year - 33 + \"年7月20日\"" },
+				{ "type": "spawn_npc", "name": "\"周强\"", "gender": "\"male\"", "birthday": "$$system.time.year - 31 + \"年3月15日\"", "scheduler": "\"scheduler_tutorial_sparring\"" },
+				{ "type": "spawn_npc", "name": "\"吴明\"", "gender": "\"male\"", "birthday": "$$system.time.year - 33 + \"年7月20日\"", "scheduler": "\"scheduler_tutorial_sparring\"" },
 				{ "type": "npc_teleport", "name": "\"周强\"", "destination": "$$tut_parking" },
 				{ "type": "npc_teleport", "name": "\"吴明\"", "destination": "$$tut_parking" },
 				{ "type": "npc_teleport", "name": "\"林夏\"", "destination": "$$tut_parking" },
+				{ "type": "set_value", "variable": "tut_guide_room", "value": "$$tut_parking" },
 				{ "type": "grant_asset", "asset_type": "\"asset_pistol\"", "slot": "\"leftShoulder\"" },
 				{ "type": "grant_asset", "asset_type": "\"asset_camera\"", "slot": "\"rightShoulder\"" },
 				{ "type": "grant_asset", "asset_type": "\"asset_ammo_pistol\"", "count": "60" },
@@ -1674,6 +1679,7 @@
 			"changes": [
 				{ "type": "teleport_player", "destination": "$$tut_home" },
 				{ "type": "npc_teleport", "name": "\"林夏\"", "destination": "$$tut_home" },
+				{ "type": "set_value", "variable": "tut_guide_room", "value": "$$tut_home" },
 				{ "type": "create_timer", "name": "\"tut_life_intro_hint_to\"", "time": "\"00:00:20\"", "mode": "\"real\"" }
 			],
 			"dialogs": [

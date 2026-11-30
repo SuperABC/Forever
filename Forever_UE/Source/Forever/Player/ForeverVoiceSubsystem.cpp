@@ -20,7 +20,7 @@ void UForeverVoiceSubsystem::WarnOnce(const FString& key, const FString& message
 	UE_LOG(LogTemp, Warning, TEXT("对话语音：%s"), *message);
 }
 
-USoundBase* UForeverVoiceSubsystem::ResolveVoice(const FString& voice) {
+USoundBase* UForeverVoiceSubsystem::ResolveVoice(const FString& voice, float startTime) {
 	if (voice.IsEmpty()) return nullptr;
 
 	// UE资产(主工程/Game/...或mod插件的/<Mod>/...)。
@@ -39,14 +39,24 @@ USoundBase* UForeverVoiceSubsystem::ResolveVoice(const FString& voice) {
 	const FDecodedVoice* decoded = Decode(found);
 	if (!decoded) return nullptr;
 
+	// 从startTime开始：按整帧(所有声道各一个16位样本)跳过前面的PCM。程序化声音不认SpawnSound2D的StartTime。
+	const int32 frameBytes = FMath::Max(1, decoded->channels) * 2;
+	int64 skipBytes = 0;
+	if (startTime > 0.f && decoded->sampleRate > 0) {
+		skipBytes = static_cast<int64>(static_cast<double>(startTime) * decoded->sampleRate) * frameBytes;
+		skipBytes = FMath::Clamp<int64>(skipBytes, 0, decoded->pcm.Num());
+	}
+	const int32 playBytes = decoded->pcm.Num() - static_cast<int32>(skipBytes);
+	if (playBytes <= 0) return nullptr; // 已经播完了
+
 	// 程序化声音只能把排进去的PCM播一遍，所以每次播放都新建一个。
 	USoundWaveProcedural* wave = NewObject<USoundWaveProcedural>(GetTransientPackage());
 	wave->SetSampleRate(static_cast<uint32>(decoded->sampleRate));
 	wave->NumChannels = decoded->channels;
-	wave->Duration = decoded->duration;
+	wave->Duration = FMath::Max(0.f, decoded->duration - (skipBytes > 0 ? startTime : 0.f));
 	wave->SoundGroup = SOUNDGROUP_Voice;
 	wave->bLooping = false;
-	wave->QueueAudio(decoded->pcm.GetData(), decoded->pcm.Num());
+	wave->QueueAudio(decoded->pcm.GetData() + skipBytes, playBytes);
 	return wave;
 }
 

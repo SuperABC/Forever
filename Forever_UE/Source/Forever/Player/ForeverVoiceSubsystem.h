@@ -16,7 +16,9 @@ class FOREVER_API UForeverVoiceSubsystem : public UGameInstanceSubsystem
 public:
 	// 取一条对话语音可以直接播放的声音；空串/找不到/解不了返回nullptr(各只警告一次)。
 	// 文件语音每次返回一个新的一次性声音对象，交给SpawnSound2D之后由音频组件持有。
-	USoundBase* ResolveVoice(const FString& voice);
+	// @startTime 文件语音从第几秒开始(程序化声音不认SpawnSound2D的StartTime，只能从这里裁掉前面的PCM)；
+	//            UE资产忽略这个参数，由调用方传给SpawnSound2D。
+	USoundBase* ResolveVoice(const FString& voice, float startTime = 0.f);
 
 	// UE资产路径补成对象路径："/Game/Asset/Sound/pistol" -> "/Game/Asset/Sound/pistol.pistol"(已经带'.'的原样返回)。
 	// sound_effect也用它。

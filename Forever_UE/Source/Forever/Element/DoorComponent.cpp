@@ -428,7 +428,17 @@ void UForeverDoorComponent::RefreshOptions() {
 		if (UMeetOptionWidget* meetOption = playerController->GetMeetOptionWidget()) {
 			AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(
 				UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
-			meetOption->ReplaceOptions(frameworkActor, interactNameOnly, cachedOptions);
+			// 玩家正压着触发盒(过滤同OnOverlapBegin)：先清再整组弹出。不能只靠ReplaceOptions——玩家进盒时
+			// 这扇门还没有选项的话屏幕上没有这个名字，ReplaceOptions是空操作，要走出去再回来才会出现。
+			APawn* playerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+			if (trigger && playerPawn && door->GetScript() && trigger->IsOverlappingActor(playerPawn)) {
+				meetOption->RemoveName(interactNameOnly);
+				for (int32 idx = 0; idx < cachedOptions.Num(); idx++) {
+					meetOption->AddOption(frameworkActor, cachedOptions[idx], interactNameOnly, idx);
+				}
+			} else {
+				meetOption->ReplaceOptions(frameworkActor, interactNameOnly, cachedOptions);
+			}
 		}
 	}
 }

@@ -81,7 +81,7 @@ void MountainTerrain::SetupTexture() {
 		"/Game/3rdParty/Megascans/Surfaces/Rough_Rock_Cliff_vl0fffao/Medium/vl0fffao_tier_2/Textures/T_vl0fffao_2K_N.T_vl0fffao_2K_N",
 		"/Game/3rdParty/Megascans/Surfaces/Rough_Rock_Cliff_vl0fffao/Medium/vl0fffao_tier_2/Textures/T_vl0fffao_2K_ORM.T_vl0fffao_2K_ORM",
 		"", 4.f, true };
-	SetMaterial(grass, cliff, TerrainMaterialSelector::Slope, 0.2f, 0.4f);
+	SetMaterial(grass, cliff, TerrainMaterialSelector::Slope, 0.1f, 0.4f);
 }
 
 void MountainTerrain::DistributeTerrain(int width, int height,

@@ -1,7 +1,7 @@
 {
 	// 向导林夏自己的脚本(scheduler_tutorial_guide的milestoneNames)。不带schedule_empty/citizen_common：没有测试选项，挨打也不逃跑。
 	//   - 被玩家打伤：指责一句(后台)。self.scold_cd是3现实秒冷却，连开几枪只说一次。
-	//   - 被玩家打死：更严厉地指责，3现实秒后原地复活再补一句。被别人打死也复活，只是不指责玩家。
+	//   - 被玩家打死：更严厉地指责，3现实秒后在tut_guide_room(主线记录的她当前所在房间)复活再补一句。被别人打死也复活，只是不指责玩家。
 	"milestones": [
 		{
 			"milestone": "guide_injured",
@@ -65,7 +65,9 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "npc_revive", "name": "$$self.name" }
+				{ "type": "npc_revive", "name": "$$self.name" },
+				// 复活后没有位置，放回教学当前安排她待的房间(tutorial.script每次安排她都写tut_guide_room)。
+				{ "type": "npc_teleport", "name": "$$self.name", "destination": "$$tut_guide_room" }
 			],
 			"dialogs": [
 				{

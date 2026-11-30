@@ -12,6 +12,7 @@
 - **其它**：文件名（要带扩展名），在 config 的 `resource_paths` 里按文件名查找（`Config::GetResourceFilePath`，和 `.script`、mod 图片同一个索引，重名时靠前的根目录优先，新文件要重开一局才会被扫到）。外部 mod 把语音文件和脚本放一起就能用，不需要 UE 编辑器、不用 cook。
   - `.wav`/`.ogg`/`.mp3`：解码在 `ForeverAudioDecode`（和音乐共用，见 `ForeverAudioDecode.md`），整个解成 16 位 PCM。文件名可以是中文（Config 的索引是 UTF-8）。
   - 只支持单声道/立体声。每次播放新建一个 `USoundWaveProcedural`（采样率、声道、时长、`SOUNDGROUP_Voice`、不循环）把 PCM 排进去——程序化声音只能播一遍，所以不复用。
+  - `ResolveVoice(voice, startTime)`：程序化声音不认 `SpawnSound2D` 的 `StartTime`，从中间开始播(被打断的后台台词接着播)只能在这里按整帧跳过前面的 PCM，时长也相应减掉；跳过后什么都不剩就返回 nullptr。UE 资产忽略这个参数，由 `UForeverStoryFrameworkComponent::PlayVoice` 把 `StartTime` 传给 `SpawnSound2D`。
 
 `voice` 在脚本里和 speaker/content 一样是表达式，字面量要带内层引号：`"voice": "\"greeting.ogg\""`、`"voice": "\"/Game/Asset/Sound/camera\""`。空串=没有语音。
 

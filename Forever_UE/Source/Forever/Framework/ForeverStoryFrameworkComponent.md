@@ -114,7 +114,7 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 - **后台**：`ShowCurrentItem`把队首连续的后台台词转进`backgroundQueue`时，带`interrupt`的(连续几句一组，保持顺序)交给`InterruptBackground`插到`backgroundQueue`队首，不带的照常排队尾。
   - 当前有后台台词在播(队首`id==backgroundVoiceItem`且`backgroundTimer`开着)时，先取它的剩余时长`GetTimerRemaining`和已播时长`GetTimerElapsed`。
   - 剩余不到`kBackgroundInterruptMinRemaining`(2秒)：直接弹掉作废。它带label照样广播`speaking_finish`，算它播完了。`InterruptBackground`只返回label，由`ShowCurrentItem`转移完、后台换好之后再广播，然后重新读`pendingQueue`队首显示前台，免得广播嵌套改动正在转移的队列。
-  - 否则留在原处，于是排到插队条目后面：`FPendingItem::remaining`=剩余时长，`voiceOffset`累加已播时长。重播时`ShowCurrentBackground`显示`remaining`秒，语音用`PlayVoice(..., voiceOffset)`(`SpawnSound2D`的`StartTime`)接着播。
+  - 否则留在原处，于是排到插队条目后面：`FPendingItem::remaining`=剩余时长，`voiceOffset`累加已播时长。重播时`ShowCurrentBackground`显示`remaining`秒，语音用`PlayVoice(..., voiceOffset)`接着播(文件语音由`ResolveVoice`裁掉前面的PCM，程序化声音不认`SpawnSound2D`的`StartTime`；UE资产才用`StartTime`)。
   - 死亡期间后台台词入队时就丢了，不会走到这里。
 - 例子：别的对话还在排队时来了一段`f1 f2 b3(interrupt)`，f1、f2排队尾；f2点掉以后b3转进后台，打断正在播的后台台词。来的是`b1(interrupt) f2`时，b1立刻打断后台，f2排队尾。
 

@@ -120,7 +120,8 @@
    ],
    "scheduler_mods": [
       "scheduler_basic",
-      "scheduler_tutorial_guide"
+      "scheduler_tutorial_guide",
+      "scheduler_tutorial_sparring"
    ],
    "script_mods": [
       "script_empty"

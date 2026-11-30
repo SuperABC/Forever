@@ -63,7 +63,7 @@ MeetOption交互选项。
   (否则`Open`门/公有门会把它们当通行者，它们不离开门就常开)。一个Pawn有多个碰撞部件各自Begin/End，`OnOverlapEnd`先用`trigger->IsOverlappingActor`确认这个Actor已经没有任何部件在盒里才算离开。
   EndOverlap漏掉(Pawn在盒内被按距离流式销毁等)时`passers`会残留：门开着时`TickComponent`每`DOOR_PASSER_CHECK_INTERVAL`(0.5秒)用触发盒的实际重叠记录核对一次，已失效/不在盒里的移出，门自己关上。
 
-- **交互选项运行中变化**：`add_option`/`remove_option`执行后，`AForeverFrameworkActor::RefreshInteractOptions`按名字找到场景里的这个对象调`RefreshOptions()`：重新烘焙`cachedOptions`快照；玩家正站在旁边时用`UMeetOptionWidget::ReplaceOptions`把屏幕上的选项整组换掉。Overlap回调仍然只读快照、不解引用Core对象。
+- **交互选项运行中变化**：`add_option`/`remove_option`执行后，`AForeverFrameworkActor::RefreshInteractOptions`按名字找到场景里的这个对象调`RefreshOptions()`：重新烘焙`cachedOptions`快照；玩家正压着触发盒(`trigger->IsOverlappingActor`，且门有脚本)时先`RemoveName`再整组弹出，否则用`UMeetOptionWidget::ReplaceOptions`整组换掉——只靠`ReplaceOptions`不行：玩家进盒时门还没有选项的话(OnOverlapBegin没选项直接返回)屏幕上没有这个名字，它是空操作，要走出去再回来才出现(2026-11-30 修)。Overlap回调仍然只读快照、不解引用Core对象。
 
 - **`FindForDoor`**：静态登记表`componentsByDoor`(Door* -> 组件)，`Init`时登记、`OnComponentDestroyed`时移除；门组件按距离流式创建/销毁，没生成时查不到。
 

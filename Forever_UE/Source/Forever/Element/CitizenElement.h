@@ -78,6 +78,10 @@ protected:
 
 private:
 	void BuildProximityBox();
+	// 玩家当前控制的人物(不是自己)是否正压着proximityBox，过滤条件同OnOverlapBegin。
+	bool IsPlayerInProximity() const;
+	// 把cachedOptions推到MeetOption UI：先RemoveName再逐个加，重复调用不会叠出两份。
+	void ShowOptions();
 
 	// 玩家放手后（UnPossessed）下一帧让自己的ACitizenController重新Possess。
 	void RepossessAIController();

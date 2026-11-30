@@ -16,6 +16,7 @@
 #include "Player/ForeverDamage.h"
 #include "Player/ForeverVoiceSubsystem.h"
 #include "Components/AudioComponent.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/Pawn.h"
 #include "UI/SectionSpeakingWidget.h"
@@ -1897,10 +1898,13 @@ float UForeverStoryFrameworkComponent::PlayVoice(TWeakObjectPtr<UAudioComponent>
 	if (voice.IsEmpty()) return 0.f;
 	UGameInstance* gameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
 	UForeverVoiceSubsystem* voices = gameInstance ? gameInstance->GetSubsystem<UForeverVoiceSubsystem>() : nullptr;
-	USoundBase* sound = voices ? voices->ResolveVoice(voice) : nullptr;
+	USoundBase* sound = voices ? voices->ResolveVoice(voice, startTime) : nullptr;
 	if (!sound) return 0.f;
+	// 从startTime接着播：文件语音(程序化声音)不认SpawnSound2D的StartTime，ResolveVoice已经裁掉了前面的PCM；
+	// UE资产才用StartTime。
+	const float spawnStartTime = sound->IsA<USoundWaveProcedural>() ? 0.f : startTime;
 	// 2D、非UI声音：暂停游戏时跟着暂停；播完自动销毁组件(弱引用随之失效)。
-	slot = UGameplayStatics::SpawnSound2D(this, sound, 1.f, 1.f, startTime, nullptr, false, true);
+	slot = UGameplayStatics::SpawnSound2D(this, sound, 1.f, 1.f, spawnStartTime, nullptr, false, true);
 	// 循环/时长未知的声音GetDuration返回INDEFINITELY_LOOPING_DURATION(很大)或0，都当作"不知道"。
 	const float duration = sound->GetDuration();
 	return (duration > 0.f && duration < 600.f) ? duration : 0.f;
