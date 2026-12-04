@@ -274,6 +274,19 @@ const free = (x, y, extern) => ({ x, y, extern });
 	const r = ME.addRoad(m2, { a: { x: 10, y: 50 }, b: { x: 100, y: 50 }, type: 'fit', tree: 'default' }).road;
 	assert.ok(ME.splitRoadAt(m2, r.id, 0.5), 'fit路可切开');
 }
+// ---- 拖动城外连接点：贴回最近的地图边界(和独立线路一致) ----
+{
+	const m = ME.newModel(256, 256);
+	const r = ME.addRoad(m, { a: { x: 0, y: 100, extern: true }, b: { x: 60, y: 100 } }).road;
+	ME.moveNode(m, r.a, 5, 120);
+	const ext = ME.nodeOf(m, r.a);
+	assert.deepStrictEqual([ext.x, ext.y], [0, 120]);
+	ME.moveNode(m, r.a, 100, 250);
+	assert.deepStrictEqual([ext.x, ext.y], [100, 256]);
+	ME.moveNode(m, r.b, 70, 50);
+	assert.deepStrictEqual([ME.nodeOf(m, r.b).x, ME.nodeOf(m, r.b).y], [70, 50]);
+}
+
 console.log('test_roadnet OK');
 
 // 贴合段接平路的一端缓入到水平：终点斜率为0(最后一段第二个控制点z=终点z)，

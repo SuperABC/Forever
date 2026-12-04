@@ -2656,58 +2656,87 @@ void Map::ApplyTerrainFits(const vector<TerrainFitRequest>& fits) {
 
 	const int sub = TERRAIN_FINE_SUBDIV;
 	const int size1 = TERRAIN_FINE_SIZE;
+	const int maxGx = width * sub, maxGy = height * sub;
 
 	// 每个被碰到的element一份"贴合权重/目标高度"累加器，按它自己的17x17格点存(整数边界上的格点会
 	// 同时出现在相邻最多4个element里，每个element各存一份，算出来的值是同一个)。
 	struct ElementFit {
 		array<float, TERRAIN_FINE_SIZE * TERRAIN_FINE_SIZE> weight;
 		array<float, TERRAIN_FINE_SIZE * TERRAIN_FINE_SIZE> z;
-		array<float, TERRAIN_FINE_SIZE * TERRAIN_FINE_SIZE> dist; // 命中这个格点的最近折线距离，同权重时用来挑最近的那一段
+		array<float, TERRAIN_FINE_SIZE * TERRAIN_FINE_SIZE> dist; // 命中这个格点的"有效距离"，同权重时用来挑最近的那一段
 		ElementFit() { weight.fill(0.f); z.fill(0.f); dist.fill(FLT_MAX); }
 	};
 	unordered_map<long long, unique_ptr<ElementFit>> accumulators;
-	auto getAccumulator = [&](int ex, int ey) -> ElementFit& {
-		long long key = static_cast<long long>(ey) * width + ex;
-		auto& slot = accumulators[key];
-		if (!slot) slot = make_unique<ElementFit>();
-		return *slot;
-	};
 
-	// 1. 收集：每条请求的每一段折线，枚举它外扩(半宽+falloff)范围内的细化格点，取到折线的最近距离算权重，
-	//    同一格点被多段/多请求命中时取权重最大的(也就是离路面最近的)，所以和遍历顺序无关。
-	const int maxGx = width * sub, maxGy = height * sub;
+	// 1. 收集。形状 = 路面带(中轴两侧各半宽、两端平头，不是圆头) + 外面一圈falloff渐变：
+	//    - 投影落在某一段[0,1]内：有效距离d = 到这段的垂直距离；
+	//    - 折线中间的拐点外侧(投影同时落在前一段之后、后一段之前的楔形里)：d = 到拐点的距离，补上外侧的缝；
+	//    - 折线首/尾端之外：只有渐变——d = 半宽 + 到端头那条平头边(长=路宽，垂直于端点切线)的距离，
+	//      所以端点外紧贴端头权重从1开始往外1.5内渐变回原地形，没有"按路面高度再延伸半个路宽"的圆帽。
+	//    权重：d<=半宽为1，半宽..半宽+falloff 平滑降到0。同一格点被多段/多请求命中时取权重最大的(权重相同取d小的)，
+	//    所以和遍历顺序无关。
 	for (const TerrainFitRequest& fit : fits) {
 		if (fit.centerline.empty() || fit.width <= 0.f) continue;
-		float halfWidth = fit.width * 0.5f;
-		float falloff = max(fit.falloff, 0.f);
-		float reach = halfWidth + falloff;
+		const float halfWidth = fit.width * 0.5f;
+		const float falloff = max(fit.falloff, 0.f);
+		const float reach = halfWidth + falloff;
+		const size_t count = fit.centerline.size();
+		const size_t segmentCount = max<size_t>(1, count - 1);
 
-		size_t segmentCount = max<size_t>(1, fit.centerline.size() - 1);
+		// 点在第s段上的投影参数(未夹)，段退化时返回0。
+		auto rawTOf = [&](size_t s, float px, float py) {
+			const TerrainFitSample& a = fit.centerline[s];
+			const TerrainFitSample& b = fit.centerline[min(s + 1, count - 1)];
+			float abx = b.x - a.x, aby = b.y - a.y, len2 = abx * abx + aby * aby;
+			return len2 > 1e-12f ? ((px - a.x) * abx + (py - a.y) * aby) / len2 : 0.f;
+		};
+
 		for (size_t s = 0; s < segmentCount; s++) {
 			const TerrainFitSample& a = fit.centerline[s];
-			const TerrainFitSample& b = fit.centerline[min(s + 1, fit.centerline.size() - 1)];
-
+			const TerrainFitSample& b = fit.centerline[min(s + 1, count - 1)];
 			int gx0 = max(0, static_cast<int>(floorf((min(a.x, b.x) - reach) * sub)));
 			int gx1 = min(maxGx, static_cast<int>(ceilf((max(a.x, b.x) + reach) * sub)));
 			int gy0 = max(0, static_cast<int>(floorf((min(a.y, b.y) - reach) * sub)));
 			int gy1 = min(maxGy, static_cast<int>(ceilf((max(a.y, b.y) + reach) * sub)));
-
 			float abx = b.x - a.x, aby = b.y - a.y;
 			float len2 = abx * abx + aby * aby;
+			float len = sqrtf(len2);
 
 			for (int gy = gy0; gy <= gy1; gy++) {
 				for (int gx = gx0; gx <= gx1; gx++) {
 					float px = static_cast<float>(gx) / sub, py = static_cast<float>(gy) / sub;
-					float t = 0.f;
-					if (len2 > 1e-12f) {
-							float rawT = ((px - a.x) * abx + (py - a.y) * aby) / len2;
-							// 折线首/末端关掉圆帽：投影落在端点之外的格点不贴合(端点连着桥时，圆帽会把地形抬到盖住桥头)。
-							if (!fit.capStart && s == 0 && rawT < 0.f) continue;
-							if (!fit.capEnd && s + 1 >= segmentCount && rawT > 1.f) continue;
-							t = max(0.f, min(1.f, rawT));
+					float d, lineZ;
+					if (len2 <= 1e-12f) {
+						// 只有一个采样点的退化请求：按点到采样点的距离。
+						d = hypotf(px - a.x, py - a.y);
+						lineZ = a.z;
+					}
+					else {
+						float rawT = ((px - a.x) * abx + (py - a.y) * aby) / len2;
+						float lateral = fabsf((px - a.x) * aby - (py - a.y) * abx) / len;
+						if (rawT >= 0.f && rawT <= 1.f) {
+							d = lateral;
+							lineZ = a.z + (b.z - a.z) * rawT;
 						}
-					float dx = px - (a.x + abx * t), dy = py - (a.y + aby * t);
-					float d = sqrtf(dx * dx + dy * dy);
+						else if (rawT < 0.f && s == 0) {
+							// 起点外：到起点平头边的距离 + 半宽
+							float along = -rawT * len;
+							d = halfWidth + (lateral <= halfWidth ? along : hypotf(along, lateral - halfWidth));
+							lineZ = a.z;
+						}
+						else if (rawT > 1.f && s + 1 >= segmentCount) {
+							// 终点外：到终点平头边的距离 + 半宽
+							float along = (rawT - 1.f) * len;
+							d = halfWidth + (lateral <= halfWidth ? along : hypotf(along, lateral - halfWidth));
+							lineZ = b.z;
+						}
+						else if (rawT < 0.f && rawTOf(s - 1, px, py) > 1.f) {
+							// 拐点a外侧的楔形：前一段之后、这一段之前，最近点就是拐点
+							d = hypotf(px - a.x, py - a.y);
+							lineZ = a.z;
+						}
+						else continue; // 其余情况由别的段负责(或在端点之外，只算端头渐变)
+					}
 
 					float w;
 					if (d <= halfWidth) w = 1.f;
@@ -2716,7 +2745,6 @@ void Map::ApplyTerrainFits(const vector<TerrainFitRequest>& fits) {
 						w = 1.f - u * u * (3.f - 2.f * u);
 					}
 					else continue;
-					float roadZ = a.z + (b.z - a.z) * t;
 
 					// 这个格点属于哪些element：落在整数边界上时还属于左/下一个element的末尾行/列。
 					int exMain = gx / sub, exSub = gx % sub;
@@ -2731,15 +2759,16 @@ void Map::ApplyTerrainFits(const vector<TerrainFitRequest>& fits) {
 							int i = ox == 0 ? exSub : sub;
 							if (ox == 1 && exSub != 0) continue;
 							if (ex < 0 || ex >= width) continue;
-							ElementFit& acc = getAccumulator(ex, ey);
+							auto& slot = accumulators[static_cast<long long>(ey) * width + ex];
+							if (!slot) slot = make_unique<ElementFit>();
 							int idx = j * size1 + i;
 							// 取权重大的；权重相同(路面宽度以内权重恒为1，几段折线都命中)时取离折线最近的那
 							// 一段的路面高度——只比权重会让"最先遍历到的那一段"的高度占住整片路面，地形
 							// 就变成一级一级的台阶(下坡时高出路面、上坡时低于路面)。
-							if (w > acc.weight[idx] || (w == acc.weight[idx] && d < acc.dist[idx])) {
-								acc.weight[idx] = w;
-								acc.z[idx] = roadZ;
-								acc.dist[idx] = d;
+							if (w > slot->weight[idx] || (w == slot->weight[idx] && d < slot->dist[idx])) {
+								slot->weight[idx] = w;
+								slot->z[idx] = lineZ;
+								slot->dist[idx] = d;
 							}
 						}
 					}

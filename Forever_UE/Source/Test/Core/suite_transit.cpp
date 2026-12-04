@@ -104,6 +104,28 @@ void TransitSuiteBody(TestWorld& world, const TestOptions& options) {
 	run.Check(rightStart, "right-hand rail leaves transit node 0 offset +0.25 to the right of the heading");
 	run.Check(leftEnd, "left-hand rail arrives at transit node 0 offset 0.25 on the other side (rails 0.5 apart)");
 	run.Check(bridgeTopZ > 1.99f, "the bridge reaches the height of its end node (z=2)", to_string(bridgeTopZ));
+
+	// 铁轨高度跟着编辑器导出的段(和路网同一套：整条桥一个扁S)：相邻两段在接缝处坡度连续，爬升段中间的接缝坡度不为0
+	// (旧实现每4单位一段、每段两端坡度都是0，坡面是一级一级的台阶)。
+	auto slopeAt = [](const TrackSegment& s, bool atEnd) {
+		float dx = atEnd ? s.x2 - s.c2x : s.c1x - s.x1, dy = atEnd ? s.y2 - s.c2y : s.c1y - s.y1;
+		float arm = sqrtf(dx * dx + dy * dy);
+		return arm > 1e-6f ? (atEnd ? s.z2 - s.c2z : s.c1z - s.z1) / arm : 0.f;
+	};
+	float maxSlopeJump = 0.f, maxJointSlope = 0.f;
+	for (const auto& path : train->GetTrackPaths()) {
+		if (!path) continue;
+		for (size_t k = 0; k + 1 < path->segments.size(); k++) {
+			const TrackSegment& a = path->segments[k];
+			const TrackSegment& b = path->segments[k + 1];
+			if (fabsf(a.x2 - b.x1) > 1e-3f || fabsf(a.y2 - b.y1) > 1e-3f) continue;
+			maxSlopeJump = max(maxSlopeJump, fabsf(slopeAt(a, true) - slopeAt(b, false)));
+			maxJointSlope = max(maxJointSlope, fabsf(slopeAt(b, false)));
+		}
+	}
+	run.Metric("transit rail max slope jump at joints", maxSlopeJump, "dz/ds");
+	run.Check(maxSlopeJump < 0.01f, "rail grade is continuous across segment joints", to_string(maxSlopeJump));
+	run.Check(maxJointSlope > 0.01f, "climbing rails keep their grade at interior joints (no flat steps)", to_string(maxJointSlope));
 }
 
 void TransitTwiceSuiteBody(TestWorld& world, const TestOptions& options) {
@@ -227,9 +249,29 @@ namespace {
 	}
 }
 
+// 隧道口开洞(BuildHatch)：平面上弯曲的连接按约1单位切成直弦各一个洞(洞沿曲线走)，端墙只在首/尾；直的整段一个洞。
+static void CheckCurvedHatch() {
+	TestRun& run = TestRun::Get();
+	Connection curved(Node("test", 0.f, 0.f, 0.f), Node("test", 10.f, 10.f, 0.f));
+	curved.AddControls({ { Node("test", 10.f, 0.f, 0.f), 1.f } });
+	vector<TerrainHatch> hatches;
+	BuildHatch(&curved, 0.f, 1.f, 1.f, true, hatches, 1.f, 2.f);
+	int startWalls = 0, endWalls = 0;
+	for (const TerrainHatch& h : hatches) { startWalls += h.startWall ? 1 : 0; endWalls += h.endWall ? 1 : 0; }
+	run.Check(hatches.size() >= 10, "a curved tunnel mouth is cut into ~1-unit chords", to_string(hatches.size()));
+	run.Check(!hatches.empty() && hatches.front().startWall && hatches.back().endWall && startWalls == 1 && endWalls == 1,
+		"end walls only on the first/last chord of a curved hatch");
+	Connection straight(Node("test", 0.f, 0.f, 0.f), Node("test", 10.f, 0.f, 2.f));
+	straight.AddControls({ { Node("test", 10.f / 3.f, 0.f, 0.f), 1.f }, { Node("test", 20.f / 3.f, 0.f, 2.f), 1.f } });
+	vector<TerrainHatch> one;
+	BuildHatch(&straight, 0.f, 1.f, 1.f, true, one);
+	run.Check(one.size() == 1, "a straight (only sloped) hatch stays one quad", to_string(one.size()));
+}
+
 void RunTransitSuite(const TestOptions& options) {
 	TestRun& run = TestRun::Get();
 	run.Begin("transit", 0, options.selfCommand + " --suite transit");
+	CheckCurvedHatch();
 	for (const char* stem : { "transit", "transit_twice", "transit_hub", "transit_bus" }) {
 		filesystem::path derived;
 		if (!WriteTransitConfig(options, stem, derived, string(stem) == "transit_bus" ? "route_bus --skip" : "route_train --skip")) continue;

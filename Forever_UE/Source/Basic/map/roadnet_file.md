@@ -32,6 +32,8 @@
 
 ## output.transit（2026-11-23）
 
-`output.transit = {nodes:[{x,y,z,extern?}], conns:[{from,to,ctrl:[x,y]|null,kind,route}], loops:[{route, items:[{preset:<output.presets 下标>,stop}|{node:<nodes 下标>}]}]}`。conns 是二次 Bezier（`ctrl` 空=直线），`kind` ∈ ground/hug/mouth/tunnel/bridge，`route`=route mod id。解析时丢弃：from/to 越界或相同的连线、缺 route 的连线、引用越界的 node 项、预设下标<0 的项、不足 2 项的环；`preset.outputIndex` 记原下标。数据原样放进 `RoadnetMod::transit`，由 route mod（`--skip`）使用，见 `route_mod.md`"手动线路"。
+`output.transit = {nodes:[{x,y,z,extern?}], conns:[{from,to,ctrl:[x,y]|null,kind,route,pieces,chain?,order?,reverse?,wallFrom?,wallTo?}], loops:[{route, items:[{preset:<output.presets 下标>,stop}|{node:<nodes 下标>}]}]}`。conns 平面是二次 Bezier（`ctrl` 空=直线），`kind` ∈ ground/hug/fit/mouth/tunnel/bridge，`route`=route mod id。
+`pieces=[{x,y,z,controls:[[x,y,z,w]...],kind}]`（2026-12-04）：连线展开成的段，和 `output.roads` 的一条**完全同一套**（编辑器 `unitPieces` = `planPieces`+`makeControls`：非 hug 一段扁 S，hug 按地形每 1 单位一段、PCHIP 坡度、接非 hug 的端缓入水平）；段起点=上一段终点（第一段=from 节点），`(x,y,z)`=段终点。`chain/order/reverse`=桥链（同路网）、`wallFrom/wallTo`=隧道口端墙（同路网）。
+解析时丢弃并打 Warning：缺 from/to/route、没有 `pieces` 或 from/to 越界/相同的连线、环里引用越界的 node 项/预设下标<0 的项、不足 2 项的环；`preset.outputIndex` 记原下标。数据原样放进 `RoadnetMod::transit`，由 route mod（`--skip`）使用，见 `route_mod.md`"手动线路"。
 
 `output.transit.roadLines = [{route, stops:[{road:<output.roads 下标>, x, y, side:0|1, station}]}]`（公交，2026-11-23）：路下标越界/缺 road 或 station 字段的站丢弃（`debugf` 告警），不足 2 站的线丢弃；解析进 `TransitData::roadLines`（`side` 1=反向，`rightSide=false`）。站由 `station_bus::AssignManualRoads` 摆，线由 `route_bus --skip` 连，见 `station_bus.md`/`route_bus.md`"手动线路"。

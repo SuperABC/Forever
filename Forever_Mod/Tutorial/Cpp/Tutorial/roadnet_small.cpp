@@ -199,15 +199,6 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 	vector<vector<pair<int, Connection>>> bridgeChains;
 	unordered_map<string, size_t> bridgeChainIndex;
 	const JsonValue& roadArray = output["roads"];
-	// 贴合请求的端点圆帽：端点连着桥/隧道/隧道口(路面不贴地形)的那一端关掉圆帽，否则圆帽会把地形抬到盖住桥头。
-	unordered_set<string> elevatedNodes;
-	for (unsigned int i = 0; i < roadArray.size(); i++) {
-		const JsonValue& entry = roadArray[i];
-		string roadKind = entry["kind"].IsString() ? entry["kind"].AsString() : "ground";
-		if (roadKind != "bridge" && roadKind != "tunnel" && roadKind != "mouth") continue;
-		elevatedNodes.insert(entry["from"].AsString());
-		elevatedNodes.insert(entry["to"].AsString());
-	}
 	for (unsigned int i = 0; i < roadArray.size(); i++) {
 		const JsonValue& entry = roadArray[i];
 		auto fromIt = nodes.find(entry["from"].AsString());
@@ -260,9 +251,7 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 		}
 		// hug=路面贴合地形(路面高度已由编辑器按地形采样好，请求把地形再贴合到路面上做过渡)；fit=地形贴合路面(路面高度取节点z，整段把地形削平/填平到路面)。
 		if (kind == "hug" || kind == "fit") {
-			AddTerrainFit(&road, 0.f, 1.f, road.GetTotalWidth(), TERRAIN_FIT_FALLOFF,
-				elevatedNodes.find(entry["from"].AsString()) == elevatedNodes.end(),
-				elevatedNodes.find(entry["to"].AsString()) == elevatedNodes.end());
+			AddTerrainFit(&road, 0.f, 1.f, road.GetTotalWidth(), TERRAIN_FIT_FALLOFF);
 		}
 
 		// 桥：kind=bridge的段按"chain"归成一条链(编辑器把经过只连着两条桥的节点的连续桥归一组)，

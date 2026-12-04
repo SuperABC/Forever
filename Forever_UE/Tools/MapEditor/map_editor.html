@@ -88,7 +88,7 @@ const S = {
 		road: { shape: 'line', type: 'ground', preset: 0, asset: 'default', z: 0, zTerrain: false, snapNode: true, snapRoad: true, snapEdge: true, snapLot: true, snapAngle: true, name: '', tree: 'default', lamp: 'default', treeFitOnly: true, lampFitOnly: true, treeSaved: null, lampSaved: null },
 	pending: null,              // 路/地块正在画的状态
 	// 线路工具(火车铁轨/飞机航线/公交)：mode=line独立线路 / loop独立路线环 / bus路网路线(公交)；z=下一个新建node的高度(zTerrain=用点击处地形高度)
-	transit: { mode: 'line', routeId: '', shape: 'line', type: 'ground', z: 0, zTerrain: false, snapNode: true, snapEdge: true, snapConn: true, snapAngle: true, station: 'station_bus' },
+	transit: { mode: 'line', routeId: '', shape: 'line', type: 'ground', z: 0, zTerrain: false, snapNode: true, snapEdge: true, snapConn: true, snapLot: true, snapAngle: true, station: 'station_bus' },
 	tloop: [],
 	bline: [],                  // bus模式正在建的公交线 [{road, t, side, station}]                  // loop模式正在连的环 [{kind:'preset'|'node', ref}]
 	lotArea: 'AREA_RESIDENCE_HIGH',
@@ -771,14 +771,25 @@ function drawOverlay() {
 	}
 }
 
-// 路工具的落点：节点(吸附) / 路上(T口) / 地图边界(城外连接点) / 自由点。返回 {kind, point:[x,y], ref}
+// 路工具/线路工具共用的落点吸附：节点(吸附) / 地块角点 / 地图边界(城外连接点) / 路(线)中间(T口) / 自由点。返回 {kind, point:[x,y], ref}
+// U = 当前网的适配(roadUI()/transitUI())：view={nodes,roads}(线路是transitView)、opts=面板开关、segKey=引用里"路中间"的键(road/conn)。
 const ANGLE_SNAP_DEG = 10;
+function roadUI() {
+	return { view: S.model, opts: S.road, segKey: 'road', snapSeg: S.road.snapRoad, pending: S.pending,
+		pickNode: (x, y, r) => ME.pickNode(S.model, x, y, r),
+		pickSeg: (x, y, r) => { const h = ME.pickRoad(S.model, x, y, r); return h && { seg: h.road, t: h.t, x: h.x, y: h.y }; } };
+}
+function transitUI() {
+	return { view: ME.transitView(S.model), opts: S.transit, segKey: 'conn', snapSeg: S.transit.snapConn, pending: S.pending,
+		pickNode: (x, y, r) => ME.pickTNode(S.model, x, y, r),
+		pickSeg: (x, y, r) => { const h = ME.pickTConn(S.model, x, y, r); return h && { seg: h.conn, t: h.t, x: h.x, y: h.y }; } };
+}
 // 吸附角度：起点是已连了道路的节点(或路中间)时，终点(直线)/控制点(曲线)吸到垂直(直角)或沿已连道路延长(平角，只限节点)的射线上。
-function angleSnap(w) {
-	const p = S.pending;
-	if (!S.road.snapAngle || !p || !p.a.ref) return null;
-	const origin = p.a.ref.node !== undefined ? { node: p.a.ref.node } : (p.a.ref.road !== undefined ? { road: p.a.ref.road, t: p.a.ref.t } : null);
-	return origin ? ME.angleSnapAt(S.model, origin, w[0], w[1], ANGLE_SNAP_DEG) : null;
+function angleSnapFor(U, w) {
+	const p = U.pending;
+	if (!U.opts.snapAngle || !p || !p.a.ref) return null;
+	const origin = p.a.ref.node !== undefined ? { node: p.a.ref.node } : (p.a.ref[U.segKey] !== undefined ? { road: p.a.ref[U.segKey], t: p.a.ref.t } : null);
+	return origin ? ME.angleSnapAt(U.view, origin, w[0], w[1], ANGLE_SNAP_DEG) : null;
 }
 // 曲线选控制点阶段的吸附：
 //  1) 起点的直角/平角射线(同直线终点的 angleSnap)；
@@ -787,18 +798,19 @@ function angleSnap(w) {
 // 返回 {point, dir, origin, guides:[{origin,dir}], both}，没吸到返回null。
 const CTRL_SNAP_RANGE = 20;   // 只考虑鼠标这个地图距离(element)内的node
 const CTRL_LINE_TOL = 2;      // 鼠标离延长线/交点这么近(地图单位)才吸附；离得远就不吸，控制点跟着鼠标走
-function ctrlSnap(w) {
-	if (!S.road.snapAngle) return null;
-	const start = angleSnap(w);
+function ctrlSnapFor(U, w) {
+	if (!U.opts.snapAngle) return null;
+	const V = U.view;
+	const start = angleSnapFor(U, w);
 	const tol = CTRL_LINE_TOL, near = CTRL_SNAP_RANGE;   // 都是地图距离(element)，不随缩放变
-	const startNodeId = S.pending && S.pending.a.ref ? S.pending.a.ref.node : undefined;
+	const startNodeId = U.pending && U.pending.a.ref ? U.pending.a.ref.node : undefined;
 	const lines = [];
-	for (const n of S.model.nodes) {
+	for (const n of V.nodes) {
 		if (n.id === startNodeId || Math.hypot(n.x - w[0], n.y - w[1]) > near) continue;
-		for (const r of S.model.roads) {
+		for (const r of V.roads) {
 			let toward = null;
-			if (r.a === n.id) toward = r.ctrl ? r.ctrl : (() => { const b = ME.nodeOf(S.model, r.b); return b ? [b.x, b.y] : null; })();
-			else if (r.b === n.id) toward = r.ctrl ? r.ctrl : (() => { const a = ME.nodeOf(S.model, r.a); return a ? [a.x, a.y] : null; })();
+			if (r.a === n.id) toward = r.ctrl ? r.ctrl : (() => { const b = ME.nodeOf(V, r.b); return b ? [b.x, b.y] : null; })();
+			else if (r.b === n.id) toward = r.ctrl ? r.ctrl : (() => { const a = ME.nodeOf(V, r.a); return a ? [a.x, a.y] : null; })();
 			if (!toward) continue;
 			const dx = n.x - toward[0], dy = n.y - toward[1], len = Math.hypot(dx, dy);
 			if (len < 1e-9) continue;
@@ -814,7 +826,7 @@ function ctrlSnap(w) {
 		const dist = Math.abs(vx * L.dir[1] - vy * L.dir[0]);
 		if (dist <= tol && (!ext || dist < ext.dist)) ext = { L, dist, point: [L.origin[0] + L.dir[0] * along, L.origin[1] + L.dir[1] * along] };
 	}
-	// 起点射线和延长线的交点：离鼠标15像素内就吸过去。
+	// 起点射线和延长线的交点：离鼠标1.5倍容差内就吸过去。
 	if (start) {
 		const best = (() => {
 			let b = null;
@@ -837,49 +849,35 @@ function ctrlSnap(w) {
 	if (ext) return { point: ext.point, dir: ext.L.dir, origin: ext.L.origin, guides: [{ origin: ext.L.origin, dir: ext.L.dir }] };
 	return null;
 }
-// 路工具的落点：吸附角度优先于路中间/自由点，但显式落在节点/城外连接点上时以那个目标为准。
-function snapPoint(w) {
-	const base = snapPointBase(w);
+// 落点：吸附角度优先于路中间/自由点，但显式落在节点/城外连接点/地块角点上时以那个目标为准。
+function snapPointFor(U, w) {
+	const base = snapPointBaseFor(U, w);
 	if (base.kind === 'node' || base.kind === 'extern' || base.kind === 'corner') return base;
-	const p = S.pending;
-	if (!p || S.road.shape !== 'line') return base;
-	let ra = angleSnap(w);
+	const p = U.pending;
+	if (!p || U.opts.shape !== 'line') return base;
+	let ra = angleSnapFor(U, w);
 	if (!ra) return base;
 	// 射线刚好穿过另一条路：落在那条路上建T口。沿射线迭代两次，让落点贴近射线。
-	if (S.road.snapRoad) {
+	if (U.snapSeg) {
 		const r = 9 / S.view.scale;
 		let pt = ra.point;
 		for (let i = 0; i < 2; i++) {
-			const hit = ME.pickRoad(S.model, pt[0], pt[1], r);
+			const hit = U.pickSeg(pt[0], pt[1], r);
 			if (!hit) break;
 			const along = (hit.x - ra.origin[0]) * ra.dir[0] + (hit.y - ra.origin[1]) * ra.dir[1];
 			pt = [ra.origin[0] + ra.dir[0] * along, ra.origin[1] + ra.dir[1] * along];
 		}
-		const hit = ME.pickRoad(S.model, pt[0], pt[1], r);
-		if (hit && ME.canSplit(hit.road)) return { kind: 'road', point: [hit.x, hit.y], ref: { road: hit.road.id, t: hit.t }, angleSnap: ra };
+		const hit = U.pickSeg(pt[0], pt[1], r);
+		if (hit && ME.canSplit(hit.seg)) return { kind: 'road', point: [hit.x, hit.y], ref: { [U.segKey]: hit.seg.id, t: hit.t }, angleSnap: ra };
 	}
 	return { kind: 'free', point: ra.point, ref: { x: ra.point[0], y: ra.point[1] }, angleSnap: ra };
 }
-
-// 最近的地块角点(屏幕9像素内)。excludeNode：正在拖的节点，它自己连着的地块角点会跟着动，不参与吸附。
-function lotCornerSnap(w, excludeNode) {
-	const M = S.model, r = 9 / S.view.scale;
-	let best = null, bd = r;
-	for (const lot of M.lots) {
-		if (excludeNode !== null && (lot.a === excludeNode || lot.b === excludeNode)) continue;
-		const cs = ME.lotCorners(M, lot);
-		if (!cs) continue;
-		for (const c of cs) { const d = Math.hypot(c[0] - w[0], c[1] - w[1]); if (d < bd) { bd = d; best = [c[0], c[1]]; } }
-	}
-	return best;
-}
-
-function snapPointBase(w) {
-	const M = S.model, r = 9 / S.view.scale, R = S.road;
+function snapPointBaseFor(U, w) {
+	const r = 9 / S.view.scale, R = U.opts;
 	const free = { kind: 'free', point: w, ref: { x: w[0], y: w[1] } };
-	// 四种吸附各自独立开关：节点 / 地图边界(城外连接点) / 道路(路中间建T口) / 角度(在snapPoint里)。
+	// 各种吸附各自独立开关：节点 / 地块角点 / 地图边界(城外连接点) / 路(线)中间建T口 / 角度(在snapPointFor里)。
 	if (R.snapNode) {
-		const node = ME.pickNode(M, w[0], w[1], r);
+		const node = U.pickNode(w[0], w[1], r);
 		if (node) return { kind: 'node', point: [node.x, node.y], ref: { node: node.id } };
 	}
 	if (R.snapLot) {
@@ -893,16 +891,35 @@ function snapPointBase(w) {
 		const k = dists.indexOf(Math.min(...dists));
 		if (dists[k] <= edgeR) {
 			const p = k === 0 ? [0, w[1]] : k === 1 ? [w[0], 0] : k === 2 ? [W, w[1]] : [w[0], H];
-			const existing = M.nodes.find((n) => n.extern && Math.hypot(n.x - p[0], n.y - p[1]) < 0.3);
+			const existing = U.view.nodes.find((n) => n.extern && Math.hypot(n.x - p[0], n.y - p[1]) < 0.3);
 			if (existing) return { kind: 'node', point: [existing.x, existing.y], ref: { node: existing.id } };
 			return { kind: 'extern', point: p, ref: { x: p[0], y: p[1], extern: true } };
 		}
 	}
-	if (R.snapRoad) {
-		const hit = ME.pickRoad(M, w[0], w[1], r);
-		if (hit && ME.canSplit(hit.road)) return { kind: 'road', point: [hit.x, hit.y], ref: { road: hit.road.id, t: hit.t } };
+	if (U.snapSeg) {
+		const hit = U.pickSeg(w[0], w[1], r);
+		if (hit && ME.canSplit(hit.seg)) return { kind: 'road', point: [hit.x, hit.y], ref: { [U.segKey]: hit.seg.id, t: hit.t } };
 	}
 	return free;
+}
+const angleSnap = (w) => angleSnapFor(roadUI(), w);
+const ctrlSnap = (w) => ctrlSnapFor(roadUI(), w);
+const snapPoint = (w) => snapPointFor(roadUI(), w);
+const tAngleSnap = (w) => angleSnapFor(transitUI(), w);
+const tCtrlSnap = (w) => ctrlSnapFor(transitUI(), w);
+const tSnapPoint = (w) => snapPointFor(transitUI(), w);
+
+// 最近的地块角点(屏幕9像素内)。excludeNode：正在拖的节点，它自己连着的地块角点会跟着动，不参与吸附。
+function lotCornerSnap(w, excludeNode) {
+	const M = S.model, r = 9 / S.view.scale;
+	let best = null, bd = r;
+	for (const lot of M.lots) {
+		if (excludeNode !== null && (lot.a === excludeNode || lot.b === excludeNode)) continue;
+		const cs = ME.lotCorners(M, lot);
+		if (!cs) continue;
+		for (const c of cs) { const d = Math.hypot(c[0] - w[0], c[1] - w[1]); if (d < bd) { bd = d; best = [c[0], c[1]]; } }
+	}
+	return best;
 }
 
 // ======================= 地块工具 =======================
@@ -1056,36 +1073,6 @@ function tRouteIds() {
 	for (const c of S.model.transit.conns) if (c.routeId) ids.add(c.routeId);
 	return [...ids];
 }
-function tSnap(w) {
-	const M = S.model, T = S.transit, r = 9 / S.view.scale;
-	if (T.snapNode) { const n = ME.pickTNode(M, w[0], w[1], r); if (n) return { kind: 'node', point: [n.x, n.y], ref: { node: n.id } }; }
-	if (T.snapEdge) {   // 地图边界：建城外连接点(extern node)，已有的extern就吸到它上面
-		const edgeR = Math.max(r, 1.2), W = S.terrain.w, H = S.terrain.h;
-		const dists = [w[0], w[1], W - w[0], H - w[1]];
-		const k = dists.indexOf(Math.min(...dists));
-		if (dists[k] <= edgeR) {
-			const p = k === 0 ? [0, w[1]] : k === 1 ? [w[0], 0] : k === 2 ? [W, w[1]] : [w[0], H];
-			const existing = M.transit.nodes.find((n) => n.extern && Math.hypot(n.x - p[0], n.y - p[1]) < 0.3);
-			if (existing) return { kind: 'node', point: [existing.x, existing.y], ref: { node: existing.id } };
-			return { kind: 'extern', point: p, ref: { x: p[0], y: p[1], extern: true } };
-		}
-	}
-	if (T.snapConn) { const hit = ME.pickTConn(M, w[0], w[1], r); if (hit) return { kind: 'conn', point: [hit.x, hit.y], ref: { conn: hit.conn.id, t: hit.t } }; }
-	return { kind: 'free', point: w, ref: { x: w[0], y: w[1] } };
-}
-// 吸附角度：同路网(直角/平角)，参照物是线路数据。
-function tAngleSnap(w) {
-	const p = S.pending;
-	if (!S.transit.snapAngle || !p || !p.a.ref) return null;
-	const origin = p.a.ref.node !== undefined ? { node: p.a.ref.node } : (p.a.ref.conn !== undefined ? { road: p.a.ref.conn, t: p.a.ref.t } : null);
-	return origin ? ME.angleSnapAt(ME.transitView(S.model), origin, w[0], w[1], ANGLE_SNAP_DEG) : null;
-}
-function tSnapPoint(w) {
-	const base = tSnap(w);
-	if (base.kind !== 'free' || !S.pending || S.transit.shape !== 'line') return base;
-	const ra = tAngleSnap(w);
-	return ra ? { kind: 'free', point: ra.point, ref: { x: ra.point[0], y: ra.point[1] }, angleSnap: ra } : base;
-}
 function tPreviewZ(sp) {
 	const T = S.transit;
 	if (sp.ref.node !== undefined) { const n = ME.tNodeOf(S.model, sp.ref.node); return n ? (n.z || 0) : 0; }
@@ -1110,7 +1097,7 @@ function tLineClick(w) {
 		S.dirty2d = true; return;
 	}
 	const p = S.pending;
-	if (T.shape === 'curve' && !p.ctrl) { const ra = tAngleSnap(w); p.ctrl = ra ? ra.point : [w[0], w[1]]; S.dirty2d = true; return; }
+	if (T.shape === 'curve' && !p.ctrl) { const ra = tCtrlSnap(w); p.ctrl = ra ? ra.point : [w[0], w[1]]; S.dirty2d = true; return; }
 	const refB = Object.assign({}, sp.ref);
 	if (refB.node === undefined && refB.conn === undefined) refB.z = z;
 	const spec = { a: p.a.ref, b: refB, ctrl: p.ctrl || null, type: T.type, routeId: T.routeId };
@@ -1118,9 +1105,9 @@ function tLineClick(w) {
 	const res = modelOp((m) => ME.addTConn(m, spec, ctxHeight()));
 	if (res.conn) {
 		S.sel = { kind: 'tconn', id: res.conn.id };
-		// 连续画：以刚建好的终点为起点继续，右键/Esc结束。
+		// 连续画：以刚建好的终点为起点继续(终点是城外连接点则结束，同路网)，右键/Esc结束。
 		const end = ME.tNodeOf(S.model, res.conn.b);
-		if (end) S.pending = { a: { x: end.x, y: end.y, ref: { node: end.id }, z: end.z || 0 } };
+		if (end && !end.extern) S.pending = { a: { x: end.x, y: end.y, ref: { node: end.id }, z: end.z || 0 } };
 	}
 	S.dirty2d = true;
 }
@@ -1142,6 +1129,7 @@ function tSelectClick(w, e) {
 	const hit = ME.pickTConn(M, w[0], w[1], Math.max(r, 0.6));
 	S.sel = hit ? { kind: 'tconn', id: hit.conn.id } : null;
 	renderRight(); S.dirty2d = true;
+	if (!hit) drag = { type: 'box', net: 'transit', x0: w[0], y0: w[1], x1: w[0], y1: w[1], sx: e.clientX, sy: e.clientY }; // 点在空白处拖动 = 框选线路节点(同路网)
 }
 
 // ---- 线路环 ----
@@ -1456,23 +1444,41 @@ function drawLoopMarker(it, pos, idxList, items, col, picked) {
 	const t = idxList.map((i) => String(i + 1) + (it.kind === 'preset' && items[i].stop ? '停' : '')).join('·');
 	g.strokeText(t, sx, sy - 11); g.fillText(t, sx, sy - 11); g.textAlign = 'start';
 }
+const TRANSIT_DRAW_WIDTH = 0.8;   // 2D里线路的绘制宽度(地图单位)=游戏里铁轨占地宽度(route_train trackWidth)
 function drawTransit() {
 	const M = S.model, T = S.transit, t = M.transit;
 	const active = S.tool === 'transit';
 	if (!t || (!t.nodes.length && !active)) return;
 	g.save();
 	g.globalAlpha = active ? 1 : 0.5;
-	for (const c of t.conns) {
+	// 线宽按世界单位(轨道宽TRANSIT_DRAW_WIDTH)缩放，最小2像素，同路网；颜色按route id，类型用花纹区分。
+	const w = Math.max(2, TRANSIT_DRAW_WIDTH * S.view.scale);
+	if (S.cpuRender) {
+		// 软件光栅(同路网 rsRoad)：没有虚线以外的花纹，桥画深色底边、选中画白色底边。
+		rsBegin();
+		const alpha = active ? '' : '80';
+		for (const c of t.conns) {
+			const q = ME.tQuadOf(M, c), col = ME.routeColor(c.routeId);
+			if (S.sel && S.sel.kind === 'tconn' && S.sel.id === c.id) rsRoad(q, w + 4, '#ffffff' + alpha, false);
+			if (c.type === 'bridge') rsRoad(q, w + 3, '#222222' + alpha, false);
+			rsRoad(q, c.type === 'hug' ? w * 0.65 : w, col + alpha, c.type === 'tunnel' || c.type === 'mouth');
+			if (c.type === 'fit') rsRoad(q, Math.max(1, w * 0.25), '#000000' + (active ? 'aa' : '55'), false);
+			if (!c.routeId) rsRoad(q, 1.5, '#ff4d4d' + alpha, true);
+		}
+		rsFlush();
+	}
+	else for (const c of t.conns) {
 		const q = ME.tQuadOf(M, c), poly = ME.polyline(q).map((p) => [p.x, p.y]);
 		const col = ME.routeColor(c.routeId);
 		const selected = S.sel && S.sel.kind === 'tconn' && S.sel.id === c.id;
-		g.lineCap = 'butt';
-		if (selected) { tPolyPath(poly); g.setLineDash([]); g.strokeStyle = '#fff'; g.lineWidth = 8; g.stroke(); }
+		g.lineCap = 'butt'; g.lineJoin = 'round';
+		if (selected) { tPolyPath(poly); g.setLineDash([]); g.strokeStyle = '#fff'; g.lineWidth = w + 4; g.stroke(); }
 		tPolyPath(poly);
-		if (c.type === 'bridge') { g.setLineDash([]); g.strokeStyle = '#222'; g.lineWidth = 7; g.stroke(); tPolyPath(poly); g.strokeStyle = col; g.lineWidth = 3.5; g.stroke(); }
+		if (c.type === 'bridge') { g.setLineDash([]); g.strokeStyle = '#222'; g.lineWidth = w + 3; g.stroke(); tPolyPath(poly); g.strokeStyle = col; g.lineWidth = w; g.stroke(); }
 		else {
 			g.setLineDash(c.type === 'mouth' ? [7, 3] : c.type === 'tunnel' ? [3, 4] : []);
-			g.strokeStyle = col; g.lineWidth = c.type === 'hug' ? 2.5 : 4; g.stroke(); g.setLineDash([]);
+			g.strokeStyle = col; g.lineWidth = c.type === 'hug' ? w * 0.65 : w; g.stroke(); g.setLineDash([]);
+			if (c.type === 'fit') { tPolyPath(poly); g.strokeStyle = '#000a'; g.lineWidth = Math.max(1, w * 0.25); g.stroke(); }   // 地形贴合路面：中间一条深色线，和平地区分
 		}
 		if (!c.routeId) { tPolyPath(poly); g.setLineDash([2, 6]); g.strokeStyle = '#ff4d4d'; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); }   // 没填route id：红色点线提醒
 	}
@@ -1489,12 +1495,12 @@ function drawTransit() {
 	for (const n of t.nodes) {
 		const [sx, sy] = toScreen(n.x, n.y);
 		const ids = [...ME.tNodeRouteIds(M, n.id)];
-		const selected = S.sel && S.sel.kind === 'tnode' && S.sel.id === n.id;
+		const selected = S.sel && ((S.sel.kind === 'tnode' && S.sel.id === n.id) || (S.sel.kind === 'tnodes' && S.sel.ids.includes(n.id)));
 		g.fillStyle = ME.routeColor(ids[0] || ''); g.strokeStyle = selected ? '#4c9ffe' : '#111'; g.lineWidth = selected ? 3 : 1.5;
 		g.beginPath();
 		if (n.extern) g.rect(sx - 6, sy - 6, 12, 12); else g.arc(sx, sy, 5, 0, Math.PI * 2);
 		g.fill(); g.stroke();
-		if (Math.abs(n.z || 0) > 1e-6 && (active || S.view.scale > 4)) {
+		if (Math.abs(n.z || 0) > 1e-6) {   // 高度标注：非0就标，同路网
 			g.font = '11px sans-serif'; g.lineWidth = 3; g.strokeStyle = '#000a'; g.fillStyle = '#ffe9a8';
 			const label = 'z' + (n.z || 0).toFixed(1);
 			g.strokeText(label, sx + 7, sy - 6); g.fillText(label, sx + 7, sy - 6);
@@ -1532,7 +1538,9 @@ function drawTransitOverlay(m) {
 			const end = sp.point, col = ME.routeColor(T.routeId || refRid(p.a.ref));
 			g.setLineDash([6, 4]); g.strokeStyle = bad ? '#ff4d4d' : col; g.lineWidth = 2.5; g.beginPath();
 			const [ax, ay] = toScreen(p.a.x, p.a.y); g.moveTo(ax, ay);
-			if (T.shape === 'curve' && p.ctrl) { const [cx, cy] = toScreen(p.ctrl[0], p.ctrl[1]); g.quadraticCurveTo(cx, cy, sx, sy); } else g.lineTo(sx, sy);
+			if (T.shape === 'curve' && p.ctrl) { const [cx, cy] = toScreen(p.ctrl[0], p.ctrl[1]); g.quadraticCurveTo(cx, cy, sx, sy); }
+			else if (T.shape === 'curve') { const cs = tCtrlSnap(m); const cp = cs ? cs.point : m; const [ex, ey] = toScreen(cp[0], cp[1]); g.lineTo(ex, ey); }   // 选控制点阶段：画到(吸附后的)控制点，同路网
+			else g.lineTo(sx, sy);
 			g.stroke(); g.setLineDash([]);
 			const label = (txt, wx, wy) => { const [lx, ly] = toScreen(wx, wy); g.font = '12px sans-serif'; g.lineWidth = 3; g.strokeStyle = '#000b'; g.fillStyle = '#ffe9a8'; g.strokeText(txt, lx + 10, ly - 10); g.fillText(txt, lx + 10, ly - 10); };
 			label('z' + (p.a.z || 0).toFixed(2), p.a.x, p.a.y);
@@ -1543,12 +1551,18 @@ function drawTransitOverlay(m) {
 			const [mx, my] = toScreen(m[0], m[1]);
 			g.font = '13px sans-serif'; g.lineWidth = 3.5; g.strokeStyle = '#000c'; g.fillStyle = '#9ff0b4'; g.textAlign = 'right';
 			const txt = (len * 10).toFixed(1) + ' m'; g.strokeText(txt, mx - 16, my + 4); g.fillText(txt, mx - 16, my + 4); g.textAlign = 'start';
-			const guide = T.shape === 'line' ? sp.angleSnap : (!p.ctrl ? tAngleSnap(m) : null);
+			// 吸附引导线(同路网)：直线看终点，曲线在选控制点阶段看控制点(可能同时两条：起点射线+节点延长线)。
+			const guide = T.shape === 'line' ? sp.angleSnap : (!p.ctrl ? tCtrlSnap(m) : null);
 			if (guide) {
-				const reach = Math.hypot(guide.point[0] - guide.origin[0], guide.point[1] - guide.origin[1]) + 2;
-				const [gx0, gy0] = toScreen(guide.origin[0] - guide.dir[0] * 2, guide.origin[1] - guide.dir[1] * 2);
-				const [gx1, gy1] = toScreen(guide.origin[0] + guide.dir[0] * reach, guide.origin[1] + guide.dir[1] * reach);
-				g.save(); g.setLineDash([2, 4]); g.strokeStyle = '#ffd24c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(gx0, gy0); g.lineTo(gx1, gy1); g.stroke(); g.restore();
+				g.save(); g.setLineDash([2, 4]); g.strokeStyle = '#ffd24c'; g.lineWidth = 1.5;
+				for (const gd of (guide.guides || [guide])) {
+					const reach = Math.hypot(guide.point[0] - gd.origin[0], guide.point[1] - gd.origin[1]) + 2;
+					const [gx0, gy0] = toScreen(gd.origin[0] - gd.dir[0] * 2, gd.origin[1] - gd.dir[1] * 2);
+					const [gx1, gy1] = toScreen(gd.origin[0] + gd.dir[0] * reach, gd.origin[1] + gd.dir[1] * reach);
+					g.beginPath(); g.moveTo(gx0, gy0); g.lineTo(gx1, gy1); g.stroke();
+				}
+				if (T.shape === 'curve') { const [cx, cy] = toScreen(guide.point[0], guide.point[1]); g.setLineDash([]); g.fillStyle = '#ffd24c'; g.beginPath(); g.arc(cx, cy, 4, 0, Math.PI * 2); g.fill(); }
+				g.restore();
 			}
 		}
 		g.strokeStyle = bad ? '#ff4d4d' : (sp.kind === 'free' ? '#aaa' : '#4cff9e'); g.lineWidth = 2;
@@ -1581,28 +1595,40 @@ function refRid(ref) {
 	return '';
 }
 
-// ---- 3D：连线画成带状(高度取剖面)，节点画成竖线(到地面)。隧道半透明。 ----
+// ---- 3D：和路网同一套——按导出的段(ME.tConnPieces = 路网的planPieces+makeControls)画成带状，桥按同样规则画桥墩；节点画成竖线(到地面)。隧道半透明。 ----
 function buildTransit3D() {
 	const M = S.model, T = S.terrain, ctx = ctxHeight();
 	const buckets = new Map();   // 颜色(+隧道标记) → {p, i}
+	const pillars = [];
+	const width = TRANSIT_DRAW_WIDTH;
 	for (const c of M.transit.conns) {
-		const q = ME.tQuadOf(M, c), poly = ME.polyline(q), zOf = ME.tZProfile(M, c, ctx);
+		const a = ME.tNodeOf(M, c.a), b = ME.tNodeOf(M, c.b);
+		if (!a || !b) continue;
 		const key = ME.routeColor(c.routeId) + (c.type === 'tunnel' ? 't' : '');
 		if (!buckets.has(key)) buckets.set(key, { p: [], i: [] });
-		const b = buckets.get(key), base = b.p.length / 3, hw = 0.3;
-		for (let k = 0; k < poly.length; k++) {
-			const pt = poly[k], prev = poly[Math.max(0, k - 1)], next = poly[Math.min(poly.length - 1, k + 1)];
-			let dx = next.x - prev.x, dy = next.y - prev.y; const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
-			const nx = -dy * hw, ny = dx * hw, z = zOf(pt.t) + 0.05;
-			b.p.push(pt.x + nx, z, pt.y + ny, pt.x - nx, z, pt.y - ny);
-			if (k + 1 < poly.length) { const o = base + k * 2; b.i.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+		const bucket = buckets.get(key);
+		let start = [a.x, a.z || 0, a.y], prev = null;
+		for (const pc of ME.tConnPieces(M, c, ctx)) {
+			const pts = [start].concat(pc.controls.map((k) => [k[0], k[2], k[1]])).concat([[pc.x, pc.z, pc.y]]);
+			const n = pc.controls.length ? 12 : 1;
+			const base = bucket.p.length / 3;
+			for (let k = 0; k <= n; k++) {
+				const p = bezier3(pts, k / n), q = bezier3(pts, Math.min(1, (k + 0.01) / n)), r = bezier3(pts, Math.max(0, (k - 0.01) / n));
+				let tx = q[0] - r[0], tz = q[2] - r[2]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+				const lx = -tz * width / 2, lz = tx * width / 2, lift = 0.05;
+				bucket.p.push(p[0] + lx, p[1] + lift, p[2] + lz, p[0] - lx, p[1] + lift, p[2] - lz);
+				if (k > 0) { const i0 = base + (k - 1) * 2; bucket.i.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2); }
+				if (pc.kind === 'bridge' && (!prev || Math.hypot(p[0] - prev[0], p[2] - prev[2]) > 3)) { const th = T.sampleHeight(p[0], p[2]); if (p[1] - th > 0.05) pillars.push(p[0], th, p[2], p[0], p[1], p[2]); prev = p; }
+			}
+			start = [pc.x, pc.z, pc.y];
 		}
 	}
 	for (const [key, b] of buckets) {
-		const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); geo.setIndex(b.i);
+		const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); geo.setIndex(b.i); geo.computeVertexNormals();
 		const tunnel = key.endsWith('t');
-		r3.root.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(tunnel ? key.slice(0, -1) : key), side: THREE.DoubleSide, transparent: tunnel, opacity: tunnel ? 0.5 : 1 })));
+		r3.root.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: new THREE.Color(tunnel ? key.slice(0, -1) : key), side: THREE.DoubleSide, transparent: tunnel, opacity: tunnel ? 0.6 : 1 })));
 	}
+	if (pillars.length) { const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pillars, 3)); r3.root.add(new THREE.LineSegments(pg, new THREE.LineBasicMaterial({ color: 0xaaaaaa }))); }
 	const stakes = [];
 	for (const n of M.transit.nodes) stakes.push(n.x, T.sampleHeight(n.x, n.y), n.y, n.x, (n.z || 0) + 0.05, n.y);
 	if (stakes.length) { const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(stakes, 3)); r3.root.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xffe9a8 }))); }
@@ -1656,7 +1682,16 @@ c2d.addEventListener('mousedown', (e) => {
 	}
 	if (S.tool === 'lot') { if (S.presetDraw) presetClick(w); else lotClick(w); return; }
 	if (S.tool === 'green') { greenClick(w); return; }
-	if (S.tool === 'transit') { const mode = S.transit.mode; if (mode === 'line') tLineClick(w); else if (mode === 'bus') tBusClick(w); else tLoopClick(w); return; }
+	if (S.tool === 'transit') {
+		const mode = S.transit.mode;
+		if (mode === 'line') {
+			if (e.detail === 1) dblPendingBefore = !!S.pending;
+			if (e.detail === 2) { tDoubleClickSplit(w); return; }
+			tLineClick(w);
+		}
+		else if (mode === 'bus') tBusClick(w); else tLoopClick(w);
+		return;
+	}
 });
 window.addEventListener('mousemove', (e) => {
 	const rect = c2d.getBoundingClientRect();
@@ -1672,8 +1707,8 @@ window.addEventListener('mousemove', (e) => {
 		if (drag.type === 'pan') { if (Math.hypot(sx - drag.sx, sy - drag.sy) > 4) drag.moved = true; S.view.ox = drag.ox + (sx - drag.sx); S.view.oy = drag.oy + (sy - drag.sy); }
 		else if (drag.type === 'brush') applyBrush(w, drag.only);
 		else if (drag.type === 'box') { drag.x1 = w[0]; drag.y1 = w[1]; drag.moved = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4; }
-		else if (drag.type === 'node') { const n = ME.nodeOf(S.model, drag.id); const lc = S.road.snapLot ? lotCornerSnap(w, drag.id) : null; ME.moveNode(S.model, drag.id, lc ? lc[0] : snapToGrid(w[0], e), lc ? lc[1] : snapToGrid(w[1], e)); drag.moved = true; S.dirty3d = true; void n; }
-		else if (drag.type === 'tnode') { ME.moveTNode(S.model, drag.id, snapToGrid(w[0], e), snapToGrid(w[1], e)); drag.moved = true; S.dirty3d = true; }
+		else if (drag.type === 'node') { const n = ME.nodeOf(S.model, drag.id); const lc = S.road.snapLot ? lotCornerSnap(w, drag.id) : null; ME.moveNode(S.model, drag.id, lc ? lc[0] : w[0], lc ? lc[1] : w[1]); drag.moved = true; S.dirty3d = true; void n; }
+		else if (drag.type === 'tnode') { const lc = S.transit.snapLot ? lotCornerSnap(w, null) : null; ME.moveTNode(S.model, drag.id, lc ? lc[0] : w[0], lc ? lc[1] : w[1]); drag.moved = true; S.dirty3d = true; }
 		else if (drag.type === 'tctrl') { const c = ME.tConnOf(S.model, drag.id); if (c) { c.ctrl = [w[0], w[1]]; drag.moved = true; S.dirty3d = true; } }
 		else if (drag.type === 'ctrl') { const r = ME.roadOf(S.model, drag.id); if (r) { r.ctrl = [w[0], w[1]]; drag.moved = true; S.dirty3d = true; } }
 	}
@@ -1691,8 +1726,9 @@ window.addEventListener('mouseup', () => {
 	if (drag.type === 'box') {
 		if (drag.moved) {
 			const xa = Math.min(drag.x0, drag.x1), xb = Math.max(drag.x0, drag.x1), ya = Math.min(drag.y0, drag.y1), yb = Math.max(drag.y0, drag.y1);
-			const ids = S.model.nodes.filter((n) => n.x >= xa && n.x <= xb && n.y >= ya && n.y <= yb).map((n) => n.id);
-			S.sel = ids.length ? { kind: 'nodes', ids } : null;
+			const inBox = (n) => n.x >= xa && n.x <= xb && n.y >= ya && n.y <= yb;
+			const ids = (drag.net === 'transit' ? S.model.transit.nodes : S.model.nodes).filter(inBox).map((n) => n.id);
+			S.sel = ids.length ? { kind: drag.net === 'transit' ? 'tnodes' : 'nodes', ids } : null;
 			renderRight();
 		}
 	}
@@ -1703,7 +1739,6 @@ window.addEventListener('mouseup', () => {
 	}
 	drag = null; S.dirty2d = true;
 });
-const snapToGrid = (v, e) => (e && e.altKey ? Math.round(v) : v);
 c2d.addEventListener('wheel', (e) => {
 	e.preventDefault();
 	// Alt+滚轮：路网工具里调整下一个新建节点的高度(步长0.5，不再跟地形)。
@@ -1801,6 +1836,19 @@ function doubleClickSplit(w) {
 	let nodeId = null;
 	const res = modelOp((m) => { const n = ME.splitRoadAt(m, hit.road.id, hit.t, undefined, ctxHeight()); if (!n) return { error: '这里不能切开' }; nodeId = n.id; });
 	if (!res.error && nodeId !== null) { S.sel = { kind: 'node', id: nodeId }; say('已在此处新增路口'); }
+}
+// 线路工具(独立线路模式)里双击线路上一点：同路网，在此处新增一个线路节点，把这条连线切成两半(隧道/隧道口/桥不能切)。
+function tDoubleClickSplit(w) {
+	if (!dblPendingBefore) S.pending = null;
+	const r = 9 / S.view.scale;
+	const hit = ME.pickTConn(S.model, w[0], w[1], r);
+	S.dirty2d = true;
+	if (!hit) return;
+	if (ME.pickTNode(S.model, w[0], w[1], r)) { say('这里已经有节点了'); return; }
+	if (!ME.canSplit(hit.conn)) { say('隧道/桥不能从中间切开'); return; }
+	let nodeId = null;
+	const res = modelOp((m) => { const n = ME.splitTConnAt(m, hit.conn.id, hit.t, ctxHeight()); if (!n) return { error: '这里不能切开' }; nodeId = n.id; });
+	if (!res.error && nodeId !== null) { S.sel = { kind: 'tnode', id: nodeId }; renderRight(); say('已在此处新增线路节点'); }
 }
 function roadClick(w) {
 	const sp = snapPoint(w);
@@ -2052,6 +2100,7 @@ function selExists() {
 	if (!S.sel) return false;
 	const M = S.model;
 	if (S.sel.kind === 'nodes') return S.sel.ids.some((id) => !!ME.nodeOf(M, id));
+	if (S.sel.kind === 'tnodes') return S.sel.ids.some((id) => !!ME.tNodeOf(M, id));
 	if (S.sel.kind === 'node') return !!ME.nodeOf(M, S.sel.id);
 	if (S.sel.kind === 'road') return !!ME.roadOf(M, S.sel.id);
 	if (S.sel.kind === 'green') return !!ME.greenOf(M, S.sel.id);
@@ -2068,6 +2117,7 @@ function deleteSelection() {
 	const sel = S.sel; S.sel = null;
 	modelOp((m) => {
 		if (sel.kind === 'nodes') for (const id of sel.ids) ME.deleteNode(m, id); // 框选的节点：连着的路、地块一起删
+		else if (sel.kind === 'tnodes') for (const id of sel.ids) ME.deleteTNode(m, id); // 框选的线路节点：连着的连线一起删
 		else if (sel.kind === 'road') ME.deleteRoad(m, sel.id);
 		else if (sel.kind === 'node') ME.deleteNode(m, sel.id);
 		else if (sel.kind === 'green') ME.deleteGreen(m, sel.id);
@@ -2136,7 +2186,8 @@ function updateStatus() {
 		const x = Math.floor(m[0]), y = Math.floor(m[1]);
 		if (T.inside(x, y)) {
 			const i = y * T.w + x;
-			text += `  地形 ${T.nameAt(i)}  高度 ${T.height[i].toFixed(2)}` + (isNaN(T.water[i]) ? '' : `  水位 ${T.water[i].toFixed(2)}`);
+			// 高度=鼠标所在位置的插值高度(和导出/路面判断用的sampleHeight同一套)，不是所在格点的高度。
+			text += `  地形 ${T.nameAt(i)}  高度 ${T.sampleHeight(m[0], m[1]).toFixed(2)}` + (isNaN(T.water[i]) ? '' : `  水位 ${T.water[i].toFixed(2)}`);
 		}
 	}
 	$('status').textContent = text;
@@ -2260,18 +2311,19 @@ function renderLeft() {
 			left.append(el('h4', null, '画法'));
 			left.append(el('div', { class: 'tabs' }, btn('直线', () => { T.shape = 'line'; if (S.pending) S.pending.ctrl = null; renderLeft(); S.dirty2d = true; }, T.shape === 'line'), btn('曲线', () => { T.shape = 'curve'; if (S.pending) S.pending.ctrl = null; renderLeft(); S.dirty2d = true; }, T.shape === 'curve')));
 			left.append(row('类型', sel(ME.TRANSIT_TYPES.map((k) => [k, ME.TRANSIT_TYPE_NAMES[k]]), T.type, (v) => { T.type = v; renderLeft(); })));
-			left.append(el('div', { class: 'hint' }, { ground: '平地：轨面取节点高度(扁S)，只拆迁，不改地形', hug: '贴合地形：高度跟着地形走，并请求地形贴合', mouth: '隧道口：开洞+拆迁', tunnel: '隧道：高度取节点，不改地形/不拆迁', bridge: '桥：高度取节点，沿线放桥墩+拆迁' }[T.type]));
+			left.append(el('div', { class: 'hint' }, { ground: '平地：轨面取节点高度(扁S)，只拆迁，不改地形', hug: '路面贴合地形：高度跟着地形走，并请求地形贴合', fit: '地形贴合路面：轨面取节点高度(扁S)，整段把地形削平/填平到轨面', mouth: '隧道口：开洞+拆迁', tunnel: '隧道：高度取节点，不改地形/不拆迁', bridge: '桥：高度取节点，沿线放桥墩+拆迁' }[T.type]));
 			left.append(el('h4', null, '节点高度(单位10m)'));
 			left.append(heightRow('高度', 'z', 'zTerrain', T));
 			const snapSwitch = (key, label, tip) => row(label, el('input', { type: 'checkbox', checked: T[key] ? 'checked' : null, onchange: (e) => { T[key] = e.target.checked; S.dirty2d = true; } }), el('span', { class: 'hint' }, tip));
 			left.append(el('div', { class: 'hint', style: 'margin-top:6px;font-weight:600' }, '吸附'));
 			left.append(snapSwitch('snapNode', '吸附节点', '点到已有节点上'));
 			left.append(snapSwitch('snapEdge', '吸附边界', '地图边界(建城外连接点)'));
-			left.append(snapSwitch('snapConn', '吸附线路', '线路中间(自动切开)'));
-			left.append(snapSwitch('snapAngle', '吸附角度', '直角/平角'));
-			left.append(el('div', { class: 'hint', style: 'margin-top:6px' }, '点击=起点→(曲线再点控制点)→终点，终点自动成为下一条的起点；右键/Esc 结束。T 切直线/曲线，Alt+滚轮调高度。'));
+			left.append(snapSwitch('snapConn', '吸附线路', '线路中间(自动切开；隧道/隧道口/桥不能切)'));
+			left.append(snapSwitch('snapLot', '吸附地块角点', '新建/移动节点时'));
+			left.append(snapSwitch('snapAngle', '吸附角度', '直角/平角(从已连线路的节点或线路中间拉出时)'));
+			left.append(el('div', { class: 'hint', style: 'margin-top:6px' }, '点击=起点→(曲线再点控制点)→终点，终点自动成为下一条的起点(终点是城外连接点则结束)；右键/Esc 结束。T 切直线/曲线，Alt+滚轮调高度，双击线路中间=加节点切开。'));
 			left.append(el('div', { class: 'hint' }, 'route id 已填：只能从同 id 的线路端点/中间接线；没填：空地可起头，从有 id 的线路接出会继承它的 id。'));
-			left.append(el('div', { class: 'hint' }, 'Alt+点 = 选节点/连线(可拖动)，Delete 删除。实体线路不连车站，站到线路的缺口由游戏里的 route mod(--skip)补扁S曲线。'));
+			left.append(el('div', { class: 'hint' }, 'Alt+点 = 选节点/连线(可拖动)，Alt+空白处拖动 = 框选节点，Delete 删除。实体线路不连车站，站到线路的缺口由游戏里的 route mod(--skip)补扁S曲线。'));
 		} else {
 			left.append(el('div', { class: 'hint' }, '依次点 预设建筑 / 线路节点 连成环：点击一律追加，同一个点可以加多次(比如车站往返各停一次)；Enter / 双击 / 下面的按钮完成(首尾自动相连)；Backspace/右键 撤销上一点；Esc 取消全部。'));
 			left.append(el('div', { class: 'tabs' }, btn('完成环', () => tLoopFinish()), btn('撤销上一点', () => { S.tloop.pop(); S.dirty2d = true; })));
@@ -2297,6 +2349,10 @@ function renderRight() {
 	else if (S.sel.kind === 'nodes') {
 		const ids = S.sel.ids.filter((id) => ME.nodeOf(M, id));
 		right.append(el('div', null, `框选了 ${ids.length} 个节点`));
+		right.append(btn('删除选中节点', deleteSelection));
+	} else if (S.sel.kind === 'tnodes') {
+		const ids = S.sel.ids.filter((id) => ME.tNodeOf(M, id));
+		right.append(el('div', null, `框选了 ${ids.length} 个线路节点`));
 		right.append(btn('删除选中节点', deleteSelection));
 	} else if (S.sel.kind === 'node') {
 		const n = ME.nodeOf(M, S.sel.id);
@@ -2326,8 +2382,7 @@ function renderRight() {
 		right.append(el('div', null, `线路节点 ${n.id}${n.extern ? '(城外连接点)' : ''}  连线 ${ME.tNodeDegree(M, n.id)}  ${ids.length ? ids.join(',') : '(无 route id)'}`));
 		right.append(row('x', num(n.x.toFixed(2), (v) => modelOp((m) => { const nn = ME.tNodeOf(m, n.id); ME.moveTNode(m, n.id, v, nn.y); }), { step: 0.5 })));
 		right.append(row('y', num(n.y.toFixed(2), (v) => modelOp((m) => { const nn = ME.tNodeOf(m, n.id); ME.moveTNode(m, n.id, nn.x, v); }), { step: 0.5 })));
-		right.append(row('高度', num((n.z || 0).toFixed(2), (v) => modelOp((m) => { ME.tNodeOf(m, n.id).z = isNaN(v) ? 0 : v; }), { step: 0.5 }),
-			el('button', { title: '设成该位置的地形高度', onclick: () => modelOp((m) => { const nn = ME.tNodeOf(m, n.id); nn.z = S.terrain.sampleHeight(nn.x, nn.y); }) }, '=地形')));
+		right.append(nodeHeightRow(n, '高度', ME.tNodeOf));
 		right.append(btn('删除节点及其线路', deleteSelection));
 	} else if (S.sel.kind === 'tconn') {
 		const c = ME.tConnOf(M, S.sel.id);
@@ -2336,11 +2391,8 @@ function renderRight() {
 		right.append(row('route id', el('input', { type: 'text', value: c.routeId, list: 'routeIdList', placeholder: '必填', onchange: (e) => modelOp((m) => ME.setTRouteId(m, c.id, e.target.value.trim())) }), el('datalist', { id: 'routeIdList' }, ...tRouteIds().map((v) => el('option', { value: v })))));
 		right.append(el('div', { class: 'hint' }, '改 id 会同时改同一串(相连且原 id 相同)的所有连线。'));
 		right.append(row('类型', sel(ME.TRANSIT_TYPES.map((k) => [k, ME.TRANSIT_TYPE_NAMES[k]]), c.type, (v) => modelOp((m) => { ME.tConnOf(m, c.id).type = v; }))));
-		for (const [label, id] of [['头高度', c.a], ['尾高度', c.b]]) {
-			const n = ME.tNodeOf(M, id);
-			right.append(row(label, num((n.z || 0).toFixed(2), (v) => modelOp((m) => { ME.tNodeOf(m, id).z = isNaN(v) ? 0 : v; }), { step: 0.5 }),
-				el('button', { title: '设成该位置的地形高度', onclick: () => modelOp((m) => { const nn = ME.tNodeOf(m, id); nn.z = S.terrain.sampleHeight(nn.x, nn.y); }) }, '=地形')));
-		}
+		right.append(nodeHeightRow(ME.tNodeOf(M, c.a), '头高度', ME.tNodeOf));
+		right.append(nodeHeightRow(ME.tNodeOf(M, c.b), '尾高度', ME.tNodeOf));
 		right.append(row('弧度', btn('拉直', () => modelOp((m) => { ME.tConnOf(m, c.id).ctrl = null; }))));
 		right.append(btn('删除连线', deleteSelection));
 	} else if (S.sel.kind === 'bstop' || S.sel.kind === 'bline') {
@@ -2429,11 +2481,13 @@ function renderRight() {
 	for (const w of S.warnings.slice(0, 60)) right.append(el('div', { class: 'warn' }, w));
 }
 // 节点高度编辑行：数字 + "=地形"按钮(把这个节点的高度设成它所在位置的地形高度)。
-function nodeHeightRow(n, label) {
+// find=按id取节点的函数(路网ME.nodeOf / 线路ME.tNodeOf)。
+function nodeHeightRow(n, label, find) {
+	find = find || ME.nodeOf;
 	const terrainZ = S.terrain.sampleHeight(n.x, n.y);
 	return row(label || '高度',
-		num((n.z || 0).toFixed(2), (v) => modelOp((m) => { ME.nodeOf(m, n.id).z = isNaN(v) ? 0 : v; }), { step: 0.5 }),
-		el('button', { title: '把这个节点的高度设成它所在位置的地形高度(' + terrainZ.toFixed(2) + ')', onclick: () => modelOp((m) => { const nn = ME.nodeOf(m, n.id); nn.z = S.terrain.sampleHeight(nn.x, nn.y); }) }, '=地形'));
+		num((n.z || 0).toFixed(2), (v) => modelOp((m) => { find(m, n.id).z = isNaN(v) ? 0 : v; }), { step: 0.5 }),
+		el('button', { title: '把这个节点的高度设成它所在位置的地形高度(' + terrainZ.toFixed(2) + ')', onclick: () => modelOp((m) => { const nn = find(m, n.id); nn.z = S.terrain.sampleHeight(nn.x, nn.y); }) }, '=地形'));
 }
 function roadPiecesForUI() {
 	try { return ME.exportRoadnet(S.model, S.terrain).roadPieces; } catch (e) { return new Map(); }

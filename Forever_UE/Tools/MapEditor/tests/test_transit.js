@@ -204,7 +204,11 @@ function buildMap() {
 	const tr = output.transit;
 	assert.ok(tr);
 	assert.strictEqual(tr.conns.length, 1);
-	assert.deepStrictEqual(tr.conns[0], { from: 0, to: 1, ctrl: [40, 30], kind: 'bridge', route: 'route_train' });
+	const { pieces, chain, order, reverse, ...rest } = tr.conns[0];
+	assert.deepStrictEqual(rest, { from: 0, to: 1, ctrl: [40, 30], kind: 'bridge', route: 'route_train' });
+	assert.strictEqual(pieces.length, 1); assert.strictEqual(pieces[0].kind, 'bridge');
+	assert.deepStrictEqual([pieces[0].x, pieces[0].y, pieces[0].z], [60, 20, 2]);
+	assert.deepStrictEqual([chain, order, reverse], [0, 0, false]);
 	assert.ok(warnings.some((w) => w.includes('没有填route id')));
 	assert.ok(warnings.some((w) => w.includes('预设') && w.includes('无效')));
 	assert.strictEqual(output.presets.length, 2, 'p3放置失败不在output.presets里');
@@ -266,6 +270,83 @@ function buildMap() {
 	assert.ok(!warnings.some((w) => /边界/.test(w)));
 	ext.x = 50; ext.y = 50;
 	assert.ok(ME.exportRoadnet(m, T).warnings.some((w) => /不在地图边界/.test(w)));
+}
+
+// ---- 向路网看齐：切分限制、导出单元(pieces)与路网一致、桥链、隧道口端墙、警告、拖动/删除 ----
+{
+	// 隧道/隧道口/桥不能从中间切开或接线(同路网)
+	const m = ME.newModel(256, 256);
+	const br = ME.addTConn(m, { a: free(10, 10, 1), b: free(50, 10, 1), type: 'bridge', routeId: 'route_train' }).conn;
+	assert.strictEqual(ME.splitTConnAt(m, br.id, 0.5, null), null);
+	const bad = ME.addTConn(m, { a: { conn: br.id, t: 0.5 }, b: free(30, 40, 0), routeId: 'route_train' });
+	assert.ok(bad.error && /隧道\/桥/.test(bad.error));
+	assert.strictEqual(m.transit.conns.length, 1);
+	// 端点附近仍然可以接(返回端点)
+	assert.ok(ME.addTConn(m, { a: { conn: br.id, t: 0.0001 }, b: free(10, 40, 0), routeId: 'route_train' }).conn);
+}
+{
+	// 导出的段和"同形状的路"完全一样：扁S一段、hug按地形分段+端点缓入
+	const terrain = new ME.Terrain(256, 256);
+	for (let y = 0; y <= 256; y++) for (let x = 0; x <= 256; x++) terrain.height[Math.min(255, y) * 256 + Math.min(255, x)] = 0.05 * x;
+	const shapes = [
+		{ a: [20, 20, 0], b: [60, 20, 2], ctrl: [40, 30], type: 'fit' },
+		{ a: [20, 80, 1], b: [60, 80, 3], ctrl: null, type: 'hug' },
+		{ a: [20, 120, 0], b: [60, 120, 0], ctrl: [40, 130], type: 'ground' },
+	];
+	const ctx = { height: (x, y) => terrain.sampleHeight(x, y) };
+	for (const s of shapes) {
+		const mt = ME.newModel(256, 256), mr = ME.newModel(256, 256);
+		const c = ME.addTConn(mt, { a: free(...s.a), b: free(...s.b), ctrl: s.ctrl, type: s.type, routeId: 'route_train' }).conn;
+		ME.addRoad(mr, { a: free(...s.a), b: free(...s.b), ctrl: s.ctrl, type: s.type });
+		const tp = ME.exportRoadnet(mt, terrain).output.transit.conns[0].pieces;
+		const rr = ME.exportRoadnet(mr, terrain).output.roads;
+		assert.strictEqual(tp.length, rr.length, s.type);
+		tp.forEach((p, i) => { assert.deepStrictEqual(p.controls, rr[i].controls, s.type + i); assert.strictEqual(p.kind, rr[i].kind); });
+		assert.deepStrictEqual([tp[tp.length - 1].x, tp[tp.length - 1].y, tp[tp.length - 1].z], s.b);
+		assert.deepStrictEqual(ME.tConnPieces(mt, c, ctx), tp);
+	}
+}
+{
+	// 桥链：经过度数2节点的连续桥归一链(order/reverse)；隧道口靠隧道一端出端墙
+	const m = ME.newModel(256, 256);
+	const b1 = ME.addTConn(m, { a: free(10, 10, 1), b: free(12, 10, 1), type: 'bridge', routeId: 'route_train' }).conn;
+	const b2 = ME.addTConn(m, { a: free(14, 10, 1), b: { node: b1.b }, type: 'bridge', routeId: 'route_train' }).conn;   // 反着画
+	const t1 = ME.addTConn(m, { a: free(10, 50, -1), b: free(30, 50, -1), type: 'tunnel', routeId: 'route_train' }).conn;
+	const mo = ME.addTConn(m, { a: { node: t1.b }, b: free(40, 50, 0), type: 'mouth', routeId: 'route_train' }).conn;
+	const conns = ME.exportRoadnet(m, T).output.transit.conns;
+	const e1 = conns[0], e2 = conns[1], em = conns[3];
+	assert.strictEqual(e1.chain, e2.chain);
+	assert.deepStrictEqual([e1.order, e1.reverse, e2.order, e2.reverse], [0, false, 1, true]);
+	assert.strictEqual(em.wallFrom, true); assert.ok(!em.wallTo);
+	assert.ok(!('wallFrom' in conns[2]), '隧道本身不写端墙');
+	void b2; void mo;
+}
+{
+	// 警告和路网同一套：坡度公式(1.5倍)、线路×线路/线路×路网交叉；但线路不检查平地高度和地形是否对得上
+	const terrain = new ME.Terrain(256, 256);
+	const m = ME.newModel(256, 256);
+	ME.addTConn(m, { a: free(10, 10, 0), b: free(30, 10, 4), type: 'bridge', routeId: 'route_train' });   // 1.5*4/20=0.3>0.25
+	ME.addTConn(m, { a: free(10, 40, 0), b: free(30, 40, 3.2), type: 'bridge', routeId: 'route_train' });  // 1.5*3.2/20=0.24 不报
+	ME.addTConn(m, { a: free(10, 70, 1), b: free(30, 70, 1), type: 'ground', routeId: 'route_train' });   // 平地但高出地形
+	ME.addTConn(m, { a: free(100, 90, 0), b: free(100, 110, 0), type: 'ground', routeId: 'route_train' });
+	ME.addTConn(m, { a: free(90, 100, 0), b: free(110, 100, 0), type: 'ground', routeId: 'route_air' });  // 同层交叉
+	ME.addRoad(m, { a: free(150, 90, 0), b: free(150, 110, 0) });
+	ME.addTConn(m, { a: free(140, 100, 0.3), b: free(160, 100, 0.3), type: 'bridge', routeId: 'route_train' }); // 和路净空0.3
+	const w = ME.exportRoadnet(m, terrain).warnings;
+	assert.strictEqual(w.filter((s) => s.includes('坡度太陡')).length, 1);
+	assert.ok(!w.some((s) => s.includes('线路连线') && s.includes('对不上')));
+	assert.ok(w.some((s) => s.includes('同层交叉但没有路口') && s.includes('route_air')));
+	assert.ok(w.some((s) => /路\d+与线路连线\d+\(route_train\).*净空只有0\.30/.test(s)));
+}
+{
+	// 拖动：控制点跟着移动一半(同路网)；删除连线后孤立的城外连接点保留(同路网)
+	const m = ME.newModel(256, 256);
+	const c = ME.addTConn(m, { a: { x: 0, y: 100, z: 0, extern: true }, b: free(40, 100, 0), ctrl: [20, 110], routeId: 'route_train' }).conn;
+	ME.moveTNode(m, c.b, 44, 104);
+	assert.deepStrictEqual(c.ctrl, [22, 112]);
+	ME.deleteTConn(m, c.id);
+	assert.strictEqual(m.transit.nodes.length, 1);
+	assert.ok(m.transit.nodes[0].extern);
 }
 
 console.log('test_transit OK');

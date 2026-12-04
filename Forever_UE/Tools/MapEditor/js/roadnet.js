@@ -389,16 +389,26 @@
 		model.nodes = model.nodes.filter((n) => n.id !== nodeId);
 		cleanup(model);
 	}
-	function moveNode(model, nodeId, x, y) {
-		const n = nodeOf(model, nodeId);
+	// 城外连接点(extern)移动时贴到最近的地图边界上(model.mapW/mapH)。
+	function snapToEdge(model, x, y) {
+		const W = model.mapW, H = model.mapH;
+		if (!(W > 0 && H > 0)) return [x, y];
+		x = Math.max(0, Math.min(W, x)); y = Math.max(0, Math.min(H, y));
+		const d = [x, y, W - x, H - y], k = d.indexOf(Math.min(...d));
+		return k === 0 ? [0, y] : k === 1 ? [x, 0] : k === 2 ? [W, y] : [x, H];
+	}
+	// 移动节点(net={nodes,roads}：路网传model，独立线路传transitView)。城外连接点贴回地图边界；连着的路的控制点跟着移动一半，避免曲线形状突变。
+	function moveNetNode(net, bounds, nodeId, x, y) {
+		const n = nodeOf(net, nodeId);
 		if (!n) return;
+		if (n.extern) [x, y] = snapToEdge(bounds, x, y);
 		const dx = x - n.x, dy = y - n.y;
 		n.x = x; n.y = y;
-		// 控制点跟着移动一半，避免曲线形状突变。
-		for (const r of model.roads) {
+		for (const r of net.roads) {
 			if ((r.a === nodeId || r.b === nodeId) && r.ctrl) { r.ctrl = [r.ctrl[0] + dx / 2, r.ctrl[1] + dy / 2]; }
 		}
 	}
+	function moveNode(model, nodeId, x, y) { moveNetNode(model, model, nodeId, x, y); }
 
 	// ---------------- 导出(展开成Core的Road) ----------------
 	// 把sub曲线[t0,t1]做成一条piece的控制点。z0/z1端点高度，sl0/sl1端点坡度(每单位水平长度的z变化)。
@@ -506,6 +516,26 @@
 		return result;
 	}
 
+	// 隧道口(mouth)靠隧道(type=tunnel)那一端要加端墙：返回 {wallFrom, wallTo}(都没有时为空对象)。net={nodes,roads}。
+	function mouthWalls(net, road) {
+		const out = {};
+		if (road.type !== 'mouth') return out;
+		const touchesTunnel = (id) => net.roads.some((r) => r.type === 'tunnel' && (r.a === id || r.b === id));
+		if (touchesTunnel(road.a)) out.wallFrom = true;
+		if (touchesTunnel(road.b)) out.wallTo = true;
+		return out;
+	}
+
+	// 一条单元(路/线路连线)展开成导出用的段：[{t0,t1,sub(二次Bezier子段),z0,z1,controls(3D控制点),kind}]，见planPieces/makeControls。
+	function unitPieces(net, road, ctx) {
+		const q = quadOf(net, road);
+		return planPieces(net, road, ctx).map((p) => {
+			const sub = subQuad(q, p.t0, p.t1);
+			const length = polyline(sub).pop().s;
+			return { t0: p.t0, t1: p.t1, sub, z0: p.z0, z1: p.z1, controls: makeControls(sub, p.z0, p.z1, p.sl0, p.sl1, length), kind: p.kind };
+		});
+	}
+
 	// 度数2的节点是不是拐角：两条路离开节点的方向夹角小于180度-CORNER_MIN_BEND(约5度)。
 	function isCorner(model, nodeId) {
 		const dirs = [];
@@ -541,38 +571,35 @@
 			nodes.push({ id: 'n' + n.id, x: n.x, y: n.y, z: n.z || 0, type });
 		}
 		const chains = bridgeChains(model);
-		// 连着隧道(type=tunnel的路)的节点：隧道口(mouth)靠这些节点的那一端要加端墙，封住隧道资产房顶和地形之间的空洞。
-		const tunnelNodes = new Set();
-		for (const r of model.roads) if (r.type === 'tunnel') { tunnelNodes.add(r.a); tunnelNodes.add(r.b); }
 
 		for (const r of model.roads) {
-			const q = quadOf(model, r);
-			const pieces = planPieces(model, r, ctx);
+			const pieces = unitPieces(model, r, ctx);
 			const name = r.name || ('路' + r.id);
+			// 隧道口靠隧道(type=tunnel的路)的那一端加端墙，封住隧道资产房顶和地形之间的空洞。
+			const walls = mouthWalls(model, r);
 			// 内部节点：每段首尾相接，端点用用户节点，中间点新建plain节点。
 			const idx = [];
 			let prevId = 'n' + r.a;
 			for (let i = 0; i < pieces.length; i++) {
 				const p = pieces[i];
-				const sub = subQuad(q, p.t0, p.t1);
+				const sub = p.sub;
 				let toId;
 				if (i === pieces.length - 1) toId = 'n' + r.b;
 				else {
 					toId = 'p' + (internal++);
 					nodes.push({ id: toId, x: sub.p1[0], y: sub.p1[1], z: p.z1, type: 'plain' });
 				}
-				const length = polyline(sub).pop().s;
 				const entry = {
 					name, from: prevId, to: toId,
-					controls: makeControls(sub, p.z0, p.z1, p.sl0, p.sl1, length),
+					controls: p.controls,
 					asset: r.asset || DEFAULT_ASSET, lanes: r.lanes.slice(), kind: p.kind,
 				};
 					// 行道树/路灯tag：每个路段都导出(不分路段类型)，空串=这条路不种树/不放灯；游戏只看这里，指定放什么就放什么。
 					entry.treeTag = r.tree || ''; entry.lampTag = r.lamp || '';
 				if (p.kind === 'mouth') {
 					// 隧道口靠隧道的那一端加端墙(写wallFrom/wallTo给游戏侧)，和两端高度无关
-					if (i === 0 && tunnelNodes.has(r.a)) entry.wallFrom = true;
-					if (i === pieces.length - 1 && tunnelNodes.has(r.b)) entry.wallTo = true;
+					if (i === 0 && walls.wallFrom) entry.wallFrom = true;
+					if (i === pieces.length - 1 && walls.wallTo) entry.wallTo = true;
 				}
 				if (p.kind === 'bridge' && chains.has(r.id)) Object.assign(entry, chains.get(r.id));
 				roads.push(entry);
@@ -593,14 +620,48 @@
 	}
 
 	// ---------------- 校验(返回警告字符串数组) ----------------
+	// 路网(model)和独立线路(transitView)用同一套检查，只是文案前缀不同：
+	//  - validateNet：逐段(平地出图/对不上地形/泡水、坡度) + 网内交叉(同层没有路口/净空不足) + 城外连接点不在边界；
+	//  - validateCross：两张网之间的交叉(同层/净空不足)，两张网不能共用节点，所以同层交叉一律警告。
+	// net = {nodes, roads, label(road)→"路12"/"线路连线12(route_train)", nodeLabel(node), crossHint, checkTerrainHeight(默认true；false=平地不查高度和地形是否对得上)}；bounds = {mapW, mapH}。
+	const ROAD_NET_LABELS = { label: (r) => `路${r.id}`, nodeLabel: (n) => `城外连接点${n.id}`, crossHint: '(隧道/桥不能从中间接路)' };
 	function validate(model, terrain, ctx) {
 		ctx = ctx || { height: terrain ? (x, y) => terrain.sampleHeight(x, y) : () => 0 };
+		const roads = Object.assign({ nodes: model.nodes, roads: model.roads }, ROAD_NET_LABELS);
+		const warnings = validateNet(roads, model, terrain, ctx);
+		if (ME.transitNet) {
+			const transit = ME.transitNet(model);
+			for (const w of validateNet(transit, model, terrain, ctx)) warnings.push(w);
+			for (const w of validateCross(roads, transit, ctx)) warnings.push(w);
+		}
+		return warnings;
+	}
+	function validateCross(netA, netB, ctx) {
+		const warnings = [];
+		for (const a of netA.roads) {
+			const qa = quadOf(netA, a), pa = polyline(qa);
+			for (const b of netB.roads) {
+				const qb = quadOf(netB, b);
+				const cross = polyCross(pa, polyline(qb), []);
+				if (!cross) continue;
+				const za = zAt(netA, a, ctx, cross.t1), zb = zAt(netB, b, ctx, cross.t2);
+				const at = `在(${cross.x.toFixed(1)},${cross.y.toFixed(1)})`;
+				if (Math.abs(za - zb) < SAME_LEVEL) warnings.push(`${netA.label(a)}与${netB.label(b)}${at}同层交叉(两者不能相交，错开高度)`);
+				else if (Math.abs(za - zb) < 0.5) warnings.push(`${netA.label(a)}与${netB.label(b)}${at}上下净空只有${Math.abs(za - zb).toFixed(2)}`);
+			}
+		}
+		return warnings;
+	}
+	function validateNet(net, bounds, terrain, ctx) {
+		const model = net;
 		const warnings = [];
 		for (const r of model.roads) {
 			const q = quadOf(model, r);
 			const poly = polyline(q);
 			const total = poly[poly.length - 1].s;
 			const a = nodeOf(model, r.a), b = nodeOf(model, r.b);
+			if (!a || !b) continue;
+			const name = net.label(r);
 			if (r.type === 'ground' && terrain) {
 				// 平地路必须贴着地形(高度一致)且不能压在水上。
 				const zOf = profileOf(model, r, ctx);
@@ -615,13 +676,13 @@
 					const level = terrain.water[cy * terrain.w + cx];
 					if (!isNaN(level) && level > zOf(t) + 0.02) wet = true; // 水面高过路面才算泡在水里；地面以下的水(岸边平原格)没问题
 				}
-				if (outside) warnings.push(`路${r.id}超出地图`);
-				if (floating) warnings.push(`路${r.id}(平地)的高度和地形对不上，建议改成"贴合"/隧道/桥，或把节点高度设成地形高度`);
-				if (wet) warnings.push(`路${r.id}(平地)路面低于水面(泡在水里)，建议改成桥`);
+				if (outside) warnings.push(`${name}超出地图`);
+				if (floating && net.checkTerrainHeight !== false) warnings.push(`${name}(平地)的高度和地形对不上，建议改成"贴合"/隧道/桥，或把节点高度设成地形高度`);
+				if (wet) warnings.push(`${name}(平地)路面低于水面(泡在水里)，建议改成桥`);
 			}
 			if (r.type !== 'hug') {
 				const dz = Math.abs((a.z || 0) - (b.z || 0));
-				if (dz > 1e-6 && total > 1e-6 && 1.5 * dz / total > MAX_SLOPE) warnings.push(`路${r.id}头尾高度差${dz.toFixed(2)}但长度只有${total.toFixed(1)}，坡度太陡(最大${(150 * dz / total).toFixed(0)}%)，拉长或减小高度差`);
+				if (dz > 1e-6 && total > 1e-6 && 1.5 * dz / total > MAX_SLOPE) warnings.push(`${name}头尾高度差${dz.toFixed(2)}但长度只有${total.toFixed(1)}，坡度太陡(最大${(150 * dz / total).toFixed(0)}%)，拉长或减小高度差`);
 			}
 		}
 		// 不同层的交叉：高度差太小会穿模。
@@ -633,12 +694,12 @@
 				const cross = polyCross(polyline(qa), polyline(qb), []);
 				if (!cross) continue;
 				const za = zAt(model, a, ctx, cross.t1), zb = zAt(model, b, ctx, cross.t2);
-				if (Math.abs(za - zb) < SAME_LEVEL) warnings.push(`路${a.id}与路${b.id}在(${cross.x.toFixed(1)},${cross.y.toFixed(1)})同层交叉但没有路口(隧道/桥不能从中间接路)`);
-				else if (Math.abs(za - zb) < 0.5) warnings.push(`路${a.id}与路${b.id}在(${cross.x.toFixed(1)},${cross.y.toFixed(1)})上下净空只有${Math.abs(za - zb).toFixed(2)}`);
+				if (Math.abs(za - zb) < SAME_LEVEL) warnings.push(`${net.label(a)}与${net.label(b)}在(${cross.x.toFixed(1)},${cross.y.toFixed(1)})同层交叉但没有路口${net.crossHint}`);
+				else if (Math.abs(za - zb) < 0.5) warnings.push(`${net.label(a)}与${net.label(b)}在(${cross.x.toFixed(1)},${cross.y.toFixed(1)})上下净空只有${Math.abs(za - zb).toFixed(2)}`);
 			}
 		}
 		for (const n of model.nodes) {
-			if (n.extern && !(n.x <= 0.01 || n.y <= 0.01 || n.x >= model.mapW - 0.01 || n.y >= model.mapH - 0.01)) warnings.push(`城外连接点${n.id}不在地图边界上`);
+			if (n.extern && !(n.x <= 0.01 || n.y <= 0.01 || n.x >= bounds.mapW - 0.01 || n.y >= bounds.mapH - 0.01)) warnings.push(`${net.nodeLabel(n)}不在地图边界上`);
 		}
 		return warnings;
 	}
@@ -716,6 +777,16 @@
 	ME.planPieces = planPieces;
 	ME.exportRoadnet = exportRoadnet;
 	ME.validate = validate;
+	ME.validateNet = validateNet;
+	ME.validateCross = validateCross;
+	ME.unitPieces = unitPieces;
+	ME.mouthWalls = mouthWalls;
+	ME.makeControls = makeControls;
+	ME.subQuad = subQuad;
+	ME.snapToEdge = snapToEdge;
+	ME.moveNetNode = moveNetNode;
+	ME.polyCross = polyCross;
+	ME.SAME_LEVEL = SAME_LEVEL;
 	ME.migrateModel = migrateModel;
 	ME.profileOf = profileOf;
 	ME.bridgeChains = bridgeChains;

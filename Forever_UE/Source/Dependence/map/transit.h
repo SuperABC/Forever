@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -13,14 +14,28 @@ struct TransitData {
 		float x = 0.f, y = 0.f, z = 0.f; // 地图单位(element)，z=该节点高度
 		bool isExtern = false;           // 城外连接点(在地图边界上，线路从这里出城/回城)，route mod目前只当普通节点用
 	};
-	// 一条实体线路：from->to，二次Bezier(hasCtrl=false是直线)；高度由两端节点z决定(扁S)。
-	// kind：ground平地 / hug贴合地形 / mouth隧道口 / tunnel隧道 / bridge桥。route=所属route mod id。
+	// 连线展开成的一段(和路网output.roads的一条完全同一套，编辑器planPieces+makeControls算好)：
+	// 段起点=上一段终点(第一段=from节点)，(x,y,z)=段终点(最后一段=to节点)，controls=3D控制点[x,y,z,权重](0个=平直线，
+	// 1个=平的二次曲线，2个=三次)，kind=这一段的类型(hug几乎全平时编辑器会降成ground)。
+	struct Piece {
+		float x = 0.f, y = 0.f, z = 0.f;
+		std::vector<std::array<float, 4>> controls;
+		std::string kind = "ground";
+	};
+	// 一条实体线路：from->to，平面是二次Bezier(hasCtrl=false是直线)；3D形状看pieces(非hug一段扁S，hug按地形每1单位一段)。
+	// kind：ground平地 / hug路面贴合地形 / fit地形贴合路面 / mouth隧道口 / tunnel隧道 / bridge桥。route=所属route mod id。
+	// 桥：chain/order/reverse=编辑器把经过度数2节点的连续桥归成的链(行进顺序、这一段是否反着画)，chain<0=自成一链；
+	// 隧道口：wallFrom/wallTo=这一端连着隧道，要加端墙。都和路网output.roads的同名字段一致。
 	struct Conn {
 		int from = -1, to = -1;
 		bool hasCtrl = false;
 		float cx = 0.f, cy = 0.f;
 		std::string kind = "ground";
 		std::string route;
+		std::vector<Piece> pieces;
+		int chain = -1, order = 0;
+		bool reverse = false;
+		bool wallFrom = false, wallTo = false;
 	};
 	// 线路环上的一项：preset>=0是预设建筑(下标=roadnet output.presets的原下标，stop=是否停靠)，否则node>=0是线路节点(只表示"经过")。
 	struct Item {

@@ -2,7 +2,7 @@
 //
 // 模型(source.transit，挂在 model.transit，和路网分开存，id与路网共用 model.nextId)：
 //   nodes: [{id, x, y, z}]                                   线路节点，z=节点高度(element,10m)
-//   conns: [{id, a, b, ctrl:[x,y]|null, type, routeId}]      线路连线(二次Bezier，同路网)；type: ground/hug/mouth/tunnel/bridge
+//   conns: [{id, a, b, ctrl:[x,y]|null, type, routeId}]      线路连线(二次Bezier，同路网)；type: ground/hug(路面贴合地形)/fit(地形贴合路面)/mouth/tunnel/bridge
 //          routeId = route mod 的id(如 route_train / route_air)，''=还没填；同一个node上的连线routeId必须一致(连线规则保证)。
 //   loops: [{id, routeId, items:[{kind:'preset', ref:预设id, stop}|{kind:'node', ref:节点id}]}]
 //          线路环：依次经过 预设建筑 / 线路节点，首尾相接成环。stop只对preset有意义(node恒不停)，默认false。
@@ -13,13 +13,22 @@
 	const ME = root.ME = root.ME || {};
 
 	const NODE_EPS = 0.05;
-	const TYPES = ['ground', 'hug', 'mouth', 'tunnel', 'bridge'];
-	const TYPE_NAMES = { ground: '平地', hug: '贴合地形', mouth: '隧道口', tunnel: '隧道', bridge: '桥' };
+	const TYPES = ['ground', 'hug', 'fit', 'mouth', 'tunnel', 'bridge'];
+	const TYPE_NAMES = { ground: '平地', hug: '路面贴合地形', fit: '地形贴合路面', mouth: '隧道口', tunnel: '隧道', bridge: '桥' };
 
 	function newTransit() { return { nodes: [], conns: [], loops: [], roadLines: [] }; }
 	function ensure(model) { if (!model.transit) model.transit = newTransit(); const t = model.transit; t.nodes = t.nodes || []; t.conns = t.conns || []; t.loops = t.loops || []; t.roadLines = t.roadLines || []; return t; }
 	// 让 roadnet.js 里的曲线函数(quadOf/nearestOnRoad/profileOf…)直接用线路数据：nodes→nodes，conns→roads。
 	function view(model) { const t = ensure(model); return { nodes: t.nodes, roads: t.conns }; }
+	// 给 roadnet.js 的 validateNet/validateCross 用的线路网：view + 警告文案。
+	function net(model) {
+		return Object.assign(view(model), {
+			label: (c) => `线路连线${c.id}${c.routeId ? '(' + c.routeId + ')' : ''}`,
+			nodeLabel: (n) => `线路节点${n.id}(城外连接点)`,
+			crossHint: '(线路之间不会自动建交叉节点，错开高度或改成在交点处相连)',
+			checkTerrainHeight: false,   // 线路不检查平地段高度和地形是否对得上(飞机航线节点高度就是飞行高度；铁轨悬空/埋地由用户自己定)
+		});
+	}
 	const nodeOf = (model, id) => ensure(model).nodes.find((n) => n.id === id);
 	const connOf = (model, id) => ensure(model).conns.find((c) => c.id === id);
 	const loopOf = (model, id) => ensure(model).loops.find((l) => l.id === id);
@@ -72,7 +81,7 @@
 		return best;
 	}
 
-	// 在conn的t处切开，返回新节点(已在端点附近就返回端点)。任何类型都能切；新节点高度=conn在该处的高度。
+	// 在conn的t处切开，返回新节点(已在端点附近就返回端点)。同路网：只有平地/贴合类型能从中间切，隧道/隧道口/桥返回null；新节点高度=conn在该处的高度。
 	function splitConnAt(model, connId, t, ctx) {
 		const c = connOf(model, connId);
 		const q = quadOf(model, c);
@@ -80,6 +89,7 @@
 		const a = nodeOf(model, c.a), b = nodeOf(model, c.b);
 		if (Math.hypot(p[0] - a.x, p[1] - a.y) < NODE_EPS) return a;
 		if (Math.hypot(p[0] - b.x, p[1] - b.y) < NODE_EPS) return b;
+		if (!ME.canSplit(c)) return null;
 		const node = addNode(model, p[0], p[1], zProfile(model, c, ctx)(t));
 		// 二次Bezier在t处切成两段。
 		const lerp = (u, v, f) => [u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f];
@@ -128,11 +138,19 @@
 		if (spec.a.node !== undefined && !nodeOf(model, spec.a.node)) return { error: '起点节点不存在' };
 		if (spec.b.node !== undefined && !nodeOf(model, spec.b.node)) return { error: '终点节点不存在' };
 		if (spec.a.conn !== undefined && spec.a.conn === spec.b.conn) return { error: '起点和终点在同一条线路上，请先在其中一处加节点' };
+		for (const ref of [spec.a, spec.b]) {
+			if (ref.conn === undefined) continue;
+			const c = connOf(model, ref.conn);
+			if (!c) return { error: '连线不存在' };
+			const p = ME.evalQuad(quadOf(model, c), ref.t), na = nodeOf(model, c.a), nb = nodeOf(model, c.b);
+			const atEnd = Math.hypot(p[0] - na.x, p[1] - na.y) < NODE_EPS || Math.hypot(p[0] - nb.x, p[1] - nb.y) < NODE_EPS;
+			if (!atEnd && !ME.canSplit(c)) return { error: '隧道/桥不能从中间接线，请接在两端的节点上' };
+		}
 		const rid = resolveRouteId(model, spec.routeId || '', spec.a, spec.b);
 		if (rid.error) return { error: rid.error };
 		const a = resolveEnd(model, spec.a, ctx);
 		const b = resolveEnd(model, spec.b, ctx);
-		if (!a || !b) return { error: '无法解析端点' };
+		if (!a || !b) return { error: '隧道/桥不能从中间接线，请接在两端的节点上' };
 		if (a.id === b.id) return { error: '起点和终点相同' };
 		const conn = {
 			id: model.nextId++, a: a.id, b: b.id,
@@ -184,22 +202,10 @@
 		cleanup(model);
 	}
 	function deleteLoop(model, loopId) { const t = ensure(model); t.loops = t.loops.filter((l) => l.id !== loopId); }
-	// 城外连接点(extern)移动时贴到最近的地图边界上。
-	function snapToEdge(model, x, y) {
-		const W = model.mapW, H = model.mapH;
-		if (!(W > 0 && H > 0)) return [x, y];
-		x = Math.max(0, Math.min(W, x)); y = Math.max(0, Math.min(H, y));
-		const d = [x, y, W - x, H - y], k = d.indexOf(Math.min(...d));
-		return k === 0 ? [0, y] : k === 1 ? [x, 0] : k === 2 ? [W, y] : [x, H];
-	}
-	function moveNode(model, nodeId, x, y) {
-		const n = nodeOf(model, nodeId);
-		if (!n) return;
-		if (n.extern) [x, y] = snapToEdge(model, x, y);
-		n.x = x; n.y = y;
-	}
+	// 移动节点：同路网(城外连接点贴回地图边界，连着的连线控制点跟着移动一半)。
+	function moveNode(model, nodeId, x, y) { ME.moveNetNode(view(model), model, nodeId, x, y); }
 
-	// 清理：去掉环里失效的项/过短的环；没连任何线、也不在任何环里的孤立node删掉。
+	// 清理：去掉环里失效的项/过短的环；没连任何线、也不在任何环里的孤立node删掉(城外连接点保留，同路网)。
 	function cleanup(model) {
 		const t = ensure(model);
 		const nodeIds = new Set(t.nodes.map((n) => n.id));
@@ -210,7 +216,7 @@
 		const used = new Set();
 		for (const c of t.conns) { used.add(c.a); used.add(c.b); }
 		for (const l of t.loops) for (const it of l.items) if (it.kind === 'node') used.add(it.ref);
-		t.nodes = t.nodes.filter((n) => used.has(n.id));
+		t.nodes = t.nodes.filter((n) => used.has(n.id) || n.extern);
 	}
 
 	// ---------------- 图：同routeId的最短路 ----------------
@@ -344,19 +350,32 @@
 	}
 
 	// ---------------- 导出 ----------------
+	// 一条连线展开成的段(和路网的road完全同一套：roadnet.js unitPieces = planPieces + makeControls)：
+	// [{x,y,z(段终点), controls:[[x,y,z,w]...](3D控制点), kind}]，第一段起点=from节点，最后一段终点=to节点。
+	// 非hug一段(两端节点z相同走平、不同走扁S)；hug按地形每1单位一段(PCHIP坡度，接非hug连线的一端缓入水平，几乎全平则当ground)。
+	function connPieces(model, c, ctx) {
+		const v = view(model), b = nodeOf(model, c.b);
+		const pieces = ME.unitPieces(v, c, ctx || { height: () => 0 });
+		return pieces.map((p, i) => {
+			const last = i === pieces.length - 1;
+			return { x: last ? b.x : p.sub.p1[0], y: last ? b.y : p.sub.p1[1], z: last ? (b.z || 0) : p.z1, controls: p.controls, kind: p.kind };
+		});
+	}
+
 	// output.presetIndexById(不可枚举，lots.js里写)：presetId → output.presets下标。
+	// 几何/坡度/交叉/城外连接点的检查和路网一起在 roadnet.js validate 里做(validateNet(transitNet))。
 	function exportTransit(model, terrain, output, warnings) {
 		const t = ensure(model);
+		const ctx = { height: terrain ? (x, y) => terrain.sampleHeight(x, y) : () => 0 };
+		const v = view(model);
+		const chains = ME.bridgeChains(v);
 		const presetIdx = output.presetIndexById || new Map();
 		const outNodes = [], nodeIdx = new Map();
 		const nodeIndexOf = (id) => {
 			if (nodeIdx.has(id)) return nodeIdx.get(id);
 			const n = nodeOf(model, id);
 			const out = { x: n.x, y: n.y, z: n.z || 0 };
-			if (n.extern) {
-				out.extern = true;
-				if (!(n.x <= 0.01 || n.y <= 0.01 || n.x >= model.mapW - 0.01 || n.y >= model.mapH - 0.01)) warnings.push(`线路节点${n.id}是城外连接点但不在地图边界上`);
-			}
+			if (n.extern) out.extern = true;
 			outNodes.push(out);
 			nodeIdx.set(id, outNodes.length - 1);
 			return outNodes.length - 1;
@@ -366,11 +385,12 @@
 			if (!c.routeId) { warnings.push(`线路连线${c.id}没有填route id，已跳过`); continue; }
 			const a = nodeOf(model, c.a), b = nodeOf(model, c.b);
 			if (!a || !b) { warnings.push(`线路连线${c.id}的节点已不存在，已跳过`); continue; }
-			if (terrain && [a, b].some((n) => n.x < 0 || n.y < 0 || n.x > terrain.w || n.y > terrain.h)) warnings.push(`线路连线${c.id}(${c.routeId})有端点在地图外`);
-			const len = connLength(model, c);
-			const slope = len > 1e-6 ? Math.abs((b.z || 0) - (a.z || 0)) / len : 0;
-			if (c.type !== 'hug' && slope > ME.MAX_SLOPE) warnings.push(`线路连线${c.id}(${c.routeId})坡度${slope.toFixed(2)}太陡`);
-			conns.push({ from: nodeIndexOf(c.a), to: nodeIndexOf(c.b), ctrl: c.ctrl ? [c.ctrl[0], c.ctrl[1]] : null, kind: c.type, route: c.routeId });
+			const entry = { from: nodeIndexOf(c.a), to: nodeIndexOf(c.b), ctrl: c.ctrl ? [c.ctrl[0], c.ctrl[1]] : null, kind: c.type, route: c.routeId };
+			entry.pieces = connPieces(model, c, ctx);
+			// 隧道口靠隧道的那一端加端墙；桥按经过度数2节点的连续桥归链(chain/order/reverse)，和路网一样由编辑器决定。
+			Object.assign(entry, ME.mouthWalls(v, c));
+			if (c.type === 'bridge' && chains.has(c.id)) Object.assign(entry, chains.get(c.id));
+			conns.push(entry);
 		}
 		const loops = [];
 		for (const l of t.loops) {
@@ -396,6 +416,8 @@
 	ME.newTransit = newTransit;
 	ME.ensureTransit = ensure;
 	ME.transitView = view;
+	ME.transitNet = net;
+	ME.tConnPieces = connPieces;
 	ME.tNodeOf = nodeOf;
 	ME.tConnOf = connOf;
 	ME.tLoopOf = loopOf;

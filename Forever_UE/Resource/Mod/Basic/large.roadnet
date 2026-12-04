@@ -26326,7 +26326,8 @@
 						"edge": 4,
 						"road": 408
 					}
-				]
+				],
+				"id": ""
 			},
 			{
 				"points": [
@@ -26347,7 +26348,8 @@
 						777.025283
 					]
 				],
-				"links": []
+				"links": [],
+				"id": ""
 			},
 			{
 				"points": [
@@ -26389,7 +26391,8 @@
 						"edge": 2,
 						"road": 404
 					}
-				]
+				],
+				"id": ""
 			}
 		],
 		"presets": [
@@ -26481,21 +26484,64 @@
 						767.569789
 					],
 					"kind": "bridge",
-					"route": "route_train"
+					"route": "route_train",
+					"pieces": [
+						{
+							"x": 937,
+							"y": 769,
+							"z": 1.5,
+							"controls": [
+								[
+									876.592311,
+									767.569789,
+									1.5,
+									1
+								]
+							],
+							"kind": "bridge"
+						}
+					],
+					"chain": 0,
+					"order": 0,
+					"reverse": false
 				},
 				{
 					"from": 1,
 					"to": 2,
 					"ctrl": null,
 					"kind": "bridge",
-					"route": "route_train"
+					"route": "route_train",
+					"pieces": [
+						{
+							"x": 1017.960435,
+							"y": 770.982123,
+							"z": 1.5,
+							"controls": [],
+							"kind": "bridge"
+						}
+					],
+					"chain": 0,
+					"order": 1,
+					"reverse": false
 				},
 				{
 					"from": 2,
 					"to": 3,
 					"ctrl": null,
 					"kind": "bridge",
-					"route": "route_train"
+					"route": "route_train",
+					"pieces": [
+						{
+							"x": 1024,
+							"y": 771,
+							"z": 1.5,
+							"controls": [],
+							"kind": "bridge"
+						}
+					],
+					"chain": 0,
+					"order": 2,
+					"reverse": false
 				},
 				{
 					"from": 4,
@@ -26505,21 +26551,64 @@
 						648.081729
 					],
 					"kind": "bridge",
-					"route": "route_train"
+					"route": "route_train",
+					"pieces": [
+						{
+							"x": 915.498487,
+							"y": 647.371901,
+							"z": 1.5,
+							"controls": [
+								[
+									866.993593,
+									648.081729,
+									1.5,
+									1
+								]
+							],
+							"kind": "bridge"
+						}
+					],
+					"chain": 1,
+					"order": 0,
+					"reverse": false
 				},
 				{
 					"from": 5,
 					"to": 6,
 					"ctrl": null,
 					"kind": "bridge",
-					"route": "route_train"
+					"route": "route_train",
+					"pieces": [
+						{
+							"x": 1018.09532,
+							"y": 645.870484,
+							"z": 1.5,
+							"controls": [],
+							"kind": "bridge"
+						}
+					],
+					"chain": 1,
+					"order": 1,
+					"reverse": false
 				},
 				{
 					"from": 6,
 					"to": 7,
 					"ctrl": null,
 					"kind": "bridge",
-					"route": "route_train"
+					"route": "route_train",
+					"pieces": [
+						{
+							"x": 1024,
+							"y": 645.747347,
+							"z": 1.5,
+							"controls": [],
+							"kind": "bridge"
+						}
+					],
+					"chain": 1,
+					"order": 2,
+					"reverse": false
 				}
 			],
 			"loops": [

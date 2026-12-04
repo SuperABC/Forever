@@ -395,19 +395,23 @@
 				"corners": [
 					[
 						100,
-						100
+						100,
+						0
 					],
 					[
 						140,
-						100
+						100,
+						0
 					],
 					[
 						140,
-						140
+						140,
+						0
 					],
 					[
 						100,
-						140
+						140,
+						0
 					]
 				],
 				"margin": [
@@ -479,14 +483,32 @@
 					"to": 1,
 					"ctrl": null,
 					"kind": "ground",
-					"route": "route_train"
+					"route": "route_train",
+					"pieces": [
+						{
+							"x": 170,
+							"y": 106,
+							"z": 0,
+							"controls": [],
+							"kind": "ground"
+						}
+					]
 				},
 				{
 					"from": 2,
 					"to": 3,
 					"ctrl": null,
 					"kind": "ground",
-					"route": "route_train"
+					"route": "route_train",
+					"pieces": [
+						{
+							"x": 60,
+							"y": 106,
+							"z": 0,
+							"controls": [],
+							"kind": "ground"
+						}
+					]
 				}
 			],
 			"loops": [

@@ -290,6 +290,16 @@ void AirRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 		addLink(ExternOf(nodeExtern(conn.to)), ExternOf(nodeExtern(conn.from)), { back });
 	}
 
+	// 缺口在节点那一端的行驶方向 = 和它相接的那条航线曲线在这个端点的切线，缺口和航线在端点处相切(同火车)。
+	// NodeIn=从这条航线到达节点后接缺口(沿曲线朝节点的方向)；NodeOut=缺口到达节点后接这条航线(沿曲线离开节点的方向)；
+	// Hub=节点前后都是缺口，没有曲线可接(规划给的前后点连线方向)；都没有时用弦的方向。
+	auto portHeading = [&](const ManualPort& port, float fx, float fy) -> pair<float, float> {
+		if (port.kind == ManualPort::NodeIn && port.conn >= 0) { auto d = ManualEndDirection(data, port.conn, port.node); return { -d.first, -d.second }; }
+		if (port.kind == ManualPort::NodeOut && port.conn >= 0) return ManualEndDirection(data, port.conn, port.node);
+		if (port.kind == ManualPort::Hub || port.kind == ManualPort::HubOut) return { port.hx, port.hy };
+		return { fx, fy };
+	};
+
 	// 缺口。
 	for (const ManualGap& gap : plan.gaps) {
 		const ManualPort& pf = gap.from;
@@ -322,7 +332,7 @@ void AirRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 				MakeBezierSegment(six, siy, kCruiseHeight, tx, ty, in.x, in.y, in.z, tx, ty, kClimbArm) });
 		}
 		else if (fromStation || toStation) {
-			// 站<->节点：一段Bezier，站端沿跑道朝向，节点端沿弦的方向。
+			// 站<->节点：一段Bezier，站端沿跑道朝向，节点端沿相接航线在该端点的切线(没有航线时沿弦)，两端控制臂=弦长/3。
 			const RouteStationInfo& info = stationInfos[fromStation ? pf.station : pt.station];
 			int track = fromStation ? pf.track : pt.track;
 			const ManualPort& nodePort = fromStation ? pt : pf;
@@ -331,12 +341,8 @@ void AirRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 			const RoutePort& port = fromStation ? info.outlets[track] : info.inlets[track];
 			float dx = node.x - port.x, dy = node.y - port.y, chord = hypotf(dx, dy);
 			if (chord < 1e-3f) continue;
-			float gx = fromStation ? dx / chord : -dx / chord, gy = fromStation ? dy / chord : -dy / chord; // 行驶方向的弦向
-			float alongStation = (fromStation ? 1.f : -1.f) * (hx * dx + hy * dy) / chord;
-			if (alongStation < 0.5f) {
-				debugf(DebugLevel::Warning, "AirRoute manual: gap between station %s runway %d and transit node %d bends more than 60 deg; move the node in line with the runway.\n",
-					info.name.c_str(), track, nodePort.node);
-			}
+			// 节点端的行驶方向：缺口到达节点(fromStation)时=接下来那条航线离开节点的方向，从节点出发时=上一条航线到达节点的方向。
+			auto [gx, gy] = portHeading(nodePort, fromStation ? dx / chord : -dx / chord, fromStation ? dy / chord : -dy / chord);
 			if (fabsf(node.z - port.z) / chord > 0.6f) {
 				debugf(DebugLevel::Warning, "AirRoute manual: gap between station %s runway %d and transit node %d climbs steeper than 0.6; raise the node farther away or lower its height.\n",
 					info.name.c_str(), track, nodePort.node);
@@ -352,13 +358,15 @@ void AirRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 			}
 		}
 		else if (pf.node >= 0 && pt.node >= 0 && pf.node != pt.node) {
-			// 节点<->节点没有实体航线：直连。
+			// 节点<->节点没有实体航线：一段Bezier，两端各沿相接航线在该端点的切线(没有航线时沿弦)，控制臂=弦长/3。
 			const TransitData::Node& a = data.nodes[pf.node];
 			const TransitData::Node& b = data.nodes[pt.node];
 			float dx = b.x - a.x, dy = b.y - a.y, chord = hypotf(dx, dy);
 			if (chord < 1e-3f) continue;
+			auto [ax, ay] = portHeading(pf, dx / chord, dy / chord);
+			auto [bx, by] = portHeading(pt, dx / chord, dy / chord);
 			addLink(ExternOf(nodeExtern(pf.node)), ExternOf(nodeExtern(pt.node)),
-				{ MakeBezierSegment(a.x, a.y, a.z, dx / chord, dy / chord, b.x, b.y, b.z, dx / chord, dy / chord, 0.f) });
+				{ MakeBezierSegment(a.x, a.y, a.z, ax, ay, b.x, b.y, b.z, bx, by, chord / 3.f) });
 		}
 	}
 

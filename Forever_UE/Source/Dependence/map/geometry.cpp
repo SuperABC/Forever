@@ -1629,37 +1629,64 @@ void Lot::ClearCandidates() {
 // 贴合请求折线的采样间距(地图element单位)：路/轨道是平滑曲线，0.5对地形贴合(格点间距1/16)足够。
 #define TERRAIN_FIT_SAMPLE_SPACING 0.5f
 
+// 平面上弯曲的连接按约这么长(地图单位)一段切成直弦，每段一个挖洞矩形，洞沿着曲线走。
+#define HATCH_CURVE_CHORD 1.f
+// 平面上偏离首尾直线超过这个距离(地图单位)才算弯曲；直的(包括只有高度起伏的扁S)整段一个矩形。
+#define HATCH_CURVE_TOLERANCE 0.02f
+
 void BuildHatch(const Connection* connection, float t1, float t2, float width, bool tunnel, vector<TerrainHatch>& out,
 	float startWallBottom, float endWallBottom) {
 	if (!connection) return;
 
-	Node p1 = connection->GetPoint(t1);
-	Node p2 = connection->GetPoint(t2);
+	float total = connection->CalcDistance(t1, t2);
+	if (total <= 0.f) return;
 
-	float dx = p2.GetX() - p1.GetX();
-	float dy = p2.GetY() - p1.GetY();
-	float length = connection->CalcDistance(t1, t2);
-	if (length <= 0.f) return;
-
-	float rotation = atan2(dy, dx);
-	float cx = (p1.GetX() + p2.GetX()) * 0.5f;
-	float cy = (p1.GetY() + p2.GetY()) * 0.5f;
-
-	TerrainHatch hatch;
-	hatch.quad = Quad(cx, cy, length, width);
-	hatch.rotation = rotation;
-	if (tunnel) {
-		hatch.wall = true;
-		hatch.floorStart = p1.GetZ();
-		hatch.floorEnd = p2.GetZ();
-		if (startWallBottom != kNoEndWall) { hatch.startWall = true; hatch.startWallBottom = startWallBottom; }
-		if (endWallBottom != kNoEndWall) { hatch.endWall = true; hatch.endWallBottom = endWallBottom; }
+	// 弯不弯：中间几个采样点到首尾连线的平面距离。
+	int pieces = 1;
+	{
+		Node a = connection->GetPoint(t1), b = connection->GetPoint(t2);
+		float cx = b.GetX() - a.GetX(), cy = b.GetY() - a.GetY(), cl = sqrtf(cx * cx + cy * cy);
+		float deviation = 0.f;
+		for (int k = 1; k < 8; k++) {
+			Node p = connection->GetPoint(t1 + (t2 - t1) * static_cast<float>(k) / 8.f);
+			float px = p.GetX() - a.GetX(), py = p.GetY() - a.GetY();
+			float d = cl > 1e-6f ? fabsf(px * cy - py * cx) / cl : sqrtf(px * px + py * py);
+			deviation = max(deviation, d);
+		}
+		if (deviation > HATCH_CURVE_TOLERANCE) pieces = max(1, static_cast<int>(ceilf(total / HATCH_CURVE_CHORD)));
 	}
-	out.push_back(hatch);
+
+	for (int i = 0; i < pieces; i++) {
+		float ta = t1 + (t2 - t1) * static_cast<float>(i) / static_cast<float>(pieces);
+		float tb = t1 + (t2 - t1) * static_cast<float>(i + 1) / static_cast<float>(pieces);
+		Node p1 = connection->GetPoint(ta);
+		Node p2 = connection->GetPoint(tb);
+
+		float dx = p2.GetX() - p1.GetX();
+		float dy = p2.GetY() - p1.GetY();
+		float length = pieces == 1 ? total : connection->CalcDistance(ta, tb);
+		if (length <= 0.f) continue;
+
+		float rotation = atan2(dy, dx);
+		float cx = (p1.GetX() + p2.GetX()) * 0.5f;
+		float cy = (p1.GetY() + p2.GetY()) * 0.5f;
+
+		TerrainHatch hatch;
+		hatch.quad = Quad(cx, cy, length, width);
+		hatch.rotation = rotation;
+		if (tunnel) {
+			hatch.wall = true;
+			hatch.floorStart = p1.GetZ();
+			hatch.floorEnd = p2.GetZ();
+			// 端墙只在整段的首/尾：分段时中间的接缝不加。
+			if (i == 0 && startWallBottom != kNoEndWall) { hatch.startWall = true; hatch.startWallBottom = startWallBottom; }
+			if (i == pieces - 1 && endWallBottom != kNoEndWall) { hatch.endWall = true; hatch.endWallBottom = endWallBottom; }
+		}
+		out.push_back(hatch);
+	}
 }
 
-void BuildTerrainFit(const Connection* connection, float t1, float t2, float width, float falloff, vector<TerrainFitRequest>& out,
-	bool capStart, bool capEnd) {
+void BuildTerrainFit(const Connection* connection, float t1, float t2, float width, float falloff, vector<TerrainFitRequest>& out) {
 	if (!connection) return;
 
 	float length = connection->CalcDistance(t1, t2);
@@ -1668,8 +1695,6 @@ void BuildTerrainFit(const Connection* connection, float t1, float t2, float wid
 	TerrainFitRequest request;
 	request.width = width;
 	request.falloff = max(falloff, 0.f);
-	request.capStart = capStart;
-	request.capEnd = capEnd;
 	int segments = max(1, static_cast<int>(ceil(length / TERRAIN_FIT_SAMPLE_SPACING)));
 	for (int i = 0; i <= segments; i++) {
 		float t = t1 + (t2 - t1) * static_cast<float>(i) / static_cast<float>(segments);

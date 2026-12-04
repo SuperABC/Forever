@@ -77,9 +77,17 @@ vector<CurveSample> SampleBezier(const TrackSegment& curve, float step, float fa
 		float t = (static_cast<float>(cursor) + f) / static_cast<float>(fine);
 		pointAt(t, samples[i].x, samples[i].y);
 		tangentAt(t, samples[i].tx, samples[i].ty);
+		// 高度和沿平面弧长的坡度：dz/ds = (dz/dt)/|dxy/dt|。
+		float m = 1.f - t;
+		samples[i].z = m * m * m * curve.z1 + 3.f * m * m * t * curve.c1z + 3.f * m * t * t * curve.c2z + t * t * t * curve.z2;
+		float dzdt = 3.f * m * m * (curve.c1z - curve.z1) + 6.f * m * t * (curve.c2z - curve.c1z) + 3.f * t * t * (curve.z2 - curve.c2z);
+		float dxdt = 3.f * m * m * (curve.c1x - curve.x1) + 6.f * m * t * (curve.c2x - curve.c1x) + 3.f * t * t * (curve.x2 - curve.c2x);
+		float dydt = 3.f * m * m * (curve.c1y - curve.y1) + 6.f * m * t * (curve.c2y - curve.c1y) + 3.f * t * t * (curve.y2 - curve.c2y);
+		float dsdt = sqrtf(dxdt * dxdt + dydt * dydt);
+		samples[i].slope = dsdt > 1e-6f ? dzdt / dsdt : 0.f;
 	}
-	samples[0].x = curve.x1; samples[0].y = curve.y1;
-	samples[count].x = curve.x2; samples[count].y = curve.y2;
+	samples[0].x = curve.x1; samples[0].y = curve.y1; samples[0].z = curve.z1;
+	samples[count].x = curve.x2; samples[count].y = curve.y2; samples[count].z = curve.z2;
 	return samples;
 }
 
@@ -107,6 +115,30 @@ vector<TrackSegment> OffsetRail(const vector<CurveSample>& samples, float offset
 	return segments;
 }
 
+vector<TrackSegment> OffsetRailProfile(const vector<CurveSample>& samples, float offset, bool reverse) {
+	size_t n = samples.size();
+	vector<TrackSegment> segments;
+	if (n < 2) return segments;
+	vector<float> px(n), py(n), hx(n), hy(n), pz(n), sl(n);
+	for (size_t k = 0; k < n; k++) {
+		const CurveSample& s = samples[reverse ? n - 1 - k : k];
+		px[k] = s.x - s.ty * offset;
+		py[k] = s.y + s.tx * offset;
+		hx[k] = reverse ? -s.tx : s.tx;
+		hy[k] = reverse ? -s.ty : s.ty;
+		pz[k] = s.z;
+		sl[k] = reverse ? -s.slope : s.slope; // 沿行驶方向的坡度
+	}
+	for (size_t k = 0; k + 1 < n; k++) {
+		float arm = sqrtf((px[k + 1] - px[k]) * (px[k + 1] - px[k]) + (py[k + 1] - py[k]) * (py[k + 1] - py[k])) / 3.f;
+		TrackSegment seg = MakeBezierSegment(px[k], py[k], pz[k], hx[k], hy[k], px[k + 1], py[k + 1], pz[k + 1], hx[k + 1], hy[k + 1], arm, false);
+		seg.c1z = pz[k] + sl[k] * arm;
+		seg.c2z = pz[k + 1] - sl[k + 1] * arm;
+		segments.push_back(seg);
+	}
+	return segments;
+}
+
 
 // ================= 手动线路公共部分 =================
 TrackSegment ManualAxis(const TransitData& data, int connIndex) {
@@ -126,6 +158,54 @@ TrackSegment ManualAxis(const TransitData& data, int connIndex) {
 	}
 	seg.c1z = a.z; seg.c2z = b.z; // 控制点z取端点z：z(t)=z0+(z1-z0)*smoothstep(t)
 	return seg;
+}
+
+vector<TrackSegment> ManualPieceCurves(const TransitData& data, int connIndex) {
+	const TransitData::Conn& conn = data.conns[connIndex];
+	const TransitData::Node& a = data.nodes[conn.from];
+	vector<TrackSegment> curves;
+	float sx = a.x, sy = a.y, sz = a.z;
+	for (const TransitData::Piece& piece : conn.pieces) {
+		TrackSegment seg;
+		seg.x1 = sx; seg.y1 = sy; seg.z1 = sz;
+		seg.x2 = piece.x; seg.y2 = piece.y; seg.z2 = piece.z;
+		if (piece.controls.size() >= 2) {
+			const array<float, 4>& c1 = piece.controls.front();
+			const array<float, 4>& c2 = piece.controls.back();
+			seg.c1x = c1[0]; seg.c1y = c1[1]; seg.c1z = c1[2];
+			seg.c2x = c2[0]; seg.c2y = c2[1]; seg.c2z = c2[2];
+		}
+		else if (piece.controls.size() == 1) { // 二次(平的曲线)升阶成三次
+			const array<float, 4>& c = piece.controls.front();
+			seg.c1x = sx + (c[0] - sx) * 2.f / 3.f; seg.c1y = sy + (c[1] - sy) * 2.f / 3.f; seg.c1z = sz + (c[2] - sz) * 2.f / 3.f;
+			seg.c2x = piece.x + (c[0] - piece.x) * 2.f / 3.f; seg.c2y = piece.y + (c[1] - piece.y) * 2.f / 3.f; seg.c2z = piece.z + (c[2] - piece.z) * 2.f / 3.f;
+		}
+		else {
+			seg.c1x = sx + (piece.x - sx) / 3.f; seg.c1y = sy + (piece.y - sy) / 3.f; seg.c1z = sz + (piece.z - sz) / 3.f;
+			seg.c2x = sx + (piece.x - sx) * 2.f / 3.f; seg.c2y = sy + (piece.y - sy) * 2.f / 3.f; seg.c2z = sz + (piece.z - sz) * 2.f / 3.f;
+		}
+		curves.push_back(seg);
+		sx = piece.x; sy = piece.y; sz = piece.z;
+	}
+	return curves;
+}
+
+Connection PieceConnection(const TrackSegment& s, bool reverse) {
+	Node p1("route", s.x1, s.y1, s.z1), p2("route", s.x2, s.y2, s.z2);
+	Node c1("route_ctrl", s.c1x, s.c1y, s.c1z), c2("route_ctrl", s.c2x, s.c2y, s.c2z);
+	Connection connection(reverse ? p2 : p1, reverse ? p1 : p2);
+	if (reverse) connection.AddControls({ { c2, 1.f }, { c1, 1.f } });
+	else connection.AddControls({ { c1, 1.f }, { c2, 1.f } });
+	return connection;
+}
+
+vector<CurveSample> ManualProfileSamples(const TransitData& data, int connIndex, float step) {
+	vector<CurveSample> samples;
+	for (const TrackSegment& curve : ManualPieceCurves(data, connIndex)) {
+		vector<CurveSample> part = SampleBezier(curve, step, curve.x2 - curve.x1, curve.y2 - curve.y1);
+		for (size_t k = samples.empty() ? 0 : 1; k < part.size(); k++) samples.push_back(part[k]);
+	}
+	return samples;
 }
 
 void CubicPoint(const TrackSegment& c, float t, float& x, float& y, float& z) {

@@ -56,11 +56,11 @@
 
 `"route_train --skip"`：`LayoutRoute` 走 `LayoutManual`，`BuildTrack` 走 `BuildManualTrack`；数据与规划见 `route_mod.md`"手动线路"、`route_common.md`。
 
-- **铁轨**：每条用到的连线 = 中轴线（`ManualAxis`）+ 两侧各偏半个轨距（0.25）的两条铁轨，沿中轴线 `kOffsetStep=4` 弧长采样、`OffsetRail` 偏移（右轨 A→B 偏 +0.25 右手边，左轨 B→A 偏 -0.25 且倒着走），z 用 smoothstep（`ManualRail`，两端=节点高度）。中轴线 z 剖面和编辑器里画的一致。
+- **铁轨**（2026-12-04 改成和路网同一套单元几何）：每条用到的连线 = 中轴线 + 两侧各偏半个轨距（0.25）的两条铁轨。中轴线的 3D 形状取编辑器导出的 `pieces`（`ManualPieceCurves`，和路网 `output.roads` 同一套：非 hug 整条一个扁 S，hug 按地形每 1 单位一段、PCHIP 坡度），沿各段 `kOffsetStep=4` 弧长采样（`ManualProfileSamples`，段接点都保留，所以 hug 是 1 单位一段），`OffsetRailProfile` 偏移（右轨 A→B 偏 +0.25 右手边，左轨 B→A 偏 -0.25 且倒着走），铁轨高度/坡度取中轴线在采样点的真实值（Hermite 控制点 z=端点 z±坡度×臂长），所以坡度连续，不再是每 4 单位两端水平的台阶。`ManualAxis`（平面二次升三次）只用于平面形状（端口朝向、拆迁条带）。
 - **extern**：每个 (节点,连线,到达/离开) 的铁轨端点一个 extern，**按位置去重**（同节点内相差 <0.02 视为同一个）——直线通过的节点，到达端和离开端正好重合，不需要转向 link；有转角的节点补一段转向 link（`MakeBezierSegment`，臂=弦长/3，转角>60° 打警告）；掉头（到达==离开同一条连线）用以两端中点为圆心的半圆（两个 1/4 圆弧，臂 0.5523·半径）。
-- **缺口**（编辑器虚线）：站端口/节点端口/Hub 之间用一段扁 S（`MakeBezierSegment`，两端取端口朝向，臂=弦长/3）；弦与端口朝向夹角>60° 打警告（让最近的节点和站的轨道对齐）。**火车站两侧都要有节点**，否则要大回头。
+- **缺口**（编辑器虚线）：站端口/节点端口/Hub 之间用一段扁 S（`MakeBezierSegment`，两端取端口朝向——节点端是相接铁轨在端点的行驶方向，所以和铁轨相切，臂=弦长/3）；不打转角警告。**火车站两侧都要有节点**，否则要大回头。
 - **线路**：停靠站 `{站名, 轨道下标}`；节点项 `{extern名, -1}`；每条线 `kVehiclesPerTrainLine` 辆；少于 2 个条目丢弃并警告。
-- **BuildManualTrack**（按连线类型，显式不做自动判定）：`ground` = 只拆迁（中轴线条带，宽 `trackWidth`），**不改地形**（和路网平地一致，轨面取节点高度，节点高度和地形差多了会悬空/埋地）；`hug` = 铁轨 z 重铺成 `地形高度 + 两端偏差线性过渡`（端点仍是节点高度，接缝连续）+ 拆迁 + 贴合；`mouth` = 拆迁 + 每段 `AddTunnelHatch`（宽 `2*kTrackGauge`，端墙只加在相邻节点连着 `tunnel` 连线的那端，墙底 = 该端路面 + `TUNNEL_ROOF_CLEARANCE`）；`tunnel` = 什么都不做（在山体里）；`bridge` = 拆迁 + 沿中轴线 `AddPier` 一排墩（两轨共用）。缺口 link 由 mod 自己决定，火车 route 一律按桥处理（拆迁 + 沿线 `AddPier` 放桥墩，桥面高度=站端口 z 到节点 z 的扁 S；墩由 Core 选位，地面以下/贴地的位置不放）；转向 link 不处理。
+- **BuildManualTrack**（按连线类型，和 `roadnet_file` 处理 `output.roads` 同一套，2026-12-04）：每个 piece 建一个 Core `Connection`（`PieceConnection`）。除 `tunnel` 外都先拆迁（中轴线条带，宽 `trackWidth`）；段类型 `hug`/`fit` → `AddTerrainFit(&piece, 0,1, trackWidth, 1.5)`（hug 的轨面高度是编辑器按地形采样好的，几乎全平的 hug 编辑器会降成 ground，不贴合）；`ground` 不改地形；`mouth` → `AddTunnelHatch(&piece)`（宽 `2*kTrackGauge`，`BuildHatch` 对弯曲连接自己按约 1 单位分弦，洞沿曲线走），端墙看编辑器导出的 `wallFrom/wallTo`（墙底 = 该端节点 z + `TUNNEL_ROOF_CLEARANCE`）；`tunnel` 什么都不做；`bridge` → 按编辑器导出的 `chain/order/reverse` 把连续的桥归成链（同路网，短于墩距的桥连线也能接着前一段放墩），所有链一次 `AddPier`。轨面高度不再在游戏里重采地形。缺口 link 由 mod 自己决定，火车 route 一律按桥处理（拆迁 + 沿线 `AddPier` 放桥墩，桥面高度=站端口 z 到节点 z 的扁 S；墩由 Core 选位，地面以下/贴地的位置不放）；转向 link 不处理。
 - **掉头节点**（`Hub`+`HubOut`）：节点处到达端/离开端 extern 靠右错开半个轨距，之间一个半圆（和铁轨掉头共用 `addUTurn`），缺口连线分别接到它们上面。
 - 没数据 / `manual` 为空：`LayoutManual` 只警告，不出线路。
 - 自动布局的 `railPairs` 在手动模式下为空，另有 `manualPairs`/`manualGapLinks`。

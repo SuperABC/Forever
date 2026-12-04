@@ -378,10 +378,6 @@ struct TerrainFitRequest {
 	std::vector<TerrainFitSample> centerline;
 	float width = 0.f;   // 整宽(地图element单位)
 	float falloff = 0.f; // 边缘向外渐变回原地形的距离
-	// 折线起/终端外侧是否贴合(圆帽)：true时端点之外半径(半宽+falloff)的圆也会被拉到端点路面高度；
-	// 端点连着桥/隧道等不贴地形的路时设false，免得圆帽把地形抬到盖住桥头(桥面往下降时地形会戳出桥面)。
-	bool capStart = true;
-	bool capEnd = true;
 };
 
 // 拆除请求(RouteMod::AddDemolition产出)：沿折线centerline宽width的条带扫过的楼体(及其所在园区)全部拆除，
@@ -403,15 +399,15 @@ struct PierRequest {
 	float radius = 0.f;
 };
 
-// 把connection上[t1,t2]包成Quad追加进out(挖地形洞)。tunnel=true时带侧壁,仅隧道口用。
+// 把connection上[t1,t2]包成Quad追加进out(挖地形洞)：平面上是直的整段一个Quad，弯曲的按约1单位切成直弦各一个Quad(洞沿曲线走，
+// 端墙只给首/尾那一段)。tunnel=true时带侧壁,仅隧道口用。
 // startWallBottom/endWallBottom(仅tunnel有效)：非kNoEndWall就在对应端头加端墙，墙底是这个绝对高度。
 // RoadnetMod::AddHatch/AddTunnelHatch、RouteMod的同名辅助都转调这里。
 void BuildHatch(const Connection* connection, float t1, float t2, float width, bool tunnel, std::vector<TerrainHatch>& out,
 	float startWallBottom = kNoEndWall, float endWallBottom = kNoEndWall);
 
 // 把connection上[t1,t2]这一段沿弧长按固定间距采样成折线，追加一个TerrainFitRequest进out。
-void BuildTerrainFit(const Connection* connection, float t1, float t2, float width, float falloff, std::vector<TerrainFitRequest>& out,
-	bool capStart = true, bool capEnd = true);
+void BuildTerrainFit(const Connection* connection, float t1, float t2, float width, float falloff, std::vector<TerrainFitRequest>& out);
 
 enum AREA_TYPE : int {
 	AREA_NONE,

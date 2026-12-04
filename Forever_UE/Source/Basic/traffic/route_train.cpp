@@ -719,19 +719,7 @@ namespace {
 		float length = sqrtf(dx * dx + dy * dy);
 		return length > 1e-6f ? make_pair(dx / length, dy / length) : make_pair(1.f, 0.f);
 	}
-	// 沿采样点偏移的铁轨：z按序号比例走扁S(两端节点高度)，和编辑器里中轴线的高度剖面一致。
-	vector<TrackSegment> ManualRail(const vector<CurveSample>& samples, float offset, bool reverse, float zStart, float zEnd) {
-		vector<TrackSegment> segments = OffsetRail(samples, offset, reverse, zStart, zEnd, false);
-		const float m = static_cast<float>(segments.size());
-		for (size_t k = 0; k < segments.size(); k++) {
-			float z1 = zStart + (zEnd - zStart) * SmoothStep(static_cast<float>(k) / m);
-			float z2 = zStart + (zEnd - zStart) * SmoothStep(static_cast<float>(k + 1) / m);
-			segments[k].z1 = segments[k].c1z = z1;
-			segments[k].z2 = segments[k].c2z = z2;
-		}
-		return segments;
-	}
-	// 直线弦(三等分控制点)，给AddTerrainFit/AddTunnelHatch/AddPier用。
+	// 直线弦(三等分控制点)，给缺口连线的AddPier用。
 	Connection ChordConnection(float xa, float ya, float za, float xb, float yb, float zb) {
 		Connection chord(Node("route", xa, ya, za), Node("route", xb, yb, zb));
 		chord.AddControls({ { Node("route_ctrl", xa + (xb - xa) / 3.f, ya + (yb - ya) / 3.f, za + (zb - za) / 3.f), 1.f },
@@ -811,9 +799,11 @@ void TrainRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 	for (int c : plan.conns) {
 		const TransitData::Conn& conn = data.conns[c];
 		TrackSegment axis = ManualAxis(data, c);
-		vector<CurveSample> samples = SampleBezier(axis, kOffsetStep, axis.x2 - axis.x1, axis.y2 - axis.y1);
-		vector<TrackSegment> rightRail = ManualRail(samples, kHalfGauge, false, axis.z1, axis.z2);
-		vector<TrackSegment> leftRail = ManualRail(samples, -kHalfGauge, true, axis.z2, axis.z1);
+		// 铁轨的3D剖面 = 编辑器导出的段(和路网同一套：非hug整条一个扁S，hug按地形每1单位一段、PCHIP坡度)，
+		// 沿段按kOffsetStep采样(段的接点都保留)，铁轨高度/坡度取中轴线在采样点的真实值。
+		vector<CurveSample> samples = ManualProfileSamples(data, c, kOffsetStep);
+		vector<TrackSegment> rightRail = OffsetRailProfile(samples, kHalfGauge, false);
+		vector<TrackSegment> leftRail = OffsetRailProfile(samples, -kHalfGauge, true);
 		if (rightRail.empty() || leftRail.empty()) continue;
 		registerPort(conn.from, c, 0, rightRail.front(), false); // 右轨从from出发
 		registerPort(conn.to, c, 1, rightRail.back(), true);     // 右轨到达to
@@ -907,11 +897,6 @@ void TrainRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 		if (!from.ok || !to.ok) continue;
 		float chord = hypotf(to.x - from.x, to.y - from.y);
 		if (chord < 1e-3f) continue;
-		float cx = (to.x - from.x) / chord, cy = (to.y - from.y) / chord;
-		if (from.hx * cx + from.hy * cy < 0.5f || to.hx * cx + to.hy * cy < 0.5f) {
-			debugf(DebugLevel::Warning, "TrainRoute manual: gap link (%.1f,%.1f)->(%.1f,%.1f) bends more than 60 deg at an end; move the nearest transit node in line with the station track.\n",
-				from.x, from.y, to.x, to.y);
-		}
 		int index = addLink(from.endpoint, to.endpoint, { MakeBezierSegment(from.x, from.y, from.z, from.hx, from.hy, to.x, to.y, to.z, to.hx, to.hy, chord / 3.f) });
 		if (index >= 0) manualGapLinks.push_back(index);
 	}
@@ -938,83 +923,50 @@ void TrainRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 }
 
 void TrainRoute::BuildManualTrack(const function<float(float, float)>& getHeight) {
+	(void)getHeight; // 轨面高度已由编辑器按地形采样进pieces(同路网)，这里不再重采地形
 	if (!manual) return;
 	const TransitData& data = *manual;
-	constexpr float kHalfGauge = kTrackGauge * 0.5f;
 
+	// 和roadnet_file处理output.roads同一套：每段一个Connection；hug/fit请求地形贴合，mouth开洞(端墙看wallFrom/wallTo)，
+	// bridge按编辑器给的chain/order/reverse归链后统一放桥墩。另外线路自己要拆迁(隧道段除外)。
+	map<int, vector<pair<int, Connection>>> bridgeChains;
 	for (const ManualPair& mp : manualPairs) {
 		const TransitData::Conn& conn = data.conns[mp.conn];
 		const string& kind = conn.kind;
 		if (kind == "tunnel") continue; // 隧道段：在山体里，不动地形、不拆迁
 
 		vector<CurveSample> mid = SampleBezier(mp.axis, TRACK_SAMPLE_STEP, mp.axis.x2 - mp.axis.x1, mp.axis.y2 - mp.axis.y1);
-		const size_t n = mid.size();
-		if (n < 2) continue;
-		vector<float> arc(n, 0.f);
-		for (size_t i = 1; i < n; i++) arc[i] = arc[i - 1] + hypotf(mid[i].x - mid[i - 1].x, mid[i].y - mid[i - 1].y);
-		const float total = max(arc.back(), 1e-6f);
-		// 中轴线每个采样点的高度：默认=两端节点高度的扁S；hug=地形高度+两端偏差的线性过渡。
-		vector<float> z(n);
-		for (size_t i = 0; i < n; i++) z[i] = mp.axis.z1 + (mp.axis.z2 - mp.axis.z1) * SmoothStep(arc[i] / total);
-		if (kind == "hug") {
-			float offA = mp.axis.z1 - getHeight(mid.front().x, mid.front().y);
-			float offB = mp.axis.z2 - getHeight(mid.back().x, mid.back().y);
-			for (size_t i = 0; i < n; i++) {
-				float u = arc[i] / total;
-				z[i] = getHeight(mid[i].x, mid[i].y) + offA + (offB - offA) * u;
-			}
-			z.front() = mp.axis.z1; z.back() = mp.axis.z2;
-			// 铁轨按这条z剖面重铺(位置和端点不变，接缝仍然连续)。
-			vector<TrackSegment> right = OffsetRail(mid, kHalfGauge, false, 0.f, 0.f, false);
-			vector<TrackSegment> left = OffsetRail(mid, -kHalfGauge, true, 0.f, 0.f, false);
-			for (size_t k = 0; k < right.size(); k++) {
-				right[k].z1 = right[k].c1z = z[k];
-				right[k].z2 = right[k].c2z = z[k + 1];
-				right[k].mesh = kTrainBridgeMesh; right[k].meshUnit = kTrainBridgeUnit;
-			}
-			for (size_t k = 0; k < left.size(); k++) {
-				left[k].z1 = left[k].c1z = z[n - 1 - k];
-				left[k].z2 = left[k].c2z = z[n - 2 - k];
-				left[k].mesh = kTrainBridgeMesh; left[k].meshUnit = kTrainBridgeUnit;
-			}
-			links[static_cast<size_t>(mp.right)].segments = std::move(right);
-			links[static_cast<size_t>(mp.left)].segments = std::move(left);
-		}
-
-		vector<pair<float, float>> centerline(n);
-		for (size_t i = 0; i < n; i++) centerline[i] = { mid[i].x, mid[i].y };
+		if (mid.size() < 2) continue;
+		vector<pair<float, float>> centerline(mid.size());
+		for (size_t i = 0; i < mid.size(); i++) centerline[i] = { mid[i].x, mid[i].y };
 		AddDemolition(centerline, trackWidth);
 
-		if (kind == "mouth") {
-			auto adjoinsTunnel = [&](int node) {
-				for (size_t k = 0; k < data.conns.size(); k++) {
-					if (static_cast<int>(k) == mp.conn) continue;
-					const TransitData::Conn& other = data.conns[k];
-					if (other.route == conn.route && other.kind == "tunnel" && (other.from == node || other.to == node)) return true;
-				}
-				return false;
-			};
-			bool wallStart = adjoinsTunnel(conn.from), wallEnd = adjoinsTunnel(conn.to);
-			for (size_t i = 0; i + 1 < n; i++) {
-				Connection chord = ChordConnection(mid[i].x, mid[i].y, z[i], mid[i + 1].x, mid[i + 1].y, z[i + 1]);
-				AddTunnelHatch(&chord, 0.f, 1.f, 2.f * kTrackGauge,
-					(wallStart && i == 0) ? z[i] + TUNNEL_ROOF_CLEARANCE : kNoEndWall,
-					(wallEnd && i + 2 == n) ? z[i + 1] + TUNNEL_ROOF_CLEARANCE : kNoEndWall);
+		const vector<TrackSegment> curves = ManualPieceCurves(data, mp.conn);
+		for (size_t k = 0; k < curves.size(); k++) {
+			const string& pieceKind = conn.pieces[k].kind;
+			Connection piece = PieceConnection(curves[k]);
+			if (kind == "mouth") {
+				float wallFrom = (conn.wallFrom && k == 0) ? data.nodes[conn.from].z + TUNNEL_ROOF_CLEARANCE : kNoEndWall;
+				float wallTo = (conn.wallTo && k + 1 == curves.size()) ? data.nodes[conn.to].z + TUNNEL_ROOF_CLEARANCE : kNoEndWall;
+				AddTunnelHatch(&piece, 0.f, 1.f, 2.f * kTrackGauge, wallFrom, wallTo);
+			}
+			// hug=路面贴合地形(轨面已按地形采样)/fit=地形贴合路面(轨面取节点高度的扁S)：都请求地形贴合轨道；ground(平地)只拆迁、不改地形，和路网一致
+			if (pieceKind == "hug" || pieceKind == "fit") AddTerrainFit(&piece, 0.f, 1.f, trackWidth, TERRAIN_FIT_FALLOFF);
+			if (pieceKind == "bridge") {
+				int key = conn.chain >= 0 ? conn.chain : -1 - mp.conn; // 没有chain：自成一链
+				bridgeChains[key].emplace_back(conn.order, PieceConnection(curves[k], conn.reverse));
 			}
 		}
-		else if (kind == "bridge") {
-			vector<Connection> chain;
-			for (size_t i = 0; i + 1 < n; i++) chain.push_back(ChordConnection(mid[i].x, mid[i].y, z[i], mid[i + 1].x, mid[i + 1].y, z[i + 1]));
-			vector<vector<Connection>> chains;
-			chains.push_back(std::move(chain));
-			AddPier("", std::move(chains), PIER_DEFAULT_SPACING, PIER_MIN_SPACING, PIER_RADIUS);
+	}
+	if (!bridgeChains.empty()) {
+		vector<vector<Connection>> chains;
+		for (auto& entry : bridgeChains) {
+			auto& pieces = entry.second;
+			std::stable_sort(pieces.begin(), pieces.end(), [](const pair<int, Connection>& a, const pair<int, Connection>& b) { return a.first < b.first; });
+			chains.emplace_back();
+			for (auto& piece : pieces) chains.back().push_back(std::move(piece.second));
 		}
-		else if (kind == "hug") { // 贴合地形：地形贴合轨道；ground(平地)只拆迁、不改地形，和路网一致
-			for (size_t i = 0; i + 1 < n; i++) {
-				Connection chord = ChordConnection(mid[i].x, mid[i].y, z[i], mid[i + 1].x, mid[i + 1].y, z[i + 1]);
-				AddTerrainFit(&chord, 0.f, 1.f, trackWidth, TERRAIN_FIT_FALLOFF);
-			}
-		}
+		AddPier("", std::move(chains), PIER_DEFAULT_SPACING, PIER_MIN_SPACING, PIER_RADIUS);
 	}
 
 	// 缺口连线(站端到节点)：火车route一律按桥处理——拆迁 + 沿线放桥墩(编辑器里没有这段线，没有类型可选)。

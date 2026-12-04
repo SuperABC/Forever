@@ -17,10 +17,11 @@ std::pair<float, float> RayBoxIntersection(float x, float y, float dirX, float d
 TrackSegment MakeBezierSegment(float x1, float y1, float z1, float h1x, float h1y,
 	float x2, float y2, float z2, float h2x, float h2y, float arm, bool terrainFollow = false);
 
-// 平面曲线上的一个采样点：位置 + 单位切线(行驶方向)。
+// 平面曲线上的一个采样点：位置 + 单位切线(行驶方向)；z/slope=曲线在这一点的高度和沿平面弧长的坡度(dz/ds)。
 struct CurveSample {
 	float x = 0.f, y = 0.f;
 	float tx = 1.f, ty = 0.f;
+	float z = 0.f, slope = 0.f;
 };
 
 // 把一段三次贝塞尔(只看平面)按弧长大约每step采样，返回含两端的采样点(至少2个)。
@@ -32,14 +33,22 @@ std::vector<CurveSample> SampleBezier(const TrackSegment& curve, float step, flo
 // 同一组采样点的两个方向共用偏移基准，所以两条铁轨永远平行、不会交叉。
 std::vector<TrackSegment> OffsetRail(const std::vector<CurveSample>& samples, float offset, bool reverse,
 	float z1, float z2, bool terrainFollow);
+// 同OffsetRail，但高度跟着采样点自己的z/slope(Hermite：控制点z=端点z±坡度×控制臂)，铁轨和中轴线的3D剖面一致、坡度连续。
+std::vector<TrackSegment> OffsetRailProfile(const std::vector<CurveSample>& samples, float offset, bool reverse);
 
 
 // ================= 手动线路(编辑器output.transit)的公共部分，见route_mod.md"手动线路" =================
 // TrainRoute/AirRoute在--skip时用它把"线路环+实体线路"规划成：用到的连线、节点处的转向、要补的缺口、停靠线路，
 // 各自再把这份规划落成自己的几何(火车=双轨+偏移铁轨，飞机=单条航线)。
 
-// 一条连线的中轴线三次Bezier：平面二次→三次，z=两端节点z、控制点z取端点z(所以z剖面是扁S，同编辑器)。
+// 一条连线的中轴线三次Bezier：平面二次→三次，z=两端节点z、控制点z取端点z(所以z剖面是扁S)。只用平面形状时用它。
 TrackSegment ManualAxis(const TransitData& data, int conn);
+// 一条连线按编辑器导出的段(TransitData::Conn::pieces，和路网output.roads同一套3D控制点)展开成首尾相接的三次Bezier(xyz)。
+std::vector<TrackSegment> ManualPieceCurves(const TransitData& data, int conn);
+// 段 -> Core Connection(给AddTerrainFit/AddTunnelHatch/AddPier用，和roadnet_file建Road的控制点一样)；reverse=首尾倒过来。
+Connection PieceConnection(const TrackSegment& piece, bool reverse = false);
+// 整条连线沿各段按弧长约每step采样(含z和坡度)，段之间的接点只留一个。
+std::vector<CurveSample> ManualProfileSamples(const TransitData& data, int conn, float step);
 // 三次Bezier在[t0,t1]上的子段(de Casteljau)。
 TrackSegment SubCubic(const TrackSegment& curve, float t0, float t1);
 // 三次Bezier的位置/平面切线(未归一化)。
