@@ -7,7 +7,7 @@
 
 ## 构建
 
-`Forever_UE\Tools\ModHost\build.bat`(Release,产物 `Forever_UE\x64\Release\ModHost.exe`,需先有 `Dependence.lib` 和 `Basic.dll`)。
+全量构建 `Forever_UE\build.bat` 会在 `Framework.sln` 之后编它(Release,产物 `Forever_UE\x64\Release\ModHost.exe`)。只编它时用 `Forever_UE\Tools\ModHost\build.bat`(需先有 `Dependence.lib` 和 `Basic.dll`)。
 
 ## 用法
 

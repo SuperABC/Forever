@@ -27,6 +27,10 @@ public:
 
 	static void RemoveDllPath(const std::string& path);
 
+	// dll_paths下扫到、但Dependence版本和游戏不一致而没加载的mod dll，每条是一句原因(dll路径+两个版本号)。
+	// 这些dll提供的mod一个都不会被发现。见config.md"Dependence版本"。
+	static std::vector<std::string> GetIncompatibleMods();
+
 	// 不去重：同名.layout后加载的覆盖先加载的
 	static std::vector<std::string> GetLayouts();
 
@@ -199,4 +203,7 @@ private:
 	static std::unordered_map<std::string, std::vector<std::string>> modDependences;
 
 	static std::vector<std::string> storyScriptPaths;
+
+	// dll_paths目录 -> 这个目录下因Dependence版本不一致被跳过的dll(每条一句原因)。按目录存，RemoveDllPath随目录一起清。
+	static std::unordered_map<std::string, std::vector<std::string>> incompatibleDlls;
 };

@@ -210,6 +210,19 @@ namespace {
 					if (explicitFile) run.Check(false, "dll loads: " + path, "LoadLibrary failed, error " + to_string(GetLastError()));
 					continue;
 				}
+				// 和游戏一样先比Dependence版本，不一致就不调它的任何导出函数(布局可能对不上)。探测确认过是mod dll，不管是不是点名的都报。
+				{
+					auto getVersion = reinterpret_cast<GetDependenceVersionFunc>(GetProcAddress(dll.handle, kDependenceVersionSymbol));
+					const int dllVersion = getVersion ? getVersion() : 0;
+					const bool sameVersion = dllVersion == FOREVER_DEPENDENCE_VERSION;
+					run.Check(sameVersion, "dll is built with the current Dependence version: " + fs::path(path).filename().string(),
+						"built with version " + to_string(dllVersion) + ", Dependence is version " + to_string(FOREVER_DEPENDENCE_VERSION) +
+						" - rebuild it (" + path + ")");
+					if (!sameVersion) {
+						FreeLibrary(dll.handle);
+						continue;
+					}
+				}
 				bool isMod = false;
 				for (const ModConceptDescriptor& descriptor : descriptors) {
 					auto getMods = reinterpret_cast<void* (*)()>(GetProcAddress(dll.handle, descriptor.getModSymbol));

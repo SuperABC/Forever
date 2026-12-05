@@ -54,6 +54,8 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
 对每个被测的dll：
 
 - 是mod dll、不是调试版、能`LoadLibrary`(命令行直接点名的文件才报，并说明是哪种原因；目录里扫到的直接忽略)。
+- 编进去的Dependence版本(`GetDependenceVersion`)和ModTest自己的`FOREVER_DEPENDENCE_VERSION`一致：探测确认是mod dll的都查，
+  点名的、`--with`的、目录里扫到的都报；不一致就不调它的任何别的导出函数，这个dll后面的检查全部跳过(见`Dependence/common/mod.md`"Dependence版本")。
 - 导出`BindModHost`(入口cpp写`FOREVER_MOD_BIND_HOST`；没有的话这个dll里的`GetRandom`不受种子控制、`debugf`进不了宿主的日志，
   见`Dependence/common/mod.md`"宿主绑定")。
 - 至少提供一个mod。

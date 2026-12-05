@@ -5,6 +5,7 @@
 #include "common/registry.h"
 #include "story/event.h"
 #include "common/path.h"
+#include "common/mod.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -297,6 +298,17 @@ int ModHost::LoadDll(const string& path, string& error) {
 	if (!module) {
 		error = "LoadLibrary failed: " + path + " (code " + to_string(GetLastError()) + ")";
 		return 0;
+	}
+	// 和游戏一样先比Dependence版本，不一致就不调它的任何导出函数(布局可能对不上)，见Dependence/common/mod.md"Dependence版本"。
+	{
+		auto getVersion = reinterpret_cast<GetDependenceVersionFunc>(GetProcAddress(module, kDependenceVersionSymbol));
+		const int dllVersion = getVersion ? getVersion() : 0;
+		if (dllVersion != FOREVER_DEPENDENCE_VERSION) {
+			FreeLibrary(module);
+			error = path + " was built with Dependence version " + to_string(dllVersion) + ", ModHost uses version " +
+				to_string(FOREVER_DEPENDENCE_VERSION) + "; rebuild it";
+			return 0;
+		}
 	}
 
 	using GetFunc = void* (*)();

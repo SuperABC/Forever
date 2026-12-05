@@ -41,6 +41,7 @@ unordered_map<string, string> Config::stashedModArgs = {};
 unordered_map<string, vector<pair<string, string>>> Config::dllConceptIds = {};
 unordered_map<string, vector<string>> Config::modDependences = {};
 vector<string> Config::storyScriptPaths = {};
+unordered_map<string, vector<string>> Config::incompatibleDlls = {};
 
 namespace {
 	// 单选concept(config里只能启用一个mod)的名单，只在这里列一次。
@@ -161,6 +162,7 @@ void Config::ClearState() {
 	dllConceptIds.clear();
 	modDependences.clear();
 	storyScriptPaths.clear();
+	incompatibleDlls.clear();
 }
 
 void Config::ReadConfig(const string& path) {
@@ -362,6 +364,18 @@ void Config::AddDllPath(const string& rawPath) {
 
 		HMODULE modHandle = LoadLibraryA(full.data());
 		if (modHandle) {
+			// 先比Dependence版本，再调任何别的导出函数：版本不同的dll里vector/string等布局可能已经对不上，
+			// 连读一次id列表都可能越界。不一致就当这个dll不存在(它提供的mod不会被发现)，记进GetIncompatibleMods。
+			auto getVersion = reinterpret_cast<GetDependenceVersionFunc>(GetProcAddress(modHandle, kDependenceVersionSymbol));
+			const int dllVersion = getVersion ? getVersion() : 0;
+			if (dllVersion != FOREVER_DEPENDENCE_VERSION) {
+				FreeLibrary(modHandle);
+				const string reason = full + " was built with Dependence version " + to_string(dllVersion) +
+					", the game uses version " + to_string(FOREVER_DEPENDENCE_VERSION) + "; rebuild the mod";
+				debugf(DebugLevel::Error, "[Config] mod dll skipped: %s\n", reason.c_str());
+				incompatibleDlls[path].push_back(reason);
+				continue;
+			}
 			// 真正调用一次读出(concept,modId)，FreeLibrary之前完成；返回的static vector调用方只读不释放
 			for (const auto& descriptor : GetModConceptDescriptors()) {
 				auto getModFunc = reinterpret_cast<GetModFunc>(GetProcAddress(modHandle, descriptor.getModSymbol));
@@ -436,6 +450,16 @@ void Config::RemoveDllPath(const string& rawPath) {
 		}
 	}
 	dllPaths.erase(path);
+	incompatibleDlls.erase(path);
+}
+
+vector<string> Config::GetIncompatibleMods() {
+	vector<string> reasons;
+	for (const auto& [path, list] : incompatibleDlls) {
+		reasons.insert(reasons.end(), list.begin(), list.end());
+	}
+	sort(reasons.begin(), reasons.end());
+	return reasons;
 }
 
 vector<string> Config::GetLayouts() {

@@ -10,6 +10,11 @@ echo ==== Building Framework.sln (Dependence/Core/Basic) ====
 "%MSBUILD%" "C:\Workspace\UE5\Projects\Forever\Forever_UE\Source\Framework.sln" /p:Configuration=Release /p:Platform=x64 /m
 if errorlevel 1 goto :fail
 
+rem ModHost (puzzle/app verifier) links Dependence/Core and loads Basic.dll, so it goes right after Framework.sln.
+echo ==== Building Tools\ModHost ====
+"%MSBUILD%" "C:\Workspace\UE5\Projects\Forever\Forever_UE\Tools\ModHost\ModHost.vcxproj" /p:Configuration=Release /p:Platform=x64 /m
+if errorlevel 1 goto :fail
+
 echo ==== Building ForeverEditor (UE module) ====
 call "%UE_BUILD%" ForeverEditor Win64 Development -Project="%PROJECT%" -WaitMutex -FromMsBuild
 if errorlevel 1 goto :fail

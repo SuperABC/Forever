@@ -91,7 +91,7 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 只依赖标准库。使用方：`Basic`里的`roadnet_jing/checkboard/file`、`terrain_file/mountain/ocean/river`，`Core/common/registry.cpp`(经`RandomRegistry::ExtractSeed`)。
 
 ### 补充说明
-- 新mod要加参数，直接在构造函数里用`ModArgs`读，并在mod自己的`.md`里写参数表。
+- 新mod要加参数，直接在构造函数里用`ModArgs`读，并在mod自己的`.md`里写参数表；`Forever_Mod`下的外部mod写在所在组根目录`README.md`里该mod那一节(见`Forever_Mod/README.md`"每组的README.md")。
 
 ### 保留参数
 
@@ -140,6 +140,24 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
   - 绑定只在加载时做一次：宿主之后再换输出函数，已经加载的dll拿到的还是旧的。
 - 表里只有符号名字符串，不涉及任何`<Concept>Factory`类型——调用方自己把`GetProcAddress`拿到的指针转成
   `void(*)(<Concept>Factory*)`。
+
+### Dependence版本(2026-12-05)
+
+- **问题**：mod dll静态链接了编译那一刻的Dependence。Dependence改了而mod没重编，两边的虚表、结构体、`std`容器布局可能对不上，
+  跨dll调用会读越界或崩溃(见`cross_dll_allocator_crash`)。以前靠"dll文件比Dependence头文件新"判断，时间戳不可靠
+  (拷贝、git checkout、改了实现没改头文件都会骗过它)，已删掉。
+- **`FOREVER_DEPENDENCE_VERSION`**(`mod.h`)：一个整数。**Dependence有任何改动都手动+1**，在同一次提交里。
+- **mod这边**：`FOREVER_MOD_BIND_HOST`除了`BindModHost`，还导出`int GetDependenceVersion()`(`kDependenceVersionSymbol`)，
+  返回编这个dll时的`FOREVER_DEPENDENCE_VERSION`。mod作者不用另写代码，重编就带上新版本号。没导出的(这个机制之前编的dll)按0算。
+- **宿主这边**：`LoadLibrary`之后、调这个dll的任何其它导出函数之前，先比`GetDependenceVersion()`和宿主自己编进去的
+  `FOREVER_DEPENDENCE_VERSION`，不相等就`FreeLibrary`、当这个dll不存在：
+  - `Core/common/config.cpp`的`Config::AddDllPath`(发现阶段)：打一条Error日志，原因记进`Config::GetIncompatibleMods()`，
+    它提供的mod一个都不会被发现(配置界面看不到，已启用的按"没有这个mod"处理)。CoreTest的lint套件把这个列表报成失败。
+  - `Core/common/loader.cpp`的`ModLoader::LoadHandle`(开局注册)：再查一次，防发现之后dll被换掉；不一致按加载失败处理。
+  - ModTest：报失败"dll is built with the current Dependence version"，不再测这个dll。
+  - `Tools/ModHost`：`LoadDll`返回错误。
+- 必须**先比版本再调别的**：读id列表、依赖列表返回的是`std::vector<std::string>`，布局不一致时连这一步都可能越界。
+  `GetDependenceVersion`只返回`int`，不受布局影响。
 
 ### 依赖关系
 

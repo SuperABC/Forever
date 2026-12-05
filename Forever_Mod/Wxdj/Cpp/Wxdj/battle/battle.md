@@ -8,7 +8,7 @@
 - `action.*`：招式(跳过、积攒真气炸弹、释放炸弹、单招`SingleAction`、双招`DualAction`)。`SingleAction`的拷贝构造会深拷贝每个效果(出招用的是副本，运行时改威力/消耗不污染招式表)。
 - `effect.*`：招式附带效果(物理、穿透、减伤、反弹、吸收、禁锢、持续伤害、回复真气/武力/健康、连招增伤、静止增伤、护盾)，以及金火灼烧/金水锈蚀/土火扬尘/土水泥沼四种场地效果。
 - `modifier.*`：特性(`Modifier`，装备/秘诀/丹药/场地共用的外部效果)及其文本解析`ParseModifier`。
-- `cultivator.*`：修炼者的属性、阶位和招式表，`LoadActions`解析招式文件(格式见`Resource/README.md`)；连招链、敏捷、炸弹存量、五行属性、抗性。
+- `cultivator.*`：修炼者的属性、阶位和招式表，`LoadActions`解析招式文件(格式以`Cultivator::LoadActions`为准)；连招链、敏捷、炸弹存量、五行属性、抗性。
 - `controller.*`：回合控制器，`StartTurn → ActionTurn → CheckTurn → EndTurn`四阶段结算，战斗日志(`Log`)通过`GetNews()`取出。
 - `ai.*`：对战AI的C++推理，见本文"AI"一节。
 

@@ -72,4 +72,7 @@ concept,真正`LoadLibraryA`并常驻句柄、解析`RegisterMod<Concept>`/`Fini
   经`ForEachConcept`对每个concept各调一次`RegisterConcept`，导出函数名从`Dependence/common/mod.h`的concept描述表里查，见`registry.md`)。
 
 ## 补充说明
+- `LoadHandle`(2026-12-05)：`LoadLibrary`后、`BindModHost`之前先比dll的`GetDependenceVersion()`和`FOREVER_DEPENDENCE_VERSION`，
+  不一致就打Error、`FreeLibrary`、返回nullptr(`RegisterConcept`跳过这个dll)。发现阶段`Config::AddDllPath`已经筛过一次，这里防发现之后dll被换掉。
+  见`Dependence/common/mod.md`"Dependence版本"。
 - `Unload(dllPath)`(2026-11-25)：卸载单个dll。调用前必须已经把它的注册项从各Factory注销，由`Registry::UnloadMods`统一做，见`registry.md`"卸载"。

@@ -162,6 +162,12 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
 `ValidateAndStartGame`开局前校验这两个concept各恰好一个，否则在menu报错拦截。运行时`Map::InitRoadnet`/`Populace::InitNames`
 仍保留"没配置就选第一个已注册的"兜底(直接PIE不经过menu时用)。
 
+## Dependence版本不一致的dll(2026-12-05)
+`AddDllPath`对通过`ProbeModDll`预筛的dll，`LoadLibrary`之后第一件事是比`GetDependenceVersion()`和`FOREVER_DEPENDENCE_VERSION`
+(见`Dependence/common/mod.md`"Dependence版本")，在读id列表/依赖列表之前。不相等就`FreeLibrary`、打Error日志，原因按目录记进
+`incompatibleDlls`，`GetIncompatibleMods()`返回全部原因；这个dll提供的mod一个都不登记，等于不存在(UI看不到，
+保存时`PruneUndiscoveredMods`会删掉已启用的这些id)。`RemoveDllPath`/`ClearState`随目录清掉记录。CoreTest的lint套件把非空列表报成失败。
+
 ## 保存时丢弃看不见的mod
 加载的config里某些mod id当前dll_paths下没有dll提供，UI里不会显示。`WriteConfig`保存前调`PruneUndiscoveredMods`：把这些id从各`<concept>_mods`里删掉
 (`IsModDiscovered`判断)，并且main_story不是"已启用的script mod"时清空。`NormalizeUniqueConcepts`单选收口时优先留第一个已发现的，不会被前面藏起来的陈旧id挤掉。

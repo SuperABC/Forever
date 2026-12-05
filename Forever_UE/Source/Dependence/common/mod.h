@@ -149,13 +149,24 @@ struct ModHostBinding {
 // 调用方所在模块当前的host和输出函数，宿主加载mod dll后把它传给BindModHost。
 inline ModHostBinding CurrentModHostBinding() { return { GetRandomHost(), GetDebugSink() }; }
 
-// 每个mod dll的入口cpp写一行 FOREVER_MOD_BIND_HOST 即可(导出BindModHost)。
+// ---- Dependence版本 ----
+// Dependence的二进制接口版本。**Dependence有任何改动(头文件、mod.h、实现)都把它+1**：mod dll静态链接了编译那一刻的
+// Dependence，宿主只加载版本和自己一致的dll，不一致说明mod是拿旧(或新)的Dependence编的，虚表/结构体布局可能对不上，
+// 跨dll调用会读越界或崩溃。版本号编进mod dll(FOREVER_MOD_BIND_HOST导出GetDependenceVersion)，见mod.md"Dependence版本"。
+#define FOREVER_DEPENDENCE_VERSION 1
+
+// mod dll导出的int GetDependenceVersion()：返回编这个dll时的FOREVER_DEPENDENCE_VERSION。没导出(这个机制之前编的dll)按0算。
+inline constexpr const char* kDependenceVersionSymbol = "GetDependenceVersion";
+using GetDependenceVersionFunc = int (*)();
+
+// 每个mod dll的入口cpp写一行 FOREVER_MOD_BIND_HOST 即可：导出BindModHost和GetDependenceVersion。
 #define FOREVER_MOD_BIND_HOST \
 	extern "C" __declspec(dllexport) void BindModHost(const ModHostBinding* binding) { \
 		if (!binding) return; \
 		if (binding->random) SetRandomHost(binding->random); \
 		SetDebugSink(binding->debugSink); \
-	}
+	} \
+	extern "C" __declspec(dllexport) int GetDependenceVersion() { return FOREVER_DEPENDENCE_VERSION; }
 
 inline constexpr const char* kBindModHostSymbol = "BindModHost";
 

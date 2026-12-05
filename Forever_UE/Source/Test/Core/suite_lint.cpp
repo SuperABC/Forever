@@ -12,22 +12,8 @@ using namespace std;
 namespace fs = std::filesystem;
 
 // lint套件：不生成世界，只查"构建产物和源码是否一致"这类历史上最贵的坑——
-// mod DLL比Dependence头文件旧 = 虚表/结构体布局可能已不一致(跨DLL读越界、崩溃)，见cross_dll_allocator_crash。
-
-namespace {
-	fs::file_time_type NewestHeader(const fs::path& root, string& newestPath) {
-		fs::file_time_type newest = fs::file_time_type::min();
-		error_code ec;
-		for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
-			if (!it->is_regular_file(ec)) continue;
-			const string ext = it->path().extension().string();
-			if (ext != ".h" && ext != ".hpp") continue;
-			const fs::file_time_type time = it->last_write_time(ec);
-			if (time > newest) { newest = time; newestPath = it->path().string(); }
-		}
-		return newest;
-	}
-}
+// mod DLL用的Dependence和游戏的不一致 = 虚表/结构体布局可能已不一致(跨DLL读越界、崩溃)，见cross_dll_allocator_crash。
+// 一致性看dll里编进去的FOREVER_DEPENDENCE_VERSION(Config发现阶段比对，不一致的dll不加载)，不看文件时间戳。
 
 void RunLintSuite(const TestOptions& options) {
 	TestRun& run = TestRun::Get();
@@ -38,9 +24,10 @@ void RunLintSuite(const TestOptions& options) {
 		return;
 	}
 
-	string newestPath;
-	const fs::file_time_type newestHeader = NewestHeader(fs::path(options.sourceRoot) / "Dependence", newestPath);
-	run.Note("newest Dependence header: " + newestPath);
+	// 版本不一致的dll在LoadTestConfig读config时已被Config跳过，这里把它们报出来。
+	const vector<string> incompatible = Config::GetIncompatibleMods();
+	for (const string& reason : incompatible) run.Check(false, "mod dll matches the Dependence version", reason);
+	if (incompatible.empty()) run.Check(true, "every mod dll under dll_paths matches the Dependence version");
 
 	int dlls = 0;
 	for (const string& path : Config::GetMods()) {
@@ -50,9 +37,6 @@ void RunLintSuite(const TestOptions& options) {
 			continue;
 		}
 		dlls++;
-		const fs::file_time_type time = fs::last_write_time(path, ec);
-		run.Check(time >= newestHeader, "mod dll is newer than every Dependence header: " + fs::path(path).filename().string(),
-			"rebuild it (build.bat) - " + newestPath + " changed after the dll was built");
 	}
 	run.Metric("mod dlls checked", dlls, ""); // "至少有一个mod dll"由ModTest查
 }

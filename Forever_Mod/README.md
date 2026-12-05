@@ -1,23 +1,50 @@
 # Forever_Mod
 
-外部Mod目录，每个子目录是一组独立的纯Win32 DLL mod，运行时由`Config`/`ModLoader`按`config.json`的`dll_paths`发现并加载：
+外部Mod目录，每个子目录是一组独立的纯Win32 DLL mod，运行时由`Config`/`ModLoader`按`config.json`的`dll_paths`发现并加载。
+每组根目录的`README.md`是给玩家看的说明(怎么配置、每个mod接受什么参数)，见下文"每组的README.md"；下面是给开发者的概览：
 
-- `Test/`——测试mod组，详见`Test/Cpp/Test/script_test.md`、`Test/Resource/README.md`：
+- `Test/`——测试mod组，详见`Test/README.md`、`Test/Cpp/Test/script_test.md`：
   - `Test/Cpp/Test/`(`Test.dll`)：`TestScript`(id `script_test`)，把`Test/Resource/test.script`的`control`占位符换成控制随机市民。
   - `Test/UE/Test/`：迷你UE工程，用于制作载具蓝图等UE资产并打成pak(见下文)。
-- `Yuanshen/`——原神角色剧情mod组，详见`Yuanshen/Cpp/Yuanshen/building_yuanshen.md`、`Yuanshen/Resource/README.md`：
+- `Yuanshen/`——原神角色剧情mod组，详见`Yuanshen/README.md`、`Yuanshen/Cpp/Yuanshen/building_yuanshen.md`：
   - `Yuanshen/Cpp/Yuanshen/`(`Yuanshen.dll`)：`YuanshenBuilding`(id `building_yuanshen`，中心lot里自适应贴角的6x6、14层)和空壳`YuanshenScript`(id `script_yuanshen`)，配`Yuanshen/Resource/ys.script`。
   - `Yuanshen/UE/Yuanshen/`：迷你UE工程，插件`Yuanshen`里是角色头像贴图(挂载成`/Yuanshen/<名字>`)，`pak.bat`打成`Plugins/Yuanshen_Pak/Yuanshen.pak`。
-- `Wxdj/`——五行斗诀：`WxdjBuilding`(id `building_wxdj`，中心lot唯一的6x6三层楼)，没有ScriptMod(`main_story`用`script_empty`)，剧情全在`Wxdj/Resource/Wxdj.script`；另有`WxdjPuzzle`(id `puzzle_wxdj`，回合制战斗小游戏，战斗内核在`Wxdj/Cpp/Wxdj/battle/`，招式表`Wxdj/Resource/act/xiaohua.txt`)，开局由脚本`start_puzzle`触发。
-- `Tutorial/`——新手教学mod组，只放只在新手教学里用的mod：
+- `Wxdj/`——五行斗诀：`WxdjBuilding`(id `building_wxdj`，中心lot唯一的6x6三层楼)，没有ScriptMod(`main_story`用`script_empty`)，剧情全在`Wxdj/Resource/Wxdj.script`；另有`WxdjPuzzle`(id `puzzle_wxdj`，回合制战斗小游戏，战斗内核在`Wxdj/Cpp/Wxdj/battle/`，招式表`Wxdj/Cpp/act/xiaohua.txt`)，开局由脚本`start_puzzle`触发。详见`Wxdj/README.md`。
+- `Tutorial/`——新手教学mod组，只放只在新手教学里用的mod，详见`Tutorial/README.md`：
   - `Tutorial/Cpp/Tutorial/`(`Tutorial.dll`)：`SmallTerrain`(id `terrain_small`)/`SmallRoadnet`(id `roadnet_small`)，由`Forever_UE/Tools/MapEmbed`把`Forever_UE/Resource/Mod/Basic/small.terrain`/`small.roadnet`内嵌进代码生成(勿手改，见各自`.md`)，效果同`terrain_file`/`roadnet_file --path=<small.*>`；`TutorialApp`(id `app_tutorial`)是手机上的"新手教程"App(按键表和各系统简介，见`app_tutorial.md`)；`TutorialGuideScheduler`(id `scheduler_tutorial_guide`，权重0)是向导林夏专用的Scheduler，只挂`tut_guide.script`(被玩家打伤/打死时指责、死后复活)，不带测试选项和受伤逃跑；`TutorialSparringScheduler`(id `scheduler_tutorial_sparring`，权重0)是练枪陪练周强/吴明专用的，只挂`tut_sparring.script`(打倒后4秒在停车场复活)。
   - `Tutorial/Resource/`：`config_tutorial.json`(菜单"读取配置"加载，只用`Basic`+`Empty`+`Tutorial`三个dll里的mod，`main_story`是`script_empty`)；主线`tutorial.script`(按章节串起来的里程碑链，正在等待的那步写`goal`/`description`，Tab暂停页显示；第一批写到第5章"走出大楼")；中继脚本`tut_asset`/`tut_weapon`/`tut_car`/`tut_bus`/`tut_train`/`tut_boat`/`tut_plane`，config里用`--script`挂到对应mod上，把只发给实体自己脚本的事件(使用/扔/拖拽物品、开火、上下车、进站)转成`global_message`发给主线。"走到某处"由主线每秒轮询`$$system.player.address`/`building`/`vehicle`。
-- `Empty/Cpp/Empty/`——22个concept(23个里除Weapon外)各一个`Empty<Concept>`(id为`<concept>_empty`)，用来验证`config.json`按mod id配置的命令行式参数能一路传到mod：构造函数直接接收参数字符串，拼进`GetName()`，详见`Forever_UE/Source/Forever/Mod/ForeverModSubsystem.md`。
+- `Empty/Cpp/Empty/`——22个concept(23个里除Weapon外)各一个`Empty<Concept>`(id为`<concept>_empty`)，用来验证`config.json`按mod id配置的命令行式参数能一路传到mod：构造函数直接接收参数字符串，拼进`GetName()`，详见`Empty/README.md`、`Empty/Cpp/Empty/empty_mods.md`。
 
 ## 目录结构约定
 
 每个mod组(`Test`、`Yuanshen`、`Wxdj`、`Tutorial`、`Empty`)是`Cpp/`(每个具体mod一个`.vcxproj`,产出`DynamicLibrary`)+
-`Resource/`(资源文件)两部分,一个`.sln`引用该组下所有`.vcxproj`。需要UE资产的mod组另带一个迷你UE工程(`Test/UE/Test`)。
+`Resource/`(资源文件，没有资源的组如`Empty`可以没有)两部分，加上根目录给玩家看的`README.md`,一个`.sln`引用该组下所有`.vcxproj`。需要UE资产的mod组另带一个迷你UE工程(`Test/UE/Test`)。
+
+## 每组的README.md
+
+每个mod组的根目录(和`Cpp/`、`Resource/`并列)必须有一份`README.md`，**写给玩家看**：程序不读它，玩家不看代码也能知道这组mod怎么配、每个mod接受什么参数。
+`Cpp/`下按代码文件写的`.md`是给开发者的，两者不混写。Basic不在这里，它的参数表在`Forever_UE/Source/Basic`各mod自己的`.md`里。
+
+**结构**：
+- 开头一段简介：玩家视角，这组mod是干什么的。
+- `## 安装`：`dll_paths`/`resource_paths`加哪些目录、`story_scripts`/`main_story`怎么填、要不要UE插件/pak、示例配置在哪。
+- `## 通用参数`：对这组mod有效的通用参数(`--seed`；有建筑/园区时加`--skip`)。
+- 每个mod id一节，标题固定写成``## `mod_id` 中文简称``，写这几项：
+  - 写在哪个`*_mods`列表；
+  - 在游戏里做什么(玩家视角)；
+  - 参数：有专有参数就列表格(参数、类型、默认值、范围、作用)，没有就写"无专有参数"和可用的通用参数；容易踩坑的组合要写明(比如只靠主动摆放的楼加`--skip`就不生成)；
+  - 使用前提(要什么样的路网/地块、`map_size`等)；
+  - 脚本接口(小游戏的`start_puzzle`参数和返回值、主线mod要求的占位符等)；
+  - 用到的资源文件。
+- `## 资源文件`：`Resource/`里每个文件是什么。
+
+**不写dll里已经有的东西**，否则改了代码README就对不上：
+- 依赖列表(`GetModDependencies`，菜单会联动启用、缺了报错)；
+- `GetName()`/`GetDisplay()`的名字格式；
+- getter返回的固定数值(占地、权重、优先级、地图颜色、楼层数、载具种类等)；
+- 类名、源码文件、实现细节(写进`Cpp/`下的开发者文档)。
+
+**和代码保持一致靠人工**：增删mod id、增改参数(`ModArgs`读的每个键)、改资源文件或配置要求时，同一次提交里改README。
 
 ## 每个mod `.vcxproj`必须遵守的约定
 
@@ -74,6 +101,8 @@ lambda内部完成到基类指针的隐式转换。
 
 - 在入口cpp里`#include "common/mod.h"`并写一行`FOREVER_MOD_BIND_HOST`(导出`BindModHost`)。宿主靠它把随机流和日志输出交给你的dll：
   没有的话dll里的`GetRandom`不受种子控制，`debugf`打的日志也进不了游戏的`Forever.log`。见`Dependence/common/mod.md`"宿主绑定"。
+  这个宏还导出`GetDependenceVersion`，返回编dll时的`FOREVER_DEPENDENCE_VERSION`：游戏只加载版本和自己一致的dll，
+  Dependence一改(版本号+1)你的dll就必须重编，否则游戏不加载、日志里有一条Error(见`Dependence/common/mod.md`"Dependence版本")。
 - 打日志用`debugf(DebugLevel::Warning, "...\n", ...)`(`common/utility.h`，级别`Log`/`Warning`/`Error`)：游戏里进`Forever.log`(类别`LogForeverCore`)，
   ModTest里打到标准错误。
 - 导出`GetModDependencies`，声明自己每个mod id依赖哪些mod id(配置界面据此联动启用：启用了你的mod，它依赖的mod也必须启用)，
