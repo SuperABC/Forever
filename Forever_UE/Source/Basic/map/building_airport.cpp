@@ -32,8 +32,8 @@ void AirportBuilding::Layout(int& direction, const Quad& quad,
 	FloorAssetSpec assets;
 	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line";
 	// 1楼大厅airport_fg+(10间房+2个停机坪+2台电梯井+楼梯)，2楼airport_fu-(2间房+2台电梯井)。
-	AssignFloor(0, "preset_airport_fg+", direction, assets);
-	AssignFloor(1, "preset_airport_fu-", direction, assets);
+	AssignFloor(0, "preset_station_plane_fg+", direction, assets);
+	AssignFloor(1, "preset_station_plane_fu-", direction, assets);
 	// 房间先全部是空房(1楼10个single槽位、2楼2个)；机场的业务房间以后再换。
 	for (int slot = 0; slot < 10; slot++) AssignRoom(0, slot, "room_empty", kComponent, kComponentId);
 	for (int slot = 0; slot < 2; slot++) AssignRoom(1, slot, "room_empty", kComponent, kComponentId);

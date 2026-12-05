@@ -5,13 +5,51 @@
 #include <cmath>
 #include <algorithm>
 
+// Mohar模型参数，拷贝自building_mohar.cpp：调Mohar的摆位/层高时两边一起改。
+// Mohar模型和它的默认摆位(先给默认值，看过效果再调)：位置是楼体局部的PointParams
+// (xRatio,xOffset,yRatio,yOffset)，按face=2(朝北)定义；Z是离地高度(地图单位)；缩放是资产原尺寸
+// 的倍数；YAW是度，同样按朝北定义——实际朝向不同时Core会自动旋转，见feature.h的DecorationSpec。
+#define MOHAR_MESH_PATH "/Game/3rdParty/Mohar/StaticMeshes/mohar.mohar"
+#define MOHAR_POS_X_RATIO 0.5f
+#define MOHAR_POS_X_OFFSET 0.f
+#define MOHAR_POS_Y_RATIO 0.5f
+#define MOHAR_POS_Y_OFFSET 0.f
+#define MOHAR_Z 0.f
+#define MOHAR_SCALE_XY 0.06f
+#define MOHAR_SCALE_Z 0.04f
+
+// 模型初始旋转：资产自身的大门朝向和楼层模板的约定差90度，逆时针转90度(俯视)之后，朝北(face=2)
+// 时模型大门也朝北，和模板一致。UE的正yaw俯视是顺时针，所以逆时针90度是-90。
+#define MOHAR_YAW -90.f
+
+// 楼体footprint的四条边(地图单位，1=10m)，按"朝北"(face=2，模板原样)定义、相对模型中心(=地块
+// 中心)：+X是东、+Y是南(大门在北墙)，所以WEST/NORTH是负数。其余朝向按InversePoint同一套旋转换算，
+// 和模型、楼层模板一起转；模型本身不动。layout模板3rdparty_mohar_fg1按这个footprint拟合一楼范围。
+// 数值是按模型实测调出来的。
+#define MOHAR_BODY_WEST -1.55f
+#define MOHAR_BODY_EAST 1.25f
+#define MOHAR_BODY_NORTH -0.95f
+#define MOHAR_BODY_SOUTH 1.5f
+
+// 层高(地图单位，0.55=5.5m)：一楼5.5m，二楼4m，三楼先按4m试。
+#define MOHAR_FLOOR1_HEIGHT 0.55f
+#define MOHAR_FLOOR2_HEIGHT 0.4f
+#define MOHAR_FLOOR3_HEIGHT 0.4f
+#define MOHAR_FLOOR1_TEMPLATE "3rdparty_mohar_fg1"
+
+// 一楼用fg1，二楼用fu2，三楼用fu3，各层模板独立。
+#define MOHAR_FLOOR2_TEMPLATE "3rdparty_mohar_fu2"
+#define MOHAR_FLOOR3_TEMPLATE "3rdparty_mohar_fu3"
+
+// 每层要不要由框架构造墙壁/地板/天花板(FloorAssetSpec::buildShell)：成品模型已经包含这些，三层
+// 都关掉；房间/Room碰撞盒照常生成。核对某一层的房间范围时把那一层临时改成true就能看到框架画的楼层。
+#define MOHAR_FLOOR1_BUILD_SHELL false
+#define MOHAR_FLOOR2_BUILD_SHELL false
+#define MOHAR_FLOOR3_BUILD_SHELL false
+
+
 
 using namespace std;
-
-namespace {
-	constexpr const char* kComponent = "component_residence";
-	constexpr int kComponentId = 0;
-}
 
 int ResidenceLowBuilding::count = 0;
 
@@ -27,9 +65,9 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	const std::unordered_map<int, Road*>& boundaryRoads) {
 	// 挂示例脚本entity_event(进出事件只发给这个实体自己的Script)，见Resource/Story/entity_event.script。
 	milestoneNames = { "entity_event" };
-	// direction对显式占位是真实方向，权重CDF/FillRemainder落地时是-1：-1时从boundaryRoads随机
-	// 挑一个有真实边界路的方向回写，行人/车辆导航的"outside"端点要靠它找到该连的路，见
-	// building_mod.h的Layout()注释。
+	// 固定用Mohar独栋模型，下面整段拷贝自building_mohar.cpp(Basic里各mod各自一份拷贝，不互相include)。
+	// 和ResidenceBuilding一样：FillRemainder落地传进来的是-1，模型朝向要靠direction决定，
+	// 所以从有真实边界路的方向里随机挑一个回写。
 	if (direction < 0) {
 		std::vector<int> candidates;
 		for (auto& [dir, road] : boundaryRoads) {
@@ -40,163 +78,54 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 		}
 	}
 
-	footprint = BuildingFootprintSpec{ 0.5f, 0.5f, 0.8f, 0.8f }; // 楼体占地块80%，居中
-	basements = 1;
-	// 楼层数按地块面积分档。
-	if (quad.GetAcreage() < 5000.f) {
-		layers = 3 + GetRandom(3);
-	} else if (quad.GetAcreage() < 10000.f) {
-		layers = 6 + GetRandom(4);
-	} else {
-		layers = 10 + GetRandom(5);
+	// 各层用3rdparty_mohar_fg1/fu2/fu3模板拟合模型里的房间；楼体外观由下面的成品模型提供，每层的
+	// buildShell控制框架要不要再构造近处的墙壁/地板/天花板(远处方块照常画)，见MOHAR_FLOOR*_BUILD_SHELL。
+	int face = direction >= 0 ? direction : FACE_NORTH;
+	// 朝北坐标系里的楼体尺寸和中心(相对模型)，再换算到实际朝向：尺寸在朝东/西时宽和进深互换，
+	// 中心位移和InversePoint对offset的映射一致：face0 (dx,dy)->(dy,-dx)，face1 ->(-dy,dx)，
+	// face3 ->(-dx,-dy)。
+	const float northSizeX = MOHAR_BODY_EAST - MOHAR_BODY_WEST;
+	const float northSizeY = MOHAR_BODY_SOUTH - MOHAR_BODY_NORTH;
+	const float northCenterX = (MOHAR_BODY_WEST + MOHAR_BODY_EAST) * 0.5f;
+	const float northCenterY = (MOHAR_BODY_NORTH + MOHAR_BODY_SOUTH) * 0.5f;
+	bool axesSwapped = (face == FACE_WEST || face == FACE_EAST);
+	float bodySizeX = axesSwapped ? northSizeY : northSizeX;
+	float bodySizeY = axesSwapped ? northSizeX : northSizeY;
+	float shiftX = northCenterX, shiftY = northCenterY;
+	switch (face) {
+	case FACE_WEST: { float t = shiftX; shiftX = shiftY; shiftY = -t; break; }
+	case FACE_EAST: { float t = shiftX; shiftX = -shiftY; shiftY = t; break; }
+	case FACE_SOUTH: shiftX = -shiftX; shiftY = -shiftY; break;
+	default: break;
 	}
-	floorHeights.clear();
-	floorHeights.push_back(0.35f); // 地下室
-	// 地上每层高度统一0.4，不循环取不同值。
-	for (int i = 0; i < layers; i++) {
-		floorHeights.push_back(0.4f);
+	footprint.centerRatioX = quad.GetSizeX() > 0.f ? 0.5f + shiftX / quad.GetSizeX() : 0.5f;
+	footprint.centerRatioY = quad.GetSizeY() > 0.f ? 0.5f + shiftY / quad.GetSizeY() : 0.5f;
+	footprint.sizeRatioX = quad.GetSizeX() > 0.f ? min(1.f, bodySizeX / quad.GetSizeX()) : 1.f;
+	footprint.sizeRatioY = quad.GetSizeY() > 0.f ? min(1.f, bodySizeY / quad.GetSizeY()) : 1.f;
+
+	basements = 0;
+	layers = 3;
+	floorHeights = { MOHAR_FLOOR1_HEIGHT, MOHAR_FLOOR2_HEIGHT, MOHAR_FLOOR3_HEIGHT };
+	// 各层的房间挂在同一个component下(一栋独栋住宅)。
+	const char* floorTemplates[3] = { MOHAR_FLOOR1_TEMPLATE, MOHAR_FLOOR2_TEMPLATE, MOHAR_FLOOR3_TEMPLATE };
+	const bool floorBuildShell[3] = { MOHAR_FLOOR1_BUILD_SHELL, MOHAR_FLOOR2_BUILD_SHELL, MOHAR_FLOOR3_BUILD_SHELL };
+	for (int level = 0; level < 3; level++) {
+		FloorAssetSpec assets;
+		assets.buildShell = floorBuildShell[level];
+		AssignFloor(level, floorTemplates[level], face, assets);
+		AssignRoom(level, 0, "room_residence", "component_residence", 0);
 	}
 
-	// 建筑大门：骨骼动画门(目前所有门共用测试门)。只有corridor的门洞带了"entrance"这个tag才会用到这份
-	// spec，见Core/map/door.h的ResolveDoorSpec。
-	doorSpecs["entrance"].mesh = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/SKM_door_with_cardreader.SKM_door_with_cardreader";
-	doorSpecs["entrance"].animClass = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/ABP_Door.ABP_Door_C";
-
-	constexpr const char* kComponent = "component_residence";
-	constexpr int kComponentId = 0;
-
-	// 按quad尺寸分档随机选一套模板组合(layout 0-3)+房间槽位密度(size)。只有layout==1/3的模板
-	// (preset_lobby_wing_*/preset_nshape_double_*)带电梯井道，AssignElevatorCabin靠它们产出Elevator几何。
-	// 偏好方向只有在boundaryRoads里确实有非空条目时才采用，否则保留上面兜底出来的direction
-	// (否则outside端点会查不到路)。
-	int layout = 0;
-	float size = 120.f;
-	int preferredDirection = direction;
-	if (quad.GetSizeX() <= 3.f || quad.GetSizeY() <= 3.f) {
-		layout = 0;
-		size = 40.f;
-		if (quad.GetSizeX() > 3.f) preferredDirection = FACE_WEST + GetRandom(2);
-		if (quad.GetSizeY() > 3.f) preferredDirection = FACE_NORTH + GetRandom(2);
-	} else if (quad.GetSizeX() <= 6.f || quad.GetSizeY() <= 6.f) {
-		layout = GetRandom(2);
-		size = 160.f;
-		if (quad.GetSizeX() > 6.f) preferredDirection = layout * 2 + GetRandom(2);
-		if (quad.GetSizeY() > 6.f) preferredDirection = 2 - layout * 2 + GetRandom(2);
-	} else if (quad.GetSizeX() <= 9.f || quad.GetSizeY() <= 9.f) {
-		layout = 2;
-		size = 120.f;
-		if (quad.GetSizeX() > 9.f) preferredDirection = FACE_WEST + GetRandom(2);
-		if (quad.GetSizeY() > 9.f) preferredDirection = FACE_NORTH + GetRandom(2);
-	} else {
-		layout = 3;
-		size = 120.f;
-		if (quad.GetSizeX() > quad.GetSizeY()) preferredDirection = FACE_WEST + GetRandom(2);
-		else preferredDirection = FACE_NORTH + GetRandom(2);
-	}
-	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
-	if (resolvedDirection >= 0) direction = resolvedDirection;
-
-	if (layout == 0) {
-		AssignFloor(-1, "preset_straight_linear_bg+", direction);
-		ArrangeRow(-1, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_residence", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_straight_linear_fg+-", direction);
-		ArrangeRow(0, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_residence", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_straight_linear_fu+-", direction);
-			ArrangeRow(i, 0, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_residence", size, kComponent, kComponentId);
-		}
-	} else if (layout == 1) {
-		AssignFloor(-1, "preset_lobby_wing_bg+", direction);
-		ArrangeRow(-1, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 3, "room_residence", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_lobby_wing_fg+-", direction);
-		ArrangeRow(0, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_residence", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_lobby_wing_fu+-", direction);
-			ArrangeRow(i, 0, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_residence", size, kComponent, kComponentId);
-		}
-		AssignElevatorCabin(0, -basements, layers - 1, "", "", { "elevator_basic" });
-		AssignElevatorCabin(1, -basements, layers - 1, "", "", { "elevator_basic" });
-	} else if (layout == 2) {
-		AssignFloor(-1, "preset_lshape_double_bg+", direction);
-		AssignRoom(-1, 0, "room_residence", kComponent, kComponentId);
-		AssignRoom(-1, 1, "room_residence", kComponent, kComponentId);
-		ArrangeRow(-1, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 3, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 4, "room_residence", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_lshape_double_fg+-", direction);
-		AssignRoom(0, 0, "room_residence", kComponent, kComponentId);
-		AssignRoom(0, 1, "room_residence", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 4, "room_residence", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_lshape_double_fu+-", direction);
-			AssignRoom(i, 0, "room_residence", kComponent, kComponentId);
-			AssignRoom(i, 1, "room_residence", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 4, "room_residence", size, kComponent, kComponentId);
-		}
-	} else { // layout == 3
-		AssignFloor(-1, "preset_nshape_double_bg+", direction);
-		AssignRoom(-1, 0, "room_empty", kComponent, kComponentId); // 占位槽位，不铺真实房间
-		AssignRoom(-1, 1, "room_residence", kComponent, kComponentId);
-		AssignRoom(-1, 2, "room_residence", kComponent, kComponentId);
-		ArrangeRow(-1, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 3, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 4, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 5, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 6, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 7, "room_residence", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_nshape_double_fg+-", direction);
-		AssignRoom(0, 0, "room_empty", kComponent, kComponentId);
-		AssignRoom(0, 1, "room_residence", kComponent, kComponentId);
-		AssignRoom(0, 2, "room_residence", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 4, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 5, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 6, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 7, "room_residence", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_nshape_double_fu+-", direction);
-			AssignRoom(i, 0, "room_empty", kComponent, kComponentId);
-			AssignRoom(i, 1, "room_residence", kComponent, kComponentId);
-			AssignRoom(i, 2, "room_residence", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 4, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 5, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 6, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 7, "room_residence", size, kComponent, kComponentId);
-		}
-		AssignElevatorCabin(0, -basements, layers - 1, "", "", { "elevator_basic" });
-		AssignElevatorCabin(1, -basements, layers - 1, "", "", { "elevator_basic" });
-	}
+	DecorationSpec spec;
+	spec.meshPath = MOHAR_MESH_PATH;
+	// 模型位置是相对楼体中心的：楼体中心相对模型偏了(northCenterX, northCenterY)，模型反向补回，
+	// 保持在地块中心不动(InversePoint按朝向旋转这个offset，和楼体位移同一套映射)。
+	spec.position = { MOHAR_POS_X_RATIO, MOHAR_POS_X_OFFSET - northCenterX, MOHAR_POS_Y_RATIO, MOHAR_POS_Y_OFFSET - northCenterY };
+	spec.z = MOHAR_Z;
+	spec.scaleX = spec.scaleY = MOHAR_SCALE_XY;
+	spec.scaleZ = MOHAR_SCALE_Z;
+	spec.yaw = MOHAR_YAW;
+	AddDecoration(spec);
 }
 
 void ResidenceLowBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

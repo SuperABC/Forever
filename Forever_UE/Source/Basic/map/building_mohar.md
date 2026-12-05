@@ -25,6 +25,8 @@
 
 - 楼体`footprint`用朝北时(大门在北墙，+X东、+Y南)相对模型中心的四条边`MOHAR_BODY_WEST/EAST/NORTH/SOUTH`定义(地图单位)，其余朝向按`InversePoint`同一套旋转换算，朝东/西时宽进深互换；模型位置反向补偿，留在地块中心不动。模型默认摆位(缩放`xy 0.06`/`z 0.04`、`MOHAR_YAW=-90`让模型大门和模板朝向一致、离地0)写成文件里的`MOHAR_*`宏，方便按实际效果调。
 
+- 低密度住宅`building_residence_low`的`Layout()`是这份布局(连同`MOHAR_*`宏)的拷贝(2026-12-05)，改这里的摆位/层高/模板时那边要同步改。
+
 - 走权重CDF：住宅三档权重1，`RandomAcreage`在3000~8000之间；`config.json`的`building_mods`里要有`"building_mohar"`。
 
 ## 依赖关系

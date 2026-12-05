@@ -13,13 +13,13 @@
 		"rect": [0.6, 0, 0.8, 0, 0.6, 0.4, 0.9, 0],
 		"direction": 0,
 		"walls": [3, 2],
-		"wallTags": {"3":{"south":"brick"}},
+		"wallTags": {"3":{"south":"outside_center","east":"outside_gate","west":"outside_center","north":"inside_center"}},
 	},
 	{
 		"rect": [0.4, -0.4, 0.8, 0, 0.4, 0, 0.9, 0],
 		"direction": 1,
 		"walls": [3, 2],
-		"wallTags": {"3":{"south":"brick"}},
+		"wallTags": {"3":{"south":"outside_center","west":"outside_center","east":"outside_center","north":"inside_center"}},
 	}],
 	"ceilings": [
 		[0, 0, 0.1, 0, 0.4, -0.4, 1, 0],
@@ -38,7 +38,7 @@
 	"corridors": [{
 		"rect": [0, 0, 0.5, 0, 0.4, -0.4, 0.6, 0],
 		"walls": [0],
-		"wallTags": {"0":{"west":"concrete"}},
+		"wallTags": {"0":{"west":"outside_wing","south":"outside_wing","north":"outside_wing","east":"inside_wing"}},
 		"windows": [
 			{
 				"direction": 0,
@@ -51,7 +51,7 @@
 	{
 		"rect": [0.4, -0.4, 0, 0, 0.6, 0.4, 0.1, 0],
 		"walls": [0, 1, 2],
-		"wallTags": {"0":{"west":"brick","north":"brick"},"1":{"east":"brick","north":"brick"},"2":{"north":"brick","east":"brick","west":"brick"}},
+		"wallTags": {"0":{"west":"outside_gate","north":"outside_gate","south":"outside_gate","east":"inside_gate"},"1":{"east":"outside_gate","north":"outside_gate","south":"outside_gate","west":"inside_gate"},"2":{"north":"outside_gate","west":"outside_gate","east":"outside_gate","south":"inside_gate"}},
 		"windows": [
 			{
 				"direction": 2,
@@ -64,7 +64,7 @@
 	{
 		"rect": [0.6, 0.4, 0.5, 0, 1, 0, 0.6, 0],
 		"walls": [1],
-		"wallTags": {"1":{"east":"concrete"}},
+		"wallTags": {"1":{"east":"outside_wing","south":"outside_wing","north":"outside_wing","west":"inside_wing"}},
 		"windows": [
 			{
 				"direction": 1,
@@ -92,7 +92,7 @@
 	{
 		"rect": [0.4, 0, 0.6, 0, 0.6, 0, 0.9, 0],
 		"walls": [3],
-		"wallTags": {"3":{"south":"brick"}},
+		"wallTags": {"3":{"south":"outside_center","east":"outside_center","west":"outside_center","north":"inside_center"}},
 		"windows": [
 			{
 				"direction": 3,
@@ -105,12 +105,12 @@
 	{
 		"rect": [0.4, -0.4, 0.9, 0, 0.6, 0.4, 1, 0],
 		"walls": [0, 1],
-		"wallTags": {"0":{"east":"concrete","south":"concrete"},"1":{"west":"concrete","south":"concrete"}},
+		"wallTags": {"0":{"east":"outside_wing","south":"outside_wing","north":"outside_wing","west":"inside_wing"},"1":{"west":"outside_wing","south":"outside_wing","north":"outside_wing","east":"inside_wing"}},
 	}],
 	"rows": [{
 		"rect": [0, 0, 0.1, 0, 0.4, -0.4, 0.5, 0],
 		"direction": 3,
-		"wallTags": {"0":{"west":"concrete","north":"concrete"},"2":{"north":"concrete","west":"concrete"}},
+		"wallTags": {"0":{"west":"outside_wing","north":"outside_wing","south":"outside_wing","east":"inside_wing"},"2":{"north":"outside_wing","west":"outside_wing","east":"outside_wing","south":"inside_wing"}},
 		"doors": [
 			{
 				"direction": 3,
@@ -132,7 +132,7 @@
 	{
 		"rect": [0.6, 0.4, 0.1, 0, 1, 0, 0.5, 0],
 		"direction": 3,
-		"wallTags": {"1":{"east":"concrete","north":"concrete"},"2":{"north":"concrete","east":"concrete"}},
+		"wallTags": {"1":{"east":"outside_wing","north":"outside_wing","south":"outside_wing","west":"inside_wing"},"2":{"north":"outside_wing","east":"outside_wing","west":"outside_wing","south":"inside_wing"}},
 		"doors": [
 			{
 				"direction": 3,
@@ -154,7 +154,7 @@
 	{
 		"rect": [0, 0, 0.6, 0, 0.4, -0.4, 1, 0],
 		"direction": 2,
-		"wallTags": {"0":{"west":"concrete","south":"concrete"},"3":{"south":"concrete","east":"concrete","west":"concrete"}},
+		"wallTags": {"0":{"west":"outside_wing","south":"outside_wing","north":"outside_wing","east":"inside_wing"},"3":{"south":"outside_wing","east":"outside_wing","west":"outside_wing","north":"inside_wing"}},
 		"doors": [
 			{
 				"direction": 2,
@@ -176,7 +176,7 @@
 	{
 		"rect": [0.6, 0.4, 0.6, 0, 1, 0, 1, 0],
 		"direction": 2,
-		"wallTags": {"1":{"east":"concrete","south":"concrete"},"3":{"south":"concrete","west":"concrete","east":"concrete"}},
+		"wallTags": {"1":{"east":"outside_wing","south":"outside_wing","north":"outside_wing","west":"inside_wing"},"3":{"south":"outside_wing","east":"outside_wing","west":"outside_wing","north":"inside_wing"}},
 		"doors": [
 			{
 				"direction": 2,

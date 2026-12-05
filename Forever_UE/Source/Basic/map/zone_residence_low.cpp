@@ -91,7 +91,7 @@ void ResidenceLowZone::Layout(int direction, const Quad& quad,
 	// 挂示例脚本entity_event(进出事件只发给这个实体自己的Script)，见Resource/Story/entity_event.script。
 	milestoneNames = { "entity_event" };
 	// 园区地面铺人行道材质。
-	gapMaterial = "/Game/Asset/Building/Material/Pavement.Pavement";
+	gapMaterial = "/Game/3rdParty/Megascans/Building/Old_Road_pkigU0/Old_Road_pkigU0.Old_Road_pkigU0"; // 和中密度住宅的pavement一致
 	// 目标面积换算成近似正方形的边长；围墙进深、大门宽度占边长的比例。
 	constexpr float TARGET_ACREAGE = 20000.f;
 	constexpr float WALL_DEPTH = 0.2f;

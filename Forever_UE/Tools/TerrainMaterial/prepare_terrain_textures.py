@@ -6,7 +6,7 @@
 #     遮罩(_ORM / *Roughness)          TC_BC7，线性            -> PF_BC7 (ORM: R=AO,G=粗糙度,B=金属度；单独的粗糙度图灰度即可)
 # 用法(每个含地形层贴图的UE工程在cook前都要跑，已写进各工程的 pak.bat)：
 #   UnrealEditor-Cmd.exe <工程.uproject> -run=pythonscript -script="<本脚本绝对路径> <游戏路径1> [<游戏路径2> ...]" -unattended
-# 游戏路径是资产目录，如 /Game/3rdParty/Megascans/Surfaces 或 mod插件的 /Test/TerrainLayers；目录不存在就跳过(不算错)。
+# 游戏路径是资产目录，如 /Game/3rdParty/Megascans/Terrain 或 mod插件的 /Test/TerrainLayers；目录不存在就跳过(不算错)。
 # 按资产名后缀识别角色，其它贴图不动。已经符合的资产不会被重新保存。有任何问题(源图不是方形2的幂、小于1024等)会抛异常，cook不应继续。
 import sys
 import unreal

@@ -35,7 +35,7 @@
 
 ### Megascans
 
-`Megascans/Surfaces` 下是 Megascans 这一类的表面材质，各自对应 Fab 上的一个商品（按文件夹名里的 Megascans ID 搜到的）。它们在 Fab 上是 0 元、Fab 标准许可，可以免费商用、不用署名。2026-12-05 已全部领取到 Fab 库（页面没有版本选择，库里记为个人版，权利和专业版相同）。
+`Megascans/Terrain` 下是 Megascans 这一类的表面材质，各自对应 Fab 上的一个商品（按文件夹名里的 Megascans ID 搜到的）。它们在 Fab 上是 0 元、Fab 标准许可，可以免费商用、不用署名。2026-12-05 已全部领取到 Fab 库（页面没有版本选择，库里记为个人版，权利和专业版相同）。
 
 | 文件夹 | Fab 商品 |
 |---|---|

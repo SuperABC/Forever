@@ -21,7 +21,7 @@
   层按`name`去重：不同地形可以共用同名层(如沙滩和海洋共用`wet_sand`)，贴图只加载一份。`normal`必填，`orm`(Megascans约定R=AO,G=粗糙度,B=金属度)和`roughness`(单独灰度图)二选一。
   整个游戏最多8种地形(`MaxTerrainTypes`)、层贴图须是正方形2的幂且≥1024，约束在UE侧`TerrainMaterialBuilder`检查并报错。
   **层贴图必须先过一遍`Tools/TerrainMaterial/prepare_terrain_textures.py`**(设成1024、不流送、diffuse BC7/normal BC5/orm或roughness BC7；运行时直接拷cook后的压缩块进贴图数组，格式不符该层报Error并渲染成灰)。
-  - 打包：各工程`pak.bat`在cook前自动跑，主工程处理`/Game/3rdParty/Megascans/Surfaces`和`/Game/Asset/Terrain/Plain`，mod工程处理`/<插件名>/TerrainLayers`——**mod的层贴图要放进插件的`Content/TerrainLayers/`，名字后缀`_B/_N/_ORM`(或`Diffuse/Normal/Roughness`)**，放别处不会被处理。
+  - 打包：各工程`pak.bat`在cook前自动跑，主工程处理`/Game/3rdParty/Megascans/Terrain`和`/Game/Asset/Terrain/Plain`，mod工程处理`/<插件名>/TerrainLayers`——**mod的层贴图要放进插件的`Content/TerrainLayers/`，名字后缀`_B/_N/_ORM`(或`Diffuse/Normal/Roughness`)**，放别处不会被处理。
   - 编辑器/PIE：不经过`pak.bat`，但`TerrainMaterialBuilder`加载层贴图时发现属性不对会**在内存里自动改成同样的属性**(不存盘、不标脏)并打`LogTerrainMaterial` Warning(带改前的属性)，首次重新压缩要几秒，之后进DDC。源图不是方形2的幂或<1024改不了，报Error。想让资产文件本身也改好(或打包前确认)，手动跑一次脚本，命令见`Tools/TerrainMaterial/README.md`。
 - **地图界面颜色**：`SetupTexture()`里可调`SetMapColor(r,g,b)`(0~255)指定这个地形在地图界面(`MapWidget`)里画什么颜色，数据经`TerrainAppearance::mapColor`带出；不调用则界面按地形名哈希一个颜色。无mod的默认地形`plain`由界面固定画草地绿。
 - **`DistributeTerrain`用6个`std::function`回调读写地图，不直接依赖`Map`/`Element`类型**——

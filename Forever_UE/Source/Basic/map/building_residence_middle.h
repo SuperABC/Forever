@@ -27,6 +27,10 @@ public:
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:
+	// 两种布局，由Layout()等概率挑选，见building_residence_middle.md。
+	void LayoutSide(int direction, const Quad& quad);
+	void LayoutNshape(int direction, const Quad& quad);
+
 	static int count;
 	int id;
 	std::string name;

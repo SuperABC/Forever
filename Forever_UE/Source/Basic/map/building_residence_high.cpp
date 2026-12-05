@@ -9,7 +9,7 @@
 using namespace std;
 
 namespace {
-	// 楼体摆法(wing/side/twin)：朝向轴(进深)上最多maxDepth(地图单位)，地块没这么深就占满，更深就取
+	// 楼体摆法(wing/twin)：朝向轴(进深)上最多maxDepth(地图单位)，地块没这么深就占满，更深就取
 	// maxDepth并居中；垂直于进深的方向(开间)居中，两侧各留kSideGap的空隙。
 	BuildingFootprintSpec DepthLimitedFootprint(int direction, const Quad& quad, float maxDepth) {
 		constexpr float kSideGap = 0.2f;
@@ -25,6 +25,10 @@ namespace {
 	}
 	constexpr const char* kComponent = "component_residence";
 	constexpr int kComponentId = 0;
+	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
+	std::string MegascansMaterial(const char* folder) {
+		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
+	}
 }
 
 int ResidenceHighBuilding::count = 0;
@@ -53,44 +57,23 @@ void ResidenceHighBuilding::Layout(int& direction, const Quad& quad,
 			direction = candidates[GetRandom(static_cast<int>(candidates.size()))];
 		}
 	}
-	// 偏好方向(四种布局相同)：长边朝向正对的路，
+	// 偏好方向(两种布局相同)：长边朝向正对的路，
 	// 只有boundaryRoads里确实有非空条目时才采用，否则保留上面兜底出来的direction(否则outside端点会查不到路)。
 	int preferredDirection = quad.GetSizeX() > quad.GetSizeY() ? FACE_NORTH + GetRandom(2) : FACE_WEST + GetRandom(2);
 	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
 	if (resolvedDirection >= 0) direction = resolvedDirection;
 
-	// 四种布局用到的墙面/地面/屋顶标签 -> 材质实例，统一登记。
-	SetSurfaceMaterial("roof", "/Game/Asset/Building/Material/Black.Black");
-	SetSurfaceMaterial("brick", "/Game/Asset/Building/Material/Brick.Brick");
-	SetSurfaceMaterial("concrete", "/Game/Asset/Building/Material/Concrete.Concrete");
-	SetSurfaceMaterial("clay", "/Game/Asset/Building/Material/Clay.Clay");
-	SetSurfaceMaterial("pavement", "/Game/Asset/Building/Material/Pavement.Pavement");
-	SetSurfaceMaterial("specular", "/Game/Asset/Building/Material/Specular.Specular");
-	SetSurfaceMaterial("stone", "/Game/Asset/Building/Material/Stone.Stone");
-	// 楼体与建筑范围之间的空隙铺人行道材质。
-	gapMaterial = "/Game/Asset/Building/Material/Pavement.Pavement";
+	// 标签->材质在LayoutWing/LayoutTwin里各自登记。楼体与建筑范围之间的空隙铺人行道材质。
+	gapMaterial = MegascansMaterial("Damaged_Asphalt_vb1jcedg"); // 和wing/twin的pavement一致
 
-	// 按面积选布局：4000~8000在side/nshape里等概率选，8000~12000四种等概率，12000~16000在twin/wing里等概率选。
-	const float acreage = quad.GetAcreage();
-	int variant; // 0 wing、1 side、2 twin、3 nshape
-	if (acreage < 8000.f) {
-		variant = GetRandom(2) == 0 ? 1 : 3;
-	} else if (acreage < 12000.f) {
-		variant = GetRandom(4);
-	} else {
-		variant = GetRandom(2) == 0 ? 2 : 0;
-	}
-	switch (variant) {
-	case 0: LayoutWing(direction, quad); break;
-	case 1: LayoutSide(direction, quad); break;
-	case 2: LayoutTwin(direction, quad); break;
-	default: LayoutNshape(direction, quad); break;
-	}
+	// 只有wing/twin两种布局，等概率选(side/nshape归中密度住宅，见building_residence_middle)。
+	if (GetRandom(2) == 0) LayoutWing(direction, quad);
+	else LayoutTwin(direction, quad);
 }
 
 void ResidenceHighBuilding::LayoutWing(int direction, const Quad& quad) {
 	basements = 1;
-	layers = 12 + GetRandom(6); // 地上12~17层随机(含最顶上只有屋面的fr层)，另有地下1层
+	layers = 12 + GetRandom(12); // 地上12~23层随机(含最顶上只有屋面的fr层)，另有地下1层
 	floorHeights.clear();
 	floorHeights.push_back(0.35f); // 地下室
 	for (int i = 0; i < layers; i++) {
@@ -98,6 +81,13 @@ void ResidenceHighBuilding::LayoutWing(int direction, const Quad& quad) {
 	}
 	constexpr float size = 300.f; // 房间面积
 	footprint = DepthLimitedFootprint(direction, quad, 4.f);
+
+	// wing各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
+	SetSurfaceMaterial("outside_center", MegascansMaterial("Stucco_pgcffjp0"));
+	SetSurfaceMaterial("outside_gate", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
+	SetSurfaceMaterial("outside_wing", MegascansMaterial("Rough_Painted_Surface_sbzkzsp0"));
+	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg"));
+	SetSurfaceMaterial("roof", MegascansMaterial("Roughcast_Wall_ulmkcf3g"));
 
 	// 地下1层pg+(停车库)，1楼fg+-，2楼fl+-，3楼及以上fu+-。
 	AssignFloor(-1, "preset_residence_wing_pg+", direction);
@@ -126,34 +116,9 @@ void ResidenceHighBuilding::LayoutWing(int direction, const Quad& quad) {
 	AssignElevatorCabin(1, -basements, layers - 2, "", "", { "elevator_basic" });
 }
 
-void ResidenceHighBuilding::LayoutSide(int direction, const Quad& quad) {
-	basements = 0; // 没有地下室
-	layers = 5 + GetRandom(5);
-	floorHeights.clear();
-	for (int i = 0; i < layers; i++) {
-		floorHeights.push_back(0.4f);
-	}
-	footprint = DepthLimitedFootprint(direction, quad, 3.f);
-
-	// 1楼fg+，顶层fu-，中间fu+-；每层8个single，4个电梯井道贯穿全楼。
-	FloorAssetSpec assets;
-	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line"; // 直跑楼梯，不用默认的Stair_Return
-	for (int level = 0; level < layers; level++) {
-		const char* templateName = level == 0 ? "preset_residence_side_fg+"
-			: level == layers - 1 ? "preset_residence_side_fu-" : "preset_residence_side_fu+-";
-		AssignFloor(level, templateName, direction, assets);
-		for (int slot = 0; slot < 8; slot++) {
-			AssignRoom(level, slot, "room_residence", kComponent, kComponentId);
-		}
-	}
-	for (int elevator = 0; elevator < 4; elevator++) {
-		AssignElevatorCabin(elevator, 0, layers - 1, "", "", { "elevator_basic" });
-	}
-}
-
 void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 	basements = 1;
-	layers = 12 + GetRandom(6);
+	layers = 15 + GetRandom(12);
 	floorHeights.clear();
 	floorHeights.push_back(0.35f); // 地下室
 	for (int i = 0; i < layers; i++) {
@@ -162,6 +127,13 @@ void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 	constexpr float size = 200.f; // 联排房间面积
 	constexpr float lowSize = 400.f; // 1、2楼联排房间面积
 	footprint = DepthLimitedFootprint(direction, quad, 4.f);
+
+	// twin各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。corridor是fe+-里中间走廊那块地面。
+	SetSurfaceMaterial("outside_base", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
+	SetSurfaceMaterial("outside_stick", MegascansMaterial("Granite_Tiles_Facade_ukfkbbvfw"));
+	SetSurfaceMaterial("outside_corridor", MegascansMaterial("Dirty_Concrete_Floor_tjencicew"));
+	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg"));
+	SetSurfaceMaterial("corridor", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
 
 	// 地下1层停车库pg+；1楼fg+-、2楼fl+-各2个single(room_meeting党派会议室)+1个row(row切成400㎡的房间，1楼的row是餐厅，每个房间独立一个component_restaurant)；3楼起奇数楼fo+-、偶数楼fe+-，各4个row(联排)。电梯贯穿地下到顶层。
 	AssignFloor(-1, "preset_residence_twin_pg+", direction); // 楼梯用默认的Stair_Return
@@ -185,52 +157,6 @@ void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 			for (int row = 0; row < 4; row++) {
 				ArrangeRow(level, row, "room_residence", size, kComponent, kComponentId);
 			}
-		}
-	}
-	for (int elevator = 0; elevator < 2; elevator++) {
-		AssignElevatorCabin(elevator, -basements, layers - 1, "", "", { "elevator_basic" });
-	}
-}
-
-void ResidenceHighBuilding::LayoutNshape(int direction, const Quad& quad) {
-	basements = 1;
-	layers = 5 + GetRandom(5);
-	floorHeights.clear();
-	floorHeights.push_back(0.35f); // 地下室
-	for (int i = 0; i < layers; i++) {
-		floorHeights.push_back(0.4f);
-	}
-	constexpr float size = 300.f; // 联排房间面积
-
-	// 楼体贴着朝向的那一边占满，其余三边各留kSideGap的空隙(空隙铺gapMaterial)。
-	// quad局部系里北边y=0、西边x=0：朝向的那一边起点/终点不收缩，对边和两侧各收缩kSideGap。
-	constexpr float kSideGap = 0.2f;
-	const float quadX = quad.GetSizeX(), quadY = quad.GetSizeY();
-	float x0 = kSideGap, x1 = quadX - kSideGap, y0 = kSideGap, y1 = quadY - kSideGap;
-	if (direction == FACE_WEST) x0 = 0.f;
-	else if (direction == FACE_EAST) x1 = quadX;
-	else if (direction == FACE_NORTH) y0 = 0.f;
-	else if (direction == FACE_SOUTH) y1 = quadY;
-	x1 = max(x0, x1);
-	y1 = max(y0, y1);
-	footprint = BuildingFootprintSpec{ (x0 + x1) * 0.5f / quadX, (y0 + y1) * 0.5f / quadY, (x1 - x0) / quadX, (y1 - y0) / quadY };
-
-	// 地下1层bg+(4个single、3个row)；1楼fg+-(4个single、4个row)；2楼起fu+-(4个single、3个row)。
-	AssignFloor(-1, "preset_residence_nshape_bg+", direction);
-	for (int slot = 0; slot < 4; slot++) {
-		AssignRoom(-1, slot, "room_residence", kComponent, kComponentId);
-	}
-	for (int row = 0; row < 3; row++) {
-		ArrangeRow(-1, row, "room_residence", size, kComponent, kComponentId);
-	}
-	for (int level = 0; level < layers; level++) {
-		AssignFloor(level, level == 0 ? "preset_residence_nshape_fg+-" : "preset_residence_nshape_fu+-", direction);
-		for (int slot = 0; slot < 4; slot++) {
-			AssignRoom(level, slot, "room_residence", kComponent, kComponentId);
-		}
-		const int rows = level == 0 ? 4 : 3;
-		for (int row = 0; row < rows; row++) {
-			ArrangeRow(level, row, "room_residence", size, kComponent, kComponentId);
 		}
 	}
 	for (int elevator = 0; elevator < 2; elevator++) {

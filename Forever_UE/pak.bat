@@ -16,7 +16,7 @@ rem Terrain layer textures must be 1024 BC7/BC5 and non-streamed: TerrainMateria
 rem terrain layer arrays at runtime (it can not read source pixels in a packaged build). See Tools\TerrainMaterial\README.md.
 rem (The script path needs forward slashes: unreal's -script parser treats "\U" in "UE5" as an escape.)
 set "PREP=%~dp0Tools\TerrainMaterial\prepare_terrain_textures.py"
-"%ENGINE%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%PROJECT%" -run=pythonscript -script="%PREP:\=/% /Game/3rdParty/Megascans/Surfaces /Game/Asset/Terrain/Plain" -unattended
+"%ENGINE%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%PROJECT%" -run=pythonscript -script="%PREP:\=/% /Game/3rdParty/Megascans/Terrain /Game/Asset/Terrain/Plain" -unattended
 if errorlevel 1 goto :fail
 
 call "%ENGINE%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun ^

@@ -80,14 +80,15 @@ UE这边照常读`SampleHeight`。hatch只用来挖洞。
    格式/尺寸/mip数不符时对应层打Error(提示去跑脚本)、渲染成灰，不退回任何贴图。单独的粗糙度图(Plain)当遮罩用，层表里标志"无AO"(AO=1)。各工程的`pak.bat`cook前自动跑这个脚本。
 3. **覆盖图**`TerrainCoverageArray`：`Core/map/terrain`把每格的one-hot地形展开成2 texel/element，做σ=1 element的高斯模糊，4种地形一个RGBA8切片，带mip，clamp。模糊把阶梯边界(含45°斜线)磨成圆滑曲线。
 4. **类型表**`TerrainTypeTable`(2×8，RGBA32F：layerA,layerB,selector,0 / range0,range1)和**层表**`TerrainLayerTable`(1×层数：tile cm,三向标志,遮罩有无AO)；**噪声**`TerrainNoise`(256²四通道可平铺值噪声，固定哈希)。
-5. MID参数：纹理同名，`TerrainMapInfo`=(宽,高,种类数,覆盖切片数)，`TerrainWaterEncoding`=(水深编码min,range)。调参向量`TerrainTuning0/1/2`的默认值在材质里(见Tools README)。
+5. MID参数：纹理同名，`TerrainMapInfo`=(宽,高,种类数,覆盖切片数)，`TerrainWaterEncoding`=(水深编码min,range)。调参向量`TerrainTuning0/1/2/3`的默认值在材质里(见Tools README)。
 
 **顶点色R=水深**：`GenerateTerrain`用`BuildWaterLevelField`算每格"最近水面高度"(有水的格取自己，其余4邻域向外扩6格取最近，更远=无水)，`BuildLevel`按顶点位置算
 `(水位-地面高度)*10`米，编码到[-4,20]米的8 bit(精度约0.09米，`SetMaterial`的水深范围不能超过上限)写进顶点色R(无水=最小值=干)。位置决定值，与LOD/三角形怎么拆无关，hatch裁剪新增的交点顶点也一样。
 
 **着色器(`terrain_material.hlsl`)**：覆盖图用噪声扭曲采样位置+每种地形叠一点噪声再"锐化"(只留离最大权重一个带宽以内的种类)，格内大多数像素只剩1~2种；
 每种地形的两层按选择器混合(坡度=`1-顶点法线z`，水深=顶点色解码)，只采样权重非0的层；陡峭层(rock_cliff)近处用三向投影(Golus whiteout)；
-距离分档全部连续过渡：≥`TerrainTuning1.x..y`米渐变到"平均色"(采样数组最低mip=1x1，只2次采样，不做细节采样；压缩贴图CPU读不出像素所以不预先算平均色)，细节法线`z..w`米淡出，中距离起丢次要地形。材质输出世界空间法线(`tangent_space_normal=False`)。
+距离分档全部连续过渡：≥`TerrainTuning1.x..y`米渐变到"平均色"(采样数组最低mip=1x1，只2次采样，不做细节采样；压缩贴图CPU读不出像素所以不预先算平均色)，细节法线`z..w`米淡出，中距离起丢次要地形。
+**中距离防平铺重复**(2026-12-05)：`TerrainTuning3.y..z`米内把同一张层贴图按`x`倍tile、旋转约37°再采样一次(只采漫反射+遮罩，投影方式和细节一致)，按"保方差"混合(围绕平均色加权，再乘`1/sqrt(a²+b²)`拉回对比度，不会发灰)，最多占`w`；另用噪声A通道(周期=噪声周期，最粗特征约20米)做`TerrainTuning2.z/w`幅度的明暗/粗糙度斑块。近处(<`y`米)不受影响；代价是中距离每层多2次采样(三向投影区6次)。材质输出世界空间法线(`tangent_space_normal=False`)。
 所有`SampleGrad`的导数在分支外算好，故可以放进动态分支。
 
 ## 水面
@@ -98,7 +99,7 @@ UE这边照常读`SampleHeight`。hatch只用来挖洞。
 
 - 依赖：`Source/Core/map/map.h`（`Map`，非拥有指针；`GetTerrainAppearances`、`GetWater`）、`Source/Core/map/terrain.h`（覆盖图烘焙、mip降采样，纯标准库）、
   UE的`ProceduralMeshComponent`/`Water`插件模块（见`Forever.Build.cs`）、`Content/Asset/Terrain/M_Terrain.uasset`(脚本生成)、
-  各地形mod声明的贴图(`Content/3rdParty/Megascans/Surfaces/*`、`Content/Asset/Terrain/Plain/*`)。
+  各地形mod声明的贴图(`Content/3rdParty/Megascans/Terrain/*`、`Content/Asset/Terrain/Plain/*`)。
 - 被谁依赖：`AForeverFrameworkActor`（`CreateDefaultSubobject`创建、`GenerateTerrainMesh()`里调用`GenerateTerrain`）、
   `AForeverPlayerGameMode`（`GetMapCenterWorldLocation()`算出生点）、`UForeverTrafficFrameworkComponent`（`IsInsideLodLevel`）。
 

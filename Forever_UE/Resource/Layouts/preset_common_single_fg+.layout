@@ -9,11 +9,14 @@
 		[0, 0.8, 0, 0, 0.5, -0.2, 1, 0],
 	],
 	"grounds": [
-		[0, 0, 0, 0, 1, 0, 1, 0],
+		{"rect": [0, 0, 0, 0, 0, 0.8, 1, 0], "tag": "pavement"},
+		[0, 0.8, 0, 0, 1, -0.8, 1, 0],
+		{"rect": [1, -0.8, 0, 0, 1, 0, 1, 0], "tag": "pavement"},
 	],
 	"singles": [{
 		"rect": [0, 0.8, 0, 0, 1, -0.8, 1, 0],
 		"direction": 2,
+		"wallTags": {"0":{"south":"outside","west":"outside","north":"outside","east":"inside"},"1":{"east":"outside","south":"outside","north":"outside","west":"inside"},"2":{"east":"outside","west":"outside","north":"outside","south":"inside"},"3":{"east":"outside","south":"outside","west":"outside","north":"inside"}},
 		"doors": [
 			{
 				"direction": 2,

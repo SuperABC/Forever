@@ -3,9 +3,9 @@
 using namespace std;
 
 namespace {
-	// preset_port_fg.layout里船位(parkings)的个数。
+	// preset_station_ship_fg.layout里船位(parkings)的个数。
 	constexpr int kBoatSlotCount = 8;
-	// preset_port_fg.layout里single(房间)的个数。
+	// preset_station_ship_fg.layout里single(房间)的个数。
 	constexpr int kSingleCount = 4;
 }
 
@@ -22,7 +22,7 @@ const char* PortBuilding::GetName() {
 void PortBuilding::Layout(int& direction, const Quad& quad,
 	const std::unordered_map<int, Road*>& boundaryRoads) {
 	// 楼体占满整个Building区域(默认footprint)；建筑本身不重要，只是把船放出来：靠路一侧一间小房，
-	// 远离路的一侧(水面)8个船位。模板preset_port_fg(地上)/preset_port_bg(地下)见Resource/Layouts。
+	// 远离路的一侧(水面)8个船位。模板preset_station_ship_fg(地上)/preset_station_ship_bg(地下)见Resource/Layouts。
 	footprint = BuildingFootprintSpec();
 	// 地下1层20米(2.0地图单位)只是一圈墙(layout里的corridor)，不是房间：让墙插到水面以下，一楼不会浮在水面上。
 	// 这一层不AssignRoom、不分船位。
@@ -32,9 +32,9 @@ void PortBuilding::Layout(int& direction, const Quad& quad,
 
 	constexpr const char* kComponent = "component_port";
 	constexpr int kComponentId = 0;
-	AssignFloor(-1, "preset_port_bg", direction);
-	AssignFloor(0, "preset_port_fg", direction);
-	// 一楼4个single(preset_port_fg的singles 0~3)都是空房间；船位归入0号。
+	AssignFloor(-1, "preset_station_ship_bg", direction);
+	AssignFloor(0, "preset_station_ship_fg", direction);
+	// 一楼4个single(preset_station_ship_fg的singles 0~3)都是空房间；船位归入0号。
 	for (int singleIndex = 0; singleIndex < kSingleCount; singleIndex++) {
 		AssignRoom(0, singleIndex, "room_empty", kComponent, kComponentId);
 	}

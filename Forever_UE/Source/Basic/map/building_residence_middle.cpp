@@ -9,8 +9,26 @@
 using namespace std;
 
 namespace {
+	// 楼体摆法(side)：朝向轴(进深)上最多maxDepth(地图单位)，地块没这么深就占满，更深就取
+	// maxDepth并居中；垂直于进深的方向(开间)居中，两侧各留kSideGap的空隙。
+	BuildingFootprintSpec DepthLimitedFootprint(int direction, const Quad& quad, float maxDepth) {
+		constexpr float kSideGap = 0.2f;
+		BuildingFootprintSpec spec{ 0.5f, 0.5f, 1.f, 1.f };
+		if (direction == FACE_WEST || direction == FACE_EAST) {
+			spec.sizeRatioX = min(maxDepth, quad.GetSizeX()) / quad.GetSizeX();
+			spec.sizeRatioY = max(0.f, quad.GetSizeY() - 2.f * kSideGap) / quad.GetSizeY();
+		} else {
+			spec.sizeRatioY = min(maxDepth, quad.GetSizeY()) / quad.GetSizeY();
+			spec.sizeRatioX = max(0.f, quad.GetSizeX() - 2.f * kSideGap) / quad.GetSizeX();
+		}
+		return spec;
+	}
 	constexpr const char* kComponent = "component_residence";
 	constexpr int kComponentId = 0;
+	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
+	std::string MegascansMaterial(const char* folder) {
+		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
+	}
 }
 
 int ResidenceMiddleBuilding::count = 0;
@@ -39,163 +57,101 @@ void ResidenceMiddleBuilding::Layout(int& direction, const Quad& quad,
 			direction = candidates[GetRandom(static_cast<int>(candidates.size()))];
 		}
 	}
-
-	footprint = BuildingFootprintSpec{ 0.5f, 0.5f, 0.8f, 0.8f }; // 楼体占地块80%，居中
-	basements = 1;
-	// 楼层数按地块面积分档。
-	if (quad.GetAcreage() < 5000.f) {
-		layers = 3 + GetRandom(3);
-	} else if (quad.GetAcreage() < 10000.f) {
-		layers = 6 + GetRandom(4);
-	} else {
-		layers = 10 + GetRandom(5);
-	}
-	floorHeights.clear();
-	floorHeights.push_back(0.35f); // 地下室
-	// 地上每层高度统一0.4，不循环取不同值。
-	for (int i = 0; i < layers; i++) {
-		floorHeights.push_back(0.4f);
-	}
-
-	// 建筑大门：骨骼动画门(目前所有门共用测试门)。只有corridor的门洞带了"entrance"这个tag才会用到这份
-	// spec，见Core/map/door.h的ResolveDoorSpec。
-	doorSpecs["entrance"].mesh = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/SKM_door_with_cardreader.SKM_door_with_cardreader";
-	doorSpecs["entrance"].animClass = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/ABP_Door.ABP_Door_C";
-
-	constexpr const char* kComponent = "component_residence";
-	constexpr int kComponentId = 0;
-
-	// 按quad尺寸分档随机选一套模板组合(layout 0-3)+房间槽位密度(size)。只有layout==1/3的模板
-	// (preset_lobby_wing_*/preset_nshape_double_*)带电梯井道，AssignElevatorCabin靠它们产出Elevator几何。
-	// 偏好方向只有在boundaryRoads里确实有非空条目时才采用，否则保留上面兜底出来的direction
-	// (否则outside端点会查不到路)。
-	int layout = 0;
-	float size = 120.f;
-	int preferredDirection = direction;
-	if (quad.GetSizeX() <= 3.f || quad.GetSizeY() <= 3.f) {
-		layout = 0;
-		size = 40.f;
-		if (quad.GetSizeX() > 3.f) preferredDirection = FACE_WEST + GetRandom(2);
-		if (quad.GetSizeY() > 3.f) preferredDirection = FACE_NORTH + GetRandom(2);
-	} else if (quad.GetSizeX() <= 6.f || quad.GetSizeY() <= 6.f) {
-		layout = GetRandom(2);
-		size = 160.f;
-		if (quad.GetSizeX() > 6.f) preferredDirection = layout * 2 + GetRandom(2);
-		if (quad.GetSizeY() > 6.f) preferredDirection = 2 - layout * 2 + GetRandom(2);
-	} else if (quad.GetSizeX() <= 9.f || quad.GetSizeY() <= 9.f) {
-		layout = 2;
-		size = 120.f;
-		if (quad.GetSizeX() > 9.f) preferredDirection = FACE_WEST + GetRandom(2);
-		if (quad.GetSizeY() > 9.f) preferredDirection = FACE_NORTH + GetRandom(2);
-	} else {
-		layout = 3;
-		size = 120.f;
-		if (quad.GetSizeX() > quad.GetSizeY()) preferredDirection = FACE_WEST + GetRandom(2);
-		else preferredDirection = FACE_NORTH + GetRandom(2);
-	}
+	// 偏好方向(两种布局相同)：长边朝向正对的路，
+	// 只有boundaryRoads里确实有非空条目时才采用，否则保留上面兜底出来的direction(否则outside端点会查不到路)。
+	int preferredDirection = quad.GetSizeX() > quad.GetSizeY() ? FACE_NORTH + GetRandom(2) : FACE_WEST + GetRandom(2);
 	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
 	if (resolvedDirection >= 0) direction = resolvedDirection;
 
-	if (layout == 0) {
-		AssignFloor(-1, "preset_straight_linear_bg+", direction);
-		ArrangeRow(-1, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_residence", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_straight_linear_fg+-", direction);
-		ArrangeRow(0, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_residence", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_straight_linear_fu+-", direction);
-			ArrangeRow(i, 0, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_residence", size, kComponent, kComponentId);
+	// 标签->材质在LayoutSide/LayoutNshape里各自登记(两者的outside_elevator材质不同)。楼体与建筑范围之间的空隙铺人行道材质。
+	gapMaterial = MegascansMaterial("Old_Road_pkigU0"); // 和side/nshape的pavement一致
+
+	// 只有side/nshape两种布局，等概率选(原来在高密度住宅里，2026-12-05挪过来)。
+	if (GetRandom(2) == 0) LayoutSide(direction, quad);
+	else LayoutNshape(direction, quad);
+}
+
+void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
+	basements = 0; // 没有地下室
+	layers = 5 + GetRandom(5);
+	floorHeights.clear();
+	for (int i = 0; i < layers; i++) {
+		floorHeights.push_back(0.4f);
+	}
+	footprint = DepthLimitedFootprint(direction, quad, 3.f);
+
+	// side各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
+	SetSurfaceMaterial("outside_side", MegascansMaterial("Mud_Wall_tiikebxn"));
+	SetSurfaceMaterial("outside_gate", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
+	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
+	SetSurfaceMaterial("pavement", MegascansMaterial("Old_Road_pkigU0"));
+
+	// 1楼fg+，顶层fu-，中间fu+-；每层8个single，4个电梯井道贯穿全楼。
+	FloorAssetSpec assets;
+	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line"; // 直跑楼梯，不用默认的Stair_Return
+	for (int level = 0; level < layers; level++) {
+		const char* templateName = level == 0 ? "preset_residence_side_fg+"
+			: level == layers - 1 ? "preset_residence_side_fu-" : "preset_residence_side_fu+-";
+		AssignFloor(level, templateName, direction, assets);
+		for (int slot = 0; slot < 8; slot++) {
+			AssignRoom(level, slot, "room_residence", kComponent, kComponentId);
 		}
-	} else if (layout == 1) {
-		AssignFloor(-1, "preset_lobby_wing_bg+", direction);
-		ArrangeRow(-1, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 3, "room_residence", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_lobby_wing_fg+-", direction);
-		ArrangeRow(0, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_residence", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_lobby_wing_fu+-", direction);
-			ArrangeRow(i, 0, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_residence", size, kComponent, kComponentId);
+	}
+	for (int elevator = 0; elevator < 4; elevator++) {
+		AssignElevatorCabin(elevator, 0, layers - 1, "", "", { "elevator_basic" });
+	}
+}
+
+void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
+	basements = 1;
+	layers = 5 + GetRandom(5);
+	floorHeights.clear();
+	floorHeights.push_back(0.35f); // 地下室
+	for (int i = 0; i < layers; i++) {
+		floorHeights.push_back(0.4f);
+	}
+	constexpr float size = 300.f; // 联排房间面积
+
+	// nshape各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
+	SetSurfaceMaterial("outside_periphery", MegascansMaterial("Thai_Brick_Wall_tgshdjwk"));
+	SetSurfaceMaterial("outside_entrance", MegascansMaterial("Red_Brick_Wall_tgzpcj3bw"));
+	SetSurfaceMaterial("outside_stair", MegascansMaterial("Old_Plaster_Wall_tihgbicfw"));
+	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Old_Plaster_Wall_tihgbicfw"));
+	SetSurfaceMaterial("pavement", MegascansMaterial("Old_Road_pkigU0"));
+
+	// 楼体贴着朝向的那一边占满，其余三边各留kSideGap的空隙(空隙铺gapMaterial)。
+	// quad局部系里北边y=0、西边x=0：朝向的那一边起点/终点不收缩，对边和两侧各收缩kSideGap。
+	constexpr float kSideGap = 0.2f;
+	const float quadX = quad.GetSizeX(), quadY = quad.GetSizeY();
+	float x0 = kSideGap, x1 = quadX - kSideGap, y0 = kSideGap, y1 = quadY - kSideGap;
+	if (direction == FACE_WEST) x0 = 0.f;
+	else if (direction == FACE_EAST) x1 = quadX;
+	else if (direction == FACE_NORTH) y0 = 0.f;
+	else if (direction == FACE_SOUTH) y1 = quadY;
+	x1 = max(x0, x1);
+	y1 = max(y0, y1);
+	footprint = BuildingFootprintSpec{ (x0 + x1) * 0.5f / quadX, (y0 + y1) * 0.5f / quadY, (x1 - x0) / quadX, (y1 - y0) / quadY };
+
+	// 地下1层bg+(4个single、3个row)；1楼fg+-(4个single、4个row)；2楼起fu+-(4个single、3个row)。
+	AssignFloor(-1, "preset_residence_nshape_bg+", direction);
+	for (int slot = 0; slot < 4; slot++) {
+		AssignRoom(-1, slot, "room_residence", kComponent, kComponentId);
+	}
+	for (int row = 0; row < 3; row++) {
+		ArrangeRow(-1, row, "room_residence", size, kComponent, kComponentId);
+	}
+	for (int level = 0; level < layers; level++) {
+		AssignFloor(level, level == 0 ? "preset_residence_nshape_fg+-" : "preset_residence_nshape_fu+-", direction);
+		for (int slot = 0; slot < 4; slot++) {
+			AssignRoom(level, slot, "room_residence", kComponent, kComponentId);
 		}
-		AssignElevatorCabin(0, -basements, layers - 1, "", "", { "elevator_basic" });
-		AssignElevatorCabin(1, -basements, layers - 1, "", "", { "elevator_basic" });
-	} else if (layout == 2) {
-		AssignFloor(-1, "preset_lshape_double_bg+", direction);
-		AssignRoom(-1, 0, "room_residence", kComponent, kComponentId);
-		AssignRoom(-1, 1, "room_residence", kComponent, kComponentId);
-		ArrangeRow(-1, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 3, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 4, "room_residence", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_lshape_double_fg+-", direction);
-		AssignRoom(0, 0, "room_residence", kComponent, kComponentId);
-		AssignRoom(0, 1, "room_residence", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 4, "room_residence", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_lshape_double_fu+-", direction);
-			AssignRoom(i, 0, "room_residence", kComponent, kComponentId);
-			AssignRoom(i, 1, "room_residence", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 4, "room_residence", size, kComponent, kComponentId);
+		const int rows = level == 0 ? 4 : 3;
+		for (int row = 0; row < rows; row++) {
+			ArrangeRow(level, row, "room_residence", size, kComponent, kComponentId);
 		}
-	} else { // layout == 3
-		AssignFloor(-1, "preset_nshape_double_bg+", direction);
-		AssignRoom(-1, 0, "room_empty", kComponent, kComponentId); // 占位槽位，不铺真实房间
-		AssignRoom(-1, 1, "room_residence", kComponent, kComponentId);
-		AssignRoom(-1, 2, "room_residence", kComponent, kComponentId);
-		ArrangeRow(-1, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 3, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 4, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 5, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 6, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(-1, 7, "room_residence", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_nshape_double_fg+-", direction);
-		AssignRoom(0, 0, "room_empty", kComponent, kComponentId);
-		AssignRoom(0, 1, "room_residence", kComponent, kComponentId);
-		AssignRoom(0, 2, "room_residence", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 4, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 5, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 6, "room_residence", size, kComponent, kComponentId);
-		ArrangeRow(0, 7, "room_residence", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_nshape_double_fu+-", direction);
-			AssignRoom(i, 0, "room_empty", kComponent, kComponentId);
-			AssignRoom(i, 1, "room_residence", kComponent, kComponentId);
-			AssignRoom(i, 2, "room_residence", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 4, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 5, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 6, "room_residence", size, kComponent, kComponentId);
-			ArrangeRow(i, 7, "room_residence", size, kComponent, kComponentId);
-		}
-		AssignElevatorCabin(0, -basements, layers - 1, "", "", { "elevator_basic" });
-		AssignElevatorCabin(1, -basements, layers - 1, "", "", { "elevator_basic" });
+	}
+	for (int elevator = 0; elevator < 2; elevator++) {
+		AssignElevatorCabin(elevator, -basements, layers - 1, "", "", { "elevator_basic" });
 	}
 }
 

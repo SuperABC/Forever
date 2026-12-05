@@ -116,10 +116,12 @@ def build():
     water_enc = vector_param(mat, "TerrainWaterEncoding", (-4.0, 24.0, 0.0, 0.0), -1400, 520)
     # 调参向量：T0=(覆盖图采样扭曲幅度(element), 每种地形噪声幅度, 锐化带宽, -)
     #           T1=(远处平均色起/止(米), 细节法线淡出起/止(米))
-    #           T2=(三向投影最远距离(米), 噪声周期(element), -, -)
+    #           T2=(三向投影最远距离(米), 噪声周期(element), 中尺度明暗幅度, 中尺度粗糙度幅度)
+    #           T3=(大尺度tile倍数, 大尺度开始/完全混入距离(米), 大尺度最大占比)——中距离防平铺重复
     t0 = vector_param(mat, "TerrainTuning0", (0.35, 0.12, 0.30, 0.0), -1400, 660)
     t1 = vector_param(mat, "TerrainTuning1", (120.0, 200.0, 40.0, 140.0), -1400, 800)
-    t2 = vector_param(mat, "TerrainTuning2", (70.0, 16.0, 0.0, 0.0), -1400, 940)
+    t2 = vector_param(mat, "TerrainTuning2", (70.0, 16.0, 0.12, 0.05), -1400, 940)
+    t3 = vector_param(mat, "TerrainTuning3", (3.7, 15.0, 60.0, 0.5), -1400, 1010)
 
     world_pos = add_expr(mat, unreal.MaterialExpressionWorldPosition, -1400, 1080)
     cam_pos = add_expr(mat, unreal.MaterialExpressionCameraPositionWS, -1400, 1220)
@@ -133,7 +135,7 @@ def build():
     set_prop(custom, "code", code)
     set_prop(custom, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     input_names = ["WP", "Cam", "VN", "VC", "DiffArr", "NrmArr", "MaskArr", "CovArr", "TypeTab", "LayerTab", "Noise",
-                   "MapInfo", "WaterEnc", "T0", "T1", "T2"]
+                   "MapInfo", "WaterEnc", "T0", "T1", "T2", "T3"]
     items = []
     for n in input_names:
         ci = unreal.CustomInput()
@@ -152,7 +154,7 @@ def build():
 
     for node, name in [(world_pos, "WP"), (cam_pos, "Cam"), (vnormal, "VN"), (vcolor, "VC"), (diff, "DiffArr"), (nrm, "NrmArr"), (mask, "MaskArr"),
                        (cov, "CovArr"), (ttab, "TypeTab"), (ltab, "LayerTab"), (noise, "Noise"), (map_info, "MapInfo"),
-                       (water_enc, "WaterEnc"), (t0, "T0"), (t1, "T1"), (t2, "T2")]:
+                       (water_enc, "WaterEnc"), (t0, "T0"), (t1, "T1"), (t2, "T2"), (t3, "T3")]:
         connect(node, "", custom, name)
 
     P = unreal.MaterialProperty

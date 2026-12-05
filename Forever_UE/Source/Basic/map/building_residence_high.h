@@ -27,11 +27,9 @@ public:
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:
-	// 四种布局，由Layout()按quad面积挑选，见building_residence_high.md。
+	// 两种布局，由Layout()等概率挑选，见building_residence_high.md。
 	void LayoutWing(int direction, const Quad& quad);
-	void LayoutSide(int direction, const Quad& quad);
 	void LayoutTwin(int direction, const Quad& quad);
-	void LayoutNshape(int direction, const Quad& quad);
 
 	static int count;
 	int id;

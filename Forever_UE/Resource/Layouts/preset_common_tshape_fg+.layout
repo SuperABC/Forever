@@ -3,13 +3,13 @@
 		"rect": [0.4, -1, 0.1, 0.4, 0.4, -0.2, 0.2, 0.4],
 		"direction": 2,
 		"walls": [3],
-		"wallTags": {"3":{"south":"clay"}},
+		"wallTags": {"3":{"south":"outside_front","east":"outside_front","west":"outside_front","north":"inside_front"}},
 	},
 	{
 		"rect": [0.6, 0.2, 0.1, 0.4, 0.6, 1, 0.2, 0.4],
 		"direction": 2,
 		"walls": [3],
-		"wallTags": {"3":{"south":"clay"}},
+		"wallTags": {"3":{"south":"outside_front","east":"outside_front","west":"outside_front","north":"inside_front"}},
 	}],
 	"elevators": [{
 		"rect": [0.4, -0.2, 0.1, 0.4, 0.5, -0.2, 0.2, 0.4],
@@ -31,11 +31,13 @@
 	"grounds": [
 		[0, 0, 0, 0, 1, 0, 0.2, 0.4],
 		[0.4, -0.2, 0.2, 0.4, 0.6, 0.2, 1, 0],
+		{"rect": [0, 0, 0.3, 0, 0.4, -0.2, 1, 0], "tag": "pavement"},
+		{"rect": [0.6, 0.2, 0.3, 0, 1, 0, 1, 0], "tag": "pavement"},
 	],
 	"corridors": [{
 		"rect": [0, 0, 0.1, 0, 1, 0, 0.1, 0.4],
 		"walls": [0, 1],
-		"wallTags": {"0":{"west":"clay"},"1":{"east":"clay"}},
+		"wallTags": {"0":{"west":"outside_front","south":"outside_front","north":"outside_front","east":"inside_front"},"1":{"east":"outside_front","south":"outside_front","north":"outside_front","west":"inside_front"}},
 		"windows": [
 			{
 				"direction": 0,
@@ -54,7 +56,7 @@
 	{
 		"rect": [0.5, -0.2, 0.1, 0.4, 0.5, 0.2, 1, 0],
 		"walls": [3],
-		"wallTags": {"3":{"south":"concrete"}},
+		"wallTags": {"3":{"south":"outside_end","west":"outside_end","east":"outside_end","north":"inside_end"}},
 		"windows": [
 			{
 				"direction": 3,
@@ -67,7 +69,7 @@
 	"singles": [{
 		"rect": [0.4, -0.2, 0, 0, 0.6, 0.2, 0.1, 0],
 		"direction": 3,
-		"wallTags": {"2":{"north":"clay"}},
+		"wallTags": {"2":{"north":"outside_front","east":"outside_front","west":"outside_front","south":"inside_front"}},
 		"doors": [
 			{
 				"direction": 3,
@@ -86,7 +88,7 @@
 	"rows": [{
 		"rect": [0, 0, 0, 0, 0.4, -0.2, 0.1, 0],
 		"direction": 3,
-		"wallTags": {"0":{"west":"clay","north":"clay"},"2":{"north":"clay","west":"clay"}},
+		"wallTags": {"0":{"west":"outside_front","north":"outside_front","south":"outside_front","east":"inside_front"},"2":{"north":"outside_front","west":"outside_front","south":"inside_front","east":"outside_front"}},
 		"doors": [
 			{
 				"direction": 3,
@@ -107,7 +109,7 @@
 	{
 		"rect": [0.6, 0.2, 0, 0, 1, 0, 0.1, 0],
 		"direction": 3,
-		"wallTags": {"1":{"east":"clay","north":"clay"},"2":{"east":"clay","north":"clay"}},
+		"wallTags": {"1":{"east":"outside_front","north":"outside_front","south":"outside_front","west":"inside_front"},"2":{"east":"outside_front","north":"outside_front","west":"outside_front","south":"inside_front"}},
 		"doors": [
 			{
 				"direction": 3,
@@ -128,7 +130,7 @@
 	{
 		"rect": [0, 0, 0.1, 0.4, 0.4, -1, 0.2, 0.4],
 		"direction": 2,
-		"wallTags": {"0":{"west":"clay","south":"clay"},"3":{"west":"clay","south":"clay"}},
+		"wallTags": {"0":{"west":"outside_front","south":"outside_front","north":"outside_front","east":"inside_front"},"3":{"west":"outside_front","south":"outside_front","east":"outside_front","north":"inside_front"}},
 		"doors": [
 			{
 				"direction": 2,
@@ -149,7 +151,7 @@
 	{
 		"rect": [0.6, 1, 0.1, 0.4, 1, 0, 0.2, 0.4],
 		"direction": 2,
-		"wallTags": {"1":{"east":"clay","south":"clay"},"3":{"south":"clay","east":"clay"}},
+		"wallTags": {"1":{"east":"outside_front","south":"outside_front","north":"outside_front","west":"inside_front"},"3":{"south":"outside_front","east":"outside_front","west":"outside_front","north":"inside_front"}},
 		"doors": [
 			{
 				"direction": 2,
@@ -170,7 +172,7 @@
 	{
 		"rect": [0.4, -0.2, 0.2, 0.4, 0.5, -0.2, 1, 0],
 		"direction": 1,
-		"wallTags": {"0":{"west":"concrete","south":"concrete"},"3":{"south":"concrete","west":"concrete"}},
+		"wallTags": {"0":{"west":"outside_end","south":"outside_end","north":"outside_end","east":"inside_end"},"3":{"south":"outside_end","west":"outside_end","east":"outside_end","north":"inside_end"}},
 		"doors": [
 			{
 				"direction": 1,
@@ -191,7 +193,7 @@
 	{
 		"rect": [0.5, 0.2, 0.2, 0.4, 0.6, 0.2, 1, 0],
 		"direction": 0,
-		"wallTags": {"1":{"east":"concrete"},"3":{"east":"concrete","south":"concrete"}},
+		"wallTags": {"1":{"east":"outside_end","south":"outside_end","north":"outside_end","west":"inside_end"},"3":{"east":"outside_end","south":"outside_end","west":"outside_end","north":"inside_end"}},
 		"doors": [
 			{
 				"direction": 0,

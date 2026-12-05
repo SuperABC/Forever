@@ -26,7 +26,8 @@
       "building_office_high",
       "building_airport",
       "building_train_station",
-      "building_port"
+      "building_port",
+      "building_residence_middle"
    ],
    "component_mods" : [
       "component_residence",

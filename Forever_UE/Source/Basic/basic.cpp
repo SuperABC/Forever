@@ -163,13 +163,13 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 	static const string kRoomEmpty = "room_empty";
 
 	static vector<pair<string, vector<string>>> dependencies = {
-		{ ResidenceHighZone::GetId(), { ResidenceHighBuilding::GetId() } }, // 内部建筑，缺了只剩一圈空围墙
+		{ ResidenceHighZone::GetId(), { ResidenceMiddleBuilding::GetId() } }, // 内部建筑(中密度side/nshape，园区没有车行道)，缺了只剩一圈空围墙
 		{ ResidenceMiddleZone::GetId(), { ResidenceMiddleBuilding::GetId() } }, // 内部建筑
 		{ ResidenceLowZone::GetId(), { ResidenceLowBuilding::GetId() } }, // 内部建筑
 
 		{ ResidenceHighBuilding::GetId(), { ResidenceComponent::GetId(), RestaurantComponent::GetId(), MeetingComponent::GetId(), ResidenceRoom::GetId(), RestaurantRoom::GetId(), MeetingRoom::GetId(), ParkingRoom::GetId() } }, // 地下室停车库；twin的1/2楼single是党派会议室
-		{ ResidenceMiddleBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId(), kRoomEmpty } },
-		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId(), kRoomEmpty } },
+		{ ResidenceMiddleBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } }, // side/nshape
+		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } }, // 固定Mohar模型(布局拷贝自building_mohar)
 		{ CommerceHighBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), kRoomEmpty } },
 		{ CommerceMiddleBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } },
 		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } },

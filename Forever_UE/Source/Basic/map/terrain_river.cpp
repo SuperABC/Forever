@@ -125,14 +125,14 @@ void RiverTerrain::SetupTexture() {
 	// 河岸泥地，水深0.2~1.2米渐变到河床碎石。
 	// 贴图是工程里的Megascans Surface资产(颜色/法线/ORM三张)，字段顺序：name, diffuse, normal, orm, roughness, tileMeters, triplanar。
 	const TerrainMaterialLayer mud{ "river_mud",
-		"/Game/3rdParty/Megascans/Surfaces/Soil_Mud_olsfA0/Medium/olsfA0_tier_2/Textures/T_olsfA0_2K_B.T_olsfA0_2K_B",
-		"/Game/3rdParty/Megascans/Surfaces/Soil_Mud_olsfA0/Medium/olsfA0_tier_2/Textures/T_olsfA0_2K_N.T_olsfA0_2K_N",
-		"/Game/3rdParty/Megascans/Surfaces/Soil_Mud_olsfA0/Medium/olsfA0_tier_2/Textures/T_olsfA0_2K_ORM.T_olsfA0_2K_ORM",
+		"/Game/3rdParty/Megascans/Terrain/Soil_Mud_olsfA0/Low/olsfA0_tier_3/Textures/T_olsfA0_1K_B.T_olsfA0_1K_B",
+		"/Game/3rdParty/Megascans/Terrain/Soil_Mud_olsfA0/Low/olsfA0_tier_3/Textures/T_olsfA0_1K_N.T_olsfA0_1K_N",
+		"/Game/3rdParty/Megascans/Terrain/Soil_Mud_olsfA0/Low/olsfA0_tier_3/Textures/T_olsfA0_1K_ORM.T_olsfA0_1K_ORM",
 		"", 3.f, false };
 	const TerrainMaterialLayer gravel{ "river_gravel",
-		"/Game/3rdParty/Megascans/Surfaces/Round_Gravel_okosxhp0/Medium/okosxhp0_tier_2/Textures/T_okosxhp0_2K_B.T_okosxhp0_2K_B",
-		"/Game/3rdParty/Megascans/Surfaces/Round_Gravel_okosxhp0/Medium/okosxhp0_tier_2/Textures/T_okosxhp0_2K_N.T_okosxhp0_2K_N",
-		"/Game/3rdParty/Megascans/Surfaces/Round_Gravel_okosxhp0/Medium/okosxhp0_tier_2/Textures/T_okosxhp0_2K_ORM.T_okosxhp0_2K_ORM",
+		"/Game/3rdParty/Megascans/Terrain/Round_Gravel_okosxhp0/Low/okosxhp0_tier_3/Textures/T_okosxhp0_1K_B.T_okosxhp0_1K_B",
+		"/Game/3rdParty/Megascans/Terrain/Round_Gravel_okosxhp0/Low/okosxhp0_tier_3/Textures/T_okosxhp0_1K_N.T_okosxhp0_1K_N",
+		"/Game/3rdParty/Megascans/Terrain/Round_Gravel_okosxhp0/Low/okosxhp0_tier_3/Textures/T_okosxhp0_1K_ORM.T_okosxhp0_1K_ORM",
 		"", 2.f, false };
 	SetMaterial(mud, gravel, TerrainMaterialSelector::WaterDepth, 0.2f, 1.2f);
 }

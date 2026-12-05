@@ -29,7 +29,7 @@
 2. 物理资产：只保留一个Box(或凸包)覆盖船体，`Physics Type=Simulated`，质量按船估(拖网渔船约8000kg量级，浮力质量无关)，线/角阻尼0；**取消"默认禁用碰撞"**。
 3. 新建蓝图`/Game/3rdParty/Trawler/Actor/BP_BoatElement`，父类`BoatElement`：`CarMesh`的Skeletal Mesh/Physics Asset填上面的(不用设Anim Class)；`Vehicle Movement`的`Wheel Setups`**保持空**；Details里`Boat|Float`按船调`draft`(船底入水深度)，船体不规则时填`floatPoints`；`Boat|Drive`调推力/阻力/`thrustUpRatio`(跳的程度)，`bCustomThrustPoint`+`thrustPoint`指螺旋桨位置；`Boat|Steer`调转向；`Boat|Wake`调`wakeOffset`(船尾偏移)和浪花外观；`CameraBoom`的臂长/高度。路径要和`BoatVehicle::blueprintPath`一致。
 4. 蓝图没做好之前船不生成(`LoadClass`失败只打警告)，其余不受影响。
-5. 之后在布局编辑器里按真实船长调`preset_port_fg`的船位矩形，必要时改`BoatVehicle`的`size`/`exitOffset`。
+5. 之后在布局编辑器里按真实船长调`preset_station_ship_fg`的船位矩形，必要时改`BoatVehicle`的`size`/`exitOffset`。
 
 ## 依赖关系
 
