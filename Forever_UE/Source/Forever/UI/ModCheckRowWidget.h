@@ -9,7 +9,8 @@ class UCheckBox;
 class UEditableTextBox;
 class UButton;
 
-// 一行=一个mod id的勾选框。被依赖(bLocked)且已勾选时整行变灰不能取消；被依赖但未勾选时文字标红。
+// 一行=一个mod id的勾选框。被存在依赖(bLocked)且已勾选时整行变灰不能取消；被存在依赖但未勾选时文字标红；
+// 只被消费依赖(bConsumed)且未勾选时文字标黄(提示，不锁定)。
 // 切换时调ForeverConfigBridgeSubsystem::SetModEnabled，再调SetRowData传入的回调(拥有者UModPanelWidget刷新列表)做级联刷新。
 UCLASS()
 class FOREVER_API UModCheckRowWidget : public UUserWidget
@@ -17,9 +18,11 @@ class FOREVER_API UModCheckRowWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	// InDependents：被依赖时是谁在依赖它，鼠标悬停在这一行(含勾选框)上时用提示框列出来；没被依赖时为空，不显示提示。
+	// InDependents：被存在依赖时是谁在依赖它；InConsumers：被消费依赖时是哪些已启用mod消费它。
+	// 鼠标悬停在这一行(含勾选框)上时用提示框列出来；两个都为空时不显示提示。
 	void SetRowData(const FString& InDllPath, const FString& InConceptKey, const FString& InModId,
-		bool bEnabled, bool bLocked, const TArray<FString>& InDependents, TFunction<void()> InOnChanged);
+		bool bEnabled, bool bLocked, const TArray<FString>& InDependents,
+		bool bConsumed, const TArray<FString>& InConsumers, TFunction<void()> InOnChanged);
 
 	// 单选行（主线剧情列表用）：勾选=被选中，选中的那行勾选框禁用（不能取消，只能选别的来切换）；
 	// 勾上未选中的行时调InOnSelect(modId)，由调用方改选并刷新整个列表。不经过Bridge::SetModEnabled。

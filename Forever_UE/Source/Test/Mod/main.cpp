@@ -43,7 +43,8 @@ namespace {
 		bool tested = false;                       // false=--with带进来的，只提供id
 		bool explicitFile = false;                 // 命令行里直接点名的文件(不是从目录里扫出来的)
 		vector<pair<string, string>> ids;          // (conceptKey, modId)
-		vector<pair<string, vector<string>>> dependencies; // GetModDependencies
+		vector<pair<string, vector<string>>> dependencies; // GetModDependencies(存在依赖)
+		vector<pair<string, vector<string>>> consumptions; // GetModConsumptions(消费依赖，可选导出)
 		bool exportsBindModHost = false;
 	};
 
@@ -240,6 +241,9 @@ namespace {
 				if (auto getDependencies = reinterpret_cast<void* (*)()>(GetProcAddress(dll.handle, kModDependenciesSymbol))) {
 					if (void* raw = getDependencies()) dll.dependencies = *static_cast<vector<pair<string, vector<string>>>*>(raw);
 				}
+				if (auto getConsumptions = reinterpret_cast<void* (*)()>(GetProcAddress(dll.handle, kModConsumptionsSymbol))) {
+					if (void* raw = getConsumptions()) dll.consumptions = *static_cast<vector<pair<string, vector<string>>>*>(raw);
+				}
 				// 把宿主的随机host和debugf输出函数交给它(和游戏里ModLoader做的一样)，mod里的GetRandom才走受种子控制的流。
 				if (auto bind = reinterpret_cast<void(*)(const ModHostBinding*)>(GetProcAddress(dll.handle, kBindModHostSymbol))) {
 					dll.exportsBindModHost = true;
@@ -299,11 +303,21 @@ namespace {
 						"no loaded dll provides it; pass the dll that does with --with");
 				}
 			}
+			// 消费依赖：声明方必须是自己的id；被消费的id缺了游戏照常运行，所以只记一条提示，不算失败(可能写错了id，也可能就是可选的)。
+			for (const auto& [modId, consumedIds] : dll.consumptions) {
+				run.Check(ownIds.count(modId) > 0, "GetModConsumptions entry belongs to this dll: '" + modId + "' (" + dllName + ")",
+					"the dll declares consumptions for a mod id it does not provide");
+				for (const string& consumedId : consumedIds) {
+					if (!knownIds.count(consumedId)) {
+						run.Note("consumed mod not loaded (fine if it is optional, check the id otherwise): '" + modId + "' -> '" + consumedId + "'");
+					}
+				}
+			}
 		}
 
 		// ---- 依赖不能成环 ----
-		// 配置界面把"被某个已启用的mod依赖"的mod锁成不能取消。成环的几个mod一旦都启用就互相锁死，哪个都关不掉。
-		// 图用加载进来的全部dll的声明来建。
+		// 配置界面把"被某个已启用的mod存在依赖"的mod锁成不能取消。成环的几个mod一旦都启用就互相锁死，哪个都关不掉。
+		// 图用加载进来的全部dll的存在依赖声明来建；消费依赖不锁定，不参与。
 		{
 			map<string, set<string>> graph;
 			for (const LoadedDll& dll : dlls) {

@@ -62,7 +62,8 @@ concept,真正`LoadLibraryA`并常驻句柄、解析`RegisterMod<Concept>`/`Fini
 `LoadLibrary`里顺带读取，不在描述符表里(表的行是3个per-concept符号)。返回内容是这个DLL里**每个mod id各自**的
 依赖列表配对表(`vector<pair<modId, vector<depId>>>`，静态对象指针，调用方只读不释放，和`GetMod<Concept>`
 同一套约定)，一个DLL注册的多个互不相关的mod可以各自声明不同依赖；依赖表只按modId做键(要求id跨concept不重名，见CONVENTIONS §5)，
-不带concept。给游戏启动配置界面的依赖校验用，见`config.md`。
+不带concept。给游戏启动配置界面的依赖校验用，见`config.md`。这是存在依赖；同格式的可选导出`kModConsumptionsSymbol`
+(`GetModConsumptions`)是消费依赖，只给配置界面标黄，见`Dependence/common/mod.md`"依赖的两种"。
 
 ## 依赖关系
 

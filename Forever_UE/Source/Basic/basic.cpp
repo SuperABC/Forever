@@ -153,18 +153,17 @@
 
 using namespace std;
 
-// 每个mod id声明依赖的mod id列表，约束见basic.md。
+// 每个mod id声明的存在依赖/消费依赖，判定标准见basic.md"依赖"。
 // 把宿主的随机host和debugf输出函数绑进本DLL自己那份Dependence，见Dependence/common/mod.md
 FOREVER_MOD_BIND_HOST
 
+// 存在依赖：缺了它，这个mod即使生成出来也是坏的(空楼、空园区、没有岗位的组织、有轨道没车的线路、用不了的武器资产……)。
 extern "C" __declspec(dllexport) void* GetModDependencies() {
 	// Forever_Mod/Empty里的占位mod，见basic.md。
 	static const string kRoomEmpty = "room_empty";
 
 	static vector<pair<string, vector<string>>> dependencies = {
-		{ RiverTerrain::GetId(), { MountainTerrain::GetId() } }, // 河从山体里流出来
-
-		{ ResidenceHighZone::GetId(), { ResidenceHighBuilding::GetId() } }, // 内部建筑
+		{ ResidenceHighZone::GetId(), { ResidenceHighBuilding::GetId() } }, // 内部建筑，缺了只剩一圈空围墙
 		{ ResidenceMiddleZone::GetId(), { ResidenceMiddleBuilding::GetId() } }, // 内部建筑
 		{ ResidenceLowZone::GetId(), { ResidenceLowBuilding::GetId() } }, // 内部建筑
 
@@ -186,39 +185,28 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ MoharBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } },
 
 
-		{ ShopOrganization::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ShopSalerJob::GetId(), WarehouseKeeperJob::GetId() } }, // 按component/room类型生成岗位
-		{ RestaurantOrganization::GetId(), { RestaurantComponent::GetId(), RestaurantRoom::GetId(), RestaurantWaiterJob::GetId() } },
-		{ VideoCompanyOrganization::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), VideoMakerJob::GetId() } },
-		{ ManufactureOrganization::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId(), FactoryWorkerJob::GetId() } },
+		// 组织按岗位id生成岗位，缺了岗位就是一个没人上班的空壳组织。
+		{ ShopOrganization::GetId(), { ShopSalerJob::GetId(), WarehouseKeeperJob::GetId() } },
+		{ RestaurantOrganization::GetId(), { RestaurantWaiterJob::GetId() } },
+		{ VideoCompanyOrganization::GetId(), { VideoMakerJob::GetId() } },
+		{ ManufactureOrganization::GetId(), { FactoryWorkerJob::GetId() } },
 
-		// 托管型：Manufacture只从房间的manufactureTypes生成、Storage只从房间的storageType生成，没有房间就不会出现，所以它们依赖房间。
-		// 房间不反过来依赖它们(房间用字段点名了它们，但缺了只是少条产线/少个仓库，而且两边都声明会成环)。
-		{ FarmManufacture::GetId(), { FarmRoom::GetId(), WheatProduct::GetId() } },
-		{ RanchManufacture::GetId(), { RanchRoom::GetId(), BeefProduct::GetId() } },
-		{ FoodFactoryManufacture::GetId(), { FoodFactoryRoom::GetId(), BurgerProduct::GetId() } },
-		{ ShopStorage::GetId(), { WarehouseRoom::GetId() } }, // storageType="storage_shop"
-		{ RestaurantStorage::GetId(), { RestaurantRoom::GetId() } }, // storageType="storage_restaurant"
-		{ BurgerProduct::GetId(), { WheatProduct::GetId(), BeefProduct::GetId() } }, // 配方：小麦+牛肉做汉堡
-		// 仓库和产品靠分类标签(categories)匹配，不按id引用。
-		{ WheatStorage::GetId(), { WheatProduct::GetId() } },
-		{ BeefStorage::GetId(), { BeefProduct::GetId() } },
-		{ BurgerStorage::GetId(), { BurgerProduct::GetId() } },
+		// 工坊产出的产品，缺了产能为0、什么都不生产。
+		{ FarmManufacture::GetId(), { WheatProduct::GetId() } },
+		{ RanchManufacture::GetId(), { BeefProduct::GetId() } },
+		{ FoodFactoryManufacture::GetId(), { BurgerProduct::GetId() } },
 
-		// 线路按stationType匹配站点、按vehicleType(id)生成车辆。
-		{ BusRoute::GetId(), { BusStation::GetId(), BusVehicle::GetId() } },
-		{ TrainRoute::GetId(), { TrainStation::GetId(), TrainVehicle::GetId() } },
-		{ AirRoute::GetId(), { AirStation::GetId(), PlaneVehicle::GetId() } },
-		// 楼里的站点只从带stationMod的楼生成(Traffic::InitStations)，没有楼就不会出现站点，所以站点依赖楼；楼没有站点mod只是少个站点。公交站是路边站，不依赖楼。
-		{ TrainStation::GetId(), { TrainStationBuilding::GetId() } },
-		{ AirStation::GetId(), { AirportBuilding::GetId() } },
+		// 线路按vehicleType(id)生成车辆，缺了轨道照修(可能拆楼)、一辆车都没有。
+		{ BusRoute::GetId(), { BusVehicle::GetId() } },
+		{ TrainRoute::GetId(), { TrainVehicle::GetId() } },
+		{ AirRoute::GetId(), { PlaneVehicle::GetId() } },
 
-		{ BurgerAsset::GetId(), { BurgerProduct::GetId() } }, // productType：商店零售价
-		{ PistolWeapon::GetId(), { PistolAmmoAsset::GetId() } }, // 换弹消耗的备弹
+		{ PistolWeapon::GetId(), { PistolAmmoAsset::GetId() } }, // 换弹消耗的备弹，缺了打完一匣就没法换弹
 		{ RifleWeapon::GetId(), { RifleAmmoAsset::GetId() } },
 		{ ShotgunWeapon::GetId(), { ShotgunAmmoAsset::GetId() } },
 		{ SniperWeapon::GetId(), { SniperAmmoAsset::GetId() } },
 		{ RpgWeapon::GetId(), { RpgAmmoAsset::GetId() } },
-		{ PistolWeaponAsset::GetId(), { PistolWeapon::GetId() } }, // 在肩膀上激活时装备的武器(AssetMod::weaponType)
+		{ PistolWeaponAsset::GetId(), { PistolWeapon::GetId() } }, // 在肩膀上激活时装备的武器(AssetMod::weaponType)，缺了这件资产用不了
 		{ RifleWeaponAsset::GetId(), { RifleWeapon::GetId() } },
 		{ ShotgunWeaponAsset::GetId(), { ShotgunWeapon::GetId() } },
 		{ SniperWeaponAsset::GetId(), { SniperWeapon::GetId() } },
@@ -226,6 +214,45 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ CameraWeaponAsset::GetId(), { CameraWeapon::GetId() } }, // 相机不用弹药，没有对应的弹药资产依赖
 	};
 	return (void*)&dependencies;
+}
+
+// 消费依赖：缺了它，这个mod只是不会生成/少一种来源/少点东西，游戏照常运行；配置界面只标黄提示。
+extern "C" __declspec(dllexport) void* GetModConsumptions() {
+	static vector<pair<string, vector<string>>> consumptions = {
+		{ RiverTerrain::GetId(), { MountainTerrain::GetId() } }, // 河只从山体格子流出来，没有山就没有河
+
+		// 组织只挑"要求的组件都有"的楼来成立，组件/房间缺了这个组织就不会出现。
+		{ ShopOrganization::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId() } },
+		{ RestaurantOrganization::GetId(), { RestaurantComponent::GetId(), RestaurantRoom::GetId() } },
+		{ VideoCompanyOrganization::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId() } },
+		{ ManufactureOrganization::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId() } },
+
+		// 工坊/仓库只从房间的manufactureTypes/storageType生成，同一种工坊可以开在几种房间里，没有房间就不会出现。
+		// 房间不反过来依赖它们(缺了只是少条产线/少个仓库)。
+		{ FarmManufacture::GetId(), { FarmRoom::GetId() } },
+		{ RanchManufacture::GetId(), { RanchRoom::GetId() } },
+		{ FoodFactoryManufacture::GetId(), { FoodFactoryRoom::GetId() } },
+		{ ShopStorage::GetId(), { WarehouseRoom::GetId() } }, // storageType="storage_shop"
+		{ RestaurantStorage::GetId(), { RestaurantRoom::GetId() } }, // storageType="storage_restaurant"
+
+		// 配方原料：缺了照样生产汉堡，原料按缺口外购。
+		{ BurgerProduct::GetId(), { WheatProduct::GetId(), BeefProduct::GetId() } },
+		// 仓库和产品靠分类标签(categories)匹配，缺了这类货就不会流进来。
+		{ WheatStorage::GetId(), { WheatProduct::GetId() } },
+		{ BeefStorage::GetId(), { BeefProduct::GetId() } },
+		{ BurgerStorage::GetId(), { BurgerProduct::GetId() } },
+
+		// 线路按stationType匹配站点，一个站都匹配不到这条线路就不生成。
+		{ BusRoute::GetId(), { BusStation::GetId() } },
+		{ TrainRoute::GetId(), { TrainStation::GetId() } },
+		{ AirRoute::GetId(), { AirStation::GetId() } },
+		// 楼里的站点只从带stationMod的楼生成(Traffic::InitStations)，没有楼就不会出现站点。公交站是路边站，不消费楼。
+		{ TrainStation::GetId(), { TrainStationBuilding::GetId() } },
+		{ AirStation::GetId(), { AirportBuilding::GetId() } },
+
+		{ BurgerAsset::GetId(), { BurgerProduct::GetId() } }, // productType：商店零售价，缺了商店里就不卖它
+	};
+	return (void*)&consumptions;
 }
 
 extern "C" __declspec(dllexport) void* GetModTerrains() {

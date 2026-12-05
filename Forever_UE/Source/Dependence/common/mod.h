@@ -136,8 +136,13 @@ const std::vector<ModConceptDescriptor>& GetModConceptDescriptors();
 const ModConceptDescriptor* FindModConceptDescriptor(const std::string& conceptKey);
 
 // 整个dll只有一份的导出符号，返回这个dll里每个mod id各自的依赖列表(std::vector<std::pair<modId, std::vector<depId>>>*)，
-// 静态对象指针、调用方只读不释放；不在GetModConceptDescriptors表里(表的行是3个per-concept符号)。
+// 静态对象指针、调用方只读不释放；不在GetModConceptDescriptors表里(表的行是3个per-concept符号)。两种依赖，见mod.md"依赖的两种"：
+// 存在依赖(GetModDependencies，必须导出)：缺了它，这个mod即使生成出来也是坏的(楼点名的房间/组件→空楼、
+//   组织要生成的岗位→空壳组织、线路的车辆→没车跑)。配置界面标红、开局校验拦截、读档校验报错。
 inline constexpr const char* kModDependenciesSymbol = "GetModDependencies";
+// 消费依赖(GetModConsumptions，可选导出，格式同上)：缺了游戏照常运行，只是这个mod不会生成/没东西可用
+//   (工坊只从点名它的房间里生成，汉堡工坊可以在A类或B类食品厂房间，不要求都在)。只在配置界面提示(标黄)，不校验。
+inline constexpr const char* kModConsumptionsSymbol = "GetModConsumptions";
 
 // ---- 宿主绑定 ----
 // 每个mod dll静态链接各自一份Dependence，随机流的host、debugf的输出函数在dll里都是它自己的那份。
@@ -153,7 +158,7 @@ inline ModHostBinding CurrentModHostBinding() { return { GetRandomHost(), GetDeb
 // Dependence的二进制接口版本。**Dependence有任何改动(头文件、mod.h、实现)都把它+1**：mod dll静态链接了编译那一刻的
 // Dependence，宿主只加载版本和自己一致的dll，不一致说明mod是拿旧(或新)的Dependence编的，虚表/结构体布局可能对不上，
 // 跨dll调用会读越界或崩溃。版本号编进mod dll(FOREVER_MOD_BIND_HOST导出GetDependenceVersion)，见mod.md"Dependence版本"。
-#define FOREVER_DEPENDENCE_VERSION 1
+#define FOREVER_DEPENDENCE_VERSION 2
 
 // mod dll导出的int GetDependenceVersion()：返回编这个dll时的FOREVER_DEPENDENCE_VERSION。没导出(这个机制之前编的dll)按0算。
 inline constexpr const char* kDependenceVersionSymbol = "GetDependenceVersion";

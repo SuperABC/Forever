@@ -59,6 +59,8 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
 - 导出`BindModHost`(入口cpp写`FOREVER_MOD_BIND_HOST`；没有的话这个dll里的`GetRandom`不受种子控制、`debugf`进不了宿主的日志，
   见`Dependence/common/mod.md`"宿主绑定")。
 - 至少提供一个mod。
+- 消费依赖(`GetModConsumptions`，可选导出)：声明方必须是这个dll自己的id；被消费的id没有加载进来的dll提供时只记一条提示(Note)，不算失败——
+  消费依赖缺了游戏照常运行，可能本来就是可选的，也可能是id写错了，自己看一眼。消费依赖不参与成环检查(配置界面不锁定它)。
 - `GetModDependencies`声明的依赖：声明方必须是这个dll自己提供的id；被依赖的id必须由加载进来的某个dll提供(否则用`--with`带上)。
 - **依赖不能成环**(含自己依赖自己)：配置界面把"被某个已启用的mod依赖"的mod锁成不能取消，成环的几个mod一旦都启用就互相锁死。
   环按加载进来的全部dll的声明来找，失败信息里列出`a -> b -> a`。

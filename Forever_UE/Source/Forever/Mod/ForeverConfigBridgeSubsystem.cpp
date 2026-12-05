@@ -61,6 +61,16 @@ TArray<FModRow> UForeverConfigBridgeSubsystem::GetModRows() const {
 	TArray<FModRow> rows;
 	TMap<FString, TArray<FString>> required = ComputeRequiredModIds();
 
+	// 消费依赖：只收已启用mod声明的，key=被消费的mod id，value=消费它的已启用mod id。只用来提示，不锁定。
+	TMap<FString, TArray<FString>> consumed;
+	for (const Config::ModEntry& entry : Config::GetModEnables()) {
+		if (!entry.enabled) continue;
+		FString consumer = UTF8_TO_TCHAR(entry.modId.c_str());
+		for (const std::string& id : Config::GetModConsumptions(entry.modId)) {
+			consumed.FindOrAdd(UTF8_TO_TCHAR(id.c_str())).AddUnique(consumer);
+		}
+	}
+
 	for (const Config::ModEntry& entry : Config::GetModEnables()) {
 		FModRow row;
 		row.DllPath = UTF8_TO_TCHAR(entry.dllPath.c_str());
@@ -71,6 +81,10 @@ TArray<FModRow> UForeverConfigBridgeSubsystem::GetModRows() const {
 		if (const TArray<FString>* dependents = required.Find(row.ModId)) {
 			row.bLocked = true;
 			row.Dependents = *dependents;
+		}
+		if (const TArray<FString>* consumers = consumed.Find(row.ModId)) {
+			row.bConsumed = true;
+			row.Consumers = *consumers;
 		}
 		rows.Add(row);
 	}

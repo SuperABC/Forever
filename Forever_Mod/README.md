@@ -105,11 +105,13 @@ lambda内部完成到基类指针的隐式转换。
   Dependence一改(版本号+1)你的dll就必须重编，否则游戏不加载、日志里有一条Error(见`Dependence/common/mod.md`"Dependence版本")。
 - 打日志用`debugf(DebugLevel::Warning, "...\n", ...)`(`common/utility.h`，级别`Log`/`Warning`/`Error`)：游戏里进`Forever.log`(类别`LogForeverCore`)，
   ModTest里打到标准错误。
-- 导出`GetModDependencies`，声明自己每个mod id依赖哪些mod id(配置界面据此联动启用：启用了你的mod，它依赖的mod也必须启用)，
-  写法照`Empty/Cpp/Empty/mod_empty.cpp`。依赖按语义写——"没有它我这个mod就没意义/不能工作"：楼依赖它用到的房间、组件和脚本，
-  组织依赖岗位，线路依赖站点和载具；只能从别的mod里生成的(挂在楼上的站点、房间里的仓库和工坊)依赖它的宿主。
-  脚本不需要C++逻辑时`scriptModName`留空即可(脚本不带ScriptMod)，不产生任何依赖。
-  **依赖不能成环**：A依赖B、B又依赖A，两个都启用后在配置界面里互相锁死，哪个都关不掉。
+- 声明依赖，分两种(区别见`Dependence/common/mod.md`"依赖的两种"，Basic的完整例子见`Forever_UE/Source/Basic/basic.cpp`)：
+  - 导出`GetModDependencies`(必须，没有依赖就返回空表)：**存在依赖**——没有它，你的mod生成出来也是坏的。楼依赖它`AssignRoom`的房间和组件，
+    组织依赖它生成的岗位，线路依赖它的载具。配置界面里缺了标红并拦截开局，启用了你的mod，它依赖的mod也必须启用。写法照`Empty/Cpp/Empty/mod_empty.cpp`。
+  - 导出`GetModConsumptions`(可选，格式同上)：**消费依赖**——没有它，你的mod只是不会生成/少一种来源。只从别的mod里生成的(挂在楼上的站点、
+    房间里的仓库和工坊)消费它的宿主；同一种工坊可以开在几种房间里，不要求都在。配置界面里缺了只标黄提示，不拦开局。
+  - 脚本不需要C++逻辑时`scriptModName`留空即可(脚本不带ScriptMod)，不产生任何依赖。
+  - **存在依赖不能成环**：A依赖B、B又依赖A，两个都启用后在配置界面里互相锁死，哪个都关不掉。消费依赖不锁定，不受这个限制。
 
 ## dll的生命周期
 

@@ -122,7 +122,9 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
   `(concept, modId)`里出现过就算数（不看id的格式）；
   `GetModDependences(modId)`按modId查`AddDllPath`探测阶段缓存的、来自
   `GetModDependences()`导出符号的依赖声明——粒度是单个mod id，不是DLL：同一个DLL
-  注册的多个mod可以各自声明不同的依赖，不需要共用一份。
+  注册的多个mod可以各自声明不同的依赖，不需要共用一份。这是**存在依赖**(缺了不能运行，开局/读档校验)。
+  `GetModConsumptions(modId)`同理查`GetModConsumptions`导出符号(可选)的**消费依赖**(缺了只是不生成)，只给配置界面标黄用，
+  不参与任何校验。两种的区别见`Dependence/common/mod.md`"依赖的两种"。
 
 - **`GetLayouts()`不去重**：`BuildingLayoutLibrary`按文件basename为key，同名`.layout`后加载的会覆盖先加载的，
   调用方自己保证不重复摆放同名模板。

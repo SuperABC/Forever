@@ -65,7 +65,8 @@ void UModCheckRowWidget::HandleArgsDetailClicked() {
 }
 
 void UModCheckRowWidget::SetRowData(const FString& InDllPath, const FString& InConceptKey,
-	const FString& InModId, bool bEnabled, bool bLocked, const TArray<FString>& InDependents, TFunction<void()> InOnChanged) {
+	const FString& InModId, bool bEnabled, bool bLocked, const TArray<FString>& InDependents,
+	bool bConsumed, const TArray<FString>& InConsumers, TFunction<void()> InOnChanged) {
 	dllPath = InDllPath;
 	conceptKey = InConceptKey;
 	modId = InModId;
@@ -75,6 +76,8 @@ void UModCheckRowWidget::SetRowData(const FString& InDllPath, const FString& InC
 	// 勾选框保持未勾选且可点，勾上之后刷新成前一种状态。
 	const bool bRequiredMissing = bLocked && !bEnabled;
 	const bool bLockedOn = bLocked && bEnabled;
+	// 消费依赖只提示：有已启用的mod消费它、它自己没勾选时标黄(标红优先)，不锁定也不拦开局。
+	const bool bConsumedMissing = bConsumed && !bEnabled && !bRequiredMissing;
 
 	if (ModIdLabel) {
 		ModIdLabel->SetText(FText::FromString(modId));
@@ -82,7 +85,8 @@ void UModCheckRowWidget::SetRowData(const FString& InDllPath, const FString& InC
 			defaultLabelColor = ModIdLabel->GetColorAndOpacity();
 			bDefaultLabelColorCaptured = true;
 		}
-		ModIdLabel->SetColorAndOpacity(bRequiredMissing ? FSlateColor(FLinearColor::Red) : defaultLabelColor);
+		ModIdLabel->SetColorAndOpacity(bRequiredMissing ? FSlateColor(FLinearColor::Red)
+			: bConsumedMissing ? FSlateColor(FLinearColor::Yellow) : defaultLabelColor);
 	}
 	if (EnableCheckBox) {
 		EnableCheckBox->SetIsChecked(bEnabled);
@@ -106,8 +110,16 @@ void UModCheckRowWidget::SetRowData(const FString& InDllPath, const FString& InC
 
 	// 悬停提示：Slate对禁用(变灰)的控件照样显示ToolTip。没被依赖时不设提示。
 	UWidget* tooltip = nullptr;
+	FString dependencyText;
 	if (bLocked && InDependents.Num() > 0) {
-		tooltip = BuildDependentsToolTip(TEXT("被以下内容依赖：\n") + FString::Join(InDependents, TEXT("\n")));
+		dependencyText = TEXT("被以下内容依赖(必须启用)：\n") + FString::Join(InDependents, TEXT("\n"));
+	}
+	if (bConsumed && InConsumers.Num() > 0) {
+		if (!dependencyText.IsEmpty()) dependencyText += TEXT("\n\n");
+		dependencyText += TEXT("被以下mod消费(不启用也能开局，只是它们可能不会生成)：\n") + FString::Join(InConsumers, TEXT("\n"));
+	}
+	if (!dependencyText.IsEmpty()) {
+		tooltip = BuildDependentsToolTip(dependencyText);
 	}
 	if (!tooltip && bEnabled && Config::IsUniqueConcept(TCHAR_TO_UTF8(*conceptKey))) {
 		tooltip = BuildDependentsToolTip(TEXT("这类mod必须且只能启用一个，选择其它项来切换"));

@@ -6,8 +6,9 @@
 
 ## 关键设计
 
-- 状态：被依赖(`bLocked`)且已勾选 -> 勾选框禁用不能取消、名字半透明(整行保持可用，参数控件仍可编辑)；被依赖但还没勾选 -> 文字标红、勾选框保持未勾选且可点。标红后靠首次`SetRowData`记下的`defaultLabelColor`还原。
-- 悬停提示：被依赖时，鼠标悬停该行(含勾选框)用提示框(`BuildDependentsToolTip`，深色背景+放大字号)列出依赖它的mod；没被依赖则不显示。
+- 状态：被存在依赖(`bLocked`)且已勾选 -> 勾选框禁用不能取消、名字半透明(整行保持可用，参数控件仍可编辑)；被存在依赖但还没勾选 -> 文字标红、勾选框保持未勾选且可点。
+  只被消费依赖(`bConsumed`，2026-12-05)且没勾选 -> 文字标黄(红优先)，不锁定，勾不勾都能开局。标色后靠首次`SetRowData`记下的`defaultLabelColor`还原。
+- 悬停提示：被依赖/被消费时，鼠标悬停该行(含勾选框)用提示框(`BuildDependentsToolTip`，深色背景+放大字号)分两段列出依赖它的(必须启用)和消费它的mod(不启用也能开局)；都没有则不显示。
 - 切换时调`ForeverConfigBridgeSubsystem::SetModEnabled`，再回调`onChanged`(即`ModPanelWidget::RefreshModList`)：启用/禁用任一id都可能改变别的id的锁定状态，必须整列刷新而不是只刷自己。
 
 ## 依赖关系

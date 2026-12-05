@@ -112,8 +112,10 @@ public:
 	// AddDllPath探测阶段缓存的(conceptKey,modId)列表
 	static std::vector<std::pair<std::string, std::string>> GetModIdsForDll(const std::string& dllPath);
 
-	// 这个modId声明依赖的mod id列表(per-modId而非per-DLL，见loader.h)
+	// 这个modId声明的存在依赖(per-modId而非per-DLL)：缺了游戏没法正常运行，开局/读档都校验，见Dependence/common/mod.h kModDependenciesSymbol
 	static std::vector<std::string> GetModDependences(const std::string& modId);
+	// 这个modId声明的消费依赖：缺了只是这个mod不会生成，不校验，配置界面标黄提示，见kModConsumptionsSymbol
+	static std::vector<std::string> GetModConsumptions(const std::string& modId);
 
 	// resource根目录列表，供Resource screen用
 	static std::vector<std::string> GetResourceRootPaths();
@@ -201,6 +203,7 @@ private:
 
 	// modId全局唯一，依赖按modId存
 	static std::unordered_map<std::string, std::vector<std::string>> modDependences;
+	static std::unordered_map<std::string, std::vector<std::string>> modConsumptions;
 
 	static std::vector<std::string> storyScriptPaths;
 

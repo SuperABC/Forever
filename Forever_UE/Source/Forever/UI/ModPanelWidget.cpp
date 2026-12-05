@@ -68,7 +68,7 @@ void UModPanelWidget::RefreshModList() {
 		}
 
 		rowWidget->SetRowData(row.DllPath, row.ConceptKey, row.ModId, row.bEnabled, row.bLocked, row.Dependents,
-			[this]() { RefreshModList(); });
+			row.bConsumed, row.Consumers, [this]() { RefreshModList(); });
 		AddChildWithGap(ModList, rowWidget);
 	}
 }

@@ -35,6 +35,15 @@ struct FModRow
 	// bLocked时是谁在依赖它：已启用的mod id，或"剧情脚本 <文件名>"。不锁定时为空。
 	UPROPERTY(BlueprintReadOnly)
 	TArray<FString> Dependents;
+
+	// 这个mod是否被某个已启用mod声明为消费依赖(Config::GetModConsumptions)。不锁定、不拦开局：
+	// 未启用时名字标黄，提示那些mod没有它就不会生成，见ModCheckRowWidget。
+	UPROPERTY(BlueprintReadOnly)
+	bool bConsumed = false;
+
+	// bConsumed时是哪些已启用的mod消费它。
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FString> Consumers;
 };
 
 // 游戏启动配置界面(Story/Mod/Resource三screen)的Blueprint桥接层，见ForeverConfigBridgeSubsystem.md。

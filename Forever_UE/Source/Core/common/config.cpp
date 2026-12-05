@@ -40,6 +40,7 @@ unordered_map<string, vector<pair<string, string>>> Config::conceptMods = {};
 unordered_map<string, string> Config::stashedModArgs = {};
 unordered_map<string, vector<pair<string, string>>> Config::dllConceptIds = {};
 unordered_map<string, vector<string>> Config::modDependences = {};
+unordered_map<string, vector<string>> Config::modConsumptions = {};
 vector<string> Config::storyScriptPaths = {};
 unordered_map<string, vector<string>> Config::incompatibleDlls = {};
 
@@ -161,6 +162,7 @@ void Config::ClearState() {
 	stashedModArgs.clear();
 	dllConceptIds.clear();
 	modDependences.clear();
+	modConsumptions.clear();
 	storyScriptPaths.clear();
 	incompatibleDlls.clear();
 }
@@ -361,6 +363,7 @@ void Config::AddDllPath(const string& rawPath) {
 		bool valid = false;
 		vector<pair<string, string>> ids;
 		vector<pair<string, vector<string>>> perModDependences;
+		vector<pair<string, vector<string>>> perModConsumptions;
 
 		HMODULE modHandle = LoadLibraryA(full.data());
 		if (modHandle) {
@@ -390,11 +393,17 @@ void Config::AddDllPath(const string& rawPath) {
 				}
 			}
 
-			// per-mod依赖声明探测，见loader.h kModDependenciesSymbol
+			// per-mod依赖声明：存在依赖(必须导出)和消费依赖(可选导出)，见Dependence/common/mod.h
 			auto getDepsFunc = reinterpret_cast<GetModFunc>(GetProcAddress(modHandle, kModDependenciesSymbol));
 			if (getDepsFunc) {
 				if (void* raw = getDepsFunc()) {
 					perModDependences = *static_cast<vector<pair<string, vector<string>>>*>(raw);
+				}
+			}
+			auto getConsumptionsFunc = reinterpret_cast<GetModFunc>(GetProcAddress(modHandle, kModConsumptionsSymbol));
+			if (getConsumptionsFunc) {
+				if (void* raw = getConsumptionsFunc()) {
+					perModConsumptions = *static_cast<vector<pair<string, vector<string>>>*>(raw);
 				}
 			}
 
@@ -418,6 +427,9 @@ void Config::AddDllPath(const string& rawPath) {
 			// 按modId拆开存进扁平map——modId本身全局唯一，不需要再按dllPath分组。
 			for (const auto& [modId, depIds] : perModDependences) {
 				modDependences[modId] = depIds;
+			}
+			for (const auto& [modId, consumedIds] : perModConsumptions) {
+				modConsumptions[modId] = consumedIds;
 			}
 		}
 	}
@@ -444,6 +456,7 @@ void Config::RemoveDllPath(const string& rawPath) {
 					}
 					// 依赖声明按modId存，随之清掉
 					modDependences.erase(modId);
+					modConsumptions.erase(modId);
 				}
 			}
 			dllConceptIds.erase(dll);
@@ -847,6 +860,11 @@ vector<pair<string, string>> Config::GetModIdsForDll(const string& dllPath) {
 vector<string> Config::GetModDependences(const string& modId) {
 	auto it = modDependences.find(modId);
 	return it != modDependences.end() ? it->second : vector<string>();
+}
+
+vector<string> Config::GetModConsumptions(const string& modId) {
+	auto it = modConsumptions.find(modId);
+	return it != modConsumptions.end() ? it->second : vector<string>();
 }
 
 vector<string> Config::GetResourceRootPaths() {
