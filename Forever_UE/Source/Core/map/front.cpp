@@ -1,0 +1,53 @@
+#include "front.h"
+
+#include "map/building.h"
+#include "map/cabin.h"
+#include "story/script.h"
+#include "story/script_factory.h"
+#include "common/config.h"
+
+#include <algorithm>
+
+using namespace std;
+
+ElevatorFront::ElevatorFront(Building* building, int specIndex, const string& interactName, int minLevel, int maxLevel,
+	const string& scriptModName, const vector<string>& milestoneNames, ScriptFactory* scriptFactory) :
+	building(building), specIndex(specIndex), interactName(interactName), minLevel(minLevel), maxLevel(maxLevel) {
+
+	// 和ElevatorCabin同一个模式：指定了里程碑文件才创建Script，脚本变量供$$self.xxx引用。
+	if (!milestoneNames.empty() && scriptFactory) {
+		script = new Script(scriptFactory, scriptModName); // scriptModName为空=没有ScriptMod
+		for (const string& milestoneName : milestoneNames) {
+			script->ReadMilestones(Config::GetScriptPath(milestoneName));
+		}
+		script->SetOwner(ScriptOwnerKind::ElevatorFront, this);
+		script->SetStableKey("elevator_front:" + interactName);
+		script->SetValue("name", ValueType(interactName));
+		script->SetValue("building", ValueType(building ? building->GetName() : string()));
+		script->SetValue("min", ValueType(minLevel));
+		script->SetValue("max", ValueType(maxLevel));
+		// 玩家还没走进来过：先按1楼(夹到范围内)给一个初值，免得脚本读到空值。
+		script->SetValue("floor", ValueType(clamp(0, minLevel, maxLevel)));
+	}
+}
+
+ElevatorFront::~ElevatorFront() {
+	delete script;
+}
+
+void ElevatorFront::SetCabin(ElevatorCabin* inCabin) {
+	cabin = inCabin;
+	if (script) script->SetValue("cabin", ValueType(cabin ? cabin->GetInteractName() : string()));
+}
+
+void ElevatorFront::SetPlayerFloor(int level) {
+	if (script) script->SetValue("floor", ValueType(clamp(level, minLevel, maxLevel)));
+}
+
+void ElevatorFront::AddOption(const string& option) {
+	options.push_back(option);
+}
+
+void ElevatorFront::RemoveOption(const string& option) {
+	options.erase(remove(options.begin(), options.end(), option), options.end());
+}

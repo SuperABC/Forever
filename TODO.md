@@ -31,7 +31,6 @@
   - `open_widget`(path)/`close_widget` 两个 Change，UE 层按路径 `LoadClass<UUserWidget>`（同 `spawn_actor`/`spawn_effect` 的路径加载）显示到屏幕，统一切换输入模式/鼠标/焦点；打开它的脚本是这个 widget 的所有者。
   - 主程序里的 C++ 父类（如 `UModWidget`）暴露给蓝图：读写所有者脚本变量、给所有者脚本发事件（新增如 `widget_message` 事件带字段）、关闭自己。游戏逻辑仍全在脚本里，蓝图只管显示和收集输入，不直接改 Core 状态。
   - 迷你工程挂 Forever 模块才能建父类在主程序里的蓝图，步骤同载具蓝图（`Forever_Mod/README.md`）。打包版 pak 挂载这条路径还没实测过。
-- [ ] **电梯来到本层**：电梯开到玩家所在的这一层；开关门动画和市民乘电梯不打算做（`Core/map/cabin.md`、`Core/map/building.md`）。
 - [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorComponent.md`）。
 - [ ] **窗户 mesh**：窗户资产有问题已经去掉显示，现在门窗只是墙上的几何缺口（`building.md`、`ForeverBuildingFrameworkComponent.md`）。
 - [ ] **材质标签语义与材质名分离**：`.layout` 里地板/天花板的 `tag` 和墙的 `wallTags` 现在直接用材质名当标签(`brick`/`concrete`/`clay`/`roof`/`pavement`/`specular`/`stone`)，建筑 mod 再用 `SetSurfaceMaterial("brick", ".../Brick.Brick")` 翻成材质，标签和材质其实是一回事：同一个 layout 模板想换一种外墙材质，要么登记一个名不副实的映射("brick"→混凝土)，要么改模板里的标签。标签应该只表示部位语义(比如 `middle`/`side`/`gate`/`roof`)，具体用什么材质完全由建筑 mod 的登记表决定。要做的：定一套部位标签，改所有 `.layout`(含 `Tools/LayoutEditor` 的标签选项)和各 `building_*` mod 的登记（`Dependence/map/building_mod.md`、`Core/map/building.md`、`Basic/map/building_*.md`、`BuildingElement.md`）。

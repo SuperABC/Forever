@@ -964,10 +964,13 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			auto building = obj["building"];
 			auto elevator = obj["elevator"];
 			auto command = obj["command"];
-			if (elevator.IsNull() || command.IsNull()) {
-				THROW_EXCEPTION(DataException, "Missing elevator or command for launch_elevator change.\n");
+			// floor可选：给了就直接按层号发车，否则解析command文字；两个都没给才报错。
+			auto floor = obj["floor"];
+			if (elevator.IsNull() || (command.IsNull() && floor.IsNull())) {
+				THROW_EXCEPTION(DataException, "Missing elevator, or both command and floor, for launch_elevator change.\n");
 			}
-			change = new LaunchElevatorChange(building.AsString(), elevator.AsString(), command.AsString());
+			change = new LaunchElevatorChange(building.AsString(), elevator.AsString(),
+				command.IsNull() ? string() : command.AsString(), floor.IsNull() ? string() : floor.AsString());
 			break;
 		}
 		case ChangeKind::RemoveOption: {
@@ -1269,8 +1272,11 @@ vector<pair<string, Script*>> ScriptSaveCodec::CollectScripts(Map* map, Populace
 		}
 		for (auto& [name, building] : map->GetBuildings()) {
 			if (!building) continue;
-			for (Cabin* cabin : building->GetCabinEntities()) {
-				if (cabin && cabin->GetScript()) scripts.emplace_back("cabin:" + cabin->GetInteractName(), cabin->GetScript());
+			for (ElevatorCabin* cabin : building->GetElevatorCabins()) {
+				if (cabin && cabin->GetScript()) scripts.emplace_back("elevator_cabin:" + cabin->GetInteractName(), cabin->GetScript());
+			}
+			for (ElevatorFront* front : building->GetElevatorFronts()) {
+				if (front && front->GetScript()) scripts.emplace_back("elevator_front:" + front->GetInteractName(), front->GetScript());
 			}
 			if (building->GetScript()) scripts.emplace_back("building:" + name, building->GetScript());
 			for (Room* room : building->GetRooms()) {

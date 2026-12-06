@@ -1,6 +1,7 @@
 #include "cabin.h"
 
 #include "map/building.h"
+#include "map/front.h"
 #include "story/script.h"
 #include "story/script_factory.h"
 #include "common/config.h"
@@ -9,7 +10,7 @@
 
 using namespace std;
 
-Cabin::Cabin(Building* building, int specIndex, const string& interactName, int shaftIndex,
+ElevatorCabin::ElevatorCabin(Building* building, int specIndex, const string& interactName, int shaftIndex,
 	int minLevel, int maxLevel, int initialLevel, float initialZ,
 	const string& scriptModName, const vector<string>& milestoneNames, ScriptFactory* scriptFactory) :
 	building(building), specIndex(specIndex), interactName(interactName), shaftIndex(shaftIndex),
@@ -21,8 +22,8 @@ Cabin::Cabin(Building* building, int specIndex, const string& interactName, int 
 		for (const string& milestoneName : milestoneNames) {
 			script->ReadMilestones(Config::GetScriptPath(milestoneName));
 		}
-		script->SetOwner(ScriptOwnerKind::Cabin, this);
-		script->SetStableKey("cabin:" + interactName);
+		script->SetOwner(ScriptOwnerKind::ElevatorCabin, this);
+		script->SetStableKey("elevator_cabin:" + interactName);
 		script->SetValue("name", ValueType(interactName));
 		script->SetValue("building", ValueType(building ? building->GetName() : string()));
 		script->SetValue("min", ValueType(minLevel));
@@ -30,11 +31,16 @@ Cabin::Cabin(Building* building, int specIndex, const string& interactName, int 
 	}
 }
 
-Cabin::~Cabin() {
+ElevatorCabin::~ElevatorCabin() {
 	delete script;
 }
 
-void Cabin::Launch(int level) {
+void ElevatorCabin::SetFront(ElevatorFront* inFront) {
+	front = inFront;
+	if (script) script->SetValue("front", ValueType(front ? front->GetInteractName() : string()));
+}
+
+void ElevatorCabin::Launch(int level) {
 	level = clamp(level, minLevel, maxLevel);
 	if (!moving && level == currentLevel) return;
 	fromZ = currentZ;
@@ -43,7 +49,7 @@ void Cabin::Launch(int level) {
 	moving = true;
 }
 
-void Cabin::Arrive(float targetZ) {
+void ElevatorCabin::Arrive(float targetZ) {
 	currentLevel = targetLevel;
 	currentZ = targetZ;
 	velocity = 0.f;
@@ -51,10 +57,10 @@ void Cabin::Arrive(float targetZ) {
 	elapsed = 0.f;
 }
 
-void Cabin::AddOption(const string& option) {
+void ElevatorCabin::AddOption(const string& option) {
 	options.push_back(option);
 }
 
-void Cabin::RemoveOption(const string& option) {
+void ElevatorCabin::RemoveOption(const string& option) {
 	options.erase(remove(options.begin(), options.end(), option), options.end());
 }

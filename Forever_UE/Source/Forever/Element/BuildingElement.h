@@ -19,7 +19,8 @@ class UBoxComponent;
 class UPrimitiveComponent;
 class UStaticMesh;
 class UMaterialInterface;
-class Cabin;
+class ElevatorCabin;
+class ElevatorFront;
 class UMaterialInstanceDynamic;
 class Building;
 class Floor;
@@ -47,9 +48,10 @@ public:
 	// 置空building：关卡卸载时Core的Map可能先被delete，Actor之间EndPlay顺序不保证，只需保证自己EndPlay后Tick不再解引用building。
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	// 电梯的交互选项在运行中变了(add_option/remove_option，由AForeverFrameworkActor::
+	// 电梯轿厢/门口的交互选项在运行中变了(add_option/remove_option，由AForeverFrameworkActor::
 	// RefreshInteractOptions调用)：重新烘焙快照；玩家正压着它的触发盒时同步换掉屏幕上的选项。
-	void RefreshCabinOptions(const Cabin* cabin);
+	void RefreshElevatorCabinOptions(const ElevatorCabin* cabin);
+	void RefreshElevatorFrontOptions(const ElevatorFront* front);
 	static ABuildingElement* FindForBuilding(const Building* building);
 
 	// 这个碰撞盒是不是本栋楼某个Room的进入/离开检测盒，是则返回那个Room，否则nullptr。
@@ -83,35 +85,45 @@ private:
 		int32 floorIndex = -1; // 仅BuildFloorExtras/BuildRoomFurniture使用
 	};
 
-	// 一台电梯轿厢的近处LOD表现——只在currentLod==Near时存在，随DeleteAllNearMeshes一起清空。
-	// 电梯的状态(所在楼层/行程)在Core的Cabin里，这里只按它摆放轿厢网格。
-	// innerTrigger/frontTriggers：轿厢内(跟着轿厢移动)、各层电梯正面的交互触发盒——玩家进入
-	// 任意一个就弹出这台电梯的选项，全部离开才收起，见Core/map/cabin.md。
-	// interactNameOnly/cachedOptions是烘焙好的快照，Overlap回调只读它们，不解引用cabin——和
-	// UForeverDoorComponent同一套安全原则。
-	struct FCabin {
-		Cabin* cabin = nullptr;
-		TObjectPtr<UStaticMeshComponent> comp;
-		TObjectPtr<UBoxComponent> innerTrigger;
-		float innerX = 0.f, innerY = 0.f; // 轿厢内触发盒的世界XY(靠门那一半的中心，不是轿厢中心)
-		TArray<TObjectPtr<UBoxComponent>> frontTriggers;
-		float worldX = 0.f, worldY = 0.f, rotation = 0.f;
-		float innerHalfZ = 0.f; // 轿厢内触发盒半高，中心=轿厢底+这个值
-		float meshZOffset = 0.f; // 轿厢mesh相对轿厢底的抬高(UE单位)，触发盒不受影响
+	// 电梯轿厢/门口共有的交互快照：interactNameOnly/cachedOptions是烘焙好的快照，弹出/收起选项只读它们，
+	// 不解引用Core对象——和UForeverDoorComponent同一套安全原则。
+	struct FElevatorInteract {
 		FString interactNameOnly;
 		TArray<FString> cachedOptions;
 		bool hasScript = false;
-		int32 playerOverlaps = 0; // 玩家当前同时压着这台电梯几个触发盒(门口和轿厢内可能同时压到)
+		int32 playerOverlaps = 0; // 玩家当前压着这个实体几个触发盒
+	};
+
+	// 一台电梯轿厢的近处LOD表现——只在currentLod==Near时存在，随DeleteAllNearMeshes一起清空。
+	// 轿厢的状态(所在楼层/行程)在Core的ElevatorCabin里，这里只按它摆放轿厢网格；innerTrigger是跟着轿厢移动的
+	// 轿厢内触发盒，见Core/map/cabin.md。
+	struct FElevatorCabin : FElevatorInteract {
+		ElevatorCabin* cabin = nullptr;
+		TObjectPtr<UStaticMeshComponent> comp;
+		TObjectPtr<UBoxComponent> innerTrigger;
+		float innerX = 0.f, innerY = 0.f; // 轿厢内触发盒的世界XY(靠门那一半的中心，不是轿厢中心)
+		float worldX = 0.f, worldY = 0.f, rotation = 0.f;
+		float innerHalfZ = 0.f; // 轿厢内触发盒半高，中心=轿厢底+这个值
+		float meshZOffset = 0.f; // 轿厢mesh相对轿厢底的抬高(UE单位)，触发盒不受影响
 		// 上一次同步到组件的轿厢高度(UE单位)。轿厢没动就不再SetWorldLocation：每次SetWorldLocation
 		// 即使位置没变也会让组件重新做一遍碰撞重叠更新，近处楼多、电梯多时实测占游戏线程16毫秒。
 		float lastSyncedZ = TNumericLimits<float>::Lowest();
 	};
 
-	UBoxComponent* SpawnCabinTrigger(float centerX, float centerY, float centerZ,
-		float sizeX, float sizeY, float sizeZ, float rotation, bool isMovable);
-	FCabin* FindCabinByTrigger(const UPrimitiveComponent* trigger);
-	void ShowCabinOptions(const FCabin& cabin);
-	void HideCabinOptions(const FCabin& cabin);
+	// 一台电梯门口的近处LOD表现：一个贯穿这台电梯所有可达楼层的触发盒(开口外，厚kElevatorFrontDepth)，
+	// 玩家进入时先按脚底高度把所在楼层写进门口脚本的self.floor再弹选项，见Core/map/front.md。
+	struct FElevatorFront : FElevatorInteract {
+		ElevatorFront* front = nullptr;
+		TObjectPtr<UBoxComponent> trigger;
+	};
+
+	UBoxComponent* SpawnElevatorTrigger(float centerX, float centerY, float centerZ,
+		float sizeX, float sizeY, float sizeZ, float rotation, bool isMovable, bool isFront);
+	FElevatorCabin* FindElevatorCabinByTrigger(const UPrimitiveComponent* trigger);
+	FElevatorFront* FindElevatorFrontByTrigger(const UPrimitiveComponent* trigger);
+	void ShowElevatorOptions(const FElevatorInteract& interact);
+	void HideElevatorOptions(const FElevatorInteract& interact);
+	bool IsPlayerPawn(const AActor* actor) const;
 
 	UFUNCTION()
 	void OnCabinOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
@@ -119,8 +131,14 @@ private:
 	UFUNCTION()
 	void OnCabinOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+	UFUNCTION()
+	void OnFrontOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+	UFUNCTION()
+	void OnFrontOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
 
-	// 当前存在的Element(按Building*查)，供RefreshCabinOptions的调用方找到电梯所在的那栋楼。
+	// 当前存在的Element(按Building*查)，供RefreshElevator*Options的调用方找到电梯所在的那栋楼。
 	static TMap<const Building*, TWeakObjectPtr<ABuildingElement>> elementsByBuilding;
 
 	// 推进这栋楼所有电梯的行程(不管LOD，远景下电梯也会到站)，到站写回Core；近处时同步轿厢位置。
@@ -131,7 +149,7 @@ private:
 	void BuildFloorSection(int32 floorIndex, bool shell, bool extras);
 	// 整栋楼所有楼层的外壳，一次建完。
 	void BuildShell();
-	void BuildElevatorCabinsForBuilding();
+	void BuildElevatorsForBuilding();
 	// mod用AddDecoration指定的自定义模型(Building::GetDecorations()，世界摆位Core已经按朝向
 	// 换算好)，近处LOD专属，ClearNearSections一并清理。
 	void BuildDecorations();
@@ -205,7 +223,8 @@ private:
 	// 地板/天花板cube走框架组件合并的外壳ISM，不经过这个数组。
 	TArray<TArray<TObjectPtr<UStaticMeshComponent>>> nearComponentsByFloor;
 	// 电梯轿厢，近处LOD专属，DeleteAllNearMeshes时一并清空。
-	TArray<FCabin> cabins;
+	TArray<FElevatorCabin> cabins;
+	TArray<FElevatorFront> fronts;
 	// 自定义模型(BuildDecorations产出)，近处LOD专属，DeleteAllNearMeshes时一并清空。
 	TArray<TObjectPtr<UStaticMeshComponent>> nearDecorations;
 	// 房间家具ISM(BuildRoomFurniture产出)：key=mesh路径，近处LOD专属，ClearNearSections时销毁。

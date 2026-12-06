@@ -112,8 +112,8 @@ void ResidenceHighBuilding::LayoutWing(int direction, const Quad& quad) {
 		}
 	}
 	// 电梯到最高住人层(fr-)，不到屋面层。
-	AssignElevatorCabin(0, -basements, layers - 2, "", "", { "elevator_basic" });
-	AssignElevatorCabin(1, -basements, layers - 2, "", "", { "elevator_basic" });
+	AssignElevator(0, -basements, layers - 2, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
+	AssignElevator(1, -basements, layers - 2, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 }
 
 void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
@@ -160,7 +160,7 @@ void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 		}
 	}
 	for (int elevator = 0; elevator < 2; elevator++) {
-		AssignElevatorCabin(elevator, -basements, layers - 1, "", "", { "elevator_basic" });
+		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
 }
 

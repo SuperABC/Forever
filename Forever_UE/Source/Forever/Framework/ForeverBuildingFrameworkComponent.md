@@ -231,27 +231,33 @@ Overlap回调（`OnOverlapBegin/End`）只使用生成时预先烘焙好的名�
 `UGameplayStatics::GetPlayerPawn(GetWorld(),0)`，和LOD距离判定同一个约定。只发进出建筑事件
 (`enter_building`/`leave_building`)。
 
-## 电梯轿厢
+## 电梯
 
-电梯的状态(所在楼层、行程、Script、交互选项)在Core的`Cabin`里(`building->GetCabinEntities()`)，见
-`Source/Core/map/cabin.md`。`ABuildingElement`只负责两件事：
+一台电梯是Core里的两个实体：轿厢`ElevatorCabin`(所在楼层、行程、Script、交互选项，`building->GetElevatorCabins()`)和
+门口`ElevatorFront`(Script、交互选项，`building->GetElevatorFronts()`，下标和轿厢一一对应)，见`Source/Core/map/cabin.md`/
+`front.md`。`ABuildingElement`只负责两件事：
 
 - **推进行程(不管LOD)**：`Tick`最前面(玩家Pawn检查之前)调`UpdateCabins`，对每台`IsMoving()`的电梯
   `Advance(dt)`，用`StepCabin`按(高度, 速度)状态积分(加速度=`cabinCruiseSpeed/cabinEaseSeconds`，中途改目标速度连续)写回
   `SetCurrentZ`/`SetVelocity`，到站调`Arrive`。远景下电梯照样会到站。曲线是"匀速+两端缓入缓出"：smoothstep速度曲线，
   缓入段位移`cabinCruiseSpeed*te*(u³-u⁴/2)`，缓出段对称复用；`te`夹到不超过半程对应时间。
-  `cabinCruiseSpeed`(默认300 UE单位/秒)/`cabinEaseSeconds`(默认1.5秒)是本组件的`UPROPERTY`。
+  `cabinCruiseSpeed`(默认600 UE单位/秒)/`cabinEaseSeconds`(默认1.5秒)是本组件的`UPROPERTY`。
 - **近处LOD的表现**：远→近切换时在所有楼层的`BuildFloorSection`/`BuildRoomFurniture`之后跑`BuildElevatorCabins`
-  (`BuildElevatorCabinsForBuilding`)，近→远的`ClearNearSections`一并清空。对每台Core电梯：
+  (`BuildElevatorsForBuilding`)，近→远的`ClearNearSections`一并清空。对每台Core电梯：
   - 轿厢网格：用`minFloor`那一层模板的这口井定位/定尺寸(`ComputeDirectionalMeshTransform`，资产默认
     `/Game/Asset/Building/Mesh/Elevator.Elevator`，Z缩放用`minFloor`的层高)，**从Core记录的当前高度生成**；
     `UpdateCabins`在近处每帧按Core高度摆放。
-  - 交互触发盒(`SpawnCabinTrigger`，Trigger碰撞预设)：轿厢内一个(宽/高为轿厢的`kElevatorInnerScale`=0.8，沿开口方向
-    深度为轿厢进深的`kElevatorInnerDepthScale`=0.5、贴着轿厢门平面，Movable，跟着轿厢移动)；这台电梯负责的每一层电梯
-    正面一个——用那一层模板自己的这口井定位，在开口(`Elevator::GetDirection()`那一侧)外放宽=开口宽×0.8、高=层高×0.8
-    (`kElevatorMarkerScale`)、深`kElevatorFrontDepth`=1米且贴着开口平面的盒子，两个盒子之间不留缝，
-    某层模板没有这口井就跳过。玩家进入任意一个弹出电梯选项(按计数防重复)，全部离开收起；
-    `ClearNearSections`销毁前先解绑回调，玩家还在里面就显式收起。
+  - 交互触发盒(`SpawnElevatorTrigger`，Trigger碰撞预设)，轿厢和门口各自一套快照(`FElevatorCabin`/`FElevatorFront`，
+    共用`FElevatorInteract`的交互名/选项/计数)、各自的Overlap回调：
+    - 轿厢内一个(宽/高为轿厢的`kElevatorInnerScale`=0.8，沿开口方向深度为轿厢进深的`kElevatorInnerDepthScale`=0.5、
+      贴着轿厢门平面，Movable，跟着轿厢移动)，玩家进入弹出轿厢的选项，离开收起。
+    - 门口一个，贯穿这台电梯所有可达楼层：用`minFloor`那一层模板的这口井定位，在开口(`Elevator::GetDirection()`那一侧)外放
+      宽=开口宽×0.8(`kElevatorMarkerScale`)、深`kElevatorFrontDepth`=2米且贴着开口平面、高从最低层层底到最高层层顶的盒子。
+      玩家进入时先按脚底高度(`(Z-GetSimpleCollisionHalfHeight)/BUILDING_WORLD_SCALE`)调`Building::GetLevelAtZ`，经
+      `ElevatorFront::SetPlayerFloor`写进门口脚本的`self.floor`，再弹门口的选项，离开收起。各层门口共用这一个盒子，选项相同。
+    - 两个盒子在开口处相邻，站在门槛上时两组选项可能同时出现(名字不同，互不影响)。
+    - `ClearNearSections`销毁前先解绑回调，玩家还在里面就显式收起。
+  - 选项运行中变了：`RefreshElevatorCabinOptions`/`RefreshElevatorFrontOptions`重新烘焙，玩家正压着时整组换掉。
 
 ## 性能：组件挂载粒度决定物理引擎碰撞焊接开销
 

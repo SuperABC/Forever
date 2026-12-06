@@ -1,0 +1,35 @@
+{
+	// 电梯门口自己的Script(BuildingMod::AssignElevator的frontMilestoneNames={"elevator_front_basic"}加载，
+	// 轿厢是另一份elevator_cabin_basic)。C++在创建时写好了$$self.name(门口交互名)/$$self.building/$$self.min/
+	// $$self.max(层号：0=1楼，负数=地下)/$$self.cabin(同一台电梯轿厢的交互名)；玩家每次走进门口区域时UE层
+	// 按玩家脚底高度写$$self.floor(玩家所在的层号，夹到[min,max])。
+	// 开局给自己加一个"来到本层"选项，点了就把电梯叫到玩家所在的这一层(launch_elevator填门口名也认)。
+	"milestones": [
+		{
+			"milestone": "ready",
+			"triggers": [ { "type": "game_start" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "add_option", "category": "elevator", "name": "$$self.name", "option": "\"来到本层\"" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "call",
+			"triggers": [ { "type": "option_dialog", "name": "$$self.name", "option": "\"来到本层\"" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "launch_elevator", "building": "$$self.building", "elevator": "$$self.name", "floor": "$$self.floor" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}

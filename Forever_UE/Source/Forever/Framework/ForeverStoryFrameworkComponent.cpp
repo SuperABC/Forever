@@ -58,6 +58,7 @@
 #include "map/door.h"
 #include "map/map.h"
 #include "map/cabin.h"
+#include "map/front.h"
 #include "map/zone.h"
 #include "map/building.h"
 #include "map/room.h"
@@ -317,8 +318,11 @@ void UForeverStoryFrameworkComponent::ForEachScript(bool includeMain, const stri
 			if (!wantBuildings) break;
 			if (!building) continue;
 			if (kinds & KindElevator) {
-				for (Cabin* cabin : building->GetCabinEntities()) {
+				for (ElevatorCabin* cabin : building->GetElevatorCabins()) {
 					if (cabin) visitOne(cabin->GetScript());
+				}
+				for (ElevatorFront* front : building->GetElevatorFronts()) {
+					if (front) visitOne(front->GetScript());
 				}
 			}
 			// 实体脚本(建筑/房间/园区)：收game_start、计时器等普通广播；它们的进出事件不走这里，
@@ -644,9 +648,14 @@ void UForeverStoryFrameworkComponent::OptionDialog(const FString& name, const FS
 	}
 
 	// 电梯：name是电梯的交互名("<building名> 电梯<n>")。
-	Cabin* targetCabin = map ? map->FindCabinByName(nameUtf8) : nullptr;
+	ElevatorCabin* targetCabin = map ? map->FindElevatorCabinByName(nameUtf8) : nullptr;
 	if (targetCabin && targetCabin->GetScript()) {
 		matchOne(targetCabin->GetScript());
+	}
+	// 电梯门口："<building名> 电梯<n>门口"，和轿厢是两个实体，各自的Script只收自己名字的点击。
+	ElevatorFront* targetFront = map ? map->FindElevatorFrontByName(nameUtf8) : nullptr;
+	if (targetFront && targetFront->GetScript()) {
+		matchOne(targetFront->GetScript());
 	}
 	CORE_GUARD_END
 }
@@ -1437,9 +1446,13 @@ Script* UForeverStoryFrameworkComponent::FindScriptByKey(const string& key) cons
 			Door* door = map->FindDoorById(key.substr(5));
 			return door ? door->GetScript() : nullptr;
 		}
-		if (key.compare(0, 6, "cabin:") == 0) {
-			Cabin* cabin = map->FindCabinByName(key.substr(6));
+		if (key.compare(0, 15, "elevator_cabin:") == 0) {
+			ElevatorCabin* cabin = map->FindElevatorCabinByName(key.substr(15));
 			return cabin ? cabin->GetScript() : nullptr;
+		}
+		if (key.compare(0, 15, "elevator_front:") == 0) {
+			ElevatorFront* front = map->FindElevatorFrontByName(key.substr(15));
+			return front ? front->GetScript() : nullptr;
 		}
 		if (key.compare(0, 9, "building:") == 0) {
 			Building* building = map->GetBuilding(key.substr(9));
@@ -1499,8 +1512,10 @@ const Container* UForeverStoryFrameworkComponent::ResolveTimerOwner(const string
 	}
 	if (category == "elevator") {
 		Map* map = framework ? framework->GetMap() : nullptr;
-		Cabin* cabin = map ? map->FindCabinByName(label) : nullptr;
-		return cabin ? cabin->GetScript() : nullptr;
+		// label写轿厢或门口的交互名都行。
+		if (ElevatorCabin* cabin = map ? map->FindElevatorCabinByName(label) : nullptr) return cabin->GetScript();
+		ElevatorFront* front = map ? map->FindElevatorFrontByName(label) : nullptr;
+		return front ? front->GetScript() : nullptr;
 	}
 	// 建筑/房间/园区：label写名字(实体脚本的$$self.name)或地址($$self.address)都行。
 	if (category == "zone") {

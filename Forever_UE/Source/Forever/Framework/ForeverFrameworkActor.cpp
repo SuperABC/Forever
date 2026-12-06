@@ -55,6 +55,7 @@
 #include "CollisionQueryParams.h"
 #include "Element/BuildingElement.h"
 #include "map/cabin.h"
+#include "map/front.h"
 #include "map/door.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
 
@@ -1186,10 +1187,16 @@ bool AForeverFrameworkActor::ApplySelfOption(const std::string& nameExpression, 
 		if (UForeverDoorComponent* component = UForeverDoorComponent::FindForDoor(door)) component->RefreshOptions();
 		return true;
 	}
-	case ScriptOwnerKind::Cabin: {
-		Cabin* cabin = static_cast<Cabin*>(owner);
+	case ScriptOwnerKind::ElevatorCabin: {
+		ElevatorCabin* cabin = static_cast<ElevatorCabin*>(owner);
 		if (add) cabin->AddOption(option); else cabin->RemoveOption(option);
-		if (ABuildingElement* element = ABuildingElement::FindForBuilding(cabin->GetBuilding())) element->RefreshCabinOptions(cabin);
+		if (ABuildingElement* element = ABuildingElement::FindForBuilding(cabin->GetBuilding())) element->RefreshElevatorCabinOptions(cabin);
+		return true;
+	}
+	case ScriptOwnerKind::ElevatorFront: {
+		ElevatorFront* front = static_cast<ElevatorFront*>(owner);
+		if (add) front->AddOption(option); else front->RemoveOption(option);
+		if (ABuildingElement* element = ABuildingElement::FindForBuilding(front->GetBuilding())) element->RefreshElevatorFrontOptions(front);
 		return true;
 	}
 	case ScriptOwnerKind::Asset: {
@@ -1228,8 +1235,11 @@ void AForeverFrameworkActor::RefreshInteractOptions(const std::string& name, con
 			}
 		}
 		if (all || category == "elevator") {
-			if (Cabin* cabin = map->FindCabinByName(name)) {
-				if (ABuildingElement* element = ABuildingElement::FindForBuilding(cabin->GetBuilding())) element->RefreshCabinOptions(cabin);
+			if (ElevatorCabin* cabin = map->FindElevatorCabinByName(name)) {
+				if (ABuildingElement* element = ABuildingElement::FindForBuilding(cabin->GetBuilding())) element->RefreshElevatorCabinOptions(cabin);
+			}
+			else if (ElevatorFront* front = map->FindElevatorFrontByName(name)) {
+				if (ABuildingElement* element = ABuildingElement::FindForBuilding(front->GetBuilding())) element->RefreshElevatorFrontOptions(front);
 			}
 		}
 	}

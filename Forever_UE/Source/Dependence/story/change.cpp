@@ -1166,12 +1166,12 @@ const std::string& RemoveTimerChange::GetName() const {
 }
 
 LaunchElevatorChange::LaunchElevatorChange() :
-	Change(Kind), building(), elevator(), command() {
+	Change(Kind), building(), elevator(), command(), floor() {
 
 }
 
-LaunchElevatorChange::LaunchElevatorChange(std::string building, std::string elevator, std::string command) :
-	Change(Kind), building(move(building)), elevator(move(elevator)), command(move(command)) {
+LaunchElevatorChange::LaunchElevatorChange(std::string building, std::string elevator, std::string command, std::string floor) :
+	Change(Kind), building(move(building)), elevator(move(elevator)), command(move(command)), floor(move(floor)) {
 
 }
 
@@ -1201,6 +1201,14 @@ void LaunchElevatorChange::SetCommand(std::string command) {
 
 const std::string& LaunchElevatorChange::GetCommand() const {
 	return command;
+}
+
+void LaunchElevatorChange::SetFloor(std::string floor) {
+	this->floor = move(floor);
+}
+
+const std::string& LaunchElevatorChange::GetFloor() const {
+	return floor;
 }
 
 MusicChange::MusicChange() :

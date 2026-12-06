@@ -174,8 +174,10 @@ Core在瞌睡值掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
   `"00:00:04"`=4个游戏秒后）；`real`=现实相对时长，写法同relative；`next`=游戏内未来某天的某个钟点（日期部分是相对天数，支持`"2月10日"`、
   `"1月40日"`写法，时间部分是绝对钟点，早于当前钟点则天数再加一）。见`Core/story/story.md`"计时器"。
 - `remove_timer`(name)。
-- `launch_elevator`(building, elevator, command)：`elevator`是电梯交互名(`$$self.name`)，`building`只用于日志，`command`解析成层号
-  （`ParseElevatorCommand`）；`Map::ApplyChange`调`Cabin::Launch`，实际移动由UE层`ABuildingElement::Tick`推进。
+- `launch_elevator`(building, elevator, command, floor)：`elevator`是电梯轿厢或门口的交互名(`$$self.name`，门口名按它关联的轿厢发车)，
+  `building`只用于日志。`floor`可选，是层号表达式(0=1楼，负数=地下)，给了就直接按它发车；没给才把`command`解析成层号
+  （`ParseElevatorCommand`，如"前往3层"/"前往B1层"）。两者至少给一个。`Map::ApplyChange`调`ElevatorCabin::Launch`，实际移动由UE层
+  `ABuildingElement::Tick`推进。
 
 ## 其它
 

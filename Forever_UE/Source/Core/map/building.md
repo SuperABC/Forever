@@ -76,20 +76,22 @@
   楼梯/坡道的实际3D网格由`FloorAssetSpec::stairMeshPath`/`rampMeshPath`作为`AssignFloor`
   的显式参数指定，模板名字只决定楼梯/坡道摆在楼体的哪个位置、多大、朝哪，不决定拿什么3D
   资产去画它。
-- **电梯轿厢（`ElevatorCabinSpec`/`BuildingMod::AssignElevatorCabin`）**：
-  `ElevatorCabinSpec{shaftIndex, minFloor, maxFloor, cabinMeshPath, scriptModName, milestoneNames}`，mod显式声明"第
-  `shaftIndex`口井道(对应每层模板`elevators`数组里第几个，0-based)有一台轿厢，在
-  `minFloor`~`maxFloor`之间，用这个Script"，是mod显式配置，不是从`Elevator`几何反推出来的。同一口井可以声明多台
-  (楼层范围不能重叠)。`Layout()`把spec拷进快照`cabins`(`GetCabins()`)，`BuildCabins(Map&)`按它逐条创建Core的
-  `Cabin`(电梯实体：Script、交互选项、所在楼层、行程状态)，登记进`cabinEntities`(`GetCabinEntities()`，析构时释放)，
-  详见`cabin.md`。
+- **电梯（`ElevatorSpec`/`BuildingMod::AssignElevator`）**：
+  `ElevatorSpec{shaftIndex, minFloor, maxFloor, cabinMeshPath, cabinScriptModName, cabinMilestoneNames, frontScriptModName, frontMilestoneNames}`，
+  mod显式声明"第`shaftIndex`口井道(对应每层模板`elevators`数组里第几个，0-based)有一台电梯，在`minFloor`~`maxFloor`之间，
+  轿厢和门口各用这个Script"，是mod显式配置，不是从`Elevator`几何反推出来的。同一口井可以声明多台(楼层范围不能重叠)。
+  `Layout()`把spec拷进快照`elevators`(`GetElevators()`)，`BuildElevators(Map&)`按它逐条成对创建Core的`ElevatorCabin`
+  (轿厢：Script、交互选项、所在楼层、行程状态)和`ElevatorFront`(门口：Script、交互选项)并互相关联，分别登记进
+  `elevatorCabins`/`elevatorFronts`(下标一一对应，析构时释放)，详见`cabin.md`/`front.md`。
+- **`GetLevelAtZ(worldZ)`**：`GetFloorWorldZ`的反查，世界高度落在哪一层的"层底到下一层层底"之间就是哪层，低于最底层算最底层、
+  高于顶层算顶层。电梯门口按玩家脚底高度判断玩家在几楼用它，见`front.md`。
 - **楼层先占位再填充**：`Layout()`先按层号(`-basements..layers-1`)建出全部空`Floor`，再用`mod->floors`的模板逐层
   `ReadFloor`填充——mod漏配某一层时`GetFloor(level)`返回"没有任何元素"的空`Floor`而不是nullptr，渲染层不用特殊处理。
   `floorHeights`长度和`basements+layers`对不上时整体按`kDefaultFloorHeight`(0.4)补齐。
 - **`ArrangeRowEach`**：`mod->eachRows`里的row同样按`ArrangeRow`切分，但`component`传空、带`componentType`和`ComponentFactory*`，切出的每个Room各`new`一个独立`Component`(push进`components`)；存档按建筑组件列表通用读写，无需改格式。
 - **`ArrangeRow`切分房间数**：`num = row面积/acreage`，`num<1`或小数部分>=0.5就进一(四舍五入)，至少1间，沿`row`长边等分；
   `acreage<=0`直接不建。
-- **`BuildCabins`的校验**：楼层范围非法(min>max或超出楼层)、或和同一口井里已建的轿厢楼层范围重叠，打warning并跳过该条spec。
+- **`BuildElevators`的校验**：楼层范围非法(min>max或超出楼层)、或和同一口井里已建的轿厢楼层范围重叠，打warning并跳过该条spec(轿厢和门口都不建)。
 - **`Hatch`不是用来挖building自己楼层的`Ground`/`Ceiling`的**——`Ceiling`/`Ground`都是照
   模板原样绘制，不做任何运行时裁剪；`Hatch`真正的用途是喂给`Map::AddHatch`去挖**世界地形**
   的洞，而且只有地下一层(离地表最近的那层basement)的`Hatch`才有意义——只有basement会真正
@@ -162,10 +164,10 @@
 `floorHeight-max(y1,y2)`，不是`min(y1,y2)`（写反过，门会悬在半空）；门的yaw=墙外法线朝向(`normalYaw`)+
 `building->GetRotation()`。
 
-- **mod声明式字段快照**：`Layout()`时把`mod->floors`/`cabins`/`stationMod`拷进`floorSpecs`/`cabins`/`stationMod`，
+- **mod声明式字段快照**：`Layout()`时把`mod->floors`/`elevators`/`stationMod`拷进`floorSpecs`/`elevators`/`stationMod`，
   另有`scriptModName`/`milestoneNames`(非空才有`Script`，由`Map::BuildBuildingScripts`创建、析构时释放)，
   UE层(`BuildingElement`读楼层材质/buildShell、电梯轿厢)、Traffic(`InitStations`)、存档manifest(布局模板名)都读
-  `GetFloorSpec`/`GetFloorSpecs`/`GetCabins`/`GetStationMod`，不直接读mod——读档时mod是重新创建的空实例、`Layout`
+  `GetFloorSpec`/`GetFloorSpecs`/`GetElevators`/`GetStationMod`，不直接读mod——读档时mod是重新创建的空实例、`Layout`
   不会再跑，见`map.md`。以后新增"运行时要读的mod公共字段"也照这个做法加快照。
 
 ## 依赖关系

@@ -50,10 +50,12 @@ void BuildingMod::AssignParking(int level, int slot, const ParkingSlotSpec& spec
 	parkings[{level, slot}].push_back(spec);
 }
 
-void BuildingMod::AssignElevatorCabin(int shaftIndex, int minFloor, int maxFloor, string cabinMeshPath,
-	string scriptModName, vector<string> milestoneNames) {
-	cabins.push_back(ElevatorCabinSpec{ shaftIndex, minFloor, maxFloor, std::move(cabinMeshPath),
-		std::move(scriptModName), std::move(milestoneNames) });
+void BuildingMod::AssignElevator(int shaftIndex, int minFloor, int maxFloor, string cabinMeshPath,
+	string cabinScriptModName, vector<string> cabinMilestoneNames,
+	string frontScriptModName, vector<string> frontMilestoneNames) {
+	elevators.push_back(ElevatorSpec{ shaftIndex, minFloor, maxFloor, std::move(cabinMeshPath),
+		std::move(cabinScriptModName), std::move(cabinMilestoneNames),
+		std::move(frontScriptModName), std::move(frontMilestoneNames) });
 }
 
 void BuildingMod::AddTreeSingle(const PointParams& position, float scale, const string& meshPath) {

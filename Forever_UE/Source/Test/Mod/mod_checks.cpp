@@ -183,9 +183,10 @@ namespace {
 			}
 			Refer(outcome, "building stationMod", mod->stationMod);
 			ReferScript(outcome, "building scriptModName", mod->scriptModName, !mod->milestoneNames.empty());
-			for (const ElevatorCabinSpec& cabin : mod->cabins) {
-				if (cabin.minFloor > cabin.maxFloor) problems.push_back("elevator cabin minFloor > maxFloor");
-				ReferScript(outcome, "elevator cabin scriptModName", cabin.scriptModName, !cabin.milestoneNames.empty());
+			for (const ElevatorSpec& elevator : mod->elevators) {
+				if (elevator.minFloor > elevator.maxFloor) problems.push_back("elevator minFloor > maxFloor");
+				ReferScript(outcome, "elevator cabinScriptModName", elevator.cabinScriptModName, !elevator.cabinMilestoneNames.empty());
+				ReferScript(outcome, "elevator frontScriptModName", elevator.frontScriptModName, !elevator.frontMilestoneNames.empty());
 			}
 			for (const auto& [tag, door] : mod->doorSpecs) ReferDoor(outcome, "building door '" + tag + "'", door);
 			// 房间和组件：AssignRoom/ArrangeRow/ArrangeRowEach记下来的类型都是mod id，Core按它们找RoomFactory/ComponentFactory。

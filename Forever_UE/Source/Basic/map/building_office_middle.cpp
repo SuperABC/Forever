@@ -81,7 +81,7 @@ void OfficeMiddleBuilding::Layout(int& direction, const Quad& quad,
 	constexpr int kComponentId = 0;
 
 	// 按quad尺寸分档随机选一套模板组合(layout 0-3)+房间槽位密度(size)。只有layout==1/3的模板
-	// (preset_lobby_wing_*/preset_nshape_double_*)带电梯井道，AssignElevatorCabin靠它们产出Elevator几何。
+	// (preset_lobby_wing_*/preset_nshape_double_*)带电梯井道，AssignElevator靠它们产出Elevator几何。
 	// 偏好方向只有在boundaryRoads里确实有非空条目时才采用，否则保留上面兜底出来的direction
 	// (否则outside端点会查不到路)。
 	int layout = 0;
@@ -141,8 +141,8 @@ void OfficeMiddleBuilding::Layout(int& direction, const Quad& quad,
 			ArrangeRow(i, 2, "room_office", size, kComponent, kComponentId);
 			ArrangeRow(i, 3, "room_office", size, kComponent, kComponentId);
 		}
-		AssignElevatorCabin(0, -basements, layers - 1, "", "", { "elevator_basic" });
-		AssignElevatorCabin(1, -basements, layers - 1, "", "", { "elevator_basic" });
+		AssignElevator(0, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
+		AssignElevator(1, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	} else if (layout == 2) {
 		AssignFloor(-1, "preset_lshape_double_bg+", direction);
 		AssignRoom(-1, 0, "room_office", kComponent, kComponentId);
@@ -209,8 +209,8 @@ void OfficeMiddleBuilding::Layout(int& direction, const Quad& quad,
 			ArrangeRow(i, 6, "room_office", size, kComponent, kComponentId);
 			ArrangeRow(i, 7, "room_office", size, kComponent, kComponentId);
 		}
-		AssignElevatorCabin(0, -basements, layers - 1, "", "", { "elevator_basic" });
-		AssignElevatorCabin(1, -basements, layers - 1, "", "", { "elevator_basic" });
+		AssignElevator(0, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
+		AssignElevator(1, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
 }
 

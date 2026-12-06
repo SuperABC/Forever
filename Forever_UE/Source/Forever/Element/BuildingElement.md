@@ -6,7 +6,7 @@
 
 - 两级 LOD 状态机(`ELod::Far` 只有外壳：墙体/地板/天花板，开局全城建好常驻 / `Near` 外壳+楼梯/坡道网格+电梯轿厢+自定义模型+门)，按水平距离判定：近处 16 进/32 出(地图单位)与距离触发的近远切换，全部在自己的 `Tick` 里跑。
 - 外壳(墙体/地板/天花板 ISM 实例，常驻)、近处专有组件(楼梯坡道网格、装饰模型)、电梯轿厢 mesh，全部 attach 到自己的 `elementRoot`。
-- 电梯：按 Core 的 `Cabin` 状态推进行程、摆放轿厢，以及电梯正面/轿厢内的交互触发盒(见 `Framework/ForeverBuildingFrameworkComponent.md`"电梯轿厢"一节与 `Core/map/cabin.md`)。
+- 电梯：按 Core 的 `ElevatorCabin` 状态推进行程、摆放轿厢，以及轿厢内、门口两种交互触发盒，门口触发盒进入时写门口脚本的 `self.floor`(见 `Framework/ForeverBuildingFrameworkComponent.md`"电梯"一节与 `Core/map/cabin.md`/`front.md`)。
 - building 自己的进入/离开检测碰撞盒(`BuildCollisionBox`)，以及这栋楼所有 Room 各自的进入/离开检测碰撞盒(`BuildRoomCollisionBoxes(level)`)——都随近处 LOD 生成/销毁：进入近处时 `BuildTriggers` 建楼盒、各层 `BuildFloorExtras` 建该层房间盒(只排有楼梯/坡道/房间的层)，离开近处时 `ClearNearSections` 一并销毁；新建后 `UpdateOverlaps()` 补发玩家已在里面的 BeginOverlap。因此靠这些盒子反查位置/房间(`DescribeLocation`、切换操控后判定房间)只在近处有结果。园区盒不在这里，常驻在 `ForeverZoneFrameworkComponent`。
 
 墙体开洞分段算法/坐标转换/材质网格解析/电梯动画公式见 `ForeverBuildingFrameworkComponent.md`；这份文档只记 `ABuildingElement` 本身的设计取舍。
@@ -31,7 +31,7 @@
 - **Overlap 回调只用烘焙好的字符串**：`OnOverlapBegin/End` 只用 `buildingNameOnly`/`zoneNameOnly`，`OnRoomOverlapBegin/End` 只用 `roomBoxLabels`(`TMap<UPrimitiveComponent*, Room*>`，一栋楼多个 Room 盒)里的指针与现场生成的调试文本；回调里不解引用 `building`，关卡卸载顺序不保证 Core 对象还活着。`roomBoxLabels` 不能标 `UPROPERTY`(`Room*` 是 Core 类型，UHT 不认)，GC 安全由 Actor 自己的组件树持有保证。
 - **碰撞盒尺寸配对**：building 盒三个方向各 +0.01 地图单位，Room 盒各 -0.01，贴合边界不会因完全重合而在 Overlap 判定上抖动。Room 盒垂直范围取该 Room 所在楼层的 Z 范围。
 - **`BUILDING_HEIGHT_EPSILON`(1.f 世界单位)**：Building 没有真实高度数据，楼层 cube 统一从这个 grade 起算；必须小于地形 mesh 的 z-fighting 偏移(2.f)，否则地下室天花板会从地面冒出来，又必须大于 0 以免共面。这依赖"可建造 lot 的地形高度恒为 0"。
-- **电梯轿厢位置同步**：`FCabin::lastSyncedZ` 记录上次同步的高度，没动就不再 `SetWorldLocation`——即使位置没变每次也会触发重叠更新，近处楼多电梯多时实测占游戏线程 16ms。
+- **电梯轿厢位置同步**：`FElevatorCabin::lastSyncedZ` 记录上次同步的高度，没动就不再 `SetWorldLocation`——即使位置没变每次也会触发重叠更新，近处楼多电梯多时实测占游戏线程 16ms。
 
 ## 依赖关系
 

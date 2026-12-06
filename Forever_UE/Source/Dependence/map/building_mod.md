@@ -13,7 +13,7 @@
 - **`FloorAssetSpec`/`FloorLayoutSpec`**：一层楼的资产(墙/地/顶材质、楼梯/坡道网格)，留空由Forever层的组件级默认值兜底。不区分外墙/内墙材质。`.layout`模板本身不携带任何材质/网格信息，楼梯/坡道的3D网格必须由mod在`AssignFloor`里显式指定。`buildShell=false`表示这一层不由框架构造近处墙/地板/天花板(外观已由`AddDecoration`的成品模型提供时用)；只影响渲染，房间/导航/门/楼梯网格/Room碰撞盒与远处LOD方块照常，见`Source/Forever/Element/BuildingElement.md`。
 - **`ArrangeRowEach`**(非虚helper)：同`ArrangeRow`，但切出的每个Room各自独立一个Component(类型由参数`component`指定，不带id)；记进`eachRows`，`Building::Layout()`里逐个房间创建Component。用于"每间房一个组织"的场景(如餐厅)。
 - **`AssignFloor`/`AssignFloors`(x2)/`AssignRoom`/`ArrangeRow`**：把调用记录进`floors`(key=人类直觉层号，0=1楼，负数=地下室，同一层重复调用覆盖)、`singles`/`rows`(key=`(component名字,id)`，`BuildingComponentKeyHash`；同一key下的Room归到同一个Component，哪怕分布在不同楼层)。`AssignFloors`向量版按最深地下室到最高层排列，多出的条目忽略，不够的层不赋值。容器增长全发生在mod自己编译的代码里，`Building::Layout()`只读。
-- **`ElevatorCabinSpec`/`AssignElevatorCabin`**：`shaftIndex`是每层`.layout`模板`elevators`数组里的下标，**不从几何位置反推**，要求mod保证模板里elevator条目顺序跨楼层一致。同一口井可按楼层分段声明多台(范围不能重叠，重叠的后一条被跳过)。`scriptModName`/`milestoneNames`指定电梯自己的Script。`Building::Layout()`把`cabins`快照下来创建电梯实体`Cabin`，见`Source/Core/map/cabin.md`。
+- **`ElevatorSpec`/`AssignElevator`**：一台电梯由轿厢和门口两个实体组成。`shaftIndex`是每层`.layout`模板`elevators`数组里的下标，**不从几何位置反推**，要求mod保证模板里elevator条目顺序跨楼层一致。同一口井可按楼层分段声明多台(范围不能重叠，重叠的后一条被跳过)。`cabinScriptModName`/`cabinMilestoneNames`指定轿厢的Script，`frontScriptModName`/`frontMilestoneNames`指定门口的Script，里程碑留空就不建那一份Script(没有选项)。Basic里的楼用`elevator_cabin_basic`/`elevator_front_basic`。`Building::Layout()`把`elevators`快照下来创建电梯实体`ElevatorCabin`/`ElevatorFront`，见`Source/Core/map/cabin.md`/`front.md`。
 - **`SetSurfaceMaterial(tag, materialPath)`/`surfaceMaterials`**：地板/天花板标签->材质实例软路径。`.layout`的`ceilings`/`grounds`条目可写成`{"rect":[8个数], "tag":"roof"}`(旧的纯数组写法仍可用，无标签)；`Building::ReadFloor`实例化时按标签查这张表，把路径抄到每块`Ceiling`/`Ground`上(随存档保存)，Forever层渲染时用它，没有标签、标签没登记、或材质加载失败都退回楼层`FloorAssetSpec`指定的材质/框架默认的白色。在`Layout()`里调用。
 - **`doorSpecs`**：tag->`DoorSpec`，负责非single/row元素(目前只有corridor)上的门；layout里门洞带的tag查不到、或查到但mesh为空，就只是个洞(见`feature.md`/`Source/Core/map/door.md`)。
 - **长短边朝向偏好**：`BuildingMod::ResolvePreferredDirection(preferred, boundaryRoads)`(静态非虚工具)——`preferred`是偏好边(西/东或北/南成对)随机抽到的一侧，该侧有真实路就用它，没有就换同一对的另一侧(`preferred^1`，同样是长边)，两侧都没路返回-1(调用方保留原`direction`)。住宅/商业/办公/工厂各high/middle/low的`Layout()`统一用它，避免只有随机到的那侧没路就退回短边。
@@ -24,7 +24,7 @@
 ## 依赖关系
 
 - 依赖：`map/feature.h`(`DoorSpec`/`DecorationSpec`/`TreeRequests`)、`map/geometry.h`(`Quad`/`Road`/`AREA_TYPE`/`PlacementEmitFunc`)、`common/mod.h`。
-- 被谁依赖：`building_factory.h`、`Source/Core/map/building.h`/`.cpp`(`Building::Layout()`读取`floors`/`singles`/`rows`/`cabins`/`doorSpecs`/`decorations`/`stationMod`)、各具体`XxxBuilding`子类(`Source/Basic/map/`)与外部Mod。
+- 被谁依赖：`building_factory.h`、`Source/Core/map/building.h`/`.cpp`(`Building::Layout()`读取`floors`/`singles`/`rows`/`elevators`/`doorSpecs`/`decorations`/`stationMod`)、各具体`XxxBuilding`子类(`Source/Basic/map/`)与外部Mod。
 
 ## 墙面标签
 `SetSurfaceMaterial(tag, path)` 的标签表同时服务地板/天花板和墙的四个侧面（`.layout` 里 `wallTags`），标签命名空间共用。没有标签或没登记就不指定该侧面材质。

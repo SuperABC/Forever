@@ -835,7 +835,8 @@ Building::~Building() {
 	for (Room* room : rooms) delete room;
 	for (Component* component : components) delete component;
 	for (Door* door : doorEntities) delete door;
-	for (Cabin* cabin : cabinEntities) delete cabin;
+	for (ElevatorCabin* cabin : elevatorCabins) delete cabin;
+	for (ElevatorFront* front : elevatorFronts) delete front;
 	delete script;
 	factory->DestroyBuilding(mod);
 }
@@ -870,7 +871,7 @@ void Building::Layout(int inputDirection, const BuildingLayoutLibrary& library,
 	gapMaterialPath = mod->gapMaterial;
 	floorSpecs.clear();
 	for (auto& [level, spec] : mod->floors) floorSpecs[level] = spec;
-	cabins = mod->cabins;
+	elevators = mod->elevators;
 	stationMod = mod->stationMod;
 	scriptModName = mod->scriptModName;
 	scriptMilestones = mod->milestoneNames;
@@ -1207,10 +1208,10 @@ void Building::BuildDoors(Map& map) {
 
 const vector<Door*>& Building::GetDoorEntities() const { return doorEntities; }
 
-void Building::BuildCabins(Map& map) {
+void Building::BuildElevators(Map& map) {
 	int floorCount = static_cast<int>(floorHeights.size());
-	for (size_t i = 0; i < cabins.size(); i++) {
-		const ElevatorCabinSpec& spec = cabins[i];
+	for (size_t i = 0; i < elevators.size(); i++) {
+		const ElevatorSpec& spec = elevators[i];
 		int minIdx = basements + spec.minFloor, maxIdx = basements + spec.maxFloor;
 		if (spec.minFloor > spec.maxFloor || minIdx < 0 || maxIdx >= floorCount) {
 			debugf(DebugLevel::Warning, "elevator spec %d of building %s has invalid floor range [%d,%d], skipped.\n",
@@ -1219,7 +1220,7 @@ void Building::BuildCabins(Map& map) {
 		}
 		// 同一口井里楼层范围重叠的两台电梯会撞在一起，后一条跳过。
 		bool overlapped = false;
-		for (const Cabin* other : cabinEntities) {
+		for (const ElevatorCabin* other : elevatorCabins) {
 			if (other->GetShaftIndex() == spec.shaftIndex &&
 				spec.minFloor <= other->GetMaxLevel() && other->GetMinLevel() <= spec.maxFloor) {
 				overlapped = true;
@@ -1231,12 +1232,19 @@ void Building::BuildCabins(Map& map) {
 				static_cast<int>(i), name.c_str(), spec.shaftIndex);
 			continue;
 		}
-		Cabin* cabin = map.CreateCabin(this, static_cast<int>(i), spec);
-		if (cabin) cabinEntities.push_back(cabin);
+		// 轿厢和门口成对创建、互相关联，编号n按这栋楼已建的电梯数+1(两个交互名共用同一个n)。
+		int number = static_cast<int>(elevatorCabins.size()) + 1;
+		ElevatorCabin* cabin = map.CreateElevatorCabin(this, static_cast<int>(i), number, spec);
+		ElevatorFront* front = map.CreateElevatorFront(this, static_cast<int>(i), number, spec);
+		cabin->SetFront(front);
+		front->SetCabin(cabin);
+		elevatorCabins.push_back(cabin);
+		elevatorFronts.push_back(front);
 	}
 }
 
-const vector<Cabin*>& Building::GetCabinEntities() const { return cabinEntities; }
+const vector<ElevatorCabin*>& Building::GetElevatorCabins() const { return elevatorCabins; }
+const vector<ElevatorFront*>& Building::GetElevatorFronts() const { return elevatorFronts; }
 
 float Building::GetBodyOffsetX() const { return bodyOffsetX; }
 float Building::GetBodyOffsetY() const { return bodyOffsetY; }
@@ -1253,7 +1261,7 @@ const FloorLayoutSpec* Building::GetFloorSpec(int level) const {
 	return it != floorSpecs.end() ? &it->second : nullptr;
 }
 const unordered_map<int, FloorLayoutSpec>& Building::GetFloorSpecs() const { return floorSpecs; }
-const vector<ElevatorCabinSpec>& Building::GetCabins() const { return cabins; }
+const vector<ElevatorSpec>& Building::GetElevators() const { return elevators; }
 const string& Building::GetStationMod() const { return stationMod; }
 const vector<Node*>& Building::GetOutsideNodes() const { return outsideNodes; }
 void Building::SetOutsideNodes(const vector<Node*>& nodes) { outsideNodes = nodes; }
@@ -1285,6 +1293,17 @@ float Building::GetGroundZ() const {
 
 float Building::GetFloorWorldZ(int level) const {
 	return GetGroundZ() + GetFloorBaseZ(level);
+}
+
+int Building::GetLevelAtZ(float worldZ) const {
+	if (floorHeights.empty()) return 0;
+	int lowest = -basements;
+	int highest = static_cast<int>(floorHeights.size()) - basements - 1;
+	// 从最底层往上：worldZ低于下一层的层底就落在当前层；低于最底层的也算最底层，一直没落下就是顶层。
+	for (int level = lowest; level < highest; level++) {
+		if (worldZ < GetFloorWorldZ(level + 1)) return level;
+	}
+	return highest;
 }
 
 pair<float, float> Building::LocalToWorld(float localX, float localY) const {

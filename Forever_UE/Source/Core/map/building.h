@@ -8,6 +8,7 @@
 #include "map/component_factory.h"
 #include "map/geometry.h"
 #include "map/cabin.h"
+#include "map/front.h"
 
 #include <string>
 #include <unordered_map>
@@ -425,11 +426,11 @@ public:
 	const std::vector<DecorationInstance>& GetDecorations() const;
 
 	// mod声明式字段在Layout()时拷贝下来的快照——UE层/Traffic读这几份，不直接读mod：读档时mod是
-	// 重新创建的空实例(Layout不会再跑，见map.md)，mod->floors/cabins/stationMod都是空的。
+	// 重新创建的空实例(Layout不会再跑，见map.md)，mod->floors/elevators/stationMod都是空的。
 	// 查不到这一层的模板记录时GetFloorSpec返回nullptr。
 	const FloorLayoutSpec* GetFloorSpec(int level) const;
 	const std::unordered_map<int, FloorLayoutSpec>& GetFloorSpecs() const;
-	const std::vector<ElevatorCabinSpec>& GetCabins() const;
+	const std::vector<ElevatorSpec>& GetElevators() const;
 	const std::string& GetStationMod() const;
 
 	// 行人导航里"outside"端点对应的1楼外部连接点（Map::MergeBuildingNavigation在init时记下，进存档）。
@@ -455,6 +456,9 @@ public:
 	// 这层楼底部的世界Z = GetGroundZ() + GetFloorBaseZ(level)。导航节点/门/车位/站口/电梯轿厢这些写进世界坐标的z都用它；
 	// GetFloorBaseZ本身仍是"相对地坪"的值(渲染层的楼层堆叠按相对高度算，再加地坪)。
 	float GetFloorWorldZ(int level) const;
+	// GetFloorWorldZ的反查：世界高度worldZ(地图单位)落在哪一层(层底<=worldZ<下一层层底)。低于最底层算最底层、
+	// 高于顶层算顶层；没有楼层数据时返回0。电梯门口按玩家脚底高度判断玩家在几楼用它，见front.md。
+	int GetLevelAtZ(float worldZ) const;
 
 	// LocalToWorld的逆变换：世界坐标(地图单位) -> 楼体局部坐标。
 	std::pair<float, float> WorldToLocal(float worldX, float worldY) const;
@@ -503,9 +507,11 @@ public:
 	void BuildDoors(Map& map);
 	const std::vector<Door*>& GetDoorEntities() const;
 
-	// 按GetCabins()逐条创建Cabin，登记进cabinEntities，见cabin.md
-	void BuildCabins(Map& map);
-	const std::vector<Cabin*>& GetCabinEntities() const;
+	// 按GetElevators()逐条创建一对轿厢(ElevatorCabin)+门口(ElevatorFront)并互相关联，分别登记进
+	// elevatorCabins/elevatorFronts(下标一一对应)，见cabin.md/front.md
+	void BuildElevators(Map& map);
+	const std::vector<ElevatorCabin*>& GetElevatorCabins() const;
+	const std::vector<ElevatorFront*>& GetElevatorFronts() const;
 
 private:
 	// 按mod->floors实例化每一层的Floor，塞进floors数组。
@@ -553,9 +559,9 @@ private:
 	std::vector<float> floorHeights;
 	std::string gapMaterialPath;
 	std::vector<DecorationInstance> decorations;
-	// mod->floors/cabins/stationMod的快照，见GetFloorSpec注释。
+	// mod->floors/elevators/stationMod的快照，见GetFloorSpec注释。
 	std::unordered_map<int, FloorLayoutSpec> floorSpecs;
-	std::vector<ElevatorCabinSpec> cabins;
+	std::vector<ElevatorSpec> elevators;
 	std::string stationMod;
 	// BuildingMod::scriptModName/milestoneNames的快照(读档时Layout不会再跑，存档里直接存这两个)。
 	std::string scriptModName; // 空=脚本没有ScriptMod(逻辑全在里程碑文件里)
@@ -583,6 +589,7 @@ private:
 	// spec的门洞不会生成Door。
 	std::vector<Door*> doorEntities;
 
-	// 电梯实体，见BuildCabins。
-	std::vector<Cabin*> cabinEntities;
+	// 电梯实体，见BuildElevators。两个列表下标一一对应(同一台电梯的轿厢和门口)。
+	std::vector<ElevatorCabin*> elevatorCabins;
+	std::vector<ElevatorFront*> elevatorFronts;
 };

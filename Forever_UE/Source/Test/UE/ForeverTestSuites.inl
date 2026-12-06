@@ -619,7 +619,7 @@ void UForeverTestSubsystem::RunChangesSuite()
 	// ---- 门/电梯/界面 ----
 	Add("set_door", false, [] { return new SetDoorChange(Q("none"), "true"); });
 	Add("register_door", false, [&] { return new RegisterDoorChange(Q("none"), Q(NameA), "true"); });
-	Add("launch_elevator", false, [&] { return new LaunchElevatorChange(Q(BuildingName), Q("none"), Q("up")); });
+	Add("launch_elevator", false, [&] { return new LaunchElevatorChange(Q(BuildingName), Q("none"), Q("up"), ""); });
 	Add("open_shop", true, [] { return new OpenShopChange(""); });
 	// 默认config没启用任何puzzle mod：用未启用的id验证"静默忽略并打日志、不崩溃"的路径(UPuzzleWidget::StartPuzzle)。
 	Add("start_puzzle", false, [] { return new StartPuzzleChange(Q("puzzle_not_enabled")); });

@@ -1,7 +1,7 @@
 {
-	// 电梯自己的Script(BuildingMod::AssignElevatorCabin不指定scriptModName+milestoneNames=
-	// {"elevator_basic"}加载)。C++在创建时写好了$$self.name(交互名)/$$self.building/$$self.min/$$self.max
-	// (层号：0=1楼，负数=地下)。
+	// 电梯轿厢自己的Script(BuildingMod::AssignElevator的cabinMilestoneNames={"elevator_cabin_basic"}加载，
+	// 门口是另一份elevator_front_basic)。C++在创建时写好了$$self.name(轿厢交互名)/$$self.building/$$self.min/
+	// $$self.max(层号：0=1楼，负数=地下)/$$self.front(同一台电梯门口的交互名)。
 	// 开局给自己每层加一个"前往x层"选项：地下用B(level -1 -> B1)，地上从1楼起编(level 0 -> 1)；
 	// 点击任意选项都把选项文字交给launch_elevator，由它解析出目标楼层。
 	"milestones": [

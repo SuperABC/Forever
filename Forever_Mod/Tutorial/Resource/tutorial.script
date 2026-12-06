@@ -491,7 +491,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"我们家在\" + $$tut_home_floor + \"楼。走到电梯门口，先选「前往\" + $$tut_home_floor + \"层」，把电梯叫到这一层。\"", "label": "", "voice": "", "background": 5 },
+						{ "speaker": "\"林夏\"", "content": "\"我们家在\" + $$tut_home_floor + \"楼。走到电梯门口，先选「来到本层」，把电梯叫到这一层。\"", "label": "", "voice": "", "background": 5 },
 						{ "speaker": "\"林夏\"", "content": "\"等电梯到了走进去，再选「前往1层」。\"", "label": "\"tut_go_out_hint\"", "voice": "\"tutorial_de99589f1814.mp3\"", "background": 4 }
 					]
 				}
@@ -501,7 +501,7 @@
 		{
 			// 可选的一步：在家这层叫了电梯，提示进去再选1层。
 			"milestone": "tut_elevator_call",
-			"triggers": [ { "type": "option_dialog", "option": "\"前往\" + $$tut_home_floor + \"层\"" } ],
+			"triggers": [ { "type": "option_dialog", "option": "\"来到本层\"" } ],
 			"visible": false,
 			"drop": "true",
 			"description": "",
@@ -539,7 +539,7 @@
 			"triggers": [ { "type": "time_up", "name": "\"tut_tick\"", "condition": "$$system.player.building == \"\" && $$system.player.address == \"\"" } ],
 			"visible": true,
 			"drop": "true",
-			"description": "在电梯门口选家所在的楼层把电梯叫来，电梯到了走进去选「前往1层」，到1楼后走出大楼。",
+			"description": "在电梯门口选「来到本层」把电梯叫来，电梯到了走进去选「前往1层」，到1楼后走出大楼。",
 			"goal": "走出大楼",
 			"changes": [],
 			"dialogs": [],
@@ -826,7 +826,7 @@
 			"triggers": [ { "type": "global_message", "message": "\"enter:car:drive\"" } ],
 			"visible": true,
 			"drop": "true",
-			"description": "在电梯门口选家所在的楼层叫电梯，进去选「前往B1层」。在车库里靠近一辆车，滚轮选「上车」按F。",
+			"description": "在电梯门口选「来到本层」叫电梯，进去选「前往B1层」。在车库里靠近一辆车，滚轮选「上车」按F。",
 			"goal": "去地下车库开一辆车",
 			"changes": [
 				{ "type": "set_value", "variable": "tut_garage", "value": "$$system.player.address" },

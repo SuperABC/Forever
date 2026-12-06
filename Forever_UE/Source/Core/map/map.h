@@ -270,9 +270,11 @@ public:
 	// 按id查门(Door::GetId，计时器归属键"door:<id>"用)，找不到返回nullptr。
 	Door* FindDoorById(const std::string& id) const;
 
-	// 创建一台电梯(Building::BuildCabins调用)：交互名"<building名> 电梯<n>"(n按这栋楼已建的电梯数+1)，
-	// 初始停在1楼(夹到范围内)，登记进cabinsByInteractName。电梯归building的cabinEntities持有。
-	Cabin* CreateCabin(Building* building, int specIndex, const ElevatorCabinSpec& spec);
+	// 创建一台电梯的轿厢/门口(Building::BuildElevators成对调用，number是这栋楼里的电梯编号)：交互名分别是
+	// "<building名> 电梯<n>轿厢"/"<building名> 电梯<n>门口"，登记进elevatorCabinsByName/elevatorFrontsByName。
+	// 轿厢初始停在1楼(夹到范围内)。两者都归building持有(elevatorCabins/elevatorFronts)。
+	ElevatorCabin* CreateElevatorCabin(Building* building, int specIndex, int number, const ElevatorSpec& spec);
+	ElevatorFront* CreateElevatorFront(Building* building, int specIndex, int number, const ElevatorSpec& spec);
 
 	// 实体脚本(Zone/Building/Room各自挂的Script)：已有Script的实体跳过，重复调用安全；读档重建后用BuildAllEntityScripts补建，
 	// 详见map.md"实体脚本"。
@@ -282,8 +284,9 @@ public:
 	// 房间mod在自己房间里放的物品(RoomMod::PlaceAsset/PlaceFixture)：建筑落地、地址确定之后对它的每个房间调
 	// Room::CreatePlacedAssets。只在新开局的三条落地路径里调；读档时物品随player段恢复，不重建。
 	void BuildRoomAssets(Building* building);
-	// 按交互名查电梯，找不到返回nullptr。
-	Cabin* FindCabinByName(const std::string& interactName) const;
+	// 按交互名查电梯轿厢/门口，找不到返回nullptr。
+	ElevatorCabin* FindElevatorCabinByName(const std::string& interactName) const;
+	ElevatorFront* FindElevatorFrontByName(const std::string& interactName) const;
 	// 按名字找房间里的资产(含容器内容)，遍历全部房间；找不到返回nullptr。玩家身上/地上的见Player::FindAssetByName。
 	Asset* FindAssetByName(const std::string& name) const;
 
@@ -528,8 +531,9 @@ private:
 	std::unordered_map<std::string, Door*> doorsByInteractName;
 	std::vector<Door*> allDoors;
 
-	// 电梯索引，不持有(电梯归Building::cabinEntities)。
-	std::unordered_map<std::string, Cabin*> cabinsByInteractName;
+	// 电梯轿厢/门口索引，不持有(归Building::elevatorCabins/elevatorFronts)。
+	std::unordered_map<std::string, ElevatorCabin*> elevatorCabinsByName;
+	std::unordered_map<std::string, ElevatorFront*> elevatorFrontsByName;
 
 	// 按name插入，重名返回false并debugf警告、不插入(不生成消歧名字——唯一性是mod自己的
 	// GetName()/构造函数计数器的责任，这里只是兜底)；成功插入返回true。

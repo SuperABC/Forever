@@ -9,7 +9,7 @@
 - **资源目录**：`resource_paths`加上：
   - `Forever_Mod/Yuanshen/Resource`：楼层模板。
   - `Forever_Mod/Yuanshen/UE/Yuanshen`：角色头像。编辑器里直接用这个迷你UE工程里的插件；打包版的游戏要用它`pak.bat`打出来的`Plugins/Yuanshen_Pak/Yuanshen.pak`。
-  - `Forever_UE/Resource/Story`：楼里电梯和出入事件用到的通用脚本`elevator_basic.script`、`entity_event.script`在这里。
+  - `Forever_UE/Resource/Story`：楼里电梯和出入事件用到的通用脚本`elevator_cabin_basic.script`、`elevator_front_basic.script`、`entity_event.script`在这里。
 - **剧情**：`story_scripts`里写`Forever_Mod/Yuanshen/Resource/ys.script`。
 - **示例配置**：`Resource/config_ys.json`是一份完整配置，可以在菜单里用"读取配置"直接加载。
   里面写的是开发机上的绝对路径，放到别的目录要改；相对路径按`config.json`自己所在的目录解析。

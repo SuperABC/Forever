@@ -46,15 +46,19 @@ struct FloorLayoutSpec {
 	FloorAssetSpec assets;
 };
 
-// 一台电梯轿厢。shaftIndex是每层.layout模板"elevators"数组里的下标,假定跨楼层指向同一口井道。
-struct ElevatorCabinSpec {
+// 一台电梯：轿厢(ElevatorCabin)+门口(ElevatorFront)两个实体，各挂一份Script。shaftIndex是每层.layout模板
+// "elevators"数组里的下标,假定跨楼层指向同一口井道。
+struct ElevatorSpec {
 	int shaftIndex = 0;
 	int minFloor = 0;  // 人类直觉层号(0=1楼，负数=地下)，含
 	int maxFloor = 0;  // 含
 	std::string cabinMeshPath; // 留空用组件默认Elevator mesh
-	// milestoneNames非空才创建Script,见Core/map/cabin.md。
-	std::string scriptModName; // 空=脚本没有ScriptMod(逻辑全在里程碑文件里)
-	std::vector<std::string> milestoneNames;
+	// 轿厢的Script：cabinMilestoneNames非空才创建,见Core/map/cabin.md。
+	std::string cabinScriptModName; // 空=脚本没有ScriptMod(逻辑全在里程碑文件里)
+	std::vector<std::string> cabinMilestoneNames;
+	// 门口的Script：frontMilestoneNames非空才创建,见Core/map/front.md。
+	std::string frontScriptModName;
+	std::vector<std::string> frontMilestoneNames;
 };
 
 // 把layout里第parkingIndex个停车位矩形沿垂直朝向方向按spacing(地图单位)切成若干车位,
@@ -149,9 +153,11 @@ public:
 	// spec.spacing=-1=整个矩形一个车位。
 	void AssignParking(int level, int slot, const ParkingSlotSpec& spec);
 
-	// 声明一台电梯轿厢,同一口井可声明多台(楼层范围不能重叠,重叠的后一条被跳过)。
-	void AssignElevatorCabin(int shaftIndex, int minFloor, int maxFloor, std::string cabinMeshPath = "",
-		std::string scriptModName = "", std::vector<std::string> milestoneNames = {});
+	// 声明一台电梯(轿厢+门口),同一口井可声明多台(楼层范围不能重叠,重叠的后一条被跳过)。
+	// cabin*/front*分别是轿厢/门口自己的Script，milestoneNames留空就不建那一份Script。
+	void AssignElevator(int shaftIndex, int minFloor, int maxFloor, std::string cabinMeshPath = "",
+		std::string cabinScriptModName = "", std::vector<std::string> cabinMilestoneNames = {},
+		std::string frontScriptModName = "", std::vector<std::string> frontMilestoneNames = {});
 
 	// 子类还必须实现一组static方法(基类不声明),通过RegisterBuilding注册,见building_mod.md。
 
@@ -167,8 +173,8 @@ public:
 	std::vector<std::tuple<int, int, std::string, float, std::string>> eachRows;
 	// (level, single槽位) -> [车位矩形分割规格],AssignParking记录。
 	std::map<std::pair<int, int>, std::vector<ParkingSlotSpec>> parkings;
-	// AssignElevatorCabin记录的电梯轿厢列表。
-	std::vector<ElevatorCabinSpec> cabins;
+	// AssignElevator记录的电梯列表。
+	std::vector<ElevatorSpec> elevators;
 
 	// 地板/天花板标签->材质实例软路径(如"roof"->"/Game/Asset/Building/Material/Black.Black"),在Layout()里用
 	// SetSurfaceMaterial填写。.layout里ceilings/grounds条目带"tag"才会查这张表;没有标签、或标签没登记,

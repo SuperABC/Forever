@@ -674,7 +674,7 @@ bool Map::CreateBuildingAt(const std::string& id, Lot* lot, Lot* adaptiveParent,
 	MergeBuildingNavigation(building, navResult);
 	ForwardBuildingHatches(building);
 	building->BuildDoors(*this);
-	building->BuildCabins(*this);
+	building->BuildElevators(*this);
 	BuildBuildingScripts(building);
 	BuildRoomAssets(building);
 	AddBuilding(building); // 重名已经在上面查过，这里一定成功
@@ -754,7 +754,7 @@ void Map::InitBuildings() {
 			MergeBuildingNavigation(building, navResult);
 			ForwardBuildingHatches(building);
 			building->BuildDoors(*this);
-			building->BuildCabins(*this);
+			building->BuildElevators(*this);
 			BuildBuildingScripts(building);
 			BuildRoomAssets(building);
 			if (AddBuilding(building)) {
@@ -800,7 +800,7 @@ void Map::InitBuildings() {
 			MergeBuildingNavigation(building, navResult);
 			ForwardBuildingHatches(building);
 			building->BuildDoors(*this);
-			building->BuildCabins(*this);
+			building->BuildElevators(*this);
 			BuildBuildingScripts(building);
 			BuildRoomAssets(building);
 			if (!AddBuilding(building)) delete building;
@@ -3022,8 +3022,11 @@ int Map::DemolishAlongStrips(const vector<DemolishRequest>& strips, const functi
 		}
 		allDoors.swap(kept);
 		for (Building* building : doomedBuildings) {
-			for (Cabin* cabin : building->GetCabinEntities()) {
-				if (cabin) cabinsByInteractName.erase(cabin->GetInteractName());
+			for (ElevatorCabin* cabin : building->GetElevatorCabins()) {
+				if (cabin) elevatorCabinsByName.erase(cabin->GetInteractName());
+			}
+			for (ElevatorFront* front : building->GetElevatorFronts()) {
+				if (front) elevatorFrontsByName.erase(front->GetInteractName());
 			}
 		}
 	}
@@ -3951,14 +3954,23 @@ Door* Map::CreateDoor(DOOR_KIND_TYPE kind, Zone* zone, Building* building, Room*
 	return door;
 }
 
-Cabin* Map::CreateCabin(Building* building, int specIndex, const ElevatorCabinSpec& spec) {
+ElevatorCabin* Map::CreateElevatorCabin(Building* building, int specIndex, int number, const ElevatorSpec& spec) {
 	if (!building) return nullptr;
-	string interactName = building->GetName() + " 电梯" + to_string(building->GetCabinEntities().size() + 1);
+	string interactName = building->GetName() + " 电梯" + to_string(number) + "轿厢";
 	int initialLevel = std::clamp(0, spec.minFloor, spec.maxFloor);
-	Cabin* cabin = new Cabin(building, specIndex, interactName, spec.shaftIndex, spec.minFloor, spec.maxFloor,
-		initialLevel, building->GetFloorWorldZ(initialLevel), spec.scriptModName, spec.milestoneNames, &scriptFactory);
-	cabinsByInteractName[interactName] = cabin;
+	ElevatorCabin* cabin = new ElevatorCabin(building, specIndex, interactName, spec.shaftIndex, spec.minFloor, spec.maxFloor,
+		initialLevel, building->GetFloorWorldZ(initialLevel), spec.cabinScriptModName, spec.cabinMilestoneNames, &scriptFactory);
+	elevatorCabinsByName[interactName] = cabin;
 	return cabin;
+}
+
+ElevatorFront* Map::CreateElevatorFront(Building* building, int specIndex, int number, const ElevatorSpec& spec) {
+	if (!building) return nullptr;
+	string interactName = building->GetName() + " 电梯" + to_string(number) + "门口";
+	ElevatorFront* front = new ElevatorFront(building, specIndex, interactName, spec.minFloor, spec.maxFloor,
+		spec.frontScriptModName, spec.frontMilestoneNames, &scriptFactory);
+	elevatorFrontsByName[interactName] = front;
+	return front;
 }
 
 Asset* Map::FindAssetByName(const string& name) const {
@@ -4026,9 +4038,14 @@ void Map::BuildAllEntityScripts() {
 	for (auto& [name, building] : buildings) BuildBuildingScripts(building);
 }
 
-Cabin* Map::FindCabinByName(const string& interactName) const {
-	auto it = cabinsByInteractName.find(interactName);
-	return it != cabinsByInteractName.end() ? it->second : nullptr;
+ElevatorCabin* Map::FindElevatorCabinByName(const string& interactName) const {
+	auto it = elevatorCabinsByName.find(interactName);
+	return it != elevatorCabinsByName.end() ? it->second : nullptr;
+}
+
+ElevatorFront* Map::FindElevatorFrontByName(const string& interactName) const {
+	auto it = elevatorFrontsByName.find(interactName);
+	return it != elevatorFrontsByName.end() ? it->second : nullptr;
 }
 
 namespace {
@@ -4148,7 +4165,8 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 			if (Door* door = FindDoorByName(name)) door->AddOption(option);
 		}
 		if (category.empty() || category == "elevator") {
-			if (Cabin* cabin = FindCabinByName(name)) cabin->AddOption(option);
+			if (ElevatorCabin* cabin = FindElevatorCabinByName(name)) cabin->AddOption(option);
+			else if (ElevatorFront* front = FindElevatorFrontByName(name)) front->AddOption(option);
 		}
 		if (category.empty() || category == "asset") {
 			if (Asset* asset = FindAssetByName(name)) asset->AddOption(option); // 房间里的资产
@@ -4166,7 +4184,8 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 			if (Door* door = FindDoorByName(name)) door->RemoveOption(option);
 		}
 		if (category.empty() || category == "elevator") {
-			if (Cabin* cabin = FindCabinByName(name)) cabin->RemoveOption(option);
+			if (ElevatorCabin* cabin = FindElevatorCabinByName(name)) cabin->RemoveOption(option);
+			else if (ElevatorFront* front = FindElevatorFrontByName(name)) front->RemoveOption(option);
 		}
 		if (category.empty() || category == "asset") {
 			if (Asset* asset = FindAssetByName(name)) asset->RemoveOption(option); // 房间里的资产
@@ -4175,16 +4194,22 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 	}
 	case ChangeKind::LaunchElevator: {
 		auto* launch = static_cast<const LaunchElevatorChange*>(change);
-		// elevator是电梯的交互名(脚本里的$$self.name)；building只用于日志。command解析成层号，见
-		// ParseElevatorCommand。真正的移动由UE层ABuildingElement::Tick按Cabin的行程状态推进。
+		// elevator是轿厢或门口的交互名(脚本里的$$self.name)，门口按它关联的轿厢发车；building只用于日志。
+		// floor非空时直接按它的层号发车，否则command解析成层号，见ParseElevatorCommand。真正的移动由UE层
+		// ABuildingElement::Tick按ElevatorCabin的行程状态推进。
 		string elevator = ToString(EvaluateExpression(launch->GetElevator(), context));
-		string command = ToString(EvaluateExpression(launch->GetCommand(), context));
-		Cabin* cabin = FindCabinByName(elevator);
+		ElevatorCabin* cabin = FindElevatorCabinByName(elevator);
+		if (!cabin) {
+			if (ElevatorFront* front = FindElevatorFrontByName(elevator)) cabin = front->GetCabin();
+		}
 		int level = 0;
 		if (!cabin) {
 			debugf(DebugLevel::Warning, "launch_elevator: elevator %s not found.\n", elevator.c_str());
 		}
-		else if (!ParseElevatorCommand(command, level)) {
+		else if (!launch->GetFloor().empty()) {
+			cabin->Launch(static_cast<int>(lround(ToDouble(EvaluateExpression(launch->GetFloor(), context)))));
+		}
+		else if (string command = ToString(EvaluateExpression(launch->GetCommand(), context)); !ParseElevatorCommand(command, level)) {
 			debugf(DebugLevel::Warning, "launch_elevator: cannot parse floor from command \"%s\".\n", command.c_str());
 		}
 		else {
@@ -5423,10 +5448,11 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 			w.Str(s.assets.wallMaterial); w.Str(s.assets.floorMaterial); w.Str(s.assets.ceilingMaterial);
 			w.Str(s.assets.stairMeshPath); w.U8(s.assets.buildShell ? 1 : 0); w.Str(s.assets.rampMeshPath);
 		}
-		w.U32(static_cast<uint32_t>(building->cabins.size()));
-		for (const ElevatorCabinSpec& s : building->cabins) {
+		w.U32(static_cast<uint32_t>(building->elevators.size()));
+		for (const ElevatorSpec& s : building->elevators) {
 			w.I32(s.shaftIndex); w.I32(s.minFloor); w.I32(s.maxFloor); w.Str(s.cabinMeshPath);
-			w.Str(s.scriptModName); WriteStrings(s.milestoneNames, w);
+			w.Str(s.cabinScriptModName); WriteStrings(s.cabinMilestoneNames, w);
+			w.Str(s.frontScriptModName); WriteStrings(s.frontMilestoneNames, w);
 		}
 		w.Str(building->stationMod);
 		w.Str(building->scriptModName); WriteStrings(building->scriptMilestones, w);
@@ -5533,9 +5559,12 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 		}
 		w.U8(building->stated ? 1 : 0);
 
-		// 电梯：所在楼层和行程状态、交互选项。Script的状态由script_save存(键cabin:<交互名>)。
-		w.U32(static_cast<uint32_t>(building->cabinEntities.size()));
-		for (const Cabin* cabin : building->cabinEntities) {
+		// 电梯：轿厢的所在楼层和行程状态、交互选项，再跟同一台电梯门口的交互名和选项(两个列表下标一一对应)。
+		// Script的状态由script_save存(键elevator_cabin:<交互名>/elevator_front:<交互名>)。
+		w.U32(static_cast<uint32_t>(building->elevatorCabins.size()));
+		for (size_t k = 0; k < building->elevatorCabins.size(); k++) {
+			const ElevatorCabin* cabin = building->elevatorCabins[k];
+			const ElevatorFront* front = building->elevatorFronts[k];
 			w.I32(cabin->specIndex);
 			w.Str(cabin->interactName);
 			w.I32(cabin->currentLevel);
@@ -5545,6 +5574,8 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 			w.I32(cabin->targetLevel);
 			w.F32(cabin->elapsed);
 			WriteStrings(cabin->options, w);
+			w.Str(front->interactName);
+			WriteStrings(front->options, w);
 		}
 	}
 
@@ -5706,10 +5737,11 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 			s.assets.wallMaterial = r.Str(); s.assets.floorMaterial = r.Str(); s.assets.ceilingMaterial = r.Str();
 			s.assets.stairMeshPath = r.Str(); s.assets.buildShell = r.U8() != 0; s.assets.rampMeshPath = r.Str();
 		}
-		building->cabins.resize(r.U32());
-		for (ElevatorCabinSpec& s : building->cabins) {
+		building->elevators.resize(r.U32());
+		for (ElevatorSpec& s : building->elevators) {
 			s.shaftIndex = r.I32(); s.minFloor = r.I32(); s.maxFloor = r.I32(); s.cabinMeshPath = r.Str();
-			s.scriptModName = r.Str(); s.milestoneNames = ReadStrings(r);
+			s.cabinScriptModName = r.Str(); s.cabinMilestoneNames = ReadStrings(r);
+			s.frontScriptModName = r.Str(); s.frontMilestoneNames = ReadStrings(r);
 		}
 		building->stationMod = r.Str();
 		building->scriptModName = r.Str(); building->scriptMilestones = ReadStrings(r);
@@ -5859,19 +5891,28 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 			int targetLevel = r.I32();
 			float elapsed = r.F32();
 			vector<string> options = ReadStrings(r);
-			if (specIndex < 0 || specIndex >= static_cast<int>(building->cabins.size())) continue;
-			// 构造函数会按spec创建电梯的Script(和新开局一样，脚本状态由script_save恢复)。
-			const ElevatorCabinSpec& spec = building->cabins[specIndex];
-			Cabin* cabin = new Cabin(building, specIndex, interactName, spec.shaftIndex, spec.minFloor, spec.maxFloor,
-				currentLevel, currentZ, spec.scriptModName, spec.milestoneNames, &map.scriptFactory);
+			string frontName = r.Str();
+			vector<string> frontOptions = ReadStrings(r);
+			if (specIndex < 0 || specIndex >= static_cast<int>(building->elevators.size())) continue;
+			// 构造函数会按spec创建轿厢/门口的Script(和新开局一样，脚本状态由script_save恢复)。
+			const ElevatorSpec& spec = building->elevators[specIndex];
+			ElevatorCabin* cabin = new ElevatorCabin(building, specIndex, interactName, spec.shaftIndex, spec.minFloor, spec.maxFloor,
+				currentLevel, currentZ, spec.cabinScriptModName, spec.cabinMilestoneNames, &map.scriptFactory);
+			ElevatorFront* front = new ElevatorFront(building, specIndex, frontName, spec.minFloor, spec.maxFloor,
+				spec.frontScriptModName, spec.frontMilestoneNames, &map.scriptFactory);
+			cabin->SetFront(front);
+			front->SetCabin(cabin);
 			cabin->moving = moving;
 			cabin->fromZ = fromZ;
 			cabin->targetLevel = targetLevel;
 			cabin->elapsed = elapsed;
 			// options同门：读档跳过game_start广播，选项按存档恢复。
 			cabin->options = options;
-			building->cabinEntities.push_back(cabin);
-			map.cabinsByInteractName[interactName] = cabin;
+			front->options = frontOptions;
+			building->elevatorCabins.push_back(cabin);
+			building->elevatorFronts.push_back(front);
+			map.elevatorCabinsByName[interactName] = cabin;
+			map.elevatorFrontsByName[frontName] = front;
 		}
 		map.buildings[building->name] = building;
 	}
@@ -6143,7 +6184,8 @@ void MapSaveCodec::DiscardUnowned(Map& map, LoadTables& t) {
 	map.allDoors.clear();
 	map.doorsById.clear();
 	map.doorsByInteractName.clear();
-	map.cabinsByInteractName.clear();
+	map.elevatorCabinsByName.clear();
+	map.elevatorFrontsByName.clear();
 	if (discarded > 0) debugf(DebugLevel::Log, "MapSaveCodec: discarded %d unattached object(s) of the failed load.\n", discarded);
 }
 

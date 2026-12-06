@@ -21,6 +21,8 @@
 #include "traffic/junction.h"
 #include "player/player.h"
 #include "story/event.h"
+#include "story/change.h"
+#include "story/script.h"
 
 #include <algorithm>
 #include <cmath>
@@ -784,11 +786,77 @@ namespace {
 	}
 }
 
+namespace {
+	// 电梯(cabin.md/front.md)：每台电梯的轿厢和门口成对、互相关联、两个名字索引都能查回；Building::GetLevelAtZ是
+	// GetFloorWorldZ的反查(两端夹住)；launch_elevator带floor时直接按层号发车、填门口名也认，不带floor时仍解析command文字。
+	void CheckElevators(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		size_t elevators = 0, badPairs = 0, badLevels = 0;
+		ElevatorCabin* sample = nullptr;
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			const vector<ElevatorCabin*>& cabins = building->GetElevatorCabins();
+			const vector<ElevatorFront*>& fronts = building->GetElevatorFronts();
+			if (cabins.size() != fronts.size()) { badPairs++; continue; }
+			for (size_t k = 0; k < cabins.size(); k++) {
+				elevators++;
+				ElevatorCabin* cabin = cabins[k];
+				ElevatorFront* front = fronts[k];
+				if (!cabin || !front || cabin->GetFront() != front || front->GetCabin() != cabin ||
+					cabin->GetInteractName() == front->GetInteractName() ||
+					world.map->FindElevatorCabinByName(cabin->GetInteractName()) != cabin ||
+					world.map->FindElevatorFrontByName(front->GetInteractName()) != front ||
+					world.map->FindElevatorCabinByName(front->GetInteractName()) != nullptr ||
+					front->GetMinLevel() != cabin->GetMinLevel() || front->GetMaxLevel() != cabin->GetMaxLevel()) {
+					badPairs++;
+				}
+				if (!sample && cabin && cabin->GetMaxLevel() > cabin->GetMinLevel()) sample = cabin;
+			}
+			if (!cabins.empty()) {
+				const int lowest = -building->GetBasementCount();
+				const int highest = static_cast<int>(building->GetFloorHeights().size()) - building->GetBasementCount() - 1;
+				for (int level = lowest; level <= highest; level++) {
+					if (building->GetLevelAtZ(building->GetFloorWorldZ(level) + 0.01f) != level) badLevels++;
+				}
+				if (building->GetLevelAtZ(building->GetFloorWorldZ(lowest) - 100.f) != lowest) badLevels++;
+				if (building->GetLevelAtZ(building->GetFloorWorldZ(highest) + 100.f) != highest) badLevels++;
+			}
+		}
+		run.Metric("elevators", static_cast<double>(elevators), "");
+		run.Check(badPairs == 0, "every elevator has a paired cabin and front, linked and indexed by their own names", to_string(badPairs) + " bad");
+		run.Check(badLevels == 0, "Building::GetLevelAtZ inverts GetFloorWorldZ and clamps at both ends", to_string(badLevels) + " bad");
+		if (!sample) { run.Note("no multi-floor elevator in this seed's world, launch_elevator not exercised"); return; }
+
+		// 发车只改Core的行程状态(推进由UE做)，检查完用Arrive还原到原来那层。
+		const int originalLevel = sample->GetCurrentLevel();
+		const float originalZ = sample->GetCurrentZ();
+		const int target = originalLevel == sample->GetMaxLevel() ? sample->GetMinLevel() : sample->GetMaxLevel();
+		ScriptContext context;
+		const string frontName = "\"" + sample->GetFront()->GetInteractName() + "\"";
+		LaunchElevatorChange byFloor("", frontName, "", to_string(target));
+		run.Check(world.map->ApplyChange(&byFloor, context) && sample->IsMoving() && sample->GetTargetLevel() == target,
+			"launch_elevator with floor and a front name sends the paired cabin to that level");
+		// Arrive把currentLevel设成targetLevel：先把目标拨回原层再到站，状态和开始前一致。
+		auto restore = [&]() {
+			sample->Launch(originalLevel);
+			sample->Arrive(originalZ);
+		};
+		restore();
+		// 没在动时Launch到当前层什么都不做，targetLevel仍是当前层，所以两种情况都能用targetLevel判断。
+		LaunchElevatorChange byCommand("", "\"" + sample->GetInteractName() + "\"", "\"前往B1层\"", "");
+		world.map->ApplyChange(&byCommand, context);
+		run.Check(sample->GetTargetLevel() == clamp(-1, sample->GetMinLevel(), sample->GetMaxLevel()),
+			"launch_elevator without floor still parses the command text (B1 = level -1, clamped)");
+		restore();
+		run.Check(sample->GetCurrentLevel() == originalLevel && !sample->IsMoving(), "the sample elevator is restored after the launch checks");
+	}
+}
+
 void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	(void)options;
 	CheckUniqueNames(world);
 	RecordMemory("world: before checks");
 	CheckBuildings(world);
+	CheckElevators(world);
 	CheckTerrainSampling(world);
 	CheckVehicleConnectivity(world);
 	CheckStockedSlots(world);

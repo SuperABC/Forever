@@ -14,7 +14,7 @@
   区别见`Dependence/common/mod.md`"依赖的两种"。**存在依赖不要成环**：A依赖B、B又依赖A会让两个都启用后互相锁定，配置界面里哪个都关不掉(ModTest会查；消费依赖不锁定，不受限制)。
   依赖声明全不全没有测试兜底(ModTest只查被依赖的id存在、存在依赖不成环)，改mod时要对着下面的判定标准自己核对。
 
-  **先看有没有引用**：只有代码里确实点名了另一个mod才算——字符串id或`Xxx::GetId()`(`AssignRoom`/`AssignElevatorCabin`的room、component、script id，
+  **先看有没有引用**：只有代码里确实点名了另一个mod才算——字符串id或`Xxx::GetId()`(`AssignRoom`/`AssignElevator`的room、component、script id，
   `stationMod`/`storageType`/`manufactureTypes`/`productType`/`weaponType`/`ammoType`/`vehicleType`/`scriptModName`，组织要求的`component_*`/`room_*`类型和生成的岗位id，
   配方里的`product_*`，园区的内部建筑id)；线路按`stationType`匹配站点、仓库按`categories`匹配产品、河按地形串找山也算。
 

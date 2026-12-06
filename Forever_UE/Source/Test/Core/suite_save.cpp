@@ -194,6 +194,50 @@ namespace {
 		if (total == 0) run.Note("no furnished rooms in this seed's world (small map without residences?), round trip not exercised");
 	}
 
+	// 电梯存读一致：每台电梯的轿厢和门口都回来、互相关联、交互名和各自的选项原样回来(两张选项表分开存，不串)。
+	void CheckElevatorRoundTrip(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		// 给第一个门口临时加一条独有的选项，验证门口的选项表单独存读。检查完再还原。
+		ElevatorFront* touched = nullptr;
+		for (const auto& entry : world.map->GetBuildings()) {
+			if (!entry.second->GetElevatorFronts().empty()) { touched = entry.second->GetElevatorFronts()[0]; break; }
+		}
+		if (!touched) { run.Note("no elevators in this seed's world, elevator round trip not exercised"); return; }
+		const string marker = "coretest_front_option";
+		touched->AddOption(marker);
+		SaveArchive archive;
+		MapSaveCodec::Save(*world.map, archive);
+		touched->RemoveOption(marker);
+		string error;
+		Map* loaded = MapSaveCodec::Load(archive, error);
+		run.Check(loaded != nullptr, "map loads back for the elevator check", error);
+		if (!loaded) return;
+		size_t elevators = 0, mismatched = 0;
+		for (const auto& entry : world.map->GetBuildings()) {
+			auto other = loaded->GetBuildings().find(entry.first);
+			if (other == loaded->GetBuildings().end()) continue;
+			const vector<ElevatorCabin*>& ca = entry.second->GetElevatorCabins();
+			const vector<ElevatorFront*>& fa = entry.second->GetElevatorFronts();
+			const vector<ElevatorCabin*>& cb = other->second->GetElevatorCabins();
+			const vector<ElevatorFront*>& fb = other->second->GetElevatorFronts();
+			if (ca.size() != cb.size() || fa.size() != fb.size()) { mismatched++; continue; }
+			for (size_t k = 0; k < ca.size(); k++) {
+				elevators++;
+				vector<string> frontOptions = fa[k]->GetOptions();
+				if (fa[k] == touched) frontOptions.push_back(marker);
+				bool same = ca[k]->GetInteractName() == cb[k]->GetInteractName() && ca[k]->GetOptions() == cb[k]->GetOptions() &&
+					fa[k]->GetInteractName() == fb[k]->GetInteractName() && frontOptions == fb[k]->GetOptions() &&
+					cb[k]->GetFront() == fb[k] && fb[k]->GetCabin() == cb[k] &&
+					loaded->FindElevatorCabinByName(cb[k]->GetInteractName()) == cb[k] &&
+					loaded->FindElevatorFrontByName(fb[k]->GetInteractName()) == fb[k];
+				if (!same) mismatched++;
+			}
+		}
+		run.Metric("elevators saved", static_cast<double>(elevators), "");
+		run.Check(mismatched == 0, "elevator cabins and fronts (names, options, pairing) survive the save round trip", to_string(mismatched) + " differ");
+		delete loaded;
+	}
+
 	// 地上的物品存读一致：房间里的普通物品和固定物品(Room::assets)、室外的物品(Player::worldAssets)连同地面摆位、
 	// 选项、scriptStarted都要原样回来。读地图段不会重建房间物品(读档不Layout)，物品全靠player段恢复。
 	void CheckGroundAssetRoundTrip(TestWorld& world) {
@@ -1369,6 +1413,7 @@ void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckPopulaceRoundTrip(world);
 	CheckPolitRoundTrip(world);
 	CheckFurnitureRoundTrip(world);
+	CheckElevatorRoundTrip(world);
 	CheckGroundAssetRoundTrip(world);
 	CheckRoomYawConvention(world);
 	CheckSocietyRoundTrip(world);

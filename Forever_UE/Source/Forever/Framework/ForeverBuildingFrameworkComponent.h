@@ -243,10 +243,10 @@ private:
 	void PrewarmMeshes();
 	bool bMeshesPrewarmed = false;
 
-	// 电梯轿厢匀速巡航速度(UE单位/秒，默认300≈3m/s)。缓入/缓出速度曲线是cruiseSpeed*smoothstep(u)，
+	// 电梯轿厢匀速巡航速度(UE单位/秒，默认600≈6m/s)。缓入/缓出速度曲线是cruiseSpeed*smoothstep(u)，
 	// 加速度正比于cruiseSpeed/cabinEaseSeconds。
 	UPROPERTY(EditDefaultsOnly, Category = "Building")
-	float cabinCruiseSpeed = 300.f;
+	float cabinCruiseSpeed = 600.f;
 
 	// 电梯轿厢两端缓入/缓出各自的时长(秒)，超过半程时间会被夹到半程(没有匀速段，不会算出负时间)。
 	UPROPERTY(EditDefaultsOnly, Category = "Building")

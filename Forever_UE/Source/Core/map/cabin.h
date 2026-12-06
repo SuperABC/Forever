@@ -8,20 +8,21 @@
 
 class ScriptFactory;
 
-// 一台电梯(轿厢)，状态全在Core、UE层只负责摆放和推进行程。楼层用人类直觉层号(0=1楼，负数=地下)，详见cabin.md
-class Cabin {
+// 一台电梯的轿厢，状态全在Core、UE层只负责摆放和推进行程。和门口(ElevatorFront，front.h)是对称的两个实体，
+// 各挂一份Script、各管一张选项表。楼层用人类直觉层号(0=1楼，负数=地下)，详见cabin.md
+class ElevatorCabin {
 	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
 
 public:
-	// @interactName: 全局唯一的交互名("<building名> 电梯<n>")，脚本里的$$self.name、交互选项、
-	//                launch_elevator都按它找这台电梯
-	// @specIndex: 在building->GetCabins()里对应第几条spec
+	// @interactName: 全局唯一的交互名("<building名> 电梯<n>轿厢")，脚本里的$$self.name、交互选项、
+	//                launch_elevator都按它找这台轿厢
+	// @specIndex: 在building->GetElevators()里对应第几条spec
 	// @initialZ: 初始楼层(currentLevel)的楼层基准高度
-	Cabin(Building* building, int specIndex, const std::string& interactName, int shaftIndex,
+	ElevatorCabin(Building* building, int specIndex, const std::string& interactName, int shaftIndex,
 		int minLevel, int maxLevel, int initialLevel, float initialZ,
 		const std::string& scriptModName, const std::vector<std::string>& milestoneNames, ScriptFactory* scriptFactory);
-	~Cabin(); // delete script
+	~ElevatorCabin(); // delete script
 
 	Building* GetBuilding() const { return building; }
 	int GetSpecIndex() const { return specIndex; }
@@ -29,6 +30,10 @@ public:
 	int GetShaftIndex() const { return shaftIndex; }
 	int GetMinLevel() const { return minLevel; }
 	int GetMaxLevel() const { return maxLevel; }
+
+	// 同一台电梯的门口(Building::BuildElevators/读档时关联，不持有)；关联时把门口的交互名写进脚本变量self.front。
+	ElevatorFront* GetFront() const { return front; }
+	void SetFront(ElevatorFront* front);
 
 	// 停着时所在的楼层；运行中是出发前所在的楼层(到站时才更新成targetLevel)。
 	int GetCurrentLevel() const { return currentLevel; }
@@ -64,6 +69,7 @@ private:
 	int shaftIndex = 0;
 	int minLevel = 0;
 	int maxLevel = 0;
+	ElevatorFront* front = nullptr;
 
 	int currentLevel = 0;
 	float currentZ = 0.f;

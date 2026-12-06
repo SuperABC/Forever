@@ -22,14 +22,14 @@ Story域的UE层接线点。`Core/story`的`Script`/`Story`只做纯C++的匹配
 
 - **`BroadcastGameStart()`**：开局调用一次。先`UpdateSystemTime()`（保证第一个事件就能读到时间），主线走`Story::BroadcastGameStart`，
   其余所有"独立持有Script"的对象走`BroadcastToAllScripts(includeMain=false)`，否则它们的`game_start`里程碑永远不会触发（市民"敲门"等选项全靠它）。
-- **`BroadcastToAllScripts(event, requestImplement, includeMain)`**：依次发给主线（可选）、每个`Organization`/`Job`、每个市民`Scheduler`、每辆车、有Script的门、电梯轿厢（`Cabin`）、建筑/房间/园区实体脚本、
+- **`BroadcastToAllScripts(event, requestImplement, includeMain)`**：依次发给主线（可选）、每个`Organization`/`Job`、每个市民`Scheduler`、每辆车、有Script的门、电梯轿厢和门口（`ElevatorCabin`/`ElevatorFront`）、建筑/房间/园区实体脚本、
   以及资产脚本（玩家身上/estate/地上`worldAssets`/房间里的资产，含容器内容；`game_start`时对已`IsScriptStarted()`的跳过并置位，之后新建资产靠`StartAssetScript`补发）。
   `BroadcastGameStart`、`BroadcastGlobalMessage`、`BroadcastWeatherChange`、`BroadcastSpeakingFinish`共用。
 - **`BroadcastGlobalMessage(message, category)`**：`global_message` Change触发，发`GlobalMessageEvent`给全部Script（含主线）；category(逗号分隔的脚本类别，空=全部)限定只遍历那几类，`BroadcastToAllScripts`按位掩码跳过不需要的类别。嵌套深度`globalMessageDepth`超过`kMaxGlobalMessageDepth`(8)时丢弃并警告，防止里程碑互相触发无限递归。
 - **`BroadcastWeatherChange(weather)`**：天气变了（自动随机换或`change_weather`）时由`AForeverFrameworkActor::Tick`调用，发`WeatherChangeEvent`给全部Script（含主线）；读档不广播。
 - **`BroadcastSpeakingFinish(label)`**：一句带label的台词播完时由`AdvanceDialog`/`AdvanceBackground`调用，发`SpeakingFinishEvent`给全部Script（含主线）。
 - **`OptionDialog(name, option)`**：玩家点击`MeetOption`选项时调用，构造`OptionDialogEvent`。匹配主线Script，再按`name`分别尝试：市民（其`Scheduler`脚本和`Job`脚本，工作中的市民在Job脚本里加选项）、
-  车辆（`Traffic::FindVehicleByName`）、门（`Map::FindDoorByName`）、场景里的资产（`AssetFramework::FindElementByName`）、电梯（`Map::FindCabinByName`），命中哪个就额外匹配哪个的Script。
+  车辆（`Traffic::FindVehicleByName`）、门（`Map::FindDoorByName`）、场景里的资产（`AssetFramework::FindElementByName`）、电梯轿厢（`Map::FindElevatorCabinByName`）、电梯门口（`Map::FindElevatorFrontByName`），命中哪个就额外匹配哪个的Script。
 - **`BroadcastCitizenDecease`**（两个重载，字符串版转到事件版）：市民死亡时调用，匹配主线Script + 死者自己的`Scheduler`脚本（死亡只销毁UE侧Actor，Core里的`Citizen`和`Scheduler`还在）。
   不做通用的"任意Event广播给任意Script"机制，原因见`Player/ForeverWeaponComponent.md`。
 - **`BroadcastMeeting(citizen, bStart, party, address)`**：党代会开始/结束(`meeting_start/end`)，由`ForeverFrameworkActor`的`onPoliticsTicked`对每个党员调用，只发给该市民自己的`Scheduler`脚本；`$$local.home`取自`citizen->GetRoom()->GetAddress()`，见`event.md`。
@@ -140,7 +140,7 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 ## 依赖关系
 
 - 依赖：`Core/story/story.h`/`script.h`/`dialog.h`/`change.h`/`event.h`/`script.h`、`Core/society/society.h`/`organization.h`/`job.h`/`economy.h`、`Core/populace/populace.h`/`citizen.h`/`scheduler.h`、
-  `Core/traffic/traffic.h`/`vehicle.h`、`Core/map/map.h`/`door.h`/`cabin.h`/`zone.h`/`building.h`/`room.h`、`Core/player/player.h`/`asset.h`、`Core/common/implement.h`（`RequestImplement`）、
+  `Core/traffic/traffic.h`/`vehicle.h`、`Core/map/map.h`/`door.h`/`cabin.h`/`front.h`/`zone.h`/`building.h`/`room.h`、`Core/player/player.h`/`asset.h`、`Core/common/implement.h`（`RequestImplement`）、
   `Framework/ForeverFrameworkActor.h`（聚合各domain指针+`ApplyChange`统一入口）、`Framework/ForeverPopulaceFrameworkComponent.h`（`FindOrSpawnCitizenByName`）、
   `Framework/ForeverBuildingFrameworkComponent.h`（`RequestFreezeUntilLodSettled`）、`Framework/ForeverTrafficFrameworkComponent.h`（载具Change）、`Framework/ForeverAssetFrameworkComponent.h`（按名查资产Actor）、
   `UI/SectionSpeakingWidget.h`/`BackgroundSpeakingWidget.h`/`SectionOptionWidget.h`/`MeetOptionWidget.h`/`PuzzleWidget.h`/`ShopWidget.h`、`Player/ForeverPlayerController.h`（持有上述Widget）。

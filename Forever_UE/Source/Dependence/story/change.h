@@ -1053,7 +1053,7 @@ class LaunchElevatorChange : public Change {
 public:
 	LaunchElevatorChange();
 
-	LaunchElevatorChange(std::string building, std::string elevator, std::string command);
+	LaunchElevatorChange(std::string building, std::string elevator, std::string command, std::string floor);
 
 	virtual ~LaunchElevatorChange();
 
@@ -1071,15 +1071,22 @@ public:
 
 	const std::string& GetCommand() const;
 
+	void SetFloor(std::string floor);
+
+	const std::string& GetFloor() const;
+
 private:
 	// 建筑名称
 	std::string building;
 
-	// 电梯名称
+	// 电梯名称(轿厢或门口的交互名都行)
 	std::string elevator;
 
-	// 指令
+	// 指令(floor为空时才用：从文字里解析楼层，如"前往3层"/"前往B1层")
 	std::string command;
+
+	// 目标楼层表达式(层号：0=1楼，负数=地下)，可选；非空时直接按它发车，不看command
+	std::string floor;
 
 };
 

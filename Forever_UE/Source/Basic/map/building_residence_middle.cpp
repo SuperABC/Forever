@@ -98,7 +98,7 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 		}
 	}
 	for (int elevator = 0; elevator < 4; elevator++) {
-		AssignElevatorCabin(elevator, 0, layers - 1, "", "", { "elevator_basic" });
+		AssignElevator(elevator, 0, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
 }
 
@@ -151,7 +151,7 @@ void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
 		}
 	}
 	for (int elevator = 0; elevator < 2; elevator++) {
-		AssignElevatorCabin(elevator, -basements, layers - 1, "", "", { "elevator_basic" });
+		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
 }
 

@@ -26,6 +26,7 @@
 #include "map/map.h"
 #include "map/building.h"
 #include "map/cabin.h"
+#include "map/front.h"
 #include "map/room.h"
 #include "map/zone.h"
 #include "map/geometry.h"
@@ -206,9 +207,9 @@ namespace {
 		return false;
 	}
 
-	// 电梯正面触发盒的深度(地图单位)：从井道开口平面往外1米。
-	constexpr float kElevatorFrontDepth = 0.1f;
-	// 电梯正面触发盒的宽(相对开口宽)/高(相对层高)比例，居中缩。
+	// 电梯门口触发盒的深度(地图单位)：从井道开口平面往外2米。
+	constexpr float kElevatorFrontDepth = 0.2f;
+	// 电梯门口触发盒的宽(相对开口宽)比例，居中缩。
 	constexpr float kElevatorMarkerScale = 0.8f;
 	// 轿厢内触发盒的宽(相对轿厢宽)/高(相对层高)比例，底贴轿厢地板。
 	constexpr float kElevatorInnerScale = 0.8f;
@@ -261,8 +262,9 @@ void ABuildingElement::EndPlay(const EEndPlayReason::Type EndPlayReason) {
 		if (found && found->Get() == this) elementsByBuilding.Remove(building);
 	}
 	building = nullptr;
-	// Cabin*随Map一起失效——Overlap/Refresh回调都先判building。
-	for (FCabin& cabin : cabins) cabin.cabin = nullptr;
+	// ElevatorCabin*/ElevatorFront*随Map一起失效——Overlap/Refresh回调都先判building。
+	for (FElevatorCabin& cabin : cabins) cabin.cabin = nullptr;
+	for (FElevatorFront& front : fronts) front.front = nullptr;
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -687,7 +689,7 @@ void ABuildingElement::BuildFloorSection(int32 floorIndex, bool shell, bool extr
 	if (extras) BuildRoomCollisionBoxes(level);
 
 	// 楼梯/坡道：井道墙体(和corridor/single/row同一套BuildWallsForElement，属于外壳)+按该层资产指定的
-	// 3D网格摆一个实体(extras，只近处)；电梯只有井道墙体，不摆网格(轿厢单独由BuildElevatorCabinsForBuilding
+	// 3D网格摆一个实体(extras，只近处)；电梯只有井道墙体，不摆网格(轿厢和门口触发盒单独由BuildElevatorsForBuilding
 	// 处理)。
 	const bool buildWalls = shell && buildShell;
 	for (const Stair& stair : floor->GetStairs()) {
@@ -813,16 +815,18 @@ void ABuildingElement::BuildFloorSection(int32 floorIndex, bool shell, bool extr
 
 }
 
-void ABuildingElement::BuildElevatorCabinsForBuilding() {
+void ABuildingElement::BuildElevatorsForBuilding() {
 	if (!building || !framework.IsValid()) return;
 	float rotation = building->GetRotation();
 	const vector<float>& floorHeights = building->GetFloorHeights();
 	int32 basements = building->GetBasementCount();
 
-	for (Cabin* coreCabin : building->GetCabinEntities()) {
+	const vector<ElevatorCabin*>& coreCabins = building->GetElevatorCabins();
+	for (int32 cabinIndex = 0; cabinIndex < static_cast<int32>(coreCabins.size()); cabinIndex++) {
+		ElevatorCabin* coreCabin = coreCabins[cabinIndex];
 		if (!coreCabin) continue;
-		if (coreCabin->GetSpecIndex() < 0 || coreCabin->GetSpecIndex() >= static_cast<int32>(building->GetCabins().size())) continue;
-		const ElevatorCabinSpec& spec = building->GetCabins()[coreCabin->GetSpecIndex()];
+		if (coreCabin->GetSpecIndex() < 0 || coreCabin->GetSpecIndex() >= static_cast<int32>(building->GetElevators().size())) continue;
+		const ElevatorSpec& spec = building->GetElevators()[coreCabin->GetSpecIndex()];
 		int32 minIdx = basements + spec.minFloor;
 		int32 floorCount = static_cast<int32>(floorHeights.size());
 		if (minIdx < 0 || minIdx >= floorCount) continue;
@@ -862,7 +866,7 @@ void ABuildingElement::BuildElevatorCabinsForBuilding() {
 			meshRotation, cabinMesh, nullptr, /*isMovable=*/true);
 		if (!comp) continue;
 
-		FCabin cabin;
+		FElevatorCabin cabin;
 		cabin.cabin = coreCabin;
 		cabin.comp = comp;
 		cabin.meshZOffset = cabinMeshZOffset;
@@ -890,49 +894,48 @@ void ABuildingElement::BuildElevatorCabinsForBuilding() {
 			default:         innerSizeY = elevator.GetSizeY() * kElevatorInnerDepthScale; innerLocalY += (elevator.GetSizeY() - innerSizeY) * 0.5f; break; // FACE_SOUTH
 			}
 			ComputeWorldPosition(*building, innerLocalX, innerLocalY, cabin.innerX, cabin.innerY);
-			cabin.innerTrigger = SpawnCabinTrigger(cabin.innerX, cabin.innerY, cabinZ + cabin.innerHalfZ,
+			cabin.innerTrigger = SpawnElevatorTrigger(cabin.innerX, cabin.innerY, cabinZ + cabin.innerHalfZ,
 				innerSizeX * BUILDING_WORLD_SCALE, innerSizeY * BUILDING_WORLD_SCALE, innerHeight,
-				rotation, /*isMovable=*/true);
-		}
-
-		// 各层电梯正面触发盒：这台电梯负责的每一层，用那一层模板自己的这口井定位，在开口
-		// (Elevator::GetDirection()那一侧，模板里没有墙的一面)外放一块宽=开口宽×kElevatorMarkerScale、
-		// 高=层高×kElevatorMarkerScale、深kElevatorFrontDepth(1米，贴着开口平面)的盒子。某层模板没有这口井就跳过。
-		for (int32 level = spec.minFloor; level <= spec.maxFloor; level++) {
-			int32 idx = basements + level;
-			if (idx < 0 || idx >= floorCount) continue;
-			const Floor* levelFloor = building->GetFloor(level);
-			if (!levelFloor) continue;
-			const vector<Elevator>& levelElevators = levelFloor->GetElevators();
-			if (spec.shaftIndex < 0 || spec.shaftIndex >= static_cast<int32>(levelElevators.size())) continue;
-			const Elevator& shaft = levelElevators[spec.shaftIndex];
-
-			float halfX = shaft.GetSizeX() * 0.5f, halfY = shaft.GetSizeY() * 0.5f;
-			float localX = shaft.GetPosX(), localY = shaft.GetPosY();
-			float boxSizeX = shaft.GetSizeX() * kElevatorMarkerScale, boxSizeY = shaft.GetSizeY() * kElevatorMarkerScale;
-			switch (shaft.GetDirection()) {
-			case FACE_WEST:  localX -= halfX + kElevatorFrontDepth * 0.5f; boxSizeX = kElevatorFrontDepth; break;
-			case FACE_EAST:  localX += halfX + kElevatorFrontDepth * 0.5f; boxSizeX = kElevatorFrontDepth; break;
-			case FACE_NORTH: localY -= halfY + kElevatorFrontDepth * 0.5f; boxSizeY = kElevatorFrontDepth; break;
-			default:         localY += halfY + kElevatorFrontDepth * 0.5f; boxSizeY = kElevatorFrontDepth; break; // FACE_SOUTH
-			}
-			float fx, fy;
-			ComputeWorldPosition(*building, localX, localY, fx, fy);
-			float levelHeight = floorHeights[idx];
-			float fz = (building->GetFloorWorldZ(level) + levelHeight * 0.5f) * BUILDING_WORLD_SCALE + BUILDING_HEIGHT_EPSILON;
-			if (UBoxComponent* trigger = SpawnCabinTrigger(fx, fy, fz,
-				boxSizeX * BUILDING_WORLD_SCALE, boxSizeY * BUILDING_WORLD_SCALE,
-				levelHeight * kElevatorMarkerScale * BUILDING_WORLD_SCALE, rotation, /*isMovable=*/false)) {
-				cabin.frontTriggers.Add(trigger);
-			}
+				rotation, /*isMovable=*/true, /*isFront=*/false);
 		}
 
 		cabins.Add(cabin);
+
+		// 门口触发盒：一个贯穿这台电梯所有可达楼层的盒子，用最低层(minFloor)那口井定位，在开口(Elevator::GetDirection()
+		// 那一侧，模板里没有墙的一面)外放：宽=开口宽×kElevatorMarkerScale(居中)、深kElevatorFrontDepth(2米，贴着开口
+		// 平面)、高从最低层层底到最高层层顶。各层门口共用这一个盒子(所以各层门口的选项相同)，见Core/map/front.md。
+		const vector<ElevatorFront*>& coreFronts = building->GetElevatorFronts();
+		ElevatorFront* coreFront = cabinIndex < static_cast<int32>(coreFronts.size()) ? coreFronts[cabinIndex] : nullptr;
+		int32 maxIdx = basements + spec.maxFloor;
+		if (!coreFront || maxIdx < minIdx || maxIdx >= floorCount) continue;
+		float halfX = elevator.GetSizeX() * 0.5f, halfY = elevator.GetSizeY() * 0.5f;
+		float localX = elevator.GetPosX(), localY = elevator.GetPosY();
+		float boxSizeX = elevator.GetSizeX() * kElevatorMarkerScale, boxSizeY = elevator.GetSizeY() * kElevatorMarkerScale;
+		switch (elevator.GetDirection()) {
+		case FACE_WEST:  localX -= halfX + kElevatorFrontDepth * 0.5f; boxSizeX = kElevatorFrontDepth; break;
+		case FACE_EAST:  localX += halfX + kElevatorFrontDepth * 0.5f; boxSizeX = kElevatorFrontDepth; break;
+		case FACE_NORTH: localY -= halfY + kElevatorFrontDepth * 0.5f; boxSizeY = kElevatorFrontDepth; break;
+		default:         localY += halfY + kElevatorFrontDepth * 0.5f; boxSizeY = kElevatorFrontDepth; break; // FACE_SOUTH
+		}
+		float fx, fy;
+		ComputeWorldPosition(*building, localX, localY, fx, fy);
+		float bottomZ = building->GetFloorWorldZ(spec.minFloor);
+		float topZ = building->GetFloorWorldZ(spec.maxFloor) + floorHeights[maxIdx];
+		float fz = (bottomZ + topZ) * 0.5f * BUILDING_WORLD_SCALE + BUILDING_HEIGHT_EPSILON;
+
+		FElevatorFront front;
+		front.front = coreFront;
+		front.interactNameOnly = UTF8_TO_TCHAR(coreFront->GetInteractName().c_str());
+		front.hasScript = coreFront->GetScript() != nullptr;
+		for (const std::string& option : coreFront->GetOptions()) front.cachedOptions.Add(UTF8_TO_TCHAR(option.c_str()));
+		front.trigger = SpawnElevatorTrigger(fx, fy, fz, boxSizeX * BUILDING_WORLD_SCALE, boxSizeY * BUILDING_WORLD_SCALE,
+			(topZ - bottomZ) * BUILDING_WORLD_SCALE, rotation, /*isMovable=*/false, /*isFront=*/true);
+		fronts.Add(front);
 	}
 }
 
-UBoxComponent* ABuildingElement::SpawnCabinTrigger(float centerX, float centerY, float centerZ,
-	float sizeX, float sizeY, float sizeZ, float rotation, bool isMovable) {
+UBoxComponent* ABuildingElement::SpawnElevatorTrigger(float centerX, float centerY, float centerZ,
+	float sizeX, float sizeY, float sizeZ, float rotation, bool isMovable, bool isFront) {
 	UBoxComponent* box = NewObject<UBoxComponent>(this, NAME_None, RF_Transient);
 	box->SetBoxExtent(FVector(sizeX * 0.5f, sizeY * 0.5f, sizeZ * 0.5f));
 	box->SetCollisionProfileName(TEXT("Trigger"));
@@ -941,63 +944,96 @@ UBoxComponent* ABuildingElement::SpawnCabinTrigger(float centerX, float centerY,
 	box->SetMobility(isMovable ? EComponentMobility::Movable : EComponentMobility::Static);
 	box->SetWorldLocation(FVector(centerX, centerY, centerZ));
 	box->SetWorldRotation(FRotator(0.f, FMath::RadiansToDegrees(rotation), 0.f));
-	box->OnComponentBeginOverlap.AddDynamic(this, &ABuildingElement::OnCabinOverlapBegin);
-	box->OnComponentEndOverlap.AddDynamic(this, &ABuildingElement::OnCabinOverlapEnd);
+	if (isFront) {
+		box->OnComponentBeginOverlap.AddDynamic(this, &ABuildingElement::OnFrontOverlapBegin);
+		box->OnComponentEndOverlap.AddDynamic(this, &ABuildingElement::OnFrontOverlapEnd);
+	}
+	else {
+		box->OnComponentBeginOverlap.AddDynamic(this, &ABuildingElement::OnCabinOverlapBegin);
+		box->OnComponentEndOverlap.AddDynamic(this, &ABuildingElement::OnCabinOverlapEnd);
+	}
 	box->RegisterComponent();
 	AddInstanceComponent(box);
 	return box;
 }
 
-ABuildingElement::FCabin* ABuildingElement::FindCabinByTrigger(const UPrimitiveComponent* trigger) {
+ABuildingElement::FElevatorCabin* ABuildingElement::FindElevatorCabinByTrigger(const UPrimitiveComponent* trigger) {
 	if (!trigger) return nullptr;
-	for (FCabin& cabin : cabins) {
+	for (FElevatorCabin& cabin : cabins) {
 		if (cabin.innerTrigger == trigger) return &cabin;
-		for (const UBoxComponent* front : cabin.frontTriggers) {
-			if (front == trigger) return &cabin;
-		}
 	}
 	return nullptr;
 }
 
-void ABuildingElement::ShowCabinOptions(const FCabin& cabin) {
-	if (!cabin.hasScript || cabin.cachedOptions.Num() == 0) return;
+ABuildingElement::FElevatorFront* ABuildingElement::FindElevatorFrontByTrigger(const UPrimitiveComponent* trigger) {
+	if (!trigger) return nullptr;
+	for (FElevatorFront& front : fronts) {
+		if (front.trigger == trigger) return &front;
+	}
+	return nullptr;
+}
+
+void ABuildingElement::ShowElevatorOptions(const FElevatorInteract& interact) {
+	if (!interact.hasScript || interact.cachedOptions.Num() == 0) return;
 	AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0));
 	UMeetOptionWidget* meetOption = playerController ? playerController->GetMeetOptionWidget() : nullptr;
 	if (!meetOption) return;
 	AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
-	for (int32 idx = 0; idx < cabin.cachedOptions.Num(); idx++) {
-		meetOption->AddOption(frameworkActor, cabin.cachedOptions[idx], cabin.interactNameOnly, idx);
+	for (int32 idx = 0; idx < interact.cachedOptions.Num(); idx++) {
+		meetOption->AddOption(frameworkActor, interact.cachedOptions[idx], interact.interactNameOnly, idx);
 	}
 }
 
-void ABuildingElement::HideCabinOptions(const FCabin& cabin) {
+void ABuildingElement::HideElevatorOptions(const FElevatorInteract& interact) {
 	AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0));
 	if (UMeetOptionWidget* meetOption = playerController ? playerController->GetMeetOptionWidget() : nullptr) {
-		meetOption->RemoveName(cabin.interactNameOnly);
+		meetOption->RemoveName(interact.interactNameOnly);
 	}
+}
+
+bool ABuildingElement::IsPlayerPawn(const AActor* actor) const {
+	return actor && actor == UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 }
 
 void ABuildingElement::OnCabinOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
-	if (!building || !OtherActor || OtherActor != UGameplayStatics::GetPlayerPawn(GetWorld(), 0)) return;
-	FCabin* cabin = FindCabinByTrigger(OverlappedComponent);
-	if (!cabin) return;
-	// 门口和轿厢内的触发盒可能同时压到，只在第一个进入时弹出选项，避免同一组选项出现两遍。
-	if (cabin->playerOverlaps++ == 0) ShowCabinOptions(*cabin);
+	if (!building || !IsPlayerPawn(OtherActor)) return;
+	FElevatorCabin* cabin = FindElevatorCabinByTrigger(OverlappedComponent);
+	if (cabin && cabin->playerOverlaps++ == 0) ShowElevatorOptions(*cabin);
 }
 
 void ABuildingElement::OnCabinOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
-	if (!OtherActor || OtherActor != UGameplayStatics::GetPlayerPawn(GetWorld(), 0)) return;
-	FCabin* cabin = FindCabinByTrigger(OverlappedComponent);
-	if (!cabin || cabin->playerOverlaps <= 0) return;
-	if (--cabin->playerOverlaps == 0) HideCabinOptions(*cabin);
+	if (!IsPlayerPawn(OtherActor)) return;
+	FElevatorCabin* cabin = FindElevatorCabinByTrigger(OverlappedComponent);
+	if (cabin && cabin->playerOverlaps > 0 && --cabin->playerOverlaps == 0) HideElevatorOptions(*cabin);
 }
 
-void ABuildingElement::RefreshCabinOptions(const Cabin* coreCabin) {
+void ABuildingElement::OnFrontOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
+	if (!building || !IsPlayerPawn(OtherActor)) return;
+	FElevatorFront* front = FindElevatorFrontByTrigger(OverlappedComponent);
+	if (!front) return;
+	// 先按玩家脚底高度算出所在楼层写进门口脚本的self.floor，再弹选项：点击选项一定晚于这里，脚本响应时读到的就是这一层。
+	if (front->front) {
+		float feetZ = (OtherActor->GetActorLocation().Z - OtherActor->GetSimpleCollisionHalfHeight() - BUILDING_HEIGHT_EPSILON)
+			/ BUILDING_WORLD_SCALE;
+		front->front->SetPlayerFloor(building->GetLevelAtZ(feetZ));
+	}
+	if (front->playerOverlaps++ == 0) ShowElevatorOptions(*front);
+}
+
+void ABuildingElement::OnFrontOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
+	if (!IsPlayerPawn(OtherActor)) return;
+	FElevatorFront* front = FindElevatorFrontByTrigger(OverlappedComponent);
+	if (front && front->playerOverlaps > 0 && --front->playerOverlaps == 0) HideElevatorOptions(*front);
+}
+
+void ABuildingElement::RefreshElevatorCabinOptions(const ElevatorCabin* coreCabin) {
 	if (!building || !coreCabin) return;
-	for (FCabin& cabin : cabins) {
+	for (FElevatorCabin& cabin : cabins) {
 		if (cabin.cabin != coreCabin) continue;
 		cabin.hasScript = coreCabin->GetScript() != nullptr;
 		cabin.cachedOptions.Reset();
@@ -1005,8 +1041,23 @@ void ABuildingElement::RefreshCabinOptions(const Cabin* coreCabin) {
 		// 玩家正压着触发盒：整组换掉(原来没有选项时屏幕上没有这个名字，ReplaceOptions会直接跳过，
 		// 所以这里先收起再重新弹出)。
 		if (cabin.playerOverlaps > 0) {
-			HideCabinOptions(cabin);
-			ShowCabinOptions(cabin);
+			HideElevatorOptions(cabin);
+			ShowElevatorOptions(cabin);
+		}
+	}
+}
+
+void ABuildingElement::RefreshElevatorFrontOptions(const ElevatorFront* coreFront) {
+	if (!building || !coreFront) return;
+	for (FElevatorFront& front : fronts) {
+		if (front.front != coreFront) continue;
+		front.hasScript = coreFront->GetScript() != nullptr;
+		front.cachedOptions.Reset();
+		for (const std::string& option : coreFront->GetOptions()) front.cachedOptions.Add(UTF8_TO_TCHAR(option.c_str()));
+		// 同RefreshElevatorCabinOptions。
+		if (front.playerOverlaps > 0) {
+			HideElevatorOptions(front);
+			ShowElevatorOptions(front);
 		}
 	}
 }
@@ -1035,22 +1086,26 @@ void ABuildingElement::ClearNearSections() {
 		}
 		floorComponents.Empty();
 	}
-	for (FCabin& cabin : cabins) {
-		// 先解绑Overlap回调再销毁(销毁时UE会补发EndOverlap，那时cabins正在清空)；玩家还压着
-		// 触发盒的话在这里显式收起选项。
-		if (cabin.playerOverlaps > 0) HideCabinOptions(cabin);
-		auto destroy = [this](UPrimitiveComponent* comp) {
-			if (!comp) return;
-			comp->OnComponentBeginOverlap.RemoveAll(this);
-			comp->OnComponentEndOverlap.RemoveAll(this);
-			RemoveInstanceComponent(comp);
-			comp->DestroyComponent();
-			};
-		destroy(cabin.comp);
-		destroy(cabin.innerTrigger);
-		for (UBoxComponent* trigger : cabin.frontTriggers) destroy(trigger);
+	// 先解绑Overlap回调再销毁(销毁时UE会补发EndOverlap，那时cabins/fronts正在清空)；玩家还压着
+	// 触发盒的话在这里显式收起选项。
+	auto destroyElevatorComponent = [this](UPrimitiveComponent* comp) {
+		if (!comp) return;
+		comp->OnComponentBeginOverlap.RemoveAll(this);
+		comp->OnComponentEndOverlap.RemoveAll(this);
+		RemoveInstanceComponent(comp);
+		comp->DestroyComponent();
+		};
+	for (FElevatorCabin& cabin : cabins) {
+		if (cabin.playerOverlaps > 0) HideElevatorOptions(cabin);
+		destroyElevatorComponent(cabin.comp);
+		destroyElevatorComponent(cabin.innerTrigger);
 	}
 	cabins.Empty();
+	for (FElevatorFront& front : fronts) {
+		if (front.playerOverlaps > 0) HideElevatorOptions(front);
+		destroyElevatorComponent(front.trigger);
+	}
+	fronts.Empty();
 	for (UStaticMeshComponent* comp : nearDecorations) {
 		if (!comp) continue;
 		RemoveInstanceComponent(comp);
@@ -1212,7 +1267,7 @@ void ABuildingElement::ExecuteLodOp(const FLodOp& op) {
 		BuildFloorSection(op.floorIndex, /*shell=*/false, /*extras=*/true);
 		break;
 	case ELodOpType::BuildElevatorCabins:
-		BuildElevatorCabinsForBuilding();
+		BuildElevatorsForBuilding();
 		break;
 	case ELodOpType::FinishNear:
 		currentLod = ELod::Near;
@@ -1319,9 +1374,9 @@ void ABuildingElement::Tick(float DeltaTime) {
 }
 
 void ABuildingElement::UpdateCabins(float deltaSeconds) {
-	// Core的Cabin记录当前高度/速度/目标楼层，这里每帧用StepCabin积分并写回，到站时把currentLevel
+	// Core的ElevatorCabin记录当前高度/速度/目标楼层，这里每帧用StepCabin积分并写回，到站时把currentLevel
 	// 更新成目标楼层。高度在Core里是地图单位，这里换算成UE单位积分再换回去。
-	for (Cabin* cabin : building->GetCabinEntities()) {
+	for (ElevatorCabin* cabin : building->GetElevatorCabins()) {
 		if (!cabin || !cabin->IsMoving()) continue;
 		cabin->Advance(deltaSeconds);
 		float targetZ = building->GetFloorWorldZ(cabin->GetTargetLevel());
@@ -1338,10 +1393,10 @@ void ABuildingElement::UpdateCabins(float deltaSeconds) {
 	}
 
 	if (currentLod != ELod::Near) return;
-	for (FCabin& cabin : cabins) {
+	for (FElevatorCabin& cabin : cabins) {
 		if (!cabin.cabin || !cabin.comp) continue;
 		float z = cabin.cabin->GetCurrentZ() * BUILDING_WORLD_SCALE + BUILDING_HEIGHT_EPSILON;
-		if (FMath::IsNearlyEqual(z, cabin.lastSyncedZ, 0.01f)) continue; // 没动就不碰组件，见FCabin::lastSyncedZ
+		if (FMath::IsNearlyEqual(z, cabin.lastSyncedZ, 0.01f)) continue; // 没动就不碰组件，见FElevatorCabin::lastSyncedZ
 		cabin.lastSyncedZ = z;
 		cabin.comp->SetWorldLocation(FVector(cabin.worldX, cabin.worldY, z + cabin.meshZOffset));
 		FVector innerLocation(cabin.innerX, cabin.innerY, z + cabin.innerHalfZ);
