@@ -42,8 +42,10 @@ UForeverBuildingFrameworkComponent::UForeverBuildingFrameworkComponent() {
 		defaultStairMesh = stairFinder.Object;
 	}
 
+	// 标准的100x100x100坡道。以前用的Ramp_2cm顶面在102(多出2%去够上一层的地板面)，现在坡道整体抬到地板面摆放
+	// (见ABuildingElement::BuildFloorSection)，不需要再多出那一截(2026-12-06)。
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> rampFinder(
-		TEXT("/Game/Asset/Building/Mesh/Ramp_2cm.Ramp_2cm"));
+		TEXT("/Game/Asset/Building/Mesh/Ramp.Ramp"));
 	if (rampFinder.Succeeded()) {
 		defaultRampMesh = rampFinder.Object;
 	}
@@ -177,6 +179,43 @@ void UForeverBuildingFrameworkComponent::PrewarmMeshes() {
 	// 静态网格异步编译只在编辑器里有；打包后的网格是烘焙好的，加载完就能用。
 	if (loaded.Num() > 0) FStaticMeshCompilingManager::Get().FinishCompilation(loaded);
 #endif
+}
+
+void UForeverBuildingFrameworkComponent::WarmUpDecorations() {
+	AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(GetOwner());
+	if (!frameworkActor || !frameworkActor->GetMap()) return;
+	const double startSeconds = FPlatformTime::Seconds();
+
+	// 全城所有建筑用到的自定义模型，按路径去重(同一种建筑通常用同一个模型)。
+	TSet<FString> paths;
+	for (const auto& [name, building] : frameworkActor->GetMap()->GetBuildings()) {
+		if (!building) continue;
+		for (const DecorationInstance& decoration : building->GetDecorations()) {
+			if (!decoration.meshPath.empty()) paths.Add(UTF8_TO_TCHAR(decoration.meshPath.c_str()));
+		}
+	}
+	TArray<UStaticMesh*> loaded;
+	for (const FString& path : paths) {
+		if (UStaticMesh* mesh = ResolveMesh(string(TCHAR_TO_UTF8(*path)), nullptr)) loaded.Add(mesh);
+		else UE_LOG(LogTemp, Warning, TEXT("UForeverBuildingFrameworkComponent::WarmUpDecorations: failed to load mesh %s"), *path);
+	}
+#if WITH_EDITOR
+	// 编辑器里网格是异步编译的，第一次用到时才等它编完；打包后的网格是烘焙好的，加载完就能用。
+	if (loaded.Num() > 0) FStaticMeshCompilingManager::Get().FinishCompilation(loaded);
+#endif
+	// 每种网格临时注册一个组件再销毁：物理体(模型自带的碰撞)等第一次注册才有的开销也摊到加载界面。
+	// 放在地图中心很高的地方，同一帧销毁，不会被看到。
+	for (UStaticMesh* mesh : loaded) {
+		UStaticMeshComponent* comp = NewObject<UStaticMeshComponent>(frameworkActor, NAME_None, RF_Transient);
+		comp->SetStaticMesh(mesh);
+		comp->SetMobility(EComponentMobility::Static);
+		comp->SetGenerateOverlapEvents(false);
+		comp->SetWorldLocation(FVector(0.f, 0.f, 500000.f));
+		comp->RegisterComponent();
+		comp->DestroyComponent();
+	}
+	UE_LOG(LogTemp, Log, TEXT("UForeverBuildingFrameworkComponent: warmed %d building decoration meshes in %.2fs."),
+		loaded.Num(), FPlatformTime::Seconds() - startSeconds);
 }
 
 bool UForeverBuildingFrameworkComponent::IsWorldGenerationDone() const {

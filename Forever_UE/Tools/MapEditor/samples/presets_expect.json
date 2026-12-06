@@ -1,20 +1,20 @@
 [
  {
-  "id": "zone_residence_high",
+  "id": "zone_residence",
   "x": 101,
   "y": 101,
   "w": 10,
   "h": 10
  },
  {
-  "id": "zone_residence_high",
+  "id": "zone_residence",
   "x": 101,
   "y": 129,
   "w": 10,
   "h": 10
  },
  {
-  "id": "zone_residence_high",
+  "id": "zone_residence",
   "x": 129,
   "y": 101,
   "w": 10,

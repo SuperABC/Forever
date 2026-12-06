@@ -20,9 +20,9 @@ road({ x: 0, y: 140, extern: true }, at(100, 140));   // 城外连接
 const nw = ME.pickNode(m, 100, 100, 0.2), ne = ME.pickNode(m, 140, 100, 0.2);
 const lot = ME.addLot(m, nw.id, ne.id, 40, 'AREA_RESIDENCE_HIGH');
 const add = (dir, rect, id) => { const p = ME.addPreset(m, lot, dir, rect); p.modId = id; };
-add(2, { x0: 0, x1: 10, y0: 0, y1: 10 }, 'zone_residence_high');
-add(3, { x0: 0, x1: 10, y0: 28, y1: 38 }, 'zone_residence_high');
-add(1, { x0: 28, x1: 38, y0: 0, y1: 10 }, 'zone_residence_high');
+add(2, { x0: 0, x1: 10, y0: 0, y1: 10 }, 'zone_residence');
+add(3, { x0: 0, x1: 10, y0: 28, y1: 38 }, 'zone_residence');
+add(1, { x0: 28, x1: 38, y0: 0, y1: 10 }, 'zone_residence');
 add(3, { x0: 11, x1: 21, y0: 28, y1: 38 }, 'zone_not_exist');
 
 const { output, warnings } = ME.exportRoadnet(m, t);

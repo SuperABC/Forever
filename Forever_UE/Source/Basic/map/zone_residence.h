@@ -3,14 +3,14 @@
 #include "map/zone_mod.h"
 
 
-// high密度住宅园区：只在high密度住宅区(AREA_RESIDENCE_HIGH)的lot里放，园区里放两栋high密度住宅楼。
-class ResidenceHighZone : public ZoneMod {
+// 住宅园区(唯一的一种，2026-12-06把高/中/低三个合成这一个)：只在高密度住宅区(AREA_RESIDENCE_HIGH)的lot里放，园区里放两栋中密度住宅楼。
+class ResidenceZone : public ZoneMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("zone")
-	ResidenceHighZone();
+	ResidenceZone();
 
-	static const char* GetId() { return "zone_residence_high"; }
-	virtual const char* GetType() const override { return "zone_residence_high"; }
+	static const char* GetId() { return "zone_residence"; }
+	virtual const char* GetType() const override { return "zone_residence"; }
 	virtual const char* GetName() override;
 
 	static void Assign(const std::vector<Lot*>& lots, PlacementEmitFunc emit, void* context);

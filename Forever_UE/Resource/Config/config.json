@@ -23,11 +23,11 @@
       "building_residence_high",
       "building_industry_low",
       "building_commerce_high",
-      "building_office_high",
       "building_airport",
       "building_train_station",
       "building_port",
-      "building_residence_middle"
+      "building_residence_middle",
+      "building_residence_low"
    ],
    "component_mods" : [
       "component_residence",
@@ -122,5 +122,5 @@
       "weapon_rpg",
       "weapon_camera"
    ],
-   "zone_mods" : [ "zone_residence_high" ]
+   "zone_mods" : [ "zone_residence" ]
 }

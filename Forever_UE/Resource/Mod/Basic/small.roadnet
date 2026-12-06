@@ -943,12 +943,6 @@
 				"z": 0
 			},
 			{
-				"id": 511,
-				"x": 128.363328,
-				"y": 215.595395,
-				"z": 0
-			},
-			{
 				"id": 514,
 				"x": 109.765069,
 				"y": 217.658983,
@@ -1001,6 +995,60 @@
 				"x": 153.494817,
 				"y": 112.127921,
 				"z": 0
+			},
+			{
+				"id": 722,
+				"x": 127.944158,
+				"y": 214.130176,
+				"z": 0
+			},
+			{
+				"id": 744,
+				"x": 91.873311,
+				"y": 177.411466,
+				"z": 0
+			},
+			{
+				"id": 747,
+				"x": 92.040165,
+				"y": 168.976182,
+				"z": 0
+			},
+			{
+				"id": 751,
+				"x": 91.354179,
+				"y": 203.571318,
+				"z": 0
+			},
+			{
+				"id": 754,
+				"x": 178.075081,
+				"y": 45.427713,
+				"z": 0
+			},
+			{
+				"id": 762,
+				"x": 129.326762,
+				"y": 102.107589,
+				"z": 0
+			},
+			{
+				"id": 764,
+				"x": 108.130406,
+				"y": 81.267767,
+				"z": 0
+			},
+			{
+				"id": 768,
+				"x": 124.920804,
+				"y": 97.474576,
+				"z": 1
+			},
+			{
+				"id": 847,
+				"x": 112.709556,
+				"y": 87.118657,
+				"z": 1
 			}
 		],
 		"roads": [
@@ -3055,7 +3103,7 @@
 			{
 				"id": 299,
 				"a": 297,
-				"b": 58,
+				"b": 754,
 				"ctrl": null,
 				"type": "ground",
 				"asset": "default",
@@ -4760,7 +4808,7 @@
 			{
 				"id": 502,
 				"a": 500,
-				"b": 273,
+				"b": 744,
 				"ctrl": null,
 				"type": "ground",
 				"asset": "default",
@@ -4872,47 +4920,6 @@
 				"lamp": "default"
 			},
 			{
-				"id": 512,
-				"a": 400,
-				"b": 511,
-				"ctrl": null,
-				"type": "ground",
-				"asset": "default",
-				"lanes": [
-					1,
-					0,
-					1,
-					1,
-					0,
-					1
-				],
-				"name": "路512",
-				"tree": "default",
-				"lamp": "default"
-			},
-			{
-				"id": 513,
-				"a": 511,
-				"b": 509,
-				"ctrl": [
-					127.590963,
-					212.89558
-				],
-				"type": "ground",
-				"asset": "default",
-				"lanes": [
-					1,
-					0,
-					1,
-					1,
-					0,
-					1
-				],
-				"name": "路513",
-				"tree": "default",
-				"lamp": "default"
-			},
-			{
 				"id": 515,
 				"a": 495,
 				"b": 514,
@@ -4956,7 +4963,7 @@
 			{
 				"id": 518,
 				"a": 500,
-				"b": 517,
+				"b": 751,
 				"ctrl": null,
 				"type": "ground",
 				"asset": "default",
@@ -5233,6 +5240,227 @@
 				"name": "路463",
 				"tree": "default",
 				"lamp": "default"
+			},
+			{
+				"id": 723,
+				"a": 400,
+				"b": 722,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路723",
+				"tree": "default",
+				"lamp": "default"
+			},
+			{
+				"id": 724,
+				"a": 722,
+				"b": 509,
+				"ctrl": [
+					127.590962,
+					212.895576
+				],
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路724",
+				"tree": "default",
+				"lamp": "default"
+			},
+			{
+				"id": 745,
+				"a": 744,
+				"b": 747,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路502",
+				"tree": "default",
+				"lamp": "default"
+			},
+			{
+				"id": 748,
+				"a": 747,
+				"b": 273,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路502",
+				"tree": "default",
+				"lamp": "default"
+			},
+			{
+				"id": 752,
+				"a": 751,
+				"b": 517,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路518",
+				"tree": "default",
+				"lamp": "default"
+			},
+			{
+				"id": 755,
+				"a": 754,
+				"b": 58,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					2,
+					0,
+					1,
+					2,
+					0,
+					1
+				],
+				"name": "路299",
+				"tree": "default",
+				"lamp": "default"
+			},
+			{
+				"id": 763,
+				"a": 75,
+				"b": 762,
+				"ctrl": [
+					131.578151,
+					104.979422
+				],
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路763",
+				"tree": "default",
+				"lamp": "default"
+			},
+			{
+				"id": 765,
+				"a": 443,
+				"b": 764,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路765",
+				"tree": "default",
+				"lamp": "default"
+			},
+			{
+				"id": 770,
+				"a": 768,
+				"b": 762,
+				"ctrl": [
+					127.229827,
+					99.432775
+				],
+				"type": "bridge",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路770",
+				"tree": "",
+				"lamp": ""
+			},
+			{
+				"id": 848,
+				"a": 768,
+				"b": 847,
+				"ctrl": null,
+				"type": "bridge",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路848",
+				"tree": "",
+				"lamp": ""
+			},
+			{
+				"id": 849,
+				"a": 847,
+				"b": 764,
+				"ctrl": [
+					108.397,
+					83.461334
+				],
+				"type": "bridge",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路849",
+				"tree": "",
+				"lamp": ""
 			}
 		],
 		"lots": [
@@ -5279,7 +5507,7 @@
 				"a": 1,
 				"b": 2,
 				"depth": -6.5,
-				"area": "AREA_RESIDENCE_HIGH",
+				"area": "AREA_RESIDENCE_MIDDLE",
 				"margin": [
 					null,
 					null,
@@ -5583,7 +5811,7 @@
 				"a": 208,
 				"b": 212,
 				"depth": -4.26,
-				"area": "AREA_RESIDENCE_LOW",
+				"area": "AREA_COMMERCE_LOW",
 				"margin": [
 					null,
 					null,
@@ -5597,7 +5825,7 @@
 				"a": 311,
 				"b": 206,
 				"depth": -3.78,
-				"area": "AREA_RESIDENCE_LOW",
+				"area": "AREA_COMMERCE_LOW",
 				"margin": [
 					null,
 					null,
@@ -5611,7 +5839,7 @@
 				"a": 204,
 				"b": 311,
 				"depth": -3.96,
-				"area": "AREA_RESIDENCE_LOW",
+				"area": "AREA_COMMERCE_LOW",
 				"margin": [
 					null,
 					null,
@@ -5625,7 +5853,7 @@
 				"a": 200,
 				"b": 202,
 				"depth": -4.3,
-				"area": "AREA_RESIDENCE_LOW",
+				"area": "AREA_COMMERCE_LOW",
 				"margin": [
 					null,
 					null,
@@ -5639,7 +5867,7 @@
 				"a": 196,
 				"b": 198,
 				"depth": -4.49,
-				"area": "AREA_RESIDENCE_LOW",
+				"area": "AREA_INDUSTRY_LOW",
 				"margin": [
 					null,
 					null,
@@ -5653,7 +5881,7 @@
 				"a": 192,
 				"b": 188,
 				"depth": -4.26,
-				"area": "AREA_RESIDENCE_LOW",
+				"area": "AREA_INDUSTRY_LOW",
 				"margin": [
 					null,
 					null,
@@ -5667,7 +5895,7 @@
 				"a": 187,
 				"b": 192,
 				"depth": -4.85,
-				"area": "AREA_RESIDENCE_LOW",
+				"area": "AREA_INDUSTRY_LOW",
 				"margin": [
 					null,
 					null,
@@ -5705,20 +5933,6 @@
 				"presets": []
 			},
 			{
-				"id": 719,
-				"a": 495,
-				"b": 490,
-				"depth": 15.85,
-				"area": "AREA_COMMERCE_HIGH",
-				"margin": [
-					1,
-					null,
-					null,
-					null
-				],
-				"presets": []
-			},
-			{
 				"id": 720,
 				"a": 490,
 				"b": 487,
@@ -5731,18 +5945,529 @@
 					null
 				],
 				"presets": []
+			},
+			{
+				"id": 721,
+				"a": 451,
+				"b": 41,
+				"depth": 12.71,
+				"area": "AREA_COMMERCE_MIDDLE",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 725,
+				"a": 722,
+				"b": 400,
+				"depth": -12.51,
+				"area": "AREA_COMMERCE_MIDDLE",
+				"margin": [
+					null,
+					null,
+					null,
+					1
+				],
+				"presets": []
+			},
+			{
+				"id": 726,
+				"a": 329,
+				"b": 309,
+				"depth": 10.72,
+				"area": "AREA_COMMERCE_MIDDLE",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 727,
+				"a": 188,
+				"b": 431,
+				"depth": 10.16,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					null,
+					1,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 728,
+				"a": 220,
+				"b": 218,
+				"depth": -5.51,
+				"area": "AREA_COMMERCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 729,
+				"a": 526,
+				"b": 411,
+				"depth": 4.76,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 730,
+				"a": 166,
+				"b": 443,
+				"depth": 4.58,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					1,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 731,
+				"a": 332,
+				"b": 156,
+				"depth": -4.65,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 732,
+				"a": 332,
+				"b": 326,
+				"depth": 4.83,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 733,
+				"a": 326,
+				"b": 154,
+				"depth": 4.42,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 734,
+				"a": 448,
+				"b": 150,
+				"depth": 3.92,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 735,
+				"a": 148,
+				"b": 146,
+				"depth": 3.63,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 736,
+				"a": 73,
+				"b": 71,
+				"depth": 4.28,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 737,
+				"a": 30,
+				"b": 369,
+				"depth": -6.68,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					1,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 738,
+				"a": 407,
+				"b": 111,
+				"depth": 19.32,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 739,
+				"a": 407,
+				"b": 111,
+				"depth": -9.87,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 740,
+				"a": 98,
+				"b": 534,
+				"depth": -8.53,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 741,
+				"a": 534,
+				"b": 98,
+				"depth": -14.12,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					1,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 749,
+				"a": 744,
+				"b": 747,
+				"depth": -11.91,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 750,
+				"a": 98,
+				"b": 500,
+				"depth": 9.73,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					1,
+					1,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 753,
+				"a": 751,
+				"b": 517,
+				"depth": 7.34,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 756,
+				"a": 754,
+				"b": 297,
+				"depth": -9.66,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 757,
+				"a": 58,
+				"b": 36,
+				"depth": -10.73,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					1.5,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 758,
+				"a": 41,
+				"b": 129,
+				"depth": -13.64,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					1.5,
+					null,
+					1,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 759,
+				"a": 392,
+				"b": 394,
+				"depth": 5.37,
+				"area": "AREA_INDUSTRY_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 850,
+				"a": 487,
+				"b": 484,
+				"depth": -23.7,
+				"area": "AREA_RESIDENCE_HIGH",
+				"margin": [
+					1,
+					1,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 851,
+				"a": 484,
+				"b": 487,
+				"depth": -26.52,
+				"area": "AREA_RESIDENCE_HIGH",
+				"margin": [
+					null,
+					1,
+					null,
+					1
+				],
+				"presets": []
+			},
+			{
+				"id": 852,
+				"a": 475,
+				"b": 464,
+				"depth": 12.88,
+				"area": "AREA_RESIDENCE_MIDDLE",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 853,
+				"a": 309,
+				"b": 306,
+				"depth": 10.73,
+				"area": "AREA_RESIDENCE_MIDDLE",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 854,
+				"a": 335,
+				"b": 329,
+				"depth": 10.72,
+				"area": "AREA_RESIDENCE_MIDDLE",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 855,
+				"a": 329,
+				"b": 309,
+				"depth": -8.58,
+				"area": "AREA_RESIDENCE_MIDDLE",
+				"margin": [
+					1,
+					1,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 856,
+				"a": 364,
+				"b": 351,
+				"depth": 15.62,
+				"area": "AREA_RESIDENCE_MIDDLE",
+				"margin": [
+					1,
+					null,
+					null,
+					1
+				],
+				"presets": []
+			},
+			{
+				"id": 857,
+				"a": 351,
+				"b": 348,
+				"depth": 12.04,
+				"area": "AREA_COMMERCE_MIDDLE",
+				"margin": [
+					1,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 858,
+				"a": 235,
+				"b": 237,
+				"depth": -6.28,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 859,
+				"a": 239,
+				"b": 383,
+				"depth": -6.57,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 860,
+				"a": 383,
+				"b": 241,
+				"depth": -5.6,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 861,
+				"a": 245,
+				"b": 243,
+				"depth": 4.39,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
 			}
 		],
 		"greens": [],
 		"transit": {
 			"nodes": [
-				{
-					"id": 538,
-					"x": 15.708357,
-					"y": 256,
-					"z": 20,
-					"extern": true
-				},
 				{
 					"id": 551,
 					"x": 44.831181,
@@ -6940,9 +7665,436 @@
 					]
 				}
 			],
-			"roadLines": []
+			"roadLines": [
+				{
+					"id": 792,
+					"route": "route_bus",
+					"stops": [
+						{
+							"id": 785,
+							"road": 360,
+							"t": 0.50101,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 786,
+							"road": 350,
+							"t": 0.512341,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 787,
+							"road": 59,
+							"t": 0.460302,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 788,
+							"road": 465,
+							"t": 0.532054,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 789,
+							"road": 274,
+							"t": 0.460596,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 790,
+							"road": 498,
+							"t": 0.416412,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 791,
+							"road": 536,
+							"t": 0.399377,
+							"side": 1,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"id": 800,
+					"route": "route_bus",
+					"stops": [
+						{
+							"id": 793,
+							"road": 360,
+							"t": 0.536252,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 794,
+							"road": 536,
+							"t": 0.408834,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 795,
+							"road": 498,
+							"t": 0.430275,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 796,
+							"road": 274,
+							"t": 0.477449,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 797,
+							"road": 465,
+							"t": 0.533923,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 798,
+							"road": 59,
+							"t": 0.439543,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 799,
+							"road": 350,
+							"t": 0.509001,
+							"side": 0,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"id": 807,
+					"route": "route_bus",
+					"stops": [
+						{
+							"id": 801,
+							"road": 420,
+							"t": 0.486851,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 802,
+							"road": 278,
+							"t": 0.424857,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 803,
+							"road": 391,
+							"t": 0.430086,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 804,
+							"road": 401,
+							"t": 0.485729,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 805,
+							"road": 246,
+							"t": 0.543916,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 806,
+							"road": 238,
+							"t": 0.237016,
+							"side": 1,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"id": 814,
+					"route": "route_bus",
+					"stops": [
+						{
+							"id": 808,
+							"road": 420,
+							"t": 0.491208,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 809,
+							"road": 238,
+							"t": 0.246297,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 810,
+							"road": 246,
+							"t": 0.561782,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 811,
+							"road": 401,
+							"t": 0.46976,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 812,
+							"road": 391,
+							"t": 0.459453,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 813,
+							"road": 278,
+							"t": 0.425783,
+							"side": 1,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"id": 821,
+					"route": "route_bus",
+					"stops": [
+						{
+							"id": 815,
+							"road": 442,
+							"t": 0.413572,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 816,
+							"road": 207,
+							"t": 0.359024,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 817,
+							"road": 341,
+							"t": 0.555413,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 818,
+							"road": 51,
+							"t": 0.479263,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 819,
+							"road": 76,
+							"t": 0.48769,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 820,
+							"road": 471,
+							"t": 0.541799,
+							"side": 0,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"id": 828,
+					"route": "route_bus",
+					"stops": [
+						{
+							"id": 822,
+							"road": 442,
+							"t": 0.421836,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 823,
+							"road": 471,
+							"t": 0.543029,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 824,
+							"road": 76,
+							"t": 0.508233,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 825,
+							"road": 51,
+							"t": 0.465812,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 826,
+							"road": 341,
+							"t": 0.540575,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 827,
+							"road": 207,
+							"t": 0.356793,
+							"side": 1,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"id": 837,
+					"route": "route_bus",
+					"stops": [
+						{
+							"id": 829,
+							"road": 199,
+							"t": 0.557934,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 830,
+							"road": 527,
+							"t": 0.499596,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 831,
+							"road": 444,
+							"t": 0.499105,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 832,
+							"road": 425,
+							"t": 0.634105,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 833,
+							"road": 132,
+							"t": 0.522241,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 834,
+							"road": 466,
+							"t": 0.532675,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 835,
+							"road": 3,
+							"t": 0.53822,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 836,
+							"road": 37,
+							"t": 0.523687,
+							"side": 0,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"id": 846,
+					"route": "route_bus",
+					"stops": [
+						{
+							"id": 838,
+							"road": 199,
+							"t": 0.534917,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 839,
+							"road": 37,
+							"t": 0.538718,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 840,
+							"road": 3,
+							"t": 0.521014,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 841,
+							"road": 466,
+							"t": 0.52409,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 842,
+							"road": 132,
+							"t": 0.527653,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 843,
+							"road": 425,
+							"t": 0.646892,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"id": 844,
+							"road": 444,
+							"t": 0.499906,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"id": 845,
+							"road": 527,
+							"t": 0.489372,
+							"side": 0,
+							"station": "station_bus"
+						}
+					]
+				}
+			]
 		},
-		"nextId": 721
+		"nextId": 862
 	},
 	"output": {
 		"nodes": [
@@ -8039,13 +9191,6 @@
 				"type": "plain"
 			},
 			{
-				"id": "n511",
-				"x": 128.363328,
-				"y": 215.595395,
-				"z": 0,
-				"type": "plain"
-			},
-			{
 				"id": "n514",
 				"x": 109.765069,
 				"y": 217.658983,
@@ -8106,6 +9251,69 @@
 				"x": 153.494817,
 				"y": 112.127921,
 				"z": 0,
+				"type": "plain"
+			},
+			{
+				"id": "n722",
+				"x": 127.944158,
+				"y": 214.130176,
+				"z": 0,
+				"type": "plain"
+			},
+			{
+				"id": "n744",
+				"x": 91.873311,
+				"y": 177.411466,
+				"z": 0,
+				"type": "plain"
+			},
+			{
+				"id": "n747",
+				"x": 92.040165,
+				"y": 168.976182,
+				"z": 0,
+				"type": "plain"
+			},
+			{
+				"id": "n751",
+				"x": 91.354179,
+				"y": 203.571318,
+				"z": 0,
+				"type": "plain"
+			},
+			{
+				"id": "n754",
+				"x": 178.075081,
+				"y": 45.427713,
+				"z": 0,
+				"type": "plain"
+			},
+			{
+				"id": "n762",
+				"x": 129.326762,
+				"y": 102.107589,
+				"z": 0,
+				"type": "plain"
+			},
+			{
+				"id": "n764",
+				"x": 108.130406,
+				"y": 81.267767,
+				"z": 0,
+				"type": "plain"
+			},
+			{
+				"id": "n768",
+				"x": 124.920804,
+				"y": 97.474576,
+				"z": 1,
+				"type": "plain"
+			},
+			{
+				"id": "n847",
+				"x": 112.709556,
+				"y": 87.118657,
+				"z": 1,
 				"type": "plain"
 			},
 			{
@@ -12592,7 +13800,7 @@
 			{
 				"name": "路299",
 				"from": "n297",
-				"to": "n58",
+				"to": "n754",
 				"controls": [],
 				"asset": "default",
 				"lanes": [
@@ -14269,7 +15477,7 @@
 			{
 				"name": "路502",
 				"from": "n500",
-				"to": "n273",
+				"to": "n744",
 				"controls": [],
 				"asset": "default",
 				"lanes": [
@@ -14375,49 +15583,6 @@
 				"lampTag": "default"
 			},
 			{
-				"name": "路512",
-				"from": "n400",
-				"to": "n511",
-				"controls": [],
-				"asset": "default",
-				"lanes": [
-					1,
-					0,
-					1,
-					1,
-					0,
-					1
-				],
-				"kind": "ground",
-				"treeTag": "default",
-				"lampTag": "default"
-			},
-			{
-				"name": "路513",
-				"from": "n511",
-				"to": "n509",
-				"controls": [
-					[
-						127.590963,
-						212.89558,
-						0,
-						1
-					]
-				],
-				"asset": "default",
-				"lanes": [
-					1,
-					0,
-					1,
-					1,
-					0,
-					1
-				],
-				"kind": "ground",
-				"treeTag": "default",
-				"lampTag": "default"
-			},
-			{
 				"name": "路515",
 				"from": "n495",
 				"to": "n514",
@@ -14463,7 +15628,7 @@
 			{
 				"name": "路518",
 				"from": "n500",
-				"to": "n517",
+				"to": "n751",
 				"controls": [],
 				"asset": "default",
 				"lanes": [
@@ -14758,6 +15923,253 @@
 				"kind": "ground",
 				"treeTag": "default",
 				"lampTag": "default"
+			},
+			{
+				"name": "路723",
+				"from": "n400",
+				"to": "n722",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "default",
+				"lampTag": "default"
+			},
+			{
+				"name": "路724",
+				"from": "n722",
+				"to": "n509",
+				"controls": [
+					[
+						127.590962,
+						212.895576,
+						0,
+						1
+					]
+				],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "default",
+				"lampTag": "default"
+			},
+			{
+				"name": "路502",
+				"from": "n744",
+				"to": "n747",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "default",
+				"lampTag": "default"
+			},
+			{
+				"name": "路502",
+				"from": "n747",
+				"to": "n273",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "default",
+				"lampTag": "default"
+			},
+			{
+				"name": "路518",
+				"from": "n751",
+				"to": "n517",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "default",
+				"lampTag": "default"
+			},
+			{
+				"name": "路299",
+				"from": "n754",
+				"to": "n58",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					2,
+					0,
+					1,
+					2,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "default",
+				"lampTag": "default"
+			},
+			{
+				"name": "路763",
+				"from": "n75",
+				"to": "n762",
+				"controls": [
+					[
+						131.578151,
+						104.979422,
+						0,
+						1
+					]
+				],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "default",
+				"lampTag": "default"
+			},
+			{
+				"name": "路765",
+				"from": "n443",
+				"to": "n764",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "default",
+				"lampTag": "default"
+			},
+			{
+				"name": "路770",
+				"from": "n768",
+				"to": "n762",
+				"controls": [
+					[
+						126.460153,
+						98.780042,
+						1,
+						1
+					],
+					[
+						127.928805,
+						100.32438,
+						0,
+						1
+					]
+				],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "bridge",
+				"treeTag": "",
+				"lampTag": "",
+				"chain": 6,
+				"order": 2,
+				"reverse": false
+			},
+			{
+				"name": "路848",
+				"from": "n768",
+				"to": "n847",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "bridge",
+				"treeTag": "",
+				"lampTag": "",
+				"chain": 6,
+				"order": 1,
+				"reverse": true
+			},
+			{
+				"name": "路849",
+				"from": "n847",
+				"to": "n764",
+				"controls": [
+					[
+						109.834519,
+						84.680442,
+						1,
+						1
+					],
+					[
+						108.308135,
+						82.730145,
+						0,
+						1
+					]
+				],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "bridge",
+				"treeTag": "",
+				"lampTag": "",
+				"chain": 6,
+				"order": 0,
+				"reverse": true
 			}
 		],
 		"lots": [
@@ -14861,7 +16273,7 @@
 				"boundary": {
 					"0": 0
 				},
-				"area": "AREA_RESIDENCE_HIGH"
+				"area": "AREA_RESIDENCE_MIDDLE"
 			},
 			{
 				"corners": [
@@ -15098,7 +16510,7 @@
 					0
 				],
 				"boundary": {
-					"0": 263
+					"0": 261
 				},
 				"area": "AREA_PLACEHOLDER"
 			},
@@ -15132,7 +16544,7 @@
 					0
 				],
 				"boundary": {
-					"1": 261
+					"1": 259
 				},
 				"area": "AREA_PLACEHOLDER"
 			},
@@ -15201,7 +16613,7 @@
 					0
 				],
 				"boundary": {
-					"2": 270
+					"2": 268
 				},
 				"area": "AREA_RESIDENCE_MIDDLE"
 			},
@@ -15235,7 +16647,7 @@
 					1
 				],
 				"boundary": {
-					"1": 271,
+					"1": 269,
 					"3": 228
 				},
 				"area": "AREA_RESIDENCE_MIDDLE"
@@ -15411,7 +16823,7 @@
 				"boundary": {
 					"3": 128
 				},
-				"area": "AREA_RESIDENCE_LOW"
+				"area": "AREA_COMMERCE_LOW"
 			},
 			{
 				"corners": [
@@ -15445,7 +16857,7 @@
 				"boundary": {
 					"3": 168
 				},
-				"area": "AREA_RESIDENCE_LOW"
+				"area": "AREA_COMMERCE_LOW"
 			},
 			{
 				"corners": [
@@ -15479,7 +16891,7 @@
 				"boundary": {
 					"3": 126
 				},
-				"area": "AREA_RESIDENCE_LOW"
+				"area": "AREA_COMMERCE_LOW"
 			},
 			{
 				"corners": [
@@ -15513,7 +16925,7 @@
 				"boundary": {
 					"3": 124
 				},
-				"area": "AREA_RESIDENCE_LOW"
+				"area": "AREA_COMMERCE_LOW"
 			},
 			{
 				"corners": [
@@ -15547,7 +16959,7 @@
 				"boundary": {
 					"0": 122
 				},
-				"area": "AREA_RESIDENCE_LOW"
+				"area": "AREA_INDUSTRY_LOW"
 			},
 			{
 				"corners": [
@@ -15581,7 +16993,7 @@
 				"boundary": {
 					"3": 119
 				},
-				"area": "AREA_RESIDENCE_LOW"
+				"area": "AREA_INDUSTRY_LOW"
 			},
 			{
 				"corners": [
@@ -15615,7 +17027,7 @@
 				"boundary": {
 					"3": 117
 				},
-				"area": "AREA_RESIDENCE_LOW"
+				"area": "AREA_INDUSTRY_LOW"
 			},
 			{
 				"corners": [
@@ -15689,41 +17101,6 @@
 			{
 				"corners": [
 					[
-						110.232759,
-						194.219584,
-						0
-					],
-					[
-						127.956551,
-						194.57323,
-						0
-					],
-					[
-						127.640356,
-						210.420076,
-						0
-					],
-					[
-						109.916564,
-						210.06643,
-						0
-					]
-				],
-				"margin": [
-					1,
-					1,
-					1.5,
-					0
-				],
-				"boundary": {
-					"1": 253,
-					"2": 244
-				},
-				"area": "AREA_COMMERCE_HIGH"
-			},
-			{
-				"corners": [
-					[
 						127.956551,
 						194.57323,
 						0
@@ -15755,6 +17132,1293 @@
 					"3": 241
 				},
 				"area": "AREA_RESIDENCE_HIGH"
+			},
+			{
+				"corners": [
+					[
+						169.905198,
+						106.680856,
+						0
+					],
+					[
+						182.152714,
+						107.224554,
+						0
+					],
+					[
+						181.58904,
+						119.922049,
+						0
+					],
+					[
+						169.341524,
+						119.378351,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1.5,
+					1,
+					1
+				],
+				"boundary": {
+					"0": 230,
+					"1": 224,
+					"2": 46,
+					"3": 231
+				},
+				"area": "AREA_COMMERCE_MIDDLE"
+			},
+			{
+				"corners": [
+					[
+						127.944158,
+						214.130176,
+						0
+					],
+					[
+						130.348073,
+						222.5331,
+						0
+					],
+					[
+						142.375572,
+						219.092263,
+						0
+					],
+					[
+						139.971657,
+						210.689339,
+						0
+					]
+				],
+				"margin": [
+					1,
+					0,
+					0,
+					1
+				],
+				"boundary": {
+					"0": 270
+				},
+				"area": "AREA_COMMERCE_MIDDLE"
+			},
+			{
+				"corners": [
+					[
+						117.899455,
+						49.36148,
+						0
+					],
+					[
+						131.55284,
+						47.702122,
+						0
+					],
+					[
+						132.846174,
+						58.343818,
+						0
+					],
+					[
+						119.192789,
+						60.003176,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					1.5,
+					1
+				],
+				"boundary": {
+					"0": 176,
+					"1": 171,
+					"2": 173,
+					"3": 184
+				},
+				"area": "AREA_COMMERCE_MIDDLE"
+			},
+			{
+				"corners": [
+					[
+						83.962561,
+						33.479728,
+						0
+					],
+					[
+						83.885748,
+						40.296863,
+						0
+					],
+					[
+						73.726393,
+						40.182391,
+						0
+					],
+					[
+						73.803206,
+						33.365256,
+						0
+					]
+				],
+				"margin": [
+					0,
+					1,
+					1,
+					0
+				],
+				"boundary": {
+					"1": 210
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						174.40317,
+						35.952037,
+						0
+					],
+					[
+						165.282059,
+						33.078129,
+						0
+					],
+					[
+						163.626201,
+						38.333434,
+						0
+					],
+					[
+						172.747312,
+						41.207342,
+						0
+					]
+				],
+				"margin": [
+					1,
+					0,
+					1,
+					0
+				],
+				"boundary": {
+					"0": 163,
+					"2": 130
+				},
+				"area": "AREA_COMMERCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						53.336696,
+						39.87015,
+						0
+					],
+					[
+						60.562918,
+						55.5885,
+						0
+					],
+					[
+						56.238063,
+						57.576773,
+						0
+					],
+					[
+						49.011841,
+						41.858423,
+						0
+					]
+				],
+				"margin": [
+					0,
+					1,
+					0,
+					0
+				],
+				"boundary": {
+					"1": 261
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						91.563193,
+						79.324149,
+						0
+					],
+					[
+						107.88559,
+						79.253393,
+						0
+					],
+					[
+						107.905444,
+						83.83335,
+						0
+					],
+					[
+						91.583047,
+						83.904106,
+						0
+					]
+				],
+				"margin": [
+					0,
+					1,
+					1,
+					0
+				],
+				"boundary": {
+					"2": 215
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						121.076482,
+						75.502529,
+						0
+					],
+					[
+						113.81997,
+						78.360694,
+						0
+					],
+					[
+						115.524071,
+						82.687187,
+						0
+					],
+					[
+						122.780583,
+						79.829022,
+						0
+					]
+				],
+				"margin": [
+					0,
+					0,
+					1,
+					0
+				],
+				"boundary": {
+					"2": 175
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						121.076482,
+						75.502529,
+						0
+					],
+					[
+						134.298612,
+						70.29465,
+						0
+					],
+					[
+						136.068679,
+						74.78862,
+						0
+					],
+					[
+						122.846549,
+						79.996499,
+						0
+					]
+				],
+				"margin": [
+					1,
+					0,
+					0,
+					0
+				],
+				"boundary": {
+					"0": 172
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						134.298612,
+						70.29465,
+						0
+					],
+					[
+						146.495217,
+						65.490701,
+						0
+					],
+					[
+						148.115029,
+						69.603195,
+						0
+					],
+					[
+						135.918424,
+						74.407144,
+						0
+					]
+				],
+				"margin": [
+					1,
+					0,
+					0,
+					0
+				],
+				"boundary": {
+					"0": 76
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						150.834242,
+						64.75021,
+						0
+					],
+					[
+						159.976573,
+						64.85885,
+						0
+					],
+					[
+						159.929994,
+						68.778573,
+						0
+					],
+					[
+						150.787663,
+						68.669933,
+						0
+					]
+				],
+				"margin": [
+					0,
+					0,
+					1,
+					0
+				],
+				"boundary": {
+					"2": 74
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						162.816775,
+						65.412906,
+						0
+					],
+					[
+						168.634868,
+						67.732169,
+						0
+					],
+					[
+						167.290705,
+						71.104131,
+						0
+					],
+					[
+						161.472612,
+						68.784868,
+						0
+					]
+				],
+				"margin": [
+					0,
+					0,
+					1,
+					0
+				],
+				"boundary": {
+					"2": 72
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						172.525037,
+						68.54816,
+						0
+					],
+					[
+						191.957663,
+						68.393746,
+						0
+					],
+					[
+						191.991671,
+						72.673611,
+						0
+					],
+					[
+						172.559045,
+						72.828025,
+						0
+					]
+				],
+				"margin": [
+					0,
+					0,
+					1,
+					0
+				],
+				"boundary": {
+					"2": 45
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						74.44989,
+						54.642103,
+						0
+					],
+					[
+						90.200997,
+						52.727799,
+						0
+					],
+					[
+						89.395076,
+						46.096593,
+						0
+					],
+					[
+						73.643969,
+						48.010897,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					0,
+					1.5
+				],
+				"boundary": {
+					"1": 212,
+					"3": 38
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						61.823588,
+						211.028462,
+						0
+					],
+					[
+						73.899471,
+						200.884475,
+						0
+					],
+					[
+						86.326118,
+						215.677745,
+						0
+					],
+					[
+						74.250235,
+						225.821732,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					1,
+					1
+				],
+				"boundary": {
+					"0": 259,
+					"1": 198,
+					"2": 57,
+					"3": 258
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						61.823588,
+						211.028462,
+						0
+					],
+					[
+						73.899471,
+						200.884475,
+						0
+					],
+					[
+						67.551075,
+						193.327044,
+						0
+					],
+					[
+						55.475192,
+						203.471031,
+						0
+					]
+				],
+				"margin": [
+					0,
+					1,
+					1,
+					0
+				],
+				"boundary": {
+					"1": 57,
+					"2": 150
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						77.430913,
+						193.565084,
+						0
+					],
+					[
+						77.758848,
+						177.129838,
+						0
+					],
+					[
+						69.230546,
+						176.959671,
+						0
+					],
+					[
+						68.902611,
+						193.394917,
+						0
+					]
+				],
+				"margin": [
+					0,
+					1.5,
+					0,
+					0
+				],
+				"boundary": {
+					"1": 265
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						77.758848,
+						177.129838,
+						0
+					],
+					[
+						77.430913,
+						193.565084,
+						0
+					],
+					[
+						91.548103,
+						193.846766,
+						0
+					],
+					[
+						91.876038,
+						177.41152,
+						0
+					]
+				],
+				"margin": [
+					1.5,
+					1,
+					0,
+					1.5
+				],
+				"boundary": {
+					"0": 265,
+					"1": 248,
+					"3": 54
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						91.873311,
+						177.411466,
+						0
+					],
+					[
+						92.040165,
+						168.976182,
+						0
+					],
+					[
+						80.132494,
+						168.740643,
+						0
+					],
+					[
+						79.96564,
+						177.175927,
+						0
+					]
+				],
+				"margin": [
+					0,
+					1,
+					0,
+					0
+				],
+				"boundary": {
+					"1": 272
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						77.430913,
+						193.565084,
+						0
+					],
+					[
+						91.548214,
+						193.846769,
+						0
+					],
+					[
+						91.354108,
+						203.574833,
+						0
+					],
+					[
+						77.236807,
+						203.293148,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					1.5,
+					0
+				],
+				"boundary": {
+					"1": 256,
+					"2": 54
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						91.354179,
+						203.571318,
+						0
+					],
+					[
+						91.203864,
+						211.104702,
+						0
+					],
+					[
+						83.865325,
+						210.958275,
+						0
+					],
+					[
+						84.015639,
+						203.424892,
+						0
+					]
+				],
+				"margin": [
+					0,
+					1,
+					0,
+					0
+				],
+				"boundary": {
+					"1": 274
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						178.075081,
+						45.427713,
+						0
+					],
+					[
+						179.850347,
+						60.034807,
+						0
+					],
+					[
+						189.439786,
+						58.869359,
+						0
+					],
+					[
+						187.664519,
+						44.262265,
+						0
+					]
+				],
+				"margin": [
+					1.5,
+					0,
+					0,
+					0
+				],
+				"boundary": {
+					"0": 160
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						177.670315,
+						42.097256,
+						0
+					],
+					[
+						163.539505,
+						43.814638,
+						0
+					],
+					[
+						164.834045,
+						54.466261,
+						0
+					],
+					[
+						178.964855,
+						52.748879,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1.5,
+					1.5,
+					0
+				],
+				"boundary": {
+					"0": 180,
+					"2": 41
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						182.152714,
+						107.224554,
+						0
+					],
+					[
+						190.925814,
+						107.614014,
+						0
+					],
+					[
+						191.530732,
+						93.987434,
+						0
+					],
+					[
+						182.757632,
+						93.597974,
+						0
+					]
+				],
+				"margin": [
+					1.5,
+					1,
+					1,
+					1
+				],
+				"boundary": {
+					"1": 63,
+					"3": 62
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						90.444939,
+						218.429493,
+						0
+					],
+					[
+						108.666779,
+						225.793517,
+						0
+					],
+					[
+						106.65469,
+						230.772312,
+						0
+					],
+					[
+						88.43285,
+						223.408288,
+						0
+					]
+				],
+				"margin": [
+					0,
+					1,
+					0,
+					0
+				],
+				"boundary": {
+					"1": 200
+				},
+				"area": "AREA_INDUSTRY_LOW"
+			},
+			{
+				"corners": [
+					[
+						144.887843,
+						194.911062,
+						0
+					],
+					[
+						160.890969,
+						195.230375,
+						0
+					],
+					[
+						161.363765,
+						171.535091,
+						0
+					],
+					[
+						145.360639,
+						171.215778,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					0,
+					1.5
+				],
+				"boundary": {
+					"3": 239
+				},
+				"area": "AREA_RESIDENCE_HIGH"
+			},
+			{
+				"corners": [
+					[
+						160.890969,
+						195.230375,
+						0
+					],
+					[
+						144.887843,
+						194.911062,
+						0
+					],
+					[
+						144.35879,
+						221.425784,
+						0
+					],
+					[
+						160.361916,
+						221.745097,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					1.5,
+					1
+				],
+				"boundary": {
+					"0": 252,
+					"2": 239
+				},
+				"area": "AREA_RESIDENCE_HIGH"
+			},
+			{
+				"corners": [
+					[
+						169.341557,
+						119.377616,
+						0
+					],
+					[
+						181.589073,
+						119.921314,
+						0
+					],
+					[
+						181.01786,
+						132.788641,
+						0
+					],
+					[
+						168.770344,
+						132.244943,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1.5,
+					1,
+					1
+				],
+				"boundary": {
+					"0": 232,
+					"1": 233,
+					"2": 231,
+					"3": 234
+				},
+				"area": "AREA_RESIDENCE_MIDDLE"
+			},
+			{
+				"corners": [
+					[
+						131.55284,
+						47.702122,
+						0
+					],
+					[
+						148.517261,
+						45.640359,
+						0
+					],
+					[
+						149.811801,
+						56.291982,
+						0
+					],
+					[
+						132.84738,
+						58.353745,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					1.5,
+					1
+				],
+				"boundary": {
+					"0": 171,
+					"1": 170,
+					"2": 167,
+					"3": 182
+				},
+				"area": "AREA_RESIDENCE_MIDDLE"
+			},
+			{
+				"corners": [
+					[
+						104.451328,
+						50.995892,
+						0
+					],
+					[
+						117.899455,
+						49.36148,
+						0
+					],
+					[
+						119.192789,
+						60.003176,
+						0
+					],
+					[
+						105.744662,
+						61.637588,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					1.5,
+					1
+				],
+				"boundary": {
+					"0": 190,
+					"1": 176,
+					"2": 177,
+					"3": 187
+				},
+				"area": "AREA_RESIDENCE_MIDDLE"
+			},
+			{
+				"corners": [
+					[
+						117.899455,
+						49.36148,
+						0
+					],
+					[
+						131.55284,
+						47.702122,
+						0
+					],
+					[
+						130.51769,
+						39.184795,
+						0
+					],
+					[
+						116.864305,
+						40.844153,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					0,
+					1.5
+				],
+				"boundary": {
+					"3": 173
+				},
+				"area": "AREA_RESIDENCE_MIDDLE"
+			},
+			{
+				"corners": [
+					[
+						105.744357,
+						61.635085,
+						0
+					],
+					[
+						119.19248,
+						60.00068,
+						0
+					],
+					[
+						121.076976,
+						75.506585,
+						0
+					],
+					[
+						107.628853,
+						77.14099,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					1,
+					1
+				],
+				"boundary": {
+					"1": 185,
+					"2": 187
+				},
+				"area": "AREA_RESIDENCE_MIDDLE"
+			},
+			{
+				"corners": [
+					[
+						119.19248,
+						60.00068,
+						0
+					],
+					[
+						132.846343,
+						58.345213,
+						0
+					],
+					[
+						134.295524,
+						70.29768,
+						0
+					],
+					[
+						120.641661,
+						71.953147,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					1,
+					0
+				],
+				"boundary": {
+					"1": 183,
+					"2": 184
+				},
+				"area": "AREA_COMMERCE_MIDDLE"
+			},
+			{
+				"corners": [
+					[
+						188.66206,
+						171.543465,
+						0
+					],
+					[
+						193.434739,
+						195.880431,
+						0
+					],
+					[
+						199.597355,
+						194.671891,
+						0
+					],
+					[
+						194.824676,
+						170.334925,
+						0
+					]
+				],
+				"margin": [
+					1,
+					0,
+					0,
+					0
+				],
+				"boundary": {
+					"0": 137
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						193.718488,
+						199.627163,
+						0
+					],
+					[
+						192.940411,
+						211.404901,
+						0
+					],
+					[
+						199.496121,
+						211.837993,
+						0
+					],
+					[
+						200.274198,
+						200.060255,
+						0
+					]
+				],
+				"margin": [
+					1,
+					0,
+					0,
+					0
+				],
+				"boundary": {
+					"0": 139
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						192.940411,
+						211.404901,
+						0
+					],
+					[
+						192.541017,
+						217.450526,
+						0
+					],
+					[
+						198.128837,
+						217.819676,
+						0
+					],
+					[
+						198.528231,
+						211.774051,
+						0
+					]
+				],
+				"margin": [
+					1,
+					0,
+					0,
+					0
+				],
+				"boundary": {
+					"0": 194
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						178.668949,
+						222.830763,
+						0
+					],
+					[
+						189.846155,
+						220.592516,
+						0
+					],
+					[
+						190.708144,
+						224.897057,
+						0
+					],
+					[
+						179.530938,
+						227.135304,
+						0
+					]
+				],
+				"margin": [
+					0,
+					0,
+					1,
+					0
+				],
+				"boundary": {
+					"2": 141
+				},
+				"area": "AREA_RESIDENCE_LOW"
 			}
 		],
 		"greens": [],
@@ -17858,6 +20522,426 @@
 						},
 						{
 							"node": 0
+						}
+					]
+				}
+			],
+			"roadLines": [
+				{
+					"route": "route_bus",
+					"stops": [
+						{
+							"road": 189,
+							"x": 83.602566,
+							"y": 64.326066,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 184,
+							"x": 125.850911,
+							"y": 59.193376,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 41,
+							"x": 170.043938,
+							"y": 43.024124,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 224,
+							"x": 181.888961,
+							"y": 113.165947,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 145,
+							"x": 151.95294,
+							"y": 169.911482,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 245,
+							"x": 103.006164,
+							"y": 166.202587,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 265,
+							"x": 77.627878,
+							"y": 183.693691,
+							"side": 1,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"route": "route_bus",
+					"stops": [
+						{
+							"road": 189,
+							"x": 83.047458,
+							"y": 64.393531,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 265,
+							"x": 77.624777,
+							"y": 183.849126,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 245,
+							"x": 102.747377,
+							"y": 166.182977,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 145,
+							"x": 151.747673,
+							"y": 169.895928,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 224,
+							"x": 181.890014,
+							"y": 113.142225,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 41,
+							"x": 169.750608,
+							"y": 43.059774,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 184,
+							"x": 125.896519,
+							"y": 59.187847,
+							"side": 0,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"route": "route_bus",
+					"stops": [
+						{
+							"road": 206,
+							"x": 137.155694,
+							"y": 168.790235,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 147,
+							"x": 79.871603,
+							"y": 167.811649,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 198,
+							"x": 79.242791,
+							"y": 207.245417,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 202,
+							"x": 122.84439,
+							"y": 224.67976,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 141,
+							"x": 183.766693,
+							"y": 221.809934,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 137,
+							"x": 189.793261,
+							"y": 177.311712,
+							"side": 1,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"route": "route_bus",
+					"stops": [
+						{
+							"road": 206,
+							"x": 137.082053,
+							"y": 168.784655,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 137,
+							"x": 189.837558,
+							"y": 177.537593,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 141,
+							"x": 183.567002,
+							"y": 221.849923,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 202,
+							"x": 122.611388,
+							"y": 224.746418,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 198,
+							"x": 79.607653,
+							"y": 207.679766,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 147,
+							"x": 79.856978,
+							"y": 167.815988,
+							"side": 1,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"route": "route_bus",
+					"stops": [
+						{
+							"road": 214,
+							"x": 106.629911,
+							"y": 68.921521,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 126,
+							"x": 124.407084,
+							"y": 38.415263,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 180,
+							"x": 164.258549,
+							"y": 49.73101,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 40,
+							"x": 197.65127,
+							"y": 56.683222,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 46,
+							"x": 176.179718,
+							"y": 106.959398,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 228,
+							"x": 144.01335,
+							"y": 118.253233,
+							"side": 0,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"route": "route_bus",
+					"stops": [
+						{
+							"road": 214,
+							"x": 106.647606,
+							"y": 69.06712,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 228,
+							"x": 143.992485,
+							"y": 118.252306,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 46,
+							"x": 175.928123,
+							"y": 106.948229,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 40,
+							"x": 197.654069,
+							"y": 56.497078,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 180,
+							"x": 164.239339,
+							"y": 49.57295,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 126,
+							"x": 124.386768,
+							"y": 38.420399,
+							"side": 1,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"route": "route_bus",
+					"stops": [
+						{
+							"road": 122,
+							"x": 94.17361,
+							"y": 36.684266,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 261,
+							"x": 56.952726,
+							"y": 47.735674,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 215,
+							"x": 99.739002,
+							"y": 79.288708,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 208,
+							"x": 154.134916,
+							"y": 97.434569,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 63,
+							"x": 191.241789,
+							"y": 100.496264,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 225,
+							"x": 161.800446,
+							"y": 119.042847,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 0,
+							"x": 89.728394,
+							"y": 123.461137,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 38,
+							"x": 82.698538,
+							"y": 53.639607,
+							"side": 0,
+							"station": "station_bus"
+						}
+					]
+				},
+				{
+					"route": "route_bus",
+					"stops": [
+						{
+							"road": 122,
+							"x": 93.924573,
+							"y": 36.586901,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 38,
+							"x": 82.935298,
+							"y": 53.610833,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 0,
+							"x": 89.184209,
+							"y": 123.31223,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 225,
+							"x": 161.661911,
+							"y": 119.036697,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 63,
+							"x": 191.245063,
+							"y": 100.422508,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 208,
+							"x": 154.142306,
+							"y": 97.262559,
+							"side": 1,
+							"station": "station_bus"
+						},
+						{
+							"road": 215,
+							"x": 99.725918,
+							"y": 79.288764,
+							"side": 0,
+							"station": "station_bus"
+						},
+						{
+							"road": 261,
+							"x": 57.026609,
+							"y": 47.896384,
+							"side": 0,
+							"station": "station_bus"
 						}
 					]
 				}

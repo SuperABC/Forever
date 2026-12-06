@@ -84,7 +84,6 @@
 - [ ] **默认道路桥梁**：公路桥(`kind=bridge`)现在用的是平地的路面断面资产(`/Game/Asset/Roadnet/Default/Mesh/default_<lanes>`)，桥墩是默认圆柱(`/Game/Asset/Common/Mesh/Cylinder`)，没有桥梁专用的资产。要给 `default` 车道资产配一套桥梁版：带桥面厚度/梁底的断面、两侧护栏，以及配套的桥墩 mesh(含墩帽)，像隧道那样按 kind 换后缀（`Basic/map/roadnet_file.md`、`ForeverRoadnetFrameworkComponent.md`、`Core/map/pier.md`）。
 - [ ] **机场跑道**：没有专用的起飞/降落跑道，互联线路现在只用前两条跑道（`route_air.md`）。
 - [ ] **绿化区资产**：`green_park` 的长椅、路灯等装饰还没放（`green_park.md`）。
-- [ ] **Mohar精细布局**：Mohar 建筑的二楼模板 `fu2` 目前和一楼 `fg1` 内容一样，要按模型的二楼房间范围重做（`Basic/map/building_*.md`，共 15 个建筑）。
 
 ## Bug
 

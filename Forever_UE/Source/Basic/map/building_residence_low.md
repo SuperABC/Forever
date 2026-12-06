@@ -18,10 +18,10 @@
 ## ResidenceLowBuilding
 
 - `GetPower`：只在`AREA_RESIDENCE_LOW`返回1。`RandomAcreage()=2000*(1+rand*2)^2`，`GetAcreageMin()=2000`，`GetAcreageMax()=18000`。`Assign()`空实现。
-- `Layout()`(2026-12-05改)：**固定用 Mohar 独栋模型**，整段布局拷贝自`building_mohar.cpp`(连同`MOHAR_*`宏；Basic 里各 mod 不互相 include，各留一份拷贝，调 Mohar 摆位/层高时两边一起改)：3层(`3rdparty_mohar_fg1/fu2/fu3`)、每层一间`room_residence`挂同一个`component_residence`、框架不画墙壁地板天花板(`buildShell=false`)、`AddDecoration`放模型，细节见`building_mohar.md`。只多挂了示例脚本`entity_event`。
-- 模型楼体约 28m×24.5m，地块再大也只在中间放一栋，其余是空地；地块某一边比楼体还短时`footprint`按1封顶，模型会伸出地块。
+- `Layout()`(2026-12-05改)：**固定用 Mohar 独栋模型**，整段布局拷贝自`building_mohar.cpp`(连同`MOHAR_*`宏；Basic 里各 mod 不互相 include，各留一份拷贝，调 Mohar 摆位/层高时两边一起改)：4层(`3rdparty_mohar_fg1/fu2/fu3/fu4`，房间按模型墙线划分、过道是corridor、带行人导航，2026-12-07)、房间全是`room_empty`挂同一个`component_residence`、框架不画墙壁地板天花板(`buildShell=false`)、`AddDecoration`放模型、gap铺从模型底座扒下来的`MoharBase`材质，细节见`building_mohar.md`。只多挂了示例脚本`entity_event`。房间是空房，所以低密度住宅目前不提供居住容量。
+- 模型xy缩放自适应：让楼体(=z=0处的底座，原始约34.9m见方)正好放进地块，地块够大时封顶在0.06，地块再大也只在中间放一栋，其余是gap；地块窄时模型等比缩小，不会伸出地块。z缩放固定0.04。
 
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；用字符串引用`room_*`/`component_*`里各类型的id(Basic层文件间不互相`#include`)。
-- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModBuildings`注册七个类型，依赖表声明所需的component/room/script)；`zone_*.cpp`(`Residence{High,Middle,Low}Zone::Layout()`内部建筑分别引用`building_residence_{high,middle,low}`)；`traffic/station_*`(火车站楼/机场楼的`stationMod`指向`station_train`/`station_air`，依赖表里是站点依赖楼，楼不依赖站点)。
+- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModBuildings`注册七个类型，依赖表声明所需的component/room/script)；没有园区引用它(原来的`zone_residence_low`在2026-12-06合并园区时删了)；`traffic/station_*`(火车站楼/机场楼的`stationMod`指向`station_train`/`station_air`，依赖表里是站点依赖楼，楼不依赖站点)。

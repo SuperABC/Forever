@@ -122,5 +122,5 @@
       "weapon_rpg",
       "weapon_camera"
    ],
-   "zone_mods" : [ "zone_residence_high" ]
+   "zone_mods" : [ "zone_residence" ]
 }

@@ -27,6 +27,10 @@ public:
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:
+	// 商场(preset_commerce_mall_*)；楼体放不下商场时用LayoutCompact(common_tshape小楼)。
+	void LayoutMall(int direction);
+	void LayoutCompact(int direction);
+
 	static int count;
 	int id;
 	std::string name;

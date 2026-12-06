@@ -111,7 +111,7 @@ processFace`的约定：`y1`是"开口顶到天花板"这段实心墙(过梁/门
 按`building->GetMod()->floors[level].assets`（`FloorAssetSpec`，`AssignFloor`时mod声明的）
 解析这一层的`wallMaterial`/`floorMaterial`/`ceilingMaterial`（`ResolveMaterial`，留空用
 组件默认，不分内外墙，统一一份默认墙体材质）+`stairMeshPath`/`rampMeshPath`
-（`ResolveMesh`，留空用组件默认的`Stair_Return.Stair_Return`/`Ramp_2cm.Ramp_2cm`）。地板/天花板两层独立薄slab
+（`ResolveMesh`，留空用组件默认的`Stair_Return.Stair_Return`/`Ramp.Ramp`(标准 100x100x100；2026-12-06 前是顶面在 102 的 `Ramp_2cm`，坡道改成抬到地板面摆放后不再需要，该资产已删除)）。地板/天花板两层独立薄slab
 （`kSlabThickness=0.02f`地图单位，照抄老工程），贴地坪往上一点点/贴楼层顶往下一点点，中间
 留一条窄缝，和相邻楼层的对应slab不共面。
 
@@ -280,6 +280,10 @@ UE对"同一个Actor根组件下挂大量Static简单碰撞子组件"会做"焊�
 
 如果某栋特别大的楼转场卡顿仍然明显，可以考虑把挂载粒度再细化成"每栋building的每一层楼一个Actor"，
 目前未验证是否必要。
+
+## 建筑预热(`WarmUpDecorations`，2026-12-06)
+
+加载界面的"预热建筑"阶段(`AForeverFrameworkActor`的生成步骤，排在"构建载具"之后、"预热物品"之前)调用。建筑的自定义模型(`BuildingMod::AddDecoration`，比如Mohar整栋楼的成品模型)只在走近(near LOD)时由`ABuildingElement::BuildDecorations`建组件，第一次`ResolveMesh`要在游戏线程里同步加载网格+材质+贴图(编辑器里还要等静态网格编译)，大模型会卡很久。`WarmUpDecorations`遍历全城建筑的`GetDecorations()`，按路径去重后逐个`ResolveMesh`(进`meshCache`，之后直接命中)，编辑器里`FinishCompilation`，再给每种网格临时注册一个`UStaticMeshComponent`立刻销毁(把模型自带碰撞的物理体创建也摊到加载界面)，最后打一行日志(预热了几种网格、用了几秒)。没覆盖的：第一次真正画出来时的着色器/PSO编译和贴图流送；园区(`ZoneMod`)的自定义模型不在这里。楼梯/坡道/墙的网格是另一处`PrewarmMeshes`(世界生成完后的第一帧)，没动。
 
 ## 依赖关系
 

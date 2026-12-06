@@ -25,7 +25,9 @@ const char* CommerceMiddleBuilding::GetName() {
 
 void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 	const std::unordered_map<int, Road*>& boundaryRoads) {
-	// direction==-1时的兜底，同ResidenceMiddleBuilding::Layout。
+	// direction对显式占位是真实方向，权重CDF/FillRemainder落地时是-1：-1时从boundaryRoads随机
+	// 挑一个有真实边界路的方向回写，行人/车辆导航的"outside"端点要靠它找到该连的路，见
+	// building_mod.h的Layout()注释。
 	if (direction < 0) {
 		std::vector<int> candidates;
 		for (auto& [dir, road] : boundaryRoads) {
@@ -35,107 +37,41 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 			direction = candidates[GetRandom(static_cast<int>(candidates.size()))];
 		}
 	}
-
-	float scaleX = 0.6f;
-	float scaleY = 0.6f;
-	if (quad.GetSizeX() < 6.f) scaleX = (quad.GetSizeX() - 2.4f) / quad.GetSizeX();
-	if (quad.GetSizeY() < 6.f) scaleY = (quad.GetSizeY() - 2.4f) / quad.GetSizeY();
-	footprint = BuildingFootprintSpec{ 0.5f, 0.5f, scaleX, scaleY };
-
-	// 同ResidenceBuilding：偏好方向在boundaryRoads里有非空条目才采用。
-	int preferredDirection = (quad.GetSizeX() > quad.GetSizeY())
-		? (FACE_WEST + GetRandom(2))
-		: (FACE_NORTH + GetRandom(2));
+	// 偏好方向：长边朝向正对的路，只有boundaryRoads里确实有非空条目时才采用，否则保留上面兜底出来的direction。
+	int preferredDirection = quad.GetSizeX() > quad.GetSizeY() ? FACE_NORTH + GetRandom(2) : FACE_WEST + GetRandom(2);
 	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
 	if (resolvedDirection >= 0) direction = resolvedDirection;
 
-	// 商店大门：骨骼动画门，有名字可以交互("敲门")，照抄vehicle_basic.script的
-	// game_start->add_option模式，见Resource/Story/door_shop_entrance.script。
-	doorSpecs["entrance"].mesh = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/SKM_door_with_cardreader.SKM_door_with_cardreader";
-	doorSpecs["entrance"].animClass = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/ABP_Door.ABP_Door_C";
-	doorSpecs["entrance"].name = "商店大门";
-	doorSpecs["entrance"].milestoneNames = { "door_shop_entrance" };
+	// 楼体占满地块，四周各留固定kSideGap的空隙(空隙铺gapMaterial)；地块太小时退化成居中的最小尺寸。
+	constexpr float kSideGap = 0.2f;
+	const float quadX = quad.GetSizeX(), quadY = quad.GetSizeY();
+	footprint = BuildingFootprintSpec{ 0.5f, 0.5f,
+		max(0.f, quadX - 2.f * kSideGap) / quadX, max(0.f, quadY - 2.f * kSideGap) / quadY };
+	// common_tshape(2026-12-06从高密度商店挪过来，高密度改用商场)：没有地下室，地上3~5层随机(1楼fg+、其余fu+-)。
+	basements = 0;
+	layers = 3 + GetRandom(3);
+	floorHeights.clear();
+	for (int i = 0; i < layers; i++) {
+		floorHeights.push_back(0.4f);
+	}
+	// 楼体与建筑范围之间的空隙铺人行道材质。墙面标签(outside_front/outside_end/pavement)的材质还没指定。
+	gapMaterial = "/Game/Asset/Building/Material/Pavement.Pavement";
 
 	constexpr const char* kComponent = "component_shop";
-	constexpr int kComponentId = 0;
-	FloorAssetSpec assets;
-	assets.wallMaterial = "/Game/Asset/Building/Material/White.White";
+	constexpr float size = 120.f; // 联排房间面积
 
-	// layers固定2层(不像Residence按acreage分档)。
-	layers = 2;
-
-	if (quad.GetAcreage() < 6000.f) {
-		basements = 0;
-		floorHeights.assign(layers, 0.4f);
-
-		AssignFloor(0, "preset_lobby_linear_fg+", direction, assets);
-		AssignRoom(0, 0, "room_shop", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_warehouse", 200.f, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_warehouse", 200.f, kComponent, kComponentId);
-		// layers==2时这个循环体是no-op(1 < layers-1 == 1 < 1为false)，保留循环结构不简化，
-		// layers以后如果改成可变值这段逻辑会自动生效。
-		for (int i = 1; i < layers - 1; i++) {
-			AssignFloor(i, "preset_lobby_linear_fu+-", direction, assets);
-			AssignRoom(i, 0, "room_warehouse", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_warehouse", 200.f, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_warehouse", 200.f, kComponent, kComponentId);
+	// 每层一个component(componentId=层号)：1个single(room_empty占位)+6个row，row 0~3是营业房
+	// (整栋都是商店)，row 4~5是仓库；2台电梯贯穿全楼。
+	for (int level = 0; level < layers; level++) {
+		AssignFloor(level, level == 0 ? "preset_common_tshape_fg+" : "preset_common_tshape_fu+-", direction);
+		AssignRoom(level, 0, "room_empty", kComponent, level);
+		for (int row = 0; row < 6; row++) {
+			const char* room = row >= 4 ? "room_warehouse" : "room_shop";
+			ArrangeRow(level, row, room, size, kComponent, level);
 		}
-		AssignFloor(layers - 1, "preset_lobby_linear_fu-", direction, assets);
-		AssignRoom(layers - 1, 0, "room_warehouse", kComponent, kComponentId);
-		ArrangeRow(layers - 1, 0, "room_warehouse", 200.f, kComponent, kComponentId);
-		ArrangeRow(layers - 1, 1, "room_warehouse", 200.f, kComponent, kComponentId);
-	} else {
-		basements = 1;
-		floorHeights.assign(basements + layers, 0.4f);
-
-		if (GetRandom(2)) {
-			AssignFloor(-1, "preset_circle_double_pg+", direction, assets);
-			AssignRoom(-1, 0, "room_parking", kComponent, kComponentId);
-		} else {
-			AssignFloor(-1, "preset_circle_double_bg+", direction, assets);
-			AssignRoom(-1, 0, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(-1, 1, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(-1, 2, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(-1, 3, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(-1, 4, "room_warehouse", kComponent, kComponentId);
-			ArrangeRow(-1, 0, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 1, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 2, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 3, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 4, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 5, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 6, "room_warehouse", 100.f, kComponent, kComponentId);
-		}
-
-		AssignFloor(0, "preset_circle_double_fg+-", direction, assets);
-		AssignRoom(0, 0, "room_shop", kComponent, kComponentId);
-		AssignRoom(0, 1, "room_shop", kComponent, kComponentId);
-		AssignRoom(0, 2, "room_warehouse", kComponent, kComponentId);
-		AssignRoom(0, 3, "room_warehouse", kComponent, kComponentId);
-		AssignRoom(0, 4, "room_warehouse", kComponent, kComponentId);
-		AssignRoom(0, 5, "room_warehouse", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_warehouse", 100.f, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_warehouse", 100.f, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_warehouse", 100.f, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_warehouse", 100.f, kComponent, kComponentId);
-		ArrangeRow(0, 4, "room_warehouse", 100.f, kComponent, kComponentId);
-		ArrangeRow(0, 5, "room_warehouse", 100.f, kComponent, kComponentId);
-
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_circle_double_fu+-", direction, assets);
-			AssignRoom(i, 0, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(i, 1, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(i, 2, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(i, 3, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(i, 4, "room_warehouse", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 4, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 5, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 6, "room_warehouse", 100.f, kComponent, kComponentId);
-		}
+	}
+	for (int elevator = 0; elevator < 2; elevator++) {
+		AssignElevator(elevator, 0, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
 }
 

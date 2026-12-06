@@ -160,13 +160,7 @@
     <ClCompile Include="map\terrain_river.cpp">
       <Filter>map</Filter>
     </ClCompile>
-    <ClCompile Include="map\zone_residence_high.cpp">
-      <Filter>map</Filter>
-    </ClCompile>
-    <ClCompile Include="map\zone_residence_low.cpp">
-      <Filter>map</Filter>
-    </ClCompile>
-    <ClCompile Include="map\zone_residence_middle.cpp">
+    <ClCompile Include="map\zone_residence.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="populace\name_chinese.cpp">
@@ -558,13 +552,7 @@
     <ClInclude Include="map\terrain_river.h">
       <Filter>map</Filter>
     </ClInclude>
-    <ClInclude Include="map\zone_residence_high.h">
-      <Filter>map</Filter>
-    </ClInclude>
-    <ClInclude Include="map\zone_residence_low.h">
-      <Filter>map</Filter>
-    </ClInclude>
-    <ClInclude Include="map\zone_residence_middle.h">
+    <ClInclude Include="map\zone_residence.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="populace\name_chinese.h">

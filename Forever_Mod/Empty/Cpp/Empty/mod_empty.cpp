@@ -30,6 +30,7 @@ int EmptyZone::count = 0;
 int EmptyGreen::count = 0;
 int EmptyParty::count = 0;
 int EmptyBuilding::count = 0;
+int EmptyRoom::count = 0;
 
 // 这个DLL里每个concept各有一个占位id"<concept>_empty"，都不依赖任何其它mod。
 // 把宿主的随机host和debugf输出函数绑进本DLL自己那份Dependence，见Dependence/common/mod.md

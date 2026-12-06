@@ -9,7 +9,15 @@
 using namespace std;
 
 namespace {
-	constexpr const char* kComponent = "component_residence";
+	constexpr const char* kComponent = "component_shop";
+	// 商场模板(preset_commerce_mall_*)里核心筒、主入口、车道、走廊都是固定尺寸，楼体太窄/太浅时北排商铺会被挤没。
+	// 楼体(footprint)的开间/进深小于这两个值(地图单位)就退回LayoutCompact。
+	constexpr float kMallMinFrontage = 9.f;
+	constexpr float kMallMinDepth = 5.f;
+	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
+	std::string MegascansMaterial(const char* folder) {
+		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
+	}
 }
 
 int CommerceHighBuilding::count = 0;
@@ -46,23 +54,90 @@ void CommerceHighBuilding::Layout(int& direction, const Quad& quad,
 	const float quadX = quad.GetSizeX(), quadY = quad.GetSizeY();
 	footprint = BuildingFootprintSpec{ 0.5f, 0.5f,
 		max(0.f, quadX - 2.f * kSideGap) / quadX, max(0.f, quadY - 2.f * kSideGap) / quadY };
-	// common_tshape：没有地下室，地上3~5层随机(1楼fg+、其余fu+-)。
+	// 开间=垂直于朝向的边，进深=沿朝向的边。正常都走商场；只有地块朝路的那一边太短时才退回小楼。
+	const bool depthAlongX = direction == FACE_WEST || direction == FACE_EAST;
+	const float bodyX = footprint.sizeRatioX * quadX, bodyY = footprint.sizeRatioY * quadY;
+	const float frontage = depthAlongX ? bodyY : bodyX, depth = depthAlongX ? bodyX : bodyY;
+	if (frontage >= kMallMinFrontage && depth >= kMallMinDepth) LayoutMall(direction);
+	else LayoutCompact(direction);
+}
+
+void CommerceHighBuilding::LayoutMall(int direction) {
+	// 商场(preset_commerce_mall_*，2026-12-06)：地下固定3层(B3/B2停车场、B1餐厅)，地上5~8层随机；
+	// 1楼fg+-、顶层fu-、中间fu+-。
+	basements = 3;
+	layers = 5 + GetRandom(4);
+	floorHeights.clear();
+	floorHeights.push_back(0.35f); // B3
+	floorHeights.push_back(0.35f); // B2
+	floorHeights.push_back(0.4f);  // B1
+	for (int i = 0; i < layers; i++) {
+		floorHeights.push_back(0.5f);
+	}
+
+	// 商场各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。楼体与建筑范围之间的空隙和pavement一致。
+	SetSurfaceMaterial("outside_shop", MegascansMaterial("Decorative_Stone_Tiles_vctnaiwo"));
+	SetSurfaceMaterial("outside_gate", MegascansMaterial("Decorative_Stone_Tiles_vctnaiwo"));
+	SetSurfaceMaterial("outside_stair", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
+	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
+	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg"));
+	gapMaterial = MegascansMaterial("Damaged_Asphalt_vb1jcedg"); // 和pavement一致
+
+	constexpr float kShop = 250.f;  // 一间店的面积
+	constexpr float kKiosk = 120.f; // 让出车道的那排浅铺
+	constexpr const char* kRestaurantComponent = "component_restaurant";
+
+	// 每间店各自一个component：row用ArrangeRowEach(切出的每间各建一个)，角铺(single)各给一个不重复的componentId。
+	// B1全是餐厅(room_restaurant + component_restaurant)，地上全是商店(room_shop + component_shop)。
+	int shopId = 0, restaurantId = 0;
+	auto assignStores = [&](int level, const char* room, const char* component, int& nextId, int rows, int kioskRowA, int kioskRowB) {
+		for (int slot = 0; slot < 4; slot++) {
+			AssignRoom(level, slot, room, component, nextId++);
+		}
+		for (int row = 0; row < rows; row++) {
+			ArrangeRowEach(level, row, room, row == kioskRowA || row == kioskRowB ? kKiosk : kShop, component);
+		}
+	};
+	AssignFloor(0, "preset_commerce_mall_fg+-", direction);
+	assignStores(0, "room_shop", kComponent, shopId, 8, 4, 6);   // 1F：北排中间整段是主入口大厅，只剩两头两排；东西两侧各分成浅铺(第4、6排)和正常进深两排
+	AssignFloor(-1, "preset_commerce_mall_bg+-", direction);
+	assignStores(-1, "room_restaurant", kRestaurantComponent, restaurantId, 11, 5, 6); // B1：外圈7排(第5、6排=西、东两侧浅铺) + 中间4排岛铺
+	for (int level = 1; level < layers; level++) {
+		AssignFloor(level, level == layers - 1 ? "preset_commerce_mall_fu-" : "preset_commerce_mall_fu+-", direction);
+		assignStores(level, "room_shop", kComponent, shopId, 7, -1, -1);
+	}
+
+	// B3、B2：整层一个停车大厅(single 0)，挂在1楼西北角铺的component上(componentId 0，上面第一个分出去的)。
+	// 每层3个停车位矩形(layout的parkings 0~2：一个贴北墙、两个贴南墙)，都归这层的大厅，按4m一个切成小汽车位。
+	constexpr int kParkingComponentId = 0;
+	constexpr int kParkingRects = 3;
+	constexpr float kParkingSpacing = 0.4f;
+	AssignFloor(-3, "preset_commerce_mall_pu+", direction);
+	AssignFloor(-2, "preset_commerce_mall_pg+-", direction);
+	for (int level = -3; level <= -2; level++) {
+		AssignRoom(level, 0, "room_parking", kComponent, kParkingComponentId);
+		for (int rect = 0; rect < kParkingRects; rect++) {
+			AssignParking(level, 0, rect, kParkingSpacing, { "car" });
+		}
+	}
+
+	// 3个核心筒各4台电梯，井道序号 = 核心筒(临街西、临街东、对侧)x(左前、左后、右前、右后)，都从B3通到顶层。
+	for (int elevator = 0; elevator < 12; elevator++) {
+		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
+	}
+}
+
+void CommerceHighBuilding::LayoutCompact(int direction) {
+	// 放不下商场时的小楼：common_tshape，没有地下室，地上3~5层随机(1楼fg+、其余fu+-)，和中密度商店同一套。
 	basements = 0;
 	layers = 3 + GetRandom(3);
 	floorHeights.clear();
 	for (int i = 0; i < layers; i++) {
 		floorHeights.push_back(0.4f);
 	}
-	SetSurfaceMaterial("clay", "/Game/Asset/Building/Material/Clay.Clay");
-	SetSurfaceMaterial("concrete", "/Game/Asset/Building/Material/Concrete.Concrete");
-	// 楼体与建筑范围之间的空隙铺人行道材质。
-	gapMaterial = "/Game/Asset/Building/Material/Pavement.Pavement";
-
-	constexpr const char* kComponent = "component_shop";
 	constexpr float size = 120.f; // 联排房间面积
 
-	// 每层一个component(componentId=层号)：1个single(room_empty占位)+6个row，row 0~3是营业房
-	// (整栋都是商店)，row 4~5是仓库；2台电梯贯穿全楼。
+	// 每层一个component(componentId=层号)：1个single(room_empty占位)+6个row，row 0~3是营业房，row 4~5是仓库；2台电梯贯穿全楼。
 	for (int level = 0; level < layers; level++) {
 		AssignFloor(level, level == 0 ? "preset_common_tshape_fg+" : "preset_common_tshape_fu+-", direction);
 		AssignRoom(level, 0, "room_empty", kComponent, level);

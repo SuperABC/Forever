@@ -1,18 +1,380 @@
 {
 	"ceilings": [
-		[0, 0, 0, 0, 1, -0.3, 1, 0],
+		[0, 0, 0, 0, 1, 0, 1, 0],
 	],
 	"grounds": [
-		[0, 0, 0, 0, 1, -0.3, 1, 0],
+		[0, 0, 0, 0, 1, 0, 1, 0],
 	],
+	"corridors": [{
+		"rect": [0.349822, 0, 0.332954, 0, 0.473102, 0, 0.942847, 0],
+	},
+	{
+		"rect": [0.0781945, 0, 0.942847, 0, 0.801704, 0, 1, 0],
+	}],
 	"singles": [{
-		"rect": [0, 0, 0, 0, 1, -0.3, 1, 0],
+		"rect": [0.0780571, 0, 0.726475, 0, 0.349822, 0, 0.942847, 0],
+		"direction": 2,
+	},
+	{
+		"rect": [0.0780571, 0, 0.495448, 0, 0.349822, 0, 0.726475, 0],
+		"direction": 2,
+	},
+	{
+		"rect": [0.0780571, 0, 0.236837, 0, 0.349822, 0, 0.495448, 0],
+		"direction": 2,
+	},
+	{
+		"rect": [0.473102, 0, 0.604065, 0, 0.801704, 0, 0.942847, 0],
+		"direction": 2,
+	},
+	{
+		"rect": [0.473102, 0, 0.332954, 0, 0.801704, 0, 0.604065, 0],
+		"direction": 2,
+	},
+	{
+		"rect": [0.801704, 0, 0.332954, 0, 0.947578, 0, 1, 0],
+		"direction": 2,
+	},
+	{
+		"rect": [0.349822, 0, 0.18839, 0, 0.947578, 0, 0.332954, 0],
 		"direction": 2,
 	}],
 	"pedestrianNavigation": {
-		"nodes": [],
+		"nodes": [
+			{
+				"position": [0.918541, 0, 0.627771, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.851532, 0, 0.634668, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.829195, 0, 0.64415, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.769059, 0, 0.64415, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.829195, 0, 0.561394, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.769059, 0, 0.561394, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.842941, 0, 0.277784, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.416831, 0, 0.286404, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.416831, 0, 0.355367, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.382468, 0, 0.510534, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.377313, 0, 0.684666, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.31374, 0, 0.684666, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.245013, 0, 0.684666, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.31374, 0, 0.760525, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.377313, 0, 0.45364, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.31374, 0, 0.45364, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.442604, 0, 0.520879, 0],
+				"height": 0.03542,
+			},
+			{
+				"position": [0.442604, 0, 0.717424, 0],
+				"height": 1,
+			},
+		],
 		"lines": [],
-		"connections": [],
+		"connections": [
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "downstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "node",
+					"idx": 1,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "single",
+					"idx": 5,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "node",
+					"idx": 2,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 2,
+				},
+				"end": {
+					"type": "node",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 3,
+				},
+				"end": {
+					"type": "single",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "node",
+					"idx": 4,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 4,
+				},
+				"end": {
+					"type": "node",
+					"idx": 5,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 5,
+				},
+				"end": {
+					"type": "single",
+					"idx": 4,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 4,
+				},
+				"end": {
+					"type": "node",
+					"idx": 6,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 6,
+				},
+				"end": {
+					"type": "single",
+					"idx": 6,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 7,
+				},
+				"end": {
+					"type": "single",
+					"idx": 6,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 7,
+				},
+				"end": {
+					"type": "node",
+					"idx": 8,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 8,
+				},
+				"end": {
+					"type": "node",
+					"idx": 9,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 9,
+				},
+				"end": {
+					"type": "node",
+					"idx": 10,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 10,
+				},
+				"end": {
+					"type": "node",
+					"idx": 11,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 11,
+				},
+				"end": {
+					"type": "node",
+					"idx": 12,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 12,
+				},
+				"end": {
+					"type": "single",
+					"idx": 1,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 11,
+				},
+				"end": {
+					"type": "node",
+					"idx": 13,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 13,
+				},
+				"end": {
+					"type": "single",
+					"idx": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 9,
+				},
+				"end": {
+					"type": "node",
+					"idx": 14,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 14,
+				},
+				"end": {
+					"type": "node",
+					"idx": 15,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 15,
+				},
+				"end": {
+					"type": "single",
+					"idx": 2,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 9,
+				},
+				"end": {
+					"type": "node",
+					"idx": 16,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 16,
+				},
+				"end": {
+					"type": "node",
+					"idx": 17,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 17,
+				},
+				"end": {
+					"type": "upstair",
+				},
+			},
+		],
 	},
 	"vehicleNavigation": {
 		"nodes": [],

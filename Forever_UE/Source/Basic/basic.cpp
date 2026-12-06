@@ -30,9 +30,7 @@
 #include "map/roadnet_file.h"
 #include "map/roadnet_jing.h"
 #include "map/roadnet_checkboard.h"
-#include "map/zone_residence_high.h"
-#include "map/zone_residence_low.h"
-#include "map/zone_residence_middle.h"
+#include "map/zone_residence.h"
 #include "map/building_airport.h"
 #include "map/building_port.h"
 #include "map/building_commerce_high.h"
@@ -164,15 +162,13 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 	static const string kRoomEmpty = "room_empty";
 
 	static vector<pair<string, vector<string>>> dependencies = {
-		{ ResidenceHighZone::GetId(), { ResidenceMiddleBuilding::GetId() } }, // 内部建筑(中密度side/nshape，园区没有车行道)，缺了只剩一圈空围墙
-		{ ResidenceMiddleZone::GetId(), { ResidenceMiddleBuilding::GetId() } }, // 内部建筑
-		{ ResidenceLowZone::GetId(), { ResidenceLowBuilding::GetId() } }, // 内部建筑
+		{ ResidenceZone::GetId(), { ResidenceMiddleBuilding::GetId() } }, // 内部建筑(中密度side/nshape，园区没有车行道)，缺了只剩一圈空围墙
 
 		{ ResidenceHighBuilding::GetId(), { ResidenceComponent::GetId(), RestaurantComponent::GetId(), MeetingComponent::GetId(), ResidenceRoom::GetId(), RestaurantRoom::GetId(), MeetingRoom::GetId(), ParkingRoom::GetId(), BalconyRoom::GetId() } }, // 地下室停车库；twin的1/2楼single是党派会议室；array的4~7号single是阳台
 		{ ResidenceMiddleBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } }, // side/nshape
-		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } }, // 固定Mohar模型(布局拷贝自building_mohar)
-		{ CommerceHighBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), kRoomEmpty } },
-		{ CommerceMiddleBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } },
+		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), kRoomEmpty } }, // 固定Mohar模型(布局拷贝自building_mohar)，房间全是空房
+		{ CommerceHighBuilding::GetId(), { ShopComponent::GetId(), RestaurantComponent::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), ParkingRoom::GetId(), WarehouseRoom::GetId(), kRoomEmpty } }, // 商场(B1餐厅)；后两个是放不下商场时的小楼用的
+		{ CommerceMiddleBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), kRoomEmpty } },
 		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } },
 		{ IndustryHighBuilding::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId(), ParkingRoom::GetId() } },
 		{ IndustryMiddleBuilding::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId(), ParkingRoom::GetId() } },
@@ -183,7 +179,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ TrainStationBuilding::GetId(), { TrainStationComponent::GetId(), TrainStationRoom::GetId(), kRoomEmpty } }, // 占位房间槽
 		{ AirportBuilding::GetId(), { AirportComponent::GetId(), kRoomEmpty } }, // 房间先全是空房(room_airport暂不用)
 		{ PortBuilding::GetId(), { PortComponent::GetId(), kRoomEmpty } }, // 港口：一间小空房，船位见building_port.cpp
-		{ MoharBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } },
+		{ MoharBuilding::GetId(), { ResidenceComponent::GetId(), kRoomEmpty } }, // 房间全是空房(模型自带陈设)
 
 
 		// 组织按岗位id生成岗位，缺了岗位就是一个没人上班的空壳组织。
@@ -299,22 +295,14 @@ extern "C" __declspec(dllexport) void FinishModRoadnets(RoadnetFactory* factory)
 }
 
 extern "C" __declspec(dllexport) void* GetModZones() {
-	static vector<string> mods = { ResidenceHighZone::GetId(), ResidenceMiddleZone::GetId(), ResidenceLowZone::GetId() };
+	static vector<string> mods = { ResidenceZone::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModZones(ZoneFactory* factory) {
-	factory->RegisterZone(ResidenceHighZone::GetId(),
-		[](const std::string&) -> ZoneMod* { return new ResidenceHighZone(); },
+	factory->RegisterZone(ResidenceZone::GetId(),
+		[](const std::string&) -> ZoneMod* { return new ResidenceZone(); },
 		[](ZoneMod* m) { delete m; },
-		&ResidenceHighZone::Assign);
-	factory->RegisterZone(ResidenceMiddleZone::GetId(),
-		[](const std::string&) -> ZoneMod* { return new ResidenceMiddleZone(); },
-		[](ZoneMod* m) { delete m; },
-		&ResidenceMiddleZone::Assign);
-	factory->RegisterZone(ResidenceLowZone::GetId(),
-		[](const std::string&) -> ZoneMod* { return new ResidenceLowZone(); },
-		[](ZoneMod* m) { delete m; },
-		&ResidenceLowZone::Assign);
+		&ResidenceZone::Assign);
 }
 extern "C" __declspec(dllexport) void FinishModZones(ZoneFactory* factory) {
 }

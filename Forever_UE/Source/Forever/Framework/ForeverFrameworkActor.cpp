@@ -278,6 +278,11 @@ void AForeverFrameworkActor::BuildGenerationStages()
 		// 地上的物品(房间里的、室外的)：开局和读档都只登记，实体由物品组件的Tick按玩家距离生成/销毁。
 		if (assetFramework) assetFramework->RegisterGroundAssets();
 	});
+	// 建筑的自定义模型(AddDecoration，如Mohar整栋楼的成品模型)只在走近时才建，第一次要同步加载网格+材质+贴图，大模型会卡很久：
+	// 这里先把全城建筑用到的自定义模型都加载好，见UForeverBuildingFrameworkComponent::WarmUpDecorations。
+	add(TEXT("预热建筑"), [this]() {
+		if (buildingFramework) buildingFramework->WarmUpDecorations();
+	});
 	// 物品/家具网格第一次用到要同步加载(编辑器里还要等网格编译)，走近商店时卡一下：这里先把所有已启用的物品mod、
 	// 世界里现有的物品、房间家具和固定物品的网格加载好，物品各临时生成销毁一次，见UForeverAssetFrameworkComponent::WarmUpAssets。
 	add(TEXT("预热物品"), [this]() {

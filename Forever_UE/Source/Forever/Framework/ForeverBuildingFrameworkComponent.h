@@ -60,6 +60,11 @@ public:
 	UMaterialInstanceDynamic* ResolveMaterial(const std::string& softPath, UMaterialInstanceDynamic* fallback);
 	UStaticMesh* ResolveMesh(const std::string& softPath, UStaticMesh* fallback);
 
+	// 加载界面的"预热建筑"阶段：把所有建筑的自定义模型(BuildingMod::AddDecoration，如Mohar整栋楼的成品模型)提前同步加载好
+	// (编辑器里等网格编译完)，每种网格再临时注册一个组件立刻销毁。这些模型只在走近(near LOD)时才建，不预热的话第一次走近
+	// 要在游戏线程里同步加载网格+材质+贴图，大模型会卡很久。加载完的网格留在meshCache里，之后BuildDecorations直接命中。
+	void WarmUpDecorations();
+
 	// 全地图共用的默认资产——ABuildingElement在没有mod覆盖时用这些做ResolveMaterial/
 	// ResolveMesh的fallback参数。
 	UStaticMesh* GetCubeMesh() const { return cubeMesh; }
@@ -191,7 +196,7 @@ private:
 	TObjectPtr<UStaticMesh> defaultStairMesh; // 默认楼梯网格(/Game/Asset/Building/Mesh/Stair_Return.Stair_Return)
 
 	UPROPERTY()
-	TObjectPtr<UStaticMesh> defaultRampMesh; // 默认坡道网格(/Game/Asset/Building/Mesh/Ramp_2cm.Ramp_2cm)
+	TObjectPtr<UStaticMesh> defaultRampMesh; // 默认坡道网格(/Game/Asset/Building/Mesh/Ramp.Ramp)
 
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> cubeMesh; // 单位立方体网格(/Game/Asset/Common/Mesh/Cube.Cube)，SpawnCube用

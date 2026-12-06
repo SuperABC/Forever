@@ -176,13 +176,22 @@ private:
 class EmptyRoom : public RoomMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("room")
-	EmptyRoom(const std::string& args) { name = "empty(" + args + ")"; }
+	// 每个房间一个mod实例：名字带编号(EmptyRoom0、EmptyRoom1...)，和别的房间mod一样。玩家所在房间按名字记
+	// (player.room)，进出事件的打印也用名字，同名的话分不清是哪一间。参数不再显示在名字里。
+	EmptyRoom(const std::string& args) { name = std::string("EmptyRoom") + std::to_string(count++); }
 
 	static const char* GetId() { return "room_empty"; }
 	virtual const char* GetType() const override { return "room_empty"; }
 	virtual const char* GetName() override { return name.data(); }
+	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod.md。
+	virtual int GetInstanceCounter() const override { return count; }
+	virtual void SetInstanceCounter(int value) override { count = value; }
+	// 挂示例脚本entity_event(玩家进出这个房间的事件只发给它自己的Script，脚本里debug_print)，
+	// 见Forever_UE/Resource/Story/entity_event.script。没有这份Script，空房间的进出事件没有接收者。
+	virtual void SetProperty() override { milestoneNames = { "entity_event" }; }
 
 private:
+	static int count;
 	std::string name;
 };
 

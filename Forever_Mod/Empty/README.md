@@ -10,7 +10,7 @@
 ## 安装
 
 - **dll**：`config.json`的`dll_paths`加上`Empty.dll`所在目录(仓库里是`Forever_Mod/Empty/Cpp/x64/Release`)。
-- 不需要资源目录和剧情脚本。
+- 不需要自己的资源目录；只有`room_empty`会用到主程序`Resource/Story`里的`entity_event.script`(`resource_paths`里要有这个目录)。
 - 用到哪个就把它写进对应的`*_mods`列表。
 
 ## 参数
@@ -19,7 +19,7 @@
 
 - 这组mod都没有专有参数，写什么都不改变行为。
 - 大多数占位mod会把参数原样显示在自己的名字里(写成`empty(--test true)`)，只用来确认参数传到了。
-  `zone_empty`、`green_empty`、`party_empty`、`building_empty`不收参数，名字里也看不到。
+  `zone_empty`、`green_empty`、`party_empty`、`building_empty`不收参数，名字里也看不到；`room_empty`的名字是带编号的`EmptyRoom0`、`EmptyRoom1`…，参数也不显示。
 - 游戏对所有mod都支持的通用参数照样有效：
 
 | 参数 | 类型 | 作用 |
@@ -72,8 +72,8 @@
 ## `room_empty` 空房间
 
 - **写在**：`room_mods`。
-- **作用**：没有家具、没有功能的空房间，给只要房间、不要功能的楼填空位用。
-- **参数**：无专有参数，参数会显示在名字里。
+- **作用**：没有家具、没有功能的空房间，给只要房间、不要功能的楼填空位用。挂了示例脚本`entity_event`，玩家进出时打印一行(进出事件只发给房间自己的脚本)。每间的名字是`EmptyRoom`加编号，和别的房间一样能分清是哪一间。
+- **参数**：无专有参数，参数不显示在名字里。
 
 ## `asset_empty` 空物品
 

@@ -158,6 +158,6 @@
       "weapon_rpg",
       "weapon_camera"
    ],
-   "zone_mods" : [ "zone_residence_high", "zone_residence_middle", "zone_residence_low", "zone_empty --test true" ],
+   "zone_mods" : [ "zone_residence", "zone_empty --test true" ],
    "green_mods" : [ "green_park" ]
 }

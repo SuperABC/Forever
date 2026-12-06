@@ -32,6 +32,8 @@ namespace {
 	}
 	// side：楼体开间/进深比超过这个值就改用side2(两份side左右并排)，免得房间被拉得太长。
 	constexpr float kSideDoubleRatio = 4.f;
+	// nshape：楼体进深(地图单位，1=10m)小于这个值就不盖楼，见LayoutNshape。
+	constexpr float kNshapeMinDepth = 4.f;
 	constexpr const char* kComponent = "component_residence";
 	constexpr int kComponentId = 0;
 	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
@@ -117,6 +119,31 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 }
 
 void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
+	// 楼体贴着朝向的那一边占满，其余三边各留kSideGap的空隙(空隙铺gapMaterial)。
+	// quad局部系里北边y=0、西边x=0：朝向的那一边起点/终点不收缩，对边和两侧各收缩kSideGap。
+	constexpr float kSideGap = 0.2f;
+	const float quadX = quad.GetSizeX(), quadY = quad.GetSizeY();
+	float x0 = kSideGap, x1 = quadX - kSideGap, y0 = kSideGap, y1 = quadY - kSideGap;
+	if (direction == FACE_WEST) x0 = 0.f;
+	else if (direction == FACE_EAST) x1 = quadX;
+	else if (direction == FACE_NORTH) y0 = 0.f;
+	else if (direction == FACE_SOUTH) y1 = quadY;
+	x1 = max(x0, x1);
+	y1 = max(y0, y1);
+
+	// 楼体进深(沿朝向的那条边)不到kNshapeMinDepth：两翼的联排和后排房间会被挤没，这块地不盖楼。
+	// 0层、没有自定义模型的建筑渲染层不生成Element；空隙也不铺、脚本也不挂，就是一块空地。
+	const bool depthAlongX = direction == FACE_WEST || direction == FACE_EAST;
+	if ((depthAlongX ? x1 - x0 : y1 - y0) < kNshapeMinDepth) {
+		basements = 0;
+		layers = 0;
+		floorHeights.clear();
+		gapMaterial.clear();
+		milestoneNames.clear();
+		return;
+	}
+	footprint = BuildingFootprintSpec{ (x0 + x1) * 0.5f / quadX, (y0 + y1) * 0.5f / quadY, (x1 - x0) / quadX, (y1 - y0) / quadY };
+
 	basements = 1;
 	layers = 5 + GetRandom(5);
 	floorHeights.clear();
@@ -132,19 +159,6 @@ void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
 	SetSurfaceMaterial("outside_stair", MegascansMaterial("Old_Plaster_Wall_tihgbicfw"));
 	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Old_Plaster_Wall_tihgbicfw"));
 	SetSurfaceMaterial("pavement", MegascansMaterial("Old_Road_pkigU0"));
-
-	// 楼体贴着朝向的那一边占满，其余三边各留kSideGap的空隙(空隙铺gapMaterial)。
-	// quad局部系里北边y=0、西边x=0：朝向的那一边起点/终点不收缩，对边和两侧各收缩kSideGap。
-	constexpr float kSideGap = 0.2f;
-	const float quadX = quad.GetSizeX(), quadY = quad.GetSizeY();
-	float x0 = kSideGap, x1 = quadX - kSideGap, y0 = kSideGap, y1 = quadY - kSideGap;
-	if (direction == FACE_WEST) x0 = 0.f;
-	else if (direction == FACE_EAST) x1 = quadX;
-	else if (direction == FACE_NORTH) y0 = 0.f;
-	else if (direction == FACE_SOUTH) y1 = quadY;
-	x1 = max(x0, x1);
-	y1 = max(y0, y1);
-	footprint = BuildingFootprintSpec{ (x0 + x1) * 0.5f / quadX, (y0 + y1) * 0.5f / quadY, (x1 - x0) / quadX, (y1 - y0) / quadY };
 
 	// 地下1层bg+(4个single、3个row)；1楼fg+-(4个single、4个row)；2楼起fu+-(4个single、3个row)。
 	AssignFloor(-1, "preset_residence_nshape_bg+", direction);

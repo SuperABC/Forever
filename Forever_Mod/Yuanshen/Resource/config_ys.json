@@ -129,6 +129,6 @@
       "vehicle_empty --test true"
    ],
    "weapon_mods" : [ "weapon_pistol", "weapon_rifle", "weapon_shotgun", "weapon_sniper" ],
-   "zone_mods" : [ "zone_residence_high", "zone_residence_middle", "zone_residence_low", "zone_empty --test true" ],
+   "zone_mods" : [ "zone_residence", "zone_empty --test true" ],
    "green_mods" : [ "green_park" ]
 }

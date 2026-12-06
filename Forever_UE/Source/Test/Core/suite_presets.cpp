@@ -17,7 +17,7 @@ using namespace std;
 // presets套件：路网文件里的园区/建筑预设(Tools/MapEditor/samples/presets.roadnet，由tests/make_presets.js生成)。
 //   平地上40x40方框路 + 一块居住地块 + 4个预设(第2、3、4个落在第一个预设切出的子地块里；第4个id不存在)。
 //   检查：Core实际放出的zone矩形 == 编辑器模拟器算出的期望(presets_expect.json，验证本地坐标系/方向/单位)；无效id只告警但占位；
-//   config里zone_residence_high带--skip，所以zone只有预设的3个(mod自己的Assign被跳过)。
+//   config里zone_residence带--skip，所以zone只有预设的3个(mod自己的Assign被跳过)。
 // 重新生成fixture后期望值要同步更新下面的kExpect。
 
 namespace {
@@ -73,7 +73,7 @@ void RunPresetsSuite(const TestOptions& options) {
 	JsonValue roadnets(DATA_ARRAY), terrains(DATA_ARRAY), zonesList(DATA_ARRAY);
 	roadnets.append(JsonValue("roadnet_file --path=" + slashes(roadnet.string())));
 	terrains.append(JsonValue("terrain_file --path=" + slashes(terrain.string())));
-	zonesList.append(JsonValue("zone_residence_high --skip"));
+	zonesList.append(JsonValue("zone_residence --skip"));
 	root["roadnet_mods"] = roadnets;
 	root["terrain_mods"] = terrains;
 	root["zone_mods"] = zonesList;

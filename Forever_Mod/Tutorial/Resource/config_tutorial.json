@@ -163,6 +163,6 @@
       "weapon_camera --script tut_weapon"
    ],
    "zone_mods": [
-      "zone_residence_high"
+      "zone_residence"
    ]
 }

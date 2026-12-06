@@ -1,4 +1,4 @@
-#include "zone_residence_low.h"
+#include "zone_residence.h"
 
 #include "common/utility.h"
 
@@ -21,26 +21,26 @@ using namespace std;
 #define ZONE_TREE_SPACING 1.f
 #define ZONE_TREE_INSET 0.5f
 
-int ResidenceLowZone::count = 0;
+int ResidenceZone::count = 0;
 
-ResidenceLowZone::ResidenceLowZone() : id(count++) {
+ResidenceZone::ResidenceZone() : id(count++) {
 }
 
-const char* ResidenceLowZone::GetName() {
+const char* ResidenceZone::GetName() {
 	name = string(GetType()) + std::to_string(id);
 	return name.data();
 }
 
-void ResidenceLowZone::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void ResidenceZone::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 目标面积换算成近似正方形的边长；沿路宽度和进深是最小值，切完某一侧剩下的地不到3个单位时园区会被
 	// 拉伸到那条边(见geometry.md的RequestPlacement)，Layout()按实际quad尺寸排布。
 	constexpr float TARGET_ACREAGE = 20000.f;
 	const float side = sqrtf(TARGET_ACREAGE / ACREAGE_SCALE_FACTOR);
 
 	for (Lot* lot : lots) {
-		if (!lot || lot->GetArea() != AREA_RESIDENCE_LOW) continue;
+		if (!lot || lot->GetArea() != AREA_RESIDENCE_HIGH) continue;
 
-		// 每块low密度住宅区lot里随机放0/1/2个low密度住宅园区。
+		// 每块高密度住宅区lot里随机放0/1/2个住宅园区。
 		const int num = GetRandom(3);
 		if (num == 0) continue;
 
@@ -86,7 +86,7 @@ void ResidenceLowZone::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, 
 	}
 }
 
-void ResidenceLowZone::Layout(int direction, const Quad& quad,
+void ResidenceZone::Layout(int direction, const Quad& quad,
 	const std::unordered_map<int, Road*>& boundaryRoads) {
 	// 挂示例脚本entity_event(进出事件只发给这个实体自己的Script)，见Resource/Story/entity_event.script。
 	milestoneNames = { "entity_event" };
@@ -102,7 +102,7 @@ void ResidenceLowZone::Layout(int direction, const Quad& quad,
 	bool alongY = (dir == FACE_WEST || dir == FACE_EAST);
 	const float side = alongY ? quad.GetSizeY() : quad.GetSizeX(); // 大门所在那条边的长度
 
-	// 围墙/大门/内部道路字段是ZoneMod级别的(见zone_mod.h)，布局见zone_residence_low.md。
+	// 围墙/大门/内部道路字段是ZoneMod级别的(见zone_mod.h)，布局见zone_residence.md。
 	const string wallMesh = "/Game/Asset/Zone/Default/Mesh/Fence.Fence";
 	// wallUnit必须匹配Fence资产的实际长度——BuildWallSegment按这个值换算每段实例的缩放
 	// 倍数，估大了铺出来的实例之间会留出明显空当。
@@ -187,14 +187,14 @@ void ResidenceLowZone::Layout(int direction, const Quad& quad,
 	road.width = access.width;
 	internalRoads.push_back(road);
 
-	// 内部道路把园区分成两半，每半一栋building_residence_low(Basic层文件间不能互相include，所以写
+	// 内部道路把园区分成两半，每半一栋building_residence_middle(园区只有人行内部道路，没有车行出入口，所以不用带地下车库的高密度wing/twin；Basic层文件间不能互相include，所以写
 	// 字符串明文)。尺寸留余量不贴围墙/内部道路；roadIndices记贴着internalRoads[0]的哪个面，
 	// 两半相反，direction取该面朝向。
 	// 沿内部道路方向取园区在这个方向的长度，垂直方向取半边长度。
 	float buildingAlong = (alongY ? quad.GetSizeX() : quad.GetSizeY()) * 0.6f;
 	float buildingAcross = (alongY ? halfY : halfX) * 0.6f;
 	ZoneInternalBuildingSpec buildingA, buildingB;
-	buildingA.type = buildingB.type = "building_residence_low";
+	buildingA.type = buildingB.type = "building_residence_middle";
 	buildingA.relativeRotation = buildingB.relativeRotation = 10.f * 3.14159265f / 180.f; // 测试：两栋楼相对园区旋转10度(弧度)
 	if (alongY) {
 		buildingA.x = 0.f; buildingA.y = -halfY / 2.f;
@@ -234,7 +234,7 @@ void ResidenceLowZone::Layout(int direction, const Quad& quad,
 	}
 }
 
-void ResidenceLowZone::LayoutTrees(int direction, const Quad& quad,
+void ResidenceZone::LayoutTrees(int direction, const Quad& quad,
 	const std::unordered_map<int, Road*>& boundaryRoads) {
 	// 按朝北坐标(大门在北边y=0，原点在quad西北角，+X东+Y南)沿四面栅栏内侧种树，Core按大门方向
 	// 旋转。位置用PointParams的ratio+offset：ratio=0/1对应西(北)/东(南)边，offset是离边的距离。

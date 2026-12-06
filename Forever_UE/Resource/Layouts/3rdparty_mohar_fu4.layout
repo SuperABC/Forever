@@ -1,0 +1,92 @@
+{
+	"ceilings": [
+		[0, 0, 0, 0, 1, 0, 1, 0],
+	],
+	"grounds": [
+		[0, 0, 0, 0, 1, 0, 1, 0],
+	],
+	"corridors": [{
+		"rect": [0.349822, 0, 0.332954, 0, 0.473102, 0, 0.942847, 0],
+	}],
+	"singles": [{
+		"rect": [0.473102, 0, 0.604065, 0, 0.951186, 0, 1, 0],
+		"direction": 2,
+	}],
+	"pedestrianNavigation": {
+		"nodes": [
+			{
+				"position": [0.442604, 0, 0.743285, 0],
+				"height": 0.02185,
+			},
+			{
+				"position": [0.442604, 0, 0.898452, 0],
+				"height": 0.02185,
+			},
+			{
+				"position": [0.502741, 0, 0.898452, 0],
+				"height": 0.02185,
+			},
+			{
+				"position": [0.614422, 0, 0.872591, 0],
+				"height": 0.02185,
+			},
+		],
+		"lines": [],
+		"connections": [
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "downstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "node",
+					"idx": 1,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "node",
+					"idx": 2,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 2,
+				},
+				"end": {
+					"type": "node",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 3,
+				},
+				"end": {
+					"type": "single",
+					"idx": 0,
+				},
+			},
+		],
+	},
+	"vehicleNavigation": {
+		"nodes": [],
+		"lines": [],
+		"connections": [],
+	}
+}

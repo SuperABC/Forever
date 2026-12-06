@@ -15,3 +15,6 @@
 ## 依赖关系
 - 依赖:`Source/Dependence`里这22个concept的`<Concept>Mod`/`<Concept>Factory`头文件,链接`Dependence.lib`(`#pragma comment(lib)`);不依赖Core、不依赖UE。
 - 不在`Framework.sln`里,Dependence公共头文件变动后需单独重编(见CONVENTIONS第9节)。
+
+- `EmptyRoom::SetProperty()`挂示例脚本`entity_event`(2026-12-06)：玩家进出房间的事件只发给房间自己的Script，不挂就没有接收者。脚本文件在主程序`Resource/Story`，其余占位mod仍不依赖任何资源。
+- `EmptyRoom`的名字改成带编号的`EmptyRoom0`、`EmptyRoom1`…(2026-12-07)：静态`count`+`GetInstanceCounter`/`SetInstanceCounter`(进存档)，和`EmptyBuilding`同一个做法。原来所有空房间都叫`empty()`，进出事件的打印和`player.room`都分不清是哪一间。参数不再出现在名字里。

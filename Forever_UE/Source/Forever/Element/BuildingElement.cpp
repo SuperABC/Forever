@@ -688,6 +688,9 @@ void ABuildingElement::BuildFloorSection(int32 floorIndex, bool shell, bool extr
 	auto& slot = nearComponentsByFloor[floorIndex];
 	if (extras) BuildRoomCollisionBoxes(level);
 
+	// 地板/天花板slab的厚度(地图单位，照抄老工程Ceiling/Ground的0.02f)。坡道的摆放高度和下面铺slab都要用。
+	constexpr float kSlabThickness = 0.02f;
+
 	// 楼梯/坡道：井道墙体(和corridor/single/row同一套BuildWallsForElement，属于外壳)+按该层资产指定的
 	// 3D网格摆一个实体(extras，只近处)；电梯只有井道墙体，不摆网格(轿厢和门口触发盒单独由BuildElevatorsForBuilding
 	// 处理)。
@@ -720,7 +723,9 @@ void ABuildingElement::BuildFloorSection(int32 floorIndex, bool shell, bool extr
 			{}, {}, wallMaterial, ramp.GetWallStyles());
 		float wx, wy;
 		ComputeWorldPosition(*building, ramp.GetPosX(), ramp.GetPosY(), wx, wy);
-		float wz = floorBaseZ * BUILDING_WORLD_SCALE + BUILDING_HEIGHT_EPSILON;
+		// 坡道整体抬高到地板面：地板slab的上表面比楼层底高(kSlabThickness - BUILDING_SLAB_Z_SHIFT)，坡道从楼层底起算的话
+		// 低端比本层地板面低一个板厚、高端比上一层地板面也低一个板厚，车上下坡两头都要过一道坎(2026-12-06，所有建筑的坡道都这样摆)。
+		float wz = floorBaseZ * BUILDING_WORLD_SCALE + BUILDING_HEIGHT_EPSILON + kSlabThickness * BUILDING_WORLD_SCALE - BUILDING_SLAB_Z_SHIFT;
 		// 同上：坡道网格按Ramp实际声明的footprint尺寸(X/Y)+整层高度(Z)缩放，朝向叠加自己的
 		// 局部direction。
 		if (!extras) continue;
@@ -760,7 +765,6 @@ void ABuildingElement::BuildFloorSection(int32 floorIndex, bool shell, bool extr
 
 	// 地板/天花板：老工程两层独立薄slab的做法——地板贴地坪往上一点点，天花板贴楼层顶往下
 	// 一点点，中间留一条很窄的缝，避免和上/下相邻楼层的对应slab共面z-fighting。
-	constexpr float kSlabThickness = 0.02f; // 地图单位，照抄老工程Ceiling/Ground的0.02f厚度
 	constexpr float kMinSlabSize = 1.f; // 世界单位(cm)：地板/天花板矩形任一边小于它就当作退化，不摆
 	float floorBottomWorld = BUILDING_HEIGHT_EPSILON + floorBaseZ * BUILDING_WORLD_SCALE;
 	float floorTopWorld = BUILDING_HEIGHT_EPSILON + (floorBaseZ + floorHeight) * BUILDING_WORLD_SCALE;

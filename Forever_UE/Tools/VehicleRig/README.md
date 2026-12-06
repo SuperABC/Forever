@@ -122,8 +122,9 @@ python Tools/VehicleRig/make_vehicle_glb.py <export.fbx> <out.glb> --mesh <网�
    - 轿车：`python make_vehicle_glb.py C:/Users/13630/car_export.fbx C:/Users/13630/car_skinned.glb --mesh Car --hub-mat Wheels --tire-mat Tyre --front-mats Grill,Light --drop-in-wheel Screens --body-lift 0.125`（不带 `--body-lift` 时和 2026-11-02 导入的原文件几何完全一致；2026-12-06 起抬高 0.125 倍轮径 = 9.1cm，免得坡道头尾拖底；试过 0.25 倍，太高）
 2. 关掉编辑器，设环境变量后跑：
    - `VEHICLE_SKM`=骨骼网格体资产路径（轿车 `/Game/3rdParty/Cars_for_Arcade_Demolition_Racing_Games/StaticMeshes/SKM_Car`）
-   - `VEHICLE_GLB`=新 GLB 的路径
+   - `VEHICLE_GLB`=新 GLB 的路径（不设 = 不重新导入网格，只改 Box）
    - `VEHICLE_BOX_CENTER_Z`=物理资产 root 上 Box 的中心 Z（绝对值，厘米；可选）。抬高底盘时 = 原中心 Z + 脚本打印的抬高厘米数（轿车 80 → 89.1）
+   - `VEHICLE_BOX_SIZE_Z`=这个 Box 的 Z 向总高度（绝对值，厘米；可选）。只把底面收高 d、顶面不动 = 高度减 d、中心加 d/2（轿车 2026-12-06 在抬高底盘之后又把底面收高 5cm：中心 91.6、高度 115，底面离地 34.1）
    - `UnrealEditor-Cmd.exe <Forever.uproject绝对路径> -ExecutePythonScript="<reimport_vehicle.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`
 3. 日志里搜 `VEHICLEREIMPORT`：`before`/`final` 两行对比包围盒、骨架、材质槽，最后一行是 `done ok` 才算成功。
 

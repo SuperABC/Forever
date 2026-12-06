@@ -98,7 +98,8 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Roadnet")
 	TObjectPtr<UMaterialInterface> roadPlainBaseMaterial;
 
-	// 导航图debug可视化开关，默认关闭(核对导航图时在编辑器里勾选)，开着有常驻开销。
+	// 导航图debug可视化开关，默认关闭，开着有常驻开销。框架Actor是GameMode运行时生成的原生类，没有蓝图/关卡
+	// 实例可以存这个勾选：要核对导航图时把这里临时改成true重编(或PIE里在细节面板勾选)，核对完改回false。
 	UPROPERTY(EditAnywhere, Category = "Roadnet|Debug")
 	bool bShowNavigationDebug = false;
 
