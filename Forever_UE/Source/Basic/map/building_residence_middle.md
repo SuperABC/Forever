@@ -19,7 +19,7 @@
 
 - `GetPower`：只在`AREA_RESIDENCE_MIDDLE`返回1。`RandomAcreage()=2000*(1+rand*2)^2`，`GetAcreageMin()=2000`，`GetAcreageMax()=18000`。`Assign()`空实现。
 - `Layout()`(2026-12-05改)：**只有 side/nshape 两种布局，等概率选**(原来在`building_residence_high`里，整段挪过来；以前中密度用的 `preset_straight_linear_*`/`preset_lobby_wing_*`/`preset_lshape_double_*`/`preset_nshape_double_*` 模板并不存在，已删)。共用部分：entity_event、direction 兜底、偏好方向=长边正对的路(仅对应边界路存在时采用)、`gapMaterial`=Old_Road_pkigU0，和 side/nshape 的 `pavement` 一致；再调私有的 `LayoutSide/Nshape`。标签材质(2026-12-05)在两个函数里各自登记(两者 `outside_elevator` 不同)，都是`/Game/3rdParty/Megascans/Building/<文件夹>/<文件夹>`(`MegascansMaterial(文件夹)`)，`inside_*`不登记：side＝`outside_side`→Mud_Wall_tiikebxn、`outside_gate`/`outside_elevator`→Building_Wall_Brick_Yellow_thklcbdk、`pavement`→Old_Road_pkigU0；nshape＝`outside_periphery`→Thai_Brick_Wall_tgshdjwk、`outside_entrance`→Red_Brick_Wall_tgzpcj3bw、`outside_stair`/`outside_elevator`→Old_Plaster_Wall_tihgbicfw、`pavement`→Old_Road_pkigU0。
-- **side**＝无地下室、地上5~9层(1楼 `fg+`、顶层 `fu-`、中间 `fu+-`)，进深≤3(`DepthLimitedFootprint`：朝向轴进深封顶、居中，开间两侧各留 0.2)，每层8个 single、4 台电梯，直跑楼梯 `Stair_Line`。
+- **side**＝无地下室、地上5~9层(1楼 `fg+`、顶层 `fu-`、中间 `fu+-`)，进深≤3(`DepthLimitedFootprint`：朝向轴进深封顶、居中，开间两侧各留 0.2)，每层8个 single、4 台电梯，直跑楼梯 `Stair_Line`。**side2**(2026-12-06)：算完 `footprint` 之后楼体的开间/进深比(`FrontageDepthRatio`，进深=沿朝向的边)大于 `kSideDoubleRatio`(4) 时，三层模板改用 `preset_residence_side2_*`(side 横向压缩一半放左半边、右半边是它的镜像，免得房间被拉得太长)，每层 16 个 single、8 台电梯；序号是原来的在前、镜像的在后(第 i 个的镜像是 i+原数量)。中缝那面墙保留，但没有标签和窗；两半之间不连通。
 - **nshape**＝地下1层 `bg+`、地上5~9层(1楼 `fg+-`、其余 `fu+-`)，row 面积300，2 台电梯，`footprint` 朝向那一边贴 quad 边占满、其余三边各留 0.2 空隙。
 - 挂示例脚本`entity_event`。
 

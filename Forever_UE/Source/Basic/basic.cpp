@@ -143,6 +143,7 @@
 #include "player/weapon_sniper.h"
 #include "player/weapon_rpg.h"
 #include "map/room_meeting.h"
+#include "map/room_balcony.h"
 #include "map/component_meeting.h"
 #include "polit/party_factory.h"
 #include "polit/party_republican.h"
@@ -167,7 +168,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ ResidenceMiddleZone::GetId(), { ResidenceMiddleBuilding::GetId() } }, // 内部建筑
 		{ ResidenceLowZone::GetId(), { ResidenceLowBuilding::GetId() } }, // 内部建筑
 
-		{ ResidenceHighBuilding::GetId(), { ResidenceComponent::GetId(), RestaurantComponent::GetId(), MeetingComponent::GetId(), ResidenceRoom::GetId(), RestaurantRoom::GetId(), MeetingRoom::GetId(), ParkingRoom::GetId() } }, // 地下室停车库；twin的1/2楼single是党派会议室
+		{ ResidenceHighBuilding::GetId(), { ResidenceComponent::GetId(), RestaurantComponent::GetId(), MeetingComponent::GetId(), ResidenceRoom::GetId(), RestaurantRoom::GetId(), MeetingRoom::GetId(), ParkingRoom::GetId(), BalconyRoom::GetId() } }, // 地下室停车库；twin的1/2楼single是党派会议室；array的4~7号single是阳台
 		{ ResidenceMiddleBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } }, // side/nshape
 		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } }, // 固定Mohar模型(布局拷贝自building_mohar)
 		{ CommerceHighBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), kRoomEmpty } },
@@ -482,7 +483,7 @@ extern "C" __declspec(dllexport) void* GetModRooms() {
 	static vector<string> mods = {
 		ResidenceRoom::GetId(), OfficeRoom::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId(),
 		FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId(),
-		TrainStationRoom::GetId(), AirportRoom::GetId(), MeetingRoom::GetId()
+		TrainStationRoom::GetId(), AirportRoom::GetId(), MeetingRoom::GetId(), BalconyRoom::GetId()
 	};
 	return (void*)&mods;
 }
@@ -522,6 +523,9 @@ extern "C" __declspec(dllexport) void RegisterModRooms(RoomFactory* factory) {
 		[](RoomMod* m) { delete m; });
 	factory->RegisterRoom(MeetingRoom::GetId(),
 		[](const std::string&) -> RoomMod* { return new MeetingRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(BalconyRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new BalconyRoom(); },
 		[](RoomMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModRooms(RoomFactory* factory) {

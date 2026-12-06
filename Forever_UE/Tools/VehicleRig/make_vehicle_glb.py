@@ -20,6 +20,7 @@ ap.add_argument('--front-mats', default='ZIL130_Radiator,ZIL130_Headlight')
 ap.add_argument('--drop-in-wheel', default='', help='逗号分隔的材质名：落在轮子圆柱里的这些材质的面直接删除')
 ap.add_argument('--forward', default='auto', help='auto 或 +X/-X/+Y/-Y(UE坐标下车头方向)')
 ap.add_argument('--no-recenter', action='store_true', help='不重新定原点/朝向(保持UE里的坐标)')
+ap.add_argument('--body-lift', type=float, default=0.0, help='抬高底盘：车身(root上的面)相对轮子抬高，单位是轮子直径的倍数(前后轮直径取平均)，如0.25')
 args = ap.parse_args()
 
 root, ver = fbxparse.parse(args.src)
@@ -228,6 +229,12 @@ print('tris per bone:', dict(collections.Counter(bone_of_tri.get(ti, 0) for ti i
 spare_tris = sum(len(c['tris']) for c in spare)
 print('spare tris left on root:', spare_tris)
 
+# ---- 抬高底盘：轮子和轮骨不动(轮底仍在z=0)，root上的面整体上移 ----
+body_lift = args.body_lift * sum(2 * r for _, _, r, _ in bone_pos) / len(bone_pos)
+if body_lift:
+    print('body lift: %.1f (%.3f x mean wheel diameter), body height %.1f -> %.1f; physics box center z += %.1f' % (
+        body_lift, args.body_lift, max(tz), max(tz) + body_lift, body_lift))
+
 # ---- glTF ----
 blob = bytearray()
 buffer_views, accessors, primitives, gl_materials = [], [], [], []
@@ -255,6 +262,7 @@ for m in sorted(per_mat):
         vs, cs, _ = tris[ti]
         for k in range(3):
             x, y, z = P[vs[k]]
+            if bone == 0: z += body_lift
             pos.extend((x / 100.0, z / 100.0, y / 100.0))     # glTF=(ue.x, ue.z, ue.y)/100，和公交那次校准一致
             c = cs[k]
             nx, ny, nz = Tn((normals[3 * c], normals[3 * c + 1], normals[3 * c + 2]))

@@ -25,6 +25,63 @@ namespace {
 	constexpr float kStuckRemainDistance = 800.f;
 	constexpr float kDropOnResumeUU = 20.f; // 运动学切回物理时往上抬一点，让它自己落到地面
 	constexpr float kReverseSpeed = 250.f;  // 倒车出库的目标速度
+	// 路径投影的"同层优先"：多层车库里上下两层的路线在水平面上会交叉/重叠，只按水平距离投影会落到另一层的线段上。
+	// 水平最近的线段和pos的高差，如果比另一条水平上差不多近(最多远kLevelSwitchMargin)的线段大出kLevelGap以上，
+	// 就改用后者。地下车库层高350uu，kLevelGap/kSameLevelMaxDz都要小于它。
+	constexpr float kLevelSwitchMargin = 300.f;
+	constexpr float kLevelGap = 100.f;
+	constexpr float kSameLevelMaxDz = 200.f; // 前车判定：和我路径上对应点的高差超过它就是另一层的车
+
+	// 把pos投影到折线points的线段[first,last]上，返回线段下标，outT是线段内的比例，outDistSq是水平距离平方。
+	int32 FindPathProjection(const TArray<FVector>& points, const FVector& pos, int32 first, int32 last, float& outT, float& outDistSq)
+	{
+		auto measure = [&](int32 i, float& t, float& distSq, float& dz) {
+			const FVector a = points[i], b = points[i + 1];
+			const FVector2D ab(b.X - a.X, b.Y - a.Y);
+			const FVector2D ap(pos.X - a.X, pos.Y - a.Y);
+			const float lenSq = ab.SizeSquared();
+			t = lenSq > KINDA_SMALL_NUMBER ? FMath::Clamp(FVector2D::DotProduct(ap, ab) / lenSq, 0.f, 1.f) : 0.f;
+			distSq = (ap - ab * t).SizeSquared();
+			dz = FMath::Abs(pos.Z - FMath::Lerp(a.Z, b.Z, t));
+		};
+
+		int32 bestSeg = first;
+		float bestT = 0.f, bestDistSq = FLT_MAX, bestDz = 0.f;
+		for (int32 i = first; i <= last; i++) {
+			float t, distSq, dz;
+			measure(i, t, distSq, dz);
+			if (distSq < bestDistSq) {
+				bestSeg = i;
+				bestT = t;
+				bestDistSq = distSq;
+				bestDz = dz;
+			}
+		}
+		// 水平最近的线段高差很大：看看附近有没有同层的线段（没有就维持原结果，路径z不准时不受影响）。
+		if (bestDz > kLevelGap && bestDistSq < FLT_MAX) {
+			const float reach = FMath::Sqrt(bestDistSq) + kLevelSwitchMargin;
+			const float reachSq = reach * reach, maxDz = bestDz - kLevelGap;
+			int32 levelSeg = -1;
+			float levelT = 0.f, levelDistSq = FLT_MAX;
+			for (int32 i = first; i <= last; i++) {
+				float t, distSq, dz;
+				measure(i, t, distSq, dz);
+				if (dz <= maxDz && distSq <= reachSq && distSq < levelDistSq) {
+					levelSeg = i;
+					levelT = t;
+					levelDistSq = distSq;
+				}
+			}
+			if (levelSeg >= 0) {
+				bestSeg = levelSeg;
+				bestT = levelT;
+				bestDistSq = levelDistSq;
+			}
+		}
+		outT = bestT;
+		outDistSq = bestDistSq;
+		return bestSeg;
+	}
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -73,25 +130,8 @@ float AVehicleCommandController::FPath::Project(const FVector& pos, bool bFullSe
 	if (points.Num() < 2) return 0.f;
 	int32 first = bFullSearch ? 0 : FMath::Max(0, cursor - 3);
 	int32 last = bFullSearch ? points.Num() - 2 : FMath::Min(points.Num() - 2, cursor + 40);
-	float bestDistSq = FLT_MAX;
-	int32 bestSeg = first;
-	float bestT = 0.f;
-	for (int32 i = first; i <= last; i++) {
-		FVector a = points[i], b = points[i + 1];
-		FVector ab = b - a;
-		ab.Z = 0.f;
-		FVector ap = pos - a;
-		ap.Z = 0.f;
-		float lenSq = ab.SizeSquared();
-		float t = lenSq > KINDA_SMALL_NUMBER ? FMath::Clamp(FVector::DotProduct(ap, ab) / lenSq, 0.f, 1.f) : 0.f;
-		FVector foot = a + ab * t;
-		float distSq = FVector::DistSquared2D(pos, foot);
-		if (distSq < bestDistSq) {
-			bestDistSq = distSq;
-			bestSeg = i;
-			bestT = t;
-		}
-	}
+	float bestT = 0.f, bestDistSq = FLT_MAX;
+	const int32 bestSeg = FindPathProjection(points, pos, first, last, bestT, bestDistSq);
 	cursor = bestSeg;
 	return arc[bestSeg] + bestT * (arc[bestSeg + 1] - arc[bestSeg]);
 }
@@ -102,23 +142,8 @@ float AVehicleCommandController::FPath::ProjectConst(const FVector& pos, int32 f
 	if (points.Num() < 2) return 0.f;
 	first = FMath::Clamp(first, 0, points.Num() - 2);
 	last = FMath::Clamp(last, first, points.Num() - 2);
-	float bestDistSq = FLT_MAX;
-	int32 bestSeg = first;
-	float bestT = 0.f;
-	for (int32 i = first; i <= last; i++) {
-		FVector ab = points[i + 1] - points[i];
-		ab.Z = 0.f;
-		FVector ap = pos - points[i];
-		ap.Z = 0.f;
-		const float lenSq = ab.SizeSquared();
-		const float t = lenSq > KINDA_SMALL_NUMBER ? FMath::Clamp(FVector::DotProduct(ap, ab) / lenSq, 0.f, 1.f) : 0.f;
-		const float distSq = FVector::DistSquared2D(pos, points[i] + ab * t);
-		if (distSq < bestDistSq) {
-			bestDistSq = distSq;
-			bestSeg = i;
-			bestT = t;
-		}
-	}
+	float bestT = 0.f, bestDistSq = FLT_MAX;
+	const int32 bestSeg = FindPathProjection(points, pos, first, last, bestT, bestDistSq);
 	outLateral = FMath::Sqrt(bestDistSq);
 	return arc[bestSeg] + bestT * (arc[bestSeg + 1] - arc[bestSeg]);
 }
@@ -681,7 +706,7 @@ bool AVehicleCommandController::FindLeader(float minCenterS, float myHalfLength,
 
 		FVector tangent;
 		const FVector onPath = path.Sample(s, &tangent);
-		if (FMath::Abs(onPath.Z - otherState.location.Z) > 400.f) continue; // 上下层（桥/隧道）不算前车
+		if (FMath::Abs(onPath.Z - otherState.location.Z) > kSameLevelMaxDz) continue; // 上下层（桥/隧道/多层车库）不算前车
 
 		const FVector2D forward2D(otherState.forward.X, otherState.forward.Y);
 		const float along = otherState.speed * FVector2D::DotProduct(forward2D.GetSafeNormal(), FVector2D(tangent.X, tangent.Y).GetSafeNormal());

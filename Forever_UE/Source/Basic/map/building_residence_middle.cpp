@@ -23,6 +23,15 @@ namespace {
 		}
 		return spec;
 	}
+	// 楼体(footprint)的开间/进深比：进深=沿朝向的边，开间=垂直于朝向的边。
+	float FrontageDepthRatio(int direction, const Quad& quad, const BuildingFootprintSpec& spec) {
+		const float sizeX = spec.sizeRatioX * quad.GetSizeX(), sizeY = spec.sizeRatioY * quad.GetSizeY();
+		const bool depthAlongX = direction == FACE_WEST || direction == FACE_EAST;
+		const float depth = depthAlongX ? sizeX : sizeY, frontage = depthAlongX ? sizeY : sizeX;
+		return depth > 0.f ? frontage / depth : 0.f;
+	}
+	// side：楼体开间/进深比超过这个值就改用side2(两份side左右并排)，免得房间被拉得太长。
+	constexpr float kSideDoubleRatio = 4.f;
 	constexpr const char* kComponent = "component_residence";
 	constexpr int kComponentId = 0;
 	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
@@ -86,18 +95,23 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
 	SetSurfaceMaterial("pavement", MegascansMaterial("Old_Road_pkigU0"));
 
-	// 1楼fg+，顶层fu-，中间fu+-；每层8个single，4个电梯井道贯穿全楼。
+	// 算完进深之后楼体开间/进深比大于kSideDoubleRatio：改用side2(side横向压缩一半+右半边镜像)。
+	// side2里元素的序号是"原来的在前、镜像的在后"，single和电梯的数量都翻倍。
+	const bool doubled = FrontageDepthRatio(direction, quad, footprint) > kSideDoubleRatio;
+	const int copies = doubled ? 2 : 1;
+	const std::string prefix = doubled ? "preset_residence_side2_" : "preset_residence_side_";
+
+	// 1楼fg+，顶层fu-，中间fu+-；每份8个single、4个电梯井道，电梯贯穿全楼。
 	FloorAssetSpec assets;
 	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line"; // 直跑楼梯，不用默认的Stair_Return
 	for (int level = 0; level < layers; level++) {
-		const char* templateName = level == 0 ? "preset_residence_side_fg+"
-			: level == layers - 1 ? "preset_residence_side_fu-" : "preset_residence_side_fu+-";
-		AssignFloor(level, templateName, direction, assets);
-		for (int slot = 0; slot < 8; slot++) {
+		const char* suffix = level == 0 ? "fg+" : level == layers - 1 ? "fu-" : "fu+-";
+		AssignFloor(level, prefix + suffix, direction, assets);
+		for (int slot = 0; slot < 8 * copies; slot++) {
 			AssignRoom(level, slot, "room_residence", kComponent, kComponentId);
 		}
 	}
-	for (int elevator = 0; elevator < 4; elevator++) {
+	for (int elevator = 0; elevator < 4 * copies; elevator++) {
 		AssignElevator(elevator, 0, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
 }

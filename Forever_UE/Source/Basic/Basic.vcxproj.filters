@@ -409,6 +409,9 @@
     <ClCompile Include="map\room_meeting.cpp">
       <Filter>map</Filter>
     </ClCompile>
+    <ClCompile Include="map\room_balcony.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
     <ClCompile Include="map\component_meeting.cpp">
       <Filter>map</Filter>
     </ClCompile>
@@ -808,6 +811,9 @@
       <Filter>polit</Filter>
     </ClInclude>
     <ClInclude Include="map\room_meeting.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_balcony.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\component_meeting.h">

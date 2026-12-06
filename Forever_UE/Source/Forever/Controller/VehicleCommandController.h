@@ -231,7 +231,7 @@ private:
 		bool IsValid() const { return points.Num() >= 2 && total > 1.f; }
 		FVector Sample(float s, FVector* outTangent = nullptr) const;
 		float SpeedAt(float s) const;
-		// 把pos投影到路径上（窗口向前搜索），更新cursor，返回弧长s。
+		// 把pos投影到路径上（窗口向前搜索），更新cursor，返回弧长s。按水平距离找最近线段，上下层重叠时同层优先（见.md"路径投影"）。
 		float Project(const FVector& pos, bool bFullSearch);
 		// 只读版本：在线段[first,last]里找最近点，返回弧长，outLateral是水平距离。
 		float ProjectConst(const FVector& pos, int32 first, int32 last, float& outLateral) const;

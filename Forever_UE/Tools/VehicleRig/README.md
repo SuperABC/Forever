@@ -40,6 +40,7 @@ python Tools/VehicleRig/make_vehicle_glb.py <export.fbx> <out.glb> --mesh <网�
 | `--drop-in-wheel` | 落进轮子圆柱范围内的这些材质的面**直接删除**（比如轮拱内衬片被误当成轮子时用） |
 | `--forward` | 默认 `auto`；自动判断错了才手填（UE 坐标下车头方向） |
 | `--no-recenter` | 不重新定原点/朝向，保持 UE 里的坐标 |
+| `--body-lift` | 抬高底盘：车身（root 上的面）相对轮子整体上移，单位是**轮子直径的倍数**（前后轮直径取平均），如 `0.25`。轮子和轮骨不动。物理资产的 Box 要跟着上移同样的高度（脚本会打印厘米数），`Tools/VehicleRig/reimport_vehicle.py` 会一起改 |
 
 脚本做的事：
 
@@ -112,6 +113,21 @@ python Tools/VehicleRig/make_vehicle_glb.py <export.fbx> <out.glb> --mesh <网�
 
 1. 重启编辑器，进游戏，到有停车位的建筑里找到这种车，试"上车"和下车位置。
 2. 看：W/S 油门刹车、A/D 转向；前轮转向、四个轮子随车速滚动；轮胎陷不陷地、拖不拖底；转弯侧不侧翻；下车点站不站得下人。
+
+## 改了脚本参数之后更新已有载具（不用开编辑器）
+
+已经做好的载具要改网格（比如用 `--body-lift` 抬高底盘），重新生成 GLB 后用 `reimport_vehicle.py` 重新导入到原来的骨骼网格体上，骨架、材质槽、物理资产、蓝图引用都保留：
+
+1. 重新生成 GLB，**覆盖原来导入用的那个文件**（骨骼网格体记着这个来源路径）。各车型当初的参数：
+   - 轿车：`python make_vehicle_glb.py C:/Users/13630/car_export.fbx C:/Users/13630/car_skinned.glb --mesh Car --hub-mat Wheels --tire-mat Tyre --front-mats Grill,Light --drop-in-wheel Screens --body-lift 0.125`（不带 `--body-lift` 时和 2026-11-02 导入的原文件几何完全一致；2026-12-06 起抬高 0.125 倍轮径 = 9.1cm，免得坡道头尾拖底；试过 0.25 倍，太高）
+2. 关掉编辑器，设环境变量后跑：
+   - `VEHICLE_SKM`=骨骼网格体资产路径（轿车 `/Game/3rdParty/Cars_for_Arcade_Demolition_Racing_Games/StaticMeshes/SKM_Car`）
+   - `VEHICLE_GLB`=新 GLB 的路径
+   - `VEHICLE_BOX_CENTER_Z`=物理资产 root 上 Box 的中心 Z（绝对值，厘米；可选）。抬高底盘时 = 原中心 Z + 脚本打印的抬高厘米数（轿车 80 → 89.1）
+   - `UnrealEditor-Cmd.exe <Forever.uproject绝对路径> -ExecutePythonScript="<reimport_vehicle.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`
+3. 日志里搜 `VEHICLEREIMPORT`：`before`/`final` 两行对比包围盒、骨架、材质槽，最后一行是 `done ok` 才算成功。
+
+抬高底盘只动车身的顶点，轮子和轮骨不动，所以 `Wheel Radius`、悬挂都不用改；重心会跟着 Box 升高，侧倾变大的话调蓝图的 `Center Of Mass Offset`。
 
 ## 常见问题
 

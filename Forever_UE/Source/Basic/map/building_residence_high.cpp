@@ -23,6 +23,15 @@ namespace {
 		}
 		return spec;
 	}
+	// 楼体(footprint)的开间/进深比：进深=沿朝向的边，开间=垂直于朝向的边。
+	float FrontageDepthRatio(int direction, const Quad& quad, const BuildingFootprintSpec& spec) {
+		const float sizeX = spec.sizeRatioX * quad.GetSizeX(), sizeY = spec.sizeRatioY * quad.GetSizeY();
+		const bool depthAlongX = direction == FACE_WEST || direction == FACE_EAST;
+		const float depth = depthAlongX ? sizeX : sizeY, frontage = depthAlongX ? sizeY : sizeX;
+		return depth > 0.f ? frontage / depth : 0.f;
+	}
+	// array：楼体开间/进深比超过这个值就改用array2(两份array左右并排)，免得房间被拉得太长。
+	constexpr float kArrayDoubleRatio = 4.f;
 	constexpr const char* kComponent = "component_residence";
 	constexpr int kComponentId = 0;
 	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
@@ -63,12 +72,14 @@ void ResidenceHighBuilding::Layout(int& direction, const Quad& quad,
 	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
 	if (resolvedDirection >= 0) direction = resolvedDirection;
 
-	// 标签->材质在LayoutWing/LayoutTwin里各自登记。楼体与建筑范围之间的空隙铺人行道材质。
+	// 标签->材质在LayoutWing/LayoutTwin/LayoutArray里各自登记。楼体与建筑范围之间的空隙铺人行道材质(三种布局共用)。
 	gapMaterial = MegascansMaterial("Damaged_Asphalt_vb1jcedg"); // 和wing/twin的pavement一致
 
-	// 只有wing/twin两种布局，等概率选(side/nshape归中密度住宅，见building_residence_middle)。
-	if (GetRandom(2) == 0) LayoutWing(direction, quad);
-	else LayoutTwin(direction, quad);
+	// wing/twin/array三种布局，等概率选(side/nshape归中密度住宅，见building_residence_middle)。
+	const int pick = GetRandom(3);
+	if (pick == 0) LayoutWing(direction, quad);
+	else if (pick == 1) LayoutTwin(direction, quad);
+	else LayoutArray(direction, quad);
 }
 
 void ResidenceHighBuilding::LayoutWing(int direction, const Quad& quad) {
@@ -160,6 +171,56 @@ void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 		}
 	}
 	for (int elevator = 0; elevator < 2; elevator++) {
+		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
+	}
+}
+
+void ResidenceHighBuilding::LayoutArray(int direction, const Quad& quad) {
+	basements = 2; // 地下2层pu+、地下1层pg+-，都是停车库
+	layers = 18 + GetRandom(11); // 地上18~28层随机
+	floorHeights.clear();
+	floorHeights.push_back(0.35f); // 地下2层
+	floorHeights.push_back(0.35f); // 地下1层
+	for (int i = 0; i < layers; i++) {
+		floorHeights.push_back(0.4f);
+	}
+	// 和wing/twin一样进深≤4、居中，开间两侧各留0.2。
+	footprint = DepthLimitedFootprint(direction, quad, 4.f);
+
+	// array各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
+	SetSurfaceMaterial("outside_base", MegascansMaterial("Smooth_Concrete_Wall_uhnlfbvn"));
+	SetSurfaceMaterial("outside_balcony", MegascansMaterial("Mud_Wall_tiikebxn"));
+	SetSurfaceMaterial("outside_stair", MegascansMaterial("Stucco_pgcffjp0"));
+	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Stucco_pgcffjp0"));
+	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg")); // 和gap一致
+
+	// 算完进深之后楼体开间/进深比大于kArrayDoubleRatio：改用array2(array横向压缩一半+右半边镜像)。
+	// array2里元素的序号是"原来的在前、镜像的在后"：single/车位矩形/电梯的第i个，镜像是i+原数量。
+	const bool doubled = FrontageDepthRatio(direction, quad, footprint) > kArrayDoubleRatio;
+	const int copies = doubled ? 2 : 1;
+	const std::string prefix = doubled ? "preset_residence_array2_" : "preset_residence_array_";
+
+	// 两层停车库：每份1个single(room_parking)，这一份的停车位矩形都归入它：地下2层pu+每份4个，
+	// 地下1层pg+-每份2个。楼梯用默认的Stair_Return。
+	AssignFloor(-2, prefix + "pu+", direction);
+	AssignFloor(-1, prefix + "pg+-", direction);
+	for (int level = -2; level <= -1; level++) {
+		const int rects = level == -2 ? 4 : 2;
+		for (int copy = 0; copy < copies; copy++) {
+			AssignRoom(level, copy, "room_parking", kComponent, kComponentId);
+			for (int rect = 0; rect < rects; rect++) {
+				AssignParking(level, copy, copy * rects + rect, 0.4f, { "car" });
+			}
+		}
+	}
+	// 1楼fg+-，2楼起fu+-：每份8个single，0~3号是住宅，4~7号是阳台(room_balcony，目前是空房间)。
+	for (int level = 0; level < layers; level++) {
+		AssignFloor(level, prefix + (level == 0 ? "fg+-" : "fu+-"), direction);
+		for (int slot = 0; slot < 8 * copies; slot++) {
+			AssignRoom(level, slot, slot % 8 < 4 ? "room_residence" : "room_balcony", kComponent, kComponentId);
+		}
+	}
+	for (int elevator = 0; elevator < 2 * copies; elevator++) {
 		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
 }

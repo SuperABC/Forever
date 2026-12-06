@@ -30,6 +30,7 @@ private:
 	// 两种布局，由Layout()等概率挑选，见building_residence_high.md。
 	void LayoutWing(int direction, const Quad& quad);
 	void LayoutTwin(int direction, const Quad& quad);
+	void LayoutArray(int direction, const Quad& quad);
 
 	static int count;
 	int id;
