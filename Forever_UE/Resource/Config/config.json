@@ -27,7 +27,8 @@
       "building_train_station",
       "building_port",
       "building_residence_middle",
-      "building_residence_low"
+      "building_residence_low",
+      "building_mohar"
    ],
    "component_mods" : [
       "component_residence",

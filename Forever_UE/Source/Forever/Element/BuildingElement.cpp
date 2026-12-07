@@ -1000,39 +1000,64 @@ bool ABuildingElement::IsPlayerPawn(const AActor* actor) const {
 	return actor && actor == UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 }
 
+// UE在广播Begin/EndOverlap之前就已经更新了组件的重叠列表，所以回调里IsOverlappingActor就是事件之后的状态。
+// 按"当前Pawn是否压着"判定而不是计数：同一个Pawn多个组件进出、操控切换时旧Pawn的End被过滤都不会让状态错位。
+void ABuildingElement::SyncElevatorCabin(FElevatorCabin& cabin) {
+	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	const bool bInside = building && pawn && cabin.innerTrigger && cabin.innerTrigger->IsOverlappingActor(pawn);
+	if (bInside == cabin.bShown) return;
+	cabin.bShown = bInside;
+	if (bInside) ShowElevatorOptions(cabin);
+	else HideElevatorOptions(cabin);
+}
+
+void ABuildingElement::SyncElevatorFront(FElevatorFront& front) {
+	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	const bool bInside = building && pawn && front.trigger && front.trigger->IsOverlappingActor(pawn);
+	// 先按玩家脚底高度算出所在楼层写进门口脚本的self.floor，再弹选项：点击选项一定晚于这里，脚本响应时读到的就是这一层。
+	if (bInside && front.front) {
+		float feetZ = (pawn->GetActorLocation().Z - pawn->GetSimpleCollisionHalfHeight() - BUILDING_HEIGHT_EPSILON)
+			/ BUILDING_WORLD_SCALE;
+		front.front->SetPlayerFloor(building->GetLevelAtZ(feetZ));
+	}
+	if (bInside == front.bShown) return;
+	front.bShown = bInside;
+	if (bInside) ShowElevatorOptions(front);
+	else HideElevatorOptions(front);
+}
+
+void ABuildingElement::SyncElevatorOptionsForPlayer() {
+	for (auto& [key, weakElement] : elementsByBuilding) {
+		ABuildingElement* element = weakElement.Get();
+		if (!element || !element->building) continue;
+		for (FElevatorCabin& cabin : element->cabins) element->SyncElevatorCabin(cabin);
+		for (FElevatorFront& front : element->fronts) element->SyncElevatorFront(front);
+	}
+}
+
+// 只有玩家Pawn的事件、或者选项正弹着时(可能是操控切换前留下的)才重新判定，市民/车辆进出不做多余的事。
 void ABuildingElement::OnCabinOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
-	if (!building || !IsPlayerPawn(OtherActor)) return;
 	FElevatorCabin* cabin = FindElevatorCabinByTrigger(OverlappedComponent);
-	if (cabin && cabin->playerOverlaps++ == 0) ShowElevatorOptions(*cabin);
+	if (cabin && (cabin->bShown || IsPlayerPawn(OtherActor))) SyncElevatorCabin(*cabin);
 }
 
 void ABuildingElement::OnCabinOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
-	if (!IsPlayerPawn(OtherActor)) return;
 	FElevatorCabin* cabin = FindElevatorCabinByTrigger(OverlappedComponent);
-	if (cabin && cabin->playerOverlaps > 0 && --cabin->playerOverlaps == 0) HideElevatorOptions(*cabin);
+	if (cabin && (cabin->bShown || IsPlayerPawn(OtherActor))) SyncElevatorCabin(*cabin);
 }
 
 void ABuildingElement::OnFrontOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
-	if (!building || !IsPlayerPawn(OtherActor)) return;
 	FElevatorFront* front = FindElevatorFrontByTrigger(OverlappedComponent);
-	if (!front) return;
-	// 先按玩家脚底高度算出所在楼层写进门口脚本的self.floor，再弹选项：点击选项一定晚于这里，脚本响应时读到的就是这一层。
-	if (front->front) {
-		float feetZ = (OtherActor->GetActorLocation().Z - OtherActor->GetSimpleCollisionHalfHeight() - BUILDING_HEIGHT_EPSILON)
-			/ BUILDING_WORLD_SCALE;
-		front->front->SetPlayerFloor(building->GetLevelAtZ(feetZ));
-	}
-	if (front->playerOverlaps++ == 0) ShowElevatorOptions(*front);
+	if (front && (front->bShown || IsPlayerPawn(OtherActor))) SyncElevatorFront(*front);
 }
 
 void ABuildingElement::OnFrontOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
-	if (!IsPlayerPawn(OtherActor)) return;
 	FElevatorFront* front = FindElevatorFrontByTrigger(OverlappedComponent);
-	if (front && front->playerOverlaps > 0 && --front->playerOverlaps == 0) HideElevatorOptions(*front);
+	if (front && (front->bShown || IsPlayerPawn(OtherActor))) SyncElevatorFront(*front);
 }
 
 void ABuildingElement::RefreshElevatorCabinOptions(const ElevatorCabin* coreCabin) {
@@ -1044,7 +1069,7 @@ void ABuildingElement::RefreshElevatorCabinOptions(const ElevatorCabin* coreCabi
 		for (const std::string& option : coreCabin->GetOptions()) cabin.cachedOptions.Add(UTF8_TO_TCHAR(option.c_str()));
 		// 玩家正压着触发盒：整组换掉(原来没有选项时屏幕上没有这个名字，ReplaceOptions会直接跳过，
 		// 所以这里先收起再重新弹出)。
-		if (cabin.playerOverlaps > 0) {
+		if (cabin.bShown) {
 			HideElevatorOptions(cabin);
 			ShowElevatorOptions(cabin);
 		}
@@ -1059,7 +1084,7 @@ void ABuildingElement::RefreshElevatorFrontOptions(const ElevatorFront* coreFron
 		front.cachedOptions.Reset();
 		for (const std::string& option : coreFront->GetOptions()) front.cachedOptions.Add(UTF8_TO_TCHAR(option.c_str()));
 		// 同RefreshElevatorCabinOptions。
-		if (front.playerOverlaps > 0) {
+		if (front.bShown) {
 			HideElevatorOptions(front);
 			ShowElevatorOptions(front);
 		}
@@ -1100,13 +1125,13 @@ void ABuildingElement::ClearNearSections() {
 		comp->DestroyComponent();
 		};
 	for (FElevatorCabin& cabin : cabins) {
-		if (cabin.playerOverlaps > 0) HideElevatorOptions(cabin);
+		if (cabin.bShown) HideElevatorOptions(cabin);
 		destroyElevatorComponent(cabin.comp);
 		destroyElevatorComponent(cabin.innerTrigger);
 	}
 	cabins.Empty();
 	for (FElevatorFront& front : fronts) {
-		if (front.playerOverlaps > 0) HideElevatorOptions(front);
+		if (front.bShown) HideElevatorOptions(front);
 		destroyElevatorComponent(front.trigger);
 	}
 	fronts.Empty();

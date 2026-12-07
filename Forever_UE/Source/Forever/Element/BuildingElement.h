@@ -53,6 +53,9 @@ public:
 	void RefreshElevatorCabinOptions(const ElevatorCabin* cabin);
 	void RefreshElevatorFrontOptions(const ElevatorFront* front);
 	static ABuildingElement* FindForBuilding(const Building* building);
+	// 玩家切换操控(上下车/换人)后调用：所有楼的电梯触发盒按新Pawn重新判定选项弹不弹。
+	// 换Pawn不会产生新的Begin/EndOverlap，不补判的话旧Pawn留下的选项会一直挂着。
+	static void SyncElevatorOptionsForPlayer();
 
 	// 这个碰撞盒是不是本栋楼某个Room的进入/离开检测盒，是则返回那个Room，否则nullptr。
 	// 供玩家切换操控后按"当前重叠的盒子"重新判定所在房间用，不依赖进入/离开事件。
@@ -91,7 +94,9 @@ private:
 		FString interactNameOnly;
 		TArray<FString> cachedOptions;
 		bool hasScript = false;
-		int32 playerOverlaps = 0; // 玩家当前压着这个实体几个触发盒
+		// 选项当前是否弹着。不计数：每次都按"当前操控的Pawn是否压着触发盒"重新判定(SyncElevator*)，
+		// 否则开车进来、下车走开时车的EndOverlap已经不算玩家，计数停在1，选项永远不收。
+		bool bShown = false;
 	};
 
 	// 一台电梯轿厢的近处LOD表现——只在currentLod==Near时存在，随DeleteAllNearMeshes一起清空。
@@ -124,6 +129,9 @@ private:
 	void ShowElevatorOptions(const FElevatorInteract& interact);
 	void HideElevatorOptions(const FElevatorInteract& interact);
 	bool IsPlayerPawn(const AActor* actor) const;
+	// 按当前操控的Pawn是否和触发盒重叠，弹出/收起这个实体的选项(门口弹出前先写self.floor)。
+	void SyncElevatorCabin(FElevatorCabin& cabin);
+	void SyncElevatorFront(FElevatorFront& front);
 
 	UFUNCTION()
 	void OnCabinOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,

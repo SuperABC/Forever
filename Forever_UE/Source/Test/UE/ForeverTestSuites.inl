@@ -17,9 +17,15 @@ void UForeverTestSubsystem::RunComponentsSuite()
 		}
 	}
 	if (Actor->GetMap()) {
-		const int32 CoreBuildings = static_cast<int32>(Actor->GetMap()->GetBuildings().size());
-		Check(BuildingActors == CoreBuildings, TEXT("components: one BuildingElement per Core building"),
-			FString::Printf(TEXT("%d actors vs %d buildings"), BuildingActors, CoreBuildings));
+		// 0层且没有自定义模型的建筑(空地/只有植被)按设计不生成Element，同UForeverBuildingFrameworkComponent::GenerateBuildings。
+		int32 CoreBuildings = 0, EmptyBuildings = 0;
+		for (const auto& [Name, Building] : Actor->GetMap()->GetBuildings()) {
+			if (!Building) continue;
+			if (Building->GetBasementCount() + Building->GetLayerCount() == 0 && Building->GetDecorations().empty()) EmptyBuildings++;
+			else CoreBuildings++;
+		}
+		Check(BuildingActors == CoreBuildings, TEXT("components: one BuildingElement per Core building with floors or a custom mesh"),
+			FString::Printf(TEXT("%d actors vs %d buildings (%d empty skipped)"), BuildingActors, CoreBuildings, EmptyBuildings));
 	}
 	// 市民按距离流式生成：静止的玩家周围不该堆出大量Actor。
 	Check(CitizenActors <= 64, TEXT("components: streamed citizen actors stay bounded"), FString::FromInt(CitizenActors));

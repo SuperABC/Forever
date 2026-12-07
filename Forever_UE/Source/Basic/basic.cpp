@@ -166,7 +166,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 
 		{ ResidenceHighBuilding::GetId(), { ResidenceComponent::GetId(), RestaurantComponent::GetId(), MeetingComponent::GetId(), ResidenceRoom::GetId(), RestaurantRoom::GetId(), MeetingRoom::GetId(), ParkingRoom::GetId(), BalconyRoom::GetId() } }, // 地下室停车库；twin的1/2楼single是党派会议室；array的4~7号single是阳台
 		{ ResidenceMiddleBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } }, // side/nshape
-		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), kRoomEmpty } }, // 固定Mohar模型(布局拷贝自building_mohar)，房间全是空房
+		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), kRoomEmpty } }, // 八套别墅选一套，房间(含车库)全是空房
 		{ CommerceHighBuilding::GetId(), { ShopComponent::GetId(), RestaurantComponent::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), ParkingRoom::GetId(), WarehouseRoom::GetId(), kRoomEmpty } }, // 商场(B1餐厅)；后两个是放不下商场时的小楼用的
 		{ CommerceMiddleBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), kRoomEmpty } },
 		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } },

@@ -184,6 +184,30 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Traffic")
 	float trafficLookahead = 6000.f;
 
+	// ---- 偏离修正（急弯/掉头冲出导航线时倒车再走），见VehicleCommandController.md"偏离修正" ----
+	UPROPERTY(EditAnywhere, Category = "Recover")
+	bool bEnableDeviationRecovery = true;
+	// 检测间隔（秒）。
+	UPROPERTY(EditAnywhere, Category = "Recover")
+	float deviationCheckInterval = 0.25f;
+	// 前轴离导航线超过这个水平距离就倒车修正。
+	UPROPERTY(EditAnywhere, Category = "Recover")
+	float deviationMaxDistance = 400.f;
+	// 车头方向和导航线方向的夹角超过这个角度（度）就倒车修正。
+	UPROPERTY(EditAnywhere, Category = "Recover")
+	float deviationMaxAngle = 70.f;
+	// 倒到车头对准导航线前方瞄点的夹角在这个角度（度）以内就恢复前进。
+	UPROPERTY(EditAnywhere, Category = "Recover")
+	float recoverResumeAngle = 15.f;
+	// 一次修正最多倒多远，倒够了也恢复前进（还偏就下一次再倒，相当于多点掉头）。
+	UPROPERTY(EditAnywhere, Category = "Recover")
+	float recoverMaxDistance = 500.f;
+	UPROPERTY(EditAnywhere, Category = "Recover")
+	float recoverSpeed = 200.f;
+	// 恢复前进后至少开出这么远（或3秒）才重新检测，免得刚倒完还没开回导航线又触发。
+	UPROPERTY(EditAnywhere, Category = "Recover")
+	float recoverGraceDistance = 300.f;
+
 	// 到达循环里的节点后停靠多久（真实秒），给外面拼指令用；具体多久由子类的GetDwellSeconds决定。
 	float GetStopDwellSeconds(int32 nodeId) const { return GetDwellSeconds(nodeId); }
 
@@ -231,6 +255,8 @@ private:
 		bool IsValid() const { return points.Num() >= 2 && total > 1.f; }
 		FVector Sample(float s, FVector* outTangent = nullptr) const;
 		float SpeedAt(float s) const;
+		// 弧长s所在线段的下标（[0, points.Num()-2]）。
+		int32 SegmentAt(float s) const;
 		// 把pos投影到路径上（窗口向前搜索），更新cursor，返回弧长s。按水平距离找最近线段，上下层重叠时同层优先（见.md"路径投影"）。
 		float Project(const FVector& pos, bool bFullSearch);
 		// 只读版本：在线段[first,last]里找最近点，返回弧长，outLateral是水平距离。
@@ -273,6 +299,11 @@ private:
 	void TickDriving(AVehicleElement* vehicle, float deltaTime);
 	void TickDrivingPhysics(AVehicleElement* vehicle, float deltaTime);
 	void TickDrivingKinematic(AVehicleElement* vehicle, float deltaTime);
+	// 前轴离导航线的水平距离、车头和导航线切线的夹角（度，绝对值）、车头到前方瞄点的转角（度，>0瞄点在右）。
+	void MeasureDeviation(AVehicleElement* vehicle, float& outDistance, float& outAngle, float& outAimError) const;
+	// 物理行驶时的偏离检测+倒车修正。返回true=本帧输入已经由修正发出，调用方直接返回。
+	bool TickDeviationRecovery(AVehicleElement* vehicle, float deltaTime, float speed, bool bTrafficStopping);
+	void ResetDeviationRecovery();
 	void HoldStill(AVehicleElement* vehicle);
 	void UpdateExecMode(AVehicleElement* vehicle);
 	void SwitchToKinematic(AVehicleElement* vehicle);
@@ -309,6 +340,15 @@ private:
 	float reverseTravelled = 0.f; // 沿倒车线已退出的距离(水平)
 	TArray<FVector> afterReverseRaw;
 	TArray<FEdgeSpan> afterReverseSpans;
+
+	// 偏离修正(物理行驶中，path有效)：bRecovering时先刹停再倒车，车头对准瞄点后恢复前进，之后bRecoverGrace期间不检测。
+	bool bRecovering = false;
+	bool bRecoverGrace = false;
+	float deviationCheckTimer = 0.f;
+	float recoverSeconds = 0.f;      // 本次修正已用时间 / 恢复后的宽限计时
+	float recoverReversed = 0.f;     // 本次修正已倒的距离
+	float recoverStuckSeconds = 0.f;
+	FVector recoverAnchor = FVector::ZeroVector; // 宽限期的起点
 
 	bool bKinematic = false;
 	float kinSpeed = 0.f;

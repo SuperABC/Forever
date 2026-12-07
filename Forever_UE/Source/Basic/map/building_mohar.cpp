@@ -159,20 +159,20 @@ void MoharBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, voi
 }
 
 float MoharBuilding::RandomAcreage() {
-	return 3000.f + GetRandom(1000) / 1000.f * 5000.f;
+	return 2000.f + GetRandom(1000) / 1000.f * 2000.f;
 }
 
 float MoharBuilding::GetAcreageMin() {
-	return 3000.f;
+	return 2000.f;
 }
 
 float MoharBuilding::GetAcreageMax() {
-	return 8000.f;
+	return 4000.f;
 }
 
 float MoharBuilding::GetPower(AREA_TYPE area) {
-	if (area == AREA_RESIDENCE_HIGH) {
-		return 0.5f;
+	if (area == AREA_RESIDENCE_LOW) {
+		return 0.1f;
 	}
 	return 0.f;
 }

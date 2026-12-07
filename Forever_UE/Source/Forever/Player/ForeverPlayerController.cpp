@@ -24,6 +24,7 @@
 #include "Player/ForeverIdentifyComponent.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
+#include "Element/BuildingElement.h"
 #include "Kismet/GameplayStatics.h"
 #include "map/map.h"
 #include "map/building.h"
@@ -41,6 +42,8 @@ void AForeverPlayerController::OnPossess(APawn* inPawn) {
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()))) {
 		if (UForeverTrafficFrameworkComponent* traffic = framework->GetTrafficFramework()) traffic->RefreshGuide();
 	}
+	// 换Pawn不产生新的Begin/EndOverlap：电梯触发盒按新Pawn重新判定，旧Pawn(比如下车后留在电梯里的车)弹的选项要收起。
+	ABuildingElement::SyncElevatorOptionsForPlayer();
 }
 
 void AForeverPlayerController::TestNavigate() {

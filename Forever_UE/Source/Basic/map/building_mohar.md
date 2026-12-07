@@ -41,9 +41,9 @@
 - 每层的`FloorAssetSpec::buildShell`由`MOHAR_FLOOR1..4_BUILD_SHELL`控制，**都是false**(框架不画墙壁/地板/天花板，房间和Room碰撞盒照常生成)；核对某层范围时把那一层临时改成true。
 - **gap材质**：`MOHAR_GAP_MATERIAL`=`/Game/3rdParty/Mohar/Materials/MoharBase`(父`BasicAlign`，`TileSize`=3000)。贴图`T_MoharBase_{B,N,ORM}`(2048²)是从模型图集`mohar_texture_1/3/2`里底座顶面那块UV(列5168~6840、行2254~4264)的中间裁出世界里25000×25000资产单位的一块，缩到1024²再2×2镜像拼成无缝(法线镜像时对应通道取反)；一张贴图代表50000资产单位，0.06缩放下是30m。原图集的金属通道恒为255，铺石不该是金属，ORM的B通道置0。
 
-- 低密度住宅`building_residence_low`的`Layout()`是这份布局(连同`MOHAR_*`宏)的拷贝(2026-12-05)，改这里的摆位/层高/模板时那边要同步改。
+- Mohar现在只有这一个建筑mod在用(2026-12-07)：低密度住宅`building_residence_low`原来拷贝了这份布局，已经换成别墅模板，不用再两边同步。
 
-- 走权重CDF：住宅三档权重1，`RandomAcreage`在3000~8000之间；`config.json`的`building_mods`里要有`"building_mohar"`。
+- 走权重CDF：`GetPower`在高密度住宅区(`AREA_RESIDENCE_HIGH`)是0.5，在低密度住宅区(`AREA_RESIDENCE_LOW`)是0.1(2026-12-07加，和权重1的别墅一起竞争)，其余分区0；`RandomAcreage`在3000~8000之间；`config.json`的`building_mods`里要有`"building_mohar"`。
 
 ## 依赖关系
 

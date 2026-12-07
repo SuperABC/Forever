@@ -382,21 +382,55 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 		const JsonValue& connArray = transitObject["conns"];
 		for (unsigned int i = 0; i < connArray.size(); i++) {
 			const JsonValue& entry = connArray[i];
-			if (!entry["from"].IsNumeric() || !entry["to"].IsNumeric() || !entry["route"].IsString()) continue;
+			if (!entry["from"].IsNumeric() || !entry["to"].IsNumeric() || !entry["route"].IsString()) {
+				debugf(DebugLevel::Warning, "SmallRoadnet transit connection %u has no from/to/route, skipped.\n", i);
+				continue;
+			}
 			TransitData::Conn conn;
 			conn.from = entry["from"].AsInt(); conn.to = entry["to"].AsInt();
-			if (conn.from < 0 || conn.from >= nodeCount || conn.to < 0 || conn.to >= nodeCount || conn.from == conn.to) continue;
+			if (conn.from < 0 || conn.from >= nodeCount || conn.to < 0 || conn.to >= nodeCount || conn.from == conn.to) {
+				debugf(DebugLevel::Warning, "SmallRoadnet transit connection %u references an unknown node, skipped.\n", i);
+				continue;
+			}
 			const JsonValue& ctrl = entry["ctrl"];
 			if (ctrl.IsArray() && ctrl.size() == 2) { conn.hasCtrl = true; conn.cx = NumberOr(ctrl[0], 0.f); conn.cy = NumberOr(ctrl[1], 0.f); }
 			if (entry["kind"].IsString()) conn.kind = entry["kind"].AsString();
 			conn.route = entry["route"].AsString();
+			// 展开成的段(编辑器算好的3D控制点，和output.roads同一套)。
+			const JsonValue& pieceArray = entry["pieces"];
+			for (unsigned int k = 0; k < pieceArray.size(); k++) {
+				const JsonValue& pe = pieceArray[k];
+				TransitData::Piece piece;
+				piece.x = NumberOr(pe["x"], 0.f); piece.y = NumberOr(pe["y"], 0.f); piece.z = NumberOr(pe["z"], 0.f);
+				piece.kind = pe["kind"].IsString() ? pe["kind"].AsString() : conn.kind;
+				const JsonValue& controlArray = pe["controls"];
+				for (unsigned int c = 0; c < controlArray.size(); c++) {
+					const JsonValue& control = controlArray[c];
+					if (!control.IsArray() || control.size() < 3) continue;
+					piece.controls.push_back({ NumberOr(control[0], 0.f), NumberOr(control[1], 0.f), NumberOr(control[2], 0.f),
+						control.size() >= 4 ? NumberOr(control[3], 1.f) : 1.f });
+				}
+				conn.pieces.push_back(std::move(piece));
+			}
+			if (conn.pieces.empty()) {
+				debugf(DebugLevel::Warning, "SmallRoadnet transit connection %u has no pieces, skipped.\n", i);
+				continue;
+			}
+			if (entry["chain"].IsNumeric()) conn.chain = entry["chain"].AsInt();
+			if (entry["order"].IsNumeric()) conn.order = entry["order"].AsInt();
+			conn.reverse = entry["reverse"].IsBool() && entry["reverse"].AsBool();
+			conn.wallFrom = entry["wallFrom"].IsBool() && entry["wallFrom"].AsBool();
+			conn.wallTo = entry["wallTo"].IsBool() && entry["wallTo"].AsBool();
 			transit.conns.push_back(std::move(conn));
 		}
 		const JsonValue& loopArray = transitObject["loops"];
 		for (unsigned int i = 0; i < loopArray.size(); i++) {
 			const JsonValue& entry = loopArray[i];
 			const JsonValue& itemArray = entry["items"];
-			if (!entry["route"].IsString() || !itemArray.IsArray()) continue;
+			if (!entry["route"].IsString() || !itemArray.IsArray()) {
+				debugf(DebugLevel::Warning, "SmallRoadnet transit loop %u has no route/items, skipped.\n", i);
+				continue;
+			}
 			TransitData::Loop loop;
 			loop.route = entry["route"].AsString();
 			for (unsigned int k = 0; k < itemArray.size(); k++) {
@@ -414,7 +448,12 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 				else continue;
 				loop.items.push_back(parsed);
 			}
+			if (loop.items.size() < static_cast<size_t>(itemArray.size())) {
+				debugf(DebugLevel::Warning, "SmallRoadnet transit loop %u (%s): %d invalid item(s) dropped.\n", i, loop.route.c_str(),
+					static_cast<int>(itemArray.size()) - static_cast<int>(loop.items.size()));
+			}
 			if (loop.items.size() >= 2) transit.loops.push_back(std::move(loop));
+			else debugf(DebugLevel::Warning, "SmallRoadnet transit loop %u (%s) has fewer than 2 valid items, skipped.\n", i, loop.route.c_str());
 		}
 		// 路网路线(公交)：站引用output.roads下标，越界/缺字段的站丢弃，不足2站的线丢弃。
 		const JsonValue& roadLineArray = transitObject["roadLines"];

@@ -19,6 +19,17 @@
 - **子类钩子**：`OnStopEntered`/`OnStopLeft`/`GetDwellSeconds`，公交在`ABusController`里实现；外面拼指令需要停靠时长时用公开的`GetStopDwellSeconds`。哪种载具用哪个子类由载具蓝图的`lineControllerClass`指定。
 - 可调参数(UE单位cm)都是`UPROPERTY(EditAnywhere)`：`maxSpeed`/`maxLateralAccel`(弯道限速，防侧翻关键)/`maxBrakeDecel`/`maxAccel`/`arriveDistance`/`arriveSpeed`等。
 
+## 偏离修正
+
+急弯/掉头(路网死胡同掉头、地下车库转角)时导航线的转弯半径比车的最小转弯半径小，车转不过来会冲出导航线撞树撞墙。物理行驶时(`TickDrivingPhysics`里，到站/卡住判定之后、算转向之前)调 `TickDeviationRecovery`：
+
+- **检测**：每 `deviationCheckInterval`(0.25s) 用 `MeasureDeviation` 量一次：前轴离导航线的水平距离、车头和导航线切线的夹角。为了掉头时不投影到折返的另一条腿上，只在 `cursor-3` 到 `pathS+两倍车身半长+600` 这一段路径里投影。距离 > `deviationMaxDistance`(400) 或夹角 > `deviationMaxAngle`(70°，2026-12-07 从 250/50° 放宽：原阈值让几乎每个普通拐弯都倒一次) 就进入修正。被前车/路口挡着要停(`bTrafficStopping`)时、离终点不到一个车身长时不检测(终点交给到站判定)。
+- **修正**：还在往前滑先刹停；然后按 `recoverSpeed`(200) 倒车(Chaos 刹车输入=倒挡油门)，方向打成"往前开要打的方向"的反方向，于是车头往瞄点那边转——瞄点是导航线上前轴投影点再往前一个车身长(至少 400)。
+- **结束**：车头对准瞄点(夹角 ≤ `recoverResumeAngle` 15°)、倒够 `recoverMaxDistance`(500)、超过 8 秒、或倒车时退不动 1 秒(撞到后面的东西)，就恢复正常前进。之后进入宽限期：开出 `recoverGraceDistance`(300) 或 3 秒后才重新检测；还偏就再倒一次，相当于多点掉头。
+- 倒出车位(`FinishReversing`)后也先给一个宽限期，因为那时车头和导航线本来就差很多。
+- 换路径(`BuildPath`)、切运动学时清掉修正状态；运动学严格沿路径走，不做修正。`bEnableDeviationRecovery=false` 整个关掉。
+- 倒车时不看身后的障碍，靠"退不动 1 秒就放弃"兜底。
+
 ## 导航结束回调
 
 `SetNavigateFinishedCallback(f(controller,node,bArrived))`：`NavigateToNode`到达或规划失败时，在指令已出队、回到Idle之后调用（回调里可以直接`PushCommand`）；`LoopNodes`不回调。`UForeverTrafficFrameworkComponent`用它发`vehicle_arrive`。

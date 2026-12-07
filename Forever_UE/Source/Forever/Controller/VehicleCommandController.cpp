@@ -31,6 +31,11 @@ namespace {
 	constexpr float kLevelSwitchMargin = 300.f;
 	constexpr float kLevelGap = 100.f;
 	constexpr float kSameLevelMaxDz = 200.f; // 前车判定：和我路径上对应点的高差超过它就是另一层的车
+	// 偏离修正：测偏离时只在车附近这一段路径上投影(车身两倍长+这个余量)，免得掉头时投影到折返的另一条腿上。
+	constexpr float kDeviationWindow = 600.f;
+	constexpr float kRecoverMaxSeconds = 8.f;   // 一次倒车修正最长时间
+	constexpr float kRecoverStuckSeconds = 1.f; // 倒车时退不动多久就放弃这次修正
+	constexpr float kRecoverGraceSeconds = 3.f; // 恢复前进后最长宽限时间
 
 	// 把pos投影到折线points的线段[first,last]上，返回线段下标，outT是线段内的比例，outDistSq是水平距离平方。
 	int32 FindPathProjection(const TArray<FVector>& points, const FVector& pos, int32 first, int32 last, float& outT, float& outDistSq)
@@ -123,6 +128,18 @@ float AVehicleCommandController::FPath::SpeedAt(float s) const
 	float segLen = FMath::Max(arc[b] - arc[a], KINDA_SMALL_NUMBER);
 	float t = FMath::Clamp((s - arc[a]) / segLen, 0.f, 1.f);
 	return FMath::Lerp(speed[a], speed[b], t);
+}
+
+int32 AVehicleCommandController::FPath::SegmentAt(float s) const
+{
+	if (points.Num() < 2) return 0;
+	s = FMath::Clamp(s, 0.f, total);
+	int32 lo = 0, hi = arc.Num() - 1;
+	while (lo < hi) {
+		int32 mid = (lo + hi) / 2;
+		if (arc[mid] < s) lo = mid + 1; else hi = mid;
+	}
+	return FMath::Clamp(lo - 1, 0, points.Num() - 2);
 }
 
 float AVehicleCommandController::FPath::Project(const FVector& pos, bool bFullSearch)
@@ -395,6 +412,7 @@ bool AVehicleCommandController::FollowPoints(const TArray<FVector>& raw, bool bR
 void AVehicleCommandController::BuildPath(const TArray<FVector>& rawInput)
 {
 	path = FPath();
+	ResetDeviationRecovery();
 	if (rawInput.Num() == 0) return;
 
 	// 拐点圆角：折线拐点处提前切入、做一段二次贝塞尔弧，拐角越大提前量越大（d=R*tan(θ/2)，不超过相邻
@@ -936,6 +954,7 @@ void AVehicleCommandController::SwitchToKinematic(AVehicleElement* vehicle)
 	}
 	vehicle->SetKinematicMode(true);
 	bKinematic = true;
+	ResetDeviationRecovery(); // 运动学严格沿路径走，用不着修正
 }
 
 void AVehicleCommandController::SwitchToPhysics(AVehicleElement* vehicle)
@@ -1062,6 +1081,10 @@ void AVehicleCommandController::FinishReversing(AVehicleElement* vehicle)
 	}
 	pathS = path.Project(vehicle->GetActorLocation(), true);
 	state = EState::Driving;
+	// 刚倒出车位，车头和导航线本来就差很多：先按正常转向开一段再做偏离检测。
+	bRecoverGrace = true;
+	recoverSeconds = 0.f;
+	recoverAnchor = vehicle->GetActorLocation();
 }
 
 void AVehicleCommandController::TickDrivingPhysics(AVehicleElement* vehicle, float deltaTime)
@@ -1093,6 +1116,9 @@ void AVehicleCommandController::TickDrivingPhysics(AVehicleElement* vehicle, flo
 	else {
 		stuckSeconds = 0.f;
 	}
+
+	// 急弯/掉头转不过来冲出导航线：倒车修正（见.md"偏离修正"）。
+	if (TickDeviationRecovery(vehicle, deltaTime, speed, bTrafficStopping)) return;
 
 	// 转向：Stanley（航向误差 + 横向偏差修正），紧贴导航线，偏一点就打方向。
 	// 航向参考取前方一小段（lookaheadBase+lookaheadGain*v）处的路径切线，弯道提前开始转。
@@ -1132,6 +1158,114 @@ void AVehicleCommandController::TickDrivingPhysics(AVehicleElement* vehicle, flo
 	}
 	vehicle->SetHandbrake(false);
 	vehicle->SetDriveInput(throttle, brake, steer);
+}
+
+// ---------------------------------------------------------------------------------------------
+// 偏离修正：急弯/掉头时车的最小转弯半径比导航线大，冲出导航线就倒车调整再前进
+// ---------------------------------------------------------------------------------------------
+
+void AVehicleCommandController::ResetDeviationRecovery()
+{
+	bRecovering = false;
+	bRecoverGrace = false;
+	deviationCheckTimer = 0.f;
+	recoverSeconds = 0.f;
+	recoverReversed = 0.f;
+	recoverStuckSeconds = 0.f;
+}
+
+void AVehicleCommandController::MeasureDeviation(AVehicleElement* vehicle, float& outDistance, float& outAngle, float& outAimError) const
+{
+	const float half = halfLength > 0.f ? halfLength : 250.f;
+	const FVector frontPos = vehicle->GetFrontAxleLocation();
+	// 只在车附近这一段找：掉头时折返的那条腿离得也很近，投影过去会把夹角算成180°。
+	const int32 first = FMath::Max(0, path.cursor - 3);
+	const int32 last = path.SegmentAt(pathS + 2.f * half + kDeviationWindow);
+	float lateral = 0.f;
+	const float frontS = path.ProjectConst(frontPos, first, last, lateral);
+	FVector tangent;
+	path.Sample(frontS, &tangent);
+	const float yaw = vehicle->GetActorRotation().Yaw;
+	outDistance = lateral;
+	outAngle = FMath::Abs(FMath::FindDeltaAngleDegrees(yaw, tangent.Rotation().Yaw));
+	// 瞄点：导航线上前轴投影点再往前一个车身长。车头对准它往前开就能回到导航线上。
+	const FVector aim = path.Sample(frontS + FMath::Max(2.f * half, 400.f));
+	const FVector toAim(aim.X - frontPos.X, aim.Y - frontPos.Y, 0.f);
+	outAimError = toAim.SizeSquared() > 1.f ? FMath::FindDeltaAngleDegrees(yaw, toAim.Rotation().Yaw) : 0.f;
+}
+
+bool AVehicleCommandController::TickDeviationRecovery(AVehicleElement* vehicle, float deltaTime, float speed, bool bTrafficStopping)
+{
+	if (!bEnableDeviationRecovery) {
+		bRecovering = bRecoverGrace = false;
+		return false;
+	}
+	const float half = GetHalfLength(vehicle);
+
+	if (!bRecovering) {
+		// 刚倒完：先开出一段再检测，不然还没回到导航线就又触发。
+		if (bRecoverGrace) {
+			recoverSeconds += deltaTime;
+			if (FVector::Dist2D(vehicle->GetActorLocation(), recoverAnchor) < recoverGraceDistance && recoverSeconds < kRecoverGraceSeconds) return false;
+			bRecoverGrace = false;
+		}
+		deviationCheckTimer -= deltaTime;
+		if (deviationCheckTimer > 0.f) return false;
+		deviationCheckTimer = deviationCheckInterval;
+		// 排队/等灯时不动它；终点附近交给到站判定（停车位终点前的倒车会和到站打架）。
+		if (bTrafficStopping || path.total - pathS < 2.f * half) return false;
+		float distance, angle, aimError;
+		MeasureDeviation(vehicle, distance, angle, aimError);
+		if (distance <= deviationMaxDistance && angle <= deviationMaxAngle) return false;
+		bRecovering = true;
+		recoverSeconds = 0.f;
+		recoverReversed = 0.f;
+		recoverStuckSeconds = 0.f;
+	}
+
+	recoverSeconds += deltaTime;
+	recoverReversed += FMath::Max(0.f, -speed) * deltaTime;
+	float distance, angle, aimError;
+	MeasureDeviation(vehicle, distance, angle, aimError);
+
+	// 结束条件：车头已经对准瞄点 / 倒够了 / 超时 / 退不动(撞到后面的东西)。还偏的话宽限期后会再触发一次。
+	bool bDone = FMath::Abs(aimError) <= recoverResumeAngle || recoverReversed >= recoverMaxDistance || recoverSeconds >= kRecoverMaxSeconds;
+	if (!bDone && FMath::Abs(speed) < 20.f && recoverReversed > 20.f) {
+		recoverStuckSeconds += deltaTime;
+		bDone = recoverStuckSeconds >= kRecoverStuckSeconds;
+	}
+	else {
+		recoverStuckSeconds = 0.f;
+	}
+	if (bDone) {
+		bRecovering = false;
+		bRecoverGrace = true;
+		recoverSeconds = 0.f;
+		recoverAnchor = vehicle->GetActorLocation();
+		deviationCheckTimer = 0.f;
+		stuckSeconds = 0.f;
+		return false; // 本帧照常往前开
+	}
+
+	float maxSteer = vehicle->GetMaxSteerAngleDegrees();
+	if (maxSteer < 1.f) maxSteer = kDefaultMaxSteerDegrees;
+	// 往前开要打的方向（>0右）；倒车时打反方向，车头同样往瞄点那边转（三点掉头）。
+	const float forwardSteer = FMath::Clamp(2.f * aimError / maxSteer, -1.f, 1.f);
+	vehicle->SetHandbrake(false);
+	if (speed > 20.f) {
+		// 还在往前滑：先刹停。
+		vehicle->SetDriveInput(0.f, 1.f, forwardSteer);
+		return true;
+	}
+	const float error = recoverSpeed - (-speed);
+	if (error > 0.f) {
+		// Chaos的"倒车当刹车"：刹车输入在低速/倒车时就是倒挡油门。
+		vehicle->SetDriveInput(0.f, FMath::Clamp(FMath::Max(throttleKp * error, 0.25f), 0.f, 1.f), -forwardSteer);
+	}
+	else {
+		vehicle->SetDriveInput(FMath::Clamp(-brakeKp * error, 0.f, 1.f), 0.f, -forwardSteer);
+	}
+	return true;
 }
 
 void AVehicleCommandController::TickDrivingKinematic(AVehicleElement* vehicle, float deltaTime)

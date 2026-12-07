@@ -32,6 +32,7 @@
 - **Overlap 回调只用烘焙好的字符串**：`OnOverlapBegin/End` 只用 `buildingNameOnly`/`zoneNameOnly`，`OnRoomOverlapBegin/End` 只用 `roomBoxLabels`(`TMap<UPrimitiveComponent*, Room*>`，一栋楼多个 Room 盒)里的指针与现场生成的调试文本；回调里不解引用 `building`，关卡卸载顺序不保证 Core 对象还活着。`roomBoxLabels` 不能标 `UPROPERTY`(`Room*` 是 Core 类型，UHT 不认)，GC 安全由 Actor 自己的组件树持有保证。
 - **碰撞盒尺寸配对**：building 盒三个方向各 +0.01 地图单位，Room 盒各 -0.01，贴合边界不会因完全重合而在 Overlap 判定上抖动。Room 盒垂直范围取该 Room 所在楼层的 Z 范围。
 - **`BUILDING_HEIGHT_EPSILON`(1.f 世界单位)**：Building 没有真实高度数据，楼层 cube 统一从这个 grade 起算；必须小于地形 mesh 的 z-fighting 偏移(2.f)，否则地下室天花板会从地面冒出来，又必须大于 0 以免共面。这依赖"可建造 lot 的地形高度恒为 0"。
+- **电梯选项弹/收按当前 Pawn 实时判定，不计数(2026-12-07)**：`FElevatorInteract::bShown` 记选项是否弹着，`SyncElevatorCabin/Front` 用 `trigger->IsOverlappingActor(当前PlayerPawn)` 决定弹还是收(UE 广播 Begin/End 前已更新重叠列表)。Overlap 回调只在事件来自玩家 Pawn 或选项正弹着时才判定。换 Pawn 不产生新的 Overlap 事件，所以 `AForeverPlayerController::OnPossess` 调 `ABuildingElement::SyncElevatorOptionsForPlayer()` 让所有楼重判一次。原来的计数做法在开车进电梯、下车走开时出错：车的 EndOverlap 已不算玩家，计数停在 1，选项一直挂着。
 - **电梯轿厢位置同步**：`FElevatorCabin::lastSyncedZ` 记录上次同步的高度，没动就不再 `SetWorldLocation`——即使位置没变每次也会触发重叠更新，近处楼多电梯多时实测占游戏线程 16ms。
 
 ## 依赖关系
