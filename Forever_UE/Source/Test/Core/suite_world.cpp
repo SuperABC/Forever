@@ -636,6 +636,55 @@ namespace {
 		run.Check(outside == 0, "villa furniture and fixtures lie inside the room they are assigned to", firstBad);
 	}
 
+	// 中密度商业(building_commerce_middle)：双内街/错位叠盒3~5层、退台固定3层，没有地下室；房间全是商店和餐厅，
+	// 顶层整层是餐厅、其余楼层是商店，每层都有房间；4台电梯。游戏配置里没启用时什么都不查。
+	void CheckCommerceMiddle(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		size_t buildings = 0, badLayers = 0, badRooms = 0, emptyLevels = 0, badElevators = 0, shops = 0, restaurants = 0, badBody = 0;
+		map<string, int> plans; // 1楼模板名 -> 栋数
+		string firstBad;
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			if (!building || building->GetType() != "building_commerce_middle") continue;
+			buildings++;
+			const int layers = building->GetLayerCount();
+			{
+				auto it = building->GetMod()->floors.find(0);
+				const string plan = it != building->GetMod()->floors.end() ? it->second.templateName : string("?");
+				plans[plan]++;
+				const bool alongX = building->GetDirection() == FACE_WEST || building->GetDirection() == FACE_EAST;
+				const float frontage = alongX ? building->GetBodySizeY() : building->GetBodySizeX(), depth = alongX ? building->GetBodySizeX() : building->GetBodySizeY();
+				const float plotFrontage = alongX ? building->GetSizeY() : building->GetSizeX(), plotDepth = alongX ? building->GetSizeX() : building->GetSizeY();
+				run.Note("commerce middle " + name + " " + plan + " body " + to_string(frontage) + "x" + to_string(depth) + " on plot " + to_string(plotFrontage) + "x" + to_string(plotDepth));
+				// 楼体规则：进深=地块进深的80%；地块开间/进深>2时开间=2*楼体进深，否则=地块开间的80%。
+				const float wantFrontage = plotFrontage / plotDepth > 2.f ? depth * 2.f : plotFrontage * 0.8f;
+				if (fabsf(depth - plotDepth * 0.8f) > 1e-3f || fabsf(frontage - wantFrontage) > 1e-3f) { badBody++; if (firstBad.empty()) firstBad = name + " body " + to_string(frontage) + "x" + to_string(depth); }
+			}
+			if (building->GetBasementCount() != 0 || layers < 3 || layers > 5) { badLayers++; if (firstBad.empty()) firstBad = name + " layers " + to_string(layers); }
+			if (building->GetElevators().size() != 4) { badElevators++; if (firstBad.empty()) firstBad = name + " elevators " + to_string(building->GetElevators().size()); }
+			vector<int> perLevel(max(layers, 0), 0);
+			for (Room* room : building->GetRooms()) {
+				if (!room) continue;
+				const int level = room->GetLayer();
+				const string want = level == layers - 1 ? "room_restaurant" : "room_shop";
+				if (level >= 0 && level < layers) perLevel[level]++;
+				if (room->GetType() == "room_shop") shops++;
+				if (room->GetType() == "room_restaurant") restaurants++;
+				if (room->GetType() != want) { badRooms++; if (firstBad.empty()) firstBad = name + " level " + to_string(level) + " has " + room->GetType(); }
+			}
+			for (int level = 0; level < layers; level++) if (perLevel[level] == 0) { emptyLevels++; if (firstBad.empty()) firstBad = name + " level " + to_string(level) + " has no room"; }
+		}
+		run.Metric("commerce middle buildings", static_cast<double>(buildings), "");
+		if (buildings == 0) { run.Note("no building_commerce_middle in this world, its rules are not exercised"); return; }
+		for (const auto& [plan, count] : plans) run.Note("commerce middle plan " + plan + " x" + to_string(count));
+		run.Metric("commerce middle shops per building", static_cast<double>(shops) / static_cast<double>(buildings), "");
+		run.Metric("commerce middle restaurants per building", static_cast<double>(restaurants) / static_cast<double>(buildings), "");
+		run.Check(badLayers == 0, "commerce middle buildings have 3~5 storeys and no basement", firstBad);
+		run.Check(badBody == 0, "commerce middle body: 10% margins front and back, frontage cropped to twice the depth beyond 2:1 else 10% margins", firstBad);
+		run.Check(badElevators == 0, "commerce middle buildings have 4 elevators", firstBad);
+		run.Check(badRooms == 0, "commerce middle: the top storey is all restaurants, the others all shops", firstBad);
+		run.Check(emptyLevels == 0, "commerce middle: every storey has rooms", firstBad);
+	}
+
 	// 加载界面预热用的Asset::CollectRegisteredMeshes：每个启用的物品mod都列出来，汉堡带网格。
 	void CheckRegisteredMeshes() {
 		TestRun& run = TestRun::Get();
@@ -949,6 +998,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckRoomAssetDuplicate(world);
 	CheckPlacedAssets(world);
 	CheckVillas(world);
+	CheckCommerceMiddle(world);
 	CheckRegisteredMeshes();
 	CheckSignalGroups(world);
 	CheckJunctionRespawn(world);

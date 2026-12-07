@@ -11,7 +11,7 @@ using namespace std;
 namespace {
 	constexpr const char* kComponent = "component_shop";
 	// 商场模板(preset_commerce_mall_*)里核心筒、主入口、车道、走廊都是固定尺寸，楼体太窄/太浅时北排商铺会被挤没。
-	// 楼体(footprint)的开间/进深小于这两个值(地图单位)就退回LayoutCompact。
+	// 楼体(footprint)的开间/进深小于这两个值(地图单位)就退回LayoutCompact(双内街小楼)。
 	constexpr float kMallMinFrontage = 9.f;
 	constexpr float kMallMinDepth = 5.f;
 	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
@@ -128,25 +128,24 @@ void CommerceHighBuilding::LayoutMall(int direction) {
 }
 
 void CommerceHighBuilding::LayoutCompact(int direction) {
-	// 放不下商场时的小楼：common_tshape，没有地下室，地上3~5层随机(1楼fg+、其余fu+-)，和中密度商店同一套。
+	// 放不下商场时的小楼：和中密度商业的"双内街"同一套模板(preset_commerce_twinlane_*，2026-12-07，原来是common_tshape)，
+	// 没有地下室，地上3~5层随机，层高0.4；房间全是联排，顶层整层是餐厅、其余楼层是商店，每间店各自一个component。
+	// 模板设计见building_commerce_middle.md"三种布局"；每层row的个数(1楼7、其余6)要和模板一致。
+	// 材质：模板里只有标签(outside_shop等)，这里没登记材质，退回默认(gapMaterial也没设)。
 	basements = 0;
 	layers = 3 + GetRandom(3);
-	floorHeights.clear();
-	for (int i = 0; i < layers; i++) {
-		floorHeights.push_back(0.4f);
-	}
-	constexpr float size = 300.f; // 联排房间面积
-
-	// 每层一个component(componentId=层号)：1个single(room_empty占位)+6个row，row 0~3是营业房，row 4~5是仓库；2台电梯贯穿全楼。
+	floorHeights.assign(layers, 0.4f);
+	constexpr float kShop = 300.f;
 	for (int level = 0; level < layers; level++) {
-		AssignFloor(level, level == 0 ? "preset_common_tshape_fg+" : "preset_common_tshape_fu+-", direction);
-		AssignRoom(level, 0, "room_empty", kComponent, level);
-		for (int row = 0; row < 6; row++) {
-			const char* room = row >= 4 ? "room_warehouse" : "room_shop";
-			ArrangeRow(level, row, room, size, kComponent, level);
+		const bool ground = level == 0, top = level == layers - 1;
+		AssignFloor(level, ground ? "preset_commerce_twinlane_fg+" : top ? "preset_commerce_twinlane_fu-" : "preset_commerce_twinlane_fu+-", direction);
+		const int rows = ground ? 7 : 6;
+		for (int row = 0; row < rows; row++) {
+			ArrangeRowEach(level, row, top ? "room_restaurant" : "room_shop", kShop, top ? "component_restaurant" : kComponent);
 		}
 	}
-	for (int elevator = 0; elevator < 2; elevator++) {
+	// 两个核心筒各两台电梯(井道0~3)，从1楼通到顶层。
+	for (int elevator = 0; elevator < 4; elevator++) {
 		AssignElevator(elevator, 0, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
 }

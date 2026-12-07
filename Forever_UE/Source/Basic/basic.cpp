@@ -168,8 +168,8 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ ResidenceHighBuilding::GetId(), { ResidenceComponent::GetId(), RestaurantComponent::GetId(), MeetingComponent::GetId(), ResidenceRoom::GetId(), RestaurantRoom::GetId(), MeetingRoom::GetId(), ParkingRoom::GetId(), BalconyRoom::GetId() } }, // 地下室停车库；twin的1/2楼single是党派会议室；array的4~7号single是阳台
 		{ ResidenceMiddleBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } }, // side/nshape
 		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), VillaRoom::GetId(), kRoomEmpty } }, // 八套别墅选一套，客厅是room_villa(住人)，其余房间(含车库)是空房
-		{ CommerceHighBuilding::GetId(), { ShopComponent::GetId(), RestaurantComponent::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), ParkingRoom::GetId(), WarehouseRoom::GetId(), kRoomEmpty } }, // 商场(B1餐厅)；后两个是放不下商场时的小楼用的
-		{ CommerceMiddleBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), kRoomEmpty } },
+		{ CommerceHighBuilding::GetId(), { ShopComponent::GetId(), RestaurantComponent::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), ParkingRoom::GetId() } }, // 商场(B1餐厅、地下停车)；放不下商场时的双内街小楼也只用商店和餐厅
+		{ CommerceMiddleBuilding::GetId(), { ShopComponent::GetId(), RestaurantComponent::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId() } }, // 双内街/退台/错位叠盒，顶层餐厅
 		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } },
 		{ IndustryHighBuilding::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId(), ParkingRoom::GetId() } },
 		{ IndustryMiddleBuilding::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId(), ParkingRoom::GetId() } },
