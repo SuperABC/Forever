@@ -113,6 +113,17 @@ Core的`Lamps`展开成一盏盏灯(见`Source/Core/map/lamp.md`)，UE层逐盏�
 - 依赖：`map/geometry.h`(`PointParams`)。
 - 被谁依赖：`building_mod.h`(`decorations`)、`Source/Core/map/building.h`、`zone.h`(换算成`DecorationInstance`)。
 
+## 建筑摆进房间的家具(`BuildingFurnitureSpec`，2026-12-07)
+
+户型固定的建筑(别墅)自己知道每个房间在哪、该摆什么，不想让房间mod各摆各的，就在`Layout()`里用`BuildingMod::AssignFurniture(level, slot, spec)`直接往第`level`层第`slot`个single槽位的房间里摆。
+
+- 位置和yaw跟`DecorationSpec`同一套约定：`position`是楼体局部`PointParams`、按face=2(模板原样)定义，Core按建筑最终朝向用`InversePoint`换算；yaw 0=模板里朝东(+x)、90=朝南(+y)，再叠加朝向和建筑旋转。和`DecorationSpec`不同的是`z`从**这一层的地板**起算。
+- 网格约定同房间家具：原点在底面中心、+X是正面。
+- `fixtureType`为空=纯家具：换算成`DecorationInstance`并进这个房间的`furniture`，之后和房间mod自己摆的家具完全一样(存档、ISM显示、碰撞盒)。
+- `fixtureType`非空=固定物品(等同`RoomFixtureSpec`，比如能睡的床)：`scriptModName`/`milestoneNames`照`RoomFixtureSpec`的意思，Core在`Room::CreatePlacedAssets`里和房间mod自己`PlaceFixture`的一起建成`Asset`。
+- 槽位上没有房间(没`AssignRoom`)的那几件被跳过。只支持single槽位，row切出来的房间、过道、露台上摆不了。
+- Core不检查位置是不是真的落在那个房间里，摆在哪由mod自己负责；归到哪个房间只决定它跟哪个房间一起存档、固定物品的选项在进哪个房间时出现。
+
 ## 摆位实例(`DecorationInstance`)
 
 - `DecorationInstance`：`DecorationSpec`按宿主(建筑/园区)最终朝向换算好的世界摆位，Core算好、UE层只读，

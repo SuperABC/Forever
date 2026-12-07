@@ -89,7 +89,8 @@
       "room_airport",
       "room_train_station",
       "room_meeting",
-      "room_balcony"
+      "room_balcony",
+      "room_villa"
    ],
    "route_mods" : [ "route_air --skip", "route_train --skip", "route_bus --skip" ],
    "scheduler_mods" : [ "scheduler_basic" ],

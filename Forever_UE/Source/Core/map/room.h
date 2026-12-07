@@ -128,8 +128,20 @@ public:
 	// 房间局部矩形(米)、层高和门窗洞(换算到房间局部系的墙)，见feature.h的RoomLayoutInfo。
 	RoomLayoutInfo BuildLayoutInfo() const;
 	const std::vector<DecorationInstance>& GetFurniture() const;
+	// 建筑mod用BuildingMod::AssignFurniture直接摆进这个房间的家具/固定物品(世界摆位由Building算好)，见building.md。
+	// 家具并进furniture(和房间mod自己摆的一起存档、一起显示)；固定物品先记着，等CreatePlacedAssets建成Asset。
+	struct AssignedFixture {
+		std::string type, meshPath, scriptModName;
+		std::vector<std::string> milestoneNames;
+		float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f;
+		float x = 0.f, y = 0.f, z = 0.f; // 世界摆位(地图单位)
+		float yawDegrees = 0.f;          // 世界yaw(度)
+	};
+	void AddFurniture(const DecorationInstance& instance);
+	void AddAssignedFixture(AssignedFixture fixture);
 	// 房间mod在Layout里用PlaceAsset/PlaceFixture放的物品：按mod的两张清单创建Asset实例，算好地面摆位(同家具的换算)，
-	// 放进assets。新开局时Map::BuildRoomAssets在房间地址确定之后调一次；读档不调(物品随player段恢复)。
+	// 放进assets；建筑mod用AssignFurniture摆进来的固定物品(AddAssignedFixture记下的)也在这里一起建。
+	// 新开局时Map::BuildRoomAssets在房间地址确定之后调一次；读档不调(物品随player段恢复)。
 	// 物品mod没启用的那一件跳过，warned按mod id去重只警告一次。固定物品的名字是"<房间地址> <type><序号>"。
 	void CreatePlacedAssets(AssetFactory& assetFactory, std::unordered_set<std::string>& warned);
 
@@ -202,7 +214,8 @@ private:
 	std::vector<ParkingSlot*> parkingSlots; // 持有所有权
 
 	std::vector<Door*> doorEntities;
-	std::vector<DecorationInstance> furniture; // 世界摆位(LayoutFurniture算好)，存档
+	std::vector<DecorationInstance> furniture; // 世界摆位(LayoutFurniture算好，加上建筑mod摆进来的)，存档
+	std::vector<AssignedFixture> assignedFixtures; // 建筑mod摆进来的固定物品，CreatePlacedAssets建成Asset后清空，不存档
 
 	// RoomMod::scriptModName/milestoneNames的快照(构造函数里SetProperty()之后拷贝，读档重建时同样会跑)。
 	std::string scriptModName; // 空=脚本没有ScriptMod(逻辑全在里程碑文件里)

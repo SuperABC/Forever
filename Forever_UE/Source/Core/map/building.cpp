@@ -969,9 +969,50 @@ void Building::Layout(int inputDirection, const BuildingLayoutLibrary& library,
 	}
 
 	BuildParkingSlots();
+	BuildAssignedFurniture();
 
 	BuildPedestrianNavigation(library, resolvedDirection, navOut);
 	BuildVehicleNavigation(library, resolvedDirection, navOut);
+}
+
+void Building::BuildAssignedFurniture() {
+	// 位置/yaw按face=2(模板原样)定义，和自定义模型(decorations)同一套换算；z从这一层的地板起算。
+	// 只读遍历mod的容器，字符串在Core这一侧拷贝(跨DLL分配器)。
+	const float degToRad = 3.14159265358979323846f / 180.f;
+	const int face = (direction >= 0 && direction < 4) ? direction : FACE_NORTH;
+	const float faceYawDegrees = BuildingLayoutLibrary::FaceYawDegrees(face);
+	for (auto& [key, specs] : mod->furniture) {
+		const int level = key.first, slot = key.second;
+		auto levelIt = singleRoomBySlot.find(level);
+		if (levelIt == singleRoomBySlot.end()) continue;
+		auto roomIt = levelIt->second.find(slot);
+		if (roomIt == levelIt->second.end()) continue;
+		Room* room = roomIt->second;
+		const float baseZ = GetFloorWorldZ(level);
+		for (const BuildingFurnitureSpec& spec : specs) {
+			PointParams p = BuildingLayoutLibrary::InversePoint(spec.position, face);
+			auto [worldX, worldY] = LocalToWorld(p[0] * bodySizeX + p[1], p[2] * bodySizeY + p[3]);
+			const float yaw = GetRotation() + (faceYawDegrees + spec.yaw) * degToRad;
+			if (spec.fixtureType.empty()) {
+				DecorationInstance instance;
+				instance.meshPath = spec.meshPath;
+				instance.x = worldX; instance.y = worldY; instance.z = baseZ + spec.z;
+				instance.yaw = yaw;
+				instance.scaleX = spec.scaleX; instance.scaleY = spec.scaleY; instance.scaleZ = spec.scaleZ;
+				room->AddFurniture(instance);
+			} else {
+				Room::AssignedFixture fixture;
+				fixture.type = spec.fixtureType;
+				fixture.meshPath = spec.meshPath;
+				fixture.scriptModName = spec.scriptModName;
+				fixture.milestoneNames.assign(spec.milestoneNames.begin(), spec.milestoneNames.end());
+				fixture.scaleX = spec.scaleX; fixture.scaleY = spec.scaleY; fixture.scaleZ = spec.scaleZ;
+				fixture.x = worldX; fixture.y = worldY; fixture.z = baseZ + spec.z;
+				fixture.yawDegrees = yaw / degToRad;
+				room->AddAssignedFixture(std::move(fixture));
+			}
+		}
+	}
 }
 
 void Building::BuildParkingSlots() {

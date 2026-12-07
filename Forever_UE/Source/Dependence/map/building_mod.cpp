@@ -50,6 +50,11 @@ void BuildingMod::AssignParking(int level, int slot, const ParkingSlotSpec& spec
 	parkings[{level, slot}].push_back(spec);
 }
 
+void BuildingMod::AssignFurniture(int level, int slot, const BuildingFurnitureSpec& spec) {
+	if (spec.meshPath.empty()) return;
+	furniture[{level, slot}].push_back(spec);
+}
+
 void BuildingMod::AssignElevator(int shaftIndex, int minFloor, int maxFloor, string cabinMeshPath,
 	string cabinScriptModName, vector<string> cabinMilestoneNames,
 	string frontScriptModName, vector<string> frontMilestoneNames) {

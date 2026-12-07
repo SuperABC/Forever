@@ -229,4 +229,5 @@ debugf警告）。车行导航**不再支持`outside`**（出现会被忽略并�
   (`BuildingLayoutLibrary::GetParkings`、`Floor::GetParkings/AddParking`、`Parking`类)。
 - 车辆导航端点新增`{"type":"parking","idx":i}`，位置=矩形中心，可与`node`/`line`连接，顺/逆(forward/backward)照layout写，不加默认。
   Core连线方式仿`row`：连`line`时把**每个车位**的中心`ProjectOntoLine`到路径上插锚点，再连到该车位的导航节点；连`node`时每个车位都连到该node。
+- `BuildAssignedFurniture()`(2026-12-07)紧跟在`BuildParkingSlots()`后面：读`BuildingMod::furniture`(`AssignFurniture`记的，key=(level, single槽位))，每件按和自定义模型一样的换算(`InversePoint`+`LocalToWorld`+`FaceYawDegrees`+建筑旋转)算出世界摆位，z=`GetFloorWorldZ(level)`+`spec.z`；纯家具交给`Room::AddFurniture`，固定物品交给`Room::AddAssignedFixture`(见`room.md`)。槽位上没有房间就跳过。只在新开局`Layout`时跑，读档时家具/物品随存档恢复。
 - `BuildParkingSlots()`在`Layout`里先于导航图执行，按`BuildingMod::parkings`映射(见`building_mod.md`)切出`ParkingSlot`挂到房间(见`room.md`)。

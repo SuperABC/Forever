@@ -105,6 +105,7 @@
 
 - `LayoutFurniture()`：`Building::AssignRoom`/`ArrangeRow`在设好位置/朝向/门窗/墙样式/门牌号之后调用(创建room时就算，不是读档时)。流程：`BuildLayoutInfo()`构造`RoomLayoutInfo` -> 在`RandomScope(RandomRegistry::GetInstanceStream(mod))`里调`mod->Layout(info)` -> 读`mod->furniture`，每件换算：`x,y=LocalToWorld(u/10,v/10)`(地图单位=10米)、`z=building->GetFloorBaseZ(layer)+spec.z/10`、`yaw=LocalYawToWorld(spec.yaw)`。**只读不清**`mod->furniture`(跨DLL堆)；mod对象是新建的、vector本来为空。
 - `BuildLayoutInfo()`：宽/深取房间局部系(`AxisSizeU/V`，乘10转米)，层高取所在层；每个`WallHole`洞按房间朝向用`BuildingOffsetToLocal`(`LocalToBuildingLocal`的逆)换回房间局部(u,v)，再判定落在哪面墙(`ROOM_WALL_*`)、沿墙范围、离地高度(洞口高度是从天花板往下量的，这里换成离地)。门窗方向/位置的换算和墙体开洞(`ComputeDoorFaces`)是同一套。
+- **建筑mod摆进来的家具**(2026-12-07)：`AddFurniture(instance)`直接往`furniture`里追加一件世界摆位算好的家具，`Building::BuildAssignedFurniture`用(`BuildingMod::AssignFurniture`，见`building.md`)。在`LayoutFurniture()`之后调，所以和房间mod自己摆的并存；Core不检查两边会不会重叠。
 - **存档**：`map.cpp`房间段在`wallStyles`之后写读`furniture`(`WriteDecorations`/`ReadDecorations`)，读档**不重新布局**(否则读档会改摆放)；没升版本号，旧存档不兼容。
 
 ## 墙样式（wallStyles）
@@ -136,6 +137,7 @@
   - `PlaceAsset`：`new Asset(&assetFactory, assetType)`，`SetCount(count)`，`restOnBottom=true`(z是底面该落的高度)。
     物品mod没启用就跳过这一件，按mod id去重只警告一次，房间照常生成。
   - `PlaceFixture`：没有`AssetMod`的固定物品(`Core/player/asset.md`)，名字`"<房间地址> <type><序号>"`(同一房间同一type从1起编)。
+  - 建筑mod用`AssignFurniture`摆进来的固定物品(2026-12-07)：`Building::BuildAssignedFurniture`先用`AddAssignedFixture`记在`assignedFixtures`里(世界摆位已经算好，不存档)，这里和`PlaceFixture`的一起建、共用同一套序号，建完清空。
 - 调用时机：`Map::BuildRoomAssets(building)`，紧跟在`BuildBuildingScripts`后面(三条建筑落地路径)，这时房间地址已经确定。
   **只在新开局调**；读档不调，物品随player段恢复。
 - 这些物品和玩家丢在房间里的物品是同一种东西：归`Room`持有、析构时delete，脚本/选项/存档/`Map::FindAssetByName`都走现成的路。

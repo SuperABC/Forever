@@ -143,6 +143,21 @@ struct DecorationInstance {
 	float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f;
 };
 
+// 建筑mod直接摆进某个房间的一件家具(BuildingMod::AssignFurniture记录)：户型固定的建筑(比如别墅)自己知道每个房间在哪、
+// 该摆什么，不经房间mod的Layout。位置/yaw和DecorationSpec同一套约定(楼体局部PointParams、按face=2定义，Core按最终朝向
+// 换算)，z是离这一层地板的高度(地图单位)。fixtureType非空=固定物品(同RoomFixtureSpec：没有AssetMod，带选项检测盒和脚本，
+// 比如能睡的床)，空=纯家具。详见feature.md"建筑摆进房间的家具"。
+struct BuildingFurnitureSpec {
+	std::string meshPath;                            // StaticMesh资产软路径；网格原点在底面中心、+X朝正面
+	PointParams position{ 0.5f, 0.f, 0.5f, 0.f };    // 楼体局部(xRatio,xOffset,yRatio,yOffset)，同DecorationSpec
+	float z = 0.f;                                   // 离这一层地板的高度(地图单位)
+	float yaw = 0.f;                                 // 度，按face=2定义：0=朝东(+x)，90=朝南(+y)
+	float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f;  // 资产原尺寸的倍数
+	std::string fixtureType;                         // 非空=固定物品，这类东西叫什么(比如"bed")，同RoomFixtureSpec::type
+	std::string scriptModName;                       // 仅固定物品：同RoomFixtureSpec
+	std::vector<std::string> milestoneNames;         // 仅固定物品：同RoomFixtureSpec
+};
+
 // ---------------------------------------------------------------- 房间家具
 
 // 房间局部系里的墙(见room.md"房间局部坐标系"：u沿正面墙，v朝正面为正，原点在角上)。

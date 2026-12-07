@@ -215,6 +215,7 @@
     <ClCompile Include="polit\party_democratic.cpp" />
     <ClCompile Include="map\room_meeting.cpp" />
     <ClCompile Include="map\room_balcony.cpp" />
+    <ClCompile Include="map\room_villa.cpp" />
     <ClCompile Include="map\component_meeting.cpp" />
     <ClCompile Include="player\puzzle_common.cpp" />
     <ClCompile Include="traffic\bus_stop_name.cpp" />
@@ -349,6 +350,9 @@
     <ClInclude Include="polit\party_democratic.h" />
     <ClInclude Include="map\room_meeting.h" />
     <ClInclude Include="map\room_balcony.h" />
+    <ClInclude Include="map\room_villa.h" />
+    <ClInclude Include="map\building_residence_low_furnish.h" />
+    <ClInclude Include="map\building_residence_low_rooms.h" />
     <ClInclude Include="map\component_meeting.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

@@ -153,6 +153,10 @@ public:
 	// spec.spacing=-1=整个矩形一个车位。
 	void AssignParking(int level, int slot, const ParkingSlotSpec& spec);
 
+	// 往第level层第slot个single槽位的房间里直接摆一件家具/固定物品(户型固定的建筑自己摆，不经房间mod的Layout)，
+	// 位置是楼体局部坐标、按face=2定义，见feature.h的BuildingFurnitureSpec。meshPath为空忽略；槽位上没有房间的那几件被跳过。
+	void AssignFurniture(int level, int slot, const BuildingFurnitureSpec& spec);
+
 	// 声明一台电梯(轿厢+门口),同一口井可声明多台(楼层范围不能重叠,重叠的后一条被跳过)。
 	// cabin*/front*分别是轿厢/门口自己的Script，milestoneNames留空就不建那一份Script。
 	void AssignElevator(int shaftIndex, int minFloor, int maxFloor, std::string cabinMeshPath = "",
@@ -175,6 +179,8 @@ public:
 	std::map<std::pair<int, int>, std::vector<ParkingSlotSpec>> parkings;
 	// AssignElevator记录的电梯列表。
 	std::vector<ElevatorSpec> elevators;
+	// (level, single槽位) -> [家具],AssignFurniture记录。
+	std::map<std::pair<int, int>, std::vector<BuildingFurnitureSpec>> furniture;
 
 	// 地板/天花板标签->材质实例软路径(如"roof"->"/Game/Asset/Building/Material/Black.Black"),在Layout()里用
 	// SetSurfaceMaterial填写。.layout里ceilings/grounds条目带"tag"才会查这张表;没有标签、或标签没登记,

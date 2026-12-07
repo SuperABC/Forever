@@ -559,6 +559,56 @@ namespace {
 		}
 	}
 
+	// 别墅(building_residence_low)：每栋正好一个room_villa(住宅，容量6)；家具由建筑mod用AssignFurniture摆进各个房间，
+	// 每件(连同做成固定物品的床)都落在它所归属的那个房间的矩形里——顺带验了朝向换算(楼体朝四个方向时模板怎么转)。
+	// 测试配置里没有别墅，只有用游戏配置跑时才真的检查。
+	void CheckVillas(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		size_t villas = 0, badRoomCount = 0, badCapacity = 0, unfurnished = 0, withoutBed = 0, outside = 0, pieces = 0, inhabited = 0;
+		string firstBad;
+		for (const auto& [buildingName, building] : world.map->GetBuildings()) {
+			if (!building || building->GetType() != "building_residence_low") continue;
+			villas++;
+			size_t villaRooms = 0, furniture = 0, beds = 0;
+			for (Room* room : building->GetRooms()) {
+				if (!room) continue;
+				if (room->GetType() == "room_villa") {
+					villaRooms++;
+					if (!room->IsResidence() || room->ResidenceCapacity() != 6) badCapacity++;
+					if (!room->GetHouseholds().empty()) inhabited++;
+				}
+				const float halfX = room->GetSizeX() * 0.5f + 0.001f, halfY = room->GetSizeY() * 0.5f + 0.001f;
+				auto inside = [&](float worldX, float worldY) {
+					pair<float, float> local = building->WorldToLocal(worldX, worldY);
+					return fabsf(local.first - room->GetPosX()) <= halfX && fabsf(local.second - room->GetPosY()) <= halfY;
+				};
+				for (const DecorationInstance& item : room->GetFurniture()) {
+					furniture++;
+					if (!inside(item.x, item.y)) { outside++; if (firstBad.empty()) firstBad = buildingName + " " + room->GetAddress() + " " + item.meshPath; }
+				}
+				for (const auto& [assetName, asset] : room->GetAssets()) {
+					if (!asset || !asset->IsFixture()) continue;
+					if (asset->GetType() == "bed") beds++;
+					const AssetGround& ground = asset->GetGround();
+					if (!inside(ground.x, ground.y)) { outside++; if (firstBad.empty()) firstBad = buildingName + " " + assetName; }
+				}
+			}
+			pieces += furniture + beds;
+			if (villaRooms != 1) { badRoomCount++; if (firstBad.empty()) firstBad = buildingName + " has " + to_string(villaRooms) + " room_villa"; }
+			if (furniture == 0) unfurnished++;
+			if (beds == 0) withoutBed++;
+		}
+		run.Metric("villas", static_cast<double>(villas), "");
+		if (villas == 0) { run.Note("no building_residence_low in this world, villa rules not exercised"); return; }
+		run.Metric("villas with residents", static_cast<double>(inhabited), "");
+		run.Metric("villa furniture pieces per villa", static_cast<double>(pieces) / static_cast<double>(villas), "");
+		run.Check(badRoomCount == 0, "every villa has exactly one room_villa", firstBad);
+		run.Check(badCapacity == 0, "room_villa is a residence with capacity 6", to_string(badCapacity));
+		run.Check(unfurnished == 0, "every villa is furnished by its building mod", to_string(unfurnished));
+		run.Check(withoutBed == 0, "every villa has at least one bed fixture", to_string(withoutBed));
+		run.Check(outside == 0, "villa furniture and fixtures lie inside the room they are assigned to", firstBad);
+	}
+
 	// 加载界面预热用的Asset::CollectRegisteredMeshes：每个启用的物品mod都列出来，汉堡带网格。
 	void CheckRegisteredMeshes() {
 		TestRun& run = TestRun::Get();
@@ -871,6 +921,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckPopulaceAndSociety(world);
 	CheckRoomAssetDuplicate(world);
 	CheckPlacedAssets(world);
+	CheckVillas(world);
 	CheckRegisteredMeshes();
 	CheckSignalGroups(world);
 	CheckJunctionRespawn(world);

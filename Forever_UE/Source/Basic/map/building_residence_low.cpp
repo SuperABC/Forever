@@ -1,5 +1,7 @@
 #include "building_residence_low.h"
 
+#include "building_residence_low_furnish.h"
+
 #include "common/utility.h"
 
 #include <cmath>
@@ -14,7 +16,7 @@ namespace {
 	struct VillaSpec {
 		const char* key;
 		int layers;       // 地上层数(3或4)，没有地下室
-		int rooms[4];     // 每层single槽位的个数(全部是room_empty；带车库的，车库是一楼的第0个)
+		int rooms[4];     // 每层single槽位的个数(客厅是room_villa，其余是room_empty；带车库的，车库是一楼的第0个)
 		bool lineStair;   // 楼梯用直跑的Stair_Line，否则用默认的折返楼梯Stair_Return
 		bool garage;      // 一楼带车库：车库是一楼第0个single，一楼模板的parkings[0]是车库里唯一的车位
 	};
@@ -34,6 +36,15 @@ namespace {
 
 	constexpr float kFloorHeight = 0.36f; // 每层3.6m；模板里门窗的竖向尺寸是按这个层高写的
 	constexpr float kMaxAspect = 2.f;     // 楼体长边最多是地块窄边的这么多倍
+	constexpr float kMetersPerUnit = 10.f; // 地图单位1=10米
+
+	// 这个槽位是不是这套别墅的客厅(每套正好一个)：客厅用room_villa。
+	bool IsLivingRoom(char villa, int level, int slot) {
+		for (const VillaRoomDef& room : kVillaRooms) {
+			if (room.villa == villa && room.level == level && room.slot == slot) return room.kind == VILLA_ROOM_LIVING;
+		}
+		return false;
+	}
 	constexpr const char* kComponent = "component_residence";
 
 	// 墙面材质池(Megascans/Building下的素材文件夹名)：每栋别墅从里面随机挑两种不一样的，一种给主体、一种给点缀。
@@ -126,9 +137,10 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	if (villa.lineStair) assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line";
 	for (int level = 0; level < layers; level++) {
 		AssignFloor(level, string("preset_villa_") + villa.key + "_f" + std::to_string(level + 1), face, assets);
-		// 房间全部是room_empty(车库也是)，挂在同一个component下；具体换成什么房间以后再定。
+		// 每栋只有客厅是room_villa(住宅，容量6，这栋楼住的人都记在它身上)，其余房间(车库也是)还是room_empty，
+		// 都挂在同一个component下。哪个槽位是客厅查户型表(building_residence_low_rooms.h)。
 		for (int slot = 0; slot < villa.rooms[level]; slot++) {
-			AssignRoom(level, slot, "room_empty", kComponent, kComponentId);
+			AssignRoom(level, slot, IsLivingRoom(villa.key[0], level, slot) ? "room_villa" : "room_empty", kComponent, kComponentId);
 		}
 	}
 	// 车库里只有一个车位：spacing=-1=整个车位矩形(就是车库)算一个，不按宽度切。车行导航在一楼模板里，见building_residence_low.md。
@@ -137,9 +149,29 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 		spec.parkingIndex = 0;
 		spec.spacing = -1.f;
 		spec.categories = { "car" };
-		// TODO(测试用，之后删)：开局每个别墅车库里预置一辆车，方便测出库；删掉这一行车位就留给AssignVehicles按人分配。
-		spec.stocked = true;
 		AssignParking(0, 0, spec);
+	}
+
+	// 家具：户型固定，由建筑自己摆(不经房间mod)。按户型表里每个房间的用途和矩形比例、乘上楼体的真实尺寸得到房间的真实大小，
+	// 再在里面布局，见building_residence_low_furnish.h和building_residence_low.md"家具"。模板系(face 2)的x轴在楼体朝南北时
+	// 对着楼体的X边，朝东西时对着Y边；摆出来的位置仍按face 2给，Core按最终朝向换算。
+	const bool templateAlongX = (face == FACE_NORTH || face == FACE_SOUTH);
+	const float bodyWidthMeters = (templateAlongX ? bodyX : bodyY) * kMetersPerUnit;
+	const float bodyDepthMeters = (templateAlongX ? bodyY : bodyX) * kMetersPerUnit;
+	for (const villa_furnish::Placed& placed : villa_furnish::FurnishVilla(villa.key[0], bodyWidthMeters, bodyDepthMeters, [](int n) { return GetRandom(n); })) {
+		const villa_furnish::Piece& piece = placed.piece;
+		BuildingFurnitureSpec spec;
+		spec.meshPath = "/Game/Asset/Room/Mesh/" + piece.name + "." + piece.name;
+		spec.position = { 0.f, piece.x / kMetersPerUnit, 0.f, piece.y / kMetersPerUnit };
+		spec.z = piece.z / kMetersPerUnit;
+		spec.yaw = piece.yaw;
+		spec.scaleX = spec.scaleY = spec.scaleZ = piece.scale;
+		if (piece.name.rfind("Bed_", 0) == 0) {
+			// 床和公寓(room_residence)里一样做成固定物品：走近弹"睡觉"，见Resource/Story/fixture_bed.script。
+			spec.fixtureType = "bed";
+			spec.milestoneNames = { "fixture_bed" };
+		}
+		AssignFurniture(placed.level, placed.slot, spec);
 	}
 }
 

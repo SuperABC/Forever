@@ -205,9 +205,12 @@ void Room::LayoutFurniture() {
 
 const vector<DecorationInstance>& Room::GetFurniture() const { return furniture; }
 
+void Room::AddFurniture(const DecorationInstance& instance) { furniture.push_back(instance); }
+void Room::AddAssignedFixture(AssignedFixture fixture) { assignedFixtures.push_back(std::move(fixture)); }
+
 void Room::CreatePlacedAssets(AssetFactory& assetFactory, unordered_set<string>& warned) {
 	if (!mod || !parentBuilding) return;
-	if (mod->placedAssets.empty() && mod->placedFixtures.empty()) return;
+	if (mod->placedAssets.empty() && mod->placedFixtures.empty() && assignedFixtures.empty()) return;
 	const float baseZ = parentBuilding->GetFloorWorldZ(layer);
 	// 房间局部米 -> 地面摆位(地图单位、度)，和LayoutFurniture里家具的换算是同一条。
 	auto groundOf = [&](float u, float v, float z, float yawDegrees, bool restOnBottom) {
@@ -253,6 +256,24 @@ void Room::CreatePlacedAssets(AssetFactory& assetFactory, unordered_set<string>&
 		asset->SetGround(groundOf(spec.u, spec.v, spec.z, spec.yaw, false)); // 固定物品的网格原点在底面，按给定位置原样摆
 		if (!AddAsset(asset)) delete asset;
 	}
+	// 建筑mod用AssignFurniture摆进来的固定物品：世界摆位Building已经算好，名字和上面同一套序号。
+	for (const AssignedFixture& fixture : assignedFixtures) {
+		AssetFixtureDesc desc;
+		desc.type = fixture.type;
+		desc.meshPath = fixture.meshPath;
+		desc.scaleX = fixture.scaleX; desc.scaleY = fixture.scaleY; desc.scaleZ = fixture.scaleZ;
+		desc.scriptModName = fixture.scriptModName;
+		desc.milestoneNames = fixture.milestoneNames;
+		const string fixtureName = base + " " + desc.type + to_string(++serials[desc.type]);
+		Asset* asset = new Asset(desc, fixtureName);
+		AssetGround ground;
+		ground.x = fixture.x; ground.y = fixture.y; ground.z = fixture.z;
+		ground.yaw = fixture.yawDegrees;
+		ground.restOnBottom = false;
+		asset->SetGround(ground);
+		if (!AddAsset(asset)) delete asset;
+	}
+	assignedFixtures.clear();
 }
 
 Building* Room::GetParentBuilding() const { return parentBuilding; }

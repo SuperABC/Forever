@@ -19,6 +19,7 @@
 - **长短边朝向偏好**：`BuildingMod::ResolvePreferredDirection(preferred, boundaryRoads)`(静态非虚工具)——`preferred`是偏好边(西/东或北/南成对)随机抽到的一侧，该侧有真实路就用它，没有就换同一对的另一侧(`preferred^1`，同样是长边)，两侧都没路返回-1(调用方保留原`direction`)。住宅/商业/办公/工厂各high/middle/low的`Layout()`统一用它，避免只有随机到的那侧没路就退回短边。
 - **树**：`LayoutTrees(quad, boundaryRoads)`(默认空)在整张地图生成完后由`Map::InitVegetation`对每栋building调用一次，mod里调`AddTreeSingle/AddTreeLine/AddTreeArea`只记请求进`trees`(`TreeRequests`，见`feature.md`)。参考系是整块建筑quad(不是楼体footprint)，按朝北写，Core按建筑朝向换算。
 - **`AddDecoration`/`decorations`**：放自定义StaticMesh(如成品建筑模型)，位置/yaw按face=2定义，Core按最终朝向换算；`meshPath`为空直接忽略；只在近处LOD显示。`Building::Layout()`在`mod->Layout()`之后读取。
+- **`AssignFurniture(level, slot, spec)`/`furniture`**(2026-12-07，非虚成员，仿`AssignParking`)：往第`level`层第`slot`个single槽位的房间里直接摆一件家具或固定物品(`BuildingFurnitureSpec`，见`feature.md`"建筑摆进房间的家具")，给户型固定、不想经房间mod`Layout`的建筑用(别墅)。位置/yaw按face=2定义，`meshPath`为空忽略。`Building::Layout()`在房间都实例化之后读(`BuildAssignedFurniture`)。
 - **存档钩子**：`SaveState`/`LoadState`/`GetStateVersion`/`GetInstanceCounter`/`SetInstanceCounter`，默认什么都不存；公共声明字段由Core直接快照，只有mod私有数据走钩子，见`Source/Dependence/common/mod.md`。
 
 ## 依赖关系

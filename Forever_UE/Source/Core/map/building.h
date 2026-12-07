@@ -525,6 +525,8 @@ private:
 
 	// 按mod->parkings把layout停车位矩形分割成ParkingSlot挂到对应房间，并为每个车位建车位中心的导航节点。
 	void BuildParkingSlots();
+	// 按mod->furniture(BuildingMod::AssignFurniture)把建筑mod直接摆的家具/固定物品换算成世界摆位，交给对应single槽位的Room。
+	void BuildAssignedFurniture();
 
 	// 行人导航图(转发BuildNavigationGraph，isVehicle=false, registerRoomNodes=true)，见BuildingNavResult
 	void BuildPedestrianNavigation(const BuildingLayoutLibrary& library, int direction, BuildingNavResult& navOut);
