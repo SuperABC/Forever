@@ -70,20 +70,20 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 
 		AssignFloor(0, "preset_lobby_linear_fg+", direction, assets);
 		AssignRoom(0, 0, "room_shop", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_warehouse", 200.f, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_warehouse", 200.f, kComponent, kComponentId);
+		ArrangeRow(0, 0, "room_warehouse", 300.f, kComponent, kComponentId);
+		ArrangeRow(0, 1, "room_warehouse", 300.f, kComponent, kComponentId);
 		// layers==2时这个循环体是no-op(1 < layers-1 == 1 < 1为false)，保留循环结构不简化，
 		// layers以后如果改成可变值这段逻辑会自动生效。
 		for (int i = 1; i < layers - 1; i++) {
 			AssignFloor(i, "preset_lobby_linear_fu+-", direction, assets);
 			AssignRoom(i, 0, "room_warehouse", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_warehouse", 200.f, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_warehouse", 200.f, kComponent, kComponentId);
+			ArrangeRow(i, 0, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(i, 1, "room_warehouse", 300.f, kComponent, kComponentId);
 		}
 		AssignFloor(layers - 1, "preset_lobby_linear_fu-", direction, assets);
 		AssignRoom(layers - 1, 0, "room_warehouse", kComponent, kComponentId);
-		ArrangeRow(layers - 1, 0, "room_warehouse", 200.f, kComponent, kComponentId);
-		ArrangeRow(layers - 1, 1, "room_warehouse", 200.f, kComponent, kComponentId);
+		ArrangeRow(layers - 1, 0, "room_warehouse", 300.f, kComponent, kComponentId);
+		ArrangeRow(layers - 1, 1, "room_warehouse", 300.f, kComponent, kComponentId);
 	} else {
 		basements = 1;
 		floorHeights.assign(basements + layers, 0.4f);
@@ -98,13 +98,13 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 			AssignRoom(-1, 2, "room_warehouse", kComponent, kComponentId);
 			AssignRoom(-1, 3, "room_warehouse", kComponent, kComponentId);
 			AssignRoom(-1, 4, "room_warehouse", kComponent, kComponentId);
-			ArrangeRow(-1, 0, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 1, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 2, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 3, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 4, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 5, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(-1, 6, "room_warehouse", 100.f, kComponent, kComponentId);
+			ArrangeRow(-1, 0, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(-1, 1, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(-1, 2, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(-1, 3, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(-1, 4, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(-1, 5, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(-1, 6, "room_warehouse", 300.f, kComponent, kComponentId);
 		}
 
 		AssignFloor(0, "preset_circle_double_fg+-", direction, assets);
@@ -114,12 +114,12 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 		AssignRoom(0, 3, "room_warehouse", kComponent, kComponentId);
 		AssignRoom(0, 4, "room_warehouse", kComponent, kComponentId);
 		AssignRoom(0, 5, "room_warehouse", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_warehouse", 100.f, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_warehouse", 100.f, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_warehouse", 100.f, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_warehouse", 100.f, kComponent, kComponentId);
-		ArrangeRow(0, 4, "room_warehouse", 100.f, kComponent, kComponentId);
-		ArrangeRow(0, 5, "room_warehouse", 100.f, kComponent, kComponentId);
+		ArrangeRow(0, 0, "room_warehouse", 300.f, kComponent, kComponentId);
+		ArrangeRow(0, 1, "room_warehouse", 300.f, kComponent, kComponentId);
+		ArrangeRow(0, 2, "room_warehouse", 300.f, kComponent, kComponentId);
+		ArrangeRow(0, 3, "room_warehouse", 300.f, kComponent, kComponentId);
+		ArrangeRow(0, 4, "room_warehouse", 300.f, kComponent, kComponentId);
+		ArrangeRow(0, 5, "room_warehouse", 300.f, kComponent, kComponentId);
 
 		for (int i = 1; i < layers; i++) {
 			AssignFloor(i, "preset_circle_double_fu+-", direction, assets);
@@ -128,13 +128,13 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 			AssignRoom(i, 2, "room_warehouse", kComponent, kComponentId);
 			AssignRoom(i, 3, "room_warehouse", kComponent, kComponentId);
 			AssignRoom(i, 4, "room_warehouse", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 4, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 5, "room_warehouse", 100.f, kComponent, kComponentId);
-			ArrangeRow(i, 6, "room_warehouse", 100.f, kComponent, kComponentId);
+			ArrangeRow(i, 0, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(i, 1, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(i, 2, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(i, 3, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(i, 4, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(i, 5, "room_warehouse", 300.f, kComponent, kComponentId);
+			ArrangeRow(i, 6, "room_warehouse", 300.f, kComponent, kComponentId);
 		}
 	}
 }

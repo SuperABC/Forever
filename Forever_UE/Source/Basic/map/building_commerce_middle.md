@@ -14,7 +14,7 @@
 ## 三档密度与办公楼
 
 - `GetPower`只在对应类型和密度的分区返回`1.f`：`AREA_{RESIDENCE,COMMERCE,INDUSTRY,OFFICE}_{HIGH,MIDDLE,LOW}`。
-- **商店(中密度 `CommerceMiddleBuilding`)**(2026-12-06)：`Layout()` 整体换成原来高密度商店的那一套(高密度改用商场)：footprint 占满地块、四周各留固定 0.2 的空隙，朝向偏好长边正对的路；只用 `preset_common_tshape_*`：无地下室、地上 3~5 层随机(1楼 `fg+`、其余 `fu+-`)，层高 0.4，每层一个 `component_shop`(`componentId`=层号)，含 1 个 single(`room_empty` 占位)+6 个 row(row 0~3：`room_shop`；row 4~5：`room_warehouse`；row 面积120)，2 台电梯(`elevator_cabin_basic`/`elevator_front_basic`)贯穿全楼。`gapMaterial`=旧的 Pavement；模板里的标签(`outside_front`/`outside_end`/`pavement`)还没登记材质。面积函数没动：`RandomAcreage()=4000*(1+rand)^2`，min 4000、max 16000。原来的 `preset_lobby_linear_*`/`preset_circle_double_*` 逻辑和"商店大门"的 `doorSpecs["entrance"]` 只剩低密度商店在用。
+- **商店(中密度 `CommerceMiddleBuilding`)**(2026-12-06)：`Layout()` 整体换成原来高密度商店的那一套(高密度改用商场)：footprint 占满地块、四周各留固定 0.2 的空隙，朝向偏好长边正对的路；只用 `preset_common_tshape_*`：无地下室、地上 3~5 层随机(1楼 `fg+`、其余 `fu+-`)，层高 0.4，每层一个 `component_shop`(`componentId`=层号)，含 1 个 single(`room_empty` 占位)+6 个 row(row 0~3：`room_shop`；row 4~5：`room_warehouse`；row 面积300，2026-12-07 用户改，原来120)，2 台电梯(`elevator_cabin_basic`/`elevator_front_basic`)贯穿全楼。`gapMaterial`=旧的 Pavement；模板里的标签(`outside_front`/`outside_end`/`pavement`)还没登记材质。面积函数没动：`RandomAcreage()=4000*(1+rand)^2`，min 4000、max 16000。原来的 `preset_lobby_linear_*`/`preset_circle_double_*` 逻辑和"商店大门"的 `doorSpecs["entrance"]` 只剩低密度商店在用。
 - 下面`ResidenceBuilding`/`CommerceBuilding`/`IndustryBuilding`几节描述的是对应类型**当前（三档共同）的逻辑**，指的是三个档次各自那份拷贝。
 
 ## CommerceBuilding

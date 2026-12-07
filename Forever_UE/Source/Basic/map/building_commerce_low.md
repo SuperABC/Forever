@@ -24,6 +24,10 @@
   - 否则`basements=1`，地下室随机选`preset_circle_double_pg+`(`ParkingRoom`)或`preset_circle_double_bg+`(5间`WarehouseRoom`)；1楼`preset_circle_double_fg+-`(2间`ShopRoom`+4间`WarehouseRoom`)，2楼`preset_circle_double_fu+-`(5间`WarehouseRoom`)。
 - 大门有名字"商店大门"，但脚本挂在`ShopRoom`的房间门上，原因见`room_*.md`；`doorSpecs["entrance"]`上也设了同名脚本规格。
 
+## 联排面积(2026-12-07)
+
+所有`ArrangeRow`(都是仓库排，商店是single)的目标面积统一成300㎡(用户让三档商业建筑的联排面积全都改成300；原来小地块布局是200、大地块布局是100)。
+
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；用字符串引用`room_*`/`component_*`里各类型的id(Basic层文件间不互相`#include`)。

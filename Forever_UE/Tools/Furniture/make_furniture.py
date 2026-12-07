@@ -1,7 +1,7 @@
 # 生成住宅家具的低模网格(纯python+numpy，不需要Blender)：
 #   <out>/<名字>.glb                 每件一个glb(几何+UV，不带材质/贴图，原点=地面中心，+X=家具正面朝向，单位米)
 #   <out>/palette.png                64x64调色板贴图(16x16个色块，每块4x4像素)，所有家具共用，UV指向色块中心
-#   <out>/furniture.json             名字 -> 包围盒(米)、面数，核对用
+#   <out>/furniture.json             名字 -> 包围盒(米)、面数、碰撞盒(collision，import_furniture.py据此写进网格资产)
 #   Source/Basic/map/room_furniture_catalog.h   (--header指定路径时写)家具尺寸表，room_residence.cpp据此布局
 # 用法： python Tools/Furniture/make_furniture.py <out_dir> [--header Source/Basic/map/room_furniture_catalog.h]
 # 然后：  UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<abs>/Tools/Furniture/import_furniture.py" (环境变量 FURNITURE_DIR=<out_dir>)
@@ -65,9 +65,13 @@ def swatch_uv(color):
 
 
 # ---------------------------------------------------------------- 几何
+MIN_BLOCKING_HEIGHT = 0.08  # 整件矮于这个高度(米)的家具不生成碰撞(地毯这类薄片，人直接踩过去)
+
+
 class Mesh:
     def __init__(self):
         self.boxes = []  # (x0,x1,y0,y1,z0,z1,color) 家具局部系
+        self.solids = []  # (x0,x1,y0,y1,z0,z1) 碰撞盒；不写=整个包围盒一个盒子(见collision())
 
     def box(self, x0, x1, y0, y1, z0, z1, color):
         assert x1 > x0 and y1 > y0 and z1 > z0, (x0, x1, y0, y1, z0, z1)
@@ -76,6 +80,20 @@ class Mesh:
 
     def boxc(self, cx, cy, z0, sx, sy, sz, color):  # 中心(cx,cy)、底面高度z0、尺寸
         self.box(cx - sx / 2, cx + sx / 2, cy - sy / 2, cy + sy / 2, z0, z0 + sz, color)
+
+    def solid(self, x0, x1, y0, y1, z0, z1):
+        """声明一块碰撞盒。要让人能走到床边/坐垫前、相机不穿进靠背的家具，在拼外形的函数里用同一批变量写，外形改了碰撞跟着走。"""
+        assert x1 > x0 and y1 > y0 and z1 > z0, (x0, x1, y0, y1, z0, z1)
+        self.solids.append((x0, x1, y0, y1, z0, z1))
+
+    def collision(self):
+        """这件家具的碰撞盒(米，家具局部系)。整件矮于MIN_BLOCKING_HEIGHT的(地毯)不挡路，返回空。"""
+        lo, hi = self.bounds()
+        if hi[2] - lo[2] < MIN_BLOCKING_HEIGHT:
+            return []
+        if self.solids:
+            return [tuple(float(v) for v in b) for b in self.solids]
+        return [(float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1]), float(lo[2]), float(hi[2]))]
 
     def bounds(self):
         b = np.array([[x0, y0, z0, x1, y1, z1] for x0, x1, y0, y1, z0, z1, _ in self.boxes])
@@ -86,6 +104,7 @@ class Mesh:
         lo, hi = self.bounds()
         cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
         self.boxes = [(x0 - cx, x1 - cx, y0 - cy, y1 - cy, z0, z1, c) for x0, x1, y0, y1, z0, z1, c in self.boxes]
+        self.solids = [(x0 - cx, x1 - cx, y0 - cy, y1 - cy, z0, z1) for x0, x1, y0, y1, z0, z1 in self.solids]
 
     def to_arrays(self):
         pos, nor, uv, idx = [], [], [], []
@@ -168,6 +187,9 @@ def bed(w, frame, linen, blanket, pillow="linen_white", length=2.1):
     for i in range(n):                                                           # 枕头
         cy = ((i + 0.5) / n - 0.5) * (w - 0.1)
         m.boxc(-d / 2 + 0.30, cy, 0.50, 0.40, (w - 0.2) / n - 0.06, 0.10, pillow)
+    # 碰撞：床头板到顶；床身(床架+床垫+被子枕头)到枕头顶，人能走到床边。
+    m.solid(-d / 2, -d / 2 + 0.07, -w / 2, w / 2, 0.0, 1.05)
+    m.solid(-d / 2 + 0.07, d / 2, -w / 2, w / 2, 0.0, 0.60)
     return m
 
 
@@ -211,6 +233,9 @@ def chair(seat, frame, back_h=0.45):
     for sx in (-1, 1):
         for sy in (-1, 1):
             m.boxc(sx * 0.19, sy * 0.19, 0.0, 0.04, 0.04, 0.42, frame)
+    # 碰撞：靠背到顶；座面和椅腿算一块。
+    m.solid(-0.22, -0.18, -0.22, 0.22, 0.0, 0.47 + back_h)
+    m.solid(-0.18, 0.22, -0.22, 0.22, 0.0, 0.47)
     return m
 
 
@@ -228,6 +253,12 @@ def sofa(body, cushion, seats, w_per=0.65):
     for sx in (-1, 1):
         for sy in (-1, 1):
             m.boxc(sx * (d / 2 - 0.06), sy * (w / 2 - 0.06), 0.0, 0.06, 0.06, 0.08, "wood_dark")
+    # 碰撞：靠背到顶；坐垫在两个扶手之间、到坐垫顶；两个扶手各一块。相机不会穿进靠背，人能站到坐垫前。
+    m.solid(-d / 2, -d / 2 + 0.20, -w / 2, w / 2, 0.0, 0.88)
+    m.solid(-d / 2 + 0.20, d / 2, -w / 2 + 0.15, w / 2 - 0.15, 0.0, 0.50)
+    for sy in (-1, 1):
+        y0, y1 = sorted((sy * (w / 2 - 0.15), sy * w / 2))
+        m.solid(-d / 2 + 0.20, (d - 0.06) / 2, y0, y1, 0.0, 0.62)
     return m
 
 
@@ -253,6 +284,9 @@ def tv_stand(body, w=1.5):
     m.boxc(0, 0, 0.48, 0.05, 0.08, 0.10, "black")
     m.boxc(0.0, 0, 0.58, 0.05, w * 0.62, w * 0.62 * 0.5625, "black")           # 电视(16:9)
     m.boxc(0.026, 0, 0.60, 0.01, w * 0.62 - 0.06, w * 0.62 * 0.5625 - 0.04, "tv_screen")
+    # 碰撞：柜体；电视屏是柜顶中间的一块薄板(连同支架)，到屏幕顶。
+    m.solid(-0.20, 0.21, -w / 2, w / 2, 0.0, 0.45)
+    m.solid(-0.03, 0.04, -w * 0.31, w * 0.31, 0.45, 0.58 + w * 0.62 * 0.5625)
     return m
 
 
@@ -323,6 +357,9 @@ def toilet():
     m.boxc(-0.22, 0, 0.0, 0.18, 0.38, 0.78, "ceramic")                             # 水箱
     m.boxc(0.02, 0, 0.0, 0.40, 0.34, 0.40, "ceramic")                              # 座
     m.boxc(0.04, 0, 0.40, 0.38, 0.38, 0.04, "white")
+    # 碰撞：水箱到顶；座到坐圈顶。
+    m.solid(-0.31, -0.13, -0.19, 0.19, 0.0, 0.78)
+    m.solid(-0.13, 0.23, -0.19, 0.19, 0.0, 0.44)
     return m
 
 
@@ -360,6 +397,8 @@ def shower():
     m.boxc(-0.42, 0, 0.06, 0.04, 0.04, 2.00, "metal")                              # 立管
     m.boxc(-0.30, 0, 2.00, 0.30, 0.04, 0.04, "metal")
     m.boxc(-0.25, 0, 1.95, 0.14, 0.14, 0.04, "metal")                              # 花洒
+    # 碰撞：只挡背面中间的立管和花洒臂；底盘只有6cm高不挡，人能走进去。
+    m.solid(-0.45, -0.15, -0.07, 0.07, 0.0, 2.06)
     return m
 
 
@@ -539,7 +578,14 @@ def main():
         lo, hi = mesh.bounds()
         report[name] = {"min": [round(float(v), 3) for v in lo], "max": [round(float(v), 3) for v in hi],
                         "triangles": len(mesh.boxes) * 12,
-                        "boxes": [list(map(lambda v: round(v, 3) if isinstance(v, float) else v, b)) for b in mesh.boxes]}
+                        "boxes": [list(map(lambda v: round(v, 3) if isinstance(v, float) else v, b)) for b in mesh.boxes],
+                        # 碰撞盒(米，家具局部系：-X背面/+X正面，原点在底面中心)。import_furniture.py把它写成网格资产的简单碰撞。
+                        "collision": [[round(v, 4) for v in b] for b in mesh.collision()]}
+        # 导入时glTF->UE会不会把左右(Y)镜像，这里不去假设：要求每件的碰撞盒整体左右对称，镜像了也是同一组盒子。
+        mirrored = sorted((b[0], b[1], round(-b[3], 4), round(-b[2], 4), b[4], b[5]) for b in report[name]["collision"])
+        assert mirrored == sorted(tuple(b) for b in report[name]["collision"]), "collision of %s is not symmetric in Y" % name
+        for b in report[name]["collision"]:
+            assert b[0] >= lo[0] - 1e-3 and b[1] <= hi[0] + 1e-3 and b[2] >= lo[1] - 1e-3 and b[3] <= hi[1] + 1e-3 and b[4] >= lo[2] - 1e-3 and b[5] <= hi[2] + 1e-3,                 "collision of %s sticks out of its bounds: %s" % (name, b)
     json.dump(report, open(os.path.join(out_dir, "furniture.json"), "w"), indent=1)
     write_palette(os.path.join(out_dir, "palette.png"))
     if header:
@@ -548,7 +594,7 @@ def main():
     print("%d meshes, triangles min/avg/max = %d/%d/%d" % (len(report), min(tris), sum(tris) // len(tris), max(tris)))
     for name, r in report.items():
         size = [round(r["max"][i] - r["min"][i], 2) for i in range(3)]
-        print("  %-16s tris=%3d  size(depth,width,height)=%s  origin_min=%s" % (name, r["triangles"], size, r["min"]))
+        print("  %-16s tris=%3d  size(depth,width,height)=%s  origin_min=%s  collision=%d" % (name, r["triangles"], size, r["min"], len(r["collision"])))
 
 
 if __name__ == "__main__":

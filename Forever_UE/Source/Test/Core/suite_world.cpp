@@ -564,11 +564,36 @@ namespace {
 	// 测试配置里没有别墅，只有用游戏配置跑时才真的检查。
 	void CheckVillas(TestWorld& world) {
 		TestRun& run = TestRun::Get();
-		size_t villas = 0, badRoomCount = 0, badCapacity = 0, unfurnished = 0, withoutBed = 0, outside = 0, pieces = 0, inhabited = 0;
+		size_t villas = 0, badRoomCount = 0, badCapacity = 0, unfurnished = 0, withoutBed = 0, outside = 0, pieces = 0, inhabited = 0, badGap = 0, wrongSide = 0;
+		string firstBadGap;
 		string firstBad;
 		for (const auto& [buildingName, building] : world.map->GetBuildings()) {
 			if (!building || building->GetType() != "building_residence_low") continue;
 			villas++;
+			{
+				// 楼体四边到地块四边的距离(地图单位)，下标=FACE_WEST/EAST/NORTH/SOUTH：临街(direction)那一侧不要求，其余三侧至少0.2(2m)。
+				const float halfX = building->GetSizeX() * 0.5f, halfY = building->GetSizeY() * 0.5f;
+				const float bodyHalfX = building->GetBodySizeX() * 0.5f, bodyHalfY = building->GetBodySizeY() * 0.5f;
+				const float gaps[4] = {
+					building->GetBodyOffsetX() - bodyHalfX + halfX, halfX - (building->GetBodyOffsetX() + bodyHalfX),
+					building->GetBodyOffsetY() - bodyHalfY + halfY, halfY - (building->GetBodyOffsetY() + bodyHalfY),
+				};
+				for (int side = 0; side < 4; side++) {
+					if (side == building->GetDirection() || gaps[side] >= 0.2f - 0.001f) continue;
+					badGap++;
+					if (firstBadGap.empty()) firstBadGap = buildingName + " side " + to_string(side) + " gap " + to_string(gaps[side]) + " facing " + to_string(building->GetDirection());
+				}
+				// "临街那一侧"有没有搞反：朝向那条边界路的中点，换到楼体局部坐标里应该在楼体的那一侧外面(西/北=坐标小的一侧)。
+				const int facing = building->GetDirection();
+				auto roadIt = building->GetBoundaryRoads().find(facing);
+				if (facing >= 0 && facing < 4 && roadIt != building->GetBoundaryRoads().end() && roadIt->second) {
+					const Node start = roadIt->second->GetStart(), end = roadIt->second->GetEnd();
+					pair<float, float> local = building->WorldToLocal((start.GetX() + end.GetX()) * 0.5f, (start.GetY() + end.GetY()) * 0.5f);
+					const bool ok = facing == FACE_WEST ? local.first < 0.f : facing == FACE_EAST ? local.first > building->GetBodySizeX()
+						: facing == FACE_NORTH ? local.second < 0.f : local.second > building->GetBodySizeY();
+					if (!ok) { wrongSide++; if (firstBadGap.empty()) firstBadGap = buildingName + " faces " + to_string(facing) + " but its road is at local (" + to_string(local.first) + ", " + to_string(local.second) + ")"; }
+				}
+			}
 			size_t villaRooms = 0, furniture = 0, beds = 0;
 			for (Room* room : building->GetRooms()) {
 				if (!room) continue;
@@ -604,6 +629,8 @@ namespace {
 		run.Metric("villa furniture pieces per villa", static_cast<double>(pieces) / static_cast<double>(villas), "");
 		run.Check(badRoomCount == 0, "every villa has exactly one room_villa", firstBad);
 		run.Check(badCapacity == 0, "room_villa is a residence with capacity 6", to_string(badCapacity));
+		run.Check(wrongSide == 0, "the road a villa faces lies beyond the body edge on that side", firstBadGap);
+		run.Check(badGap == 0, "villa bodies keep a 2m gap on the three sides that do not face the street", firstBadGap);
 		run.Check(unfurnished == 0, "every villa is furnished by its building mod", to_string(unfurnished));
 		run.Check(withoutBed == 0, "every villa has at least one bed fixture", to_string(withoutBed));
 		run.Check(outside == 0, "villa furniture and fixtures lie inside the room they are assigned to", firstBad);

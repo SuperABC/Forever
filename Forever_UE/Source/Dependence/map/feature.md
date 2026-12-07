@@ -145,4 +145,4 @@ Core的`Lamps`展开成一盏盏灯(见`Source/Core/map/lamp.md`)，UE层逐盏�
   UE层第一次生成实体时按包围盒抬高)。`count`是这一件的堆叠数量。
 - `RoomFixtureSpec { type; meshPath; u, v, z, yaw; scaleX/Y/Z; scriptModName; milestoneNames; }`：没有`AssetMod`的固定物品。
   网格约定同家具(原点在底面中心、+X朝正面)。`type`是这类东西叫什么(脚本里的`$$self.type`，也用来拼名字)；脚本描述两项都空就没有脚本。
-  弹选项的检测盒不在规格里：UE层取网格包围盒向外扩一圈。阻挡用的盒子和家具同一套(`Forever/Element/FurnitureCollision`)。
+  弹选项的检测盒不在规格里：UE层取网格包围盒向外扩一圈。阻挡和家具同一套：用网格资产自带的简单碰撞(见`Forever/Element/FurnitureCollision.md`)，资产里没有简单碰撞就不挡人。

@@ -83,8 +83,8 @@ void CommerceHighBuilding::LayoutMall(int direction) {
 	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg"));
 	gapMaterial = MegascansMaterial("Damaged_Asphalt_vb1jcedg"); // 和pavement一致
 
-	constexpr float kShop = 250.f;  // 一间店的面积
-	constexpr float kKiosk = 120.f; // 让出车道的那排浅铺
+	constexpr float kShop = 300.f;  // 一间店的面积
+	constexpr float kKiosk = 300.f; // 让出车道的那排浅铺(2026-12-07用户让联排面积全都改成300，和普通铺一样了)
 	constexpr const char* kRestaurantComponent = "component_restaurant";
 
 	// 每间店各自一个component：row用ArrangeRowEach(切出的每间各建一个)，角铺(single)各给一个不重复的componentId。
@@ -135,7 +135,7 @@ void CommerceHighBuilding::LayoutCompact(int direction) {
 	for (int i = 0; i < layers; i++) {
 		floorHeights.push_back(0.4f);
 	}
-	constexpr float size = 120.f; // 联排房间面积
+	constexpr float size = 300.f; // 联排房间面积
 
 	// 每层一个component(componentId=层号)：1个single(room_empty占位)+6个row，row 0~3是营业房，row 4~5是仓库；2台电梯贯穿全楼。
 	for (int level = 0; level < layers; level++) {

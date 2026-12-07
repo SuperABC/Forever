@@ -18,6 +18,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/StaticMesh.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Kismet/GameplayStatics.h"
@@ -1148,11 +1149,6 @@ void ABuildingElement::ClearNearSections() {
 		}
 	}
 	nearFurnitureISM.Empty();
-	if (nearFurnitureCollisionISM) {
-		RemoveInstanceComponent(nearFurnitureCollisionISM);
-		nearFurnitureCollisionISM->DestroyComponent();
-		nearFurnitureCollisionISM = nullptr;
-	}
 }
 
 void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
@@ -1185,7 +1181,6 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 		}
 	}
 
-	TArray<FTransform> collisionBoxes; // 这一层所有家具的包围盒(世界变换，单位立方体缩放)
 	for (auto& pair : transformsByMesh) {
 		TObjectPtr<UInstancedStaticMeshComponent>* found = nearFurnitureISM.Find(pair.Key);
 		UInstancedStaticMeshComponent* ism = found ? found->Get() : nullptr;
@@ -1199,7 +1194,11 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 			ism->SetStaticMesh(mesh);
 			ism->SetupAttachment(elementRoot);
 			ism->SetMobility(EComponentMobility::Static);
-			ism->SetCollisionEnabled(ECollisionEnabled::NoCollision); // 渲染用ISM本身不碰撞，碰撞走下面的包围盒ISM(nearFurnitureCollisionISM)
+			// 碰撞存在网格资产里(简单碰撞的Box，Tools/Furniture/make_furniture.py里和外形一起定、import_furniture.py写进资产)，
+			// 每个实例各自带着资产的盒子挡人。资产里没有碰撞盒的(地毯这类薄片)不开碰撞。
+			const UBodySetup* bodySetup = mesh->GetBodySetup();
+			if (bodySetup && bodySetup->AggGeom.GetElementCount() > 0) FurnitureCollision::ApplyBlockingResponse(ism); // 挡人/物理物体/射线/相机
+			else ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			ism->SetGenerateOverlapEvents(false);
 			ism->SetCastShadow(false); // 室内小件，省阴影开销
 			ism->RegisterComponent();
@@ -1207,46 +1206,6 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 			nearFurnitureISM.Add(pair.Key, ism);
 		}
 		ism->AddInstances(pair.Value, /*bShouldReturnIndices=*/false, /*bWorldSpace=*/true);
-
-		// 碰撞：每件家具按种类拆成几个盒子(FurnitureCollision::GetBoxes，网格局部系，实例变换同家具)。
-		// 地毯这类薄片(整件高度<kMinBlockingHeight)不挡路。
-		const FBoxSphereBounds meshBounds = ism->GetStaticMesh()->GetBounds();
-		const FVector boundsMin = meshBounds.Origin - meshBounds.BoxExtent, boundsMax = meshBounds.Origin + meshBounds.BoxExtent;
-		TArray<FBox> localBoxes;
-		FurnitureCollision::GetBoxes(pair.Key, boundsMin, boundsMax, localBoxes);
-		for (const FTransform& instance : pair.Value) {
-			const FVector scale = instance.GetScale3D();
-			if ((boundsMax.Z - boundsMin.Z) * scale.Z < FurnitureCollision::kMinBlockingHeight) continue;
-			for (const FBox& box : localBoxes) {
-				collisionBoxes.Add(FTransform(
-					instance.GetRotation(),
-					instance.TransformPosition(box.GetCenter()),
-					scale * (box.GetSize() / 100.0))); // 引擎Cube边长100cm
-			}
-		}
-	}
-
-	if (collisionBoxes.Num() > 0) {
-		if (!nearFurnitureCollisionISM) {
-			UStaticMesh* cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-			if (cube) {
-				UInstancedStaticMeshComponent* comp = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient);
-				comp->SetStaticMesh(cube);
-				comp->SetupAttachment(elementRoot);
-				comp->SetMobility(EComponentMobility::Static);
-				comp->SetVisibility(false);
-				comp->SetHiddenInGame(true);
-				comp->SetCastShadow(false);
-				comp->SetGenerateOverlapEvents(false);
-				FurnitureCollision::ApplyBlockingResponse(comp); // 挡人/物理物体/射线/相机，见FurnitureCollision.h
-				comp->RegisterComponent();
-				AddInstanceComponent(comp);
-				nearFurnitureCollisionISM = comp;
-			}
-		}
-		if (nearFurnitureCollisionISM) {
-			nearFurnitureCollisionISM->AddInstances(collisionBoxes, /*bShouldReturnIndices=*/false, /*bWorldSpace=*/true);
-		}
 	}
 }
 

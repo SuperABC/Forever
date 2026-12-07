@@ -14,7 +14,7 @@ const char* RestaurantRoom::GetName() {
 
 void RestaurantRoom::SetProperty() {
 	isWorkspace = true;
-	workspaceCapacity = 5;
+	workspaceCapacity = 2; // 每间餐厅满编2个服务员(2026-12-07用户改，原来5)
 	rent = 2000;
 	isStorage = true;
 	storageType = "storage_restaurant"; // 一点food库存，向汉堡厂拉货

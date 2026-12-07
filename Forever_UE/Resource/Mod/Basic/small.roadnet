@@ -1049,6 +1049,18 @@
 				"x": 112.709556,
 				"y": 87.118657,
 				"z": 1
+			},
+			{
+				"id": 862,
+				"x": 179.274722,
+				"y": 68.494526,
+				"z": 0
+			},
+			{
+				"id": 864,
+				"x": 183.104472,
+				"y": 68.464095,
+				"z": 0
 			}
 		],
 		"roads": [
@@ -1418,7 +1430,7 @@
 			{
 				"id": 74,
 				"a": 71,
-				"b": 73,
+				"b": 864,
 				"ctrl": null,
 				"type": "ground",
 				"asset": "default",
@@ -5461,6 +5473,44 @@
 				"name": "路849",
 				"tree": "",
 				"lamp": ""
+			},
+			{
+				"id": 863,
+				"a": 862,
+				"b": 73,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路74",
+				"tree": "default",
+				"lamp": "default"
+			},
+			{
+				"id": 865,
+				"a": 864,
+				"b": 862,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路74",
+				"tree": "default",
+				"lamp": "default"
 			}
 		],
 		"lots": [
@@ -6115,20 +6165,6 @@
 				"presets": []
 			},
 			{
-				"id": 736,
-				"a": 73,
-				"b": 71,
-				"depth": 4.28,
-				"area": "AREA_RESIDENCE_LOW",
-				"margin": [
-					null,
-					null,
-					null,
-					null
-				],
-				"presets": []
-			},
-			{
 				"id": 737,
 				"a": 30,
 				"b": 369,
@@ -6455,6 +6491,34 @@
 				"a": 245,
 				"b": 243,
 				"depth": 4.39,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 866,
+				"a": 73,
+				"b": 862,
+				"depth": 4.95,
+				"area": "AREA_RESIDENCE_LOW",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": []
+			},
+			{
+				"id": 867,
+				"a": 864,
+				"b": 71,
+				"depth": 4.32,
 				"area": "AREA_RESIDENCE_LOW",
 				"margin": [
 					null,
@@ -8094,7 +8158,7 @@
 				}
 			]
 		},
-		"nextId": 862
+		"nextId": 868
 	},
 	"output": {
 		"nodes": [
@@ -9314,6 +9378,20 @@
 				"x": 112.709556,
 				"y": 87.118657,
 				"z": 1,
+				"type": "plain"
+			},
+			{
+				"id": "n862",
+				"x": 179.274722,
+				"y": 68.494526,
+				"z": 0,
+				"type": "plain"
+			},
+			{
+				"id": "n864",
+				"x": 183.104472,
+				"y": 68.464095,
+				"z": 0,
 				"type": "plain"
 			},
 			{
@@ -10982,7 +11060,7 @@
 			{
 				"name": "路74",
 				"from": "n71",
-				"to": "n73",
+				"to": "n864",
 				"controls": [],
 				"asset": "default",
 				"lanes": [
@@ -16170,6 +16248,42 @@
 				"chain": 6,
 				"order": 0,
 				"reverse": true
+			},
+			{
+				"name": "路74",
+				"from": "n862",
+				"to": "n73",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "default",
+				"lampTag": "default"
+			},
+			{
+				"name": "路74",
+				"from": "n864",
+				"to": "n862",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "default",
+				"lampTag": "default"
 			}
 		],
 		"lots": [
@@ -17551,40 +17665,6 @@
 			{
 				"corners": [
 					[
-						172.525037,
-						68.54816,
-						0
-					],
-					[
-						191.957663,
-						68.393746,
-						0
-					],
-					[
-						191.991671,
-						72.673611,
-						0
-					],
-					[
-						172.559045,
-						72.828025,
-						0
-					]
-				],
-				"margin": [
-					0,
-					0,
-					1,
-					0
-				],
-				"boundary": {
-					"2": 45
-				},
-				"area": "AREA_RESIDENCE_LOW"
-			},
-			{
-				"corners": [
-					[
 						74.44989,
 						54.642103,
 						0
@@ -18417,6 +18497,74 @@
 				],
 				"boundary": {
 					"2": 141
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						172.525037,
+						68.54816,
+						0
+					],
+					[
+						179.274722,
+						68.494526,
+						0
+					],
+					[
+						179.314054,
+						73.44437,
+						0
+					],
+					[
+						172.564369,
+						73.498004,
+						0
+					]
+				],
+				"margin": [
+					0,
+					0,
+					1,
+					0
+				],
+				"boundary": {
+					"2": 281
+				},
+				"area": "AREA_RESIDENCE_LOW"
+			},
+			{
+				"corners": [
+					[
+						183.104472,
+						68.464095,
+						0
+					],
+					[
+						191.957663,
+						68.393746,
+						0
+					],
+					[
+						191.991989,
+						72.71361,
+						0
+					],
+					[
+						183.138798,
+						72.783958,
+						0
+					]
+				],
+				"margin": [
+					0,
+					0,
+					1,
+					0
+				],
+				"boundary": {
+					"2": 45
 				},
 				"area": "AREA_RESIDENCE_LOW"
 			}

@@ -58,7 +58,7 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 	gapMaterial = "/Game/Asset/Building/Material/Pavement.Pavement";
 
 	constexpr const char* kComponent = "component_shop";
-	constexpr float size = 120.f; // 联排房间面积
+	constexpr float size = 300.f; // 联排房间面积
 
 	// 每层一个component(componentId=层号)：1个single(room_empty占位)+6个row，row 0~3是营业房
 	// (整栋都是商店)，row 4~5是仓库；2台电梯贯穿全楼。

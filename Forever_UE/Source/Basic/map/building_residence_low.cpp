@@ -35,7 +35,8 @@ namespace {
 	constexpr int kVillaCount = sizeof(kVillas) / sizeof(kVillas[0]);
 
 	constexpr float kFloorHeight = 0.36f; // 每层3.6m；模板里门窗的竖向尺寸是按这个层高写的
-	constexpr float kMaxAspect = 2.f;     // 楼体长边最多是地块窄边的这么多倍
+	constexpr float kMaxAspect = 2.f;     // 楼体长边最多是窄边的这么多倍
+	constexpr float kSideGap = 0.2f;      // 楼体和地块边线之间留的空隙(2m)，临街那一侧不留
 	constexpr float kMetersPerUnit = 10.f; // 地图单位1=10米
 
 	// 这个槽位是不是这套别墅的客厅(每套正好一个)：客厅用room_villa。
@@ -102,13 +103,19 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	// 八套别墅等概率选一套。
 	const VillaSpec& villa = kVillas[GetRandom(kVillaCount)];
 
-	// 楼体：铺满地块的窄边；长边不超过窄边的kMaxAspect倍时也铺满，超过就限制成窄边的kMaxAspect倍并居中。
+	// 楼体：先从地块里扣掉除临街那一侧以外三边各kSideGap(相邻两栋别墅的窗不会贴在一起；临街那边不留，入户路/车道直接接到路上)，
+	// 剩下的范围里铺满窄边；长边不超过窄边的kMaxAspect倍时也铺满，超过就限制成窄边的kMaxAspect倍并居中。
 	// 模板全是楼体范围内的比例，跟着楼体缩放；朝向只决定模板的北边线(车道/入户路的起点)转到哪条边。
+	// 地块局部系里西=X小的一侧、北=Y小的一侧(和模板、InversePoint同一套)。
 	const float quadX = quad.GetSizeX(), quadY = quad.GetSizeY();
-	const float shortSide = min(quadX, quadY);
-	const float bodyX = min(quadX, shortSide * kMaxAspect), bodyY = min(quadY, shortSide * kMaxAspect);
+	const float gap = min(kSideGap, min(quadX, quadY) * 0.1f); // 地块小得离谱时别把楼体挤没
+	const float gapWest = face == FACE_WEST ? 0.f : gap, gapEast = face == FACE_EAST ? 0.f : gap;
+	const float gapNorth = face == FACE_NORTH ? 0.f : gap, gapSouth = face == FACE_SOUTH ? 0.f : gap;
+	const float availX = quadX - gapWest - gapEast, availY = quadY - gapNorth - gapSouth;
+	const float shortSide = min(availX, availY);
+	const float bodyX = min(availX, shortSide * kMaxAspect), bodyY = min(availY, shortSide * kMaxAspect);
 	if (quadX > 0.f && quadY > 0.f) {
-		footprint = BuildingFootprintSpec{ 0.5f, 0.5f, bodyX / quadX, bodyY / quadY };
+		footprint = BuildingFootprintSpec{ (gapWest + availX * 0.5f) / quadX, (gapNorth + availY * 0.5f) / quadY, bodyX / quadX, bodyY / quadY };
 	}
 
 	basements = 0;
