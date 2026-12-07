@@ -341,7 +341,7 @@
 	"pedestrianNavigation": {
 		"nodes": [
 			{
-				"position": [0.5, 0, 0, 0.4],
+				"position": [0.5, 0, 0, -0.2],
 			},
 			{
 				"position": [0.3, 0.4, 0.1, 1],
@@ -359,15 +359,6 @@
 				"position": [0.7, 0, 0.1, 1],
 				"height": 0.5,
 			},
-			{
-				"position": [0.2, 0.4, 0.1, 0.2],
-			},
-			{
-				"position": [0.8, -0.4, 0.1, 0.2],
-			},
-			{
-				"position": [0.5, 0, 0, -0.2],
-			},
 		],
 		"lines": [
 			{
@@ -382,106 +373,16 @@
 				"begin": [0.1, 0.2, 0.9, -0.2],
 				"end": [0.9, -0.2, 0.9, -0.2],
 			},
+			{
+				"begin": [0.1, 0.2, 0.1, 0.2],
+				"end": [0.9, -0.2, 0.1, 0.2],
+			},
 		],
 		"connections": [
 			{
 				"begin": {
 					"type": "node",
-					"idx": 7,
-				},
-				"end": {
-					"type": "node",
 					"idx": 0,
-				},
-			},
-			{
-				"begin": {
-					"type": "node",
-					"idx": 0,
-				},
-				"end": {
-					"type": "single",
-					"idx": 0,
-				},
-			},
-			{
-				"begin": {
-					"type": "node",
-					"idx": 0,
-				},
-				"end": {
-					"type": "single",
-					"idx": 1,
-				},
-			},
-			{
-				"begin": {
-					"type": "single",
-					"idx": 0,
-				},
-				"end": {
-					"type": "node",
-					"idx": 5,
-				},
-			},
-			{
-				"begin": {
-					"type": "single",
-					"idx": 1,
-				},
-				"end": {
-					"type": "node",
-					"idx": 6,
-				},
-			},
-			{
-				"begin": {
-					"type": "node",
-					"idx": 5,
-				},
-				"end": {
-					"type": "line",
-					"idx": 0,
-					"vertex": 0,
-				},
-			},
-			{
-				"begin": {
-					"type": "node",
-					"idx": 6,
-				},
-				"end": {
-					"type": "line",
-					"idx": 1,
-					"vertex": 0,
-				},
-			},
-			{
-				"begin": {
-					"type": "single",
-					"idx": 2,
-				},
-				"end": {
-					"type": "line",
-					"idx": 0,
-					"vertex": 0,
-				},
-			},
-			{
-				"begin": {
-					"type": "single",
-					"idx": 3,
-				},
-				"end": {
-					"type": "line",
-					"idx": 1,
-					"vertex": 0,
-				},
-			},
-			{
-				"begin": {
-					"type": "node",
-					"idx": 7,
 				},
 				"end": {
 					"type": "outside",
@@ -490,6 +391,17 @@
 			{
 				"begin": {
 					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "line",
+					"idx": 3,
+					"vertex": -1,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
 					"idx": 1,
 				},
 				"end": {
@@ -525,33 +437,58 @@
 			},
 			{
 				"begin": {
-					"type": "single",
-					"idx": 0,
-				},
-				"end": {
 					"type": "node",
 					"idx": 1,
+				},
+				"end": {
+					"type": "line",
+					"idx": 3,
+					"vertex": -1,
 				},
 			},
 			{
 				"begin": {
-					"type": "single",
-					"idx": 0,
-				},
-				"end": {
 					"type": "node",
 					"idx": 2,
 				},
+				"end": {
+					"type": "line",
+					"idx": 3,
+					"vertex": -1,
+				},
 			},
 			{
 				"begin": {
-					"type": "single",
-					"idx": 1,
-				},
-				"end": {
 					"type": "node",
 					"idx": 3,
 				},
+				"end": {
+					"type": "line",
+					"idx": 3,
+					"vertex": -1,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 4,
+				},
+				"end": {
+					"type": "line",
+					"idx": 3,
+					"vertex": -1,
+				},
+			},
+			{
+				"begin": {
+					"type": "single",
+					"idx": 0,
+				},
+				"end": {
+					"type": "line",
+					"idx": 3,
+					"vertex": -1,
+				},
 			},
 			{
 				"begin": {
@@ -559,8 +496,55 @@
 					"idx": 1,
 				},
 				"end": {
-					"type": "node",
-					"idx": 4,
+					"type": "line",
+					"idx": 3,
+					"vertex": -1,
+				},
+			},
+			{
+				"begin": {
+					"type": "single",
+					"idx": 2,
+				},
+				"end": {
+					"type": "line",
+					"idx": 0,
+					"vertex": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "single",
+					"idx": 3,
+				},
+				"end": {
+					"type": "line",
+					"idx": 1,
+					"vertex": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "line",
+					"idx": 0,
+					"vertex": 0,
+				},
+				"end": {
+					"type": "line",
+					"idx": 3,
+					"vertex": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "line",
+					"idx": 1,
+					"vertex": 0,
+				},
+				"end": {
+					"type": "line",
+					"idx": 3,
+					"vertex": 1,
 				},
 			},
 			{
@@ -612,7 +596,7 @@
 			{
 				"begin": {
 					"type": "row",
-					"idx": 3,
+					"idx": 1,
 				},
 				"end": {
 					"type": "line",
@@ -623,7 +607,7 @@
 			{
 				"begin": {
 					"type": "row",
-					"idx": 1,
+					"idx": 3,
 				},
 				"end": {
 					"type": "line",

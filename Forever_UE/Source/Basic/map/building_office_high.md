@@ -14,9 +14,9 @@
 ## 三档密度与办公楼
 
 - `GetPower`只在对应类型和密度的分区返回`1.f`：`AREA_{RESIDENCE,COMMERCE,INDUSTRY,OFFICE}_{HIGH,MIDDLE,LOW}`。
-- **办公楼(高密度 `OfficeHighBuilding`)**：权重分区只有 `AREA_OFFICE_HIGH`(已不在 `AREA_TEST`)。面积 `RandomAcreage()=8000+8000*rand`(8000~16000线性随机)，min 8000、max 16000。`Layout()` 只用 `preset_office_circle_*` 三个模板：地下1层 `pg+`(1个 `room_parking`)、地上固定2层(1楼 `fg+-`：4 single + 6 row，2楼 `fu+-`：5 single + 7 row，其中每层 single 1、2 是 `room_empty`，其余 single 和所有 row 都是 `room_office`，row 面积120；整栋楼一个 `component_office`)，没有电梯；footprint 占地块80%居中，朝向偏好短边正对的路，登记 `brick`→Brick、`pavement`→Pavement 标签材质，`gapMaterial`=Pavement。中/低密度办公楼仍是住宅布局的拷贝。
+- **布局已清空(用户 2026-12-07，等重新设计)**：`Layout()` 只设 `basements=0`、`layers=0`、清空 `floorHeights`——0层建筑渲染层不生成 Element、空隙不铺、不挂脚本，落在这档分区上的地块就是一块空地(同 `building_residence_middle` 进深不够时的做法)。面积/`GetPower` 仍保留，所以分区照样会被它占住；`basic.cpp` 依赖表里不再为它声明任何房间/组件。
 
 ## 依赖关系
 
-- 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；用字符串引用`room_*`/`component_*`里各类型的id(Basic层文件间不互相`#include`)。
+- 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；(清空后不再引用任何`room_*`/`component_*`)。
 - 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModBuildings`注册七个类型，依赖表声明所需的component/room/script)；`zone_*.cpp`(`Residence{High,Middle,Low}Zone::Layout()`内部建筑分别引用`building_residence_{high,middle,low}`)；`traffic/station_*`(火车站楼/机场楼的`stationMod`指向`station_train`/`station_air`，依赖表里是站点依赖楼，楼不依赖站点)。

@@ -719,6 +719,29 @@ namespace {
 		run.Check(bad == 0, "commerce low: supermarkets have a parking basement + one shop + warehouses, stall blocks are one storey of paired shops", firstBad);
 	}
 
+	// 低密度办公楼(2026-12-07)是高密度办公楼的原样拷贝：地下1层停车库(1个room_parking)+地上2层办公室/占位房间。
+	void CheckOfficeLow(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		size_t buildings = 0, bad = 0;
+		string firstBad;
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			if (!building || building->GetType() != "building_office_low") continue;
+			buildings++;
+			map<string, int> types; size_t slots = 0;
+			for (Room* room : building->GetRooms()) {
+				if (!room) continue;
+				types[room->GetType() + "@" + to_string(room->GetLayer())]++;
+				slots += room->GetParkingSlots().size();
+			}
+			const bool ok = building->GetBasementCount() == 1 && building->GetLayerCount() == 2 && types["room_parking@-1"] == 1 && slots > 0
+				&& types["room_empty@0"] == 2 && types["room_empty@1"] == 2 && types["room_office@0"] >= 2 && types["room_office@1"] >= 3 && types.size() == 5;
+			if (!ok) { bad++; if (firstBad.empty()) { firstBad = name + ":"; for (const auto& [t, c] : types) firstBad += " " + t + "x" + to_string(c); } }
+		}
+		run.Metric("office low buildings", static_cast<double>(buildings), "");
+		if (buildings == 0) { run.Note("no building_office_low in this world, its rules are not exercised"); return; }
+		run.Check(bad == 0, "office low: same as office high - a parking basement plus two storeys of offices with two empty slots each", firstBad);
+	}
+
 	// 加载界面预热用的Asset::CollectRegisteredMeshes：每个启用的物品mod都列出来，汉堡带网格。
 	void CheckRegisteredMeshes() {
 		TestRun& run = TestRun::Get();
@@ -1034,6 +1057,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckVillas(world);
 	CheckCommerceMiddle(world);
 	CheckCommerceLow(world);
+	CheckOfficeLow(world);
 	CheckRegisteredMeshes();
 	CheckSignalGroups(world);
 	CheckJunctionRespawn(world);

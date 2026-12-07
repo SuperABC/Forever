@@ -66,17 +66,13 @@
 				"position": [0.7, 0, 0.1, 1],
 				"height": 0.5,
 			},
+		],
+		"lines": [
 			{
-				"position": [0.5, 0, 0.1, 0],
-			},
-			{
-				"position": [0.3, 0.2, 0.1, 0],
-			},
-			{
-				"position": [0.7, -0.2, 0.1, 0],
+				"begin": [0.3, 0.4, 0.1, 0.2],
+				"end": [0.7, 0, 0.1, 0.2],
 			},
 		],
-		"lines": [],
 		"connections": [
 			{
 				"begin": {
@@ -99,51 +95,34 @@
 			{
 				"begin": {
 					"type": "node",
-					"idx": 2,
+					"idx": 0,
 				},
 				"end": {
+					"type": "line",
+					"idx": 0,
+					"vertex": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "line",
+					"idx": 0,
+					"vertex": 1,
+				},
+			},
+			{
+				"begin": {
 					"type": "single",
 					"idx": 0,
 				},
-			},
-			{
-				"begin": {
-					"type": "node",
-					"idx": 2,
-				},
 				"end": {
-					"type": "node",
-					"idx": 3,
-				},
-			},
-			{
-				"begin": {
-					"type": "node",
-					"idx": 2,
-				},
-				"end": {
-					"type": "node",
-					"idx": 4,
-				},
-			},
-			{
-				"begin": {
-					"type": "node",
-					"idx": 3,
-				},
-				"end": {
-					"type": "node",
+					"type": "line",
 					"idx": 0,
-				},
-			},
-			{
-				"begin": {
-					"type": "node",
-					"idx": 4,
-				},
-				"end": {
-					"type": "node",
-					"idx": 1,
+					"vertex": -1,
 				},
 			},
 		],

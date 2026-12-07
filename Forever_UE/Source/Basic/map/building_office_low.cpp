@@ -11,6 +11,17 @@ using namespace std;
 namespace {
 	constexpr const char* kComponent = "component_residence";
 	constexpr int kComponentId = 0;
+
+	// 材质(2026-12-07用户给的清单)：外墙(模板里所有outside_*标签)每栋从池子里随机挑一种，室内墙面/地面不登记(默认白)；
+	// 铺地pavement和楼体与地块之间的空隙用Old_Road。
+	const char* const kWalls[] = { "Rough_Concrete_tjznfbrcw", "Thai_Brick_Wall_tgshdjwk", "Building_Wall_Brick_Yellow_thklcbdk",
+		"Cracked_Mud_Wall_th5kfeedy", "Cast_In_Situ_Concrete_sdmicisb" };
+	const char* const kWallTags[] = { "outside_periphery", "outside_yard", "outside_gate", "outside_stair" };
+	constexpr const char* kGroundMaterial = "Old_Road_pkigU0";
+
+	std::string MegascansMaterial(const char* folder) {
+		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
+	}
 }
 
 int OfficeLowBuilding::count = 0;
@@ -28,20 +39,19 @@ void OfficeLowBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit,
 }
 
 float OfficeLowBuilding::RandomAcreage() {
-	return 2000.f * powf(1.f + GetRandom(1000) / 1000.f * 2.f, 2);
+	return 4000.f + 4000.f * GetRandom(1000) / 1000.f; // 4000~8000线性随机(2026-12-07用户改)
 }
 
 float OfficeLowBuilding::GetAcreageMin() {
-	return 2000.f;
+	return 4000.f;
 }
 
 float OfficeLowBuilding::GetAcreageMax() {
-	return 18000.f;
+	return 8000.f;
 }
 
 void OfficeLowBuilding::Layout(int& direction, const Quad& quad,
 	const std::unordered_map<int, Road*>& boundaryRoads) {
-	// layout照抄住宅(模板/电梯/楼层数分档都一样)，房间换成办公室；不挂住宅的entity_event示例脚本。
 	// direction对显式占位是真实方向，权重CDF/FillRemainder落地时是-1：-1时从boundaryRoads随机
 	// 挑一个有真实边界路的方向回写，行人/车辆导航的"outside"端点要靠它找到该连的路，见
 	// building_mod.h的Layout()注释。
@@ -54,163 +64,52 @@ void OfficeLowBuilding::Layout(int& direction, const Quad& quad,
 			direction = candidates[GetRandom(static_cast<int>(candidates.size()))];
 		}
 	}
-
-	footprint = BuildingFootprintSpec{ 0.5f, 0.5f, 0.8f, 0.8f }; // 楼体占地块80%，居中
-	basements = 1;
-	// 楼层数按地块面积分档。
-	if (quad.GetAcreage() < 5000.f) {
-		layers = 3 + GetRandom(3);
-	} else if (quad.GetAcreage() < 10000.f) {
-		layers = 6 + GetRandom(4);
-	} else {
-		layers = 10 + GetRandom(5);
-	}
-	floorHeights.clear();
-	floorHeights.push_back(0.4f); // 地下室
-	// 地上每层高度统一0.4，不循环取不同值。
-	for (int i = 0; i < layers; i++) {
-		floorHeights.push_back(0.4f);
-	}
-
-	// 建筑大门：骨骼动画门(目前所有门共用测试门)。只有corridor的门洞带了"entrance"这个tag才会用到这份
-	// spec，见Core/map/door.h的ResolveDoorSpec。
-	doorSpecs["entrance"].mesh = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/SKM_door_with_cardreader.SKM_door_with_cardreader";
-	doorSpecs["entrance"].animClass = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/ABP_Door.ABP_Door_C";
-
-	constexpr const char* kComponent = "component_office";
-	constexpr int kComponentId = 0;
-
-	// 按quad尺寸分档随机选一套模板组合(layout 0-3)+房间槽位密度(size)。只有layout==1/3的模板
-	// (preset_lobby_wing_*/preset_nshape_double_*)带电梯井道，AssignElevator靠它们产出Elevator几何。
-	// 偏好方向只有在boundaryRoads里确实有非空条目时才采用，否则保留上面兜底出来的direction
-	// (否则outside端点会查不到路)。
-	int layout = 0;
-	float size = 120.f;
-	int preferredDirection = direction;
-	if (quad.GetSizeX() <= 3.f || quad.GetSizeY() <= 3.f) {
-		layout = 0;
-		size = 40.f;
-		if (quad.GetSizeX() > 3.f) preferredDirection = FACE_WEST + GetRandom(2);
-		if (quad.GetSizeY() > 3.f) preferredDirection = FACE_NORTH + GetRandom(2);
-	} else if (quad.GetSizeX() <= 6.f || quad.GetSizeY() <= 6.f) {
-		layout = GetRandom(2);
-		size = 160.f;
-		if (quad.GetSizeX() > 6.f) preferredDirection = layout * 2 + GetRandom(2);
-		if (quad.GetSizeY() > 6.f) preferredDirection = 2 - layout * 2 + GetRandom(2);
-	} else if (quad.GetSizeX() <= 9.f || quad.GetSizeY() <= 9.f) {
-		layout = 2;
-		size = 120.f;
-		if (quad.GetSizeX() > 9.f) preferredDirection = FACE_WEST + GetRandom(2);
-		if (quad.GetSizeY() > 9.f) preferredDirection = FACE_NORTH + GetRandom(2);
-	} else {
-		layout = 3;
-		size = 120.f;
-		if (quad.GetSizeX() > quad.GetSizeY()) preferredDirection = FACE_WEST + GetRandom(2);
-		else preferredDirection = FACE_NORTH + GetRandom(2);
-	}
+	// 以下原先是从building_office_high原样搬来的(2026-12-07，高密度随后被清空)；后来改了材质、面积(4000~8000)和朝向(长边临街)。
+	// 偏好方向：长边朝向正对的路(门口对着长边，用户2026-12-07改；高密度是短边)，只有boundaryRoads里确实有非空条目时才采用，
+	// 否则保留上面兜底出来的direction。
+	int preferredDirection = quad.GetSizeX() > quad.GetSizeY() ? FACE_NORTH + GetRandom(2) : FACE_WEST + GetRandom(2);
 	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
 	if (resolvedDirection >= 0) direction = resolvedDirection;
 
-	if (layout == 0) {
-		AssignFloor(-1, "preset_straight_linear_bg+", direction);
-		ArrangeRow(-1, 0, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_office", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_straight_linear_fg+-", direction);
-		ArrangeRow(0, 0, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_office", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_straight_linear_fu+-", direction);
-			ArrangeRow(i, 0, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_office", size, kComponent, kComponentId);
-		}
-	} else if (layout == 1) {
-		AssignFloor(-1, "preset_lobby_wing_bg+", direction);
-		ArrangeRow(-1, 0, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 2, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 3, "room_office", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_lobby_wing_fg+-", direction);
-		ArrangeRow(0, 0, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_office", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_lobby_wing_fu+-", direction);
-			ArrangeRow(i, 0, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_office", size, kComponent, kComponentId);
-		}
-		AssignElevator(0, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
-		AssignElevator(1, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
-	} else if (layout == 2) {
-		AssignFloor(-1, "preset_lshape_double_bg+", direction);
-		AssignRoom(-1, 0, "room_office", kComponent, kComponentId);
-		AssignRoom(-1, 1, "room_office", kComponent, kComponentId);
-		ArrangeRow(-1, 0, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 2, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 3, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 4, "room_office", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_lshape_double_fg+-", direction);
-		AssignRoom(0, 0, "room_office", kComponent, kComponentId);
-		AssignRoom(0, 1, "room_office", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 4, "room_office", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_lshape_double_fu+-", direction);
-			AssignRoom(i, 0, "room_office", kComponent, kComponentId);
-			AssignRoom(i, 1, "room_office", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 4, "room_office", size, kComponent, kComponentId);
-		}
-	} else { // layout == 3
-		AssignFloor(-1, "preset_nshape_double_bg+", direction);
-		AssignRoom(-1, 0, "room_empty", kComponent, kComponentId); // 占位槽位，不铺真实房间
-		AssignRoom(-1, 1, "room_office", kComponent, kComponentId);
-		AssignRoom(-1, 2, "room_office", kComponent, kComponentId);
-		ArrangeRow(-1, 0, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 1, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 2, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 3, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 4, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 5, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 6, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(-1, 7, "room_office", size, kComponent, kComponentId);
-		AssignFloor(0, "preset_nshape_double_fg+-", direction);
-		AssignRoom(0, 0, "room_empty", kComponent, kComponentId);
-		AssignRoom(0, 1, "room_office", kComponent, kComponentId);
-		AssignRoom(0, 2, "room_office", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 4, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 5, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 6, "room_office", size, kComponent, kComponentId);
-		ArrangeRow(0, 7, "room_office", size, kComponent, kComponentId);
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_nshape_double_fu+-", direction);
-			AssignRoom(i, 0, "room_empty", kComponent, kComponentId);
-			AssignRoom(i, 1, "room_office", kComponent, kComponentId);
-			AssignRoom(i, 2, "room_office", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 4, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 5, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 6, "room_office", size, kComponent, kComponentId);
-			ArrangeRow(i, 7, "room_office", size, kComponent, kComponentId);
-		}
-		AssignElevator(0, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
-		AssignElevator(1, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
+	footprint = BuildingFootprintSpec{ 0.5f, 0.5f, 0.8f, 0.8f }; // 楼体占地块80%，居中
+	// office_circle：地下1层pg+(停车库)，地上2层(1楼fg+-、2楼fu+-)；一楼/地下室行人导航2026-12-07重做过(Saved/OfficeLowLayoutGen/gen_ol.py)，
+	// 一楼北边那条线要求楼体进深<=80m(低密度最多约72m)。
+	basements = 1;
+	layers = 2;
+	floorHeights.clear();
+	floorHeights.push_back(0.4f); // 地下室
+	for (int i = 0; i < layers; i++) {
+		floorHeights.push_back(0.4f);
+	}
+	const std::string wallMaterial = MegascansMaterial(kWalls[GetRandom(static_cast<int>(sizeof(kWalls) / sizeof(kWalls[0])))]);
+	for (const char* tag : kWallTags) {
+		SetSurfaceMaterial(tag, wallMaterial);
+	}
+	SetSurfaceMaterial("pavement", MegascansMaterial(kGroundMaterial));
+	// 楼体与建筑范围之间的空隙也铺Old_Road。
+	gapMaterial = MegascansMaterial(kGroundMaterial);
+
+	constexpr const char* kComponent = "component_office";
+	constexpr int kComponentId = 0;
+	constexpr float size = 120.f; // 联排房间面积
+
+	AssignFloor(-1, "preset_office_circle_pg+", direction);
+	AssignRoom(-1, 0, "room_parking", kComponent, kComponentId);
+	AssignParking(-1, 0, 0, 0.4f, { "car" });
+	AssignParking(-1, 0, 1, 0.4f, { "car" });
+	AssignFloor(0, "preset_office_circle_fg+-", direction); // 4个single(1、2是empty) + 6个row
+	for (int slot = 0; slot < 4; slot++) {
+		AssignRoom(0, slot, slot == 1 || slot == 2 ? "room_empty" : "room_office", kComponent, kComponentId);
+	}
+	for (int row = 0; row < 6; row++) {
+		ArrangeRow(0, row, "room_office", size, kComponent, kComponentId);
+	}
+	AssignFloor(1, "preset_office_circle_fu+-", direction); // 5个single(1、2是empty) + 7个row
+	for (int slot = 0; slot < 5; slot++) {
+		AssignRoom(1, slot, slot == 1 || slot == 2 ? "room_empty" : "room_office", kComponent, kComponentId);
+	}
+	for (int row = 0; row < 7; row++) {
+		ArrangeRow(1, row, "room_office", size, kComponent, kComponentId);
 	}
 }
 

@@ -8,11 +8,6 @@
 
 using namespace std;
 
-namespace {
-	constexpr const char* kComponent = "component_residence";
-	constexpr int kComponentId = 0;
-}
-
 int IndustryHighBuilding::count = 0;
 
 IndustryHighBuilding::IndustryHighBuilding() : id(count++) {
@@ -25,46 +20,11 @@ const char* IndustryHighBuilding::GetName() {
 
 void IndustryHighBuilding::Layout(int& direction, const Quad& quad,
 	const std::unordered_map<int, Road*>& boundaryRoads) {
-	if (direction < 0) {
-		std::vector<int> candidates;
-		for (auto& [dir, road] : boundaryRoads) {
-			if (road) candidates.push_back(dir);
-		}
-		if (!candidates.empty()) {
-			direction = candidates[GetRandom(static_cast<int>(candidates.size()))];
-		}
-	}
-
-	// 同ResidenceBuilding：偏好方向在boundaryRoads里有路才采用。
-	int preferredDirection = quad.GetSizeX() > quad.GetSizeY() ? FACE_NORTH + GetRandom(2) : FACE_WEST + GetRandom(2);
-	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
-	if (resolvedDirection >= 0) direction = resolvedDirection;
-
-	footprint = BuildingFootprintSpec{ 0.5f, 0.5f, 0.8f, 0.8f };
-	SetSurfaceMaterial("clay", "/Game/Asset/Building/Material/Clay.Clay");
-	// 楼体与建筑范围之间的空隙铺黏土材质。
-	gapMaterial = "/Game/Asset/Building/Material/Clay.Clay";
-
-	constexpr const char* kComponent = "component_manufacture";
-	constexpr int kComponentId = 0;
-	FloorAssetSpec assets;
-	assets.wallMaterial = "/Game/Asset/Building/Material/White.White";
-
-	// common_single：地下1层pg+(停车库)、地上1层fg-，显式赋值不依赖BuildingMod基类默认值。
-	basements = 1;
-	layers = 1;
-	floorHeights.assign(basements + layers, 0.6f);
-	if (basements > 0) floorHeights[0] = 0.4f; // 地下停车库4米(原6米，楼体上不去)
-
-	AssignFloor(-1, "preset_common_single_pg+", direction, assets);
-	AssignRoom(-1, 0, "room_parking", kComponent, kComponentId);
-	AssignParking(-1, 0, 0, 0.5f, { "truck", "car" });
-	AssignParking(-1, 0, 1, 0.5f, { "truck", "car" });
-	AssignParking(-1, 0, 2, 0.5f, { "truck", "car" });
-	AssignFloor(0, "preset_common_single_fg-", direction, assets);
-	// 三种工坊房间等概率随机选一种：小麦/牛肉/汉堡工厂。
-	static const char* const kFactoryRooms[] = { "room_farm", "room_ranch", "room_food_factory" };
-	AssignRoom(0, 0, kFactoryRooms[GetRandom(3)], kComponent, kComponentId);
+	// 用户2026-12-07清空了这类楼的布局，等重新设计：0层，渲染层不生成Element、空隙不铺、不挂脚本，地块就是一块空地
+	// (同building_residence_middle进深不够时的做法)。
+	basements = 0;
+	layers = 0;
+	floorHeights.clear();
 }
 
 void IndustryHighBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

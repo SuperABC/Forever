@@ -33,7 +33,6 @@
   - 迷你工程挂 Forever 模块才能建父类在主程序里的蓝图，步骤同载具蓝图（`Forever_Mod/README.md`）。打包版 pak 挂载这条路径还没实测过。
 - [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorComponent.md`）。
 - [ ] **窗户 mesh**：窗户资产有问题已经去掉显示，现在门窗只是墙上的几何缺口（`building.md`、`ForeverBuildingFrameworkComponent.md`）。
-- [ ] **材质标签语义与材质名分离**：`.layout` 里地板/天花板的 `tag` 和墙的 `wallTags` 现在直接用材质名当标签(`brick`/`concrete`/`clay`/`roof`/`pavement`/`specular`/`stone`)，建筑 mod 再用 `SetSurfaceMaterial("brick", ".../Brick.Brick")` 翻成材质，标签和材质其实是一回事：同一个 layout 模板想换一种外墙材质，要么登记一个名不副实的映射("brick"→混凝土)，要么改模板里的标签。标签应该只表示部位语义(比如 `middle`/`side`/`gate`/`roof`)，具体用什么材质完全由建筑 mod 的登记表决定。要做的：定一套部位标签，改所有 `.layout`(含 `Tools/LayoutEditor` 的标签选项)和各 `building_*` mod 的登记（`Dependence/map/building_mod.md`、`Core/map/building.md`、`Basic/map/building_*.md`、`BuildingElement.md`）。
 - [ ] **园区内部道路**：园区里的道路没有模型（`ForeverZoneFrameworkComponent.md`）。
 - [ ] **树和灯避开园区建筑行人出入口**：行道树、路灯摆放时不避开园区里建筑的行人出入口（`ForeverVegetationFrameworkComponent.md`、`lamp.md`）。
 - [ ] **地形资产**：地形现在只显示纹理(`TerrainMod::SetMaterial`)，地形上没有任何摆放物。要让地形 mod 也能声明自己地形上的物件：森林地形带树、山体地形带石头等，按地形覆盖范围撒、避开路网和地块，远处走 HISM/LOD。现在只有建筑和绿化 mod 能摆树(`AddTreeLine`/`AddTreeArea` → Core Vegetation)，地形 mod 没有这类接口（`terrain_mod.md`、`Core/map/vegetation.md`、`ForeverTerrainFrameworkComponent.md`）。
@@ -55,6 +54,7 @@
 - [ ] **天气音效**：雨雪音效、雷声没做，闪电也没有（`ForeverWeatherFrameworkComponent.md`）。
 - [ ] **对话历史记录**：说过的对话没有地方回看（`SectionSpeakingWidget.md`）。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。
+- [ ] **房间按tag加权随机分配**：建筑 mod 现在只能用 `AssignRoom`/`ArrangeRow` 写死具体的房间 id(`room_shop`/`room_restaurant`…)，而建筑不知道当前启用了哪些房间 mod，所以商场里没法放理发店、宠物店、手机店这类后加的特定房间。要做的：房间 mod 注册时声明自己支持的 tag(比如 `shop`/`food`)和权重，建筑 mod 分配房间时可以只给 tag，Core 在已启用的房间里按 tag 分类后加权随机挑具体房间；component 也要能跟着选(或由房间声明)。（`Dependence/map/room_mod.md`、`Dependence/map/room_factory.md`、`Dependence/map/building_mod.md`、`Core/map/building.md`）
 
 ## 玩法
 
