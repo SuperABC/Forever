@@ -685,6 +685,40 @@ namespace {
 		run.Check(emptyLevels == 0, "commerce middle: every storey has rooms", firstBad);
 	}
 
+	// 低密度商业(building_commerce_low)：超市=地下一层停车场(一个room_parking，有车位)+1楼一个超市(room_shop)+若干仓库；
+	// 路边摊=单层、全是room_shop、前后两排间数一样(偶数间)。游戏配置里没启用时什么都不查。
+	void CheckCommerceLow(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		size_t buildings = 0, markets = 0, stalls = 0, bad = 0;
+		string firstBad;
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			if (!building || building->GetType() != "building_commerce_low") continue;
+			buildings++;
+			map<string, int> types; size_t slots = 0;
+			for (Room* room : building->GetRooms()) {
+				if (!room) continue;
+				types[room->GetType() + "@" + to_string(room->GetLayer())]++;
+				slots += room->GetParkingSlots().size();
+			}
+			const bool market = building->GetBasementCount() == 1;
+			bool ok;
+			if (market) {
+				markets++;
+				ok = building->GetLayerCount() == 1 && types["room_parking@-1"] == 1 && types["room_shop@0"] == 1 && types["room_warehouse@0"] >= 1 && slots > 0
+					&& types.size() == 3;
+			} else {
+				stalls++;
+				const int shops = types["room_shop@0"];
+				ok = building->GetLayerCount() == 1 && types.size() == 1 && shops >= 4 && shops % 2 == 0;
+			}
+			if (!ok) { bad++; if (firstBad.empty()) { firstBad = name + ":"; for (const auto& [t, c] : types) firstBad += " " + t + "x" + to_string(c); } }
+		}
+		run.Metric("commerce low buildings", static_cast<double>(buildings), "");
+		if (buildings == 0) { run.Note("no building_commerce_low in this world, its rules are not exercised"); return; }
+		run.Note("commerce low: " + to_string(markets) + " supermarkets, " + to_string(stalls) + " street-stall blocks");
+		run.Check(bad == 0, "commerce low: supermarkets have a parking basement + one shop + warehouses, stall blocks are one storey of paired shops", firstBad);
+	}
+
 	// 加载界面预热用的Asset::CollectRegisteredMeshes：每个启用的物品mod都列出来，汉堡带网格。
 	void CheckRegisteredMeshes() {
 		TestRun& run = TestRun::Get();
@@ -999,6 +1033,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckPlacedAssets(world);
 	CheckVillas(world);
 	CheckCommerceMiddle(world);
+	CheckCommerceLow(world);
 	CheckRegisteredMeshes();
 	CheckSignalGroups(world);
 	CheckJunctionRespawn(world);

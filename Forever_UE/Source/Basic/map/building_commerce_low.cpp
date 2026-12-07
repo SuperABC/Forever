@@ -9,8 +9,45 @@
 using namespace std;
 
 namespace {
-	constexpr const char* kComponent = "component_residence";
-	constexpr int kComponentId = 0;
+	// 两种布局(设计见building_commerce_low.md)，模板北=临街面，都由一次性脚本生成(备份在Saved/CommerceLowLayoutGen)：
+	//   超市 preset_commerce_market_{pg+,fg-}：1楼一个大超市(single 0)+后排仓库(row 0)，地下一层停车场(single 0，南北两段车位)；
+	//   路边摊 preset_commerce_stalls_<n>：单层前后两排各n间摊位(single 0~n-1前排、n~2n-1后排)，n=2~12。
+	enum CommercePlan { PLAN_MARKET, PLAN_STALLS };
+
+	constexpr const char* kComponent = "component_shop";
+	constexpr float kSideGap = 0.2f;              // 楼体四周和地块边线之间的空隙
+	// 选布局(楼体开间/进深，地图单位)：超市要开间>=50m、进深>=40m(坡道/停车场/仓库排是固定尺寸，检查脚本验到这里)；
+	// 路边摊要开间>=30m、进深>=22m(摊位块17m深，前后还要有广场)。都能用就随机，都不能用退回路边摊。
+	constexpr float kMarketMinFrontage = 5.f;
+	constexpr float kMarketMinDepth = 4.f;
+	constexpr float kStallsMinFrontage = 3.f;
+	constexpr float kStallsMinDepth = 2.2f;
+	// 路边摊：摊位块两头各留4m过道，摊位宽按11m(2026-12-07用户让面积翻倍，原来5.5m)取整算间数，限制在模板有的2~12间里。
+	constexpr float kStallEndGap = 0.4f;
+	constexpr float kStallWidth = 1.1f;
+	constexpr int kMinStalls = 2;
+	constexpr int kMaxStalls = 12;
+
+	// 材质(2026-12-07用户给的清单，都是Megascans/Building下的素材文件夹)。
+	// 超市：外墙每栋从池子里随机挑两种不一样的，入口门厅(outside_gate*)一种、其余主体(超市、仓库、走廊，含临街立面_front)另一种(用户定)。
+	const char* const kMarketWalls[] = {
+		"Red_Brick_Wall_tgzpcj3bw", "Old_Plaster_Wall_tihgbicfw", "Stone_Wall_vknfbie", "Decorative_Stone_Tiles_vctnaiwo", "Slate_Stone_Wall_vixiefh",
+	};
+	constexpr int kMarketWallCount = sizeof(kMarketWalls) / sizeof(kMarketWalls[0]);
+	const char* const kMarketWallTags[] = { "outside_market", "outside_warehouse", "outside_corridor" };
+	// 路边摊：每栋随机一种，柱子和背靠背那面墙(摊位里看到的那面是inside_stall)都用它。(Rosso_Levanto_Marble用户嫌不好看，去掉了)
+	const char* const kStallWalls[] = { "Smooth_Concrete_Wall_uhnlfbvn", "Cracked_Mud_Wall_th5kfeedy" };
+	constexpr int kStallWallCount = sizeof(kStallWalls) / sizeof(kStallWalls[0]);
+	const char* const kStallWallTags[] = {
+		"outside_pillar", "outside_pillar_front", "inside_pillar", "inside_pillar_front", "outside_stall", "inside_stall",
+	};
+	// 地面(两种布局所有楼层)和楼体四周的空隙。
+	constexpr const char* kFloorMaterial = "Concrete_Floor_Tiles_vl0mfjzfw";
+
+	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
+	std::string MegascansMaterial(const char* folder) {
+		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
+	}
 }
 
 int CommerceLowBuilding::count = 0;
@@ -36,106 +73,69 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 		}
 	}
 
-	float scaleX = 0.6f;
-	float scaleY = 0.6f;
-	if (quad.GetSizeX() < 6.f) scaleX = (quad.GetSizeX() - 2.4f) / quad.GetSizeX();
-	if (quad.GetSizeY() < 6.f) scaleY = (quad.GetSizeY() - 2.4f) / quad.GetSizeY();
-	footprint = BuildingFootprintSpec{ 0.5f, 0.5f, scaleX, scaleY };
-
-	// 同ResidenceBuilding：偏好方向在boundaryRoads里有非空条目才采用。
+	// 偏好方向：长边正对的路(超市和路边摊都要开间宽)，只有那条边确实有路时才采用。原来是短边朝路。
 	int preferredDirection = (quad.GetSizeX() > quad.GetSizeY())
-		? (FACE_WEST + GetRandom(2))
-		: (FACE_NORTH + GetRandom(2));
+		? (FACE_NORTH + GetRandom(2))
+		: (FACE_WEST + GetRandom(2));
 	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
 	if (resolvedDirection >= 0) direction = resolvedDirection;
 
-	// 商店大门：骨骼动画门，有名字可以交互("敲门")，照抄vehicle_basic.script的
-	// game_start->add_option模式，见Resource/Story/door_shop_entrance.script。
-	doorSpecs["entrance"].mesh = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/SKM_door_with_cardreader.SKM_door_with_cardreader";
-	doorSpecs["entrance"].animClass = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/ABP_Door.ABP_Door_C";
-	doorSpecs["entrance"].name = "商店大门";
-	doorSpecs["entrance"].milestoneNames = { "door_shop_entrance" };
+	// 楼体占满地块，四周各留固定kSideGap的空隙(铺地面材质)。
+	const float quadX = quad.GetSizeX(), quadY = quad.GetSizeY();
+	footprint = BuildingFootprintSpec{ 0.5f, 0.5f,
+		max(0.f, quadX - 2.f * kSideGap) / quadX, max(0.f, quadY - 2.f * kSideGap) / quadY };
+	const bool depthAlongX = direction == FACE_WEST || direction == FACE_EAST;
+	const float bodyX = footprint.sizeRatioX * quadX, bodyY = footprint.sizeRatioY * quadY;
+	const float frontage = depthAlongX ? bodyY : bodyX, depth = depthAlongX ? bodyX : bodyY;
 
-	constexpr const char* kComponent = "component_shop";
-	constexpr int kComponentId = 0;
+	std::vector<int> plans;
+	if (frontage >= kMarketMinFrontage && depth >= kMarketMinDepth) plans.push_back(PLAN_MARKET);
+	if (frontage >= kStallsMinFrontage && depth >= kStallsMinDepth) plans.push_back(PLAN_STALLS);
+	const int plan = plans.empty() ? PLAN_STALLS : plans[GetRandom(static_cast<int>(plans.size()))];
+
+	// 地面：没标签的地面走楼层资产floorMaterial，铺地(pavement)走标签，空隙也是它；天花板/屋顶不登记。
+	// 超市室内地面(没标签的，含地下停车场)不登记，保持默认白色(用户2026-12-07)；路边摊没有室内，照铺。
+	const std::string floorMaterial = MegascansMaterial(kFloorMaterial);
 	FloorAssetSpec assets;
-	assets.wallMaterial = "/Game/Asset/Building/Material/White.White";
+	if (plan != PLAN_MARKET) assets.floorMaterial = floorMaterial;
+	SetSurfaceMaterial("pavement", floorMaterial);
+	gapMaterial = floorMaterial;
 
-	// layers固定2层(不像Residence按acreage分档)。
-	layers = 2;
-
-	if (quad.GetAcreage() < 6000.f) {
-		basements = 0;
-		floorHeights.assign(layers, 0.4f);
-
-		AssignFloor(0, "preset_lobby_linear_fg+", direction, assets);
-		AssignRoom(0, 0, "room_shop", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_warehouse", 300.f, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_warehouse", 300.f, kComponent, kComponentId);
-		// layers==2时这个循环体是no-op(1 < layers-1 == 1 < 1为false)，保留循环结构不简化，
-		// layers以后如果改成可变值这段逻辑会自动生效。
-		for (int i = 1; i < layers - 1; i++) {
-			AssignFloor(i, "preset_lobby_linear_fu+-", direction, assets);
-			AssignRoom(i, 0, "room_warehouse", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_warehouse", 300.f, kComponent, kComponentId);
-		}
-		AssignFloor(layers - 1, "preset_lobby_linear_fu-", direction, assets);
-		AssignRoom(layers - 1, 0, "room_warehouse", kComponent, kComponentId);
-		ArrangeRow(layers - 1, 0, "room_warehouse", 300.f, kComponent, kComponentId);
-		ArrangeRow(layers - 1, 1, "room_warehouse", 300.f, kComponent, kComponentId);
-	} else {
+	if (plan == PLAN_MARKET) {
+		// 地下一层停车场(层高4m) + 1楼超市(层高6m)，整栋一个component(超市、仓库、停车场都归这家店)。
 		basements = 1;
-		floorHeights.assign(basements + layers, 0.4f);
-
-		if (GetRandom(2)) {
-			AssignFloor(-1, "preset_circle_double_pg+", direction, assets);
-			AssignRoom(-1, 0, "room_parking", kComponent, kComponentId);
-		} else {
-			AssignFloor(-1, "preset_circle_double_bg+", direction, assets);
-			AssignRoom(-1, 0, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(-1, 1, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(-1, 2, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(-1, 3, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(-1, 4, "room_warehouse", kComponent, kComponentId);
-			ArrangeRow(-1, 0, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(-1, 1, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(-1, 2, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(-1, 3, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(-1, 4, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(-1, 5, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(-1, 6, "room_warehouse", 300.f, kComponent, kComponentId);
+		layers = 1;
+		floorHeights = { 0.4f, 0.6f };
+		const int mainIndex = GetRandom(kMarketWallCount);
+		const int accentIndex = (mainIndex + 1 + GetRandom(kMarketWallCount - 1)) % kMarketWallCount;
+		for (const char* tag : kMarketWallTags) {
+			SetSurfaceMaterial(tag, MegascansMaterial(kMarketWalls[mainIndex]));
+			SetSurfaceMaterial(std::string(tag) + "_front", MegascansMaterial(kMarketWalls[mainIndex]));
 		}
-
-		AssignFloor(0, "preset_circle_double_fg+-", direction, assets);
-		AssignRoom(0, 0, "room_shop", kComponent, kComponentId);
-		AssignRoom(0, 1, "room_shop", kComponent, kComponentId);
-		AssignRoom(0, 2, "room_warehouse", kComponent, kComponentId);
-		AssignRoom(0, 3, "room_warehouse", kComponent, kComponentId);
-		AssignRoom(0, 4, "room_warehouse", kComponent, kComponentId);
-		AssignRoom(0, 5, "room_warehouse", kComponent, kComponentId);
-		ArrangeRow(0, 0, "room_warehouse", 300.f, kComponent, kComponentId);
-		ArrangeRow(0, 1, "room_warehouse", 300.f, kComponent, kComponentId);
-		ArrangeRow(0, 2, "room_warehouse", 300.f, kComponent, kComponentId);
-		ArrangeRow(0, 3, "room_warehouse", 300.f, kComponent, kComponentId);
-		ArrangeRow(0, 4, "room_warehouse", 300.f, kComponent, kComponentId);
-		ArrangeRow(0, 5, "room_warehouse", 300.f, kComponent, kComponentId);
-
-		for (int i = 1; i < layers; i++) {
-			AssignFloor(i, "preset_circle_double_fu+-", direction, assets);
-			AssignRoom(i, 0, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(i, 1, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(i, 2, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(i, 3, "room_warehouse", kComponent, kComponentId);
-			AssignRoom(i, 4, "room_warehouse", kComponent, kComponentId);
-			ArrangeRow(i, 0, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(i, 1, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(i, 2, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(i, 3, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(i, 4, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(i, 5, "room_warehouse", 300.f, kComponent, kComponentId);
-			ArrangeRow(i, 6, "room_warehouse", 300.f, kComponent, kComponentId);
+		SetSurfaceMaterial("outside_gate", MegascansMaterial(kMarketWalls[accentIndex]));
+		SetSurfaceMaterial("outside_gate_front", MegascansMaterial(kMarketWalls[accentIndex]));
+		AssignFloor(-1, "preset_commerce_market_pg+", direction, assets);
+		AssignRoom(-1, 0, "room_parking", kComponent, 0);
+		// 南北两段车位(对称，各一整排，横向是除去两部楼梯以后的宽度)，同common_single：5m一个、小汽车和卡车都能停。
+		for (int parking = 0; parking < 2; parking++) {
+			AssignParking(-1, 0, parking, 0.5f, { "truck", "car" });
 		}
+		AssignFloor(0, "preset_commerce_market_fg-", direction, assets);
+		AssignRoom(0, 0, "room_shop", kComponent, 0);                 // 超市：一个大房间
+		ArrangeRow(0, 0, "room_warehouse", 300.f, kComponent, 0);   // 后排仓库
+		return;
+	}
+
+	// 路边摊：单层，层高4m；每间摊位各自一个component(各是一家店)。
+	const int stalls = min(kMaxStalls, max(kMinStalls, static_cast<int>(roundf((frontage - 2.f * kStallEndGap) / kStallWidth))));
+	basements = 0;
+	layers = 1;
+	floorHeights = { 0.4f };
+	const std::string stallWall = MegascansMaterial(kStallWalls[GetRandom(kStallWallCount)]);
+	for (const char* tag : kStallWallTags) SetSurfaceMaterial(tag, stallWall);
+	AssignFloor(0, "preset_commerce_stalls_" + std::to_string(stalls), direction, assets);
+	for (int slot = 0; slot < 2 * stalls; slot++) {
+		AssignRoom(0, slot, "room_shop", kComponent, slot);
 	}
 }
 
@@ -144,15 +144,15 @@ void CommerceLowBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emi
 }
 
 float CommerceLowBuilding::RandomAcreage() {
-	return 4000.f * powf(1.f + GetRandom(1000) / 1000.f * 1.f, 2);
+	return 3000.f + 3000.f * GetRandom(1000) / 1000.f; // 3000~6000线性随机(2026-12-07用户改)
 }
 
 float CommerceLowBuilding::GetAcreageMin() {
-	return 4000.f;
+	return 3000.f;
 }
 
 float CommerceLowBuilding::GetAcreageMax() {
-	return 16000.f;
+	return 6000.f;
 }
 
 float CommerceLowBuilding::GetPower(AREA_TYPE area) {

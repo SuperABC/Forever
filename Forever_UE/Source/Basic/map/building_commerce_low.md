@@ -14,19 +14,22 @@
 ## 三档密度与办公楼
 
 - `GetPower`只在对应类型和密度的分区返回`1.f`：`AREA_{RESIDENCE,COMMERCE,INDUSTRY,OFFICE}_{HIGH,MIDDLE,LOW}`。
-- 下面`ResidenceBuilding`/`CommerceBuilding`/`IndustryBuilding`几节描述的是对应类型**当前（三档共同）的逻辑**，指的是三个档次各自那份拷贝。
 
-## CommerceBuilding
+## 两种布局(2026-12-07)
 
-- `GetPower`：由三档子类各自决定。`RandomAcreage()=4000*(1+rand)^2`，`GetAcreageMin()=4000`，`GetAcreageMax()=16000`。
-- `Layout()`：`footprint`居中占0.6(某边`<6`时收到`(size-2.4)/size`)，`layers`固定2，每层`FloorAssetSpec.wallMaterial`为`White`，层高统一0.4。复用`preset_lobby_linear_*`/`preset_circle_double_*`模板：
-  - `quad.GetAcreage() < 6000`：无地下室。1楼`preset_lobby_linear_fg+`(`ShopRoom`+`WarehouseRoom`过道)→2楼`preset_lobby_linear_fu-`(纯`WarehouseRoom`)。
-  - 否则`basements=1`，地下室随机选`preset_circle_double_pg+`(`ParkingRoom`)或`preset_circle_double_bg+`(5间`WarehouseRoom`)；1楼`preset_circle_double_fg+-`(2间`ShopRoom`+4间`WarehouseRoom`)，2楼`preset_circle_double_fu+-`(5间`WarehouseRoom`)。
-- 大门有名字"商店大门"，但脚本挂在`ShopRoom`的房间门上，原因见`room_*.md`；`doorSpecs["entrance"]`上也设了同名脚本规格。
+用户先看示意图再定的(超市改过一版：入口门厅居中、超市往后退0.1、去掉核心筒改成后排两条竖走廊+楼梯)。模板北=临街面，楼体占满地块、四周各留0.2(2m)空隙，偏好**长边**正对的路(原来是短边，改了)。
+面积`RandomAcreage()=3000+3000*rand`(用户改，原来`4000*(1+rand)^2`)，min 3000、max 6000。材质见下面"材质"一条。
 
-## 联排面积(2026-12-07)
+| 布局 | 模板 | 内容 |
+|---|---|---|
+| 大型单层超市 | `preset_commerce_market_pg+`(地下一层)、`preset_commerce_market_fg-`(1楼) | 1楼：两侧是停车场坡道口(8m宽、0.4H长，楼下坡道露天)，临街面正中是凸出来的入口门厅(12m宽，北墙中间开8m的门、两边留墙)，两侧退进去0.1H是门前铺地；**超市是一个大房间**(single 0，`room_shop`)，占满两条坡道之间、从0.1H一直到后场通道，北墙对着门厅开8m的门、南墙开两个6m的门进后场通道；后场通道(4m)后面是仓库排(row 0，`room_warehouse`，按300㎡切，每间一扇3m宽的门朝后场通道、外墙一扇3m宽1.5m高的高窗)，仓库排两头各一条4m宽的竖走廊，尽头是固定长度的折返楼梯(4m×6m，口朝北)。地下一层：照`preset_common_single_pg+`——整层一个停车大厅(single 0，`room_parking`)、两条坡道(西进东出)、中间一条车道、南北各一整排车位(对称，横向都是除去两部楼梯以后的宽度：离两头墙12m以内不放；2026-12-07用户让把南边两段合成一段、再让南北都改成这个宽度)，两部楼梯在南边两个角、正好在1楼竖走廊正下方(1楼那里楼板开洞)。层高：地下0.4、1楼0.6。整栋一个`component_shop`(id 0)，`AssignParking`按0.5切、`truck`和`car`都能停(同common_single)。没有电梯 |
+| 单层路边摊 | `preset_commerce_stalls_<n>`(n=2~12，每个n一个模板) | 单层(层高0.4)，楼体中间一个摊位块：前后两排各n间，每排8m深，前排门朝北、后排门朝南，**只留背靠背那面墙**——其余三面墙都是整面墙大小的门洞(`[0,0,0,0,1,0,1,0]`，没有门楣门槛，渲染层就不生成墙)。每间摊位朝外那条边的两个角上各一根0.6m见方的柱子(corridor，四面墙，标签`pillar`)，相邻摊位共用，柱子之间是没墙的檐下(corridor)；屋顶盖住摊位+柱子带。摊位块两头各留4m过道，前后是铺地广场(`pavement`)，行人从街上进前广场，绕两头到后广场。摊位都是single(固定间数)，所以柱子能对准分界：间数=round((开间-8m)/11m)，夹在2~12(2026-12-07用户让摊位面积翻倍，宽度从5.5m改成11m，进深不变)。每间摊位各自一个`component_shop`(`room_shop`) |
 
-所有`ArrangeRow`(都是仓库排，商店是single)的目标面积统一成300㎡(用户让三档商业建筑的联排面积全都改成300；原来小地块布局是200、大地块布局是100)。
+- **选布局**：超市要楼体开间≥50m、进深≥40m；路边摊要开间≥30m、进深≥22m；都能用时随机，都不能用退回路边摊。`small.roadnet`两个种子各13栋，超市3~5栋。
+- **标签**：外墙`outside_market`(超市)、`outside_warehouse`、`outside_gate`(门厅)、`outside_corridor`(竖走廊、楼梯井)，朝北(临街)那面墙再加`_front`后缀(同中密度商业)；路边摊`outside_pillar(_front)`/`inside_pillar(_front)`(柱子)、`inside_stall`/`outside_stall`(背靠背那面墙特意打了标签，摊位里看到的是`inside_stall`)；地面`pavement`；天花板`roof`。
+- **材质**(2026-12-07用户给的清单，都是`/Game/3rdParty/Megascans/Building/<名字>/<名字>`)：超市外墙池子5种(Red_Brick_Wall、Old_Plaster_Wall、Stone_Wall_vknfbie、Decorative_Stone_Tiles、Slate_Stone_Wall)，每栋随机挑两种不一样的，**入口门厅一种、其余主体(超市、仓库、走廊)另一种**(用户定；模板里临街面的`_front`标签还在，超市这里和主体同一种)；路边摊池子2种(Smooth_Concrete_Wall、Cracked_Mud_Wall；Rosso_Levanto_Marble用户嫌不好看去掉了)，每栋一种，柱子和背靠背的墙都用它；铺地`pavement`和`gapMaterial`都是`Concrete_Floor_Tiles_vl0mfjzfw`；没标签的地面(`FloorAssetSpec::floorMaterial`)路边摊也是它，**超市室内(含地下停车场)不登记、保持默认白色**(用户2026-12-07)。室内其余墙面和天花板不登记(默认)。
+- **生成/检查**：一次性脚本，备份在`Saved/CommerceLowLayoutGen/`：`gen_cl.py`生成、`check_cl.py`在多种楼体尺寸下核对几何/楼板/门/行人连通(含上下楼)/导航线穿墙/**车行导航(入口→每段车位→出口)**。用户手改模板后以手改为准。
+- **验证**：游戏配置里启用了`building_commerce_low`(2026-12-07加的)；CoreTest world套件`CheckCommerceLow`、route套件0孤立房间/0孤立车位。原来的`preset_lobby_linear_*`/`preset_circle_double_*`模板现在没人用了(没删)。
 
 ## 依赖关系
 

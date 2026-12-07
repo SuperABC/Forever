@@ -15,7 +15,6 @@
 
 - `GetPower`只在对应类型和密度的分区返回`1.f`：`AREA_{RESIDENCE,COMMERCE,INDUSTRY,OFFICE}_{HIGH,MIDDLE,LOW}`。
 - **商店(中密度 `CommerceMiddleBuilding`)**(2026-12-07重做，原来用的`preset_common_tshape_*`已删，高密度的兜底小楼也改用这里的双内街)：见下面"三种布局"。面积：`RandomAcreage()=8000+8000*rand`(2026-12-07用户改，原来`4000*(1+rand)^2`)，min 8000、max 16000。
-- 下面`ResidenceBuilding`/`CommerceBuilding`/`IndustryBuilding`几节描述的是对应类型**当前（三档共同）的逻辑**，指的是三个档次各自那份拷贝。
 
 ## 三种布局(2026-12-07)
 
@@ -40,16 +39,6 @@
 - **露台**：退台2楼的露台、错位叠盒的露台是corridor元素，临空的边是栏板(整面墙只留下面1.1m)；退台3楼和错位叠盒的露台有行人导航点，能走上去；退台2楼的露台只挨着店的外墙，走不上去。
 - **生成**：14个模板由一次性脚本生成(不在仓库里，备份在`Saved/CommerceMiddleLayoutGen/`：`gen_cm.py`生成、`check_cm.py`在多种楼体尺寸×层数下核对几何/楼板/门/行人连通/导航线穿墙、`sheet.py`出图)；墙的标签、外墙窗、走廊临外的墙、楼板、天花板的`roof`都按几何自动推。用户之后在编辑器里手改的话以手改为准，别整套重新生成。
 - **验证**：CoreTest world套件的`CheckCommerceMiddle`(层数、4台电梯、顶层全是餐厅其余全是商店、每层都有房间)；游戏配置里启用了`building_commerce_middle`(2026-12-07加的)，`small.roadnet`两个种子各7栋，三种布局都出现，route套件0孤立房间。
-
-## CommerceBuilding
-
-**本节是低密度商店现在的逻辑，中密度已不再使用(见上面"三种布局")，留作对照。**
-
-- `GetPower`：由三档子类各自决定。`RandomAcreage()=4000*(1+rand)^2`，`GetAcreageMin()=4000`，`GetAcreageMax()=16000`。
-- `Layout()`：`footprint`居中占0.6(某边`<6`时收到`(size-2.4)/size`)，`layers`固定2，每层`FloorAssetSpec.wallMaterial`为`White`，层高统一0.4。复用`preset_lobby_linear_*`/`preset_circle_double_*`模板：
-  - `quad.GetAcreage() < 6000`：无地下室。1楼`preset_lobby_linear_fg+`(`ShopRoom`+`WarehouseRoom`过道)→2楼`preset_lobby_linear_fu-`(纯`WarehouseRoom`)。
-  - 否则`basements=1`，地下室随机选`preset_circle_double_pg+`(`ParkingRoom`)或`preset_circle_double_bg+`(5间`WarehouseRoom`)；1楼`preset_circle_double_fg+-`(2间`ShopRoom`+4间`WarehouseRoom`)，2楼`preset_circle_double_fu+-`(5间`WarehouseRoom`)。
-- 大门有名字"商店大门"，但脚本挂在`ShopRoom`的房间门上，原因见`room_*.md`；`doorSpecs["entrance"]`上也设了同名脚本规格。
 
 ## 依赖关系
 

@@ -19,15 +19,6 @@
   - **小楼 `LayoutCompact`**(兜底)：楼体开间 < `kMallMinFrontage`(9，即90m) 或进深 < `kMallMinDepth`(5，即50m) 时用，因为商场模板里核心筒/主入口/车道/走廊是固定尺寸，楼体太窄北排商铺会被挤没。2026-12-07 起用中密度商业的**双内街**模板 `preset_commerce_twinlane_*`(用户要求不再用 tshape，tshape 两个模板已删)：无地下室、3~5 层、层高 0.4，顶层整层餐厅、其余商店，每间店各自一个 component，4 台电梯；材质没登记(只有模板标签)。双内街在进深约 30m 以下时核心筒前的电梯厅会被挤没，检查脚本在 40×40m~80×200m、270×30m 这些形状下都排得开。按 `small.roadnet` 跑出来的 6 块高密度商业地块全部走的商场。
   - 中密度商店是双内街/退台/错位叠盒三种布局(见 `building_commerce_middle.md`)，低密度商店仍是旧布局。
   - **联排面积**(2026-12-07 用户定)：三档商业建筑里所有 `ArrangeRow`/`ArrangeRowEach` 的目标面积统一成 300㎡——商场的普通铺和浅铺、小楼 `LayoutCompact` 和中密度的商店排/仓库排(原来 120)、低密度的仓库排(原来 200/100)。Core 按"这一排总面积÷300，小数满 0.5 多切一间，至少一间"等分，所以实际每间在 300 上下浮动。
-- 下面`ResidenceBuilding`/`CommerceBuilding`/`IndustryBuilding`几节描述的是对应类型**当前（三档共同）的逻辑**，指的是三个档次各自那份拷贝。
-
-## CommerceBuilding
-
-- `GetPower`：由三档子类各自决定。`RandomAcreage()=4000*(1+rand)^2`，`GetAcreageMin()=4000`，`GetAcreageMax()=16000`。
-- `Layout()`：`footprint`居中占0.6(某边`<6`时收到`(size-2.4)/size`)，`layers`固定2，每层`FloorAssetSpec.wallMaterial`为`White`，层高统一0.4。复用`preset_lobby_linear_*`/`preset_circle_double_*`模板：
-  - `quad.GetAcreage() < 6000`：无地下室。1楼`preset_lobby_linear_fg+`(`ShopRoom`+`WarehouseRoom`过道)→2楼`preset_lobby_linear_fu-`(纯`WarehouseRoom`)。
-  - 否则`basements=1`，地下室随机选`preset_circle_double_pg+`(`ParkingRoom`)或`preset_circle_double_bg+`(5间`WarehouseRoom`)；1楼`preset_circle_double_fg+-`(2间`ShopRoom`+4间`WarehouseRoom`)，2楼`preset_circle_double_fu+-`(5间`WarehouseRoom`)。
-- 大门有名字"商店大门"，但脚本挂在`ShopRoom`的房间门上，原因见`room_*.md`；`doorSpecs["entrance"]`上也设了同名脚本规格。
 
 ## 依赖关系
 

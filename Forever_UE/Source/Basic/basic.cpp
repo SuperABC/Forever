@@ -170,7 +170,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), VillaRoom::GetId(), kRoomEmpty } }, // 八套别墅选一套，客厅是room_villa(住人)，其余房间(含车库)是空房
 		{ CommerceHighBuilding::GetId(), { ShopComponent::GetId(), RestaurantComponent::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), ParkingRoom::GetId() } }, // 商场(B1餐厅、地下停车)；放不下商场时的双内街小楼也只用商店和餐厅
 		{ CommerceMiddleBuilding::GetId(), { ShopComponent::GetId(), RestaurantComponent::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId() } }, // 双内街/退台/错位叠盒，顶层餐厅
-		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } },
+		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } }, // 超市(仓库、地下停车)/路边摊
 		{ IndustryHighBuilding::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId(), ParkingRoom::GetId() } },
 		{ IndustryMiddleBuilding::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId(), ParkingRoom::GetId() } },
 		{ IndustryLowBuilding::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId(), ParkingRoom::GetId() } },
