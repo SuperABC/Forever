@@ -888,6 +888,7 @@ void Building::Layout(int inputDirection, const BuildingLayoutLibrary& library,
 			auto [worldX, worldY] = LocalToWorld(p[0] * bodySizeX + p[1], p[2] * bodySizeY + p[3]);
 			DecorationInstance decoration;
 			decoration.meshPath = spec.meshPath;
+			decoration.animationPath = spec.animationPath;
 			decoration.x = worldX;
 			decoration.y = worldY;
 			decoration.z = GetGroundZ() + spec.z;

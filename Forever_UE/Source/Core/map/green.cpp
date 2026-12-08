@@ -84,6 +84,7 @@ void Green::Layout(const vector<float>& xy, const vector<Link>& inLinks) {
 		if (!PointInPolygon(polygon, x, y)) continue;
 		DecorationInstance decoration;
 		decoration.meshPath = spec.meshPath;
+		decoration.animationPath = spec.animationPath;
 		decoration.x = x;
 		decoration.y = y;
 		decoration.z = spec.z;

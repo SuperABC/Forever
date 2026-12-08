@@ -4438,6 +4438,7 @@ namespace {
 		w.U32(static_cast<uint32_t>(v.size()));
 		for (const DecorationInstance& d : v) {
 			w.Str(d.meshPath);
+			w.Str(d.animationPath);
 			w.F32(d.x); w.F32(d.y); w.F32(d.z);
 			w.F32(d.yaw); w.F32(d.pitch); w.F32(d.roll);
 			w.F32(d.scaleX); w.F32(d.scaleY); w.F32(d.scaleZ);
@@ -4447,6 +4448,7 @@ namespace {
 		vector<DecorationInstance> v(r.U32());
 		for (DecorationInstance& d : v) {
 			d.meshPath = r.Str();
+			d.animationPath = r.Str();
 			d.x = r.F32(); d.y = r.F32(); d.z = r.F32();
 			d.yaw = r.F32(); d.pitch = r.F32(); d.roll = r.F32();
 			d.scaleX = r.F32(); d.scaleY = r.F32(); d.scaleZ = r.F32();

@@ -1,5 +1,6 @@
 #include "Element/BuildingElement.h"
 
+#include "Element/AnimatedDecoration.h"
 #include "Element/AssetElement.h"
 #include "Element/FurnitureCollision.h"
 #include "Framework/CoreGuard.h"
@@ -1136,7 +1137,7 @@ void ABuildingElement::ClearNearSections() {
 		destroyElevatorComponent(front.trigger);
 	}
 	fronts.Empty();
-	for (UStaticMeshComponent* comp : nearDecorations) {
+	for (USceneComponent* comp : nearDecorations) {
 		if (!comp) continue;
 		RemoveInstanceComponent(comp);
 		comp->DestroyComponent();
@@ -1212,6 +1213,14 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 void ABuildingElement::BuildDecorations() {
 	if (!building || !framework.IsValid()) return;
 	for (const DecorationInstance& decoration : building->GetDecorations()) {
+		const FTransform worldTransform(FRotator(decoration.pitch, FMath::RadiansToDegrees(decoration.yaw), decoration.roll),
+			FVector(decoration.x * BUILDING_WORLD_SCALE, decoration.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + decoration.z * BUILDING_WORLD_SCALE),
+			FVector(decoration.scaleX, decoration.scaleY, decoration.scaleZ));
+		// 带动画的：骨骼网格循环播放，见AnimatedDecoration.md。
+		if (!decoration.animationPath.empty()) {
+			if (USceneComponent* comp = AnimatedDecoration::Create(this, elementRoot, decoration, worldTransform)) nearDecorations.Add(comp);
+			continue;
+		}
 		UStaticMesh* mesh = framework->ResolveMesh(decoration.meshPath, nullptr);
 		if (!mesh) {
 			UE_LOG(LogTemp, Warning, TEXT("ABuildingElement::BuildDecorations: failed to load mesh %s"),
@@ -1225,10 +1234,7 @@ void ABuildingElement::BuildDecorations() {
 		comp->SetupAttachment(elementRoot);
 		comp->SetMobility(EComponentMobility::Static);
 		comp->SetGenerateOverlapEvents(false);
-		comp->SetWorldLocation(FVector(decoration.x * BUILDING_WORLD_SCALE, decoration.y * BUILDING_WORLD_SCALE,
-			BUILDING_HEIGHT_EPSILON + decoration.z * BUILDING_WORLD_SCALE));
-		comp->SetWorldRotation(FRotator(decoration.pitch, FMath::RadiansToDegrees(decoration.yaw), decoration.roll));
-		comp->SetWorldScale3D(FVector(decoration.scaleX, decoration.scaleY, decoration.scaleZ));
+		comp->SetWorldTransform(worldTransform);
 		comp->RegisterComponent();
 		AddInstanceComponent(comp);
 		nearDecorations.Add(comp);

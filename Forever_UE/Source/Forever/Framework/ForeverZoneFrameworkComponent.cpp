@@ -1,5 +1,6 @@
 #include "Framework/ForeverZoneFrameworkComponent.h"
 
+#include "Element/AnimatedDecoration.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 
@@ -224,6 +225,14 @@ void UForeverZoneFrameworkComponent::BuildDecorations(const Zone& zone) {
 	AActor* owner = GetOwner();
 	if (!owner) return;
 	for (const DecorationInstance& decoration : zone.GetDecorations()) {
+		const FTransform worldTransform(FRotator(decoration.pitch, FMath::RadiansToDegrees(decoration.yaw), decoration.roll),
+			FVector(decoration.x * ZONE_WORLD_SCALE, decoration.y * ZONE_WORLD_SCALE, ZONE_HEIGHT_EPSILON + decoration.z * ZONE_WORLD_SCALE),
+			FVector(decoration.scaleX, decoration.scaleY, decoration.scaleZ));
+		// 带动画的：骨骼网格循环播放，见Element/AnimatedDecoration.md(园区装饰常驻，不随LOD销毁)。
+		if (!decoration.animationPath.empty()) {
+			AnimatedDecoration::Create(owner, owner->GetRootComponent(), decoration, worldTransform);
+			continue;
+		}
 		UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, UTF8_TO_TCHAR(decoration.meshPath.c_str()));
 		if (!mesh) {
 			UE_LOG(LogTemp, Warning, TEXT("UForeverZoneFrameworkComponent::BuildDecorations: failed to load mesh %s"),
@@ -236,10 +245,7 @@ void UForeverZoneFrameworkComponent::BuildDecorations(const Zone& zone) {
 		comp->SetupAttachment(owner->GetRootComponent());
 		comp->SetMobility(EComponentMobility::Static);
 		comp->SetGenerateOverlapEvents(false);
-		comp->SetWorldLocation(FVector(decoration.x * ZONE_WORLD_SCALE, decoration.y * ZONE_WORLD_SCALE,
-			ZONE_HEIGHT_EPSILON + decoration.z * ZONE_WORLD_SCALE));
-		comp->SetWorldRotation(FRotator(decoration.pitch, FMath::RadiansToDegrees(decoration.yaw), decoration.roll));
-		comp->SetWorldScale3D(FVector(decoration.scaleX, decoration.scaleY, decoration.scaleZ));
+		comp->SetWorldTransform(worldTransform);
 		comp->RegisterComponent();
 		owner->AddInstanceComponent(comp);
 	}

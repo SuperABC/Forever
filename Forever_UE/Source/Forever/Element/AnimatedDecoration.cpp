@@ -1,0 +1,60 @@
+#include "Element/AnimatedDecoration.h"
+
+#include "Animation/AnimSequenceBase.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "GameFramework/Actor.h"
+
+#include "map/feature.h"
+
+namespace {
+	USkeletalMesh* LoadMesh(const DecorationInstance& decoration) {
+		USkeletalMesh* mesh = LoadObject<USkeletalMesh>(nullptr, UTF8_TO_TCHAR(decoration.meshPath.c_str()));
+		if (!mesh) {
+			UE_LOG(LogTemp, Warning, TEXT("AnimatedDecoration: failed to load skeletal mesh %s"), UTF8_TO_TCHAR(decoration.meshPath.c_str()));
+		}
+		return mesh;
+	}
+
+	UAnimSequenceBase* LoadAnimation(const DecorationInstance& decoration) {
+		UAnimSequenceBase* animation = LoadObject<UAnimSequenceBase>(nullptr, UTF8_TO_TCHAR(decoration.animationPath.c_str()));
+		if (!animation) {
+			UE_LOG(LogTemp, Warning, TEXT("AnimatedDecoration: failed to load animation %s"), UTF8_TO_TCHAR(decoration.animationPath.c_str()));
+		}
+		return animation;
+	}
+}
+
+USkeletalMeshComponent* AnimatedDecoration::Create(AActor* owner, USceneComponent* attachParent,
+	const DecorationInstance& decoration, const FTransform& worldTransform) {
+	if (!owner) return nullptr;
+	USkeletalMesh* mesh = LoadMesh(decoration);
+	UAnimSequenceBase* animation = LoadAnimation(decoration);
+	if (!mesh || !animation) return nullptr;
+
+	USkeletalMeshComponent* comp = NewObject<USkeletalMeshComponent>(owner, NAME_None, RF_Transient);
+	comp->SetSkeletalMeshAsset(mesh);
+	if (attachParent) comp->SetupAttachment(attachParent);
+	comp->SetMobility(EComponentMobility::Movable);
+	// 纯装饰：无碰撞、不进物理(网格自带的物理资产不用)；只在被看到时才更新姿势，远处降低更新频率。
+	comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	comp->SetGenerateOverlapEvents(false);
+	comp->SetCanEverAffectNavigation(false);
+	comp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	comp->bEnableUpdateRateOptimizations = true;
+	comp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	comp->SetWorldTransform(worldTransform);
+	comp->RegisterComponent();
+	owner->AddInstanceComponent(comp);
+
+	comp->PlayAnimation(animation, true);
+	// 随机起始时间：同一段动画的几个实例不同步。纯表现，不走Core随机流。
+	const float length = animation->GetPlayLength();
+	if (length > 0.f) comp->SetPosition(FMath::FRandRange(0.f, length), false);
+	return comp;
+}
+
+void AnimatedDecoration::WarmUp(const DecorationInstance& decoration, TArray<TObjectPtr<UObject>>& keepAlive) {
+	if (USkeletalMesh* mesh = LoadMesh(decoration)) keepAlive.AddUnique(mesh);
+	if (UAnimSequenceBase* animation = LoadAnimation(decoration)) keepAlive.AddUnique(animation);
+}

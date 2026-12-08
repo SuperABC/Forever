@@ -96,6 +96,7 @@
     <ClCompile Include="map\building_commerce_middle.cpp" />
     <ClCompile Include="map\building_industry_high.cpp" />
     <ClCompile Include="map\building_farm.cpp" />
+    <ClCompile Include="map\building_ranch.cpp" />
     <ClCompile Include="map\building_industry_middle.cpp" />
     <ClCompile Include="map\building_mohar.cpp" />
     <ClCompile Include="map\building_office_high.cpp" />
@@ -228,6 +229,7 @@
     <ClInclude Include="map\building_commerce_middle.h" />
     <ClInclude Include="map\building_industry_high.h" />
     <ClInclude Include="map\building_farm.h" />
+    <ClInclude Include="map\building_ranch.h" />
     <ClInclude Include="map\building_industry_middle.h" />
     <ClInclude Include="map\building_mohar.h" />
     <ClInclude Include="map\building_office_high.h" />

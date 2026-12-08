@@ -49,6 +49,9 @@
     <ClCompile Include="map\building_farm.cpp">
       <Filter>map</Filter>
     </ClCompile>
+    <ClCompile Include="map\building_ranch.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
     <ClCompile Include="map\building_industry_middle.cpp">
       <Filter>map</Filter>
     </ClCompile>
@@ -439,6 +442,9 @@
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\building_farm.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_ranch.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\building_industry_middle.h">

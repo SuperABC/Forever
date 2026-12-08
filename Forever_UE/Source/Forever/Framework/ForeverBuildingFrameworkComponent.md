@@ -283,7 +283,7 @@ UE对"同一个Actor根组件下挂大量Static简单碰撞子组件"会做"焊�
 
 ## 建筑预热(`WarmUpDecorations`，2026-12-06)
 
-加载界面的"预热建筑"阶段(`AForeverFrameworkActor`的生成步骤，排在"构建载具"之后、"预热物品"之前)调用。建筑的自定义模型(`BuildingMod::AddDecoration`，比如Mohar整栋楼的成品模型)只在走近(near LOD)时由`ABuildingElement::BuildDecorations`建组件，第一次`ResolveMesh`要在游戏线程里同步加载网格+材质+贴图(编辑器里还要等静态网格编译)，大模型会卡很久。`WarmUpDecorations`遍历全城建筑的`GetDecorations()`，按路径去重后逐个`ResolveMesh`(进`meshCache`，之后直接命中)，编辑器里`FinishCompilation`，再给每种网格临时注册一个`UStaticMeshComponent`立刻销毁(把模型自带碰撞的物理体创建也摊到加载界面)，最后打一行日志(预热了几种网格、用了几秒)。没覆盖的：第一次真正画出来时的着色器/PSO编译和贴图流送；园区(`ZoneMod`)的自定义模型不在这里。楼梯/坡道/墙的网格是另一处`PrewarmMeshes`(世界生成完后的第一帧)，没动。
+加载界面的"预热建筑"阶段(`AForeverFrameworkActor`的生成步骤，排在"构建载具"之后、"预热物品"之前)调用。建筑的自定义模型(`BuildingMod::AddDecoration`，比如Mohar整栋楼的成品模型)只在走近(near LOD)时由`ABuildingElement::BuildDecorations`建组件，第一次`ResolveMesh`要在游戏线程里同步加载网格+材质+贴图(编辑器里还要等静态网格编译)，大模型会卡很久。`WarmUpDecorations`遍历全城建筑的`GetDecorations()`，按路径去重后逐个`ResolveMesh`(进`meshCache`，之后直接命中)，编辑器里`FinishCompilation`，再给每种网格临时注册一个`UStaticMeshComponent`立刻销毁(把模型自带碰撞的物理体创建也摊到加载界面)，最后打一行日志(预热了几种网格、用了几秒)。没覆盖的：第一次真正画出来时的着色器/PSO编译和贴图流送；园区(`ZoneMod`)的自定义模型不在这里。带动画的模型(骨骼网格+动画，2026-12-08)按"网格|动画"去重后走`AnimatedDecoration::WarmUp`，加载到的资产存进`animatedDecorationAssets`(UPROPERTY)防GC，不做临时注册。楼梯/坡道/墙的网格是另一处`PrewarmMeshes`(世界生成完后的第一帧)，没动。
 
 ## 依赖关系
 

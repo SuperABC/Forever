@@ -123,20 +123,22 @@ struct LampRequests {
 
 // ---------------------------------------------------------------- 建筑自定义模型
 
-// 建筑mod放置的一个StaticMesh(BuildingMod::AddDecoration记录),位置/yaw按face=2定义,
-// 详见feature.md"建筑自定义模型"一节。
+// 建筑mod放置的一个模型(BuildingMod::AddDecoration记录),位置/yaw按face=2定义,
+// 详见feature.md"建筑自定义模型"一节。animationPath非空时meshPath是骨骼网格，循环播放这段动画。
 struct DecorationSpec {
-	std::string meshPath;                        // StaticMesh资产软路径
+	std::string meshPath;                        // StaticMesh资产软路径；animationPath非空时是SkeletalMesh
 	PointParams position{ 0.5f, 0.f, 0.5f, 0.f }; // 楼体局部(xRatio,xOffset,yRatio,yOffset)，和.layout模板PointParams同一套约定，默认楼体中心
 	float z = 0.f;                               // 离地高度(地图单位)
 	float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f; // 资产原尺寸的倍数(不做包围盒拟合)
 	float yaw = 0.f, pitch = 0.f, roll = 0.f;    // 度；yaw按face=2定义，会叠加朝向和建筑旋转
+	std::string animationPath;                   // 动画序列软路径，空=静态模型；非空=骨骼网格循环播放(随机起始时间)
 };
 
 // DecorationSpec换算后的世界摆位(Core算好,UE层只读):x/y/z地图单位,yaw弧度(已叠加朝向和宿主旋转),
 // pitch/roll度。建筑和园区共用。
 struct DecorationInstance {
 	std::string meshPath;
+	std::string animationPath;                   // 同DecorationSpec，空=静态模型
 	float x = 0.f, y = 0.f, z = 0.f;
 	float yaw = 0.f;
 	float pitch = 0.f, roll = 0.f;

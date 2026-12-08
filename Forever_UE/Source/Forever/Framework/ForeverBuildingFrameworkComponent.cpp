@@ -2,6 +2,7 @@
 
 #include "Framework/CoreGuard.h"
 
+#include "Element/AnimatedDecoration.h"
 #include "Element/BuildingElement.h"
 #include "Framework/ForeverFrameworkActor.h"
 
@@ -186,12 +187,22 @@ void UForeverBuildingFrameworkComponent::WarmUpDecorations() {
 	if (!frameworkActor || !frameworkActor->GetMap()) return;
 	const double startSeconds = FPlatformTime::Seconds();
 
-	// 全城所有建筑用到的自定义模型，按路径去重(同一种建筑通常用同一个模型)。
+	// 全城所有建筑用到的自定义模型，按路径去重(同一种建筑通常用同一个模型)。带动画的(骨骼网格)单独预加载并持有。
 	TSet<FString> paths;
+	TSet<FString> animatedKeys;
 	for (const auto& [name, building] : frameworkActor->GetMap()->GetBuildings()) {
 		if (!building) continue;
 		for (const DecorationInstance& decoration : building->GetDecorations()) {
-			if (!decoration.meshPath.empty()) paths.Add(UTF8_TO_TCHAR(decoration.meshPath.c_str()));
+			if (decoration.meshPath.empty()) continue;
+			if (!decoration.animationPath.empty()) {
+				FString key = UTF8_TO_TCHAR((decoration.meshPath + "|" + decoration.animationPath).c_str());
+				if (!animatedKeys.Contains(key)) {
+					animatedKeys.Add(key);
+					AnimatedDecoration::WarmUp(decoration, animatedDecorationAssets);
+				}
+				continue;
+			}
+			paths.Add(UTF8_TO_TCHAR(decoration.meshPath.c_str()));
 		}
 	}
 	TArray<UStaticMesh*> loaded;

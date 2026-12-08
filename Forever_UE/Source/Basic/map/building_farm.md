@@ -4,7 +4,7 @@
 
 `FarmBuilding`(`building_farm`)：农场，2026-12-08 替换原来的低密度工业建筑(`building_industry_low`，已删)。只在工厂低密度分区(`AREA_INDUSTRY_LOW`)上有权重。临街一角一间小屋(`room_farm` + `component_manufacture`)，地块其余部分成排种卫矛灌木。
 
-原低密度工业建筑里随机出现的牧场(`room_ranch`)、汉堡厂(`room_food_factory`)目前没有建筑承载，之后做别的低密度工业建筑时再放回去。
+原低密度工业建筑里随机出现的牧场已经单独做成`building_ranch`(和农场各占一半，共用小屋模板，见`building_ranch.md`)；汉堡厂(`room_food_factory`)目前没有建筑承载。
 
 ## 关键设计
 

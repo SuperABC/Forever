@@ -202,6 +202,9 @@ private:
 	TObjectPtr<UStaticMesh> cubeMesh; // 单位立方体网格(/Game/Asset/Common/Mesh/Cube.Cube)，SpawnCube用
 
 	UPROPERTY()
+	TArray<TObjectPtr<UObject>> animatedDecorationAssets; // 带动画的自定义模型用到的骨骼网格/动画，WarmUpDecorations预加载后持有防GC
+
+	UPROPERTY()
 	TObjectPtr<UStaticMesh> defaultCabinMesh; // 默认电梯轿厢网格(/Game/Asset/Building/Mesh/Elevator.Elevator)
 
 	UPROPERTY()

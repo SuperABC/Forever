@@ -234,7 +234,7 @@ private:
 	TArray<FElevatorCabin> cabins;
 	TArray<FElevatorFront> fronts;
 	// 自定义模型(BuildDecorations产出)，近处LOD专属，DeleteAllNearMeshes时一并清空。
-	TArray<TObjectPtr<UStaticMeshComponent>> nearDecorations;
+	TArray<TObjectPtr<USceneComponent>> nearDecorations; // 静态模型是UStaticMeshComponent，带动画的是USkeletalMeshComponent
 	// 房间家具ISM(BuildRoomFurniture产出)：key=mesh路径，近处LOD专属，ClearNearSections时销毁。碰撞用网格资产自带的简单碰撞。
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> nearFurnitureISM;

@@ -89,6 +89,7 @@ void Zone::Layout(int inDirection) {
 		auto [worldX, worldY] = NorthPointToWorld(spec.position);
 		DecorationInstance decoration;
 		decoration.meshPath = spec.meshPath;
+		decoration.animationPath = spec.animationPath;
 		decoration.x = worldX;
 		decoration.y = worldY;
 		decoration.z = GetGroundZ() + spec.z;

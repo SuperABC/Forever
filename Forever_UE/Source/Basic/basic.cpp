@@ -38,6 +38,7 @@
 #include "map/building_commerce_middle.h"
 #include "map/building_industry_high.h"
 #include "map/building_farm.h"
+#include "map/building_ranch.h"
 #include "map/building_industry_middle.h"
 #include "map/building_mohar.h"
 #include "map/building_office_high.h"
@@ -172,6 +173,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ CommerceMiddleBuilding::GetId(), { ShopComponent::GetId(), RestaurantComponent::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId() } }, // 双内街/退台/错位叠盒，顶层餐厅
 		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } }, // 超市(仓库、地下停车)/路边摊
 		{ FarmBuilding::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId() } },
+		{ RanchBuilding::GetId(), { ManufactureComponent::GetId(), RanchRoom::GetId() } },
 		{ OfficeLowBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId(), kRoomEmpty } }, // 地下室停车库；占位房间槽
 		{ OfficeHighBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId() } }, // L型/底座塔楼，地下停车库(2026-12-08)
 		{ OfficeMiddleBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId() } }, // 通用T型楼，放得下就带地下停车场(2026-12-08)
@@ -339,7 +341,7 @@ extern "C" __declspec(dllexport) void* GetModBuildings() {
 	static vector<string> mods = {
 		ResidenceHighBuilding::GetId(), ResidenceMiddleBuilding::GetId(), ResidenceLowBuilding::GetId(),
 		CommerceHighBuilding::GetId(), CommerceMiddleBuilding::GetId(), CommerceLowBuilding::GetId(),
-		IndustryHighBuilding::GetId(), IndustryMiddleBuilding::GetId(), FarmBuilding::GetId(),
+		IndustryHighBuilding::GetId(), IndustryMiddleBuilding::GetId(), FarmBuilding::GetId(), RanchBuilding::GetId(),
 		OfficeHighBuilding::GetId(), OfficeMiddleBuilding::GetId(), OfficeLowBuilding::GetId(),
 		TrainStationBuilding::GetId(), AirportBuilding::GetId(), PortBuilding::GetId(),
 		MoharBuilding::GetId() };
@@ -391,6 +393,11 @@ extern "C" __declspec(dllexport) void RegisterModBuildings(BuildingFactory* fact
 		[](BuildingMod* m) { delete m; },
 		&FarmBuilding::RandomAcreage, &FarmBuilding::GetAcreageMin, &FarmBuilding::GetAcreageMax,
 		&FarmBuilding::GetPower, &FarmBuilding::Assign);
+	factory->RegisterBuilding(RanchBuilding::GetId(),
+		[](const std::string&) -> BuildingMod* { return new RanchBuilding(); },
+		[](BuildingMod* m) { delete m; },
+		&RanchBuilding::RandomAcreage, &RanchBuilding::GetAcreageMin, &RanchBuilding::GetAcreageMax,
+		&RanchBuilding::GetPower, &RanchBuilding::Assign);
 	factory->RegisterBuilding(OfficeHighBuilding::GetId(),
 		[](const std::string&) -> BuildingMod* { return new OfficeHighBuilding(); },
 		[](BuildingMod* m) { delete m; },

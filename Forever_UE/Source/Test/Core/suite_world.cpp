@@ -6,6 +6,7 @@
 #include "map/map.h"
 #include "map/building.h"
 #include "map/room.h"
+#include "map/vegetation.h"
 #include "map/roadnet.h"
 #include "populace/populace.h"
 #include "populace/citizen.h"
@@ -772,6 +773,57 @@ namespace {
 		run.Check(bad == 0, "office middle: 4~7 floors of offices in the T shape, one parking basement with slots when it fits", firstBad);
 	}
 
+	// 农场/牧场(2026-12-08)：只有一间小屋(room_farm/room_ranch)；小屋里不长灌木、每个都种了灌木；
+	// 牧场有奶牛(带动画的自定义模型)，站在地块内、小屋外。
+	void CheckFarmRanch(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		size_t farms = 0, ranches = 0, cows = 0, bad = 0;
+		string firstBad;
+		const vector<TreeInstance>& trees = world.map->GetVegetation().GetTrees();
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			if (!building) continue;
+			const string type = building->GetType();
+			const bool farm = type == "building_farm", ranch = type == "building_ranch";
+			if (!farm && !ranch) continue;
+			(farm ? farms : ranches)++;
+			size_t rooms = 0, wrongRooms = 0;
+			for (Room* room : building->GetRooms()) {
+				if (!room) continue;
+				rooms++;
+				if (room->GetType() != (farm ? "room_farm" : "room_ranch")) wrongRooms++;
+			}
+			// 楼体局部坐标(WorldToLocal：原点楼体角，0~bodySize)；地块范围换到同一坐标系。
+			const float bodyX = building->GetBodySizeX(), bodyY = building->GetBodySizeY();
+			const float quadX0 = bodyX * 0.5f - building->GetBodyOffsetX() - building->GetSizeX() * 0.5f;
+			const float quadY0 = bodyY * 0.5f - building->GetBodyOffsetY() - building->GetSizeY() * 0.5f;
+			auto inBody = [&](float lx, float ly) { return lx > 0.f && lx < bodyX && ly > 0.f && ly < bodyY; };
+			auto inQuad = [&](float lx, float ly) {
+				return lx >= quadX0 && lx <= quadX0 + building->GetSizeX() && ly >= quadY0 && ly <= quadY0 + building->GetSizeY(); };
+			size_t inside = 0, plants = 0;
+			for (const TreeInstance& tree : trees) {
+				auto [lx, ly] = building->WorldToLocal(tree.x, tree.y);
+				if (!inQuad(lx, ly)) continue;
+				plants++;
+				if (inBody(lx, ly)) inside++;
+			}
+			size_t badCows = 0;
+			const auto& decorations = building->GetDecorations();
+			for (const DecorationInstance& decoration : decorations) {
+				auto [lx, ly] = building->WorldToLocal(decoration.x, decoration.y);
+				if (decoration.animationPath.empty() || !inQuad(lx, ly) || inBody(lx, ly)) badCows++;
+			}
+			cows += decorations.size();
+			const bool ok = rooms == 1 && wrongRooms == 0 && inside == 0 && plants > 0 && badCows == 0
+				&& (farm ? decorations.empty() : !decorations.empty() && decorations.size() <= 2);
+			if (!ok) { bad++; if (firstBad.empty()) firstBad = name + " rooms " + to_string(rooms) + " plants " + to_string(plants) + " inHut " + to_string(inside) + " decorations " + to_string(decorations.size()) + " badCows " + to_string(badCows); }
+		}
+		run.Metric("farms", static_cast<double>(farms), "");
+		run.Metric("ranches", static_cast<double>(ranches), "");
+		run.Metric("ranch cows", static_cast<double>(cows), "");
+		if (farms + ranches == 0) { run.Note("no building_farm/building_ranch in this world, their rules are not exercised"); return; }
+		run.Check(bad == 0, "farm/ranch: one hut room, plants around it but not inside, ranch has 1~2 animated cows on the lot outside the hut", firstBad);
+	}
+
 	// 高密度办公楼(2026-12-08)：L型(每层地下一个停车大厅、顶上多一层方框屋顶、4台电梯)或底座塔楼(地下两半停车大厅、1楼没有房间、8台电梯)，
 	// 地下2~4层、地上办公8~22层，每个办公层都有办公室。
 	void CheckOfficeHigh(TestWorld& world) {
@@ -1132,6 +1184,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckOfficeLow(world);
 	CheckOfficeHigh(world);
 	CheckOfficeMiddle(world);
+	CheckFarmRanch(world);
 	CheckRegisteredMeshes();
 	CheckSignalGroups(world);
 	CheckJunctionRespawn(world);

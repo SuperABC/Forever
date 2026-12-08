@@ -39,6 +39,12 @@ void UForeverGreenFrameworkComponent::GenerateGreens(Map* inMap) {
 	for (const Green* green : inMap->GetGreens()) {
 		if (!green) continue;
 		for (const DecorationInstance& decoration : green->GetDecorations()) {
+			// 绿化区的模型全走ISM，不支持带动画的(骨骼网格)。
+			if (!decoration.animationPath.empty()) {
+				UE_LOG(LogTemp, Warning, TEXT("UForeverGreenFrameworkComponent: animated decoration %s is not supported in greens, skipped."),
+					UTF8_TO_TCHAR(decoration.meshPath.c_str()));
+				continue;
+			}
 			UInstancedStaticMeshComponent* ism = GetOrCreateISM(UTF8_TO_TCHAR(decoration.meshPath.c_str()));
 			if (!ism) continue;
 			// Core给的z是离地高度(地图单位)，UE层加上该处地形高度；缩放是资产原尺寸的倍数。

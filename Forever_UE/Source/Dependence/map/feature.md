@@ -106,6 +106,7 @@ Core的`Lamps`展开成一盏盏灯(见`Source/Core/map/lamp.md`)，UE层逐盏�
   .layout模板里的楼梯/房间用的是同一个函数，所以模型和楼层布局永远一起转。yaw按同一个旋转叠加
   (face0=+270°、face1=+90°、face2=0、face3=+180°)，再叠加建筑自身的世界旋转。
 - `z`/`scale*`/`pitch`/`roll`不随朝向变化；缩放是资产原尺寸的倍数，不像楼梯那样按包围盒拟合。
+- **带动画的模型(2026-12-08)**：`animationPath`(动画序列软路径，放在结构体最后)非空时`meshPath`是**骨骼网格**，UE层用单段动画模式循环播放这段动画(随机起始时间，见`Source/Forever/Element/AnimatedDecoration.md`)；为空=原来的静态模型。建筑和园区支持，绿化区(全走ISM)跳过并打Warning。第一个用的是牧场的奶牛(`Source/Basic/map/building_ranch.md`)。加这个字段时`FOREVER_DEPENDENCE_VERSION`升到7。
 - 只在建筑近处LOD显示，见`Source/Forever/Element/BuildingElement.md`。
 
 ### 依赖关系
@@ -127,7 +128,7 @@ Core的`Lamps`展开成一盏盏灯(见`Source/Core/map/lamp.md`)，UE层逐盏�
 ## 摆位实例(`DecorationInstance`)
 
 - `DecorationInstance`：`DecorationSpec`按宿主(建筑/园区)最终朝向换算好的世界摆位，Core算好、UE层只读，
-  建筑和园区共用。`x`/`y`/`z`地图单位，`yaw`弧度，`pitch`/`roll`度，`scale*`是资产原尺寸倍数。
+  建筑和园区共用。`x`/`y`/`z`地图单位，`yaw`弧度，`pitch`/`roll`度，`scale*`是资产原尺寸倍数，`animationPath`照抄`DecorationSpec`(存档里紧跟`meshPath`写，没升存档版本)。
 
 ## 房间家具(`FurnitureSpec` / `RoomLayoutInfo` / `RoomOpening`)
 
