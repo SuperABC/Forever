@@ -1,0 +1,371 @@
+{
+	"stairs": [{
+		"rect": [0.4, -1, 0.05, 0.8, 0.4, -0.2, 0.1, 1.2],
+		"direction": 2,
+		"walls": [0, 1, 3],
+	},
+	{
+		"rect": [0.6, 0.2, 0.05, 0.8, 0.6, 1, 0.1, 1.2],
+		"direction": 2,
+		"walls": [0, 1, 3],
+	}],
+	"elevators": [{
+		"rect": [0.4, -0.2, 0.05, 0.8, 0.5, -0.2, 0.1, 1.2],
+		"direction": 2,
+		"walls": [0, 1, 3],
+	},
+	{
+		"rect": [0.5, 0.2, 0.05, 0.8, 0.6, 0.2, 0.1, 1.2],
+		"direction": 2,
+		"walls": [0, 1, 3],
+	}],
+	"ramps": [{
+		"rect": [0, 0, 0, 0, 0, 0.8, 0.1, 1.6],
+		"direction": 3,
+		"walls": [0, 1],
+	},
+	{
+		"rect": [1, -0.8, 0, 0, 1, 0, 0.1, 1.6],
+		"direction": 3,
+		"walls": [0, 1],
+	}],
+	"ceilings": [
+		[0, 0.8, 0, 0, 0.4, -1, 1, 0],
+		[0, 0, 0.1, 1.6, 0, 0.8, 1, 0],
+		[0.5, -0.2, 0, 0, 0.5, 0.2, 1, 0],
+		[0.5, 0.2, 0, 0, 0.6, 0.2, 0.05, 0.8],
+		[0.5, 0.2, 0.1, 1.2, 0.6, 0.2, 1, 0],
+		[0.4, -0.2, 0, 0, 0.5, -0.2, 0.05, 0.8],
+		[0.4, -0.2, 0.1, 1.2, 0.5, -0.2, 1, 0],
+		[0.6, 1, 0, 0, 1, -0.8, 1, 0],
+		[1, -0.8, 0.1, 1.6, 1, 0, 1, 0],
+		[0.6, 0.2, 0, 0, 0.6, 1, 0.05, 0.8],
+		[0.6, 0.2, 0.1, 1.2, 0.6, 1, 1, 0],
+		[0.4, -1, 0, 0, 0.4, -0.2, 0.05, 0.8],
+		[0.4, -1, 0.1, 1.2, 0.4, -0.2, 1, 0],
+	],
+	"grounds": [
+		[0, 0, 0, 0, 1, 0, 1, 0],
+	],
+	"hatches": [
+		[0.4, -1, 0.05, 0.8, 0.4, -0.2, 0.1, 1.2],
+		[0.6, 0.2, 0.05, 0.8, 0.6, 1, 0.1, 1.2],
+		[0.4, -0.2, 0.05, 0.8, 0.5, -0.2, 0.1, 1.2],
+		[0.5, 0.2, 0.05, 0.8, 0.6, 0.2, 0.1, 1.2],
+		[0, 0, 0, 0, 0, 0.8, 0.1, 1.6],
+		[1, -0.8, 0, 0, 1, 0, 0.1, 1.6],
+	],
+	"singles": [{
+		"rect": [0, 0, 0, 0, 1, 0, 1, 0],
+		"direction": 2,
+		"wallTags": {"0":{"east":"inside_parking","south":"outside_parking","west":"outside_parking","north":"outside_parking"},"1":{"east":"outside_parking","south":"outside_parking","west":"inside_parking","north":"outside_parking"},"2":{"east":"outside_parking","south":"inside_parking","west":"outside_parking","north":"outside_parking"},"3":{"east":"outside_parking","south":"outside_parking","west":"outside_parking","north":"inside_parking"}},
+	}],
+	"parkings": [{
+		"rect": [0.1, 0.8, 0.1, 1.2, 0.9, -0.8, 0.2, 1.2],
+		"direction": 3,
+	},
+	{
+		"rect": [0, 0.8, 0.9, 0, 1, -0.8, 1, 0],
+		"direction": 2,
+	}],
+	"pedestrianNavigation": {
+		"nodes": [
+			{
+				"position": [0, 1, 0.1, 2],
+			},
+			{
+				"position": [1, -1, 0.1, 2],
+			},
+			{
+				"position": [0.4, -0.5, 0.05, 0.65],
+			},
+			{
+				"position": [0.4, -0.7, 0.05, 0.65],
+			},
+			{
+				"position": [0.4, -0.5, 0.1, 1.05],
+				"height": 0.5,
+			},
+			{
+				"position": [0.6, 0.7, 0.05, 0.65],
+			},
+			{
+				"position": [0.6, 0.5, 0.05, 0.65],
+			},
+			{
+				"position": [0.6, 0.7, 0.1, 1.05],
+				"height": 0.5,
+			},
+		],
+		"lines": [
+			{
+				"begin": [0, 1, 0.05, 0.6],
+				"end": [1, -1, 0.05, 0.6],
+			},
+		],
+		"connections": [
+			{
+				"begin": {
+					"type": "line",
+					"idx": 0,
+					"vertex": 0,
+				},
+				"end": {
+					"type": "node",
+					"idx": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "single",
+					"idx": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "line",
+					"idx": 0,
+					"vertex": 1,
+				},
+				"end": {
+					"type": "node",
+					"idx": 1,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "single",
+					"idx": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 2,
+				},
+				"end": {
+					"type": "node",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 2,
+				},
+				"end": {
+					"type": "node",
+					"idx": 4,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 4,
+				},
+				"end": {
+					"type": "upstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 2,
+				},
+				"end": {
+					"type": "line",
+					"idx": 0,
+					"vertex": -1,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 5,
+				},
+				"end": {
+					"type": "node",
+					"idx": 6,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 5,
+				},
+				"end": {
+					"type": "node",
+					"idx": 7,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 7,
+				},
+				"end": {
+					"type": "upstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 5,
+				},
+				"end": {
+					"type": "line",
+					"idx": 0,
+					"vertex": -1,
+				},
+			},
+		],
+	},
+	"vehicleNavigation": {
+		"nodes": [
+			{
+				"position": [0, 0.4, 0.05, 0.8],
+				"height": 0.5,
+			},
+			{
+				"position": [0, 0.4, 0.1, 1.7],
+			},
+			{
+				"position": [1, -0.4, 0.1, 1.7],
+			},
+			{
+				"position": [1, -0.4, 0.05, 0.8],
+				"height": 0.5,
+			},
+		],
+		"lines": [
+			{
+				"begin": [0, 0.4, 0.3, 1.2],
+				"end": [1, -0.4, 0.3, 1.2],
+			},
+			{
+				"begin": [0, 0.4, 0.8, 0],
+				"end": [1, -0.4, 0.8, 0],
+			},
+		],
+		"connections": [
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "upstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 3,
+				},
+				"end": {
+					"type": "upstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "node",
+					"idx": 1,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 2,
+				},
+				"end": {
+					"type": "node",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "parking",
+					"idx": 0,
+				},
+				"end": {
+					"type": "line",
+					"idx": 0,
+					"vertex": -1,
+				},
+				"forward": true,
+				"backward": true,
+			},
+			{
+				"begin": {
+					"type": "parking",
+					"idx": 1,
+				},
+				"end": {
+					"type": "line",
+					"idx": 1,
+					"vertex": -1,
+				},
+				"forward": true,
+				"backward": true,
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "line",
+					"idx": 0,
+					"vertex": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "line",
+					"idx": 0,
+					"vertex": 0,
+				},
+				"end": {
+					"type": "line",
+					"idx": 1,
+					"vertex": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "line",
+					"idx": 1,
+					"vertex": 1,
+				},
+				"end": {
+					"type": "line",
+					"idx": 0,
+					"vertex": 1,
+				},
+			},
+			{
+				"begin": {
+					"type": "line",
+					"idx": 0,
+					"vertex": 1,
+				},
+				"end": {
+					"type": "node",
+					"idx": 2,
+				},
+			},
+		],
+	}
+}

@@ -224,8 +224,8 @@
 	// 预设=手动指定的Assign结果：{id, modId, dir, x0,x1,y0,y1}。矩形在lot"本地坐标系"里：缩进后的内矩形，原点=西北角、x向东、y向南
 	// (和Core Lot::GetPosition约定一致)，dir=矩形贴靠的那条有路的边(0西1东2北3南，指矩形所在子地块的那一侧)。
 	// 下面的pool模拟器逐行对应 Source/Dependence/map/general_geometry.cpp 的 Lot::RequestPlacement/SplitWithPath/SplitPlain，
-	// 数值常量也必须一致：小路宽 PATH_WIDTH(=(0.3+0.2)*2=1)、MIN_LOT_EXTENT=2、minGap=小路宽+MIN_LOT_EXTENT=3。
-	const PATH_HALF = 0.5, MIN_LOT_EXTENT = 2, MIN_GAP = 2 * PATH_HALF + MIN_LOT_EXTENT;
+	// 数值常量也必须一致：小路宽 PATH_WIDTH(=(0.3+0.2)*2=1)、MIN_LOT_EXTENT=3(30m，2026-12-08从2改)、minGap=小路宽+MIN_LOT_EXTENT=4。
+	const PATH_HALF = 0.5, MIN_LOT_EXTENT = 3, MIN_GAP = 2 * PATH_HALF + MIN_LOT_EXTENT;
 	const RECT_EPS = 1e-2;
 	// 子块 {x0,y0,x1,y1, road:[西,东,北,南]各bool}，都在顶层lot本地坐标系里。
 	const hasAnyRoad = (r) => r.road[0] || r.road[1] || r.road[2] || r.road[3];
@@ -422,6 +422,9 @@
 				warnings.push(`地块${lot.id}的缩进把地块吃光了，已跳过`);
 				continue;
 			}
+			// 游戏里地块(缩进后)任一条边小于MIN_LOT_EXTENT(30m)就直接不要：不按权重填建筑，预设也放不下。
+			const shortSide = Math.min(len1 - margin[0] - margin[1], len2 - margin[2] - margin[3]);
+			if (shortSide < MIN_LOT_EXTENT - 1e-6) warnings.push(`地块${lot.id}有一条边只有${(shortSide * 10).toFixed(1)}m(缩进后)，不到${MIN_LOT_EXTENT * 10}m，游戏里这块地不会放建筑`);
 			const bad = lot.area === 'AREA_PLACEHOLDER' ? 0 : nonBuildableCount(terrain, info.corners);   // 占位分区不检查可建设性(允许放在非平地上)
 			if (bad > 0) warnings.push(`地块${lot.id}有${bad}个格子不是可建设区域(自身或3×3邻域内高度不平，或贴着地图边缘)，建筑会悬空或被埋进地里；可以用地形的"抹平"笔刷把地块下抹成同一高度`);
 			const na = ME.nodeOf(model, lot.a), nb = ME.nodeOf(model, lot.b);

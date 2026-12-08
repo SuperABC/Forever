@@ -742,6 +742,36 @@ namespace {
 		run.Check(bad == 0, "office low: same as office high - a parking basement plus two storeys of offices with two empty slots each", firstBad);
 	}
 
+	// 中密度办公楼(2026-12-08)：通用T型楼，地上4~7层每层都有办公室；带地下室的(1层)有一间停车大厅且切出了车位；放不下的是0层空地。
+	void CheckOfficeMiddle(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		size_t buildings = 0, withParking = 0, empty = 0, bad = 0;
+		string firstBad;
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			if (!building || building->GetType() != "building_office_middle") continue;
+			buildings++;
+			const int basements = building->GetBasementCount(), layers = building->GetLayerCount();
+			if (layers == 0) { empty++; continue; }
+			map<int, int> office; int parking = 0; size_t slots = 0, other = 0;
+			for (Room* room : building->GetRooms()) {
+				if (!room) continue;
+				if (room->GetType() == "room_office") office[room->GetLayer()]++;
+				else if (room->GetType() == "room_parking") { parking++; slots += room->GetParkingSlots().size(); }
+				else other++;
+			}
+			bool ok = layers >= 4 && layers <= 7 && basements <= 1 && other == 0 && building->GetElevators().size() == 2u
+				&& parking == basements && (basements == 0 || slots > 0);
+			for (int level = 0; level < layers; level++) ok = ok && office[level] >= (level == 0 ? 6 : 7);
+			if (basements == 1) withParking++;
+			if (!ok) { bad++; if (firstBad.empty()) { firstBad = name + " B" + to_string(basements) + " F" + to_string(layers) + " parking " + to_string(parking) + " slots " + to_string(slots); for (const auto& [l, c] : office) firstBad += " office@" + to_string(l) + "x" + to_string(c); } }
+		}
+		run.Metric("office middle buildings", static_cast<double>(buildings), "");
+		run.Metric("office middle with parking", static_cast<double>(withParking), "");
+		run.Metric("office middle empty lots", static_cast<double>(empty), "");
+		if (buildings == 0) { run.Note("no building_office_middle in this world, its rules are not exercised"); return; }
+		run.Check(bad == 0, "office middle: 4~7 floors of offices in the T shape, one parking basement with slots when it fits", firstBad);
+	}
+
 	// 高密度办公楼(2026-12-08)：L型(每层地下一个停车大厅、顶上多一层方框屋顶、4台电梯)或底座塔楼(地下两半停车大厅、1楼没有房间、8台电梯)，
 	// 地下2~4层、地上办公8~22层，每个办公层都有办公室。
 	void CheckOfficeHigh(TestWorld& world) {
@@ -1101,6 +1131,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckCommerceLow(world);
 	CheckOfficeLow(world);
 	CheckOfficeHigh(world);
+	CheckOfficeMiddle(world);
 	CheckRegisteredMeshes();
 	CheckSignalGroups(world);
 	CheckJunctionRespawn(world);

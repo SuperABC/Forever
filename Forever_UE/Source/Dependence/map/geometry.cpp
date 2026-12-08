@@ -941,7 +941,9 @@ namespace {
 		return false;
 	}
 
-	constexpr float MIN_LOT_EXTENT = 2.f;
+	// 地块最小边长30m(用户2026-12-08定，原来20m)：路网原始地块、请求放置的目标区域、切分出来的子地块
+	// (权重填充的二分、RequestPlacement切剩下的地)任一条边小于它都直接不要——原始地块不填建筑、切分切不出来就不切。
+	constexpr float MIN_LOT_EXTENT = 3.f;
 
 	// 把世界坐标点(px,py)反投影到road的Start->End直线上，算出近似弧长比例t——按直线而不是
 	// 真正的曲线弧长反查，只覆盖小路一般连接的基本走直线的frontage场景，弯道中间开口这次不
@@ -1374,7 +1376,7 @@ bool Lot::FindAdaptivePlacement(int direction, float minFrontage, float minDepth
 	// 换算到this坐标系再反推会在子块贴内部小路时找不到匹配。
 	float frontageSize = depthAlongX ? best->GetSizeY() : best->GetSizeX();
 	// RequestPlacement每裁一刀都要求剩下的至少MIN_LOT_EXTENT加一条小路宽,否则整次放置失败并把best搅成半切状态;
-	// 所以剩余空间小于kMinLeftover时不留细边,直接并进占地。
+	// 所以剩余空间小于kMinLeftover(=小路1+3)时不留细边,直接并进占地。
 	constexpr float kMinLeftover = 4.f;
 	float depthSize = depthAlongX ? best->GetSizeX() : best->GetSizeY();
 	float frontageLeft = frontageSize - minFrontage;
@@ -1562,7 +1564,7 @@ vector<Lot::FillResult> Lot::FillRemainder(const PathLaneSpec& spec,
 
 	// 每个满足MIN_LOT_EXTENT的freeLots条目当成一个独立容器，各自跑一遍"采样填满->合并->
 	// 递归二分"，互不共享采样进度(对应"通过权重填满所有子lot")；不满足MIN_LOT_EXTENT的条目
-	// (某边小于2，纯几何意义上切不出东西)保留在pool原地不动。
+	// (某边小于3=30m)保留在pool原地不动、不填建筑。
 	vector<Lot*> toProcess;
 	for (size_t i = 0; i < pool.size(); ) {
 		if (pool[i]->GetSizeX() >= MIN_LOT_EXTENT && pool[i]->GetSizeY() >= MIN_LOT_EXTENT) {

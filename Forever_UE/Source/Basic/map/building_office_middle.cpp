@@ -8,6 +8,34 @@
 
 using namespace std;
 
+namespace {
+	constexpr const char* kComponent = "component_office";
+	constexpr const char* kOfficeRoom = "room_office";
+	constexpr const char* kParkingRoom = "room_parking";
+	constexpr float kOfficeAcreage = 200.f;        // 联排办公室一间的面积(同高密度办公)
+	constexpr float kParkingSpacing = 0.4f;
+	constexpr float kSideGap = 0.2f;               // 楼体四周和地块边线之间的空隙
+	constexpr int kMinLayers = 4, kMaxLayers = 7;  // 地上4~7层
+	// T型模板的固定尺寸(楼梯8m、走廊4m、两头8m坡道、地下一圈车道和4排车位)只在楼体不小于这些值(地图单位，开间=横杠、进深=竖杠方向)时成立，
+	// 检查脚本Saved/OfficeHighLayoutGen/check_oh.py(TSA/TSB)从这些尺寸验起。
+	constexpr float kParkingMinFrontage = 5.5f, kParkingMinDepth = 4.9f;   // 带地下停车场
+	constexpr float kPlainMinFrontage = 4.f, kPlainMinDepth = 2.5f;        // 没有地下室
+
+	// 材质(2026-12-08用户：仿照高密度办公)：横杠外墙(outside_front)用塔楼底座那五种、竖杠外墙(outside_end)用塔楼塔身那四种，
+	// 每栋各随机一种；室外地面(院子pavement、楼体空隙)两种里随机一种。都是Megascans/Building下的素材文件夹。
+	const char* const kFrontWalls[] = { "Red_Brick_Wall_tgzpcj3bw", "Building_Wall_Brick_Yellow_thklcbdk", "Decorative_Stone_Tiles_vctnaiwo", "Thai_Brick_Wall_tgshdjwk", "Slate_Stone_Wall_vixiefh" };
+	const char* const kEndWalls[] = { "Military_Old_Bunker_Tunnel_Floor_Concrete_03_xfkrejp", "Old_Plaster_Wall_tihgbicfw", "Cracked_Mud_Wall_th5kfeedy", "Granite_Tiles_Facade_ukfkbbvfw" };
+	const char* const kGrounds[] = { "Concrete_Floor_Tiles_vl0mfjzfw", "Damaged_Asphalt_vb1jcedg" };
+
+	template <size_t N>
+	const char* Pick(const char* const (&pool)[N]) { return pool[GetRandom(static_cast<int>(N))]; }
+
+	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
+	std::string MegascansMaterial(const char* folder) {
+		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
+	}
+}
+
 int OfficeMiddleBuilding::count = 0;
 
 OfficeMiddleBuilding::OfficeMiddleBuilding() : id(count++) {
@@ -36,11 +64,67 @@ float OfficeMiddleBuilding::GetAcreageMax() {
 
 void OfficeMiddleBuilding::Layout(int& direction, const Quad& quad,
 	const std::unordered_map<int, Road*>& boundaryRoads) {
-	// 用户2026-12-07清空了这类楼的布局，等重新设计：0层，渲染层不生成Element、空隙不铺、不挂脚本，地块就是一块空地
-	// (同building_residence_middle进深不够时的做法)。
-	basements = 0;
-	layers = 0;
-	floorHeights.clear();
+	// direction==-1时的兜底，同CommerceHighBuilding::Layout。
+	if (direction < 0) {
+		std::vector<int> candidates;
+		for (auto& [dir, road] : boundaryRoads) {
+			if (road) candidates.push_back(dir);
+		}
+		if (!candidates.empty()) {
+			direction = candidates[GetRandom(static_cast<int>(candidates.size()))];
+		}
+	}
+	// T型横杠沿着街：长边朝路(用户2026-12-08定)，只有那条边确实有路时才采用。
+	int preferredDirection = quad.GetSizeX() > quad.GetSizeY() ? FACE_NORTH + GetRandom(2) : FACE_WEST + GetRandom(2);
+	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
+	if (resolvedDirection >= 0) direction = resolvedDirection;
+
+	// 楼体占满地块，四周各留kSideGap。
+	const float quadX = quad.GetSizeX(), quadY = quad.GetSizeY();
+	footprint = BuildingFootprintSpec{ 0.5f, 0.5f,
+		max(0.f, quadX - 2.f * kSideGap) / quadX, max(0.f, quadY - 2.f * kSideGap) / quadY };
+	const bool depthAlongX = direction == FACE_WEST || direction == FACE_EAST;
+	const float bodyX = footprint.sizeRatioX * quadX, bodyY = footprint.sizeRatioY * quadY;
+	const float frontage = depthAlongX ? bodyY : bodyX, depth = depthAlongX ? bodyX : bodyY;
+
+	// 通用T型楼preset_common_tshape_*(设计见building_office_middle.md)：放得下就带地下一层停车场(A)，
+	// 放不下就做没有地下室的T型(B，用户定)，再小就留空地。
+	const bool withParking = frontage >= kParkingMinFrontage && depth >= kParkingMinDepth;
+	if (!withParking && (frontage < kPlainMinFrontage || depth < kPlainMinDepth)) {
+		basements = 0;
+		layers = 0;
+		floorHeights.clear();
+		return;
+	}
+	SetSurfaceMaterial("outside_front", MegascansMaterial(Pick(kFrontWalls)));
+	SetSurfaceMaterial("outside_end", MegascansMaterial(Pick(kEndWalls)));
+	const std::string ground = MegascansMaterial(Pick(kGrounds));
+	SetSurfaceMaterial("pavement", ground);
+	gapMaterial = ground;
+
+	basements = withParking ? 1 : 0;
+	layers = kMinLayers + GetRandom(kMaxLayers - kMinLayers + 1);
+	floorHeights.assign(basements + layers, 0.4f);
+
+	// 每层6排联排办公室(row 0横杠北排西、1北排东、2南排西、3南排东、4竖杠西、5竖杠东)，每间各自一家公司；
+	// 2楼以上横杠北排正中是一间大办公室(single 0)，2楼那间带上地下停车场(componentId 0)。1楼正中是门厅，没有房间。
+	for (int level = 0; level < layers; level++) {
+		const char* tmpl = level == 0 ? (withParking ? "preset_common_tshape_fg+-" : "preset_common_tshape_fg+")
+			: level == layers - 1 ? "preset_common_tshape_fu-" : "preset_common_tshape_fu+-";
+		AssignFloor(level, tmpl, direction);
+		for (int row = 0; row < 6; row++) ArrangeRowEach(level, row, kOfficeRoom, kOfficeAcreage, kComponent);
+		if (level > 0) AssignRoom(level, 0, kOfficeRoom, kComponent, level - 1);
+	}
+	if (withParking) {
+		AssignFloor(-1, "preset_common_tshape_pg+", direction);
+		AssignRoom(-1, 0, kParkingRoom, kComponent, 0);
+		// 2排车位(layout parkings 0北排、1贴南墙，用户2026-12-08在编辑器里改的)，按4m一个切成小汽车位。
+		for (int parking = 0; parking < 2; parking++) AssignParking(-1, 0, parking, kParkingSpacing, { "car" });
+	}
+	// 两台电梯(井道0西、1东)，从最底层通到顶层。
+	for (int elevator = 0; elevator < 2; elevator++) {
+		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
+	}
 }
 
 float OfficeMiddleBuilding::GetPower(AREA_TYPE area) {

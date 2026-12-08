@@ -79,15 +79,15 @@ void IndustryLowBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emi
 }
 
 float IndustryLowBuilding::RandomAcreage() {
-	return 4000.f * powf(1.f + GetRandom(1000) / 1000.f, 2); // 4000~16000(平方随机，和Min/Max一致)
+	return 2000.f * powf(1.f + GetRandom(1000) / 1000.f, 2); // 2000~8000(平方随机，和Min/Max一致；2026-12-08用户从4000~16000改)
 }
 
 float IndustryLowBuilding::GetAcreageMin() {
-	return 4000.f;
+	return 2000.f;
 }
 
 float IndustryLowBuilding::GetAcreageMax() {
-	return 16000.f;
+	return 8000.f;
 }
 
 float IndustryLowBuilding::GetPower(AREA_TYPE area) {
