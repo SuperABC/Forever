@@ -173,7 +173,8 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } }, // 超市(仓库、地下停车)/路边摊
 		{ IndustryLowBuilding::GetId(), { ManufactureComponent::GetId(), FarmRoom::GetId(), RanchRoom::GetId(), FoodFactoryRoom::GetId(), ParkingRoom::GetId() } },
 		{ OfficeLowBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId(), kRoomEmpty } }, // 地下室停车库；占位房间槽
-		// 高/中密度工业、高/中密度办公 2026-12-07 被清空(0层空地)，不依赖任何房间/组件。
+		{ OfficeHighBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId() } }, // L型/底座塔楼，地下停车库(2026-12-08)
+		// 高/中密度工业、中密度办公 2026-12-07 被清空(0层空地)，不依赖任何房间/组件。
 		{ TrainStationBuilding::GetId(), { TrainStationComponent::GetId(), TrainStationRoom::GetId(), kRoomEmpty } }, // 占位房间槽
 		{ AirportBuilding::GetId(), { AirportComponent::GetId(), kRoomEmpty } }, // 房间先全是空房(room_airport暂不用)
 		{ PortBuilding::GetId(), { PortComponent::GetId(), kRoomEmpty } }, // 港口：一间小空房，船位见building_port.cpp

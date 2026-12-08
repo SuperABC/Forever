@@ -14,9 +14,20 @@
 ## 三档密度与办公楼
 
 - `GetPower`只在对应类型和密度的分区返回`1.f`：`AREA_{RESIDENCE,COMMERCE,INDUSTRY,OFFICE}_{HIGH,MIDDLE,LOW}`。
-- **布局已清空(用户 2026-12-07，等重新设计)**：`Layout()` 只设 `basements=0`、`layers=0`、清空 `floorHeights`——0层建筑渲染层不生成 Element、空隙不铺、不挂脚本，落在这档分区上的地块就是一块空地(同 `building_residence_middle` 进深不够时的做法)。面积/`GetPower` 仍保留，所以分区照样会被它占住；`basic.cpp` 依赖表里不再为它声明任何房间/组件。
+## 两种布局(2026-12-08，用户review过草图)
+
+模板都由`Forever_UE/Saved/OfficeHighLayoutGen/gen_oh.py`生成(北=临街面)，`check_oh.py`在一组楼体尺寸 x 地下2~4层下核对重叠、楼板、门、楼梯对接、行人连通和导航穿墙。只画了行人导航；车行导航、车位、实际材质都没做(用户要自己画/之后再定)，模板里只有墙面标签。
+
+- **层数**：地下2~4层(层高4m)，地上办公8~22层(1楼L型5m、塔楼6m，其余4m)。地下第k层：奇数层(B1/B3)用`po`、偶数层(B2/B4)用`pe`，最底层用`+`版本(楼梯不往下、楼板不开洞)。
+- **车库坡道(两种布局同一套规则)**：坡道/车道宽8m(2026-12-08用户从5m改)。奇数层的坡道贴着两条边，偶数层往里退一条车道、方向反过来，贴边那条就是车道；车从一段坡道下来在尽头掉头进下一段。坡道正上方那一层的楼板开洞(最底层没有)。坡道所在层的天花板不盖坡道、地板垫在坡道下面。
+- **选布局**：楼体开间、进深都大于6.0(地图单位，用户定；最早是7.5，地块短边多在53~77m，L型几乎出不来)且有路的朝向里，L型和塔楼各一半概率；L型优先选模板西边也有路的朝向(转角地块，两翼对着两条路，`TemplateWest`)。放不下L型就用塔楼(塔楼优先短边朝路，2026-12-08用户改)。
+- **L型`preset_common_lshape_*`**(通用模板，不限办公楼，2026-12-08用户改名；联排墙面标签是`room`)：两翼固定宽24m(2026-12-08用户：按比例的话长边会被拉得很宽)，中间4m走廊、两侧各10m、两侧联排办公室(200m²一间，联排只在门对面的外墙开窗、两头侧墙不开，每间一家公司；1楼北翼北排整排一家公司，地下停车库也归它)。北/西外墙离模板边3m，转角正方形外面一圈"方框"(四根角柱+每层顶上0.6m的梁，只保留楼外的部分，不进室内)。转角正方形(24x24)1楼是门厅(两组楼梯电梯之间留下的西北那块(10x16)上，北、西墙各一个3m大门)、楼上是走廊，两组楼梯电梯(楼梯4x10+两台电梯4x5，拼成8x10)对齐它的东北角、西南角。北翼东头让出两排车道16m、西翼南头让出10m，1楼两翼走廊尽头的端墙各开一个3m的门(楼上是窗)；院子东侧入口坡道在离南边24~48m、南侧出口坡道在离东边24~48m(固定距离，东南角留给车掉头、进本层停车位；楼体小时东侧坡道口会伸到北翼旁边的车道里)，1楼坡道口带顶棚，顶棚两侧和不通车那头有墙。顶层办公层上面多一层`fr`：只有方框和方框范围的矩形屋顶。行数：0北翼北排、1北翼南排、2西翼西排、3西翼东排；地下single 0=停车大厅；地下室西、北两边贴着地上楼的外墙(楼梯电梯)，方框那3m不往下挖。电梯井道0/1东北组、2/3西南组。
+- **底座塔楼`preset_office_t_*`**：核心12x12在正中(两部楼梯背靠背，北梯门朝北、南梯门朝南；东西各4台电梯门朝外，井道0~3西列、4~7东列)。横竖都按0.15/0.15/0.4/0.15/0.15分：3楼以上塔楼0.15~0.85，南北两条大公共办公区(single 0北、1南)，中间一排西/东小办公室(row 0/1，200m²一间)和走廊环；2楼核心北侧0~0.3整条挑空(和1楼大厅连成两层高)，小办公室在最外侧0.15(row 0/1)，中间走廊0.15~0.85，南侧0.7~1大公共办公区(single 0)；1楼整层大厅，北边左右两侧各隔出一条8m车道(西进东出)，坡道在0.15~0.4，北边留0.15给车拐弯。地下核心在正中，停车大厅按核心东西边线分成西(single 0)、东(single 1)两半，靠核心那面墙整面打开。
+- **车行导航(2026-12-08)**：地下室的车位和车行导航是用户在编辑器里画的，1楼是`Saved/OfficeHighLayoutGen/vehicle_nav.py`补的(L型南侧坡道进、东侧坡道出，入口走东侧车道靠西那条、出口贴东边；塔楼西进东出)。引擎按"最近的先配"配上下层的upstair/downstair，L型两条坡道端头都挤在东南角会配错，所以上下楼节点都放在坡道正中间：下层标upstair(height +0.5)、上层标downstair(height -0.5，1楼是-0.2/层高)，两个点在空间里重合。车位按4m切，车由Traffic按所有权分配(测车行导航时开局预置的sedan已去掉)。**`gen_oh.py`会覆盖这些手画的导航，别再整套重新生成地下室/1楼。**
+- **材质(2026-12-08用户清单，Megascans/Building)**：室外地面(L型pavement、两种布局的楼体空隙)每栋从Concrete_Floor_Tiles/Damaged_Asphalt里随机一种。L型方框固定Stone_Wall(墙两面`outside/inside_frame` + 梁顶和`fr`那块屋顶的地面标签`frame`)，楼体外墙(`outside_room/corridor/lobby/stair/elevator`、坡道顶棚两面)每栋从Rough_Concrete/Building_Wall_Brick_Yellow/Mud_Wall里随机一种。塔楼底座(1、2楼外墙标签`outside_podium`)从Red_Brick/Building_Wall_Brick_Yellow/Decorative_Stone_Tiles/Thai_Brick/Slate_Stone里随机、塔(3楼以上`outside_tower`)从Military_Old_Bunker/Old_Plaster/Cracked_Mud/Granite_Tiles_Facade里随机。塔楼模板里这些标签是在已生成的文件上直接改的(1楼车道隔间只有贴楼体外边那面墙是`podium`，朝大厅的两面还是`driveway`不上材质)。室内墙面、地下室都保持默认白色。
+- 面积/`GetPower`不变(8000~16000，只在`AREA_OFFICE_HIGH`)。
 
 ## 依赖关系
 
-- 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；(清空后不再引用任何`room_*`/`component_*`)。
+- 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；`room_office`/`room_parking`/`component_office`(`basic.cpp`依赖表里声明)；模板`Resource/Layouts/preset_common_lshape_*.layout`、`preset_office_t_*.layout`。
 - 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModBuildings`注册七个类型，依赖表声明所需的component/room/script)；`zone_*.cpp`(`Residence{High,Middle,Low}Zone::Layout()`内部建筑分别引用`building_residence_{high,middle,low}`)；`traffic/station_*`(火车站楼/机场楼的`stationMod`指向`station_train`/`station_air`，依赖表里是站点依赖楼，楼不依赖站点)。

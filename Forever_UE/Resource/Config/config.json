@@ -26,6 +26,7 @@
       "building_commerce_middle",
       "building_commerce_low",
       "building_office_low",
+      "building_office_high",
       "building_airport --skip",
       "building_train_station --skip",
       "building_port --skip",

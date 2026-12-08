@@ -27,6 +27,10 @@ public:
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 private:
+	// 两种布局(L型 / 底座塔楼)，basements已经在Layout()里定好，officeFloors=地上办公层数。
+	void LayoutL(int direction, int officeFloors);
+	void LayoutTower(int direction, int officeFloors);
+
 	static int count;
 	int id;
 	std::string name;

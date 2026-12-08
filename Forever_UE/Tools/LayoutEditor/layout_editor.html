@@ -2329,7 +2329,11 @@ function copySelected() {
         .filter(Boolean);
     } else {
       const nav = activeNav();
-      elements = S.multiSel
+      // 粘贴时按文本顺序依次追加(重新编号)，连线里的 idx 原样保留；
+      // 所以停车场/节点/路径/连线各自按原编号从小到大写进剪贴板，粘贴后的相对顺序才和原来一致。
+      const rank = (s) => s.type === 'parkings' ? 0 : s.kind === 'node' ? 1 : s.kind === 'line' ? 2 : 3;
+      elements = S.multiSel.slice()
+        .sort((a, b) => rank(a) - rank(b) || a.idx - b.idx)
         .map(({ kind, type, idx }) => {
           if (type === 'parkings') { const e = S.data.parkings?.[idx]; return e ? { type, element: e } : null; }
           const src = kind === 'node' ? nav.nodes[idx]

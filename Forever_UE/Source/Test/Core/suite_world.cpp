@@ -742,6 +742,48 @@ namespace {
 		run.Check(bad == 0, "office low: same as office high - a parking basement plus two storeys of offices with two empty slots each", firstBad);
 	}
 
+	// 高密度办公楼(2026-12-08)：L型(每层地下一个停车大厅、顶上多一层方框屋顶、4台电梯)或底座塔楼(地下两半停车大厅、1楼没有房间、8台电梯)，
+	// 地下2~4层、地上办公8~22层，每个办公层都有办公室。
+	void CheckOfficeHigh(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		size_t buildings = 0, lShapes = 0, towers = 0, bad = 0;
+		string firstBad;
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			if (!building || building->GetType() != "building_office_high") continue;
+			buildings++;
+			map<int, int> parking, office; size_t other = 0;
+			for (Room* room : building->GetRooms()) {
+				if (!room) continue;
+				if (room->GetType() == "room_parking") parking[room->GetLayer()]++;
+				else if (room->GetType() == "room_office") office[room->GetLayer()]++;
+				else other++;
+			}
+			const int basements = building->GetBasementCount(), layers = building->GetLayerCount();
+			const bool lShape = parking[-1] == 1;
+			const int officeFloors = lShape ? layers - 1 : layers;
+			bool ok = basements >= 2 && basements <= 4 && officeFloors >= 8 && officeFloors <= 22 && other == 0
+				&& building->GetElevators().size() == (lShape ? 4u : 8u);
+			for (int k = 1; k <= basements; k++) ok = ok && parking[-k] == (lShape ? 1 : 2) && office[-k] == 0;
+			for (int level = 0; level < officeFloors; level++) {
+				if (!lShape && level == 0) ok = ok && office[0] == 0;
+				else ok = ok && office[level] >= (lShape ? 4 : 3);
+			}
+			if (lShape) ok = ok && office[layers - 1] == 0 && parking[layers - 1] == 0;
+			(lShape ? lShapes : towers)++;
+			if (!ok && firstBad.empty()) {
+				firstBad = name + (lShape ? " L" : " tower") + " B" + to_string(basements) + " F" + to_string(layers);
+				for (const auto& [l, c] : parking) firstBad += " parking@" + to_string(l) + "x" + to_string(c);
+				for (const auto& [l, c] : office) firstBad += " office@" + to_string(l) + "x" + to_string(c);
+			}
+			if (!ok) bad++;
+		}
+		run.Metric("office high buildings", static_cast<double>(buildings), "");
+		run.Metric("office high L shapes", static_cast<double>(lShapes), "");
+		run.Metric("office high towers", static_cast<double>(towers), "");
+		if (buildings == 0) { run.Note("no building_office_high in this world, its rules are not exercised"); return; }
+		run.Check(bad == 0, "office high: 2~4 parking basements, 8~22 office floors, L shape or podium tower with the right rooms and elevators", firstBad);
+	}
+
 	// 加载界面预热用的Asset::CollectRegisteredMeshes：每个启用的物品mod都列出来，汉堡带网格。
 	void CheckRegisteredMeshes() {
 		TestRun& run = TestRun::Get();
@@ -1058,6 +1100,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckCommerceMiddle(world);
 	CheckCommerceLow(world);
 	CheckOfficeLow(world);
+	CheckOfficeHigh(world);
 	CheckRegisteredMeshes();
 	CheckSignalGroups(world);
 	CheckJunctionRespawn(world);
