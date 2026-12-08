@@ -22,8 +22,7 @@
       "building_residence_high",
       "building_residence_middle",
       "building_residence_low",
-      "building_industry_high",
-      "building_industry_middle",
+      "building_burger_factory",
       "building_farm",
       "building_ranch",
       "building_storage_solid",
@@ -42,7 +41,9 @@
    "component_mods" : [
       "component_residence",
       "component_shop",
-      "component_manufacture",
+      "component_farm",
+      "component_ranch",
+      "component_burger_factory",
       "component_storage",
       "component_office",
       "component_train_station",
@@ -61,7 +62,7 @@
    "manufacture_mods" : [
       "manufacture_farm",
       "manufacture_ranch",
-      "manufacture_food",
+      "manufacture_burger",
       "manufacture_empty --test true"
    ],
    "name_mods" : [ "name_chinese" ],

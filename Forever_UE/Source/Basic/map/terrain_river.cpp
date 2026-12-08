@@ -91,6 +91,11 @@ static const int neighborOffsets[8][2] = { {1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1
 // 在加宽之前按中心线判断，避免地图上到处是很短的小河段。
 #define RIVER_MIN_LENGTH 100
 
+// 地图尺寸适配(2026-12-08)：上面按长度算的常量都是按1024边长定的。和山(按边长比例缩放山脊和山高)配套，
+// 起点间距、最短长度、河道变宽速度乘scale=边长/1024，汇流阈值(上游山体格子数，按面积)乘scale²；坡度、河岸平滑、
+// 离海离河的转向距离这些局部量不缩放。小于256的地图没有山，也就没有河。
+#define RIVER_REFERENCE_SIZE 1024.0f
+
 int RiverTerrain::count = 0;
 
 RiverTerrain::RiverTerrain(const string& args) : id(count++), skip(ModArgs(args).GetBool("skip")) {
@@ -143,6 +148,12 @@ void RiverTerrain::DistributeTerrain(int width, int height,
 	const function<bool(int, int, bool, float)>& setWater,
 	const function<bool(int, int, const float*)>& setFineHeights) const {
 	if (skip) return; // --skip：只提供贴图，地形由别的mod(如terrain_file)给定
+
+	const float scale = min(width, height) / RIVER_REFERENCE_SIZE;
+	const float flowThreshold = RIVER_FLOW_THRESHOLD * scale * scale;
+	const float originMinSpacing = RIVER_ORIGIN_MIN_SPACING * scale;
+	const int minLength = max(1, static_cast<int>(RIVER_MIN_LENGTH * scale));
+	const float widthGrowPerCells = RIVER_WIDTH_GROW_PER_CELLS * scale;
 
 	int cellCount = width * height;
 	vector<float> heights(cellCount);
@@ -220,7 +231,7 @@ void RiverTerrain::DistributeTerrain(int width, int height,
 	auto distanceToAllOriginsOk = [&](int x, int y) {
 		for (auto& origin : riverOrigins) {
 			float dx = float(x - origin.first), dy = float(y - origin.second);
-			if (sqrtf(dx * dx + dy * dy) <= RIVER_ORIGIN_MIN_SPACING) return false;
+			if (sqrtf(dx * dx + dy * dy) <= originMinSpacing) return false;
 		}
 		return true;
 		};
@@ -507,7 +518,7 @@ void RiverTerrain::DistributeTerrain(int width, int height,
 
 	int originCount = 0, keptCount = 0, shortCount = 0;
 	for (int idx : mountainIndices) { // 同一个降序顺序，"先到达阈值的"就是先遍历到的
-		if (isRiver[idx] || accum[idx] < RIVER_FLOW_THRESHOLD) continue;
+		if (isRiver[idx] || accum[idx] < flowThreshold) continue;
 		int x = idx % width, y = idx / width;
 		// 能变成河流只有一条路：下坡蔓延(只有已有河流格子自己的最低邻居会被标记)。这里只
 		// 负责判断"要不要批准成一个新起点"——挨着已有河流但不是它的下坡目标，不算，跳过；
@@ -539,7 +550,7 @@ void RiverTerrain::DistributeTerrain(int width, int height,
 			int merged = flowTarget[finalIdx];
 			float curX = float(merged % width - finalIdx % width), curY = float(merged / width - finalIdx / width);
 			bool obtuse = curX * riverFlowX[merged] + curY * riverFlowY[merged] < 0.f;
-			if (obtuse || (int)mountainPath.size() < RIVER_MIN_LENGTH) {
+			if (obtuse || (int)mountainPath.size() < minLength) {
 				for (int t : mountainTouched) isRiver[t] = false;
 				riverOrigins.pop_back();
 				if (!obtuse) shortCount++;
@@ -590,7 +601,7 @@ void RiverTerrain::DistributeTerrain(int width, int height,
 		bool kept = (reason == RiverEnd::MapEdge || reason == RiverEnd::Ocean || reason == RiverEnd::OtherRiver);
 		// 长度=过陡截断之后保留的山体段+流出山体之后新标记的格子(含入海口接驳/延伸的格子)，
 		// 不够RIVER_MIN_LENGTH就和其他失败原因一样整条撤销。
-		if (kept && mountainKeptLen + (int)plainTouched.size() < RIVER_MIN_LENGTH) {
+		if (kept && mountainKeptLen + (int)plainTouched.size() < minLength) {
 			kept = false;
 			shortCount++;
 		}
@@ -614,7 +625,7 @@ void RiverTerrain::DistributeTerrain(int width, int height,
 		for (int idx = 0; idx < cellCount; idx++) {
 			if (!isRiver[idx]) continue;
 			int x = idx % width, y = idx / width;
-			float radius = RIVER_BASE_WIDEN_RADIUS + riverDistance[idx] / RIVER_WIDTH_GROW_PER_CELLS * 0.5f;
+			float radius = RIVER_BASE_WIDEN_RADIUS + riverDistance[idx] / widthGrowPerCells * 0.5f;
 			int radiusCeil = (int)ceilf(radius);
 			for (int dy = -radiusCeil; dy <= radiusCeil; dy++) {
 				for (int dx = -radiusCeil; dx <= radiusCeil; dx++) {
@@ -814,5 +825,5 @@ void RiverTerrain::DistributeTerrain(int width, int height,
 	}
 
 	debugf(DebugLevel::Log, "River mountain cells=%d, max accum=%.2f, threshold=%.2f, origins=%d, kept=%d, too short=%d, marked river=%d, fine cells=%d, max fine corner error=%.6f.\n",
-		(int)mountainIndices.size(), maxAccum, RIVER_FLOW_THRESHOLD, originCount, keptCount, shortCount, riverCount, fineCount, maxFineCornerError);
+		(int)mountainIndices.size(), maxAccum, flowThreshold, originCount, keptCount, shortCount, riverCount, fineCount, maxFineCornerError);
 }

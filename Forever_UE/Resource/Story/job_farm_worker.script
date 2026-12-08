@@ -1,0 +1,64 @@
+{
+	// FarmWorkerJob的Script(2026-12-08由job_factory_worker.script拆出，去掉了"制作汉堡"选项)：上下班由计时器驱动(8点上班17点下班)。
+	// 组织派的任务(organization_farm.script的assign_task送货)：Core把self.task置为任务标签、回到工位时清空。下班时若任务还没做完
+	// (task非空)只记加班(overtime=1)，等回到工位触发arrive_work时直接导航回家。
+	"milestones": [
+		{
+			"milestone": "game_start",
+			"triggers": [ { "type": "game_start" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "create_timer", "name": "leave_home", "time": "08:00:00", "mode": "next" },
+				{ "type": "create_timer", "name": "leave_work", "time": "17:00:00", "mode": "next" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "leave_home",
+			"triggers": [ { "type": "time_up", "name": "leave_home" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.workplace", "condition": "$$self.occupant != \"\"" },
+				{ "type": "create_timer", "name": "leave_home", "time": "08:00:00", "mode": "next" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "arrive_work",
+			"triggers": [ { "type": "npc_arrive", "name": "$$self.occupant", "address": "$$self.workplace" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.home", "condition": "$$self.occupant != \"\" && $$self.overtime == 1" },
+				{ "type": "set_value", "variable": "self.overtime", "value": "0" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "leave_work",
+			"triggers": [ { "type": "time_up", "name": "leave_work" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "set_value", "variable": "self.overtime", "value": "1", "condition": "$$self.task != \"\"" },
+				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.home", "condition": "$$self.occupant != \"\" && $$self.task == \"\"" },
+				{ "type": "create_timer", "name": "leave_work", "time": "17:00:00", "mode": "next" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}

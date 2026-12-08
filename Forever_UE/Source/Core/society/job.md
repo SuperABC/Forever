@@ -76,7 +76,7 @@ ExecNode`之前会先同步`mod->occupantName = occupant ? occupant->GetName() :
 
 ### C++调度的例子：WarehouseKeeperJob（`Source/Basic/society/job_warehouse_keeper.h/.cpp`）
 
-`ShopSalerJob`/`FactoryWorkerJob`的上下班已改为脚本驱动（见下"脚本驱动通勤"），`DailyPlan`为空；
+`ShopSalerJob`和各工坊工人(`FarmWorkerJob`/`RanchWorkerJob`/`BurgerWorkerJob`)的上下班已改为脚本驱动（见下"脚本驱动通勤"），`DailyPlan`为空；
 仓库管理员`WarehouseKeeperJob`仍走C++的`DailyPlan`/`ExecNode`。下面的写法示意这条通道（9点出门、18点回家）：
 
 ```cpp
@@ -160,10 +160,10 @@ Actor层。
   所有权的引用）、`Populace::Tick`（驱动调度）。
 
 ## 脚本驱动通勤
-上下班也可以不走C++的`DailyPlan`/`ExecNode`，写在Job自己的脚本里。`Job::SetOccupant`会给Job脚本写三个变量：`$$self.occupant`(上班的人的姓名，空串=空岗)、`$$self.home`(家的房间地址)、`$$self.workplace`(本岗位所在房间的地址)。脚本在`game_start`里`create_timer`(`mode: "next"`)，`time_up`里`npc_navigate`(name=`$$self.occupant`，destination=`$$self.workplace`/`$$self.home`，condition=`$$self.occupant != ""`)再重建次日计时器。`ShopSalerJob`和`FactoryWorkerJob`用这种方式(`DailyPlan`为空)；仓库管理员仍在C++里写。剧情计时器每帧最多处理16个(见story.md)。
+上下班也可以不走C++的`DailyPlan`/`ExecNode`，写在Job自己的脚本里。`Job::SetOccupant`会给Job脚本写三个变量：`$$self.occupant`(上班的人的姓名，空串=空岗)、`$$self.home`(家的房间地址)、`$$self.workplace`(本岗位所在房间的地址)。脚本在`game_start`里`create_timer`(`mode: "next"`)，`time_up`里`npc_navigate`(name=`$$self.occupant`，destination=`$$self.workplace`/`$$self.home`，condition=`$$self.occupant != ""`)再重建次日计时器。`ShopSalerJob`和各工坊工人(`job_farm_worker`/`job_ranch_worker`/`job_burger_worker`)用这种方式(`DailyPlan`为空)；仓库管理员仍在C++里写。剧情计时器每帧最多处理16个(见story.md)。
 
 ## 到岗选项与玩家交互
-工厂工人(`job_factory_worker.script`)和商店店员(`job_shop_saler.script`)在`npc_arrive`(到自己的工作房间)时给员工`add_option`("制作汉堡"/"购买汉堡")，下班`remove_option`。点选项是`option_dialog`，也会发给Job脚本(不止Scheduler脚本)：工人→`start_puzzle("puzzle_burger")`(汉堡店小游戏)，结束的`puzzle_result`→`pay_wage "local.score * 200"`(得分在`local.score`，每分2元，工资单位是分)；店员→`open_shop`。
+汉堡厂工人(`job_burger_worker.script`，2026-12-08起只有它有"制作汉堡"；农场/牧场工人的脚本只有通勤和加班)和商店店员(`job_shop_saler.script`)在`npc_arrive`(到自己的工作房间)时给员工`add_option`("制作汉堡"/"购买汉堡")，下班`remove_option`。点选项是`option_dialog`，也会发给Job脚本(不止Scheduler脚本)：工人→`start_puzzle("puzzle_burger")`(汉堡店小游戏)，结束的`puzzle_result`→`pay_wage "local.score * 200"`(得分在`local.score`，每分2元，工资单位是分)；店员→`open_shop`。
 
 ## 开放/关闭
 
@@ -172,4 +172,4 @@ Actor层。
 ## 任务变量（2026-11-16）
 
 Job脚本构造时写`task`(空串)和`overtime`(0)：`task`由Core在组织任务开始时置为任务标签、员工回到工位时清空(`Traffic::BeginTask/EndTask`)；
-`overtime`由脚本在下班时任务未完成时置1，回到工位的`arrive_work`里直接导航回家并清零。见job_factory_worker.script。
+`overtime`由脚本在下班时任务未完成时置1，回到工位的`arrive_work`里直接导航回家并清零。见job_burger_worker.script(农场/牧场工人的脚本同样处理)。

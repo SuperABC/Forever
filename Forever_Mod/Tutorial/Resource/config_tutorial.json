@@ -22,8 +22,7 @@
    ],
    "building_mods": [
       "building_residence_high",
-      "building_industry_high",
-      "building_industry_middle",
+      "building_burger_factory",
       "building_farm",
       "building_ranch",
       "building_storage_solid",
@@ -35,7 +34,9 @@
    ],
    "component_mods": [
       "component_residence",
-      "component_manufacture",
+      "component_farm",
+      "component_ranch",
+      "component_burger_factory",
       "component_storage",
       "component_shop",
       "component_restaurant",
@@ -57,14 +58,16 @@
       "job_shop_saler",
       "job_restaurant_waiter",
       "job_warehouse_keeper",
-      "job_factory_worker",
+      "job_farm_worker",
+      "job_ranch_worker",
+      "job_burger_worker",
       "job_video_maker"
    ],
    "main_story": "script_empty",
    "manufacture_mods": [
       "manufacture_farm",
       "manufacture_ranch",
-      "manufacture_food"
+      "manufacture_burger"
    ],
    "map_size": [
       256,
@@ -76,7 +79,9 @@
    "organization_mods": [
       "organization_shop",
       "organization_restaurant",
-      "organization_manufacture",
+      "organization_farm",
+      "organization_ranch",
+      "organization_burger_factory",
       "organization_storage",
       "organization_video_company"
    ],
@@ -108,7 +113,7 @@
       "room_residence",
       "room_farm",
       "room_ranch",
-      "room_food_factory",
+      "room_burger_factory",
       "room_office",
       "room_shop",
       "room_restaurant",

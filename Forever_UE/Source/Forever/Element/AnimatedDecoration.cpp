@@ -2,6 +2,7 @@
 
 #include "Animation/AnimSequenceBase.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/CollisionProfile.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Actor.h"
 
@@ -36,8 +37,9 @@ USkeletalMeshComponent* AnimatedDecoration::Create(AActor* owner, USceneComponen
 	comp->SetSkeletalMeshAsset(mesh);
 	if (attachParent) comp->SetupAttachment(attachParent);
 	comp->SetMobility(EComponentMobility::Movable);
-	// 纯装饰：无碰撞、不进物理(网格自带的物理资产不用)；只在被看到时才更新姿势，远处降低更新频率。
-	comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// 碰撞和静态模型一样用资产自带的：骨骼网格的碰撞形状来自它的物理资产(不模拟，碰撞体跟着骨骼走)，预设同
+	// UStaticMeshComponent默认的BlockAll。物理资产里没有形状就没有碰撞。只在被看到时才更新姿势，远处降低更新频率。
+	comp->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 	comp->SetGenerateOverlapEvents(false);
 	comp->SetCanEverAffectNavigation(false);
 	comp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;

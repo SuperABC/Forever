@@ -42,9 +42,12 @@
 
 // 主干道：隔一条选一条的横线/竖线上的实际连续道路里，所含格点(node)数最多的前1/4(向上取整)，每侧车行道数改成MAIN_ROAD_LANES(2=双向4车道)。
 #define MAIN_ROAD_LANES 2
+// 地块密度按到地图中心的归一化距离d分环(2026-12-08用户定)：
+//   d<0.1 全高；0.1~0.2 高:中=1:3；0.2~0.4 中:低=1:1；0.4~0.6 中:低=1:3；0.6以上全低。
 #define DENSITY_RING_HIGH 0.1f
-#define DENSITY_RING_HIGH_MIDDLE 0.3f
-#define DENSITY_RING_MIDDLE_LOW 0.5f
+#define DENSITY_RING_HIGH_MIDDLE 0.2f
+#define DENSITY_RING_MIDDLE_LOW_EVEN 0.4f
+#define DENSITY_RING_MIDDLE_LOW_SPARSE 0.6f
 
 
 using namespace std;
@@ -112,8 +115,9 @@ namespace {
 	// d：到地图中心的归一化距离(0=中心)。
 	int DensityLevel(float d) {
 		if (d < DENSITY_RING_HIGH) return 0;
-		if (d < DENSITY_RING_HIGH_MIDDLE) return GetRandom(2);
-		if (d < DENSITY_RING_MIDDLE_LOW) return 1 + GetRandom(2);
+		if (d < DENSITY_RING_HIGH_MIDDLE) return GetRandom(4) == 0 ? 0 : 1;   // 高:中=1:3
+		if (d < DENSITY_RING_MIDDLE_LOW_EVEN) return 1 + GetRandom(2);          // 中:低=1:1
+		if (d < DENSITY_RING_MIDDLE_LOW_SPARSE) return GetRandom(4) == 0 ? 1 : 2; // 中:低=1:3
 		return 2;
 	}
 }

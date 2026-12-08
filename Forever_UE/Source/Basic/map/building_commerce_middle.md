@@ -19,7 +19,7 @@
 ## 三种布局(2026-12-07)
 
 用户从示意图里挑的：不带中庭(高密度商场才有中庭)，只有商店和餐厅、没有仓库。模板北=临街面，朝向偏好长边正对的路。
-**楼体**(2026-12-07用户定，原来是占满地块、四周各留2m)：进深方向前后各留地块进深的10%空地(`kMargin`)；地块开间/进深>2(`kMaxAspect`)时楼体开间裁成楼体进深的2倍、居中，否则开间也左右各留10%。两种情况在2:1处正好接上(0.8×开间=2×0.8×进深)。空地铺`gapMaterial`。CoreTest的`CheckCommerceMiddle`核对这条规则。
+**楼体**(2026-12-07用户定，原来是占满地块、四周各留2m)：进深方向前后各留地块进深的10%空地(`kMargin`)；地块开间/进深>2(`kMaxAspect`)时楼体开间裁成楼体进深的2倍、居中，否则开间也左右各留10%。两种情况在2:1处正好接上(0.8×开间=2×0.8×进深)。空地铺`gapMaterial`。
 走廊(5m)、核心筒(10m宽：电梯3m+折返楼梯4m+电梯3m，井道进深6m，前面是电梯厅)、入口大厅(12m)、横廊(8m)是**固定尺寸**(模板里的偏移)，店铺进深按楼体**比例**走，所以楼体多大都能用。
 没有地下室，层高0.4，**顶层整层是餐厅**(`room_restaurant`+`component_restaurant`)，其余楼层是商店(`room_shop`+`component_shop`)；房间全是联排，`ArrangeRowEach`按300㎡切，每间店各自一个component(同商场)。
 每个模板都是两个核心筒、4台电梯(井道0~3，所有层位置一样)，`AssignElevator`从1楼通到顶层。
@@ -38,7 +38,7 @@
 - **材质**(2026-12-07用户给的清单，都是`/Game/3rdParty/Megascans/Building/<名字>/<名字>`)：外墙池子9种(Stucco、Rusty_Boat_Hull、Stone_Wall_vknfbie、Purple_Fleck_Wall、Cracked_Mud_Wall、Juparana_Brown_Granite、Military_Old_Bunker_Tunnel_Floor_Concrete_03、Old_Plaster_Wall、Rosso_Levanto_Marble)，**每栋随机挑两种不一样的：临街立面(`outside_*_front`)用点缀，另外三个朝向的外墙用主体**(用户要主次两种；按朝向分是我定的——两种材质只在楼角相接，不会在一面平齐的墙上换，退台/错位叠盒退出来的那一层层朝北的墙和朝北的露台栏板也都算临街立面)。地面统一`Concrete_Floor_Tiles_vl0mfjzfw`：没标签的室内地面走`AssignFloor`的`FloorAssetSpec::floorMaterial`，`terrace`/`pavement`走标签，楼体四周的空地`gapMaterial`也是它。室内墙(`inside_*`)和天花板不登记，退回默认(白)。
 - **露台**：退台2楼的露台、错位叠盒的露台是corridor元素，临空的边是栏板(整面墙只留下面1.1m)；退台3楼和错位叠盒的露台有行人导航点，能走上去；退台2楼的露台只挨着店的外墙，走不上去。
 - **生成**：14个模板由一次性脚本生成(不在仓库里，备份在`Saved/CommerceMiddleLayoutGen/`：`gen_cm.py`生成、`check_cm.py`在多种楼体尺寸×层数下核对几何/楼板/门/行人连通/导航线穿墙、`sheet.py`出图)；墙的标签、外墙窗、走廊临外的墙、楼板、天花板的`roof`都按几何自动推。用户之后在编辑器里手改的话以手改为准，别整套重新生成。
-- **验证**：CoreTest world套件的`CheckCommerceMiddle`(层数、4台电梯、顶层全是餐厅其余全是商店、每层都有房间)；游戏配置里启用了`building_commerce_middle`(2026-12-07加的)，`small.roadnet`两个种子各7栋，三种布局都出现，route套件0孤立房间。
+- **验证**：游戏配置里启用了`building_commerce_middle`(2026-12-07加的)，`small.roadnet`两个种子各7栋，三种布局都出现，route套件0孤立房间。
 
 ## 依赖关系
 

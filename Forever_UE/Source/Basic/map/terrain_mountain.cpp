@@ -39,6 +39,15 @@ static const int neighborOffsets[8][2] = { {1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1
 #define RIDGE_TURN_JITTER 0.15f
 #define RIDGE_SUB_STEPS 4
 
+// 地图尺寸适配(2026-12-08)：原来的参数都是按1024边长定的。现在以1024为基准按边长比例scale缩放山脊长度和山高
+// (山高决定侧向扩散半径，所以山的占地也按scale缩放)；数量按地图能放下几个MOUNTAIN_UNIT_SIZE见方的块算，
+// 每块平均MOUNTAIN_PER_UNIT_MIN~MAX座(随机取整)——1024是16块≈4~12座，512是4块≈1~3座，256是1块0~1座，
+// 小于256一块都放不下，自然不生成。
+#define MOUNTAIN_REFERENCE_SIZE 1024.0f
+#define MOUNTAIN_UNIT_SIZE 256
+#define MOUNTAIN_PER_UNIT_MIN 0.25f
+#define MOUNTAIN_PER_UNIT_MAX 0.70f
+
 int MountainTerrain::count = 0;
 
 MountainTerrain::MountainTerrain(const string& args) : id(count++), skip(ModArgs(args).GetBool("skip")) {
@@ -99,8 +108,9 @@ void MountainTerrain::DistributeTerrain(int width, int height,
 		return value > hi ? hi : value;
 	};
 
-	int densityScale = width * height / (512 * 512);
-	int mountainCount = densityScale > 1 ? (4 + GetRandom(densityScale * 2)) : 0;
+	const float scale = min(width, height) / MOUNTAIN_REFERENCE_SIZE;
+	const int units = (width / MOUNTAIN_UNIT_SIZE) * (height / MOUNTAIN_UNIT_SIZE);
+	int mountainCount = units > 0 ? static_cast<int>(units * randf(MOUNTAIN_PER_UNIT_MIN, MOUNTAIN_PER_UNIT_MAX) + randf(0.0f, 1.0f)) : 0;
 	int centerExcludeRadius = min(width, height) / 4;
 	int successCount = 0;
 	Counter counter(200);
@@ -117,8 +127,9 @@ void MountainTerrain::DistributeTerrain(int width, int height,
 			continue;
 		}
 
-		float ridgeLength = 50.0f + densityScale * ((GetRandom(2) ? 0 : 1) * GetRandom(50)) + GetRandom(100);
-		float peakHeight = 20.0f + GetRandom(30);
+		// 1024上：山脊50~350格、山高20~50(200~500米)，按scale缩放。
+		float ridgeLength = scale * (50.0f + 4.0f * ((GetRandom(2) ? 0 : 1) * GetRandom(50)) + GetRandom(100));
+		float peakHeight = scale * (20.0f + GetRandom(30));
 
 		// 从中心向两端随机游走,生成弯曲山脊控制点
 		float ridgeAngle = randf(0.0f, 2.0f * 3.14159265f);
@@ -370,5 +381,5 @@ void MountainTerrain::DistributeTerrain(int width, int height,
 		successCount++;
 	}
 
-	debugf(DebugLevel::Log, "Generate mountain %d.\n", successCount);
+	debugf(DebugLevel::Log, "Generate mountain %d of %d (map %dx%d, scale %.2f).\n", successCount, mountainCount, width, height, scale);
 }

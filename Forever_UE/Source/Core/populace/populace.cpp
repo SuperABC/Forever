@@ -268,7 +268,8 @@ Populace::~Populace() {
 void Populace::Init(int accommodation, int workCapacity) {
 	CORE_RANDOM_SCOPE("core.populace");
 	InitNames();
-	int target = static_cast<int>(accommodation * expf(GetRandom(1000) / 1000.0f - 0.5f));
+	// 扰动系数exp(-0.2~0.2)≈0.82~1.22(2026-12-08用户从-0.5~0.5收窄：原来最多1.65倍，大地图上人口波动太大)。
+	int target = static_cast<int>(accommodation * expf(GetRandom(1000) / 1000.0f * 0.4f - 0.2f));
 	target = min(target, workCapacity); // 工位总容量只封顶，不参与上面的随机采样
 	GenerateCitizens(target);
 	AssignSchedulers();

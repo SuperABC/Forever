@@ -28,6 +28,12 @@ static const int neighborOffsets[8][2] = { {1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1
 #define OCEAN_SLOPE_JITTER 0.01f
 #define OCEAN_MAX_DEPTH 60.0f
 
+// 地图尺寸适配(2026-12-08)：海岸深度本来就按边长比例(1/16~1/8)；海岸线摆动(坡度随机游走)的每步抖动原来是按1024定的绝对值，
+// 现在乘sqrt(1024/边长)，让海岸线弯曲的形状(相对地图)在256/512/1024上一致(偏移∝每步抖动×步数^1.5，要和边长成正比)。
+// 小于OCEAN_MIN_MAP_SIZE的地图不生成海(那么小的地图放不下海岸)。
+#define OCEAN_REFERENCE_SIZE 1024.0f
+#define OCEAN_MIN_MAP_SIZE 256
+
 int OceanTerrain::count = 0;
 
 OceanTerrain::OceanTerrain(const string& args) : id(count++), skip(ModArgs(args).GetBool("skip")) {
@@ -79,10 +85,14 @@ void OceanTerrain::DistributeTerrain(int width, int height,
 	const function<bool(int, int, bool, float)>& setWater,
 	const function<bool(int, int, const float*)>& setFineHeights) const {
 	if (skip) return; // --skip：只提供贴图，地形由别的mod(如terrain_file)给定
+	if (min(width, height) < OCEAN_MIN_MAP_SIZE) return;
 
 	auto randf = [](float lo, float hi) -> float {
 		return lo + static_cast<float>(GetRandom(100000)) / 99999.0f * (hi - lo);
 	};
+	// 海岸线摆动的每步抖动：东西海岸沿y走height步、南北海岸沿x走width步，按各自步数缩放。
+	const float jitterAlongY = sqrtf(OCEAN_REFERENCE_SIZE / height) / 256.0f;
+	const float jitterAlongX = sqrtf(OCEAN_REFERENCE_SIZE / width) / 256.0f;
 	auto clampf = [](float value, float lo, float hi) -> float {
 		if (!(value > lo)) return lo;
 		return value > hi ? hi : value;
@@ -114,7 +124,7 @@ void OceanTerrain::DistributeTerrain(int width, int height,
 				setTerrain(x, y, GetType());
 				isOcean[x][y] = true;
 			}
-			coastSlope += float(GetRandom(33) - 16) / 256.0f;
+			coastSlope += float(GetRandom(33) - 16) * jitterAlongY;
 			coastOffset += coastSlope;
 			if (coastDepth + coastOffset <= width / 64) {
 				coastSlope = 0.0f;
@@ -141,7 +151,7 @@ void OceanTerrain::DistributeTerrain(int width, int height,
 				setTerrain(x, y, GetType());
 				isOcean[x][y] = true;
 			}
-			coastSlope += float(GetRandom(33) - 16) / 256.0f;
+			coastSlope += float(GetRandom(33) - 16) * jitterAlongY;
 			coastOffset += coastSlope;
 			if (coastDepth + coastOffset <= width / 64) {
 				coastSlope = 0.0f;
@@ -168,7 +178,7 @@ void OceanTerrain::DistributeTerrain(int width, int height,
 				setTerrain(x, y, GetType());
 				isOcean[x][y] = true;
 			}
-			coastSlope += float(GetRandom(33) - 16) / 256.0f;
+			coastSlope += float(GetRandom(33) - 16) * jitterAlongX;
 			coastOffset += coastSlope;
 			if (coastDepth + coastOffset <= height / 64) {
 				coastSlope = 0.0f;
@@ -195,7 +205,7 @@ void OceanTerrain::DistributeTerrain(int width, int height,
 				setTerrain(x, y, GetType());
 				isOcean[x][y] = true;
 			}
-			coastSlope += float(GetRandom(33) - 16) / 256.0f;
+			coastSlope += float(GetRandom(33) - 16) * jitterAlongX;
 			coastOffset += coastSlope;
 			if (coastDepth + coastOffset <= height / 64) {
 				coastSlope = 0.0f;

@@ -24,7 +24,7 @@ map->Checkin(*populace);
 ### 年表模拟算法
 
 `Populace::Init(accommodation, workCapacity)`先对`accommodation`做一次扰动（`target =
-accommodation * exp(GetRandom(1000)/1000.0f - 0.5f)`），再取`min(target, workCapacity)`（`workCapacity`来自
+accommodation * exp(GetRandom(1000)/1000.0f * 0.4f - 0.2f)`，系数约0.82~1.22；2026-12-08从-0.5~0.5收窄），再取`min(target, workCapacity)`（`workCapacity`来自
 `Map::ComputeWorkCapacity()`，只封顶、不参与随机采样，默认不封顶），再调私有的`GenerateCitizens(target)`跑
 年表模拟算法。`Init`的步骤顺序：`InitNames`→`GenerateCitizens`→`AssignSchedulers`→`GenerateRomanticRelations`→
 `GenerateEducations`。几个容易出偏差的细节：

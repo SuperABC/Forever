@@ -17,4 +17,3 @@
 
 - 依赖：`Source/Dependence/map/building_mod.h`、`common/utility.h`；用字符串引用`room_storage_solid`/`component_storage`。
 - 被谁依赖：`basic.cpp`注册(存在依赖`component_storage`、`room_storage_solid`、`room_empty`)。
-- 测试：`Source/Test/Core/suite_world.cpp`的`CheckStorageSolid`(单层、至少2间库房、每间有收solid的仓库且归仓储组织、仓管员数=库房数、一间room_empty持有货车车位)。

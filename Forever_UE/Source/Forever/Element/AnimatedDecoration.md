@@ -8,7 +8,8 @@
 
 - **组件而不是Actor**：不生成蓝图Actor，只建组件挂到宿主上，生命周期和静态装饰完全一样(调用方存起来、离开LOD时销毁)。资产包自带的蓝图(比如`Realistic_Cow/Blueprints/BP_Cow`)用不上。
 - **单段动画模式**：`SetAnimationMode(AnimationSingleNode)` + `PlayAnimation(anim, true)`循环；`SetPosition`到随机起始时间，几头同一段动画的牛不同步。随机用`FMath`(纯表现，不进Core随机流和存档)。动画要原地动画(没有根运动)，否则模型会走出原位。
-- **省开销**：无碰撞(网格自带的物理资产不用)、不影响导航；`VisibilityBasedAnimTickOption=OnlyTickPoseWhenRendered`(看不见不更新姿势)，开`bEnableUpdateRateOptimizations`(远了降频)。Mobility是Movable(骨骼动画)。
+- **碰撞用资产自带的**(2026-12-08)：和静态模型一样，碰撞预设BlockAll，形状来自骨骼网格的物理资产(不模拟，碰撞体跟着骨骼走)；物理资产里没形状就没碰撞。牛的`PHYS_Cow_01`改成了胯部骨骼上一个立方体，见`Source/Basic/map/building_ranch.md`。
+- **省开销**：不影响导航；`VisibilityBasedAnimTickOption=OnlyTickPoseWhenRendered`(看不见不更新姿势)，开`bEnableUpdateRateOptimizations`(远了降频)。Mobility是Movable(骨骼动画)。
 - **预加载**：`WarmUp`加载网格和动画，追加进调用方的UPROPERTY数组持有防GC(`UForeverBuildingFrameworkComponent::animatedDecorationAssets`，在`WarmUpDecorations`里)。
 - 加载失败打Warning返回nullptr，调用方跳过。
 

@@ -9,7 +9,7 @@
 using namespace std;
 
 namespace {
-	constexpr const char* kComponent = "component_manufacture";
+	constexpr const char* kComponent = "component_ranch";
 	constexpr int kComponentId = 0;
 	constexpr const char* kRanchRoom = "room_ranch";
 	constexpr const char* kHutLayout = "preset_farm_hut_fg";   // 和农场共用小屋模板

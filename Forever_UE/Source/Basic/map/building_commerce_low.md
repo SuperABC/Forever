@@ -29,7 +29,7 @@
 - **标签**：外墙`outside_market`(超市)、`outside_warehouse`、`outside_gate`(门厅)、`outside_corridor`(竖走廊、楼梯井)，朝北(临街)那面墙再加`_front`后缀(同中密度商业)；路边摊`outside_pillar(_front)`/`inside_pillar(_front)`(柱子)、`inside_stall`/`outside_stall`(背靠背那面墙特意打了标签，摊位里看到的是`inside_stall`)；地面`pavement`；天花板`roof`。
 - **材质**(2026-12-07用户给的清单，都是`/Game/3rdParty/Megascans/Building/<名字>/<名字>`)：超市外墙池子5种(Red_Brick_Wall、Old_Plaster_Wall、Stone_Wall_vknfbie、Decorative_Stone_Tiles、Slate_Stone_Wall)，每栋随机挑两种不一样的，**入口门厅一种、其余主体(超市、仓库、走廊)另一种**(用户定；模板里临街面的`_front`标签还在，超市这里和主体同一种)；路边摊池子2种(Smooth_Concrete_Wall、Cracked_Mud_Wall；Rosso_Levanto_Marble用户嫌不好看去掉了)，每栋一种，柱子和背靠背的墙都用它；铺地`pavement`和`gapMaterial`都是`Concrete_Floor_Tiles_vl0mfjzfw`；没标签的地面(`FloorAssetSpec::floorMaterial`)路边摊也是它，**超市室内(含地下停车场)不登记、保持默认白色**(用户2026-12-07)。室内其余墙面和天花板不登记(默认)。
 - **生成/检查**：一次性脚本，备份在`Saved/CommerceLowLayoutGen/`：`gen_cl.py`生成、`check_cl.py`在多种楼体尺寸下核对几何/楼板/门/行人连通(含上下楼)/导航线穿墙/**车行导航(入口→每段车位→出口)**。用户手改模板后以手改为准。
-- **验证**：游戏配置里启用了`building_commerce_low`(2026-12-07加的)；CoreTest world套件`CheckCommerceLow`、route套件0孤立房间/0孤立车位。原来的`preset_lobby_linear_*`/`preset_circle_double_*`模板现在没人用了(没删)。
+- **验证**：游戏配置里启用了`building_commerce_low`(2026-12-07加的)；CoreTest route套件0孤立房间/0孤立车位。原来的`preset_lobby_linear_*`/`preset_circle_double_*`模板现在没人用了(没删)。
 
 ## 依赖关系
 

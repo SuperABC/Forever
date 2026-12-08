@@ -1,5 +1,7 @@
 #include "vehicle_factory.h"
 
+#include <algorithm>
+
 #include "common/utility.h"
 
 #include "common/error.h"
@@ -73,6 +75,8 @@ vector<string> VehicleFactory::GetRegisteredIds() const {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		ids.push_back(id);
 	}
+	// 按id排序：registries是无序表，遍历顺序随桶数/插入历史变(卸载重载mod后会变)，调用方按这个顺序加权随机、依次占位，必须稳定。
+	sort(ids.begin(), ids.end());
 	return ids;
 }
 

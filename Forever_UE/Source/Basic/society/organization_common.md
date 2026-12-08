@@ -6,4 +6,4 @@ ShopOrganization/FactoryOrganization共用的岗位计划调整和股本增发�
 
 ## 依赖关系
 
-- 被谁依赖：`organization_shop`、`organization_manufacture`。
+- 被谁依赖：`organization_shop`、`organization_farm`、`organization_ranch`、`organization_burger_factory`、`organization_storage`。

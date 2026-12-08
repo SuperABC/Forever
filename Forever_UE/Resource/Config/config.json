@@ -24,22 +24,25 @@
       "building_farm",
       "building_ranch",
       "building_storage_solid",
+      "building_burger_factory",
       "building_commerce_high",
       "building_commerce_middle",
       "building_commerce_low",
       "building_office_low",
       "building_office_high",
       "building_office_middle",
-      "building_airport --skip",
-      "building_train_station --skip",
-      "building_port --skip",
+      "building_airport",
+      "building_train_station",
+      "building_port",
       "building_residence_middle",
       "building_residence_low",
       "building_mohar"
    ],
    "component_mods" : [
       "component_residence",
-      "component_manufacture",
+      "component_farm",
+      "component_ranch",
+      "component_burger_factory",
       "component_storage",
       "component_shop",
       "component_restaurant",
@@ -59,17 +62,21 @@
       "job_shop_saler",
       "job_restaurant_waiter",
       "job_warehouse_keeper",
-      "job_factory_worker",
+      "job_farm_worker",
+      "job_ranch_worker",
+      "job_burger_worker",
       "job_video_maker"
    ],
    "main_story" : "script_test",
-   "manufacture_mods" : [ "manufacture_farm", "manufacture_ranch", "manufacture_food" ],
-   "map_size" : [ 256, 256 ],
+   "manufacture_mods" : [ "manufacture_farm", "manufacture_ranch", "manufacture_burger" ],
+   "map_size" : [ 512, 512 ],
    "name_mods" : [ "name_chinese" ],
    "organization_mods" : [
       "organization_shop",
       "organization_restaurant",
-      "organization_manufacture",
+      "organization_farm",
+      "organization_ranch",
+      "organization_burger_factory",
       "organization_storage",
       "organization_video_company"
    ],
@@ -81,16 +88,14 @@
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Test/UE/Test/Plugins",
       "C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Story"
    ],
-   "roadnet_mods" : [
-      "roadnet_file --path=C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Mod/Basic/small.roadnet"
-   ],
+   "roadnet_mods" : [ "roadnet_checkboard" ],
    "room_mods" : [
       "room_empty",
       "room_parking",
       "room_residence",
       "room_farm",
       "room_ranch",
-      "room_food_factory",
+      "room_burger_factory",
       "room_office",
       "room_shop",
       "room_restaurant",
@@ -102,7 +107,7 @@
       "room_balcony",
       "room_villa"
    ],
-   "route_mods" : [ "route_air --skip", "route_train --skip", "route_bus --skip" ],
+   "route_mods" : [ "route_air", "route_train", "route_bus" ],
    "scheduler_mods" : [ "scheduler_basic" ],
    "script_mods" : [ "script_empty", "script_test" ],
    "station_mods" : [ "station_air", "station_train", "station_bus" ],
@@ -110,14 +115,7 @@
    "story_scripts" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Test/Resource/test.script"
    ],
-   "terrain_mods" : [
-      "terrain_mountain --skip",
-      "terrain_ocean --skip",
-      "terrain_river --skip",
-      "terrain_empty",
-      "terrain_file --path=C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Mod/Basic/small.terrain",
-      "terrain_beach"
-   ],
+   "terrain_mods" : [ "terrain_mountain", "terrain_ocean", "terrain_river", "terrain_beach" ],
    "vehicle_mods" : [
       "vehicle_plane",
       "vehicle_train",
