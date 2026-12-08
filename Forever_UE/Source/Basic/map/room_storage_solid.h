@@ -1,17 +1,18 @@
 #pragma once
 
-#include "industry/storage_mod.h"
+#include "map/room_mod.h"
 
 #include <string>
 
 
-class BurgerStorage : public StorageMod {
+// 固体仓库的库房(2026-12-08)：生成一个storage_solid仓库，配1名仓管员，见room_storage_solid.md。
+class SolidStorageRoom : public RoomMod {
 public:
-	FOREVER_MOD_GENERIC_UNIT_TEST("storage")
-	BurgerStorage();
+	FOREVER_MOD_GENERIC_UNIT_TEST("room")
+	SolidStorageRoom();
 
-	static const char* GetId() { return "storage_burger"; }
-	virtual const char* GetType() const override { return "storage_burger"; }
+	static const char* GetId() { return "room_storage_solid"; }
+	virtual const char* GetType() const override { return "room_storage_solid"; }
 	virtual const char* GetName() override;
 	virtual void SetProperty() override;
 

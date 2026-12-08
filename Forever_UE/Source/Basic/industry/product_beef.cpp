@@ -13,7 +13,7 @@ const char* BeefProduct::GetName() {
 }
 
 void BeefProduct::SetProperty() {
-	categories = { "meat" };
+	categories = { "beef", "meat", "solid" }; // 2026-12-08：具体品名/大类/物态三级标签
 	batchSize = 10.f; // 一批10份，无原料无副产品
 	retailPrice = 1600; // 零售16元>进口12元>出口8元
 	importPrice = 1200;

@@ -26,6 +26,7 @@
       "building_industry_middle",
       "building_farm",
       "building_ranch",
+      "building_storage_solid",
       "building_office_high",
       "building_office_middle",
       "building_office_low",
@@ -42,6 +43,7 @@
       "component_residence",
       "component_shop",
       "component_manufacture",
+      "component_storage",
       "component_office",
       "component_train_station",
       "component_airport",
@@ -87,6 +89,7 @@
       "room_office",
       "room_shop",
       "room_warehouse",
+      "room_storage_solid",
       "room_parking",
       "room_factory",
       "room_train_station",
@@ -108,9 +111,7 @@
       "station_empty --test true"
    ],
    "storage_mods" : [
-      "storage_wheat",
-      "storage_beef",
-      "storage_burger",
+      "storage_solid",
       "storage_empty --test true"
    ],
    "story_scripts" : [

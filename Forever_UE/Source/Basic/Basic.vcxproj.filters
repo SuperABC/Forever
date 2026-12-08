@@ -52,6 +52,9 @@
     <ClCompile Include="map\building_ranch.cpp">
       <Filter>map</Filter>
     </ClCompile>
+    <ClCompile Include="map\building_storage_solid.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
     <ClCompile Include="map\building_industry_middle.cpp">
       <Filter>map</Filter>
     </ClCompile>
@@ -89,6 +92,9 @@
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="map\component_manufacture.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_storage.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="map\component_office.cpp">
@@ -145,6 +151,9 @@
     <ClCompile Include="map\room_warehouse.cpp">
       <Filter>map</Filter>
     </ClCompile>
+    <ClCompile Include="map\room_storage_solid.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
     <ClCompile Include="map\terrain_mountain.cpp">
       <Filter>map</Filter>
     </ClCompile>
@@ -193,6 +202,9 @@
     <ClCompile Include="society\organization_manufacture.cpp">
       <Filter>society</Filter>
     </ClCompile>
+    <ClCompile Include="society\organization_storage.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
     <ClCompile Include="society\organization_restaurant.cpp">
       <Filter>society</Filter>
     </ClCompile>
@@ -223,19 +235,13 @@
     <ClCompile Include="industry\product_wheat.cpp">
       <Filter>industry</Filter>
     </ClCompile>
-    <ClCompile Include="industry\storage_beef.cpp">
-      <Filter>industry</Filter>
-    </ClCompile>
-    <ClCompile Include="industry\storage_burger.cpp">
-      <Filter>industry</Filter>
-    </ClCompile>
     <ClCompile Include="industry\storage_restaurant.cpp">
       <Filter>industry</Filter>
     </ClCompile>
     <ClCompile Include="industry\storage_shop.cpp">
       <Filter>industry</Filter>
     </ClCompile>
-    <ClCompile Include="industry\storage_wheat.cpp">
+    <ClCompile Include="industry\storage_solid.cpp">
       <Filter>industry</Filter>
     </ClCompile>
     <ClCompile Include="traffic\route_air.cpp">
@@ -447,6 +453,9 @@
     <ClInclude Include="map\building_ranch.h">
       <Filter>map</Filter>
     </ClInclude>
+    <ClInclude Include="map\building_storage_solid.h">
+      <Filter>map</Filter>
+    </ClInclude>
     <ClInclude Include="map\building_industry_middle.h">
       <Filter>map</Filter>
     </ClInclude>
@@ -484,6 +493,9 @@
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\component_manufacture.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_storage.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\component_office.h">
@@ -543,6 +555,9 @@
     <ClInclude Include="map\room_warehouse.h">
       <Filter>map</Filter>
     </ClInclude>
+    <ClInclude Include="map\room_storage_solid.h">
+      <Filter>map</Filter>
+    </ClInclude>
     <ClInclude Include="map\terrain_mountain.h">
       <Filter>map</Filter>
     </ClInclude>
@@ -591,6 +606,9 @@
     <ClInclude Include="society\organization_manufacture.h">
       <Filter>society</Filter>
     </ClInclude>
+    <ClInclude Include="society\organization_storage.h">
+      <Filter>society</Filter>
+    </ClInclude>
     <ClInclude Include="society\organization_restaurant.h">
       <Filter>society</Filter>
     </ClInclude>
@@ -621,19 +639,13 @@
     <ClInclude Include="industry\product_wheat.h">
       <Filter>industry</Filter>
     </ClInclude>
-    <ClInclude Include="industry\storage_beef.h">
-      <Filter>industry</Filter>
-    </ClInclude>
-    <ClInclude Include="industry\storage_burger.h">
-      <Filter>industry</Filter>
-    </ClInclude>
     <ClInclude Include="industry\storage_restaurant.h">
       <Filter>industry</Filter>
     </ClInclude>
     <ClInclude Include="industry\storage_shop.h">
       <Filter>industry</Filter>
     </ClInclude>
-    <ClInclude Include="industry\storage_wheat.h">
+    <ClInclude Include="industry\storage_solid.h">
       <Filter>industry</Filter>
     </ClInclude>
     <ClInclude Include="traffic\route_air.h">

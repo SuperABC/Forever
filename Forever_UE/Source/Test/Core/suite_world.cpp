@@ -3,6 +3,8 @@
 #include "test_framework.h"
 
 #include "common/registry.h"
+#include "industry/industry.h"
+#include "industry/storage.h"
 #include "map/map.h"
 #include "map/building.h"
 #include "map/room.h"
@@ -773,6 +775,50 @@ namespace {
 		run.Check(bad == 0, "office middle: 4~7 floors of offices in the T shape, one parking basement with slots when it fits", firstBad);
 	}
 
+	// 固体仓库(2026-12-08)：一层，至少2间库房(room_storage_solid)；每间都生成了收solid货的仓库，
+	// 被仓储组织接手，每间1个仓管员岗位；装卸场一间没墙的room_empty持有货车车位。
+	void CheckStorageSolid(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		size_t buildings = 0, empty = 0, rooms = 0, truckSlots = 0, bad = 0;
+		string firstBad;
+		float stock = 0.f;
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			if (!building || building->GetType() != "building_storage_solid") continue;
+			buildings++;
+			if (building->GetLayerCount() == 0) { empty++; continue; }
+			size_t here = 0, wrong = 0, noStorage = 0, notOwned = 0, parkingRooms = 0, slots = 0;
+			for (Room* room : building->GetRooms()) {
+				if (!room) continue;
+				if (room->GetType() == "room_empty") { parkingRooms++; slots += room->GetParkingSlots().size(); continue; }
+				here++;
+				if (room->GetType() != "room_storage_solid") { wrong++; continue; }
+				const Storage* storage = world.industry->FindStorageByName(room->GetName());
+				if (!storage || !storage->AcceptsCategory({ "solid" })) noStorage++;
+				else for (const auto& [type, amount] : storage->GetStock()) stock += amount;
+				const Holder owner = world.society->OwnerOf(room);
+				const Organization* organization = owner.kind == Holder::ORGANIZATION ? static_cast<const Organization*>(owner.ref) : nullptr;
+				if (!organization || organization->GetType() != "organization_storage") notOwned++;
+			}
+			rooms += here;
+			truckSlots += slots;
+			const bool ok = building->GetLayerCount() == 1 && here >= 2 && wrong == 0 && noStorage == 0 && notOwned == 0 && parkingRooms == 1 && slots > 0;
+			if (!ok) { bad++; if (firstBad.empty()) firstBad = name + " rooms " + to_string(here) + " wrong " + to_string(wrong) + " noStorage " + to_string(noStorage) + " notOwned " + to_string(notOwned) + " parkingRooms " + to_string(parkingRooms) + " slots " + to_string(slots); }
+		}
+		size_t keepers = 0;
+		for (Organization* organization : world.society->GetOrganizations()) {
+			if (!organization || organization->GetType() != "organization_storage") continue;
+			for (Job* job : organization->GetJobs()) if (job && job->GetType() == "job_warehouse_keeper") keepers++;
+		}
+		run.Metric("solid storage buildings", static_cast<double>(buildings), "");
+		run.Metric("solid storage empty lots", static_cast<double>(empty), "");
+		run.Metric("solid storage rooms", static_cast<double>(rooms), "");
+		run.Metric("solid storage stock", static_cast<double>(stock), "");
+		run.Metric("solid storage truck slots", static_cast<double>(truckSlots), "");
+		if (buildings == empty) { run.Note("no built building_storage_solid in this world, its rules are not exercised"); return; }
+		run.Check(bad == 0, "solid storage: one floor of >=2 storage rooms, each with a solid storage owned by a storage organization, plus one wall-less room holding truck slots", firstBad);
+		run.Check(keepers == rooms, "solid storage: one warehouse keeper job per storage room", to_string(keepers) + " keepers vs " + to_string(rooms) + " rooms");
+	}
+
 	// 农场/牧场(2026-12-08)：只有一间小屋(room_farm/room_ranch)；小屋里不长灌木、每个都种了灌木；
 	// 牧场有奶牛(带动画的自定义模型)，站在地块内、小屋外。
 	void CheckFarmRanch(TestWorld& world) {
@@ -1185,6 +1231,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckOfficeHigh(world);
 	CheckOfficeMiddle(world);
 	CheckFarmRanch(world);
+	CheckStorageSolid(world);
 	CheckRegisteredMeshes();
 	CheckSignalGroups(world);
 	CheckJunctionRespawn(world);

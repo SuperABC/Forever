@@ -33,7 +33,7 @@ B) `Distribute()`物流；C) 全体工坊`StartProduce(产能比例)`按input ca
 ## 物流：`Distribute()`
 
 仓库按权限分三类：只能放（商店仓库、工坊input cache）=需求方；只能取（工坊output cache）=供给方；
-可取可放=独立仓库（目前没有）。取货顺序：先只能取的，再可取可放的。
+可取可放=独立仓库（目前只有固体仓库的库房`storage_solid`，按`solid`标签收货，见`Source/Basic/industry/storage_solid.md`）。取货顺序：先只能取的，再可取可放的。
 
 1. **需求侧**：先精确product需求（`productDemand`，目标=比例×容量，缺口=目标-现有存量，且不超过剩余
    空间），再服务类型需求（`serviceTypeDemand`，该服务类型下所有product存量合计与目标的差额）。

@@ -13,7 +13,7 @@ const char* BurgerProduct::GetName() {
 }
 
 void BurgerProduct::SetProperty() {
-	categories = { "food" };
+	categories = { "burger", "food", "solid" }; // 2026-12-08：具体品名/大类/物态三级标签
 	batchSize = 5.f; // 一批5份，需要3份小麦+2份牛肉
 	ingredients["product_wheat"] = 3.f;
 	ingredients["product_beef"] = 2.f;

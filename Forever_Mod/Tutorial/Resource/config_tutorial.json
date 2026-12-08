@@ -26,6 +26,7 @@
       "building_industry_middle",
       "building_farm",
       "building_ranch",
+      "building_storage_solid",
       "building_commerce_high",
       "building_office_high",
       "building_airport --skip",
@@ -35,6 +36,7 @@
    "component_mods": [
       "component_residence",
       "component_manufacture",
+      "component_storage",
       "component_shop",
       "component_restaurant",
       "component_office",
@@ -75,6 +77,7 @@
       "organization_shop",
       "organization_restaurant",
       "organization_manufacture",
+      "organization_storage",
       "organization_video_company"
    ],
    "party_mods": [
@@ -110,6 +113,7 @@
       "room_shop",
       "room_restaurant",
       "room_warehouse",
+      "room_storage_solid",
       "room_airport",
       "room_train_station",
       "room_meeting",
@@ -136,7 +140,8 @@
    ],
    "storage_mods": [
       "storage_shop",
-      "storage_restaurant"
+      "storage_restaurant",
+      "storage_solid"
    ],
    "story_scripts": [
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Tutorial/Resource/tutorial.script"

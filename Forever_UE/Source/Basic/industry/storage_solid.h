@@ -5,13 +5,13 @@
 #include <string>
 
 
-class WheatStorage : public StorageMod {
+class SolidStorage : public StorageMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("storage")
-	WheatStorage();
+	SolidStorage();
 
-	static const char* GetId() { return "storage_wheat"; }
-	virtual const char* GetType() const override { return "storage_wheat"; }
+	static const char* GetId() { return "storage_solid"; }
+	virtual const char* GetType() const override { return "storage_solid"; }
 	virtual const char* GetName() override;
 	virtual void SetProperty() override;
 

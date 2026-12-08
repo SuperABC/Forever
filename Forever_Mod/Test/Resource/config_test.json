@@ -29,6 +29,7 @@
       "building_industry_middle",
       "building_farm",
       "building_ranch",
+      "building_storage_solid",
       "building_office_high",
       "building_office_middle",
       "building_office_low",
@@ -46,6 +47,7 @@
       "component_shop",
       "component_restaurant",
       "component_manufacture",
+      "component_storage",
       "component_office",
       "component_train_station",
       "component_airport",
@@ -77,7 +79,8 @@
       "organization_shop",
       "organization_restaurant",
       "organization_empty --test true",
-      "organization_manufacture"
+      "organization_manufacture",
+      "organization_storage"
    ],
    "product_mods" : [
       "product_wheat",
@@ -104,6 +107,7 @@
       "room_shop",
       "room_restaurant",
       "room_warehouse",
+      "room_storage_solid",
       "room_parking",
       "room_train_station",
       "room_airport",
@@ -127,9 +131,7 @@
       "station_empty --test true"
    ],
    "storage_mods" : [
-      "storage_wheat",
-      "storage_beef",
-      "storage_burger",
+      "storage_solid",
       "storage_empty --test true",
       "storage_shop",
       "storage_restaurant"

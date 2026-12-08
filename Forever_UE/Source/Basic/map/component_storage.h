@@ -1,19 +1,18 @@
 #pragma once
 
-#include "industry/storage_mod.h"
+#include "map/component_mod.h"
 
 #include <string>
 
 
-class BeefStorage : public StorageMod {
+class StorageComponent : public ComponentMod {
 public:
-	FOREVER_MOD_GENERIC_UNIT_TEST("storage")
-	BeefStorage();
+	FOREVER_MOD_GENERIC_UNIT_TEST("component")
+	StorageComponent();
 
-	static const char* GetId() { return "storage_beef"; }
-	virtual const char* GetType() const override { return "storage_beef"; }
+	static const char* GetId() { return "component_storage"; }
+	virtual const char* GetType() const override { return "component_storage"; }
 	virtual const char* GetName() override;
-	virtual void SetProperty() override;
 
 public:
 	// 存档保存/恢复下面这个命名计数器(count)，见Source/Dependence/common/mod.md。
