@@ -65,6 +65,24 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Vegetation")
 	int32 cullDistanceEnd = 60000;
 
+	// 按网格本身的高度(包围盒，cm，不含实例缩放)分档的渲染设置，见.md"按网格大小的渲染设置"：
+	// 矮于shrubHeight的算灌木：剔除距离=max(shrubCullDistanceMin, 高度*shrubCullDistancePerHeight)(不超过cullDistanceEnd)、
+	// 无碰撞、不进距离场、超过shrubWpoDisableDistance不算WPO；矮于noShadowHeight的再关掉投影。树(不矮于shrubHeight)保持原样。
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Small")
+	float shrubHeight = 300.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Small")
+	float noShadowHeight = 100.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Small")
+	int32 shrubCullDistanceMin = 12000;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Small")
+	float shrubCullDistancePerHeight = 160.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Small")
+	int32 shrubWpoDisableDistance = 4000;
+
 	// 风：摆动速度(弧度/秒，相位增速)、树梢最大偏移(cm)、水平风向(Z分量不使用)。
 	UPROPERTY(EditAnywhere, Category = "Vegetation|Wind")
 	float windSpeed = 1.5f;

@@ -46,7 +46,7 @@
     <ClCompile Include="map\building_industry_high.cpp">
       <Filter>map</Filter>
     </ClCompile>
-    <ClCompile Include="map\building_industry_low.cpp">
+    <ClCompile Include="map\building_farm.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="map\building_industry_middle.cpp">
@@ -438,7 +438,7 @@
     <ClInclude Include="map\building_industry_high.h">
       <Filter>map</Filter>
     </ClInclude>
-    <ClInclude Include="map\building_industry_low.h">
+    <ClInclude Include="map\building_farm.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\building_industry_middle.h">

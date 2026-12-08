@@ -151,6 +151,20 @@ int32 UForeverVegetationFrameworkComponent::GetOrCreateMesh(const FString& meshP
 	// 中心而不是每棵树的根，用它算会让高海拔处(比如贴合路面抬高的地形)的树根也跟着摇。
 	ism->NumCustomDataFloats = 1;
 	ism->SetCullDistances(cullDistanceStart, cullDistanceEnd);
+	// 灌木/小草：按网格高度缩短剔除距离、去掉碰撞和距离场，太矮的不投影(大片铺满时最省)。树保持原样。
+	const float meshHeight = mesh->GetBounds().BoxExtent.Z * 2.f;
+	if (meshHeight < shrubHeight) {
+		const int32 shrubCull = FMath::Min(cullDistanceEnd,
+			FMath::Max(shrubCullDistanceMin, FMath::RoundToInt(meshHeight * shrubCullDistancePerHeight)));
+		ism->SetCullDistances(cullDistanceStart, shrubCull);
+		ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ism->SetCanEverAffectNavigation(false);
+		ism->bAffectDistanceFieldLighting = false;
+		ism->SetWorldPositionOffsetDisableDistance(shrubWpoDisableDistance);
+		if (meshHeight < noShadowHeight) ism->SetCastShadow(false);
+		UE_LOG(LogTemp, Log, TEXT("UForeverVegetationFrameworkComponent: small plant %s height %.0fcm, cull %d, shadow %d."),
+			*meshPath, meshHeight, shrubCull, meshHeight < noShadowHeight ? 0 : 1);
+	}
 	ism->SetupAttachment(owner->GetRootComponent());
 	ism->RegisterComponent();
 	owner->AddInstanceComponent(ism);

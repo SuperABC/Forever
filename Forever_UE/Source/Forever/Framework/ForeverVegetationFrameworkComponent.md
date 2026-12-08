@@ -20,6 +20,10 @@
   `FRotator(0, yaw°, 0)`，等比缩放直接用Core算好的最终scale(随机已经在Core里叠加过)。
 - **剔除距离**——`cullDistanceStart/End`(UU，默认0~60000)是`EditDefaultsOnly`，ISM按实例
   剔除距离隐藏远处的树(没有HISM那种层次树/逐实例LOD，2026-11-18由HISM改成ISM：树初始化后不再增删，不需要层次树)。mobility设成Static，和FrameworkActor的sceneRoot一致。
+- **按网格大小的渲染设置**(2026-12-08，农场灌木用)——建ISM时看网格包围盒高度(cm，不含实例缩放)，不看mesh路径(组件不认识具体mod)：
+  矮于`shrubHeight`(默认300)的当灌木：剔除距离=`max(shrubCullDistanceMin=12000, 高度×shrubCullDistancePerHeight=160)`(2026-12-08用户嫌近，从6000/80翻倍)(不超过`cullDistanceEnd`)、
+  `NoCollision`、不影响导航、不进距离场、超过`shrubWpoDisableDistance`(4000)不算WPO；再矮于`noShadowHeight`(100)的关投影。
+  不矮于`shrubHeight`的(现在的苔藓树)保持上面的默认设置。都是`EditDefaultsOnly`，按观感调。灌木网格本身已开Nanite，减面见`Source/Basic/map/building_farm.md`。
 - 调用时机：`AForeverFrameworkActor::GenerateVegetationMesh`阶段，排在`GenerateBuildingMesh`之后(顺序见`BuildGenerationStages`)。
 
 ## 风(树随风摇摆)
@@ -27,6 +31,7 @@
 树的摇摆是材质里的World Position Offset(按顶点相对树根高度加权的正弦位移，相位加
 `PerInstanceRandom`)，参数全部来自`/Game/3rdParty/Mossy_Tree/Materials/MPC_Wind`
 (`VEGETATION_WIND_COLLECTION_PATH`)：标量`WindPhase`、`WindStrength`，向量`WindDirection`(RG水平分量)。
+农场灌木的材质`M_wk1ncbxja_Foliage`(见`Source/Basic/map/building_farm.md`)也读这张表，同样用实例自定义数据0(树根Z)算离根高度，幅度另乘`WindScale`。
 `UpdateWind(deltaTime)`由`AForeverFrameworkActor::Tick`每帧调用(在`UpdateSky`之后)，
 - **相位在C++里累加**(`windPhase += dt*windSpeed`，对2π取模)，材质只读相位；不让材质用`Time*速度`，
   是因为运行时改风速会让相位跳变、树突然抽一下。
