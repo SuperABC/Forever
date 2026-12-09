@@ -1,5 +1,9 @@
 #include "building_port.h"
 
+#include "common/utility.h"
+
+#include <string>
+
 using namespace std;
 
 namespace {
@@ -7,6 +11,24 @@ namespace {
 	constexpr int kBoatSlotCount = 8;
 	// preset_station_ship_fg.layout里single(房间)的个数。
 	constexpr int kSingleCount = 4;
+
+	// 材质(2026-12-09)：layout的tag由Saved/StationLayoutTags/tag_stations.py按几何自动打。地上外墙(outside_port)随机一种，
+	// 地下插进水里那一圈墙(outside_base)长青苔的混凝土；内墙(inside)光面混凝土；室内地面污渍混凝土；屋顶(roof)粗混凝土；
+	// 伸进水面的栈桥(pier)木地板。都是Megascans/Building下的素材文件夹。
+	const char* const kPortWalls[] = { "Rusty_Boat_Hull_tdhidh0n", "Red_Brick_Wall_tgzpcj3bw", "Smooth_Concrete_Wall_uhnlfbvn" };
+	constexpr const char* kBaseWall = "Mossy_Shuttered_Concrete_Wall_uitmebudy";
+	constexpr const char* kInsideWall = "Smooth_Concrete_Wall_uhnlfbvn";
+	constexpr const char* kFloor = "Stained_Concrete_Floor_ukfpacjcw";
+	constexpr const char* kRoof = "Rough_Concrete_tjznfbrcw";
+	constexpr const char* kPier = "Wooden_Floor_wdipfjw";
+
+	template <size_t N>
+	const char* Pick(const char* const (&pool)[N]) { return pool[GetRandom(static_cast<int>(N))]; }
+
+	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
+	std::string MegascansMaterial(const char* folder) {
+		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
+	}
 }
 
 int PortBuilding::count = 0;
@@ -32,8 +54,15 @@ void PortBuilding::Layout(int& direction, const Quad& quad,
 
 	constexpr const char* kComponent = "component_port";
 	constexpr int kComponentId = 0;
-	AssignFloor(-1, "preset_station_ship_bg", direction);
-	AssignFloor(0, "preset_station_ship_fg", direction);
+	FloorAssetSpec assets;
+	assets.floorMaterial = MegascansMaterial(kFloor);   // 没打tag的室内地面
+	SetSurfaceMaterial("outside_port", MegascansMaterial(Pick(kPortWalls)));
+	SetSurfaceMaterial("outside_base", MegascansMaterial(kBaseWall));
+	SetSurfaceMaterial("inside", MegascansMaterial(kInsideWall));
+	SetSurfaceMaterial("roof", MegascansMaterial(kRoof));
+	SetSurfaceMaterial("pier", MegascansMaterial(kPier));
+	AssignFloor(-1, "preset_station_ship_bg", direction, assets);
+	AssignFloor(0, "preset_station_ship_fg", direction, assets);
 	// 一楼4个single(preset_station_ship_fg的singles 0~3)都是空房间；船位归入0号。
 	for (int singleIndex = 0; singleIndex < kSingleCount; singleIndex++) {
 		AssignRoom(0, singleIndex, "room_empty", kComponent, kComponentId);

@@ -7,9 +7,9 @@
 ## 关键设计
 
 - **"一个本体独占一个mod实例"模型**：`RandomAcreage`/`GetAcreageMin`/`GetAcreageMax`/`GetPower`/`Assign`全是不需要实例的static方法，通过`BuildingFactory::RegisterBuilding`注册；楼层/房间等实例级数据都在非static的`Layout()`里设。
-- **`direction`兜底**：`direction`对显式占位是真实方向，权重CDF/`FillRemainder`落地时是`-1`。住宅/商店/工厂/Mohar的`Layout()`先从`boundaryRoads`里随机挑一个有真实边界路的方向回写(行人/车辆导航的"outside"端点要靠它找到该连的路，见`building_mod.h`的`Layout()`注释)；之后按`quad`尺寸/长宽比算一个偏好方向，**只有偏好方向在`boundaryRoads`里确实有非空条目时才采用**，否则保留兜底方向。
+- **`direction`兜底**：`direction`对显式占位是真实方向，权重CDF/`FillRemainder`落地时是`-1`。住宅/商店/工厂的`Layout()`先从`boundaryRoads`里随机挑一个有真实边界路的方向回写(行人/车辆导航的"outside"端点要靠它找到该连的路，见`building_mod.h`的`Layout()`注释)；之后按`quad`尺寸/长宽比算一个偏好方向，**只有偏好方向在`boundaryRoads`里确实有非空条目时才采用**，否则保留兜底方向。
 - **`GetPower(AREA_TYPE)`限定分区类型**：住宅/商店/工厂分别只在住宅/商业/工业三档分区返回`1.f`，否则会在别的分区和其它类型一起参与`FillRemainder`的权重CDF竞争而混入。没有对应建筑类型的分区(目前办公区，除中心lot被火车站/机场/园区占用外)保持空地，属预期。分区由路网生成，见`roadnet_jing.md`。
-- **火车站/机场/Mohar的`Layout`依赖`RoadnetMod`之外的约定**：`stationMod`字符串指向`traffic/station_*`里的StationMod。
+- **火车站/机场的`Layout`依赖`RoadnetMod`之外的约定**：`stationMod`字符串指向`traffic/station_*`里的StationMod。
 
 ## 三档密度与办公楼
 
@@ -20,7 +20,7 @@
 - 机场/火车站都不再全图唯一(见各自`Assign`)，`GetPower`恒0不参与权重CDF，`RandomAcreage`/`Min`/`Max`固定2000，靠`Assign`显式占位。分别承载`StationMod`的`station_train`/`station_air`(`stationMod`字段)。
 - **`Assign`(火车站：1座中央 + 东南西北各1座)**：一次扫完全图lot。**中央车站**：最靠近地图中心(Assign拿不到地图尺寸，用全部lot位置的外包围盒中心近似)的能放的`AREA_COMMERCE_HIGH`地块(**放不了就退化**：在随机一块能放的`AREA_COMMERCE_MIDDLE/LOW`地块放一座车站，朝向不限，不再放外围四座；中/低密度地块也没有则一座都不放)，朝向不限。**外围车站**：在`AREA_COMMERCE_MIDDLE/LOW`里为东、南、西、北各挑一块(随机)，要求：1) 地块中心到中央地块中心距离>=200，且到本次已放下的其他外围车站所在地块的距离也>=200(车站之间不近于200单位，按东、南、西、北顺序先到先占)；2) 方向判定是半个地图：连线(中央->地块)和该方向轴线夹角<=45度(x比中央大=东，y比中央大=南)；3) 选边：东/西站在这块地能放的边里取**沿路方向(世界坐标，按地块旋转换算)更贴近东西走向**的那条，南/北站取**更贴近南北走向**的(不再按和连线的夹角约束)；4) **连线和中央车站走向(中央车站沿路方向，世界坐标)的夹角<=45度**，走向是无向轴，取靠近这座站的那一端：中央走向西南-东北时，西站要落在它西南端前方、夹角<=45度，避免轨道从中央出来拐去外围站时出现钝角。某个方向没有满足的地块就不放。占位规则同机场的一半：沿路边长L<15或进深D<5拒绝；L<20沿路占满，否则取沿路末端一角、沿路15；D<=10占满，否则取7.5；沿路边长取的是车站朝向对应的那条边，不再按长边选。取角贴末端(机场贴起端)，放不下`RequestPlacement`自然失败被跳过。线路怎么连见`route_train.md`。
 - **`--skip`**(`"building_train_station --skip"`，写在`building_mods`里)：Core的`BuildingFactory::Assign`对带`--skip`的建筑mod直接跳过`Assign`，也就是不自动放上面这1座中央+4座外围车站；路网预设(地图编辑器摆的车站)照常落地。用编辑器手动画火车线路(`route_train --skip`)时要一起加，否则中/低密度商业区里会多出自动放的车站。`station_mods`里的`station_train --skip`管不到车站楼放在哪(station_train不读这个参数)。
-- **`TrainStationBuilding::Layout`**：`footprint`占满整个Building区域，`basements=0`+`layers=3`，层高1楼0.75、2楼0.75、3楼1.0；1楼大厅`preset_station_train_fg+`(楼梯通上去，`Stair_Line`资产)放4间`room_empty`、2楼`preset_station_train_fl+-`、3楼`preset_station_train_fu-`，三层各4台电梯。`Layout()`里用`SetSurfaceMaterial`登记三层layout用到的`clay`/`pavement`/`specular`三个标签(材质路径同`building_residence_high`)，标签名必须和layout里的`tag`/`wallTags`一致，没登记的标签回退默认材质。`TrainStation::Layout`的轨道/接口(`depthRatio` 0.45/0.55，z=1.5)因此落在楼体范围内。
+- **`TrainStationBuilding::Layout`**：`footprint`占满整个Building区域，`basements=0`+`layers=3`，层高1楼0.75、2楼0.75、3楼1.0；1楼大厅`preset_station_train_fg+`(楼梯通上去，`Stair_Line`资产)放4间`room_empty`、2楼`preset_station_train_fl+-`、3楼`preset_station_train_fu-`，三层各4台电梯。**材质(2026-12-09)**：三层layout的tag由`Saved/StationLayoutTags/tag_stations.py`按几何自动打(墙的每个侧面偏出0.5m落在本层任何元素里算室内=`inside`，否则`outside_wing`(墙中点x<0.2或>0.8的两翼)/`outside_hall`(中间大厅)；上一层盖不住的天花板=`roof`，被上一层走廊罩住但上一层没铺地面的天花板=`floor`(2楼挑空里的楼板)；不在任何元素里的地面=`pavement`)，改了layout几何就重跑这个脚本。`Layout()`用`SetSurfaceMaterial`把它们配成Megascans材质：两翼外墙石材/砖四选一、大厅外墙混凝土/涂料三选一(每座站各随机一次)、内墙抹灰、室内地面(`floorMaterial`)和`floor`花岗岩、屋顶粗混凝土、`pavement`地砖。`TrainStation::Layout`的轨道/接口(`depthRatio` 0.45/0.55，z=1.5)因此落在楼体范围内。
 - **`AirportBuilding::Layout`**：见`building_airport.md`(2层、`preset_station_plane_fg+`/`preset_station_plane_fu-`、房间全是`room_empty`、2个停机坪、楼体占满整个Building区域、跑道`depthRatio` 0.7/0.9)。
 
 ## 依赖关系

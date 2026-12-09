@@ -34,6 +34,9 @@
 *.app
 *.ipa
 
+# 打包产物：mod 迷你工程 pak.bat 打出来的 .pak(本地重新跑 pak.bat 生成，不进 git)
+*.pak
+
 # Precompiled/derived assets
 **/SourceArt/**/*.png
 **/SourceArt/**/*.tga

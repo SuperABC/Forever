@@ -55,9 +55,6 @@
     <ClCompile Include="map\building_storage_solid.cpp">
       <Filter>map</Filter>
     </ClCompile>
-    <ClCompile Include="map\building_mohar.cpp">
-      <Filter>map</Filter>
-    </ClCompile>
     <ClCompile Include="map\building_office_high.cpp">
       <Filter>map</Filter>
     </ClCompile>
@@ -469,9 +466,6 @@
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\building_storage_solid.h">
-      <Filter>map</Filter>
-    </ClInclude>
-    <ClInclude Include="map\building_mohar.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\building_office_high.h">

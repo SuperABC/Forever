@@ -20,7 +20,7 @@
 | Individual_First_Aid_Kit__IFAK_Black_color_ | [Individual First Aid Kit (IFAK,Black color)](https://www.fab.com/listings/6870c563-f3c8-4f19-805b-f4ba9b536559) | Barnus Model's | CC-BY | 可以，需署名 |
 | Low-poly_Airplane | [Low-poly Airplane](https://www.fab.com/listings/8ee27feb-43c9-4885-b12d-c32a37b76d72) | Max3d | Fab 标准（个人） | 可以 |
 | Megascans | 见下方"Megascans" | Quixel Megascans | Fab 标准（个人） | 可以 |
-| Mohar | [Mohar](https://www.fab.com/listings/caa6e576-14b7-4717-9fa6-6b482ee5828c) | Francesco Coldesina | CC-BY | 可以，需署名 |
+| Mohar（2026-12-09 搬到 Test mod：`Forever_Mod/Test/UE/Test/Plugins/Test/Content/Mohar`，游戏里是 `/Test/Mohar`） | [Mohar](https://www.fab.com/listings/caa6e576-14b7-4717-9fa6-6b482ee5828c) | Francesco Coldesina | CC-BY | 可以，需署名 |
 | Mossy_Tree | [Mossy Tree](https://www.fab.com/listings/a0036f6b-139f-4d75-adb1-c814d28d4c5e) | Ryoto Rio | CC-BY | 可以，需署名 |
 | PAZ_652 | [PAZ-652](https://www.fab.com/listings/aef21118-043a-4221-a954-06c598337d4e) | Romunql | CC-BY | 可以，需署名 |
 | Pineapple_grenade | [Pineapple grenade](https://www.fab.com/listings/ec00fc6d-bd90-4b64-9d3a-c02cf8d246c1) | Sousinho Games | Fab 标准（个人） | 可以 |

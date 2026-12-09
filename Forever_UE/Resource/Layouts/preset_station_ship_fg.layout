@@ -1,17 +1,18 @@
 {
 	"ceilings": [
-		[0, 0, 0, 0, 1, 0, 0.5, 0],
+		{"rect": [0, 0, 0, 0, 1, 0, 0.5, 0], "tag": "roof"},
 	],
 	"grounds": [
 		[0, 0, 0, 0, 1, 0, 0.5, 0],
-		[0.2, -0.2, 0.5, 0, 0.2, 0.2, 1, 0],
-		[0.4, -0.2, 0.5, 0, 0.4, 0.2, 1, 0],
-		[0.6, -0.2, 0.5, 0, 0.6, 0.2, 1, 0],
-		[0.8, -0.2, 0.5, 0, 0.8, 0.2, 1, 0],
+		{"rect": [0.2, -0.2, 0.5, 0, 0.2, 0.2, 1, 0], "tag": "pier"},
+		{"rect": [0.4, -0.2, 0.5, 0, 0.4, 0.2, 1, 0], "tag": "pier"},
+		{"rect": [0.6, -0.2, 0.5, 0, 0.6, 0.2, 1, 0], "tag": "pier"},
+		{"rect": [0.8, -0.2, 0.5, 0, 0.8, 0.2, 1, 0], "tag": "pier"},
 	],
 	"singles": [{
 		"rect": [0, 0, 0.3, 0, 1, 0, 0.5, 0],
 		"direction": 2,
+		"wallTags": {"0":{"east":"inside","south":"outside_port","west":"outside_port","north":"outside_port"},"1":{"east":"outside_port","south":"outside_port","west":"inside","north":"outside_port"},"2":{"east":"inside","south":"inside","west":"inside","north":"inside"},"3":{"east":"outside_port","south":"outside_port","west":"outside_port","north":"inside"}},
 		"doors": [
 			{
 				"direction": 2,
@@ -47,6 +48,7 @@
 	{
 		"rect": [0, 0, 0, 0, 0.2, 0, 0.3, 0],
 		"direction": 1,
+		"wallTags": {"0":{"east":"inside","south":"outside_port","west":"outside_port","north":"outside_port"},"1":{"east":"inside","south":"inside","west":"inside","north":"inside"},"2":{"east":"outside_port","south":"inside","west":"outside_port","north":"outside_port"},"3":{"east":"inside","south":"inside","west":"inside","north":"inside"}},
 		"doors": [
 			{
 				"direction": 2,
@@ -67,6 +69,7 @@
 	{
 		"rect": [0.8, 0, 0, 0, 1, 0, 0.3, 0],
 		"direction": 0,
+		"wallTags": {"0":{"east":"inside","south":"inside","west":"inside","north":"inside"},"1":{"east":"outside_port","south":"outside_port","west":"inside","north":"outside_port"},"2":{"east":"outside_port","south":"inside","west":"outside_port","north":"outside_port"},"3":{"east":"inside","south":"inside","west":"inside","north":"inside"}},
 		"doors": [
 			{
 				"direction": 2,
@@ -87,6 +90,7 @@
 	{
 		"rect": [0.2, 0, 0, 0, 0.8, 0, 0.3, 0],
 		"direction": 2,
+		"wallTags": {"0":{"east":"inside","south":"inside","west":"inside","north":"inside"},"1":{"east":"inside","south":"inside","west":"inside","north":"inside"},"2":{"east":"outside_port","south":"inside","west":"outside_port","north":"outside_port"},"3":{"east":"inside","south":"inside","west":"inside","north":"inside"}},
 		"doors": [
 			{
 				"direction": 3,

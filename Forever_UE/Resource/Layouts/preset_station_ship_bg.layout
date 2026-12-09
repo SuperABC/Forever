@@ -5,6 +5,7 @@
 	"corridors": [{
 		"rect": [0, 0, 0, 0, 1, 0, 0.5, 0],
 		"walls": [0, 1, 2, 3],
+		"wallTags": {"0":{"east":"inside","south":"outside_base","west":"outside_base","north":"outside_base"},"1":{"east":"outside_base","south":"outside_base","west":"inside","north":"outside_base"},"2":{"east":"outside_base","south":"inside","west":"outside_base","north":"outside_base"},"3":{"east":"outside_base","south":"outside_base","west":"outside_base","north":"inside"}},
 	}],
 	"pedestrianNavigation": {
 		"nodes": [],

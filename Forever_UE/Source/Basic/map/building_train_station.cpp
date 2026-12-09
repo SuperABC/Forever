@@ -9,8 +9,23 @@
 using namespace std;
 
 namespace {
-	constexpr const char* kComponent = "component_residence";
-	constexpr int kComponentId = 0;
+	// 材质(2026-12-09)：layout的tag由Saved/StationLayoutTags/tag_stations.py按几何自动打。两翼外墙(outside_wing)石材/砖随机一种，
+	// 中间大厅外墙(outside_hall)混凝土/涂料随机一种；内墙(inside)抹灰；室内地面和2楼挑空里的楼板(floor)花岗岩；
+	// 屋顶(roof)粗混凝土；楼前后的室外地面(pavement)地砖。都是Megascans/Building下的素材文件夹。
+	const char* const kWingWalls[] = { "Granite_Tiles_Facade_ukfkbbvfw", "Red_Brick_Wall_tgzpcj3bw", "Decorative_Stone_Tiles_vctnaiwo", "Slate_Stone_Wall_vixiefh" };
+	const char* const kHallWalls[] = { "Smooth_Concrete_Wall_uhnlfbvn", "Cast_In_Situ_Concrete_sdmicisb", "Rough_Painted_Surface_sbzkzsp0" };
+	constexpr const char* kInsideWall = "Fresh_Wall_Plaster_wi0oadulw";
+	constexpr const char* kFloor = "Juparana_Brown_Granite_thekdavv";
+	constexpr const char* kRoof = "Rough_Concrete_tjznfbrcw";
+	constexpr const char* kPavement = "Concrete_Floor_Tiles_vl0mfjzfw";
+
+	template <size_t N>
+	const char* Pick(const char* const (&pool)[N]) { return pool[GetRandom(static_cast<int>(N))]; }
+
+	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
+	std::string MegascansMaterial(const char* folder) {
+		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
+	}
 }
 
 int TrainStationBuilding::count = 0;
@@ -37,10 +52,14 @@ void TrainStationBuilding::Layout(int& direction, const Quad& quad,
 	constexpr int kComponentId = 0;
 	FloorAssetSpec assets;
 	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line";
+	assets.floorMaterial = MegascansMaterial(kFloor);   // 没打tag的室内地面
 	// 三层layout用到的墙面/地面/屋顶标签 -> 材质实例(标签名要和layout里的tag/wallTags一致)。
-	SetSurfaceMaterial("clay", "/Game/Asset/Building/Material/Clay.Clay");
-	SetSurfaceMaterial("pavement", "/Game/Asset/Building/Material/Pavement.Pavement");
-	SetSurfaceMaterial("specular", "/Game/Asset/Building/Material/Specular.Specular");
+	SetSurfaceMaterial("outside_wing", MegascansMaterial(Pick(kWingWalls)));
+	SetSurfaceMaterial("outside_hall", MegascansMaterial(Pick(kHallWalls)));
+	SetSurfaceMaterial("inside", MegascansMaterial(kInsideWall));
+	SetSurfaceMaterial("floor", MegascansMaterial(kFloor));
+	SetSurfaceMaterial("roof", MegascansMaterial(kRoof));
+	SetSurfaceMaterial("pavement", MegascansMaterial(kPavement));
 	// 1楼大厅fg+(4间空房)+2楼fl+-+3楼fu-，三层各有4台电梯，没有地下层
 	AssignFloor(0, "preset_station_train_fg+", direction, assets);
 	AssignFloor(1, "preset_station_train_fl+-", direction, assets);

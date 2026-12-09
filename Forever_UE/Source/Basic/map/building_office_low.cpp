@@ -39,15 +39,15 @@ void OfficeLowBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit,
 }
 
 float OfficeLowBuilding::RandomAcreage() {
-	return 4000.f + 4000.f * GetRandom(1000) / 1000.f; // 4000~8000线性随机(2026-12-07用户改)
+	return 6000.f + 6000.f * GetRandom(1000) / 1000.f; // 6000~12000线性随机(2026-12-09用户改，原4000~8000)
 }
 
 float OfficeLowBuilding::GetAcreageMin() {
-	return 4000.f;
+	return 6000.f;
 }
 
 float OfficeLowBuilding::GetAcreageMax() {
-	return 8000.f;
+	return 12000.f;
 }
 
 void OfficeLowBuilding::Layout(int& direction, const Quad& quad,
@@ -64,7 +64,7 @@ void OfficeLowBuilding::Layout(int& direction, const Quad& quad,
 			direction = candidates[GetRandom(static_cast<int>(candidates.size()))];
 		}
 	}
-	// 以下原先是从building_office_high原样搬来的(2026-12-07，高密度随后被清空)；后来改了材质、面积(4000~8000)和朝向(长边临街)。
+	// 以下原先是从building_office_high原样搬来的(2026-12-07，高密度随后被清空)；后来改了材质、面积(6000~12000)和朝向(长边临街)。
 	// 偏好方向：长边朝向正对的路(门口对着长边，用户2026-12-07改；高密度是短边)，只有boundaryRoads里确实有非空条目时才采用，
 	// 否则保留上面兜底出来的direction。
 	int preferredDirection = quad.GetSizeX() > quad.GetSizeY() ? FACE_NORTH + GetRandom(2) : FACE_WEST + GetRandom(2);
@@ -73,7 +73,7 @@ void OfficeLowBuilding::Layout(int& direction, const Quad& quad,
 
 	footprint = BuildingFootprintSpec{ 0.5f, 0.5f, 0.8f, 0.8f }; // 楼体占地块80%，居中
 	// office_circle：地下1层pg+(停车库)，地上2层(1楼fg+-、2楼fu+-)；一楼/地下室行人导航2026-12-07重做过(Saved/OfficeLowLayoutGen/gen_ol.py)，
-	// 一楼北边那条线要求楼体进深<=80m(低密度最多约72m)。
+	// 一楼北边的导航线2026-12-09拆成三段(中段走门厅侧门中心)，不再限制楼体进深(原来要求<=80m)；用Saved/OfficeLowLayoutGen/check_ol.py验。
 	basements = 1;
 	layers = 2;
 	floorHeights.clear();

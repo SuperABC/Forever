@@ -8,6 +8,25 @@
 
 using namespace std;
 
+namespace {
+	// 材质(2026-12-09)：layout的tag由Saved/StationLayoutTags/tag_stations.py按几何自动打。航站楼外墙(outside_terminal)随机一种，
+	// 1楼两间停机库(single 0/1)外墙(outside_hangar)金属板/粗混凝土随机一种；内墙(inside)抹灰；室内地面大理石；屋顶(roof)粗混凝土。
+	// 都是Megascans/Building下的素材文件夹。
+	const char* const kTerminalWalls[] = { "Smooth_Concrete_Wall_uhnlfbvn", "Granite_Tiles_Facade_ukfkbbvfw", "Rough_Painted_Surface_sbzkzsp0" };
+	const char* const kHangarWalls[] = { "Rusty_Boat_Hull_tdhidh0n", "Rough_Concrete_tjznfbrcw" };
+	constexpr const char* kInsideWall = "Fresh_Wall_Plaster_wi0oadulw";
+	constexpr const char* kFloor = "Rosso_Levanto_Marble_tgfwfcsc";
+	constexpr const char* kRoof = "Rough_Concrete_tjznfbrcw";
+
+	template <size_t N>
+	const char* Pick(const char* const (&pool)[N]) { return pool[GetRandom(static_cast<int>(N))]; }
+
+	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
+	std::string MegascansMaterial(const char* folder) {
+		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
+	}
+}
+
 int AirportBuilding::count = 0;
 
 AirportBuilding::AirportBuilding() : id(count++) {
@@ -31,6 +50,11 @@ void AirportBuilding::Layout(int& direction, const Quad& quad,
 	constexpr int kComponentId = 0;
 	FloorAssetSpec assets;
 	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line";
+	assets.floorMaterial = MegascansMaterial(kFloor);   // 没打tag的室内地面
+	SetSurfaceMaterial("outside_terminal", MegascansMaterial(Pick(kTerminalWalls)));
+	SetSurfaceMaterial("outside_hangar", MegascansMaterial(Pick(kHangarWalls)));
+	SetSurfaceMaterial("inside", MegascansMaterial(kInsideWall));
+	SetSurfaceMaterial("roof", MegascansMaterial(kRoof));
 	// 1楼大厅airport_fg+(10间房+2个停机坪+2台电梯井+楼梯)，2楼airport_fu-(2间房+2台电梯井)。
 	AssignFloor(0, "preset_station_plane_fg+", direction, assets);
 	AssignFloor(1, "preset_station_plane_fu-", direction, assets);

@@ -3,7 +3,7 @@
 #include "map/building_mod.h"
 
 
-// Mohar：用AddDecoration放一个成品建筑模型(3rdParty/Mohar)，并和楼层/房间系统融合，详见building_mohar.md。
+// Mohar：用AddDecoration放一个成品建筑模型(Test插件里的/Test/Mohar)，并和楼层/房间系统融合，详见building_mohar.md。
 class MoharBuilding : public BuildingMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("building")

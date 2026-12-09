@@ -1,14 +1,14 @@
 # 测试(Test)
 
 开发用的测试剧情：开局给你一套装备(背包、手枪、步枪、相机、手雷等)，然后让你直接操控城里一个随机的有家市民，方便马上上手测试各个系统。
-另带一个迷你UE工程，放测试用的载具蓝图等UE资产。
+另带一栋用成品模型做的独栋小楼Mohar(测外部mod自带建筑、楼层模板和UE资产)，以及一个迷你UE工程，放测试用的模型、载具蓝图等UE资产。
 
 ## 安装
 
 - **dll**：`config.json`的`dll_paths`加上`Test.dll`所在目录(仓库里是`Forever_Mod/Test/Cpp/x64/Release`)。
 - **资源目录**：`resource_paths`加上：
-  - `Forever_Mod/Test/Resource`：测试剧情脚本。
-  - `Forever_Mod/Test/UE/Test`：迷你UE工程，里面的插件提供测试用的UE资产。编辑器里直接用插件目录；打包版的游戏要用它`pak.bat`打出来的pak。
+  - `Forever_Mod/Test/Resource`：测试剧情脚本，以及Mohar小楼的楼层模板(`.layout`)。
+  - `Forever_Mod/Test/UE/Test`：迷你UE工程，里面的插件提供测试用的UE资产(Mohar小楼的模型和材质也在这里)。编辑器里直接用插件目录；打包版的游戏要用它`pak.bat`打出来的pak。
 - **剧情**：
   - `story_scripts`里写`Forever_Mod/Test/Resource/test.script`。
   - `main_story`写`script_test`。
@@ -33,8 +33,20 @@
   - 没有这个占位就什么都不换，脚本原样运行。
   - 要先给装备再操控时，把发装备的步骤写在占位前面。
 
+## `building_mohar` Mohar小楼
+
+- **写在**：`building_mods`。
+- **作用**：低密度住宅区里偶尔出现的一栋独栋小楼，外观是一整个成品模型(带台基、室外楼梯和屋顶露台)，地块大小不同时模型会等比缩放放进地块。楼里的房间都是空房，只用来划分范围和让人走进走出，不提供住处。
+- **参数**：无专有参数。可用`--seed`。
+- **使用前提**：
+  - 要有低密度住宅区(自动放置只在这种分区里，和别墅一起按权重竞争，出现得不多)。
+  - `resource_paths`里要有`Forever_Mod/Test/Resource`(楼层模板)和迷你UE工程(模型)；没有模型时楼只剩房间和导航，看不到外观。
+- **用到的资源**：`Resource/3rdparty_mohar_fg1/fu2/fu3/fu4.layout`(各层的楼层模板)，迷你UE工程插件里的`Mohar`文件夹(模型、材质、贴图)。
+- **署名**："Mohar" by Francesco Coldesina，CC BY 4.0(https://www.fab.com/listings/caa6e576-14b7-4717-9fa6-6b482ee5828c)。
+
 ## 资源文件(`Resource/`)
 
+- `3rdparty_mohar_fg1/fu2/fu3/fu4.layout`：Mohar小楼各层的楼层模板，房间和行人导航按模型实测画的，模型或缩放规则改了要一起改。
 - `test.script`：测试剧情。开局设好时间流速、发装备，最后一项是`control`占位。
 - `config_test.json`：完整的测试配置，`main_story`是`script_test`，剧情只挂`test.script`。
 - 下面几份是针对单个系统的小配置，同样可以用"读取配置"加载：

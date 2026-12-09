@@ -9,6 +9,7 @@
 - 地下1层 + 地上1层，楼体占满整个Building区域(默认`footprint`)。**地下1层**(`basements=1`，`floorHeights[0]=2.0`即20米)模板`preset_station_ship_bg`，layout里只有一圈墙(corridor)，**不是房间**(不`AssignRoom`、不分船位)，作用是让墙插到水面以下、一楼不会浮在水面上。**地上1层**模板`preset_station_ship_fg`(`Resource/Layouts/preset_station_ship_fg.layout`)：4个小房(layout的singles 0~3，全部`room_empty`+`component_port`，个数写在`.cpp`的`kSingleCount`，改layout的single数要同步改)，远离路的一侧(水面上)8个船位矩形(layout的`parkings` 0~7)，面积随预设矩形变，船位个数写在`.cpp`的`kBoatSlotCount`，改layout的船位数要同步改它。
 - 对 parkings 0~7 各调一次`AssignParking(0, 0, spec)`(`spec`：`spacing=-1`、`categories={"boat"}`、`stocked=true`、`offRoad=true`)：每个矩形一个船位(`-1`)，`offRoad`=船位在水里、不接公路(layout里没有车行连接，车位节点不在车行图里)，`stocked`=开局由`Traffic::InitStockedVehicles`各停一艘`boat`类载具(`vehicle_boat`)，共8艘；船位都归入小房。船没有主人，不走`AssignVehicles`。
 - 船位开口朝路(layout `direction 2`)，所以车头(船头)朝向远离路的一侧(海)。
+- **材质(2026-12-09)**：两层layout的tag由`Saved/StationLayoutTags/tag_stations.py`按几何自动打(规则见`building_train_station.md`)：地上外墙`outside_port`、地下那圈墙的外侧`outside_base`、内墙`inside`、一楼天花板`roof`、伸进水里的4条栈桥地面`pier`。`Layout()`配成Megascans材质：地上外墙金属板/红砖/光面混凝土三选一、地下墙长青苔的混凝土、内墙光面混凝土、室内地面(`floorMaterial`)污渍混凝土、屋顶粗混凝土、栈桥木地板。
 - 没有`stationMod`(没有公交船/航线，暂时不建站点)。
 - `config.json`的`building_mods`里要有`"building_port"`才启用；没启用时预设只占位并打警告。
 

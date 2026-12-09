@@ -152,7 +152,7 @@ hr { border: none; border-top: 1px solid #3a3a3a; margin: 6px 0; }
         <label>墙厚</label><input type="number" id="p3-wall" class="sm" step="0.005" min="0.001" value="0.02">
       </span>
       <div style="flex:1"></div>
-      <button onclick="refreshView()" title="重置视图(平面:缩放/平移复位；3D:相机复位)并重新读取磁盘上的当前文件。平面:滚轮缩放 空格+左键平移">重置视图并重读</button>
+      <button onclick="refreshView()" title="重置视图(平面:缩放/平移复位；3D:相机复位)并重新读取磁盘上的当前文件。平面:滚轮缩放 右键拖拽平移">重置视图并重读</button>
     </div>
     <div id="canvas-scroll"><canvas id="c" width="600" height="600"></canvas></div>
     <div id="view3d"><div class="hint3d">左键旋转 右键平移 滚轮缩放 WASD移动 Q/E升降 Shift加速</div></div>
@@ -288,7 +288,7 @@ const CANVAS_PX    = 600;
 const LAYOUT_MIN   = -0.5;   // leftmost/topmost visible normalized coord
 const LAYOUT_RANGE = 2.0;    // total visible range: -0.5 to 1.5
 // Per-axis scale: the larger floor dimension always maps to CANVAS_PX
-// view.zoom resizes the whole canvas (bitmap and element); it is panned by scrolling #canvas-scroll (only the canvas scrolls; the top bar stays fixed) (wheel / space-drag handlers).
+// view.zoom resizes the whole canvas (bitmap and element); it is panned by scrolling #canvas-scroll (only the canvas scrolls; the top bar stays fixed) (wheel / right-drag handlers).
 // view.panX/panY stay 0.
 var view = { zoom: 1, panX: 0, panY: 0 };
 function scaleX() { return CANVAS_PX / LAYOUT_RANGE * S.W / Math.max(S.W, S.H) * view.zoom; }
@@ -1512,26 +1512,30 @@ document.addEventListener('keydown', e => {
   }
 });
 
-// Space + left drag scrolls the canvas; wheel zooms the whole canvas around the cursor.
-var _spaceDown = false;
+// Right drag scrolls the canvas (anywhere in the plane view, canvas or the blank area around it);
+// wheel zooms the whole canvas around the cursor. Only the left button edits/selects.
 var _panDrag = null;   // {x, y, left, top}: client pos and wrapper scroll at drag start
 function _isTypingTarget(t) {
   return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
 }
-document.addEventListener('keydown', e => {
-  if (e.code !== 'Space' || _isTypingTarget(e.target)) return;
-  if (view3dOn) return;
-  e.preventDefault();
-  _spaceDown = true;
-  canvas.style.cursor = 'grab';
-});
-document.addEventListener('keyup', e => {
-  if (e.code !== 'Space') return;
-  if (!_isTypingTarget(e.target) && !view3dOn) e.preventDefault();
-  _spaceDown = false; _panDrag = null;
-  canvas.style.cursor = '';
-});
-window.addEventListener('blur', () => { _spaceDown = false; _panDrag = null; canvas.style.cursor = ''; });
+(function () {
+  const wrap = document.getElementById('canvas-scroll');
+  const endPan = () => { if (_panDrag) { _panDrag = null; canvas.style.cursor = ''; wrap.style.cursor = ''; } };
+  wrap.addEventListener('contextmenu', e => e.preventDefault());
+  wrap.addEventListener('mousedown', e => {
+    if (e.button !== 2 || view3dOn) return;
+    e.preventDefault();
+    _panDrag = { x: e.clientX, y: e.clientY, left: wrap.scrollLeft, top: wrap.scrollTop };
+    canvas.style.cursor = 'grabbing'; wrap.style.cursor = 'grabbing';
+  });
+  document.addEventListener('mousemove', e => {
+    if (!_panDrag) return;
+    wrap.scrollLeft = _panDrag.left - (e.clientX - _panDrag.x);
+    wrap.scrollTop  = _panDrag.top  - (e.clientY - _panDrag.y);
+  });
+  document.addEventListener('mouseup', e => { if (e.button === 2) endPan(); });
+  window.addEventListener('blur', endPan);
+})();
 
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
@@ -1547,13 +1551,8 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 
 canvas.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;   // right button pans (see above), middle does nothing
   const { canvX, canvY } = getCanvasCoords(e);
-  if (_spaceDown && e.button === 0) {
-    const wrap = document.getElementById('canvas-scroll');
-    _panDrag = { x: e.clientX, y: e.clientY, left: wrap.scrollLeft, top: wrap.scrollTop };
-    canvas.style.cursor = 'grabbing';
-    return;
-  }
   _dragStart   = { canvX, canvY };
   _dragCurrent = { canvX, canvY };
   _isDragging  = false;
@@ -1590,12 +1589,14 @@ setupResizer('rs-panel', 'panel', '--panel-w', -1);
 
 // Clicking the blank area of the centre column (outside the square canvas) also deselects.
 document.getElementById('canvas-scroll').addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
   if (e.target !== e.currentTarget || e.offsetX > e.currentTarget.clientWidth || e.offsetY > e.currentTarget.clientHeight) return;
   if (e.ctrlKey || e.metaKey) return;
   S.sel = null; S.navSel = null; S.multiSel = []; S.wallSel = null;
   redraw(); renderPanel();
 });
 document.getElementById('canvas-wrap').addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
   if (e.target !== e.currentTarget || view3dOn) return;
   if (e.ctrlKey || e.metaKey) return;
   S.sel = null; S.navSel = null; S.multiSel = []; S.wallSel = null;
@@ -1603,13 +1604,7 @@ document.getElementById('canvas-wrap').addEventListener('mousedown', e => {
 });
 
 canvas.addEventListener('mousemove', e => {
-  if (_panDrag) {
-    const wrap = document.getElementById('canvas-scroll');
-    wrap.scrollLeft = _panDrag.left - (e.clientX - _panDrag.x);
-    wrap.scrollTop  = _panDrag.top  - (e.clientY - _panDrag.y);
-    return;
-  }
-  if (!_dragStart) return;
+  if (_panDrag || !_dragStart) return;
   const { canvX, canvY } = getCanvasCoords(e);
   _dragCurrent = { canvX, canvY };
   const dx = canvX - _dragStart.canvX, dy = canvY - _dragStart.canvY;
@@ -1618,8 +1613,7 @@ canvas.addEventListener('mousemove', e => {
 });
 
 canvas.addEventListener('mouseup', e => {
-  if (_panDrag) { _panDrag = null; canvas.style.cursor = _spaceDown ? 'grab' : ''; return; }
-  if (!_dragStart) return;
+  if (e.button !== 0 || !_dragStart) return;
   const { canvX, canvY } = getCanvasCoords(e);
   const ctrl = e.ctrlKey || e.metaKey;
   if (_isDragging) {

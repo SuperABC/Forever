@@ -10,7 +10,8 @@ using namespace std;
 
 // Mohar模型和它的摆位：Z是离地高度(地图单位)；缩放是资产原尺寸的倍数(资产单位×缩放=厘米)；YAW是度，
 // 按face=2(朝北)定义——实际朝向不同时Core会自动旋转，见feature.h的DecorationSpec。
-#define MOHAR_MESH_PATH "/Game/3rdParty/Mohar/StaticMeshes/mohar.mohar"
+// 资产在Test迷你UE工程的插件里(Forever_Mod/Test/UE/Test/Plugins/Test/Content/Mohar)，挂载成/Test/Mohar/...。
+#define MOHAR_MESH_PATH "/Test/Mohar/StaticMeshes/mohar.mohar"
 #define MOHAR_Z 0.f
 
 // xy缩放自适应：让楼体(MOHAR_BODY_*，就是z=0处的底座)正好放得进建筑quad，取两个方向里较小的那个，
@@ -67,7 +68,7 @@ using namespace std;
 #define MOHAR_FLOOR4_BUILD_SHELL false
 
 // 楼体和地块之间空隙的地面材质：从模型底座顶面的铺石贴图裁出来的(BasicAlign材质实例)，见building_mohar.md。
-#define MOHAR_GAP_MATERIAL "/Game/3rdParty/Mohar/Materials/MoharBase.MoharBase"
+#define MOHAR_GAP_MATERIAL "/Test/Mohar/Materials/MoharBase.MoharBase"
 
 int MoharBuilding::count = 0;
 

@@ -88,9 +88,11 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="building_mohar.cpp" />
     <ClCompile Include="mod_test.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="building_mohar.h" />
     <ClInclude Include="script_test.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

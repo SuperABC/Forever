@@ -7,9 +7,9 @@
 ## 关键设计
 
 - **"一个本体独占一个mod实例"模型**：`RandomAcreage`/`GetAcreageMin`/`GetAcreageMax`/`GetPower`/`Assign`全是不需要实例的static方法，通过`BuildingFactory::RegisterBuilding`注册；楼层/房间等实例级数据都在非static的`Layout()`里设。
-- **`direction`兜底**：`direction`对显式占位是真实方向，权重CDF/`FillRemainder`落地时是`-1`。住宅/商店/工厂/Mohar的`Layout()`先从`boundaryRoads`里随机挑一个有真实边界路的方向回写(行人/车辆导航的"outside"端点要靠它找到该连的路，见`building_mod.h`的`Layout()`注释)；之后按`quad`尺寸/长宽比算一个偏好方向，**只有偏好方向在`boundaryRoads`里确实有非空条目时才采用**，否则保留兜底方向。
+- **`direction`兜底**：`direction`对显式占位是真实方向，权重CDF/`FillRemainder`落地时是`-1`。住宅/商店/工厂的`Layout()`先从`boundaryRoads`里随机挑一个有真实边界路的方向回写(行人/车辆导航的"outside"端点要靠它找到该连的路，见`building_mod.h`的`Layout()`注释)；之后按`quad`尺寸/长宽比算一个偏好方向，**只有偏好方向在`boundaryRoads`里确实有非空条目时才采用**，否则保留兜底方向。
 - **`GetPower(AREA_TYPE)`限定分区类型**：住宅/商店/工厂分别只在住宅/商业/工业三档分区返回`1.f`，否则会在别的分区和其它类型一起参与`FillRemainder`的权重CDF竞争而混入。没有对应建筑类型的分区(目前办公区，除中心lot被火车站/机场/园区占用外)保持空地，属预期。分区由路网生成，见`roadnet_jing.md`。
-- **火车站/机场/Mohar的`Layout`依赖`RoadnetMod`之外的约定**：`stationMod`字符串指向`traffic/station_*`里的StationMod。
+- **火车站/机场的`Layout`依赖`RoadnetMod`之外的约定**：`stationMod`字符串指向`traffic/station_*`里的StationMod。
 
 ## 三档密度与办公楼
 
@@ -17,8 +17,8 @@
 
 ## ResidenceLowBuilding
 
-- `GetPower`：只在`AREA_RESIDENCE_LOW`返回1(同一分区里还有`building_mohar`，权重0.1)。`RandomAcreage()`在2000~4000之间，`GetAcreageMin()=2000`，`GetAcreageMax()=4000`。`Assign()`空实现。
-- `Layout()`(2026-12-07改)：**八套别墅等概率选一套**(原来固定用Mohar模型，现在Mohar只在`building_mohar`里用)。共用部分：entity_event、direction兜底、偏好方向=长边正对的路(仅对应边界路存在时采用)。
+- `GetPower`：只在`AREA_RESIDENCE_LOW`返回1(启用Test mod时同一分区里还有它的`building_mohar`，权重0.1)。`RandomAcreage()`在2000~4000之间，`GetAcreageMin()=2000`，`GetAcreageMax()=4000`。`Assign()`空实现。
+- `Layout()`(2026-12-07改)：**八套别墅等概率选一套**(原来固定用Mohar模型，现在Mohar只在Test mod的`building_mohar`里用，见`Forever_Mod/Test/Cpp/Test/building_mohar.md`)。共用部分：entity_event、direction兜底、偏好方向=长边正对的路(仅对应边界路存在时采用)。
 - **别墅表`kVillas`**：每套一行`{key, 层数, 每层房间数, 是否直跑楼梯}`，模板名`preset_villa_<key>_f<层号>`(层号从1起；各层都不一样，所以每层一个模板，没有`fg+-`这类共用后缀)。没有地下室、没有电梯、没有坡道，层高统一0.36(3.6m，模板里门窗的竖向尺寸按这个层高写)。
 - **楼体**(2026-12-07改，原来按设计尺寸摆、四周留空，用户嫌太小)：先从地块里扣掉**除临街那一侧以外三边各`kSideGap`=0.2(2m)**(2026-12-07用户要求：不然相邻两栋别墅的窗户直接贴在一起；临街那边不留，入户路/车道直接接到路上)，在剩下的范围里铺满窄边；长边不超过窄边的`kMaxAspect`=2倍时也铺满，超过就限制成窄边的2倍并在剩下的范围里居中。"临街那一侧"=最终的`direction`；地块局部系里西=X小的一侧、北=Y小的一侧(和模板、`InversePoint`同一套)，所以`footprint`的中心比例不再是0.5。留出来的空隙用`gapMaterial`铺(和`yard`同一种)。模板全是楼体范围内的纯比例，跟着楼体缩放——所以门窗、柱子、楼梯的实际尺寸会随地块变(下表的尺寸只是画模板时用的尺寸，不是游戏里的尺寸)；朝向只决定模板的北边线转到哪条边，朝向落在窄边上时模板会被拉成纵深方向更长。模板的北边线(y=0)是车道/入户路的起点，行人导航的`outside`端点在这条线上。
 - **房间**(2026-12-07改)：每栋的**客厅**是`room_villa`(住宅，容量6，这栋楼住的人都记在它身上，见`room_villa.md`)，其余房间还是`room_empty`(车库也是，带车库的四套里车库固定是一楼的第0个single)，都挂同一个`component_residence`。哪个槽位是客厅查户型表(`IsLivingRoom`)。选客厅是我定的(用户只说每套挑一个)：每套正好一个，在一楼、离入户门近，市民回家不用爬楼。

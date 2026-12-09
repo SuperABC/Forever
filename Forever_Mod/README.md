@@ -4,7 +4,7 @@
 每组根目录的`README.md`是给玩家看的说明(怎么配置、每个mod接受什么参数)，见下文"每组的README.md"；下面是给开发者的概览：
 
 - `Test/`——测试mod组，详见`Test/README.md`、`Test/Cpp/Test/script_test.md`：
-  - `Test/Cpp/Test/`(`Test.dll`)：`TestScript`(id `script_test`)，把`Test/Resource/test.script`的`control`占位符换成控制随机市民。
+  - `Test/Cpp/Test/`(`Test.dll`)：`TestScript`(id `script_test`)，把`Test/Resource/test.script`的`control`占位符换成控制随机市民。另有`MoharBuilding`(id `building_mohar`，2026-12-09从Basic搬来，见`Test/Cpp/Test/building_mohar.md`)：外部mod自带建筑+layout(`Test/Resource/3rdparty_mohar_*.layout`)+UE资产(插件里的`/Test/Mohar`)的测试用例。
   - `Test/UE/Test/`：迷你UE工程，用于制作载具蓝图等UE资产并打成pak(见下文)。
 - `Yuanshen/`——原神角色剧情mod组，详见`Yuanshen/README.md`、`Yuanshen/Cpp/Yuanshen/building_yuanshen.md`：
   - `Yuanshen/Cpp/Yuanshen/`(`Yuanshen.dll`)：`YuanshenBuilding`(id `building_yuanshen`，中心lot里自适应贴角的6x6、14层)和空壳`YuanshenScript`(id `script_yuanshen`)，配`Yuanshen/Resource/ys.script`。

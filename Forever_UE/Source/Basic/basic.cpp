@@ -40,7 +40,6 @@
 #include "map/building_ranch.h"
 #include "map/building_storage_solid.h"
 #include "map/building_burger_factory.h"
-#include "map/building_mohar.h"
 #include "map/building_office_high.h"
 #include "map/building_office_low.h"
 #include "map/building_office_middle.h"
@@ -189,7 +188,6 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ TrainStationBuilding::GetId(), { TrainStationComponent::GetId(), TrainStationRoom::GetId(), kRoomEmpty } }, // 占位房间槽
 		{ AirportBuilding::GetId(), { AirportComponent::GetId(), kRoomEmpty } }, // 房间先全是空房(room_airport暂不用)
 		{ PortBuilding::GetId(), { PortComponent::GetId(), kRoomEmpty } }, // 港口：一间小空房，船位见building_port.cpp
-		{ MoharBuilding::GetId(), { ResidenceComponent::GetId(), kRoomEmpty } }, // 房间全是空房(模型自带陈设)
 
 
 		// 组织按岗位id生成岗位，缺了岗位就是一个没人上班的空壳组织。
@@ -356,8 +354,7 @@ extern "C" __declspec(dllexport) void* GetModBuildings() {
 		CommerceHighBuilding::GetId(), CommerceMiddleBuilding::GetId(), CommerceLowBuilding::GetId(),
 		FarmBuilding::GetId(), RanchBuilding::GetId(), StorageSolidBuilding::GetId(), BurgerFactoryBuilding::GetId(),
 		OfficeHighBuilding::GetId(), OfficeMiddleBuilding::GetId(), OfficeLowBuilding::GetId(),
-		TrainStationBuilding::GetId(), AirportBuilding::GetId(), PortBuilding::GetId(),
-		MoharBuilding::GetId() };
+		TrainStationBuilding::GetId(), AirportBuilding::GetId(), PortBuilding::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModBuildings(BuildingFactory* factory) {
@@ -441,11 +438,6 @@ extern "C" __declspec(dllexport) void RegisterModBuildings(BuildingFactory* fact
 		[](BuildingMod* m) { delete m; },
 		&PortBuilding::RandomAcreage, &PortBuilding::GetAcreageMin, &PortBuilding::GetAcreageMax,
 		&PortBuilding::GetPower, &PortBuilding::Assign);
-	factory->RegisterBuilding(MoharBuilding::GetId(),
-		[](const std::string&) -> BuildingMod* { return new MoharBuilding(); },
-		[](BuildingMod* m) { delete m; },
-		&MoharBuilding::RandomAcreage, &MoharBuilding::GetAcreageMin, &MoharBuilding::GetAcreageMax,
-		&MoharBuilding::GetPower, &MoharBuilding::Assign);
 }
 extern "C" __declspec(dllexport) void FinishModBuildings(BuildingFactory* factory) {
 }
