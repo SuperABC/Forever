@@ -45,7 +45,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ "party_empty", {} },
 		{ "building_empty", {} },
 		{ "component_empty", {} },
-		{ "room_empty", {} },
+		{ "room_empty", { "component_empty" } }, // 自带component(GetComponent)
 		{ "asset_empty", {} },
 		{ "app_empty", {} },
 		{ "puzzle_empty", {} },
@@ -159,7 +159,8 @@ extern "C" __declspec(dllexport) void* GetModRooms() {
 extern "C" __declspec(dllexport) void RegisterModRooms(RoomFactory* factory) {
 	factory->RegisterRoom(EmptyRoom::GetId(),
 		[](const std::string& args) -> RoomMod* { return new EmptyRoom(args); },
-		[](RoomMod* m) { delete m; });
+		[](RoomMod* m) { delete m; },
+		nullptr, &EmptyRoom::GetComponent);
 }
 extern "C" __declspec(dllexport) void FinishModRooms(RoomFactory* factory) {
 }

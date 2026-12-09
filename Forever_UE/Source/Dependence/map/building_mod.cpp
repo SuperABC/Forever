@@ -37,6 +37,31 @@ void BuildingMod::ArrangeRowEach(int level, int slot, const string& room, float 
 	eachRows.push_back({ level, slot, room, acreage, component });
 }
 
+void BuildingMod::AssignRoomTag(int level, int slot, const string& tag, const string& fallbackRoom,
+	const string& component, int id) {
+	RoomTagSpec spec;
+	spec.level = level;
+	spec.slot = slot;
+	spec.tag = tag;
+	spec.fallbackRoom = fallbackRoom;
+	spec.component = component;
+	spec.id = id;
+	tagSingles.push_back(spec);
+}
+
+void BuildingMod::ArrangeRowTag(int level, int slot, const string& tag, float acreage, const string& fallbackRoom,
+	const string& component, int id) {
+	RoomTagSpec spec;
+	spec.level = level;
+	spec.slot = slot;
+	spec.tag = tag;
+	spec.fallbackRoom = fallbackRoom;
+	spec.component = component;
+	spec.id = id;
+	spec.acreage = acreage;
+	tagRows.push_back(spec);
+}
+
 void BuildingMod::AssignParking(int level, int slot, int parkingIndex, float spacing,
 	const vector<string>& categories) {
 	ParkingSlotSpec spec;

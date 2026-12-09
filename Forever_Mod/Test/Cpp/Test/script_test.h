@@ -9,34 +9,20 @@
 class TestScript : public ScriptMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("script")
-	TestScript() : id(count++) { }
+	TestScript();
 
 	static const char* GetId() { return "script_test"; }
 	virtual const char* GetType() const override { return "script_test"; }
-	virtual const char* GetName() override {
-		name = "test" + std::to_string(id);
-		return name.data();
-	}
+	virtual const char* GetName() override;
 
 	virtual void WrapScript(const Event* event, const std::vector<ScriptAction>& actions,
-		const ScriptContext& context, RequestHandle* request) override {
-		AutoCopy(actions);
-		if (!request) return;
-
-		int controlIdx = FindLabel("control", context);
-		if (controlIdx < 0) return;
-
-		if (request->Get("random citizen") == RequestStatus::Ok) {
-			controlChange.SetName(request->GetResponse()["name"].AsString());
-			actionStack.back()[controlIdx] = static_cast<const Change*>(&controlChange);
-		}
-	}
+		const ScriptContext& context, RequestHandle* request) override;
 
 	virtual int GetInstanceCounter() const override { return count; }
 	virtual void SetInstanceCounter(int value) override { count = value; }
 
 private:
-	static inline int count = 0;
+	static int count;
 	int id;
 	std::string name;
 	ChangeControlChange controlChange;

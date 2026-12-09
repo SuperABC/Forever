@@ -75,6 +75,18 @@ struct ParkingSlotSpec {
 	bool offRoad = false;
 };
 
+// AssignRoomTag/ArrangeRowTag的一条请求：在第level层第slot个single/row槽位按tag加权随机挑房间。
+// component空=用抽到的房间自己声明的component；acreage只对row有意义。
+struct RoomTagSpec {
+	int level = 0;
+	int slot = 0;
+	std::string tag;
+	std::string fallbackRoom;
+	std::string component;
+	int id = 0;
+	float acreage = 0.f;
+};
+
 // 设计见building_mod.md。
 class BuildingMod {
 public:
@@ -136,6 +148,8 @@ public:
 		const std::vector<FloorAssetSpec>& assets = {});
 
 	// 第level层第slot个single槽位实例化成room类型的Room,归入(component,id)分组。
+	// 下面三个分配(以及AssignRoomTag/ArrangeRowTag)的component都可以传""：用房间mod自己声明的component(RoomFactory注册的
+	// ComponentFunc)，每个Room各自一个实例(id不起作用)；房间没声明component时Core抛ModException。
 	void AssignRoom(int level, int slot, const std::string& room, const std::string& component, int id);
 	// 第level层第slot个row槽位按目标面积acreage切成若干Room。
 	void ArrangeRow(int level, int slot, const std::string& room, float acreage,
@@ -143,6 +157,15 @@ public:
 
 	// 同ArrangeRow,但切出的每个Room各自独立一个componentType类型的Component(不共用)。
 	void ArrangeRowEach(int level, int slot, const std::string& room, float acreage, const std::string& component);
+
+	// 按tag分配：Core在已启用、声明了这个tag的房间里按权重随机挑一个(RoomFactory::GetTagCandidates)，一个都没有就用
+	// fallbackRoom(建筑要把它写进存在依赖；按tag抽到的房间不算依赖)。component非空=归入(component,id)分组，和
+	// AssignRoom/ArrangeRow的同key分组共用一个实例；空=用抽到的房间自己声明的component，每间各自一个。见building_mod.md。
+	void AssignRoomTag(int level, int slot, const std::string& tag, const std::string& fallbackRoom,
+		const std::string& component = "", int id = 0);
+	// row版：切出来的每一间各自抽一次。
+	void ArrangeRowTag(int level, int slot, const std::string& tag, float acreage, const std::string& fallbackRoom,
+		const std::string& component = "", int id = 0);
 
 	// 把第level层第parkingIndex个停车位矩形(layout "parkings")分割出的车位全部归入第slot个single槽位的
 	// 房间(通常是room_parking)。spacing是车位最小宽度(地图单位),车位数=floor(矩形边长/spacing),
@@ -175,6 +198,9 @@ public:
 		BuildingComponentKeyHash> rows;
 	// ArrangeRowEach记录的row槽位:(level, slot, roomType, acreage, componentType),每个Room独立Component。
 	std::vector<std::tuple<int, int, std::string, float, std::string>> eachRows;
+	// AssignRoomTag/ArrangeRowTag记录的按tag分配请求，按调用顺序。
+	std::vector<RoomTagSpec> tagSingles;
+	std::vector<RoomTagSpec> tagRows;
 	// (level, single槽位) -> [车位矩形分割规格],AssignParking记录。
 	std::map<std::pair<int, int>, std::vector<ParkingSlotSpec>> parkings;
 	// AssignElevator记录的电梯列表。

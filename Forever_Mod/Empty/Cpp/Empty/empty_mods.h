@@ -181,6 +181,8 @@ public:
 	EmptyRoom(const std::string& args) { name = std::string("EmptyRoom") + std::to_string(count++); }
 
 	static const char* GetId() { return "room_empty"; }
+	// 自带component：建筑按tag分配、没抽到房间退化成room_empty又没给component时用它，见Dependence/map/room_factory.md。
+	static const char* GetComponent() { return "component_empty"; }
 	virtual const char* GetType() const override { return "room_empty"; }
 	virtual const char* GetName() override { return name.data(); }
 	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod.md。

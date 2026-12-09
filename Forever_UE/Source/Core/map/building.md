@@ -170,6 +170,12 @@
   `GetFloorSpec`/`GetFloorSpecs`/`GetElevators`/`GetStationMod`，不直接读mod——读档时mod是重新创建的空实例、`Layout`
   不会再跑，见`map.md`。以后新增"运行时要读的mod公共字段"也照这个做法加快照。
 
+## 按tag分配房间(2026-12-09)
+
+- `Layout`在`singles`/`rows`/`eachRows`之后依次处理`mod->tagSingles`/`mod->tagRows`(`AssignRoomTag`/`ArrangeRowTag`)。房间类型由`PickTaggedRoom`挑：`RoomFactory::GetTagCandidates`(已按id排序)按权重抽，写法同`Map::PickRandomBuildingId`；这段跑在建筑mod实例自己的随机流里(`Layout`开头的`RandomScope`)，同种子可复现。没有候选用`fallbackRoom`，它也没启用就抛`ModException`。row每切一间抽一次。
+- 没给component(`""`，原有三种分配也一样)：`ResolveRoomComponent`按`RoomFactory::GetComponent(房间)`给这一间新建一个独立`Component`；房间没声明component、或那个component没启用都抛`ModException`。single先确认槽位有效再建，不留下没有房间的空Component。给了component就按`(component,id)`走同一张`componentMap`共用实例。
+- 存档不变：读档不重跑`Layout`，房间/组件按各自的mod id存。
+
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`/`FloorAssetSpec`/

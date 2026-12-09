@@ -12,6 +12,8 @@
 - `EmptyPuzzle`:`SetParam`记下剧情脚本`start_puzzle`传来的本次启动参数(与构造时的`config.json`参数不是一回事),`Loop`在左上角打印`param: ...`并永远返回`nullptr`(不结束),用来验证param在`Init`之前到达。`EmptyApp`四个回调全空，并把`showOnDesktop`设成false(不上手机桌面)。
 - `EmptyScript::WrapScript`是唯一带真实逻辑的占位:`AutoCopy`后用`FindLabel("control")`找到`PlaceHolderChange{label:"control"}`(如`Forever_Mod/Test/Resource/test.script`里`test_game_start`那个milestone的最后一项),向Core Post查询`"random citizen"`,把姓名写进成员`controlChange`,再原地替换`actionStack.back()`里的占位。`controlChange`是mod自己长期持有的成员,不会被delete,符合"mod塞进actionStack的指针必须由mod长期维护"的约定(见`script_mod.md`)。
 
+- **`room_empty`自带component `component_empty`**(2026-12-09，`GetComponent()`，注册时交给RoomFactory)：建筑按tag分配、没抽到房间退化成`room_empty`又没给component时用它；所以`room_empty`存在依赖`component_empty`，启用`room_empty`的配置都要启用`component_empty`。
+
 ## 依赖关系
 - 依赖:`Source/Dependence`里这22个concept的`<Concept>Mod`/`<Concept>Factory`头文件,链接`Dependence.lib`(`#pragma comment(lib)`);不依赖Core、不依赖UE。
 - 不在`Framework.sln`里,Dependence公共头文件变动后需单独重编(见CONVENTIONS第9节)。

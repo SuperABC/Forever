@@ -1,7 +1,7 @@
 # TestScript(script_test)
 
 ## 职责
-`Test.dll`里唯一的mod:`test.script`的主线ScriptMod。`WrapScript`把`game_start`里label为`control`的`PlaceHolderChange`换成"控制一个随机有家的市民"的`ChangeControlChange`,否则玩家停在飞行相机上。文件:`script_test.h`、`mod.cpp`(导出函数)。
+`Test.dll`里的主线ScriptMod(同一个dll里另有建筑`building_mohar`，见`building_mohar.md`):`test.script`的主线。`WrapScript`把`game_start`里label为`control`的`PlaceHolderChange`换成"控制一个随机有家的市民"的`ChangeControlChange`,否则玩家停在飞行相机上。文件:`script_test.h`(声明)、`script_test.cpp`(实现)、`mod_test.cpp`(导出函数)。
 
 ## 关键设计
 - 流程:`AutoCopy(actions)` -> `FindLabel("control", context)` -> 向`request`发`Get "random citizen"` -> 成功时`controlChange.SetName(result["name"])`并把`actionStack.back()[controlIdx]`指向它。找不到label、`request`为空或请求失败都保持原样透传。

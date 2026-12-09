@@ -190,6 +190,10 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ PortBuilding::GetId(), { PortComponent::GetId(), kRoomEmpty } }, // 港口：一间小空房，船位见building_port.cpp
 
 
+		// 带tag的房间：被建筑按tag抽中、建筑又没给component时，用房间自己声明的component，缺了就建不出来。
+		{ ShopRoom::GetId(), { ShopComponent::GetId() } },
+		{ RestaurantRoom::GetId(), { RestaurantComponent::GetId() } },
+
 		// 组织按岗位id生成岗位，缺了岗位就是一个没人上班的空壳组织。
 		{ ShopOrganization::GetId(), { ShopSalerJob::GetId(), WarehouseKeeperJob::GetId() } },
 		{ RestaurantOrganization::GetId(), { RestaurantWaiterJob::GetId() } },
@@ -505,10 +509,12 @@ extern "C" __declspec(dllexport) void RegisterModRooms(RoomFactory* factory) {
 		[](RoomMod* m) { delete m; });
 	factory->RegisterRoom(ShopRoom::GetId(),
 		[](const std::string&) -> RoomMod* { return new ShopRoom(); },
-		[](RoomMod* m) { delete m; });
+		[](RoomMod* m) { delete m; },
+		&ShopRoom::GetTags, &ShopRoom::GetComponent);
 	factory->RegisterRoom(RestaurantRoom::GetId(),
 		[](const std::string&) -> RoomMod* { return new RestaurantRoom(); },
-		[](RoomMod* m) { delete m; });
+		[](RoomMod* m) { delete m; },
+		&RestaurantRoom::GetTags, &RestaurantRoom::GetComponent);
 	factory->RegisterRoom(WarehouseRoom::GetId(),
 		[](const std::string&) -> RoomMod* { return new WarehouseRoom(); },
 		[](RoomMod* m) { delete m; });

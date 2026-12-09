@@ -90,6 +90,7 @@
   <ItemGroup>
     <ClCompile Include="building_mohar.cpp" />
     <ClCompile Include="mod_test.cpp" />
+    <ClCompile Include="script_test.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="building_mohar.h" />

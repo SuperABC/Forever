@@ -40,7 +40,6 @@
 - [ ] **地形资产**：地形现在只显示纹理(`TerrainMod::SetMaterial`)，地形上没有任何摆放物。要让地形 mod 也能声明自己地形上的物件：森林地形带树、山体地形带石头等，按地形覆盖范围撒、避开路网和地块，远处走 HISM/LOD。现在只有建筑和绿化 mod 能摆树(`AddTreeLine`/`AddTreeArea` → Core Vegetation)，地形 mod 没有这类接口（`terrain_mod.md`、`Core/map/vegetation.md`、`ForeverTerrainFrameworkComponent.md`）。
 - [ ] **原材料分配**：`StartProduce()` 的 `overallRatio` 按整个工坊统一限制，多条产线争同一种紧缺原料时怎么分要重新设计（`manufacture.md`）。
 - [ ] **火车驾驶**：线路车(火车)不能由玩家驾驶，`VehicleMod::drivable` 是预留的（`TransitVehicleElement.md`）。
-- [ ] **大角度转弯带倒车**：起步朝向和首段路径差很大时现在靠打满方向盘宽转弯，可能蹭墙；要能倒车调头（`VehicleCommandController.md`）。
 - [ ] **线路载具倒车**：线路车(火车、公交)现在只会往前开，线路必须成环，到头靠几何掉头：火车在地图边界和掉头节点铺一段半圆轨道(`boundaryExtern`/`addUTurn`)，公交靠路口的 U 形连接回到对侧站。要让线路载具能倒着开，比如火车在尽头站停车后换向原路返回(不用铺半圆)，线路条目里要能表达"在这里换向"（`Dependence/traffic/route_mod.md`、`Basic/traffic/route_train.md`、`Core/traffic/route.md`、`Core/traffic/vehicle.md`、`TransitVehicleElement.md`）。
 - [ ] **路网自定义是否放置红绿灯**：现在多于两条路的路口全放，要能由路网(地图编辑器)指定哪些路口放（`junction.md`、`ForeverTrafficLightFrameworkComponent.md`）。
 - [ ] **载具细节及UI**：飞机起落架收放、襟翼、油量、碰撞损毁；轮子没刷权重时不随转动画（`PlaneElement.md`）。
@@ -56,7 +55,6 @@
 - [ ] **天气音效**：雨雪音效、雷声没做，闪电也没有（`ForeverWeatherFrameworkComponent.md`）。
 - [ ] **对话历史记录**：说过的对话没有地方回看（`SectionSpeakingWidget.md`）。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。
-- [ ] **房间按tag加权随机分配**：建筑 mod 现在只能用 `AssignRoom`/`ArrangeRow` 写死具体的房间 id(`room_shop`/`room_restaurant`…)，而建筑不知道当前启用了哪些房间 mod，所以商场里没法放理发店、宠物店、手机店这类后加的特定房间。要做的：房间 mod 注册时声明自己支持的 tag(比如 `shop`/`food`)和权重，建筑 mod 分配房间时可以只给 tag，Core 在已启用的房间里按 tag 分类后加权随机挑具体房间；component 也要能跟着选(或由房间声明)。（`Dependence/map/room_mod.md`、`Dependence/map/room_factory.md`、`Dependence/map/building_mod.md`、`Core/map/building.md`）
 
 ## 玩法
 

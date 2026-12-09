@@ -79,7 +79,8 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
   - 产品：价格满足 零售 > 进口 > 出口 > 0、批量为正、原料/副产品有类型和正数量。
   - 建筑：国有概率在[0,1]、电梯楼层范围不颠倒。园区：内部建筑要有类型。
   - 站点：声明了端口就必须有`stationType`。
-  - 房间：容量/房租不为负、住宅有床位、工位房有工位；家具布局见下。
+  - 房间：容量/房租不为负、住宅有床位、工位房有工位；声明了tag就必须声明自带component、tag非空且权重>0；家具布局见下。
+  - 建筑的按tag分配(`AssignRoomTag`/`ArrangeRowTag`)：tag非空、必须给退化房间。
   - 仓库：容量不为负、至少能取或能放。工坊：目标有产品类型和正的批数。地形：`SetupTexture`后有地图颜色。武器：弹匣/射程/缩放为正
     (弹匣和射程都是0的视为不开火的工具，不查)。
 - **引用的mod必须存在**(检查名`referenced mods are provided by a loaded dll`)：mod在字段里写了别的mod的id就是引用，
@@ -87,10 +88,10 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
   - 脚本：`scriptModName`。只在Core真的会建Script时才算——园区/建筑/房间/电梯是`milestoneNames`非空，门是`name`非空，
     岗位/调度/组织/资产/武器/载具是`scriptModName`或`milestoneNames`任一非空。会建而`scriptModName`留空=这个脚本没有ScriptMod，
     不引用任何mod。
-  - 园区：内部建筑的类型、大门的脚本。建筑：`AssignRoom`/`ArrangeRow`/`ArrangeRowEach`用到的房间和组件、`stationMod`、
+  - 园区：内部建筑的类型、大门的脚本。建筑：`AssignRoom`/`ArrangeRow`/`ArrangeRowEach`用到的房间和组件(component为`""`不算)、按tag分配的退化房间和给了的组件(tag和抽到的房间不算)、`stationMod`、
     电梯和门的脚本。这两个concept的引用是`Layout`里填的，ModTest拿8块样例地块各`Layout`一次把引用并起来
     (没被抽到的分支看不到)。
-  - 房间：`storageType`(`isStorage`时)、`manufactureTypes`(`isManufacture`时)、门的脚本。
+  - 房间：`storageType`(`isStorage`时)、`manufactureTypes`(`isManufacture`时)、门的脚本、自带的component(`RoomFactory::GetComponent`)。
   - 组织：`GetRequirements`要求的组件；岗位类型——拿要求的组件×加载进来的全部房间类型各调一次`DesignJobsForRoom`，
     排出来的岗位类型都算。
   - 资产：`weaponType`、`productType`。武器：`ammoType`。线路：`vehicleType`。

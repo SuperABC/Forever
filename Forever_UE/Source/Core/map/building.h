@@ -518,10 +518,25 @@ private:
 	void ReadFloor(int level, int face, const std::string& templateName, const BuildingLayoutLibrary& library);
 
 	// 按mod->singles/rows实例化Component+Room。
-	void AssignRoom(int level, int slot, const std::string& roomType, Component* component, RoomFactory& roomFactory);
-	// component为空时(ArrangeRowEach)每个Room各建一个componentType类型的独立Component。
+	// component为nullptr时用房间自己声明的component建一个独立的(需要componentFactory，见ResolveRoomComponent)。
+	void AssignRoom(int level, int slot, const std::string& roomType, Component* component, RoomFactory& roomFactory,
+		ComponentFactory* componentFactory = nullptr);
+	// component为空时每个Room各建一个独立Component：componentType非空(ArrangeRowEach)建这个类型，空则用房间自己声明的
+	// component(ResolveRoomComponent)。tagSpec非空=每间各自按tag抽房间类型(PickTaggedRoom)，roomType不用。
 	void ArrangeRow(int level, int slot, const std::string& roomType, float acreage, Component* component,
-		RoomFactory& roomFactory, const std::string& componentType = "", ComponentFactory* componentFactory = nullptr);
+		RoomFactory& roomFactory, const std::string& componentType = "", ComponentFactory* componentFactory = nullptr,
+		const RoomTagSpec* tagSpec = nullptr);
+	// 建筑没给component时，按房间自己声明的component(RoomFactory::GetComponent)新建一个独立Component加进components；
+	// 房间没声明/那个component没启用都抛ModException(level/slot只用于报错信息)。
+	Component* ResolveRoomComponent(const std::string& roomType, int level, int slot,
+		RoomFactory& roomFactory, ComponentFactory& componentFactory);
+
+public:
+	// 按tag在已启用的房间里按权重(RoomFactory::GetTagCandidates)随机挑一个房间id，用调用方当前的随机流；
+	// 一个候选都没有就返回fallbackRoom，fallbackRoom也没启用抛ModException。public是为了CoreTest直接测。
+	static std::string PickTaggedRoom(const std::string& tag, const std::string& fallbackRoom, const RoomFactory& roomFactory);
+
+private:
 
 	// 按mod->parkings把layout停车位矩形分割成ParkingSlot挂到对应房间，并为每个车位建车位中心的导航节点。
 	void BuildParkingSlots();

@@ -12,6 +12,10 @@
 - **"启用"的含义**：已注册且在`config.json`的`room_mods`数组里列出(即`configuredArgs`里有这个id)才算启用，`CreateRoom`/`CheckRegistered`/`GetRegisteredIds`都据此判断，见`Source/Core/story/script.md`"mod_dependences"一节。
 - **`GetRegisteredIds()`按id排序返回**(2026-12-08)：`registries`是无序表，遍历顺序随桶数/插入历史变，卸载重载mod之后会和第一局不同；Core按这个顺序加权随机、依次占位，所以必须稳定(CoreTest unload套件"重建的世界和第一次一致"就是因为这个挂过)。
 - **参数传递**：调用方在`RegisterConcept`之前调用`SetModArgs`，把`config.json`数组解析出的(id, 参数字符串)表交给Factory，一直保留在`configuredArgs`里；`CreateRoom`直接按id查出参数字符串传给`creator`，由mod自己的`creator`决定怎么用，Factory不替mod调用任何"创建后初始化"钩子。
+- **tag与自带component(2026-12-09)**：`RegisterRoom`多两个可选的static函数指针(默认nullptr，老的注册调用不用改)，同`OrganizationFactory`注册static函数的做法，不用建实例就能查：
+  - `TagsFunc`返回tag->权重表(mod里static变量的const引用，只读)；`GetTags(id)`转发，`GetTagCandidates(tag)`返回已启用、带这个tag且权重>0的(id, 权重)，按id排序(加权随机要稳定)，字符串在宿主这一侧拷贝。
+  - `ComponentFunc`返回房间自带的component id；`GetComponent(id)`转发(没注册/没启用/没声明返回空串)。建筑分配房间没给component时Core用它，见`building_mod.md`"按tag分配"。
+  - 约定：声明了tag就必须声明component，权重必须>0(ModTest检查)；自带component要写进这个房间的存在依赖(ModTest只查它存在，依赖声明要作者自己写)。房间mod的写法：`static const std::unordered_map<std::string, float>& GetTags()`、`static const char* GetComponent()`，注册时`&Xxx::GetTags, &Xxx::GetComponent`。
 - **`GetLiveInstances()`**：返回当前存活实例和它们的注册id，存档收集各mod的命名计数器/状态版本用，见`Source/Dependence/common/mod.md`。
 
 ## 依赖关系

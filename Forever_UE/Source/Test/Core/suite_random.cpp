@@ -6,6 +6,8 @@
 #include "common/config.h"
 #include "common/mod.h"
 #include "common/random.h"
+#include "map/building.h"
+#include "map/room_factory.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -161,6 +163,66 @@ namespace {
 		RandomRegistry::Reset();
 	}
 
+	// 房间按tag加权随机(RoomFactory::GetTagCandidates + Building::PickTaggedRoom)：用测试里注册的假房间，不依赖任何具体mod。
+	const unordered_map<string, float>& FakeTagsA() { static const unordered_map<string, float> t = { { "shop", 1.f }, { "food", 2.f } }; return t; }
+	const unordered_map<string, float>& FakeTagsB() { static const unordered_map<string, float> t = { { "shop", 3.f } }; return t; }
+	const unordered_map<string, float>& FakeTagsZero() { static const unordered_map<string, float> t = { { "shop", 0.f } }; return t; }
+	const char* FakeComponent() { return "component_fake"; }
+
+	void CheckRoomTags() {
+		TestRun& run = TestRun::Get();
+		RoomFactory factory;
+		auto create = [](const string&) -> RoomMod* { return nullptr; };
+		auto destroy = [](RoomMod*) {};
+		factory.RegisterRoom("room_fake_b", create, destroy, &FakeTagsB, &FakeComponent);
+		factory.RegisterRoom("room_fake_a", create, destroy, &FakeTagsA, &FakeComponent);
+		factory.RegisterRoom("room_fake_zero", create, destroy, &FakeTagsZero, &FakeComponent);
+		factory.RegisterRoom("room_fake_disabled", create, destroy, &FakeTagsB, &FakeComponent);
+		factory.RegisterRoom("room_fake_fallback", create, destroy);
+		factory.SetModArgs({ { "room_fake_a", "" }, { "room_fake_b", "" }, { "room_fake_zero", "" }, { "room_fake_fallback", "" } });
+
+		const vector<pair<string, float>> shop = factory.GetTagCandidates("shop");
+		run.Check(shop.size() == 2 && shop[0].first == "room_fake_a" && shop[1].first == "room_fake_b" &&
+			shop[0].second == 1.f && shop[1].second == 3.f,
+			"room tags: candidates are enabled rooms with a positive weight, sorted by id");
+		run.Check(factory.GetTagCandidates("none").empty(), "room tags: unknown tag has no candidates");
+		run.Check(factory.GetComponent("room_fake_a") == "component_fake" && factory.GetComponent("room_fake_fallback").empty() &&
+			factory.GetComponent("room_fake_disabled").empty(), "room tags: GetComponent only for enabled rooms that declare one");
+
+		RandomRegistry::Reset();
+		RandomRegistry::SetGlobalSeed(true, 4242);
+		int countA = 0, countB = 0, other = 0;
+		const int kDraws = 4000;
+		{
+			RandomScope scope(RandomRegistry::GetDomainStream("test.room_tags"));
+			for (int i = 0; i < kDraws; i++) {
+				const string id = Building::PickTaggedRoom("shop", "room_fake_fallback", factory);
+				if (id == "room_fake_a") countA++;
+				else if (id == "room_fake_b") countB++;
+				else other++;
+			}
+		}
+		const float shareB = static_cast<float>(countB) / kDraws;
+		run.Check(other == 0 && fabs(shareB - 0.75f) < 0.04f, "room tags: weighted pick follows the weights (1:3)",
+			"a=" + to_string(countA) + " b=" + to_string(countB) + " other=" + to_string(other));
+
+		string picked;
+		{
+			RandomScope scope(RandomRegistry::GetDomainStream("test.room_tags"));
+			picked = Building::PickTaggedRoom("none", "room_fake_fallback", factory);
+		}
+		run.Check(picked == "room_fake_fallback", "room tags: no candidate falls back to the given room", picked);
+
+		bool threw = false;
+		try {
+			RandomScope scope(RandomRegistry::GetDomainStream("test.room_tags"));
+			Building::PickTaggedRoom("none", "room_fake_disabled", factory);
+		}
+		catch (...) { threw = true; }
+		run.Check(threw, "room tags: a disabled fallback room throws");
+		RandomRegistry::Reset();
+	}
+
 	// 统一参数解析器(Dependence/common/mod.h)：语法、取值规则、--seed剥离。
 	void CheckModArgs() {
 		TestRun& run = TestRun::Get();
@@ -202,6 +264,7 @@ void RunRandomSuite(const TestOptions& options) {
 		return;
 	}
 	CheckModArgs();
+	CheckRoomTags();
 	CheckRandomSources(options);
 	CheckSnapshotRestore();
 	CheckDeterminism(options);

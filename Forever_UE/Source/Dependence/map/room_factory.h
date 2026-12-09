@@ -13,13 +13,26 @@ class RoomFactory {
 public:
 	using CreateFunc = RoomMod*(*)(const std::string&);
 	using DestroyFunc = void(*)(RoomMod*);
+	// 房间声明的tag->权重(建筑按tag加权随机挑房间用)。返回mod内部static变量的const引用(调用方只读)，不跨DLL传递容器所有权。
+	using TagsFunc = const std::unordered_map<std::string, float>&(*)();
+	// 房间自带的component id(建筑分配这个房间时没给component就用它)；nullptr/空串=没声明。
+	using ComponentFunc = const char*(*)();
 
 	RoomFactory() = default;
 	virtual ~RoomFactory() = default;
 
-	virtual void RegisterRoom(const std::string& id, CreateFunc creator, DestroyFunc deleter);
+	// tags/component是可选的static函数(不需要实例)，见room_factory.md"tag与自带component"。
+	virtual void RegisterRoom(const std::string& id, CreateFunc creator, DestroyFunc deleter,
+		TagsFunc tags = nullptr, ComponentFunc component = nullptr);
 
 	virtual RoomMod* CreateRoom(const std::string& id);
+
+	// 房间自带的component id，未注册/未启用/没声明返回空串。
+	virtual std::string GetComponent(const std::string& id) const;
+	// 房间声明的tag->权重(mod的static表，只读)，未注册/未启用/没声明返回空表。
+	virtual const std::unordered_map<std::string, float>& GetTags(const std::string& id) const;
+	// 已启用、带这个tag且权重>0的房间(id, 权重)，按id排序(调用方按这个顺序加权随机，必须稳定)。
+	virtual std::vector<std::pair<std::string, float>> GetTagCandidates(const std::string& tag) const;
 
 	// 必须走注册时mod提供的deleter释放,不能Factory直接delete——跨DLL new/delete安全,
 	// 通过liveInstances反查实例对应的注册id、再取出对应deleter调用。
@@ -47,6 +60,8 @@ private:
 	struct Entry {
 		CreateFunc creator;
 		DestroyFunc deleter;
+		TagsFunc tags;
+		ComponentFunc component;
 	};
 
 	std::unordered_map<std::string, Entry> registries;

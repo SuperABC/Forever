@@ -12,6 +12,8 @@ Room域的默认实现。`SetProperty()`里按类型声明房间的功能属性(
 - 带`isWorkspace`的房间(商店/仓库/工坊)，Organization按容纳量一半定员。
 - 三种工坊房间由`IndustryBuilding`等概率随机选一种；生产类型是`ManufactureMod`的id，Industry按它为房间生成`Manufacture`。
 
+- **tag(2026-12-09)**：`GetTags()`声明tag `shop`(权重1)，自带component `component_shop`(`GetComponent()`)，注册时交给RoomFactory；建筑可以用`AssignRoomTag`/`ArrangeRowTag`按tag抽到它。自带component写进了它的存在依赖(`basic.cpp`)。
+
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/room_mod.h`(`RoomMod`基类)。

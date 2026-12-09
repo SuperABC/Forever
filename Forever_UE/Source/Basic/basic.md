@@ -19,7 +19,7 @@
   配方里的`product_*`，园区的内部建筑id)；线路按`stationType`匹配站点、仓库按`categories`匹配产品、河按地形串找山也算。
 
   **再分两种**(问"它不在的时候我这个mod会怎样"；Core对缺失的mod一律跳过或打警告，几乎不抛异常，所以不能拿"会不会崩"判断)：
-  - **存在依赖**——生成出来也是坏的：楼→自己`AssignRoom`的Room/Component(空楼)、`room_empty`占位槽；Zone→内部楼(一圈空围墙)；
+  - **存在依赖**——生成出来也是坏的：楼→自己`AssignRoom`的Room/Component(空楼)、`room_empty`占位槽、按tag分配的退化房间(按tag抽到的房间不算)；带tag的房间→自己声明的component；Zone→内部楼(一圈空围墙)；
     组织→岗位(没人上班的空壳)；`*Manufacture`→产出的Product(产能0)；线路→`vehicleType`车辆(轨道照修、没车)；武器→弹药资产(不能换弹)；
     武器资产→`weaponType`武器(用不了)。
   - **消费依赖**——只是不会生成/少一种来源/少点东西：河→山(没有山就没有河)；组织→要求的Component/Room(没有这种楼组织就不成立)；

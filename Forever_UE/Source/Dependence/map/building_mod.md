@@ -22,6 +22,13 @@
 - **`AssignFurniture(level, slot, spec)`/`furniture`**(2026-12-07，非虚成员，仿`AssignParking`)：往第`level`层第`slot`个single槽位的房间里直接摆一件家具或固定物品(`BuildingFurnitureSpec`，见`feature.md`"建筑摆进房间的家具")，给户型固定、不想经房间mod`Layout`的建筑用(别墅)。位置/yaw按face=2定义，`meshPath`为空忽略。`Building::Layout()`在房间都实例化之后读(`BuildAssignedFurniture`)。
 - **存档钩子**：`SaveState`/`LoadState`/`GetStateVersion`/`GetInstanceCounter`/`SetInstanceCounter`，默认什么都不存；公共声明字段由Core直接快照，只有mod私有数据走钩子，见`Source/Dependence/common/mod.md`。
 
+## 按tag分配 / 不给component(2026-12-09)
+
+- **`AssignRoomTag(level, slot, tag, fallbackRoom, component="", id=0)`/`ArrangeRowTag(level, slot, tag, acreage, fallbackRoom, component="", id=0)`**(非虚helper，记进`tagSingles`/`tagRows`)：不写死房间id，Core在已启用、声明了这个tag的房间里按权重随机挑(`RoomFactory::GetTagCandidates`)，row切出来的每一间各抽一次；一个候选都没有就用`fallbackRoom`。
+- **依赖**：按tag抽到的房间不算建筑的依赖(建筑不知道会有哪些)；`fallbackRoom`和给了的component算存在依赖。Basic的建筑约定传`room_empty`。
+- **component**：给了=按`(component,id)`分组，和`AssignRoom`/`ArrangeRow`同key的分组共用一个实例(可以跨row、混着按tag和写死的房间)；空=每间用抽到的房间自己声明的component各建一个(相当于`ArrangeRowEach`)。
+- **`AssignRoom`/`ArrangeRow`/`ArrangeRowEach`的component也可以传`""`**：同上，每间用房间自带的component各建一个。房间没声明component时`Building::Layout`抛`ModException`。
+
 ## 依赖关系
 
 - 依赖：`map/feature.h`(`DoorSpec`/`DecorationSpec`/`TreeRequests`)、`map/geometry.h`(`Quad`/`Road`/`AREA_TYPE`/`PlacementEmitFunc`)、`common/mod.h`。

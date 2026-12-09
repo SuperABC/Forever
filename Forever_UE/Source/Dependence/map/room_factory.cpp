@@ -9,8 +9,34 @@
 
 using namespace std;
 
-void RoomFactory::RegisterRoom(const string& id, CreateFunc creator, DestroyFunc deleter) {
-	registries[id] = { creator, deleter };
+void RoomFactory::RegisterRoom(const string& id, CreateFunc creator, DestroyFunc deleter, TagsFunc tags, ComponentFunc component) {
+	registries[id] = { creator, deleter, tags, component };
+}
+
+string RoomFactory::GetComponent(const string& id) const {
+	if (!IsEnabled(id)) return "";
+	const Entry& entry = registries.find(id)->second;
+	if (!entry.component) return "";
+	const char* component = MOD_ID_CALL(id, entry.component());
+	return component ? string(component) : string();
+}
+
+const unordered_map<string, float>& RoomFactory::GetTags(const string& id) const {
+	static const unordered_map<string, float> empty;
+	auto it = registries.find(id);
+	if (!IsEnabled(id) || !it->second.tags) return empty;
+	return MOD_ID_CALL(it->first, it->second.tags());
+}
+
+vector<pair<string, float>> RoomFactory::GetTagCandidates(const string& tag) const {
+	vector<pair<string, float>> candidates;
+	for (const string& id : GetRegisteredIds()) {
+		// 只读mod的static表，字符串/数值在这一侧拷贝(跨DLL分配器)。
+		const unordered_map<string, float>& tags = GetTags(id);
+		auto it = tags.find(tag);
+		if (it != tags.end() && it->second > 0.f) candidates.emplace_back(id, it->second);
+	}
+	return candidates;
 }
 
 RoomMod* RoomFactory::CreateRoom(const string& id) {

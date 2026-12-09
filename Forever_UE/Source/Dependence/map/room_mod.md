@@ -20,6 +20,8 @@
   - `PlaceFixture(RoomFixtureSpec)`：放一件**没有AssetMod的固定物品**——只有显示网格、弹选项的检测盒和一组脚本描述；不能移动、不做物理模拟，但像家具一样挡人。用它可以让房间里的摆设(床之类)能交互，又不用为每样摆设写一个物品mod。
   - 做成固定物品的东西不要再`AddFurniture`，否则会画两遍。坐标约定和家具完全一样。Core怎么用见`Core/map/room.md`"房间mod放的物品"。
 
+- **tag和自带component不在基类里**(2026-12-09)：房间声明自己属于哪些tag(带权重)、自带哪个component，写成static方法在注册时交给`RoomFactory`(不建实例就能查)，见`room_factory.md`"tag与自带component"；建筑怎么按tag分配见`building_mod.md`。
+
 ## 依赖关系
 
 - 依赖：`common/mod.h`、`map/feature.h`、`map/geometry.h`。

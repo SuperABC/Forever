@@ -202,6 +202,15 @@ namespace {
 				Refer(outcome, "building room", get<2>(slot));
 				Refer(outcome, "building component", get<4>(slot));
 			}
+			// 按tag分配：tag不是mod id、抽到的房间也不算依赖，只有退化房间和给了的component是引用。component为""时Refer跳过。
+			for (const auto* list : { &mod->tagSingles, &mod->tagRows }) {
+				for (const RoomTagSpec& spec : *list) {
+					if (spec.tag.empty()) outcome.problems.push_back("building assigns a room by an empty tag");
+					if (spec.fallbackRoom.empty()) outcome.problems.push_back("building assigns a room by tag '" + spec.tag + "' without a fallback room");
+					Refer(outcome, "building fallback room", spec.fallbackRoom);
+					Refer(outcome, "building component", spec.component);
+				}
+			}
 			all.building.DestroyBuilding(mod);
 		}
 	}
@@ -427,6 +436,15 @@ namespace {
 		}
 		ReferScript(outcome, "room scriptModName", mod->scriptModName, !mod->milestoneNames.empty());
 		for (const auto& [tag, door] : mod->doorSpecs) ReferDoor(outcome, "room door '" + tag + "'", door);
+		// 按tag分配：声明了tag就必须声明自带component(建筑按tag抽中它又没给component时Core用它)，权重必须为正。
+		// 自带component算引用，要写进这个房间的存在依赖。
+		const string component = all.room.GetComponent(context.modId);
+		Refer(outcome, "room component", component);
+		for (const auto& [tag, weight] : all.room.GetTags(context.modId)) {
+			if (tag.empty()) problems.push_back("room declares an empty tag");
+			if (!(weight > 0.f)) problems.push_back("room tag '" + tag + "' has a non-positive weight");
+		}
+		if (!all.room.GetTags(context.modId).empty() && component.empty()) problems.push_back("room declares tags but no component");
 		CheckRoomLayouts(all.room, context.modId, outcome);
 	}
 

@@ -942,7 +942,14 @@ void Building::Layout(int inputDirection, const BuildingLayoutLibrary& library,
 		return component;
 		};
 
+	// component为""的分组：不共用实例，每个Room用房间自己声明的component各建一个(ResolveRoomComponent)。
 	for (auto& [key, entries] : mod->singles) {
+		if (key.first.empty()) {
+			for (auto& [level, slot, roomType] : entries) {
+				AssignRoom(level, slot, roomType, nullptr, roomFactory, &componentFactory);
+			}
+			continue;
+		}
 		Component* component = getOrCreateComponent(key);
 		if (!component) continue;
 		for (auto& [level, slot, roomType] : entries) {
@@ -950,15 +957,34 @@ void Building::Layout(int inputDirection, const BuildingLayoutLibrary& library,
 		}
 	}
 	for (auto& [key, entries] : mod->rows) {
+		if (key.first.empty()) {
+			for (auto& [level, slot, roomType, acreage] : entries) {
+				ArrangeRow(level, slot, roomType, acreage, nullptr, roomFactory, "", &componentFactory);
+			}
+			continue;
+		}
 		Component* component = getOrCreateComponent(key);
 		if (!component) continue;
 		for (auto& [level, slot, roomType, acreage] : entries) {
 			ArrangeRow(level, slot, roomType, acreage, component, roomFactory);
 		}
 	}
-	// ArrangeRowEach：切出的每个Room各自独立一个Component。
+	// ArrangeRowEach：切出的每个Room各自独立一个Component(componentType为""时用房间自己声明的)。
 	for (auto& [level, slot, roomType, acreage, componentType] : mod->eachRows) {
 		ArrangeRow(level, slot, roomType, acreage, nullptr, roomFactory, componentType, &componentFactory);
+	}
+	// 按tag分配(AssignRoomTag/ArrangeRowTag)：每个槽位/每间各自加权随机挑房间类型，没候选退化成fallbackRoom。
+	// 给了component就按(component,id)和上面的同key分组共用实例，否则用抽到的房间自己的component。
+	for (const RoomTagSpec& spec : mod->tagSingles) {
+		const string roomType = PickTaggedRoom(spec.tag, spec.fallbackRoom, roomFactory);
+		Component* component = spec.component.empty() ? nullptr : getOrCreateComponent({ spec.component, spec.id });
+		if (!spec.component.empty() && !component) continue;
+		AssignRoom(spec.level, spec.slot, roomType, component, roomFactory, &componentFactory);
+	}
+	for (const RoomTagSpec& spec : mod->tagRows) {
+		Component* component = spec.component.empty() ? nullptr : getOrCreateComponent({ spec.component, spec.id });
+		if (!spec.component.empty() && !component) continue;
+		ArrangeRow(spec.level, spec.slot, "", spec.acreage, component, roomFactory, "", &componentFactory, &spec);
 	}
 
 	// 每个Room自己中心点的导航锚点，供BuildPedestrianNavigation()里"single"/"row"类型的
@@ -1141,11 +1167,17 @@ void Building::ReadFloor(int level, int face, const string& templateName, const 
 	floors[idx] = std::move(floor);
 }
 
-void Building::AssignRoom(int level, int slot, const string& roomType, Component* component, RoomFactory& roomFactory) {
+void Building::AssignRoom(int level, int slot, const string& roomType, Component* component, RoomFactory& roomFactory,
+	ComponentFactory* componentFactory) {
 	int idx = basements + level;
 	if (idx < 0 || idx >= static_cast<int>(floors.size())) return;
 	const vector<Single>& singles = floors[idx].GetSingles();
 	if (slot < 0 || slot >= static_cast<int>(singles.size())) return;
+	// 没给component：槽位确认有效之后再按房间自己声明的component建，免得留下没有房间的空Component。
+	if (!component) {
+		if (!componentFactory) return;
+		component = ResolveRoomComponent(roomType, level, slot, roomFactory, *componentFactory);
+	}
 
 	RoomMod* roomMod = roomFactory.CreateRoom(roomType);
 	if (!roomMod) return;
@@ -1166,7 +1198,7 @@ void Building::AssignRoom(int level, int slot, const string& roomType, Component
 }
 
 void Building::ArrangeRow(int level, int slot, const string& roomType, float acreage, Component* component,
-	RoomFactory& roomFactory, const string& componentType, ComponentFactory* componentFactory) {
+	RoomFactory& roomFactory, const string& componentType, ComponentFactory* componentFactory, const RoomTagSpec* tagSpec) {
 	int idx = basements + level;
 	if (idx < 0 || idx >= static_cast<int>(floors.size())) return;
 	const vector<Row>& rowList = floors[idx].GetRows();
@@ -1182,15 +1214,22 @@ void Building::ArrangeRow(int level, int slot, const string& roomType, float acr
 	float div = alongY ? row.GetSizeY() / count : row.GetSizeX() / count;
 
 	for (int i = 0; i < count; i++) {
+		// 按tag分配时每间各自抽一次房间类型。
+		const string pieceType = tagSpec ? PickTaggedRoom(tagSpec->tag, tagSpec->fallbackRoom, roomFactory) : roomType;
 		Component* owner = component;
 		if (!owner) {
 			if (!componentFactory) return;
-			ComponentMod* componentMod = componentFactory->CreateComponent(componentType);
-			if (!componentMod) continue;
-			owner = new Component(componentFactory, componentMod, this);
-			components.push_back(owner);
+			if (componentType.empty()) {
+				owner = ResolveRoomComponent(pieceType, level, slot, roomFactory, *componentFactory);
+			}
+			else {
+				ComponentMod* componentMod = componentFactory->CreateComponent(componentType);
+				if (!componentMod) continue;
+				owner = new Component(componentFactory, componentMod, this);
+				components.push_back(owner);
+			}
 		}
-		RoomMod* roomMod = roomFactory.CreateRoom(roomType);
+		RoomMod* roomMod = roomFactory.CreateRoom(pieceType);
 		if (!roomMod) continue;
 		Room* room = new Room(&roomFactory, roomMod, this, owner, level);
 
@@ -1216,6 +1255,44 @@ void Building::ArrangeRow(int level, int slot, const string& roomType, float acr
 		rooms.push_back(room);
 		rowRoomBySlot[level][slot].push_back(room);
 	}
+}
+
+Component* Building::ResolveRoomComponent(const string& roomType, int level, int slot,
+	RoomFactory& roomFactory, ComponentFactory& componentFactory) {
+	const string componentType = roomFactory.GetComponent(roomType);
+	if (componentType.empty()) {
+		THROW_EXCEPTION(ModException, "Building " + name + " assigns room " + roomType + " (level " + to_string(level) +
+			", slot " + to_string(slot) + ") without a component, but the room declares no component of its own.\n");
+	}
+	ComponentMod* componentMod = componentFactory.CreateComponent(componentType);
+	if (!componentMod) {
+		THROW_EXCEPTION(ModException, "Room " + roomType + " declares component " + componentType +
+			", which is not enabled (building " + name + ", level " + to_string(level) + ", slot " + to_string(slot) + ").\n");
+	}
+	Component* component = new Component(&componentFactory, componentMod, this);
+	components.push_back(component);
+	return component;
+}
+
+string Building::PickTaggedRoom(const string& tag, const string& fallbackRoom, const RoomFactory& roomFactory) {
+	// 同Map::PickRandomBuildingId的加权随机：候选已按id排序，同一随机流下结果可复现。
+	vector<pair<string, float>> candidates = roomFactory.GetTagCandidates(tag);
+	float total = 0.f;
+	for (const auto& [id, weight] : candidates) total += weight;
+	if (candidates.empty() || total <= 0.f) {
+		if (!roomFactory.CheckRegistered(fallbackRoom)) {
+			THROW_EXCEPTION(ModException, "No enabled room has tag '" + tag + "' and the fallback room '" + fallbackRoom +
+				"' is not enabled either.\n");
+		}
+		return fallbackRoom;
+	}
+	float pick = static_cast<float>(GetRandom(10000)) / 10000.f * total;
+	float acc = 0.f;
+	for (const auto& [id, weight] : candidates) {
+		acc += weight;
+		if (pick < acc) return id;
+	}
+	return candidates.back().first;
 }
 
 void Building::BuildDoors(Map& map) {

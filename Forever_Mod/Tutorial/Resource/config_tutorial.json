@@ -44,7 +44,8 @@
       "component_airport",
       "component_port",
       "component_train_station",
-      "component_meeting"
+      "component_meeting",
+      "component_empty"
    ],
    "dll_paths": [
       "C:/Workspace/UE5/Projects/Forever/Forever_UE/x64/Release",
