@@ -51,7 +51,8 @@
       "component_train_station",
       "component_meeting",
       "component_port",
-      "component_empty"
+      "component_empty",
+      "component_stall"
    ],
    "dll_paths" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_UE/x64/Release",
@@ -66,7 +67,8 @@
       "job_farm_worker",
       "job_ranch_worker",
       "job_burger_worker",
-      "job_video_maker"
+      "job_video_maker",
+      "job_stall_keeper"
    ],
    "main_story" : "script_test",
    "manufacture_mods" : [ "manufacture_farm", "manufacture_ranch", "manufacture_burger" ],
@@ -79,7 +81,8 @@
       "organization_ranch",
       "organization_burger_factory",
       "organization_storage",
-      "organization_video_company"
+      "organization_video_company",
+      "organization_stall"
    ],
    "party_mods" : [ "party_republican", "party_democratic" ],
    "product_mods" : [ "product_wheat", "product_beef", "product_burger" ],
@@ -96,7 +99,7 @@
    "room_mods" : [
       "room_empty",
       "room_parking",
-      "room_residence",
+      "room_flat",
       "room_farm",
       "room_ranch",
       "room_burger_factory",
@@ -109,13 +112,15 @@
       "room_train_station",
       "room_meeting",
       "room_balcony",
-      "room_villa"
+      "room_villa",
+      "room_market",
+      "room_stall"
    ],
    "route_mods" : [ "route_air --skip", "route_train --skip", "route_bus --skip" ],
    "scheduler_mods" : [ "scheduler_basic" ],
    "script_mods" : [ "script_empty", "script_test" ],
    "station_mods" : [ "station_air", "station_train", "station_bus" ],
-   "storage_mods" : [ "storage_solid", "storage_shop", "storage_restaurant" ],
+   "storage_mods" : [ "storage_solid", "storage_shop", "storage_restaurant", "storage_stall" ],
    "story_scripts" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Test/Resource/test.script"
    ],

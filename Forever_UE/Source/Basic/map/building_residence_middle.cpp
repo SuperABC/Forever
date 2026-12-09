@@ -110,7 +110,7 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 		const char* suffix = level == 0 ? "fg+" : level == layers - 1 ? "fu-" : "fu+-";
 		AssignFloor(level, prefix + suffix, direction, assets);
 		for (int slot = 0; slot < 8 * copies; slot++) {
-			AssignRoom(level, slot, "room_residence", kComponent, kComponentId);
+			AssignRoomTag(level, slot, "flat", "room_flat", kComponent, kComponentId);
 		}
 	}
 	for (int elevator = 0; elevator < 4 * copies; elevator++) {
@@ -163,19 +163,19 @@ void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
 	// 地下1层bg+(4个single、3个row)；1楼fg+-(4个single、4个row)；2楼起fu+-(4个single、3个row)。
 	AssignFloor(-1, "preset_residence_nshape_bg+", direction);
 	for (int slot = 0; slot < 4; slot++) {
-		AssignRoom(-1, slot, "room_residence", kComponent, kComponentId);
+		AssignRoomTag(-1, slot, "flat", "room_flat", kComponent, kComponentId);
 	}
 	for (int row = 0; row < 3; row++) {
-		ArrangeRow(-1, row, "room_residence", size, kComponent, kComponentId);
+		ArrangeRowTag(-1, row, "flat", size, "room_flat", kComponent, kComponentId);
 	}
 	for (int level = 0; level < layers; level++) {
 		AssignFloor(level, level == 0 ? "preset_residence_nshape_fg+-" : "preset_residence_nshape_fu+-", direction);
 		for (int slot = 0; slot < 4; slot++) {
-			AssignRoom(level, slot, "room_residence", kComponent, kComponentId);
+			AssignRoomTag(level, slot, "flat", "room_flat", kComponent, kComponentId);
 		}
 		const int rows = level == 0 ? 4 : 3;
 		for (int row = 0; row < rows; row++) {
-			ArrangeRow(level, row, "room_residence", size, kComponent, kComponentId);
+			ArrangeRowTag(level, row, "flat", size, "room_flat", kComponent, kComponentId);
 		}
 	}
 	for (int elevator = 0; elevator < 2; elevator++) {

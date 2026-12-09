@@ -2,7 +2,7 @@
 
 ## 职责
 
-`BurgerFactoryBuilding`(`building_burger_factory`)：汉堡厂(2026-12-08)。只在工厂高密度分区(`AREA_INDUSTRY_HIGH`)上有权重，面积4000~16000平方随机。地下一层车库，地上2~4层，每层一整间汉堡车间(`room_burger_factory`，每间一条汉堡产线`manufacture_burger`)。整栋一个`component_burger_factory`，由汉堡厂公司(`organization_burger_factory`)经营，员工是汉堡工人(`job_burger_worker`，只有他们有"制作汉堡"选项)。原来高/中密度工业的两个0层占位建筑(`building_industry_high/middle`)同时删掉。
+`BurgerFactoryBuilding`(`building_burger_factory`)：汉堡厂(2026-12-08)。只在工厂高密度分区(`AREA_INDUSTRY_HIGH`)上有权重，面积4000~16000平方随机。地下一层车库，地上一层(层高20m，2026-12-09用户改，原来2~4层每层6m)一整间汉堡车间(`room_burger_factory`，每间一条汉堡产线`manufacture_burger`)。整栋一个`component_burger_factory`，由汉堡厂公司(`organization_burger_factory`)经营，员工是汉堡工人(`job_burger_worker`，只有他们有"制作汉堡"选项)。原来高/中密度工业的两个0层占位建筑(`building_industry_high/middle`)同时删掉。
 
 ## 关键设计
 
@@ -11,6 +11,8 @@
 - **楼体**：地块四周各让`kSideGap=0.2`；楼体两边都不到`kMinBodySize=4`(放不下坡道+车道+车位)时留空地。
 - **朝向**：有路的边里随机挑一条兜底(排序后随机)；偏好长边临街，偏好边有路才采用。
 - **材质**：外墙(模板里墙没有tag，用`FloorAssetSpec::wallMaterial`，各层同一种)在`Red_Brick_Wall`/`Building_Wall_Brick_Yellow`/`Smooth_Concrete_Wall`/`Rough_Concrete`里随机一种；室外车道(`pavement`)和楼体空隙`Damaged_Asphalt`，屋顶(`roof`)`Rough_Concrete`。
+
+- **地上单层20m(2026-12-09)**：地上只有1楼，用`preset_common_single_fg-`(有下行坡道和车辆出入口，没有往上的楼梯)，层高2.0；地下车库不变。`fg-`的门窗改成贴地板定高度(门高5m、窗离地1m高4m，原来是"离天花板0.1"，层高一变就跟着拉长)，层高6m时和原来完全一样。`fg+-`/`fu+-`/`fu-`不再用到。
 
 ## 依赖关系
 

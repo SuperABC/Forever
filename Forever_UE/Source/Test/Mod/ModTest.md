@@ -79,7 +79,7 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
   - 产品：价格满足 零售 > 进口 > 出口 > 0、批量为正、原料/副产品有类型和正数量。
   - 建筑：国有概率在[0,1]、电梯楼层范围不颠倒。园区：内部建筑要有类型。
   - 站点：声明了端口就必须有`stationType`。
-  - 房间：容量/房租不为负、住宅有床位、工位房有工位；声明了tag就必须声明自带component、tag非空且权重>0；家具布局见下。
+  - 房间：容量/房租不为负、住宅有床位、工位房有工位；tag非空且权重不为负；家具布局见下。
   - 建筑的按tag分配(`AssignRoomTag`/`ArrangeRowTag`)：tag非空、必须给退化房间。
   - 仓库：容量不为负、至少能取或能放。工坊：目标有产品类型和正的批数。地形：`SetupTexture`后有地图颜色。武器：弹匣/射程/缩放为正
     (弹匣和射程都是0的视为不开火的工具，不查)。
@@ -105,7 +105,7 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
   尺寸表里没有的家具(mod自带的模型)只查锚点，报告里记一条`note:`。
 
 环境变量`FURNITURE_DUMP=<路径>`时把一个房间mod每个样本的布局写成json给`Tools/Furniture/preview.html`看；`FURNITURE_DUMP_MOD`
-指定导出哪个mod(不设是`room_residence`)。
+指定导出哪个mod(不设是`room_flat`)。
 
 ## 关键设计
 

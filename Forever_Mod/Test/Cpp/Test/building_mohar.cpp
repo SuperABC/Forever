@@ -127,7 +127,7 @@ void MoharBuilding::Layout(int& direction, const Quad& quad,
 	floorHeights = { MOHAR_Z + MOHAR_FLOOR2_Z * unitZ, (MOHAR_FLOOR3_Z - MOHAR_FLOOR2_Z) * unitZ,
 		(MOHAR_FLOOR4_Z - MOHAR_FLOOR3_Z) * unitZ, (MOHAR_TOP_Z - MOHAR_FLOOR4_Z) * unitZ };
 	// 各层的房间挂在同一个component下(一栋独栋住宅)。房间全是room_empty：模型里已经有自己的陈设，
-	// 不让room_residence再摆家具；房间只用来划分范围(触发盒)和当行人导航的终点。
+	// 不让room_flat再摆家具；房间只用来划分范围(触发盒)和当行人导航的终点。
 	const char* floorTemplates[MOHAR_FLOOR_COUNT] = { MOHAR_FLOOR1_TEMPLATE, MOHAR_FLOOR2_TEMPLATE,
 		MOHAR_FLOOR3_TEMPLATE, MOHAR_FLOOR4_TEMPLATE };
 	const bool floorBuildShell[MOHAR_FLOOR_COUNT] = { MOHAR_FLOOR1_BUILD_SHELL, MOHAR_FLOOR2_BUILD_SHELL,

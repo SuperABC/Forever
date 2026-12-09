@@ -16,7 +16,7 @@ public:
 	static const std::unordered_map<std::string, std::pair<int, int>>& GetRequirements();
 
 	virtual void DesignJobsForRoom(const std::string& componentType, const std::string& componentName,
-		const std::string& roomType, const std::string& roomName, int workspaceCapacity, bool reset) override;
+		const std::string& roomType, const std::string& roomTag, const std::string& roomName, int workspaceCapacity, bool reset) override;
 	virtual void MonthlySettle(const OrganizationMonthlyState& state) override;
 	virtual void CollectServices(Container* script, const std::vector<std::string>& stockTypes,
 		RequestHandle* request) override;

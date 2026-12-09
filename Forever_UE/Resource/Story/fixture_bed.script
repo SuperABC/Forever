@@ -1,5 +1,5 @@
 {
-	// 床(固定物品，没有AssetMod)：住宅房间mod在布局时用PlaceFixture放的，type="bed"，见Basic/map/room_residence.md。
+	// 床(固定物品，没有AssetMod)：住宅房间mod在布局时用PlaceFixture放的，type="bed"，见Basic/map/room_flat.md。
 	//   - 玩家走近弹"睡觉"；点了执行player_sleep：睡多久由玩家操控的市民的瞌睡值决定(Core的Citizen::SleepHoursFor，
 	//     清醒16小时约睡7.5小时)，瞌睡值还在80%以上时不困、睡不了，只提示一句。睡的方式是跳时间(黑屏渐变由UE层做)，醒来瞌睡值回满。
 	//   - 谁的床都能睡，不检查是不是玩家自己家；跳时间进行中再点会被忽略。

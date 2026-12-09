@@ -48,7 +48,8 @@
       "component_office",
       "component_train_station",
       "component_airport",
-      "component_empty --test true"
+      "component_empty --test true",
+      "component_stall"
    ],
    "dll_paths" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Wxdj/Cpp/x64/Release",
@@ -57,7 +58,7 @@
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Yuanshen/Cpp/x64/Release",
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Empty/Cpp/x64/Release"
    ],
-   "job_mods" : [ "job_shop_saler", "job_empty --test true" ],
+   "job_mods" : [ "job_shop_saler", "job_empty --test true", "job_stall_keeper" ],
    "main_story" : "script_empty",
    "manufacture_mods" : [
       "manufacture_farm",
@@ -66,7 +67,7 @@
       "manufacture_empty --test true"
    ],
    "name_mods" : [ "name_chinese" ],
-   "organization_mods" : [ "organization_shop", "organization_empty --test true" ],
+   "organization_mods" : [ "organization_shop", "organization_empty --test true", "organization_stall" ],
    "product_mods" : [
       "product_wheat",
       "product_beef",
@@ -86,7 +87,7 @@
    ],
    "roadnet_mods" : [ "roadnet_jing" ],
    "room_mods" : [
-      "room_residence",
+      "room_flat",
       "room_office",
       "room_shop",
       "room_warehouse",
@@ -95,7 +96,9 @@
       "room_factory",
       "room_train_station",
       "room_airport",
-      "room_empty --test true"
+      "room_empty --test true",
+      "room_market",
+      "room_stall"
    ],
    "route_mods" : [ "route_bus", "route_train", "route_air", "route_empty --test true" ],
    "scheduler_mods" : [ "scheduler_basic", "scheduler_empty --test true" ],
@@ -113,7 +116,8 @@
    ],
    "storage_mods" : [
       "storage_solid",
-      "storage_empty --test true"
+      "storage_empty --test true",
+      "storage_stall"
    ],
    "story_scripts" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Yuanshen/Resource/ys.script"

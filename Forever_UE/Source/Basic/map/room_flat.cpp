@@ -1,4 +1,4 @@
-#include "room_residence.h"
+#include "room_flat.h"
 
 #include "common/utility.h"
 #include "room_furniture_catalog.h"
@@ -11,17 +11,17 @@
 
 using namespace std;
 
-int ResidenceRoom::count = 0;
+int FlatRoom::count = 0;
 
-ResidenceRoom::ResidenceRoom() : id(count++) {
+FlatRoom::FlatRoom() : id(count++) {
 }
 
-const char* ResidenceRoom::GetName() {
-	name = "ResidenceRoom" + to_string(id);
+const char* FlatRoom::GetName() {
+	name = "FlatRoom" + to_string(id);
 	return name.data();
 }
 
-void ResidenceRoom::SetProperty() {
+void FlatRoom::SetProperty() {
 	isResidence = true;
 	residenceCapacity = 1;
 	rent = 2000; // 每日房租20元
@@ -33,7 +33,7 @@ void ResidenceRoom::SetProperty() {
 }
 
 // ---------------------------------------------------------------- 家具布局
-// 设计见room_residence.md"家具布局"：房间局部系(米，u沿正面墙、v朝正面为正，yaw 0=朝+v)里，
+// 设计见room_flat.md"家具布局"：房间局部系(米，u沿正面墙、v朝正面为正，yaw 0=朝+v)里，
 // 公共区(客厅/厨房餐厅)靠门、私密区(卧室/卫生间/书房)在里侧，按户型面积决定卧室数；每个功能区是一个矩形，
 // 里面按功能靠墙摆家具，摆不下的件直接丢弃。整个布局可随机镜像。
 
@@ -692,36 +692,53 @@ namespace {
 	};
 }
 
-void ResidenceRoom::Layout(const RoomLayoutInfo& info) {
-	// 随机镜像：门窗洞镜像后布局，再把结果镜回来(保证和真实门窗位置一致)。
-	bool mirror = GetRandom(2) == 1;
-
+void FlatRoom::Layout(const RoomLayoutInfo& info) {
 	// 整体放大：把房间(尺寸、门窗洞)按1/S缩小后用原尺寸的家具和间距布局，结果再放大S倍，
 	// 这样家具、走道、门前清空区、吊柜高度等所有长度一起放大，布局的疏密不变(游戏多是头顶第三视角，
 	// 家具要比真实尺寸大才不显得挤)。
 	const float S = ROOM_FURNITURE_SCALE;
-	RoomLayoutInfo work = info;
-	work.width /= S; work.depth /= S; work.height /= S;
+	RoomLayoutInfo shrunk = info;
+	shrunk.width /= S; shrunk.depth /= S; shrunk.height /= S;
 	auto shrink = [S](RoomOpening& o) { o.a0 /= S; o.a1 /= S; o.z0 /= S; o.z1 /= S; };
-	for (RoomOpening& o : work.doors) shrink(o);
-	for (RoomOpening& o : work.windows) shrink(o);
-	auto mirrorOpening = [&](RoomOpening& o) {
-		if (o.wall == ROOM_WALL_FRONT || o.wall == ROOM_WALL_BACK) {
-			float a0 = work.width - o.a1, a1 = work.width - o.a0;
-			o.a0 = a0; o.a1 = a1;
-		} else {
-			o.wall = (o.wall == ROOM_WALL_U_MIN) ? ROOM_WALL_U_MAX : ROOM_WALL_U_MIN;
+	for (RoomOpening& o : shrunk.doors) shrink(o);
+	for (RoomOpening& o : shrunk.windows) shrink(o);
+
+	// 随机镜像+分区随机排一次。门窗把某一段占满时，客厅/厨房可能一件都放不下(2026-12-09 ModTest抽到过8m×7m只剩卫生间)：
+	// 够大的房子(和ModTest同一个标准：短边>=5m且>=40㎡)家具不到kMinPieces件就换一组随机重排，最多kAttempts次，取件数最多的那次。
+	constexpr int kAttempts = 8;
+	constexpr size_t kMinPieces = 5;
+	const bool roomy = std::min(info.width, info.depth) >= 5.f && info.width * info.depth >= 40.f;
+	vector<FurnitureSpec> best;
+	bool bestMirror = false;
+	RoomLayoutInfo work = shrunk;
+	for (int attempt = 0; attempt < kAttempts; attempt++) {
+		// 随机镜像：门窗洞镜像后布局，再把结果镜回来(保证和真实门窗位置一致)。
+		bool mirror = GetRandom(2) == 1;
+		RoomLayoutInfo trial = shrunk;
+		auto mirrorOpening = [&](RoomOpening& o) {
+			if (o.wall == ROOM_WALL_FRONT || o.wall == ROOM_WALL_BACK) {
+				float a0 = trial.width - o.a1, a1 = trial.width - o.a0;
+				o.a0 = a0; o.a1 = a1;
+			} else {
+				o.wall = (o.wall == ROOM_WALL_U_MIN) ? ROOM_WALL_U_MAX : ROOM_WALL_U_MIN;
+			}
+		};
+		if (mirror) {
+			for (RoomOpening& o : trial.doors) mirrorOpening(o);
+			for (RoomOpening& o : trial.windows) mirrorOpening(o);
 		}
-	};
-	if (mirror) {
-		for (RoomOpening& o : work.doors) mirrorOpening(o);
-		for (RoomOpening& o : work.windows) mirrorOpening(o);
+		Planner planner(trial);
+		planner.Run();
+		if (attempt == 0 || planner.Result().size() > best.size()) {
+			best = planner.Result();
+			bestMirror = mirror;
+			work = trial;
+		}
+		if (!roomy || best.size() >= kMinPieces) break;
 	}
+	const bool mirror = bestMirror;
 
-	Planner planner(work);
-	planner.Run();
-
-	for (FurnitureSpec spec : planner.Result()) {
+	for (FurnitureSpec spec : best) {
 		if (mirror) {
 			spec.u = work.width - spec.u;
 			spec.yaw = -spec.yaw; // 0->0, 180->-180(同朝向), 90<->-90

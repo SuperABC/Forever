@@ -980,6 +980,11 @@ void Building::Layout(int inputDirection, const BuildingLayoutLibrary& library,
 		Component* component = spec.component.empty() ? nullptr : getOrCreateComponent({ spec.component, spec.id });
 		if (!spec.component.empty() && !component) continue;
 		AssignRoom(spec.level, spec.slot, roomType, component, roomFactory, &componentFactory);
+		auto levelIt = singleRoomBySlot.find(spec.level);
+		if (levelIt != singleRoomBySlot.end()) {
+			auto roomIt = levelIt->second.find(spec.slot);
+			if (roomIt != levelIt->second.end() && roomIt->second) roomIt->second->SetTag(spec.tag);
+		}
 	}
 	for (const RoomTagSpec& spec : mod->tagRows) {
 		Component* component = spec.component.empty() ? nullptr : getOrCreateComponent({ spec.component, spec.id });
@@ -1249,6 +1254,7 @@ void Building::ArrangeRow(int level, int slot, const string& roomType, float acr
 			if (outer) room->SetWallStyle(dir, row.GetWallStyle(dir));
 		}
 		room->SetNumber(level, floors[idx].AssignNumber());
+		if (tagSpec) room->SetTag(tagSpec->tag);
 		room->LayoutFurniture();
 		owner->AddRoom(room);
 

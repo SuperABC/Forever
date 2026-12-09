@@ -174,7 +174,7 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 		spec.yaw = piece.yaw;
 		spec.scaleX = spec.scaleY = spec.scaleZ = piece.scale;
 		if (piece.name.rfind("Bed_", 0) == 0) {
-			// 床和公寓(room_residence)里一样做成固定物品：走近弹"睡觉"，见Resource/Story/fixture_bed.script。
+			// 床和公寓(room_flat)里一样做成固定物品：走近弹"睡觉"，见Resource/Story/fixture_bed.script。
 			spec.fixtureType = "bed";
 			spec.milestoneNames = { "fixture_bed" };
 		}

@@ -31,7 +31,7 @@ const unordered_map<string, pair<int, int>>& RanchOrganization::GetRequirements(
 }
 
 void RanchOrganization::DesignJobsForRoom(const string& componentType, const string&,
-	const string& roomType, const string& roomName, int workspaceCapacity, bool reset) {
+	const string& roomType, const string& roomTag, const string& roomName, int workspaceCapacity, bool reset) {
 	if (reset) vacancies.clear(); // 必须由mod自己清空，见organization_mod.h
 	// 牧场房间按容纳量满编定员。
 	if (componentType != "component_ranch") return;

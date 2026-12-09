@@ -26,7 +26,7 @@ const unordered_map<string, pair<int, int>>& StorageOrganization::GetRequirement
 }
 
 void StorageOrganization::DesignJobsForRoom(const string& componentType, const string&,
-	const string& roomType, const string& roomName, int workspaceCapacity, bool reset) {
+	const string& roomType, const string& roomTag, const string& roomName, int workspaceCapacity, bool reset) {
 	if (reset) vacancies.clear(); // 必须由mod自己清空，见organization_mod.h
 	// 每个库房固定1名仓管员(不按容纳量)。
 	if (componentType != "component_storage") return;

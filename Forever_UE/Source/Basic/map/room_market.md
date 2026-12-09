@@ -1,0 +1,16 @@
+# room_market.h / room_market.cpp
+
+## 职责
+
+`MarketRoom`(`room_market`)：超市营业room(2026-12-09)，低密度商业超市一楼的整个大厅。
+
+## 关键设计
+
+- 属性照`room_shop`(工位2、房租2000、读卡器门)，门名字"超市大门"，同样挂`door_shop_entrance`脚本。
+- **不带tag、不自带component**：超市楼(`building_commerce_low`)按id分配它，和仓库、地下停车场一起整栋一个`component_shop`。
+- 商店组织(`organization_shop`)按房间类型认它，给它配售货员。
+
+## 依赖关系
+
+- 依赖：`Source/Dependence/map/room_mod.h`(`RoomMod`基类)。
+- 被谁依赖：`Source/Basic/basic.cpp`(注册)、`building_commerce_low.cpp`(超市)、`organization_shop.cpp`(排岗)。

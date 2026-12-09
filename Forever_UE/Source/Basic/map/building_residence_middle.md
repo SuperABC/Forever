@@ -23,6 +23,8 @@
 - **nshape**＝地下1层 `bg+`、地上5~9层(1楼 `fg+-`、其余 `fu+-`)，row 面积300，2 台电梯，`footprint` 朝向那一边贴 quad 边占满、其余三边各留 0.2 空隙。**楼体进深(沿朝向那条边，已扣掉背面0.2的空隙)小于`kNshapeMinDepth`=4(40m)时不盖楼**(2026-12-07)：两翼的联排和后排房间会被挤没，这时`layers=0`、不指定任何楼层、清掉`gapMaterial`和脚本，渲染层对0层且没有自定义模型的建筑不生成Element，这块地就是空地(不会改用side)。
 - 挂示例脚本`entity_event`。
 
+- **住宅房间按flat tag分配(2026-12-09)**：原`room_residence`改名`room_flat`；住宅槽位都用`AssignRoomTag`/`ArrangeRowTag`按`flat` tag抽房间(退化成`room_flat`)，component不变，仍是整栋一个`component_residence`。
+
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；用字符串引用`room_*`/`component_*`里各类型的id(Basic层文件间不互相`#include`)。

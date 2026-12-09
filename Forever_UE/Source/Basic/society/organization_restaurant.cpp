@@ -31,10 +31,11 @@ const unordered_map<string, pair<int, int>>& RestaurantOrganization::GetRequirem
 }
 
 void RestaurantOrganization::DesignJobsForRoom(const std::string& componentType, const std::string&,
-	const std::string& roomType, const std::string& roomName, int workspaceCapacity, bool reset) {
+	const std::string& roomType, const std::string& roomTag, const std::string& roomName, int workspaceCapacity, bool reset) {
 	if (reset) vacancies.clear(); // 必须由mod自己清空，见organization_mod.h
 	// 按房间容纳量满编定员。
-	if (componentType != "component_restaurant" || roomType != "room_restaurant") return;
+	// 按tag分到的餐厅(restaurant tag)，或者按id分的room_restaurant。
+	if (componentType != "component_restaurant" || (roomTag != "restaurant" && roomType != "room_restaurant")) return;
 	for (int i = 0; i < workspaceCapacity; i++) vacancies.push_back({ roomName, "job_restaurant_waiter" });
 }
 

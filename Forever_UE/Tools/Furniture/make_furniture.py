@@ -2,7 +2,7 @@
 #   <out>/<名字>.glb                 每件一个glb(几何+UV，不带材质/贴图，原点=地面中心，+X=家具正面朝向，单位米)
 #   <out>/palette.png                64x64调色板贴图(16x16个色块，每块4x4像素)，所有家具共用，UV指向色块中心
 #   <out>/furniture.json             名字 -> 包围盒(米)、面数、碰撞盒(collision，import_furniture.py据此写进网格资产)
-#   Source/Basic/map/room_furniture_catalog.h   (--header指定路径时写)家具尺寸表，room_residence.cpp据此布局
+#   Source/Basic/map/room_furniture_catalog.h   (--header指定路径时写)家具尺寸表，room_flat.cpp据此布局
 # 用法： python Tools/Furniture/make_furniture.py <out_dir> [--header Source/Basic/map/room_furniture_catalog.h]
 # 然后：  UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<abs>/Tools/Furniture/import_furniture.py" (环境变量 FURNITURE_DIR=<out_dir>)
 #

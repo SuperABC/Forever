@@ -40,6 +40,7 @@
 - [ ] **地形资产**：地形现在只显示纹理(`TerrainMod::SetMaterial`)，地形上没有任何摆放物。要让地形 mod 也能声明自己地形上的物件：森林地形带树、山体地形带石头等，按地形覆盖范围撒、避开路网和地块，远处走 HISM/LOD。现在只有建筑和绿化 mod 能摆树(`AddTreeLine`/`AddTreeArea` → Core Vegetation)，地形 mod 没有这类接口（`terrain_mod.md`、`Core/map/vegetation.md`、`ForeverTerrainFrameworkComponent.md`）。
 - [ ] **原材料分配**：`StartProduce()` 的 `overallRatio` 按整个工坊统一限制，多条产线争同一种紧缺原料时怎么分要重新设计（`manufacture.md`）。
 - [ ] **火车驾驶**：线路车(火车)不能由玩家驾驶，`VehicleMod::drivable` 是预留的（`TransitVehicleElement.md`）。
+- [ ] **路边停车位**：现在车位只在建筑 layout 的停车位矩形里(`parkings`→`AssignParking`→`ParkingSlot`)，路边没有车位。要在道路边上划出停车位，市民/玩家的车能停进停出(从车道切到车位、倒车出位)，并接进车位预定和按所有权分配（`Core/traffic/traffic.md`、`Core/map/roadnet.md`、`Basic/map/room_parking.md`）。
 - [ ] **线路载具倒车**：线路车(火车、公交)现在只会往前开，线路必须成环，到头靠几何掉头：火车在地图边界和掉头节点铺一段半圆轨道(`boundaryExtern`/`addUTurn`)，公交靠路口的 U 形连接回到对侧站。要让线路载具能倒着开，比如火车在尽头站停车后换向原路返回(不用铺半圆)，线路条目里要能表达"在这里换向"（`Dependence/traffic/route_mod.md`、`Basic/traffic/route_train.md`、`Core/traffic/route.md`、`Core/traffic/vehicle.md`、`TransitVehicleElement.md`）。
 - [ ] **路网自定义是否放置红绿灯**：现在多于两条路的路口全放，要能由路网(地图编辑器)指定哪些路口放（`junction.md`、`ForeverTrafficLightFrameworkComponent.md`）。
 - [ ] **载具细节及UI**：飞机起落架收放、襟翼、油量、碰撞损毁；轮子没刷权重时不随转动画（`PlaneElement.md`）。

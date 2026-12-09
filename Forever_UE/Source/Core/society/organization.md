@@ -24,14 +24,14 @@ workspace room、调`mod->DesignJobsForRoom(..., reset)`让mod往`vacancies`(岗
 ```cpp
 static const unordered_map<string, pair<int,int>>& GetRequirements(); // 注册时交给工厂，不是实例方法
 virtual void DesignJobsForRoom(const std::string& componentType, const std::string& componentName,
-	const std::string& roomType, const std::string& roomName, int workspaceCapacity, bool reset) = 0; // 追加进this->vacancies，reset先清空
+	const std::string& roomType, const std::string& roomTag, const std::string& roomName, int workspaceCapacity, bool reset) = 0; // 追加进this->vacancies，reset先清空；roomTag=建筑按tag分配时的tag
 ```
 
 真正的`Component`/`Room`遍历和`new Job(...)`全部在`Organization`（Core侧代码）
 里做：构造函数遍历`components`里每个`Component::GetRooms()`，对
 `IsWorkspace()`的room先`mod->vacancies.clear()`，调
 `mod->DesignJobsForRoom(component->GetType(), component->GetName(),
-room->GetType(), room->GetName(), room->WorkspaceCapacity())`，再读
+room->GetType(), room->GetTag(), room->GetName(), room->WorkspaceCapacity())`，再读
 `mod->vacancies`里的每一条字符串，各`new Job(jobFactory, scriptFactory, 那个
 字符串, room)`。**需要判空**：`vacancies`里的jobType对应的`JobMod`如果未启用
 （没在`config.json`的`"job_mods"`数组里列出，见`Source/Core/common/

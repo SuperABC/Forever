@@ -129,8 +129,10 @@ RentReport Settlement::PayRents(Society& society, const vector<Room*>& rooms, co
 		}
 		else {
 			Holder payer = society.OwnerOf(room);
+			// 没有组织经营的空置房间不收租(同住宅没人住不收)：OwnerOf找不到组织时返回政府，不能让政府替空房付租。
+			if (payer.kind != Holder::ORGANIZATION) continue;
 			// 倒闭停业的企业不付房租。
-			if (payer.kind == Holder::ORGANIZATION && static_cast<const Organization*>(payer.ref)->IsBankrupt()) continue;
+			if (static_cast<const Organization*>(payer.ref)->IsBankrupt()) continue;
 			ledger.Transfer(payer, landlord, rent, Flow::RENT);
 		}
 		report.rentPaid += rent;

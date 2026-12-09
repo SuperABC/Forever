@@ -6,7 +6,7 @@
 
 ## 关键设计
 
-- `SetProperty()`：`isResidence=true`、`residenceCapacity=6`(用户定的，一栋别墅住6个人，整栋楼的名额都记在这一个房间上)；`rent=12000`(每日120元，按`room_residence`每个名额20元乘6，**占位值**，用户没给)。
+- `SetProperty()`：`isResidence=true`、`residenceCapacity=6`(用户定的，一栋别墅住6个人，整栋楼的名额都记在这一个房间上)；`rent=12000`(每日120元，按`room_flat`每个名额20元乘6，**占位值**，用户没给)。
 - **不摆家具**：没有重写`Layout()`。别墅户型固定，整栋楼(包括这个房间)的家具由别墅建筑用`BuildingMod::AssignFurniture`摆，见`building_residence_low.md`"家具"。
 - 没有配门(`doorSpecs`空)、没有挂脚本：别墅模板里的门洞标签(`entrance`/`garage`/`terrace`/`room`)现在都只是洞。
 - 没有Component/Organization逻辑，和别墅的其它房间一起挂在`component_residence`下。

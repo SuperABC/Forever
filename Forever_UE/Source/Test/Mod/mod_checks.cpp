@@ -239,10 +239,16 @@ namespace {
 			if (component.empty()) outcome.problems.push_back("organization requirement has an empty component type");
 			Refer(outcome, "organization required component", component);
 			for (const string& room : roomIds) {
-				mod->DesignJobsForRoom(component, "component", room, "room", 2, true);
-				for (const Vacancy& vacancy : mod->vacancies) {
-					if (vacancy.type.empty()) outcome.problems.push_back("organization plans a vacancy with an empty job type");
-					Refer(outcome, "organization job", vacancy.type);
+				// 房间可能按id分配(roomTag为空)，也可能按它声明的任一tag分配：每种都问一遍。
+				vector<string> roomTags = { "" };
+				for (const auto& [tag, weight] : all.room.GetTags(room)) roomTags.push_back(tag);
+				sort(roomTags.begin() + 1, roomTags.end());
+				for (const string& roomTag : roomTags) {
+					mod->DesignJobsForRoom(component, "component", room, roomTag, "room", 2, true);
+					for (const Vacancy& vacancy : mod->vacancies) {
+						if (vacancy.type.empty()) outcome.problems.push_back("organization plans a vacancy with an empty job type");
+						Refer(outcome, "organization job", vacancy.type);
+					}
 				}
 			}
 		}
@@ -252,7 +258,7 @@ namespace {
 	// 对一批尺寸/门窗组合调Layout。家具的锚点必须在房间里、yaw是90度的倍数；尺寸表(Basic的room_furniture_catalog.h)里查得到
 	// 的家具再查占地：整件在房间内、互不重叠、不压门前、不挡窗。尺寸表里没有的家具(mod自带的模型)只查锚点，记一条Note。
 	// 环境变量FURNITURE_DUMP=<路径>时把每个样本的布局写成json给Tools/Furniture/preview.html看，
-	// FURNITURE_DUMP_MOD指定导出哪个mod(不设=room_residence)。
+	// FURNITURE_DUMP_MOD指定导出哪个mod(不设=room_flat)。
 	struct FootRect { float u0, u1, v0, v1; };
 	bool Overlap(const FootRect& a, const FootRect& b, float eps) {
 		return a.u0 < b.u1 - eps && b.u0 < a.u1 - eps && a.v0 < b.v1 - eps && b.v0 < a.v1 - eps;
@@ -278,7 +284,7 @@ namespace {
 		};
 		const string dumpFile = ReadEnv("FURNITURE_DUMP");
 		string dumpMod = ReadEnv("FURNITURE_DUMP_MOD");
-		if (dumpMod.empty()) dumpMod = "room_residence";
+		if (dumpMod.empty()) dumpMod = "room_flat";
 		const bool dumping = !dumpFile.empty() && id == dumpMod;
 		string dump = "[";
 		int knownTotal = 0;
@@ -352,7 +358,7 @@ namespace {
 					if (f.u0 < -0.03f || f.u1 > sm.w + 0.03f || f.v0 < -0.03f || f.v1 > sm.d + 0.03f)
 						problems.push_back(label + ": " + base + " outside the room");
 					if (!flat) {
-						// 窗前禁放区：窗洞两侧各0.25、向房内0.7(缩小后空间)，家具整体放大1.5倍(见room_residence.cpp ROOM_WINDOW_*)，
+						// 窗前禁放区：窗洞两侧各0.25、向房内0.7(缩小后空间)，家具整体放大1.5倍(见room_flat.cpp ROOM_WINDOW_*)，
 						// 任何高度的家具(含吊柜)都不许压进来。
 						const float k = 1.5f, winDepth = 0.7f * k, winSide = 0.25f * k;
 						for (const RoomOpening& win : info.windows) {
@@ -373,7 +379,7 @@ namespace {
 						for (size_t i = 0; i < feet.size(); i++) {
 							if (Overlap(feet[i], f, 0.02f)) problems.push_back(label + ": " + base + " overlaps " + names[i]);
 						}
-						// 门前清空区 = 1.6m深、门两侧各0.6m，家具整体放大1.5倍后清空区同比放大(见room_residence.cpp ROOM_FURNITURE_SCALE)。
+						// 门前清空区 = 1.6m深、门两侧各0.6m，家具整体放大1.5倍后清空区同比放大(见room_flat.cpp ROOM_FURNITURE_SCALE)。
 						FootRect dz{ 0, 0, 0, 0 };
 						const float k = 1.5f, clearDepth = 1.6f * k, clearSide = 0.6f * k;
 						float a0 = door.a0 - clearSide, a1 = door.a1 + clearSide;
@@ -436,15 +442,14 @@ namespace {
 		}
 		ReferScript(outcome, "room scriptModName", mod->scriptModName, !mod->milestoneNames.empty());
 		for (const auto& [tag, door] : mod->doorSpecs) ReferDoor(outcome, "room door '" + tag + "'", door);
-		// 按tag分配：声明了tag就必须声明自带component(建筑按tag抽中它又没给component时Core用它)，权重必须为正。
+		// 按tag分配：tag非空、权重不为负(0=不参与抽签，只当建筑的退化房间用)。自带component可以不声明(那样建筑按tag抽它时必须给component，否则Core抛异常)。
 		// 自带component算引用，要写进这个房间的存在依赖。
 		const string component = all.room.GetComponent(context.modId);
 		Refer(outcome, "room component", component);
 		for (const auto& [tag, weight] : all.room.GetTags(context.modId)) {
 			if (tag.empty()) problems.push_back("room declares an empty tag");
-			if (!(weight > 0.f)) problems.push_back("room tag '" + tag + "' has a non-positive weight");
+			if (!(weight >= 0.f)) problems.push_back("room tag '" + tag + "' has a negative weight");
 		}
-		if (!all.room.GetTags(context.modId).empty() && component.empty()) problems.push_back("room declares tags but no component");
 		CheckRoomLayouts(all.room, context.modId, outcome);
 	}
 

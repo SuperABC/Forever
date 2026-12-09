@@ -36,12 +36,12 @@
 				{
 					"type": "for_range", "var": "i", "from": "1", "to": "300", "until": "$$tut_home != \"\"",
 					"do": [
-						{ "type": "record_object", "object": "\"room\"", "kind": "\"room_residence\"", "policy": "\"random\"", "variable": "tut_try" },
+						{ "type": "record_object", "object": "\"room\"", "kind": "\"room_flat\"", "policy": "\"random\"", "variable": "tut_try" },
 						{ "type": "set_value", "variable": "tut_home_floor", "value": "$$tut_try.floor", "condition": "$$tut_try.floor >= 2 && $$tut_try.residents == 0" },
 						{ "type": "set_value", "variable": "tut_home", "value": "$$tut_try", "condition": "$$tut_try.floor >= 2 && $$tut_try.residents == 0" }
 					]
 				},
-				{ "type": "record_object", "object": "\"room\"", "kind": "\"room_residence\"", "policy": "\"first\"", "variable": "tut_try", "condition": "$$tut_home == \"\"" },
+				{ "type": "record_object", "object": "\"room\"", "kind": "\"room_flat\"", "policy": "\"first\"", "variable": "tut_try", "condition": "$$tut_home == \"\"" },
 				{ "type": "set_value", "variable": "tut_home_floor", "value": "$$tut_try.floor", "condition": "$$tut_home == \"\"" },
 				{ "type": "set_value", "variable": "tut_home", "value": "$$tut_try", "condition": "$$tut_home == \"\"" },
 				{ "type": "remove_value", "variable": "tut_try", "recursive": "true" },

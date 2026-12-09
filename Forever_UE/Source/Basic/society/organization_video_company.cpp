@@ -36,10 +36,11 @@ const unordered_map<string, pair<int, int>>& VideoCompanyOrganization::GetRequir
 }
 
 void VideoCompanyOrganization::DesignJobsForRoom(const std::string& componentType, const std::string&,
-	const std::string& roomType, const std::string& roomName, int workspaceCapacity, bool reset) {
+	const std::string& roomType, const std::string& roomTag, const std::string& roomName, int workspaceCapacity, bool reset) {
 	if (reset) vacancies.clear(); // 必须由mod自己清空，见organization_mod.h
 	// 按房间容纳量满编定员。
-	if (componentType != "component_office" || roomType != "room_office") return;
+	// 高/中密度办公楼每层一个component_office，里面是按office tag抽到的各种办公房间：按tag认；低密度按id分的room_office按类型认。
+	if (componentType != "component_office" || (roomTag != "office" && roomType != "room_office")) return;
 	for (int i = 0; i < workspaceCapacity; i++) vacancies.push_back({ roomName, "job_video_maker" });
 }
 

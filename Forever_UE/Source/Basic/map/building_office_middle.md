@@ -23,6 +23,8 @@
 - **两种1楼**：放得下(楼体开间>=5.5、进深>=4.9)就带地下一层停车场(A：`pg+`+`fg+-`)，放不下做没有地下室的T型(B：`fg+`，开间>=4、进深>=2.5，用户定)，再小留空地。楼上`fu+-`/`fu-`两种共用。
 - **地下停车场(A)**：横杠两头各一条8m坡道，北头对着街(1楼那段在楼底下，往南伸出横杠4m到院子里)，西头进、东头出，都是南低北高。地下的车位、车道、行人导航是用户在编辑器里改过的(2026-12-08)：2排车位(0北排贴着楼梯电梯、1贴南墙)，按4m切成小汽车位；`gen_tshape.py`重新生成会覆盖`pg+`，别直接跑到Resource/Layouts(楼板/挖洞改过坡道后要单独同步)。上下楼的车行节点放在坡道正中、上下两层重合(height ±0.5)，配对一定对。
 - **房间**：地上4~7层，每层6排联排办公室(row 0横杠北排西、1北排东、2南排西、3南排东、4竖杠西、5竖杠东，200m²一间、各自一家公司)，2楼以上single 0是大办公室(2楼那间连带地下停车场)；两台电梯(井道0西、1东)通到最底层。
+- **办公室按office tag分配(2026-12-09)**：所有办公室用`AssignRoomTag`/`ArrangeRowTag`按`office` tag逐间抽房间(退化成`room_office`)，**每层一个`component_office`**(componentId=层号)，一层的各种办公房间归同一家公司；组织按`roomTag`认它们(见`organization_video_company.md`)。地下停车场归最低一层有办公室的那家(L型1楼id 0、T型和中密度2楼id 1)。
+
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；`room_office`/`room_parking`/`component_office`(`basic.cpp`依赖表)；模板`Resource/Layouts/preset_common_tshape_*.layout`。

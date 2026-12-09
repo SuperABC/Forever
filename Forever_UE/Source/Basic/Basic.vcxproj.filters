@@ -109,6 +109,9 @@
     <ClCompile Include="map\component_shop.cpp">
       <Filter>map</Filter>
     </ClCompile>
+    <ClCompile Include="map\component_stall.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
     <ClCompile Include="map\component_train_station.cpp">
       <Filter>map</Filter>
     </ClCompile>
@@ -136,13 +139,19 @@
     <ClCompile Include="map\room_ranch.cpp">
       <Filter>map</Filter>
     </ClCompile>
-    <ClCompile Include="map\room_residence.cpp">
+    <ClCompile Include="map\room_flat.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="map\room_restaurant.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="map\room_shop.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_stall.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_market.cpp">
       <Filter>map</Filter>
     </ClCompile>
     <ClCompile Include="map\room_train_station.cpp">
@@ -196,6 +205,9 @@
     <ClCompile Include="society\job_shop_saler.cpp">
       <Filter>society</Filter>
     </ClCompile>
+    <ClCompile Include="society\job_stall_keeper.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
     <ClCompile Include="society\job_video_maker.cpp">
       <Filter>society</Filter>
     </ClCompile>
@@ -218,6 +230,9 @@
       <Filter>society</Filter>
     </ClCompile>
     <ClCompile Include="society\organization_restaurant.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_stall.cpp">
       <Filter>society</Filter>
     </ClCompile>
     <ClCompile Include="society\organization_shop.cpp">
@@ -248,6 +263,9 @@
       <Filter>industry</Filter>
     </ClCompile>
     <ClCompile Include="industry\storage_restaurant.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_stall.cpp">
       <Filter>industry</Filter>
     </ClCompile>
     <ClCompile Include="industry\storage_shop.cpp">
@@ -522,6 +540,9 @@
     <ClInclude Include="map\component_shop.h">
       <Filter>map</Filter>
     </ClInclude>
+    <ClInclude Include="map\component_stall.h">
+      <Filter>map</Filter>
+    </ClInclude>
     <ClInclude Include="map\component_train_station.h">
       <Filter>map</Filter>
     </ClInclude>
@@ -552,13 +573,19 @@
     <ClInclude Include="map\room_furniture_catalog.h">
       <Filter>map</Filter>
     </ClInclude>
-    <ClInclude Include="map\room_residence.h">
+    <ClInclude Include="map\room_flat.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\room_restaurant.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\room_shop.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_stall.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_market.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\room_train_station.h">
@@ -612,6 +639,9 @@
     <ClInclude Include="society\job_shop_saler.h">
       <Filter>society</Filter>
     </ClInclude>
+    <ClInclude Include="society\job_stall_keeper.h">
+      <Filter>society</Filter>
+    </ClInclude>
     <ClInclude Include="society\job_video_maker.h">
       <Filter>society</Filter>
     </ClInclude>
@@ -634,6 +664,9 @@
       <Filter>society</Filter>
     </ClInclude>
     <ClInclude Include="society\organization_restaurant.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_stall.h">
       <Filter>society</Filter>
     </ClInclude>
     <ClInclude Include="society\organization_shop.h">
@@ -664,6 +697,9 @@
       <Filter>industry</Filter>
     </ClInclude>
     <ClInclude Include="industry\storage_restaurant.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_stall.h">
       <Filter>industry</Filter>
     </ClInclude>
     <ClInclude Include="industry\storage_shop.h">

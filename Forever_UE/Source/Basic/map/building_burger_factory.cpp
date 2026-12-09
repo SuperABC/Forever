@@ -16,20 +16,15 @@ namespace {
 
 	// 通用单体模板(preset_common_single_*)：楼体就是一个大单间，地上两侧各留0.8宽的车道(通地下车库的坡道口)，南边正中一部楼梯。
 	//   B1 pg+  地下车库：3块停车位、两侧坡道、车行导航(坡道中点上下楼)
-	//   1F fg+- 首层(有下行坡道、车辆入口/出口)；只有1层时用fg-
-	//   中间 fu+-，顶层 fu-
+	//   1F fg-  地上只有这一层(2026-12-09)：下行坡道、车辆入口/出口，没有往上的楼梯；门窗在模板里贴地板定高度，不随层高拉长
 	constexpr const char* kBasement = "preset_common_single_pg+";
-	constexpr const char* kGround = "preset_common_single_fg+-";
-	constexpr const char* kGroundTop = "preset_common_single_fg-";
-	constexpr const char* kMiddle = "preset_common_single_fu+-";
-	constexpr const char* kTop = "preset_common_single_fu-";
+	constexpr const char* kGround = "preset_common_single_fg-";
 	constexpr int kParkingRects = 3;
 
 	constexpr float kSideGap = 0.2f;              // 楼体四周和地块边线之间的空隙(地图单位)
 	constexpr float kMinBodySize = 4.f;           // 楼体两边都要够这么长才放得下地下车库(坡道+车道+车位)，否则留空地
-	constexpr int kMinLayers = 2, kMaxLayers = 4; // 地上2~4层车间
 	constexpr float kBasementHeight = 0.4f;       // 地下车库层高4m(货车能上下坡道)
-	constexpr float kFloorHeight = 0.6f;          // 车间层高6m
+	constexpr float kFloorHeight = 2.0f;          // 地上一整层车间，层高20m(2026-12-09，原来2~4层、每层6m)
 	constexpr float kParkingSpacing = 0.5f;       // 车位5m宽，小车和货车都能停
 
 	// 材质：外墙四种随机一种，室外车道(pavement)和楼体空隙铺沥青，屋顶粗混凝土。都是Megascans/Building下的素材文件夹。
@@ -81,9 +76,8 @@ void BurgerFactoryBuilding::Layout(int& direction, const Quad& quad,
 	}
 	footprint = BuildingFootprintSpec{ 0.5f, 0.5f, bodyX / quad.GetSizeX(), bodyY / quad.GetSizeY() };
 	basements = 1;
-	layers = kMinLayers + GetRandom(kMaxLayers - kMinLayers + 1);
-	floorHeights.assign(basements + layers, kFloorHeight);
-	floorHeights[0] = kBasementHeight;
+	layers = 1;
+	floorHeights = { kBasementHeight, kFloorHeight };
 
 	FloorAssetSpec assets;
 	assets.wallMaterial = MegascansMaterial(Pick(kWalls));
@@ -96,12 +90,9 @@ void BurgerFactoryBuilding::Layout(int& direction, const Quad& quad,
 	AssignRoom(-1, 0, kParkingRoom, kComponent, kComponentId);
 	for (int rect = 0; rect < kParkingRects; rect++) AssignParking(-1, 0, rect, kParkingSpacing, { "car", "truck" });
 
-	// 地上每层一整间汉堡车间(每间一条汉堡产线，见room_burger_factory)。
-	for (int level = 0; level < layers; level++) {
-		const char* layout = level == 0 ? (layers == 1 ? kGroundTop : kGround) : (level == layers - 1 ? kTop : kMiddle);
-		AssignFloor(level, layout, direction, assets);
-		AssignRoom(level, 0, kFactoryRoom, kComponent, kComponentId);
-	}
+	// 地上一整间汉堡车间(一条汉堡产线，见room_burger_factory)。
+	AssignFloor(0, kGround, direction, assets);
+	AssignRoom(0, 0, kFactoryRoom, kComponent, kComponentId);
 }
 
 void BurgerFactoryBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

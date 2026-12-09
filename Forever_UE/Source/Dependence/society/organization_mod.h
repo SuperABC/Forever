@@ -63,10 +63,12 @@ public:
 	// 子类还必须实现static GetPower()和static GetRequirements(),通过RegisterOrganization注册,见organization_mod.md。
 
 	// 每个workspace房间调一次,把这个房间要配的岗位以{roomName, job类型}追加进this->vacancies(岗位计划)。
+	// roomTag=建筑按tag分配这个房间时用的tag(写死房间id分配的为空)：组织可以按tag认一类房间(比如office)，
+	// 不用知道有哪些具体的房间mod。
 	// reset为true时先vacancies.clear()再追加(倒闭重启时Core对第一个房间传true,清掉旧计划);为false只追加。
 	// clear必须由mod自己做:string在mod堆上分配,Core侧释放会跨DLL堆崩溃。
 	virtual void DesignJobsForRoom(const std::string& componentType, const std::string& componentName,
-		const std::string& roomType, const std::string& roomName, int workspaceCapacity, bool reset) = 0;
+		const std::string& roomType, const std::string& roomTag, const std::string& roomName, int workspaceCapacity, bool reset) = 0;
 
 	// 每月结算一次(倒闭中的组织不调)。mod就地修改this->vacancies来扩招(多push几条)或裁员(erase几条),
 	// 也可以改dividendPayoutRatio、设issueShares(本月增发的股数);不改就是岗位/分红率保持不变、不增发。

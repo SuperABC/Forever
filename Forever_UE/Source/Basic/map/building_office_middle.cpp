@@ -10,7 +10,8 @@ using namespace std;
 
 namespace {
 	constexpr const char* kComponent = "component_office";
-	constexpr const char* kOfficeRoom = "room_office";
+	constexpr const char* kOfficeRoom = "room_office"; // office tag的退化房间
+	constexpr const char* kOfficeTag = "office";
 	constexpr const char* kParkingRoom = "room_parking";
 	constexpr float kOfficeAcreage = 200.f;        // 联排办公室一间的面积(同高密度办公)
 	constexpr float kParkingSpacing = 0.4f;
@@ -106,18 +107,19 @@ void OfficeMiddleBuilding::Layout(int& direction, const Quad& quad,
 	layers = kMinLayers + GetRandom(kMaxLayers - kMinLayers + 1);
 	floorHeights.assign(basements + layers, 0.4f);
 
-	// 每层6排联排办公室(row 0横杠北排西、1北排东、2南排西、3南排东、4竖杠西、5竖杠东)，每间各自一家公司；
-	// 2楼以上横杠北排正中是一间大办公室(single 0)，2楼那间带上地下停车场(componentId 0)。1楼正中是门厅，没有房间。
+	// 每层6排联排办公室(row 0横杠北排西、1北排东、2南排西、3南排东、4竖杠西、5竖杠东)；2楼以上横杠北排正中是一间大办公室(single 0)。
+	// 1楼正中是门厅，没有房间。办公室按office tag逐间抽房间(退化成room_office)，每层一个component_office(componentId=层号)，
+	// 地下停车场归2楼那家(componentId 1)。
 	for (int level = 0; level < layers; level++) {
 		const char* tmpl = level == 0 ? (withParking ? "preset_common_tshape_fg+-" : "preset_common_tshape_fg+")
 			: level == layers - 1 ? "preset_common_tshape_fu-" : "preset_common_tshape_fu+-";
 		AssignFloor(level, tmpl, direction);
-		for (int row = 0; row < 6; row++) ArrangeRowEach(level, row, kOfficeRoom, kOfficeAcreage, kComponent);
-		if (level > 0) AssignRoom(level, 0, kOfficeRoom, kComponent, level - 1);
+		for (int row = 0; row < 6; row++) ArrangeRowTag(level, row, kOfficeTag, kOfficeAcreage, kOfficeRoom, kComponent, level);
+		if (level > 0) AssignRoomTag(level, 0, kOfficeTag, kOfficeRoom, kComponent, level);
 	}
 	if (withParking) {
 		AssignFloor(-1, "preset_common_tshape_pg+", direction);
-		AssignRoom(-1, 0, kParkingRoom, kComponent, 0);
+		AssignRoom(-1, 0, kParkingRoom, kComponent, 1);
 		// 2排车位(layout parkings 0北排、1贴南墙，用户2026-12-08在编辑器里改的)，按4m一个切成小汽车位。
 		for (int parking = 0; parking < 2; parking++) AssignParking(-1, 0, parking, kParkingSpacing, { "car" });
 	}

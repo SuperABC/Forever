@@ -15,7 +15,7 @@
 - **tag与自带component(2026-12-09)**：`RegisterRoom`多两个可选的static函数指针(默认nullptr，老的注册调用不用改)，同`OrganizationFactory`注册static函数的做法，不用建实例就能查：
   - `TagsFunc`返回tag->权重表(mod里static变量的const引用，只读)；`GetTags(id)`转发，`GetTagCandidates(tag)`返回已启用、带这个tag且权重>0的(id, 权重)，按id排序(加权随机要稳定)，字符串在宿主这一侧拷贝。
   - `ComponentFunc`返回房间自带的component id；`GetComponent(id)`转发(没注册/没启用/没声明返回空串)。建筑分配房间没给component时Core用它，见`building_mod.md`"按tag分配"。
-  - 约定：声明了tag就必须声明component，权重必须>0(ModTest检查)；自带component要写进这个房间的存在依赖(ModTest只查它存在，依赖声明要作者自己写)。房间mod的写法：`static const std::unordered_map<std::string, float>& GetTags()`、`static const char* GetComponent()`，注册时`&Xxx::GetTags, &Xxx::GetComponent`。
+  - 约定：tag非空、权重不为负(ModTest检查)。权重0=不参与抽签，只当建筑的退化房间用(Basic的通用房间room_flat/room_shop/room_restaurant/room_stall/room_office就是各自tag的退化房间，以后加了同tag的房间想取代它就把它的权重改成0)。自带component可以不声明(2026-12-09用户放宽：office/flat只声明tag，component由建筑给；建筑按tag抽到它又没给component时Core抛异常)；声明了就要写进这个房间的存在依赖(ModTest只查它存在，依赖声明要作者自己写)。房间mod的写法：`static const std::unordered_map<std::string, float>& GetTags()`、`static const char* GetComponent()`，注册时`&Xxx::GetTags, &Xxx::GetComponent`。
 - **`GetLiveInstances()`**：返回当前存活实例和它们的注册id，存档收集各mod的命名计数器/状态版本用，见`Source/Dependence/common/mod.md`。
 
 ## 依赖关系

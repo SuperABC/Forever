@@ -58,6 +58,7 @@
 #include "map/component_residence.h"
 #include "map/component_restaurant.h"
 #include "map/component_shop.h"
+#include "map/component_stall.h"
 #include "map/component_train_station.h"
 #include "map/room_airport.h"
 #include "map/room_farm.h"
@@ -65,9 +66,11 @@
 #include "map/room_office.h"
 #include "map/room_parking.h"
 #include "map/room_ranch.h"
-#include "map/room_residence.h"
+#include "map/room_flat.h"
 #include "map/room_restaurant.h"
 #include "map/room_shop.h"
+#include "map/room_market.h"
+#include "map/room_stall.h"
 #include "map/room_train_station.h"
 #include "map/room_warehouse.h"
 #include "map/room_storage_solid.h"
@@ -78,6 +81,7 @@
 #include "society/job_burger_worker.h"
 #include "society/job_restaurant_waiter.h"
 #include "society/job_shop_saler.h"
+#include "society/job_stall_keeper.h"
 #include "society/job_video_maker.h"
 #include "society/job_warehouse_keeper.h"
 #include "society/organization_farm.h"
@@ -85,6 +89,7 @@
 #include "society/organization_burger_factory.h"
 #include "society/organization_storage.h"
 #include "society/organization_restaurant.h"
+#include "society/organization_stall.h"
 #include "society/organization_shop.h"
 #include "society/organization_video_company.h"
 #include "story/script_basic.h"
@@ -92,6 +97,7 @@
 #include "industry/product_burger.h"
 #include "industry/product_wheat.h"
 #include "industry/storage_restaurant.h"
+#include "industry/storage_stall.h"
 #include "industry/storage_shop.h"
 #include "industry/storage_solid.h"
 #include "industry/manufacture_farm.h"
@@ -168,16 +174,19 @@ FOREVER_MOD_BIND_HOST
 extern "C" __declspec(dllexport) void* GetModDependencies() {
 	// Forever_Mod/Empty里的占位mod，见basic.md。
 	static const string kRoomEmpty = "room_empty";
+	static const string kComponentEmpty = "component_empty";
 
 	static vector<pair<string, vector<string>>> dependencies = {
 		{ ResidenceZone::GetId(), { ResidenceMiddleBuilding::GetId() } }, // 内部建筑(中密度side/nshape，园区没有车行道)，缺了只剩一圈空围墙
 
-		{ ResidenceHighBuilding::GetId(), { ResidenceComponent::GetId(), RestaurantComponent::GetId(), MeetingComponent::GetId(), ResidenceRoom::GetId(), RestaurantRoom::GetId(), MeetingRoom::GetId(), ParkingRoom::GetId(), BalconyRoom::GetId() } }, // 地下室停车库；twin的1/2楼single是党派会议室；array的4~7号single是阳台
-		{ ResidenceMiddleBuilding::GetId(), { ResidenceComponent::GetId(), ResidenceRoom::GetId() } }, // side/nshape
+		// 按tag分配的房间(2026-12-09)：抽到的房间不算依赖，只依赖每个tag的退化房间(flat→room_flat、shop→room_shop、restaurant→room_restaurant、
+		// stall→room_stall、office→room_office)；不给component时用的是房间自带的component，由房间自己声明依赖。
+		{ ResidenceHighBuilding::GetId(), { ResidenceComponent::GetId(), MeetingComponent::GetId(), FlatRoom::GetId(), RestaurantRoom::GetId(), MeetingRoom::GetId(), ParkingRoom::GetId(), BalconyRoom::GetId() } }, // flat/restaurant tag；地下室停车库；twin的1/2楼single是党派会议室；array的4~7号single是阳台
+		{ ResidenceMiddleBuilding::GetId(), { ResidenceComponent::GetId(), FlatRoom::GetId() } }, // side/nshape
 		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), VillaRoom::GetId(), kRoomEmpty } }, // 八套别墅选一套，客厅是room_villa(住人)，其余房间(含车库)是空房
-		{ CommerceHighBuilding::GetId(), { ShopComponent::GetId(), RestaurantComponent::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), ParkingRoom::GetId() } }, // 商场(B1餐厅、地下停车)；放不下商场时的双内街小楼也只用商店和餐厅
-		{ CommerceMiddleBuilding::GetId(), { ShopComponent::GetId(), RestaurantComponent::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId() } }, // 双内街/退台/错位叠盒，顶层餐厅
-		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId() } }, // 超市(仓库、地下停车)/路边摊
+		{ CommerceHighBuilding::GetId(), { ShopRoom::GetId(), RestaurantRoom::GetId(), ParkingRoom::GetId(), kComponentEmpty } }, // 商场(shop/restaurant tag，B1餐厅；地下停车挂占位component)；放不下商场时的双内街小楼也只用商店和餐厅
+		{ CommerceMiddleBuilding::GetId(), { ShopRoom::GetId(), RestaurantRoom::GetId() } }, // 双内街/退台/错位叠盒(shop/restaurant tag)，顶层餐厅
+		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), MarketRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId(), StallRoom::GetId() } }, // 超市(room_market+仓库+地下停车，整栋一个component_shop)/路边摊(stall tag)
 		{ FarmBuilding::GetId(), { FarmComponent::GetId(), FarmRoom::GetId() } },
 		{ RanchBuilding::GetId(), { RanchComponent::GetId(), RanchRoom::GetId() } },
 		{ StorageSolidBuilding::GetId(), { StorageComponent::GetId(), SolidStorageRoom::GetId(), kRoomEmpty } }, // 固体仓库：一排库房+装卸场货车车位挂在没墙的空房上(2026-12-08)
@@ -193,10 +202,12 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		// 带tag的房间：被建筑按tag抽中、建筑又没给component时，用房间自己声明的component，缺了就建不出来。
 		{ ShopRoom::GetId(), { ShopComponent::GetId() } },
 		{ RestaurantRoom::GetId(), { RestaurantComponent::GetId() } },
+		{ StallRoom::GetId(), { StallComponent::GetId() } },
 
 		// 组织按岗位id生成岗位，缺了岗位就是一个没人上班的空壳组织。
 		{ ShopOrganization::GetId(), { ShopSalerJob::GetId(), WarehouseKeeperJob::GetId() } },
 		{ RestaurantOrganization::GetId(), { RestaurantWaiterJob::GetId() } },
+		{ StallOrganization::GetId(), { StallKeeperJob::GetId() } },
 		{ VideoCompanyOrganization::GetId(), { VideoMakerJob::GetId() } },
 		{ FarmOrganization::GetId(), { FarmWorkerJob::GetId() } },
 		{ RanchOrganization::GetId(), { RanchWorkerJob::GetId() } },
@@ -234,8 +245,9 @@ extern "C" __declspec(dllexport) void* GetModConsumptions() {
 		{ RiverTerrain::GetId(), { MountainTerrain::GetId() } }, // 河只从山体格子流出来，没有山就没有河
 
 		// 组织只挑"要求的组件都有"的楼来成立，组件/房间缺了这个组织就不会出现。
-		{ ShopOrganization::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), WarehouseRoom::GetId() } },
+		{ ShopOrganization::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), MarketRoom::GetId(), WarehouseRoom::GetId() } },
 		{ RestaurantOrganization::GetId(), { RestaurantComponent::GetId(), RestaurantRoom::GetId() } },
+		{ StallOrganization::GetId(), { StallComponent::GetId(), StallRoom::GetId() } },
 		{ VideoCompanyOrganization::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId() } },
 		{ FarmOrganization::GetId(), { FarmComponent::GetId(), FarmRoom::GetId() } },
 		{ RanchOrganization::GetId(), { RanchComponent::GetId(), RanchRoom::GetId() } },
@@ -249,6 +261,7 @@ extern "C" __declspec(dllexport) void* GetModConsumptions() {
 		{ BurgerManufacture::GetId(), { BurgerFactoryRoom::GetId() } },
 		{ ShopStorage::GetId(), { WarehouseRoom::GetId() } }, // storageType="storage_shop"
 		{ RestaurantStorage::GetId(), { RestaurantRoom::GetId() } }, // storageType="storage_restaurant"
+		{ StallStorage::GetId(), { StallRoom::GetId() } }, // storageType="storage_stall"
 		{ SolidStorage::GetId(), { SolidStorageRoom::GetId() } }, // storageType="storage_solid"
 
 		// 配方原料：缺了照样生产汉堡，原料按缺口外购。
@@ -448,7 +461,7 @@ extern "C" __declspec(dllexport) void FinishModBuildings(BuildingFactory* factor
 
 extern "C" __declspec(dllexport) void* GetModComponents() {
 	static vector<string> mods = { ResidenceComponent::GetId(), ShopComponent::GetId(), RestaurantComponent::GetId(), FarmComponent::GetId(), RanchComponent::GetId(), BurgerFactoryComponent::GetId(), StorageComponent::GetId(), OfficeComponent::GetId(),
-		TrainStationComponent::GetId(), AirportComponent::GetId(), PortComponent::GetId(), MeetingComponent::GetId() };
+		TrainStationComponent::GetId(), AirportComponent::GetId(), PortComponent::GetId(), MeetingComponent::GetId(), StallComponent::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModComponents(ComponentFactory* factory) {
@@ -488,25 +501,30 @@ extern "C" __declspec(dllexport) void RegisterModComponents(ComponentFactory* fa
 	factory->RegisterComponent(MeetingComponent::GetId(),
 		[](const std::string&) -> ComponentMod* { return new MeetingComponent(); },
 		[](ComponentMod* m) { delete m; });
+	factory->RegisterComponent(StallComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new StallComponent(); },
+		[](ComponentMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModComponents(ComponentFactory* factory) {
 }
 
 extern "C" __declspec(dllexport) void* GetModRooms() {
 	static vector<string> mods = {
-		ResidenceRoom::GetId(), OfficeRoom::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), WarehouseRoom::GetId(), SolidStorageRoom::GetId(), ParkingRoom::GetId(),
+		FlatRoom::GetId(), OfficeRoom::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), WarehouseRoom::GetId(), SolidStorageRoom::GetId(), ParkingRoom::GetId(),
 		FarmRoom::GetId(), RanchRoom::GetId(), BurgerFactoryRoom::GetId(),
-		TrainStationRoom::GetId(), AirportRoom::GetId(), MeetingRoom::GetId(), BalconyRoom::GetId(), VillaRoom::GetId()
+		TrainStationRoom::GetId(), AirportRoom::GetId(), MeetingRoom::GetId(), BalconyRoom::GetId(), VillaRoom::GetId(), MarketRoom::GetId(), StallRoom::GetId()
 	};
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModRooms(RoomFactory* factory) {
-	factory->RegisterRoom(ResidenceRoom::GetId(),
-		[](const std::string&) -> RoomMod* { return new ResidenceRoom(); },
-		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(FlatRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new FlatRoom(); },
+		[](RoomMod* m) { delete m; },
+		&FlatRoom::GetTags, nullptr);
 	factory->RegisterRoom(OfficeRoom::GetId(),
 		[](const std::string&) -> RoomMod* { return new OfficeRoom(); },
-		[](RoomMod* m) { delete m; });
+		[](RoomMod* m) { delete m; },
+		&OfficeRoom::GetTags, nullptr);
 	factory->RegisterRoom(ShopRoom::GetId(),
 		[](const std::string&) -> RoomMod* { return new ShopRoom(); },
 		[](RoomMod* m) { delete m; },
@@ -548,6 +566,13 @@ extern "C" __declspec(dllexport) void RegisterModRooms(RoomFactory* factory) {
 	factory->RegisterRoom(VillaRoom::GetId(),
 		[](const std::string&) -> RoomMod* { return new VillaRoom(); },
 		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(MarketRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new MarketRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(StallRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new StallRoom(); },
+		[](RoomMod* m) { delete m; },
+		&StallRoom::GetTags, &StallRoom::GetComponent);
 }
 extern "C" __declspec(dllexport) void FinishModRooms(RoomFactory* factory) {
 }
@@ -578,7 +603,7 @@ extern "C" __declspec(dllexport) void FinishModSchedulers(SchedulerFactory* fact
 }
 
 extern "C" __declspec(dllexport) void* GetModJobs() {
-	static vector<string> mods = { ShopSalerJob::GetId(), RestaurantWaiterJob::GetId(), WarehouseKeeperJob::GetId(), FarmWorkerJob::GetId(), RanchWorkerJob::GetId(), BurgerWorkerJob::GetId(), VideoMakerJob::GetId() };
+	static vector<string> mods = { ShopSalerJob::GetId(), RestaurantWaiterJob::GetId(), StallKeeperJob::GetId(), WarehouseKeeperJob::GetId(), FarmWorkerJob::GetId(), RanchWorkerJob::GetId(), BurgerWorkerJob::GetId(), VideoMakerJob::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModJobs(JobFactory* factory) {
@@ -600,6 +625,9 @@ extern "C" __declspec(dllexport) void RegisterModJobs(JobFactory* factory) {
 	factory->RegisterJob(RestaurantWaiterJob::GetId(),
 		[](const std::string&) -> JobMod* { return new RestaurantWaiterJob(); },
 		[](JobMod* m) { delete m; });
+	factory->RegisterJob(StallKeeperJob::GetId(),
+		[](const std::string&) -> JobMod* { return new StallKeeperJob(); },
+		[](JobMod* m) { delete m; });
 	factory->RegisterJob(VideoMakerJob::GetId(),
 		[](const std::string&) -> JobMod* { return new VideoMakerJob(); },
 		[](JobMod* m) { delete m; });
@@ -608,7 +636,7 @@ extern "C" __declspec(dllexport) void FinishModJobs(JobFactory* factory) {
 }
 
 extern "C" __declspec(dllexport) void* GetModOrganizations() {
-	static vector<string> mods = { ShopOrganization::GetId(), RestaurantOrganization::GetId(), FarmOrganization::GetId(), RanchOrganization::GetId(), BurgerFactoryOrganization::GetId(), StorageOrganization::GetId(), VideoCompanyOrganization::GetId() };
+	static vector<string> mods = { ShopOrganization::GetId(), RestaurantOrganization::GetId(), StallOrganization::GetId(), FarmOrganization::GetId(), RanchOrganization::GetId(), BurgerFactoryOrganization::GetId(), StorageOrganization::GetId(), VideoCompanyOrganization::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModOrganizations(OrganizationFactory* factory) {
@@ -636,6 +664,10 @@ extern "C" __declspec(dllexport) void RegisterModOrganizations(OrganizationFacto
 		[](const std::string&) -> OrganizationMod* { return new RestaurantOrganization(); },
 		[](OrganizationMod* m) { delete m; },
 		&RestaurantOrganization::GetPower, &RestaurantOrganization::GetRequirements);
+	factory->RegisterOrganization(StallOrganization::GetId(),
+		[](const std::string&) -> OrganizationMod* { return new StallOrganization(); },
+		[](OrganizationMod* m) { delete m; },
+		&StallOrganization::GetPower, &StallOrganization::GetRequirements);
 	factory->RegisterOrganization(VideoCompanyOrganization::GetId(),
 		[](const std::string&) -> OrganizationMod* { return new VideoCompanyOrganization(); },
 		[](OrganizationMod* m) { delete m; },
@@ -675,7 +707,7 @@ extern "C" __declspec(dllexport) void FinishModProducts(ProductFactory* factory)
 }
 
 extern "C" __declspec(dllexport) void* GetModStorages() {
-	static vector<string> mods = { SolidStorage::GetId(), ShopStorage::GetId(), RestaurantStorage::GetId() };
+	static vector<string> mods = { SolidStorage::GetId(), ShopStorage::GetId(), RestaurantStorage::GetId(), StallStorage::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModStorages(StorageFactory* factory) {
@@ -687,6 +719,9 @@ extern "C" __declspec(dllexport) void RegisterModStorages(StorageFactory* factor
 		[](StorageMod* m) { delete m; });
 	factory->RegisterStorage(RestaurantStorage::GetId(),
 		[](const std::string&) -> StorageMod* { return new RestaurantStorage(); },
+		[](StorageMod* m) { delete m; });
+	factory->RegisterStorage(StallStorage::GetId(),
+		[](const std::string&) -> StorageMod* { return new StallStorage(); },
 		[](StorageMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModStorages(StorageFactory* factory) {

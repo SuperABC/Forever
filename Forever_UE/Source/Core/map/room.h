@@ -53,6 +53,9 @@ public:
 
 	std::string GetType() const;
 	std::string GetName() const;
+	// 建筑按tag分配(AssignRoomTag/ArrangeRowTag)时用的tag，写死房间id分配的为空。组织排岗(DesignJobsForRoom)按它认房间。
+	const std::string& GetTag() const { return tag; }
+	void SetTag(const std::string& value) { tag = value; }
 
 	RoomMod* GetMod() const;
 
@@ -210,6 +213,7 @@ private:
 	WallHole windows;
 	WallStyle wallStyles[4];
 	std::string number;
+	std::string tag;
 	Node* navigationNode = nullptr;
 	std::vector<ParkingSlot*> parkingSlots; // 持有所有权
 

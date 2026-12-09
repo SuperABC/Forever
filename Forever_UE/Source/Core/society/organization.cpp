@@ -58,7 +58,7 @@ void Organization::DesignJobs(bool reset) {
 		for (Room* room : component->GetRooms()) {
 			if (!room || !room->IsWorkspace()) continue;
 			MOD_CALL(mod, mod->DesignJobsForRoom(component->GetType(), component->GetName(),
-				room->GetType(), room->GetName(), room->WorkspaceCapacity(), reset && first));
+				room->GetType(), room->GetTag(), room->GetName(), room->WorkspaceCapacity(), reset && first));
 			first = false;
 		}
 	}

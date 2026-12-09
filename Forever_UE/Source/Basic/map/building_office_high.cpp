@@ -14,7 +14,8 @@ namespace {
 	//   底座塔楼 preset_office_t_*：1、2楼占满楼体，3楼往上是0.15~0.85的塔楼；1楼北边左右两侧是车库坡道。
 	// 地下室奇数层(B1/B3)用po、偶数层(B2/B4)用pe，最底层用"+"版本(不往下开洞、楼梯不往下)。
 	constexpr const char* kComponent = "component_office";
-	constexpr const char* kOfficeRoom = "room_office";
+	constexpr const char* kOfficeRoom = "room_office"; // office tag的退化房间
+	constexpr const char* kOfficeTag = "office";
 	constexpr const char* kParkingRoom = "room_parking";
 	constexpr float kOfficeAcreage = 200.f;        // 联排小办公室一间的面积(2026-12-08用户从100改)
 	constexpr float kSideGap = 0.2f;               // 楼体四周和地块边线之间的空隙
@@ -165,16 +166,14 @@ void OfficeHighBuilding::LayoutL(int direction, int officeFloors) {
 
 	for (int k = 1; k <= basements; k++) {
 		AssignFloor(-k, BasementTemplate("preset_common_lshape_", k, basements), direction);
-		AssignRoom(-k, 0, kParkingRoom, kComponent, 0);              // 整层一个停车大厅，归1楼北排那家公司(componentId 0)
+		AssignRoom(-k, 0, kParkingRoom, kComponent, 0);              // 整层一个停车大厅，归1楼那家公司(componentId 0)
 		for (int parking = 0; parking < 2; parking++) AssignParkingRect(*this, -k, 0, parking);
 	}
 	for (int level = 0; level < officeFloors; level++) {
 		AssignFloor(level, level == 0 ? "preset_common_lshape_fg+-" : level == officeFloors - 1 ? "preset_common_lshape_fu-" : "preset_common_lshape_fu+-", direction);
-		// 4排联排办公室：0北翼北排、1北翼南排、2西翼西排、3西翼东排。1楼北排整排一家公司(带地下停车)，其余每间各自一家。
-		for (int row = 0; row < 4; row++) {
-			if (level == 0 && row == 0) ArrangeRow(level, row, kOfficeRoom, kOfficeAcreage, kComponent, 0);
-			else ArrangeRowEach(level, row, kOfficeRoom, kOfficeAcreage, kComponent);
-		}
+		// 4排联排办公室：0北翼北排、1北翼南排、2西翼西排、3西翼东排。按office tag逐间抽房间(退化成room_office)，
+		// 每层一个component_office(componentId=层号，1楼那家带地下停车)。
+		for (int row = 0; row < 4; row++) ArrangeRowTag(level, row, kOfficeTag, kOfficeAcreage, kOfficeRoom, kComponent, level);
 	}
 	AssignFloor(officeFloors, "preset_common_lshape_fr", direction);
 
@@ -195,22 +194,22 @@ void OfficeHighBuilding::LayoutTower(int direction, int officeFloors) {
 
 	for (int k = 1; k <= basements; k++) {
 		AssignFloor(-k, BasementTemplate("preset_office_t_", k, basements), direction);
-		// 核心在正中，停车大厅按核心东西边线分成西(single 0)、东(single 1)两半，都归2楼南侧大办公区那家公司。
-		AssignRoom(-k, 0, kParkingRoom, kComponent, 0);
-		AssignRoom(-k, 1, kParkingRoom, kComponent, 0);
+		// 核心在正中，停车大厅按核心东西边线分成西(single 0)、东(single 1)两半，都归2楼那家公司(componentId 1，1楼没有办公室)。
+		AssignRoom(-k, 0, kParkingRoom, kComponent, 1);
+		AssignRoom(-k, 1, kParkingRoom, kComponent, 1);
 		// 两个停车位矩形各在一半大厅里：用户画的顺序奇数层是0西1东、偶数层是0东1西。
 		for (int parking = 0; parking < 2; parking++) AssignParkingRect(*this, -k, k % 2 == 1 ? parking : 1 - parking, parking);
 	}
 	AssignFloor(0, "preset_office_t_fg+-", direction);                // 1楼：整层大厅，没有房间
 	AssignFloor(1, "preset_office_t_f2+-", direction);
-	AssignRoom(1, 0, kOfficeRoom, kComponent, 0);                    // 2楼南侧大公共办公区
-	for (int row = 0; row < 2; row++) ArrangeRowEach(1, row, kOfficeRoom, kOfficeAcreage, kComponent);   // 2楼最外侧西、东小办公室
-	int nextId = 1;
+	// 办公室按office tag逐间抽房间(退化成room_office)，每层一个component_office(componentId=层号)。
+	AssignRoomTag(1, 0, kOfficeTag, kOfficeRoom, kComponent, 1);    // 2楼南侧大公共办公区
+	for (int row = 0; row < 2; row++) ArrangeRowTag(1, row, kOfficeTag, kOfficeAcreage, kOfficeRoom, kComponent, 1);   // 2楼最外侧西、东小办公室
 	for (int level = 2; level < layers; level++) {
 		AssignFloor(level, level == layers - 1 ? "preset_office_t_fu-" : "preset_office_t_fu+-", direction);
-		AssignRoom(level, 0, kOfficeRoom, kComponent, nextId++);     // 北侧大公共办公区
-		AssignRoom(level, 1, kOfficeRoom, kComponent, nextId++);     // 南侧大公共办公区
-		for (int row = 0; row < 2; row++) ArrangeRowEach(level, row, kOfficeRoom, kOfficeAcreage, kComponent);
+		AssignRoomTag(level, 0, kOfficeTag, kOfficeRoom, kComponent, level);     // 北侧大公共办公区
+		AssignRoomTag(level, 1, kOfficeTag, kOfficeRoom, kComponent, level);     // 南侧大公共办公区
+		for (int row = 0; row < 2; row++) ArrangeRowTag(level, row, kOfficeTag, kOfficeAcreage, kOfficeRoom, kComponent, level);
 	}
 
 	// 电梯井道：0~3西列(北->南)，4~7东列，从最底层车库通到顶层。

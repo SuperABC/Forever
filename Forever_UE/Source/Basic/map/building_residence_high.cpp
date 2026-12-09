@@ -114,12 +114,12 @@ void ResidenceHighBuilding::LayoutWing(int direction, const Quad& quad) {
 			continue;
 		}
 		AssignFloor(level, level == layers - 2 ? "preset_residence_wing_fr-" : "preset_residence_wing_fu+-", direction);
-		AssignRoom(level, 0, "room_residence", kComponent, kComponentId); // fu+-多出的两个single
-		AssignRoom(level, 1, "room_residence", kComponent, kComponentId);
+		AssignRoomTag(level, 0, "flat", "room_flat", kComponent, kComponentId); // fu+-多出的两个single
+		AssignRoomTag(level, 1, "flat", "room_flat", kComponent, kComponentId);
 	}
 	for (int level = 0; level < layers - 1; level++) { // 最顶上的屋面层fr没有房间
 		for (int row = 0; row < 4; row++) {
-			ArrangeRow(level, row, "room_residence", size, kComponent, kComponentId);
+			ArrangeRowTag(level, row, "flat", size, "room_flat", kComponent, kComponentId);
 		}
 	}
 	// 电梯到最高住人层(fr-)，不到屋面层。
@@ -162,11 +162,11 @@ void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 				// 1、2楼的两个single是党派会议室(党派mod通过Get "random room"挑其中一间)，不再是住宅。
 				AssignRoom(level, slot, "room_meeting", "component_meeting", 0);
 			}
-			if (level == 0) ArrangeRowEach(level, 0, "room_restaurant", lowSize, "component_restaurant");
-			else ArrangeRow(level, 0, "room_residence", lowSize, kComponent, kComponentId);
+			if (level == 0) ArrangeRowTag(level, 0, "restaurant", lowSize, "room_restaurant"); // 每间用抽到的餐厅房间自己的component
+			else ArrangeRowTag(level, 0, "flat", lowSize, "room_flat", kComponent, kComponentId);
 		} else {
 			for (int row = 0; row < 4; row++) {
-				ArrangeRow(level, row, "room_residence", size, kComponent, kComponentId);
+				ArrangeRowTag(level, row, "flat", size, "room_flat", kComponent, kComponentId);
 			}
 		}
 	}
@@ -217,7 +217,8 @@ void ResidenceHighBuilding::LayoutArray(int direction, const Quad& quad) {
 	for (int level = 0; level < layers; level++) {
 		AssignFloor(level, prefix + (level == 0 ? "fg+-" : "fu+-"), direction);
 		for (int slot = 0; slot < 8 * copies; slot++) {
-			AssignRoom(level, slot, slot % 8 < 4 ? "room_residence" : "room_balcony", kComponent, kComponentId);
+			if (slot % 8 < 4) AssignRoomTag(level, slot, "flat", "room_flat", kComponent, kComponentId);
+			else AssignRoom(level, slot, "room_balcony", kComponent, kComponentId);
 		}
 	}
 	for (int elevator = 0; elevator < 2 * copies; elevator++) {

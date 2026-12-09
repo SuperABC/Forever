@@ -121,12 +121,12 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 			AssignParking(-1, 0, parking, 0.5f, { "truck", "car" });
 		}
 		AssignFloor(0, "preset_commerce_market_fg-", direction, assets);
-		AssignRoom(0, 0, "room_shop", kComponent, 0);                 // 超市：一个大房间
+		AssignRoom(0, 0, "room_market", kComponent, 0);               // 超市：一个大房间(room_market，不按tag)
 		ArrangeRow(0, 0, "room_warehouse", 300.f, kComponent, 0);   // 后排仓库
 		return;
 	}
 
-	// 路边摊：单层，层高4m；每间摊位各自一个component(各是一家店)。
+	// 路边摊：单层，层高4m；每个摊位按stall tag抽房间(退化成room_stall)，不给component，各用抽到的房间自己的(各是一家)。
 	const int stalls = min(kMaxStalls, max(kMinStalls, static_cast<int>(roundf((frontage - 2.f * kStallEndGap) / kStallWidth))));
 	basements = 0;
 	layers = 1;
@@ -135,7 +135,7 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 	for (const char* tag : kStallWallTags) SetSurfaceMaterial(tag, stallWall);
 	AssignFloor(0, "preset_commerce_stalls_" + std::to_string(stalls), direction, assets);
 	for (int slot = 0; slot < 2 * stalls; slot++) {
-		AssignRoom(0, slot, "room_shop", kComponent, slot);
+		AssignRoomTag(0, slot, "stall", "room_stall");
 	}
 }
 

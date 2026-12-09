@@ -5507,6 +5507,7 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 		WriteWallStyles(room->wallStyles, w);
 			WriteDecorations(room->furniture, w);
 			w.Str(room->number);
+			w.Str(room->tag);
 			// 房间导航点通常登记在Map的锚点表里(按id引用)；没登记的按值另存一份。
 			const Node* nav = room->navigationNode;
 			bool registered = nav && t.anchorsById.count(nav->GetId()) && t.anchorsById.at(nav->GetId()) == nav;
@@ -5818,6 +5819,7 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 			ReadWallStyles(room->wallStyles, r);
 			room->furniture = ReadDecorations(r);
 			room->number = r.Str();
+			room->tag = r.Str();
 			uint8_t navKind = r.U8();
 			if (navKind == 1) {
 				room->navigationNode = t.AnchorAt(r.I32());

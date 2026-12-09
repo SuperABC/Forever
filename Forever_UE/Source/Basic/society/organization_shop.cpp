@@ -31,11 +31,12 @@ const unordered_map<string, pair<int, int>>& ShopOrganization::GetRequirements()
 }
 
 void ShopOrganization::DesignJobsForRoom(const std::string& componentType, const std::string&,
-	const std::string& roomType, const std::string& roomName, int workspaceCapacity, bool reset) {
+	const std::string& roomType, const std::string& roomTag, const std::string& roomName, int workspaceCapacity, bool reset) {
 	if (reset) vacancies.clear(); // 必须由mod自己清空，见organization_mod.h
 	// 按房间容纳量满编定员。
 	if (componentType != "component_shop") return;
-	if (roomType == "room_shop") {
+	// 售货员：按tag分到的商店(shop tag)，或者按id分的商店/超市大厅。摊位(stall)是component_stall，不归商店组织。
+	if (roomTag == "shop" || roomType == "room_shop" || roomType == "room_market") {
 		for (int i = 0; i < workspaceCapacity; i++) vacancies.push_back({ roomName, "job_shop_saler" });
 	}
 	else if (roomType == "room_warehouse") {

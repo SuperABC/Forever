@@ -36,6 +36,7 @@
   `SetNavigationNode`，再在`BuildPedestrianNavigation()`结尾把它们登记进
   `BuildingNavResult::nodes`，见`building.md`"行人导航"一节）——容易漏登记，漏了会导致
   这个Node永远不会被delete。
+- **`tag`(2026-12-09)**：建筑按tag分配(`AssignRoomTag`/`ArrangeRowTag`)这个房间时用的tag，写死id分配的为空；`Building`在建房间时设，随房间存档(`number`后面)。组织排岗`DesignJobsForRoom`把它当`roomTag`传给mod。
 - **`GetAddress()`**：`parentBuilding->GetAddress() + " " + number`，和`Map::LocateRoom`的
   解析格式一一对应（"...<buildingName> <number>"）。
 - **人/归属和房间的4个独立概念：owner+stated / households / occupants**：

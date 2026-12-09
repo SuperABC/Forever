@@ -27,6 +27,8 @@
 - **材质(2026-12-08用户清单，Megascans/Building)**：室外地面(L型pavement、两种布局的楼体空隙)每栋从Concrete_Floor_Tiles/Damaged_Asphalt里随机一种。L型方框固定Stone_Wall(墙两面`outside/inside_frame` + 梁顶和`fr`那块屋顶的地面标签`frame`)，楼体外墙(`outside_room/corridor/lobby/stair/elevator`、坡道顶棚两面)每栋从Rough_Concrete/Building_Wall_Brick_Yellow/Mud_Wall里随机一种。塔楼底座(1、2楼外墙标签`outside_podium`)从Red_Brick/Building_Wall_Brick_Yellow/Decorative_Stone_Tiles/Thai_Brick/Slate_Stone里随机、塔(3楼以上`outside_tower`)从Military_Old_Bunker/Old_Plaster/Cracked_Mud/Granite_Tiles_Facade里随机。塔楼模板里这些标签是在已生成的文件上直接改的(1楼车道隔间只有贴楼体外边那面墙是`podium`，朝大厅的两面还是`driveway`不上材质)。室内墙面、地下室都保持默认白色。
 - 面积/`GetPower`不变(8000~16000，只在`AREA_OFFICE_HIGH`)。
 
+- **办公室按office tag分配(2026-12-09)**：所有办公室用`AssignRoomTag`/`ArrangeRowTag`按`office` tag逐间抽房间(退化成`room_office`)，**每层一个`component_office`**(componentId=层号)，一层的各种办公房间归同一家公司；组织按`roomTag`认它们(见`organization_video_company.md`)。地下停车场归最低一层有办公室的那家(L型1楼id 0、T型和中密度2楼id 1)。
+
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；`room_office`/`room_parking`/`component_office`(`basic.cpp`依赖表里声明)；模板`Resource/Layouts/preset_common_lshape_*.layout`、`preset_office_t_*.layout`。

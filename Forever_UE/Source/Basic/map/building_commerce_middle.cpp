@@ -146,14 +146,13 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 	layers = plan == PLAN_TERRACE ? 3 : 3 + GetRandom(3);
 	floorHeights.assign(layers, kFloorHeight);
 
-	// 每间店各自一个component(ArrangeRowEach)：顶层是餐厅(room_restaurant+component_restaurant)，其余是商店。
+	// 店铺按tag分配(2026-12-09)，每间各自抽、用抽到的房间自己的component(每间一家店)：顶层是餐厅(restaurant tag)，其余是商店(shop tag)。
 	for (int level = 0; level < layers; level++) {
 		const FloorTemplate floor = PickTemplate(plan, level, layers);
 		AssignFloor(level, floor.name, direction, assets);
 		const bool restaurant = level == layers - 1;
 		for (int row = 0; row < floor.rows; row++) {
-			ArrangeRowEach(level, row, restaurant ? "room_restaurant" : "room_shop", kShopAcreage,
-				restaurant ? "component_restaurant" : "component_shop");
+			ArrangeRowTag(level, row, restaurant ? "restaurant" : "shop", kShopAcreage, restaurant ? "room_restaurant" : "room_shop");
 		}
 	}
 	for (int shaft = 0; shaft < kElevatorShafts; shaft++) {

@@ -25,7 +25,7 @@
 ## 按tag分配 / 不给component(2026-12-09)
 
 - **`AssignRoomTag(level, slot, tag, fallbackRoom, component="", id=0)`/`ArrangeRowTag(level, slot, tag, acreage, fallbackRoom, component="", id=0)`**(非虚helper，记进`tagSingles`/`tagRows`)：不写死房间id，Core在已启用、声明了这个tag的房间里按权重随机挑(`RoomFactory::GetTagCandidates`)，row切出来的每一间各抽一次；一个候选都没有就用`fallbackRoom`。
-- **依赖**：按tag抽到的房间不算建筑的依赖(建筑不知道会有哪些)；`fallbackRoom`和给了的component算存在依赖。Basic的建筑约定传`room_empty`。
+- **依赖**：按tag抽到的房间不算建筑的依赖(建筑不知道会有哪些)；`fallbackRoom`和给了的component算存在依赖。Basic的约定(2026-12-09用户定)：每个tag的退化房间就是现在那个通用房间(flat→`room_flat`、shop→`room_shop`、restaurant→`room_restaurant`、stall→`room_stall`、office→`room_office`)；以后加了同tag的新房间，想让它们取代通用房间就把通用房间的权重改成0。
 - **component**：给了=按`(component,id)`分组，和`AssignRoom`/`ArrangeRow`同key的分组共用一个实例(可以跨row、混着按tag和写死的房间)；空=每间用抽到的房间自己声明的component各建一个(相当于`ArrangeRowEach`)。
 - **`AssignRoom`/`ArrangeRow`/`ArrangeRowEach`的component也可以传`""`**：同上，每间用房间自带的component各建一个。房间没声明component时`Building::Layout`抛`ModException`。
 

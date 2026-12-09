@@ -14,7 +14,7 @@
 #include <vector>
 
 // 调参(米，都是"缩小后的空间"里的长度：房间先按1/VILLA_FURNITURE_SCALE缩小，用原尺寸的家具和间距布局，结果再整体放大，
-// 和room_residence.cpp的ROOM_FURNITURE_SCALE是同一个做法、同一个倍数，别墅和公寓里的家具一样大)：
+// 和room_flat.cpp的ROOM_FURNITURE_SCALE是同一个做法、同一个倍数，别墅和公寓里的家具一样大)：
 #define VILLA_FURNITURE_SCALE 1.5f
 #define VILLA_WALL_MARGIN 0.08f      // 家具离墙(墙体本身有厚度，贴太紧家具背面会嵌进墙里)
 #define VILLA_DOOR_DEPTH 1.3f        // 门前留空深度

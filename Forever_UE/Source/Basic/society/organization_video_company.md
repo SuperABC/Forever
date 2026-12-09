@@ -12,6 +12,8 @@
 - 市民侧需求见`Core/society/economy.md`的"video需求"。
 - `GetName()`全局唯一：static计数器+id+现拼。
 
+- **排岗按office tag认房间(2026-12-09)**：高/中密度办公楼每层一个`component_office`，里面是按`office` tag抽到的各种办公房间(以后可能有别的mod加的)，所以`DesignJobsForRoom`对`roomTag=="office"`的房间配`job_video_maker`；低密度办公楼按id分的`room_office`(roomTag为空)按类型认。
+
 ## 依赖关系
 
 - 依赖：`society/organization_mod.h`、`organization_common.h`。被谁依赖：`basic.cpp`注册(依赖`component_office`/`room_office`/`job_video_maker`)。

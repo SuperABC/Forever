@@ -1,0 +1,77 @@
+{
+	// StallKeeperJob(摊主)的Script：上下班由计时器驱动。Core在Job::SetOccupant里给脚本写$$self.occupant(上班的人，空串=空岗)/
+	// home/workplace(房间地址)。game_start建两个当天的计时器，到时npc_navigate，再建次日的同名计时器。
+	// 下午4点出门去摊位，晚上12点回家(2026-12-09用户定)；改时间就改下面的time。
+	// 到岗(npc_arrive)后给员工加"购买汉堡"选项，玩家操控的市民点它就open_shop弹商店界面，下班时移除。
+	"milestones": [
+		{
+			"milestone": "game_start",
+			"triggers": [ { "type": "game_start" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "create_timer", "name": "leave_home", "time": "16:00:00", "mode": "next" },
+				{ "type": "create_timer", "name": "leave_work", "time": "00:00:00", "mode": "next" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "leave_home",
+			"triggers": [ { "type": "time_up", "name": "leave_home" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.workplace", "condition": "$$self.occupant != \"\"" },
+				{ "type": "create_timer", "name": "leave_home", "time": "16:00:00", "mode": "next" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "arrive_work",
+			"triggers": [ { "type": "npc_arrive", "name": "$$self.occupant", "address": "$$self.workplace" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "add_option", "category": "citizen", "name": "$$self.occupant", "option": "购买汉堡", "condition": "$$self.occupant != \"\"" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "option_work",
+			"triggers": [ { "type": "option_dialog", "name": "$$self.occupant", "option": "购买汉堡" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "open_shop" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "leave_work",
+			"triggers": [ { "type": "time_up", "name": "leave_work" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "remove_option", "category": "citizen", "name": "$$self.occupant", "option": "购买汉堡", "condition": "$$self.occupant != \"\"" },
+				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.home", "condition": "$$self.occupant != \"\"" },
+				{ "type": "create_timer", "name": "leave_work", "time": "00:00:00", "mode": "next" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}

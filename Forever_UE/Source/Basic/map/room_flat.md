@@ -1,19 +1,19 @@
-# room_residence.h / room_residence.cpp
+# room_flat.h / room_flat.cpp
 
 ## 职责
 
-`ResidenceRoom`(`room_residence`)：Room域默认内容：各类型的属性和设计见room_*.md。
+`FlatRoom`(`room_flat`)：公寓住宅房间(2026-12-09由原`room_residence`改名)。声明tag `flat`(权重1)、不自带component：高/中密度住宅楼用`AssignRoomTag`/`ArrangeRowTag`按`flat`分配，给`component_residence`(整栋一个)，退化房间也是它自己。以后加了别的`flat`房间，想让它们取代这个通用房间就把权重改成0。低密度别墅不用它(用`room_villa`)。
 
 Room域的默认实现。`SetProperty()`里按类型声明房间的功能属性(`isResidence`/`isWorkspace`/`isStorage`/`isManufacture`及对应容量、房租、门规格)，没声明的属性保持`RoomMod`基类默认值。
 
 ## 关键设计
 
-- **`ResidenceRoom`**：每间住宅room=1个名额，多人合住靠`Map::Checkin()`的名额池逻辑，不靠这个capacity强制。
-- **`ResidenceRoom`登记`doorSpecs["home"]`**(读卡器门，网格/动画蓝图路径直接写在`SetProperty()`里)：高密度住宅四种布局(wing/side/twin/nshape)的所有 single/row 门洞标签统一是`home`；corridor 的门洞没有标签，仍是缺口。其余房间类型仍用 `doorSpecs["room"]`。
+- **`FlatRoom`**：每间住宅room=1个名额，多人合住靠`Map::Checkin()`的名额池逻辑，不靠这个capacity强制。
+- **`FlatRoom`登记`doorSpecs["home"]`**(读卡器门，网格/动画蓝图路径直接写在`SetProperty()`里)：高密度住宅四种布局(wing/side/twin/nshape)的所有 single/row 门洞标签统一是`home`；corridor 的门洞没有标签，仍是缺口。其余房间类型仍用 `doorSpecs["room"]`。
 - 带`isWorkspace`的房间(商店/仓库/工坊)，Organization按容纳量一半定员。
 - 三种工坊房间由`IndustryBuilding`等概率随机选一种；生产类型是`ManufactureMod`的id，Industry按它为房间生成`Manufacture`。
 
-## 家具布局(`ResidenceRoom::Layout`)
+## 家具布局(`FlatRoom::Layout`)
 
 所有住宅都是这一个类型，靠**规模分档 + 随机**做出不同户型。数据来自`RoomLayoutInfo`(房间宽/深/层高、门窗洞)，结果经`AddFurniture`登记，规则见`Dependence/map/room_mod.md`。家具网格和尺寸表：`/Game/Asset/Room/Mesh/<名字>`，尺寸来自生成器导出的`room_furniture_catalog.h`(`kRoomFurnitureCatalog`，名字/进深/宽/高，米，**由`Tools/Furniture/make_furniture.py --header`生成，不要手改**)。
 
@@ -27,7 +27,7 @@ Room域的默认实现。`SetProperty()`里按类型声明房间的功能属性(
 - **网格必须居中**：布局把家具当"原点居中的矩形"，`make_furniture.py`的`build_catalog`末尾对每件`recenter()`(X/Y包围盒居中)，否则不对称的件(马桶水箱在背面、水龙头在台面一侧)靠墙时会有一部分穿出墙外。
 - **随机性**：整体镜像(门窗镜像后布局，再把结果镜回来，保证和真实门窗一致)、功能区顺序、每类家具的款式变体(`Variant`)、沿墙位置、可选件概率。全走`GetRandom`(mod流，`--seed`可复现)。摆不下就丢件，不报错。
 - **可调项**：文件顶部的`#define`(`ROOM_MARGIN`/`ROOM_DOOR_CLEAR_*`/`ROOM_WINDOW_DEPTH`/`ROOM_WINDOW_SIDE`/`ROOM_WALL_CABINET_Z`/`ROOM_TWO_BAND_*`/`ROOM_ZONE_SHRINK`)，以及`ZoneWeight`/`ZoneMin`和各区概率。
-- **验证**：ModTest(`Source/Test/Mod/mod_checks.cpp`)的`CheckRoomLayouts`(12种尺寸×8次)断言：在房间内、非吊柜/地毯互不重叠、吊柜之间互不重叠、不堵门、不压窗前禁放区(`blocks a window`)、yaw只有0/±90/180、>=20㎡至少5件。环境变量`FURNITURE_DUMP=<路径>.json`时把`room_residence`的布局导出，用`Tools/Furniture/make_preview_data.py`生成俯视预览页看。
+- **验证**：ModTest(`Source/Test/Mod/mod_checks.cpp`)的`CheckRoomLayouts`(12种尺寸×8次)断言：在房间内、非吊柜/地毯互不重叠、吊柜之间互不重叠、不堵门、不压窗前禁放区(`blocks a window`)、yaw只有0/±90/180、>=20㎡至少5件。环境变量`FURNITURE_DUMP=<路径>.json`时把`room_flat`的布局导出，用`Tools/Furniture/make_preview_data.py`生成俯视预览页看。
 - **局限**：没有隔墙(开放式摆放)；家具碰撞是每件一个包围盒(UE侧，见`BuildingElement.md`)；市民寻路不感知家具；预览页只是俯视方块，真实观感要进游戏看。
 
 ## 依赖关系
