@@ -1,0 +1,26 @@
+{
+	// 坦克(vehicle_tank，Test mod)自己的脚本，和主程序的vehicle_basic(上车等选项)一起挂在每辆坦克上。
+	// 开炮：坦克蓝图(/Test/T-34-85/Actor/BP_TankElement)在左键按下且冷却到了时调SendVehicleAction("fire", "muzzle")，
+	// 这里接住actor_event(name="fire")，$$local.position/direction是炮口骨骼的世界位置和朝向：
+	//   1. sound_effect在炮口播发射音效(借用主程序的/Game/Asset/Sound/rocket_launch)；
+	//   2. spawn_actor在炮口放出炮弹蓝图Actor(/Test/T-34-85/Actor/BP_TankShell)，初速度8000cm/s，10秒没撞到东西自己消失。
+	// 炮弹撞到东西之后的事(爆炸特效、音效、范围伤害、销毁自己)全在炮弹蓝图里用ApplyChange直接执行，不回到这个脚本。
+	// 所以"蓝图发事件、脚本决定做什么"(这里)和"蓝图自己执行Change"(炮弹)两条路都用到了。
+	"milestones": [
+		{
+			"milestone": "fire",
+			"triggers": [ { "type": "actor_event", "name": "\"fire\"" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "sound_effect", "sound": "\"/Game/Asset/Sound/rocket_launch\"", "position": "$$local.position" },
+				{ "type": "spawn_actor", "actor": "\"/Test/T-34-85/Actor/BP_TankShell\"", "position": "$$local.position", "direction": "$$local.direction",
+					"speed": "8000", "lifetime": "10" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}

@@ -50,4 +50,10 @@ private:
 
 	// 已经挂载过的Plugin/Pak挂载点("/PluginName/")，重复调用MountModContent时跳过。
 	TSet<FString> mountedMountPoints;
+	// 因蓝图接口版本不一致被拒绝挂载的pak：挂载点 -> 原因(给日志和测试看)。只有打包版会有。
+	TMap<FString, FString> rejectedPaks;
+
+public:
+	// 被拒绝挂载的mod pak和原因(蓝图接口版本和主程序不一致或缺版本文件)，见ForeverBlueprintVersion.h。
+	const TMap<FString, FString>& GetRejectedPaks() const { return rejectedPaks; }
 };

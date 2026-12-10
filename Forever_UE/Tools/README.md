@@ -17,6 +17,7 @@
 | TerrainMaterial | 生成统一地形材质`M_Terrain`(单个Custom HLSL节点)：`UnrealEditor-Cmd Forever.uproject -run=pythonscript -script=<绝对路径>\build_terrain_material.py -unattended -AllowCommandletRendering`，要先关编辑器；改`terrain_material.hlsl`或节点连接后重跑 | 见 `Tools/TerrainMaterial/README.md` |
 | ModHost | 原生宿主：加载 mod DLL 单独运行 puzzle / 手机 app，可开窗口、可脚本化截图 | 见其 README（`ModHost.exe --list / --puzzle <id> --window / --phone ...`） |
 | ModWeb | 把 puzzle/app 逻辑 + 手机外壳用 Emscripten 编成单个离线 html，拷到手机直接开 | 需先装 `.emsdk`（已被忽略），`build_web.bat` 产出 `dist\forever_mods.html` |
+| ModSDK | 给拿不到主程序源码的 mod 作者用的蓝图 SDK：一个 UE 工程模板 + 主程序 `Forever` 模块预编译好的编辑器 dll，mod 作者用它做父类在主程序里的蓝图并打成 pak。`README.md` 是随 SDK 发出去的说明；设计和验证记录见 `Forever_Mod/README.md`"mod蓝图SDK" | 发布主程序时(或蓝图接口版本变了之后)：`powershell -ExecutionPolicy Bypass -File Tools\ModSDK\export_sdk.ps1`，输出到 `Saved\ModSDK`(约 10MB，不进 git) |
 
 ## 内部工具(`Tools/Internal/`)
 

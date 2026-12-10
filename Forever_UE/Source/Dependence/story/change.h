@@ -1330,12 +1330,16 @@ private:
 // 在场景里放一个蓝图Actor(通用，不限于火箭弹：以后任何"脚本在某处放一个东西"都用它)。actor是蓝图类路径(表达式，
 // 如"/Game/Asset/Projectile/BP_RPG7Rocket"，不含'.'自动补"_C")，加载不到不生成(打一条Warning)；position是"(x, y, z)"
 // 表达式(如$$local.fire，必填，缺省/无效跳过)；direction同格式，Actor的+X轴朝向(如$$local.direction，留空=不旋转)；
-// scale整体缩放(表达式，留空=1)。生成的Actor若带UForeverProjectileBridgeComponent，其OwnerScriptKey自动设成执行这个
-// Change的脚本的稳定键(撞击后projectile_hit事件发回这个脚本)，Instigator设为玩家当前操控的Pawn。之后怎么运动/出特效都是Actor自己的事。
+// scale整体缩放(表达式，留空=1)；speed初速度(表达式，UE单位/秒，留空=用蓝图里的值；只对带UProjectileMovementComponent的Actor有效)；
+// lifetime存活秒数(表达式，留空或<=0=不限，到时间自动销毁)。
+// 生成的Actor"属于"执行这个Change的脚本：它(以及它的蓝图)之后调UForeverChangeLibrary::ApplyChange时$$self就是这个脚本，
+// SendScriptEvent发的actor_event也发回这个脚本。Instigator是触发这次执行的Actor(载具开火=这辆车)，没有就是玩家当前操控的Pawn。
+// 之后怎么运动/出特效/什么时候回调都是Actor自己的事。
 class SpawnActorChange : public Change {
 public:
 	SpawnActorChange();
-	SpawnActorChange(std::string actor, std::string position, std::string direction = std::string(), std::string scale = std::string());
+	SpawnActorChange(std::string actor, std::string position, std::string direction = std::string(), std::string scale = std::string(),
+		std::string speed = std::string(), std::string lifetime = std::string());
 	virtual ~SpawnActorChange();
 
 	static constexpr ChangeKind Kind = ChangeKind::SpawnActor;
@@ -1348,12 +1352,18 @@ public:
 	const std::string& GetDirection() const;
 	void SetScale(std::string scale);
 	const std::string& GetScale() const;
+	void SetSpeed(std::string speed);
+	const std::string& GetSpeed() const;
+	void SetLifetime(std::string lifetime);
+	const std::string& GetLifetime() const;
 
 private:
 	std::string actor;
 	std::string position;
 	std::string direction;
 	std::string scale;
+	std::string speed;
+	std::string lifetime;
 };
 
 // 销毁地上(房间根或Player::worldAssets)的一件资产：场景里的Actor和Asset本身都删掉，Asset的脚本/计时器随之消失。

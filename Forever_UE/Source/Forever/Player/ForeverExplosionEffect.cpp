@@ -67,12 +67,12 @@ FExplosionPart AForeverExplosionEffect::MakePart(const TCHAR* name, bool isSmoke
 	return part;
 }
 
-void AForeverExplosionEffect::Spawn(UWorld* world, const FVector& location, const FVector& normal, float scale,
+AActor* AForeverExplosionEffect::Spawn(UWorld* world, const FVector& location, const FVector& normal, float scale,
 	const FString& effectClassPath)
 {
-	if (!world) return;
+	if (!world) return nullptr;
 
-	// mod提供的特效蓝图：父类就是本类，只覆盖了参数。路径只写包路径时补上蓝图生成类的名字(<名>_C)。
+	// 路径只写包路径时补上蓝图生成类的名字(<名>_C)。
 	UClass* effectClass = AForeverExplosionEffect::StaticClass();
 	if (!effectClassPath.IsEmpty()) {
 		FString path = effectClassPath;
@@ -80,11 +80,22 @@ void AForeverExplosionEffect::Spawn(UWorld* world, const FVector& location, cons
 			path += TEXT(".") + FPackageName::GetShortName(path) + TEXT("_C");
 		}
 		// 指定了蓝图却加载不到(没装对应mod/plugin)：不生成任何特效(不回退默认爆炸)，只打一条日志。
-		effectClass = LoadClass<AForeverExplosionEffect>(nullptr, *path);
+		effectClass = LoadClass<AActor>(nullptr, *path);
 		if (!effectClass) {
 			UE_LOG(LogTemp, Warning, TEXT("特效蓝图加载失败，不生成特效: %s"), *path);
-			return;
+			return nullptr;
 		}
+	}
+	FVector safeNormal = normal.GetSafeNormal();
+	if (safeNormal.IsNearlyZero()) safeNormal = FVector::UpVector;
+	const float safeScale = FMath::Max(scale, 0.01f);
+
+	// 不是本类的子类：任意Actor(mod自己做的特效)，摆好位置/朝向/缩放就不管了。
+	if (!effectClass->IsChildOf(AForeverExplosionEffect::StaticClass())) {
+		const FTransform transform(FRotationMatrix::MakeFromZ(safeNormal).Rotator(), location, FVector(safeScale));
+		FActorSpawnParameters params;
+		params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		return world->SpawnActor<AActor>(effectClass, transform, params);
 	}
 
 	FTransform transform(FRotator::ZeroRotator, location);
@@ -92,16 +103,16 @@ void AForeverExplosionEffect::Spawn(UWorld* world, const FVector& location, cons
 	AForeverExplosionEffect* effect = world->SpawnActorDeferred<AForeverExplosionEffect>(
 		effectClass, transform, nullptr, nullptr,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	if (!effect) return;
+	if (!effect) return nullptr;
 
-	FVector safeNormal = normal.GetSafeNormal();
-	effect->impactNormal = safeNormal.IsNearlyZero() ? FVector::UpVector : safeNormal;
-	effect->effectScale = FMath::Max(scale, 0.01f);
+	effect->impactNormal = safeNormal;
+	effect->effectScale = safeScale;
 	effect->FinishSpawning(transform);
 
 	// 镜头震动：内半径内满强度，到外半径衰减为0；步枪命中是高频小爆炸，所以范围和幅度都很克制。
 	UGameplayStatics::PlayWorldCameraShake(world, UForeverExplosionShake::StaticClass(), location,
 		300.f * effect->effectScale, 1500.f * effect->effectScale);
+	return effect;
 }
 
 void AForeverExplosionEffect::BeginPlay()

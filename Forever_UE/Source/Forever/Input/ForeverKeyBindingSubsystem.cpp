@@ -25,12 +25,16 @@ const TArray<UForeverKeyBindingSubsystem::FBindingDefinition>& UForeverKeyBindin
 		{ TEXT("MeetOptionUp"), EKeys::MouseScrollUp },
 		{ TEXT("MeetOptionDown"), EKeys::MouseScrollDown },
 		{ TEXT("MeetOptionSelect"), EKeys::F },
-		// 飞机动力：滚轮上增/下减，和MeetOption共用滚轮键(各自只在自己的Pawn上绑定，同一个键映射
-		// 多个动作不冲突)，只绑在APlaneElement::SetupPlayerInputComponent上，见PlaneElement.md。
+		// 载具滚轮(飞机用来增减动力)：和MeetOption共用滚轮键(同一个键映射多个动作不冲突)，绑在AVehicleElement上，
+		// 转成ControlWheel事件，见VehicleElement.md"统一操控"。
 		{ TEXT("ThrottleUp"), EKeys::MouseScrollUp },
 		{ TEXT("ThrottleDown"), EKeys::MouseScrollDown },
-		// 飞机自由环视：按住时视角不自动回正，只绑在APlaneElement上。
+		// 载具C键(飞机用来自由环视：按住时视角不自动回正)：绑在AVehicleElement上，转成ControlFreeLook事件。
 		{ TEXT("FreeLook"), EKeys::C },
+		// 载具鼠标左键/右键：绑在AVehicleElement上，转成ControlPrimary/ControlSecondary事件，默认什么都不做，
+		// 由具体载具(蓝图或C++子类)决定用途。和FireWeapon/AimWeapon共用鼠标键(那两个只绑在步行角色上)。
+		{ TEXT("VehiclePrimary"), EKeys::LeftMouseButton },
+		{ TEXT("VehicleSecondary"), EKeys::RightMouseButton },
 		// 剧情对话SectionSpeaking的空格键推进不走这里：对话期间输入模式是UIOnly，Enhanced Input收不到，
 		// 由SectionSpeaking自己的NativeOnKeyDown响应。
 		// 手机(Phone)：绑在AForeverPlayerController上而非Pawn上——玩家会换着操控不同市民/载具，

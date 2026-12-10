@@ -10,7 +10,6 @@ class UStaticMeshComponent;
 class UPointLightComponent;
 class UProjectileMovementComponent;
 class UAudioComponent;
-class UForeverProjectileBridgeComponent;
 class UMaterialInstanceDynamic;
 
 // 尾焰留下的一团烟：球体网格+独占的动态材质，世界坐标(不跟着火箭弹走)，环形复用。
@@ -30,8 +29,8 @@ struct FRocketSmokePuff
 };
 
 // 火箭弹：由spawn_actor Change放出(位置=枪口，+X朝向=发射方向)，之后飞行/加速/尾焰/碰撞/爆炸全是自己的事。
-// 撞到任何东西 -> 生成爆炸特效(AForeverExplosionEffect::Spawn) -> 通过UForeverProjectileBridgeComponent::ReportHit
-// 把命中报给发射它的武器脚本(projectile_hit事件，脚本里用area_damage结算范围伤害) -> 自毁。
+// 撞到任何东西 -> 生成爆炸特效(AForeverExplosionEffect::Spawn) -> 用UForeverChangeLibrary::SendScriptEvent给发射它的脚本
+// 发actor_event(name="hit"，$$local.position/normal/target；脚本里用area_damage结算范围伤害) -> 自毁。
 // 蓝图子类(如/Game/Asset/Projectile/BP_RPG7Rocket)只覆盖参数和网格，不需要连任何节点。详见ForeverRocketProjectile.md。
 UCLASS()
 class FOREVER_API AForeverRocketProjectile : public AActor
@@ -128,8 +127,6 @@ private:
 	TObjectPtr<UStaticMeshComponent> meshComponent;
 	UPROPERTY()
 	TObjectPtr<UProjectileMovementComponent> movement;
-	UPROPERTY()
-	TObjectPtr<UForeverProjectileBridgeComponent> bridge;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> flame;
 	UPROPERTY()

@@ -26,6 +26,41 @@ void FVehicleWheelAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, fl
 		}
 	}
 
+	// 载具登记的骨骼变换和骨骼链：每帧从载具拷一份(游戏线程)，Evaluate里只读这份拷贝。
+	if (const AVehicleElement* Vehicle = SpinOwner.Get()) {
+		const TMap<FName, FTransform>& Transforms = Vehicle->GetBoneTransforms();
+		if (ExtraBones.Num() != Transforms.Num()) {
+			ExtraBones.SetNum(Transforms.Num());
+			bBoneReferencesInitialized = false;
+		}
+		int32 Index = 0;
+		for (const TPair<FName, FTransform>& Pair : Transforms) {
+			FVehicleExtraBonePose& Extra = ExtraBones[Index++];
+			if (Extra.BoneReference.BoneName != Pair.Key) {
+				Extra.BoneReference.BoneName = Pair.Key;
+				bBoneReferencesInitialized = false;
+			}
+			Extra.Transform = Pair.Value;
+		}
+		const TMap<FName, AVehicleElement::FBoneChainPhase>& Chains = Vehicle->GetBoneChains();
+		if (BoneChains.Num() != Chains.Num()) BoneChains.SetNum(Chains.Num());
+		Index = 0;
+		for (const TPair<FName, AVehicleElement::FBoneChainPhase>& Pair : Chains) {
+			FVehicleBoneChainPose& Chain = BoneChains[Index++];
+			if (Chain.Prefix != Pair.Key) {
+				Chain.Prefix = Pair.Key;
+				Chain.Bones.Reset();
+				Chain.bResolved = false;
+			}
+			Chain.Alpha = Pair.Value.phase - FMath::FloorToFloat(Pair.Value.phase);
+			Chain.Stride = Pair.Value.stride;
+		}
+	}
+	else {
+		ExtraBones.Reset();
+		BoneChains.Reset();
+	}
+
 	const UChaosWheeledVehicleMovementComponent* Component = WheeledVehicleComponent.Get();
 	if (!Component) return;
 
@@ -69,7 +104,56 @@ bool FVehicleWheelAnimInstanceProxy::Evaluate(FPoseContext& Output)
 			Pose.BoneReference.Initialize(BoneContainer);
 		}
 		SpinBone.Initialize(BoneContainer);
+		for (FVehicleExtraBonePose& Extra : ExtraBones) {
+			Extra.BoneReference.Initialize(BoneContainer);
+		}
 		bBoneReferencesInitialized = true;
+	}
+
+	// 骨骼链：先于其它骨骼处理(链上的骨骼直接换成两根参考姿势的插值，不是叠加)。
+	for (FVehicleBoneChainPose& Chain : BoneChains) {
+		if (!Chain.bResolved) {
+			// 按前缀在骨架里找骨骼，按名字排序(骨骼名带固定位数的序号，字典序就是顺序)。
+			Chain.bResolved = true;
+			const FReferenceSkeleton& RefSkeleton = BoneContainer.GetReferenceSkeleton();
+			const FString Prefix = Chain.Prefix.ToString();
+			TArray<FName> Names;
+			for (int32 i = 0; i < RefSkeleton.GetNum(); i++) {
+				const FName Name = RefSkeleton.GetBoneName(i);
+				if (Name.ToString().StartsWith(Prefix)) Names.Add(Name);
+			}
+			Names.Sort([](const FName& A, const FName& B) { return A.ToString() < B.ToString(); });
+			Chain.Bones.SetNum(Names.Num());
+			for (int32 i = 0; i < Names.Num(); i++) {
+				Chain.Bones[i].BoneName = Names[i];
+				Chain.Bones[i].Initialize(BoneContainer);
+			}
+		}
+		const int32 Count = Chain.Bones.Num();
+		if (Count < 2 || Chain.Alpha <= 0.f) continue;
+		// 先把整条链的参考姿势取出来，再写：目标骨骼的参考姿势不能被前面的写入改掉。
+		TArray<FTransform, TInlineAllocator<128>> RefPoses;
+		RefPoses.SetNum(Count);
+		bool bValid = true;
+		for (int32 i = 0; i < Count && bValid; i++) {
+			if (!Chain.Bones[i].IsValidToEvaluate(BoneContainer)) { bValid = false; break; }
+			RefPoses[i] = Output.Pose[Chain.Bones[i].GetCompactPoseIndex(BoneContainer)];
+		}
+		if (!bValid) continue; // 当前LOD里链上有骨骼被裁掉了：整条链保持参考姿势
+		for (int32 i = 0; i < Count; i++) {
+			FTransform Blended;
+			Blended.Blend(RefPoses[i], RefPoses[(i + Chain.Stride) % Count], Chain.Alpha);
+			Output.Pose[Chain.Bones[i].GetCompactPoseIndex(BoneContainer)] = Blended;
+		}
+	}
+
+	// 任意骨骼的叠加变换：在骨骼自己的参考姿势坐标系里先缩放、再旋转(后乘，原因同下面车轮的说明)、再平移。
+	for (const FVehicleExtraBonePose& Extra : ExtraBones) {
+		if (!Extra.BoneReference.IsValidToEvaluate(BoneContainer)) continue;
+		FTransform& BoneTransform = Output.Pose[Extra.BoneReference.GetCompactPoseIndex(BoneContainer)];
+		BoneTransform.SetTranslation(BoneTransform.GetTranslation() + BoneTransform.GetRotation().RotateVector(Extra.Transform.GetTranslation()));
+		BoneTransform.SetRotation(BoneTransform.GetRotation() * Extra.Transform.GetRotation());
+		BoneTransform.SetScale3D(BoneTransform.GetScale3D() * Extra.Transform.GetScale3D());
 	}
 
 	for (const FVehicleWheelPose& Pose : WheelPoses) {

@@ -1,8 +1,10 @@
 #include "map/building_factory.h"
 #include "story/script_factory.h"
+#include "traffic/vehicle_factory.h"
 #include "common/mod.h"
 #include "script_test.h"
 #include "building_mohar.h"
+#include "vehicle_tank.h"
 
 #pragma comment(lib, "Dependence.lib")
 
@@ -14,6 +16,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ TestScript::GetId(), {} },
 		// Mohar的房间全是Basic的空房，挂在Basic的住宅component下(外部mod按id声明对Basic的依赖)。
 		{ MoharBuilding::GetId(), { "component_residence", "room_empty" } },
+		{ TankVehicle::GetId(), {} },
 	};
 	return (void*)&dependencies;
 }
@@ -46,4 +49,18 @@ extern "C" __declspec(dllexport) void RegisterModScripts(ScriptFactory* factory)
 }
 
 extern "C" __declspec(dllexport) void FinishModScripts(ScriptFactory* factory) {
+}
+
+extern "C" __declspec(dllexport) void* GetModVehicles() {
+	static std::vector<std::string> mods = { TankVehicle::GetId() };
+	return (void*)&mods;
+}
+
+extern "C" __declspec(dllexport) void RegisterModVehicles(VehicleFactory* factory) {
+	factory->RegisterVehicle(TankVehicle::GetId(),
+		[](const std::string&) -> VehicleMod* { return new TankVehicle(); },
+		[](VehicleMod* vehicle) { delete vehicle; }, &TankVehicle::GetCategory);
+}
+
+extern "C" __declspec(dllexport) void FinishModVehicles(VehicleFactory* factory) {
 }

@@ -739,7 +739,12 @@ void UForeverAssetFrameworkComponent::ApplySpawnEffect(const SpawnEffectChange* 
 	const FString effect = UTF8_TO_TCHAR(ToString(EvaluateExpression(change->GetEffect(), context)).c_str());
 	if (effect.IsEmpty()) return;
 
-	AForeverExplosionEffect::Spawn(GetWorld(), location, normal, scale, effect);
+	AActor* spawned = AForeverExplosionEffect::Spawn(GetWorld(), location, normal, scale, effect);
+	// 生成的特效Actor属于执行这个Change的脚本：mod自己做的特效蓝图里调ApplyChange/SendScriptEvent时找得到$$self。
+	if (spawned) {
+		AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+		if (framework && framework->GetStoryFramework()) framework->GetStoryFramework()->RegisterActorOwner(spawned, context);
+	}
 }
 
 void UForeverAssetFrameworkComponent::ApplySoundEffect(const SoundEffectChange* change, const ScriptContext& context) {

@@ -7,7 +7,7 @@
 ## 关键设计
 
 - **继承`AVehicleElement`**：白拿Chaos轮子(转向/滚动/手刹)、骨骼网格+物理、`Init`、近身"驾驶"选项、`ExitVehicle`、`Tick`写回位置、`LoadClass<AVehicleElement>(blueprintPath)`那条生成/按距离流式链路，`ForeverTrafficFrameworkComponent`一行没改。构造函数里把轮子改成3个：`[0]鼻轮(UPlaneWheelNose，转向)`、`[1][2]主轮(UPlaneWheelMain，手刹/刹车)`——蓝图`WheelSetups`的`BoneName`按这个顺序填。轮子都不带动力(`bAffectedByEngine=false`)，Chaos油门恒为0；关掉了Chaos自带的`DragCoefficient/DownforceCoefficient`，免得和手写阻力叠加。
-- **输入**：`SetupPlayerInputComponent`绕过基类(直接调`APawn::`)，自己绑：`IA_Move`(WASD)→`MovePlane`，`IA_Look/IA_MouseLook`→环视，`ExitVehicle`(Q，基类`BindExitInput`：短按下机、被挡时长按强制下机)/`Handbrake`(Space)沿用(按下时`PlaneHandbrake`还会把动力`power`归零，防落地刹车后忘关动力溜车)，新增`ThrottleUp/ThrottleDown`(滚轮，`ForeverKeyBindingSubsystem`，每格`powerStep`=5；绑`Triggered`而非`Started`，否则连续滚动只有第一格生效)。W=机头向下，S=机头抬升(`pitchCmd=-Y`)，D/A=向右/向左滚转(`rollCmd=X`)，**A/D同时**也给`SetSteeringInput`：地面轮子着地转向有效、滚转被忽略；空中轮子悬空转向无效、滚转有效，互不影响(`IsAirborne()`=没有任何轮子着地，轮子没配好时当作在空中)。
+- **输入**(2026-12-10 改)：按键由基类 `AVehicleElement` 统一注册，本类只重写用到的操控事件(`XXX_Implementation`，见 `VehicleElement.md`"统一操控")，不再有自己的 `SetupPlayerInputComponent`。`ControlMove`(WASD)：W=机头向下，S=机头抬升(`pitchCmd=-Y`)，D/A=向右/向左滚转(`rollCmd=X`)，**A/D同时**也给`SetSteeringInput`：地面轮子着地转向有效、滚转被忽略；空中轮子悬空转向无效、滚转有效，互不影响(`IsAirborne()`=没有任何轮子着地，轮子没配好时当作在空中)；松开时基类补发 (0,0) 归零。`ControlLook`=环视(镜头跟机身，不用控制器旋转)。`ControlWheel`(滚轮，每个有滚动的帧一次)=动力±`powerStep`(5)。`ControlBrake`(空格)=手刹，按下时还把动力`power`归零，防落地刹车后忘关动力溜车。`ControlFreeLook`(C)=自由环视。Q 下机(短按、被挡时长按强制)由基类处理。
 - **螺旋桨动画**：飞机骨骼网格有一根`Propeller`骨骼(用UE的Skeletal Mesh Editing Tools加的，只蒙螺旋桨顶点)。`Tick`里转速`propellerSpeed`以`propellerAccel`(1200度/秒²)向`|power|%*propellerMaxSpeed`(2400度/秒)靠拢，`propellerAngle`(度，BlueprintReadOnly)累加取模360；放在物理判断前，刚体没模拟时也转。**不需要动画蓝图**：和车轮同一个纯C++动画实例`UVehicleWheelAnimInstance`(见`VehicleWheelAnimInstance.md`)，它每帧在`PreUpdate`里问载具基类的虚函数`GetSpinningBone`(本类覆盖它，交出`propellerBoneName/propellerAxis/propellerAngle`；动画实例不认识本类)，`Evaluate`把骨骼局部旋转后乘一个绕`propellerAxis`(骨骼局部轴，默认(1,0,0)，转歪了在蓝图里改(0,1,0)/(0,0,1))转`propellerAngle`度的四元数。
 - **飞行力学**(每帧`Tick`，对`carMesh`施加**加速度**：`AddForce/AddTorqueInRadians`的`bAccelChange=true`，忽略质量，系数和飞机质量无关，单位cm/s²与rad/s²)：
   - 推力：机头方向，大小`power/100*maxThrustAccel`；
@@ -42,5 +42,5 @@
 
 ## 依赖关系
 
-- 依赖：`VehicleElement`(基类)、`PlaneWheel`、`VehicleWheelAnimInstance`(螺旋桨)、`ForeverKeyBindingSubsystem`(ThrottleUp/Down/FreeLook/ExitVehicle/Handbrake)。
+- 依赖：`VehicleElement`(基类)、`PlaneWheel`、`VehicleWheelAnimInstance`(螺旋桨)、按键经基类的操控事件进来，本类不直接用`ForeverKeyBindingSubsystem`。
 - 被谁依赖：`PlaneVehicle::blueprintPath`指向的蓝图以它为父类。

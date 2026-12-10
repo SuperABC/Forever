@@ -13,6 +13,6 @@ public class ForeverTest : ModuleRules
 		bUseRTTI = true;
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Forever" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "Json", "NavigationSystem", "RHI", "RenderCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Json", "NavigationSystem", "RHI", "RenderCore", "ChaosVehicles", "PhysicsCore" });
 	}
 }

@@ -15,8 +15,27 @@
 - **`VehicleMod::blueprintPath`** 指向某个蓝图子类(形如 `/Game/.../BP_X.BP_X_C`，生成类名固定带 `_C`)；`UForeverTrafficFrameworkComponent` 在 `SpawnActor` 之前用 `LoadClass<AVehicleElement>()` 取类，失败只打警告并销毁 `Vehicle`，不崩溃；生成用 `AlwaysSpawn`(车碰撞体与当前 pawn 必然重叠，默认碰撞检测会拒绝生成)。新增车型不需要改 `Forever` 模块，只需蓝图 + 在 `Basic.dll`/mod dll 里注册新的 `VehicleMod`。
 - **`bSimulatePhysics` 偏离原版**：构造函数里**直接写** `carMesh->BodyInstance.bSimulatePhysics = true`，不调 `SetSimulatePhysics()`(后者查物理材质，CDO 构造时 `GEngine` 未初始化会报错)。必须 true：底盘骨骼在物理资产里不一定是 Simulated，留 false 车能创建但不响应油门、不受重力(Chaos 发现刚体非 Dynamic 就跳过整个模拟)。
 - **预置车辆生成后 `Init()` 里 `WakeAllRigidBodies()`**：无人操控时刚体睡眠，会悬在半空直到第一次踩油门。
-- **输入**：`Move` 按 `movement.Y` 正负分别转成油门/刹车(`SetDriveInput`)，**不能把 S 当负油门**：`bReverseAsBrake=true` 下油门/刹车是两个独立踏板，车速高时 S 是刹车，刹停后继续按才挂倒挡。`StopMove` 绑 `Completed`/`Canceled` 归零(`Triggered` 在输入回到 0 后不再触发)。`Handbrake`/`StopHandbrake`(默认空格，与市民 `Jump` 共键，各自只在自己的 Pawn 绑定)绑 `Started`/`Completed`+`Canceled`；四个轮子只有后轮 `bAffectedByHandbrake`。`ExitVehicle`(Q)转发给 `UForeverTrafficFrameworkComponent::ExitVehicle`。
-  - **长按Q强制下车**(2026-11-27)：Q由 `BindExitInput` 统一绑定(车/船/飞机的 `SetupPlayerInputComponent` 都调它)。Started 照旧立刻普通下车(`ExitKeyPressed`)，被挡住时继续按住，`Tick` 里 `UpdateExitHold` 按现实时间计时、屏幕显示进度，满 `forceExitHoldSeconds`(默认1秒，Input分类)调 `ForceExitVehicle` → `ExitVehicle(pc, true)`，在车周围找空位落脚(规则见 `ForeverTrafficFrameworkComponent.md`)。搭乘模式Q全部忽略；`PossessedBy`/`UnPossessed` 清掉按住状态。玩家 WASD 与 AI Controller(`AVehicleCommandController`)共用 `SetDriveInput`/`SetHandbrake`。
+- **统一操控**(2026-12-10)：所有载具(车/船/飞机/mod 蓝图)的按键**只在本类的 `SetupPlayerInputComponent` 注册一次**，子类不再自己绑键。每种输入对应一个 `BlueprintNativeEvent`，蓝图子类在事件图里重写、C++ 子类重写 `XXX_Implementation`，不重写就是默认行为。本类不认识任何具体车型。
+  | 输入 | 事件 | 默认行为 |
+  |---|---|---|
+  | WASD(`IA_Move`) | `ControlMove(axis)`，松开时补发一次 (0,0) | `axis.Y>=0` → `ControlDrive(Y, 0, X)`，否则 `ControlDrive(0, -Y, X)`。**不能把 S 当负油门**：`bReverseAsBrake=true` 下油门/刹车是两个独立踏板，车速高时 S 是刹车，刹停后继续按才挂倒挡 |
+  | (抽象驾驶指令) | `ControlDrive(throttle, brake, steer)` | `ApplyDriveInput`：原样交给 Chaos 并解除驻车 |
+  | 鼠标/手柄视角 | `ControlLook(axis)` | 只转相机(控制器旋转) |
+  | 空格(`Handbrake`) | `ControlBrake(bPressed)` | `ApplyHandbrake`；四个轮子只有后轮 `bAffectedByHandbrake` |
+  | 鼠标左键/右键(`VehiclePrimary`/`VehicleSecondary`) | `ControlPrimary(bPressed)`/`ControlSecondary(bPressed)` | 无 |
+  | 滚轮(`ThrottleUp`/`ThrottleDown`，绑 `Triggered`) | `ControlWheel(±1)` | 无 |
+  | C(`FreeLook`) | `ControlFreeLook(bPressed)` | 无 |
+  - 搭乘模式(`bRideMode`)下只有 `ControlLook`/`ControlFreeLook` 会触发。Q(下车)和 `MeetOption*`(搭乘时的选项列表)不是可重写事件，仍由本类直接处理。
+  - **AI 和玩家同一条路**：`SetDriveInput`/`SetHandbrake`(AI Controller 调)只是转发给 `ControlDrive`/`ControlBrake`，所以重写了这两个事件的载具(比如差速转向的履带车)被 AI 开时走的是同一套逻辑。本类自己收场(切运动学、没人开)时直接调 `ApplyDriveInput`/`ApplyHandbrake`，不走事件。
+  - **给蓝图/子类调用的通用接口**(`BlueprintCallable`，`Vehicle|Actuator` 分类)：
+    - `ApplyDriveInput`/`ApplyHandbrake`：Chaos 的油门/刹车/转向/手刹。
+    - `DriveWheelsAtSpeed(wheels, targetSpeed, gain, maxTorque)`：让一组轮子按目标线速度转。每个轮子的驱动扭矩 = `gain`×(目标−当前轮缘线速度)，限幅 ±`maxTorque`，用 Chaos 的按轮扭矩覆盖(`SetTorqueCombineMethod(Override)`+`SetDriveTorque`，后者会唤醒刚体)，并解除驻车。两组轮子给不同目标速度就是差速转向。要每帧或每次指令变化时调。`BrakeWheels(wheels, brakeTorque)` 给一组轮子刹车扭矩。`ClearWheelOverride()` 取消覆盖；`SetParked(true)`、`UnPossessed`、切运动学时本类会自己调(驻车靠 Chaos 自己的刹车，覆盖还在会盖掉它)。
+    - `GetWheelSpeed(wheel)`：轮缘线速度(角速度×半径)。`GetForwardSpeed()`。`GetLookRotationLocal()`：镜头相对车身的朝向；**只有玩家在开时才有值**，没人开或 AI 在开返回 0(AI 控制器的控制旋转没有意义，2026-12-10 改，之前 AI 开的车会读到一个乱的朝向)。
+    - **按轮驱动时的防睡眠**(2026-12-10)：Chaos 载具在"没有控制输入且速度很低"时会主动让整车睡眠，睡着后整套轮子模拟都跳过；它只认油门/刹车/转向变化/俯仰/滚转/偏航这几个输入，不认按轮覆盖的扭矩，`SetDriveTorque` 里的唤醒会在同一帧被它的睡眠判定盖掉——结果是只用 `DriveWheelsAtSpeed` 驱动的车**一停下就再也开不动**。所以 `Tick` 里：这一帧(或上一帧)`DriveWheelsAtSpeed` 给过非零目标速度时，给一个偏航输入(`SetYawInput(1)`)充当"有输入"，没有时撤掉(停稳的车照常睡眠)。偏航输入只对机翼/推进器/扭矩控制起作用，轮式载具都没开，没有别的副作用。只有带控制器(玩家或 AI)的车输入才会被 Chaos 处理，所以按轮驱动只在有人开时可靠。
+    - `SetBoneTransform(bone, location, rotation, scale)`/`ClearBoneTransform`：给**任意骨骼**叠加一个局部变换，一直保持。通用的骨骼驱动(炮塔、机械臂、车门、液压杆)，由 `UVehicleWheelAnimInstance` 每帧应用。`SetBoneChainPhase(prefix, phase, stride)`：骨骼链位移(履带板、传送带)，见 `VehicleWheelAnimInstance.md`。
+    - `SendVehicleAction(action, socket)`：给这辆车自己的脚本发 `actor_event`(`$$local.name`=动作名，`position`/`direction`=插槽或骨骼的世界位置和 +X 朝向，`vehicle`=载具名)，见 `Dependence/story/event.md`。
+  - **碰撞体跟着骨骼动**：物理资产里把那根骨骼上的碰撞体设成 Kinematic(跟随动画)，并在物理资产里关掉它和其它碰撞体之间的碰撞，`SetBoneTransform` 转骨骼时碰撞体就跟着走，不用写代码(`USkeletalMeshComponent::SetSimulatePhysics` 只把 `PhysType_Default` 的碰撞体设成模拟，Kinematic 的每帧 `UpdateKinematicBonesToAnim`)。跟随动画的碰撞体挡得住射线/弹射物/物理物体，但不会被静态场景挡住(运动学刚体不和静态物体碰撞)。`PushNearbyCharacters` 逐个碰撞体查穿透，所以人也会被这些碰撞体推开。`Tools/ForeverTools` 的 `BuildBoxPhysicsAsset` 能建这种物理资产。
+  - **长按Q强制下车**(2026-11-27)：Q由 `BindExitInput` 绑定(本类的 `SetupPlayerInputComponent` 里，所有载具共用)。Started 照旧立刻普通下车(`ExitKeyPressed`)，被挡住时继续按住，`Tick` 里 `UpdateExitHold` 按现实时间计时、屏幕显示进度，满 `forceExitHoldSeconds`(默认1秒，Input分类)调 `ForceExitVehicle` → `ExitVehicle(pc, true)`，在车周围找空位落脚(规则见 `ForeverTrafficFrameworkComponent.md`)。搭乘模式Q全部忽略；`PossessedBy`/`UnPossessed` 清掉按住状态。玩家 WASD 与 AI Controller(`AVehicleCommandController`)共用 `SetDriveInput`/`SetHandbrake`。
 - **相机**：`cameraBoom` 相对原点抬高 50cm(骨骼原点通常在轮子接地点，不抬镜头会缩进底盘；过大则翻车时相机钻进地里)，个别车型可在蓝图子类覆盖。
 - **下车姿态只继承 Yaw**：`ToggleVehicle` 下车分支用 `FRotator(0, yaw, 0)` 给 `previousPawn` 并显式 `SetControlRotation`(翻车后 Pitch/Roll 任意，人应站直；`ControlRotation` 存在 Controller 上，不随 Possess 清零)。
 - **`UnPossessed`**：玩家驾驶(非搭乘)失去控制时清零油门/转向并拉满刹车(油门是持久状态，不清零会一直冲)；AI Controller 换手不做，以免打断 AI。
@@ -30,7 +49,7 @@
 - **线路控制器**(`lineControllerClass`，蓝图里的 `Line Controller Class`，按车型选，默认空)：这种载具跑线路时用的 `AVehicleCommandController` 子类，每种载具用自己的(公交的 `BP_BusElement` 选 `BusController`)。非空：线路上的这种车在玩家附近换成本蓝图的物理车并交给它开，停着的这种车也能"按线路运行"；空：线路车一直是运动学的。`UForeverTrafficFrameworkComponent` 只读这一项来决定，不看载具/线路的种类。注意它会被子蓝图继承：只在要跑线路的那个蓝图上设，不要设在被别的载具蓝图当父类的蓝图上。
 - **一直转的骨骼**(`virtual GetSpinningBone`，基类返回 false)：轮子之外还要一直转的骨骼(螺旋桨之类)由子类覆盖给出骨骼名/局部轴/累计角度，`UVehicleWheelAnimInstance` 每帧问一次并叠加到骨骼上，所以动画实例只认识本类、不认识具体子类。
 - **Core 位姿同步**：`Tick` 把位姿写回 `Vehicle::SetTransform`，有 `Route` 的车(线路公交)用地图单位，除以 1000。
-- **飞机子类**：`APlaneElement` 继承本类(复用 Chaos 轮子/骨骼网格/近身选项/上下机/存档位置)，换成 3 个轮子，不走本类 `SetupPlayerInputComponent`，见 `PlaneElement.md`。`ExitVehicle()`/`Handbrake()`/`StopHandbrake()` 和各输入成员都是 protected，供子类直接调用。
+- **飞机子类**：`APlaneElement` 继承本类(复用 Chaos 轮子/骨骼网格/近身选项/上下机/存档位置)，换成 3 个轮子，重写 `ControlMove`/`ControlLook`/`ControlWheel`/`ControlBrake`/`ControlFreeLook`，见 `PlaneElement.md`。船(`ABoatElement`)重写 `ControlMove`，并把 `ControlDrive`/`ControlBrake` 重写成空(船没有轮子)。
 - **水体受力**(`ApplyWaterForces`，2026-11-27)：所有模拟物理的载具(车、物理公交、飞机)入水都受浮力和水阻；`Tick` 里在 `!vehicle` 早返回之前调用(关卡里直接摆的车也受水)。运动学模式/没在模拟物理时跳过。
   - 采样点：`BeginPlay` 取 `carMesh` 局部包围盒，底面4角(收到0.8倍)+底面中心共5点，每点代表一根高=包围盒高度的竖柱。
   - 每点 `ForeverWater::QuerySurface` 查水面(含波浪)，没水格子跳过；`ForeverWater::IsBelowTerrain` 为真也跳过——海底/河底隧道里的车格子有水但在地面以下。

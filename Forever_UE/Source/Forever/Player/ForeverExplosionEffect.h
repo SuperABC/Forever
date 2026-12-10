@@ -33,11 +33,13 @@ class FOREVER_API AForeverExplosionEffect : public AActor
 public:
 	AForeverExplosionEffect();
 
-	// 唯一入口：在location生成一次爆炸。normal是命中面法线(冲击波环贴着这个面)，
-	// scale整体缩放所有尺寸/速度(1=默认大小)。effectClassPath非空时生成这个蓝图子类(mod提供的特效蓝图，
-	// 如"/SomeMod/Effect/BP_MyExplosion"，不含'.'时自动补".BP_MyExplosion_C")，只是换了一套参数；
-	// 指定了路径却加载不到：不生成任何特效(不回退默认类)，只打一条Warning；路径留空=默认类。
-	static void Spawn(UWorld* world, const FVector& location, const FVector& normal, float scale = 1.f,
+	// 唯一入口：在location生成一次特效，返回生成的Actor(没生成返回nullptr)。normal是命中面法线，scale整体缩放(1=默认大小)。
+	// effectClassPath留空=本类(默认爆炸)；非空=这个蓝图类(不含'.'时自动补".<名>_C")，可以是任意Actor类：
+	//   - 本类的蓝图子类(只换了一套参数)：照本类的流程，法线给冲击波环用，另加镜头震动；
+	//   - 别的Actor类(比如mod里只带一个Niagara组件的Actor)：在location生成，+Z朝normal，按scale缩放，不加镜头震动，
+	//     之后怎么播、什么时候销毁是那个Actor自己的事。
+	// 指定了路径却加载不到(没装对应mod)：不生成任何特效(不回退默认类)，只打一条Warning。
+	static AActor* Spawn(UWorld* world, const FVector& location, const FVector& normal, float scale = 1.f,
 		const FString& effectClassPath = FString());
 
 	virtual void BeginPlay() override;

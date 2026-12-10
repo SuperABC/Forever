@@ -147,18 +147,24 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 
 ## 用mod提供载具(含蓝图)
 
-**结论**：mod可以带自己的载具蓝图，父类留在主程序里即可。已验证：编辑器PIE下公交从`/Test/Bus/Actor/BP_BusElement`正常生成、上车、驾驶；打包版挂载新pak未实测(挂载代码和已有的飞机静态网格同一条路径)。
+**结论**：mod可以带自己的载具蓝图，父类留在主程序里即可。已验证：编辑器PIE下公交从`/Test/Bus/Actor/BP_BusElement`正常生成、上车、驾驶；打包版2026-12-10实测通过：迷你工程里用脚本生成一个父类`AVehicleElement`、带事件图的蓝图，`pak.bat`打进`Test.pak`，主程序打包出来的`Forever.exe`带配置文件启动后挂载这个pak，蓝图类能加载、Actor能生成(`-ForeverTest=components -ForeverTestLoadClass=<类路径>`，见`Forever_UE/Source/Test/README.md`)。同一天坦克(`vehicle_tank`)做完后又用打包版跑了通用驾驶测试(`-ForeverTest=drive -ForeverTestDriveVehicle=vehicle_tank`)：蓝图事件图在打包版里正常执行(差速转向、炮塔跟镜头、开炮、排气烟和爆炸特效都在)。注意打包版必须走正常开局(带配置文件启动或菜单"开始游戏")才会挂载mod的pak；直接打开`/Game/Levels/World`不挂载，mod的资产全部加载失败。
 
 **边界**(原因：安装版引擎只支持单体Game构建，见`Forever_UE/Source/Forever/Element/PlaneElement.md`与CONVENTIONS)：
 - 能放进mod的：`<Name>Vehicle`(纯C++ `VehicleMod`，Dependence接口)、脚本、模型/材质/物理资产/骨架、**载具蓝图**(父类`AVehicleElement`或其蓝图子类在主程序里)。
 - 必须留在主程序的：任何新的UE C++类(`AVehicleElement`、`ATransitVehicleElement`、`APlaneElement`、`UVehicleWheelAnimInstance`、键位、相机……)。新载具如果需要新行为(如飞机的飞行力学)，主程序里要先有对应的类，mod只是继承它做蓝图。
 
-**让迷你工程(以`Forever_Mod/Test/UE/Test`为例)能创建/保存父类在主程序里的蓝图**——迷你工程原本没有Forever模块，打开这类蓝图会找不到`/Script/Forever.VehicleElement`：
-1. `Test.uproject`加`"Modules": [{ "Name": "Forever", "Type": "Editor", "LoadingPhase": "Default" }]`，`Plugins`里补上和主工程一致的`Water`、`Niagara`、`ChaosVehiclesPlugin`、`ChaosModularVehicleExamples`(用Python移资产的话再加`PythonScriptPlugin`)。
-2. 新建`Source/Test.Target.cs`(Game)、`Source/TestEditor.Target.cs`(Editor，`ExtraModuleNames.Add("Forever")`)、`Source/Forever/Forever.Build.cs`：依赖模块列表照抄主工程`Forever.Build.cs`，但路径不能用`ModuleDirectory`相对推算，要写到主工程`Forever_UE/Source`的绝对/相对路径(`Dependence`、`Core`、`Core/common`头文件目录，`Forever_UE/x64/Release/{Dependence,Core}.lib`，所以先编过`Framework.sln`)。`Source/Forever/Forever.cpp`第一行必须`#include "Forever.h"`(UHT要求)，内容`IMPLEMENT_MODULE(FDefaultGameModuleImpl, Forever);`，`Forever.h`拷主工程的。
-3. 源码：把主工程`Source/Forever/{Controller,Element,Framework,Input,Mod,Player,UI}`下所有`.h/.cpp`在迷你工程`Source/Forever/`里建**NTFS硬链接**(PowerShell `New-Item -ItemType HardLink`)，同一份代码、不会分叉。**不能用目录junction**：UBT不扫描junction，模块只会编出一个空的Forever.cpp。主工程新增文件要补建链接；用"替换文件"方式保存的工具会断开硬链接，断了要重建。
-4. 把主工程`Config/DefaultEngine.ini`的`[/Script/Engine.CollisionProfile]`整段追加到迷你工程的`DefaultEngine.ini`，否则cook报"碰撞描述文件设置不包括水体碰撞描述文件的条目"，commandlet以Failure收场(pak.bat判失败并先删掉旧pak)。
-5. 编译：`Build.bat TestEditor Win64 Development -Project=...\Test.uproject -WaitMutex -FromMsBuild`(要先关掉打开着的编辑器，Live Coding开着会拒绝)。
+**我们自己的mod怎么做(以`Forever_Mod/Test/UE/Test`为例，2026-12-10起)**：mod的迷你UE工程**没有C++源码、不编译**，只放主工程编好的编辑器模块；需要主程序的类和工具才能做的资产，在**主工程的编辑器**里生成、直接存进mod的插件目录。
+1. **迷你工程里的主程序模块**：`Binaries/Win64/UnrealEditor-Forever.dll`是从主工程`Forever_UE/Binaries/Win64`拷来的，外加只登记这一个模块的`UnrealEditor.modules`和蓝图接口版本号`ForeverBlueprintVersion.txt`。`Scripts/update_forever_binaries.ps1`负责拷贝和生成，`pak.bat`每次都会先跑它；主程序重编之后想在迷你工程的编辑器里看到新的类，也手动跑一次。`Binaries`不进git，刚克隆时先编主工程再跑这个脚本(或直接跑`pak.bat`)。
+   规则：旁边有编好的主工程→拷它最新的；没有主工程→不拷，用`Binaries/Win64`里现有的(比如从SDK拷来的)；两边都没有→`pak.bat`报错停下。最后一种必须自己检查：没有这个dll时无人值守的cook会直接退出，日志里不写原因。
+2. **`Test.uproject`**：`"Modules": [{ "Name": "Forever", "Type": "Runtime", "LoadingPhase": "Default" }]`，`Plugins`里和主工程一致(`Water`、`Niagara`、`ChaosVehiclesPlugin`、`ChaosModularVehicleExamples`、`GeometryScripting`、`PythonScriptPlugin`)。**类型必须是`Runtime`**：父类在`Editor`类型模块里的蓝图cook时会被**静默丢弃**(不报错，pak里就是没有它；2026-12-10踩到)。
+3. **`Config/DefaultEngine.ini`**要有主工程的`[/Script/Engine.CollisionProfile]`整段，否则cook报"碰撞描述文件设置不包括水体碰撞描述文件的条目"。渲染设置`[/Script/Engine.RendererSettings]`、平台设置`[/Script/WindowsTargetPlatform.WindowsTargetSettings]`也要和主工程一致：mod的材质和着色器是按这些设置cook的(2026-12-10对齐，之前Test工程还开着主工程已经关掉的硬件光追)。主工程改了这几段要同步过来，`update_forever_binaries.ps1`发现不一致会打`WARNING`。
+4. **在主工程的编辑器里生成资产**：脚本开头调`unreal.ForeverAssetTools.mount_content('/Test/', <迷你工程>/Plugins/Test/Content)`把mod的插件目录挂进主工程编辑器，之后创建的`/Test/...`资产存盘就直接落在mod里，路径和引用从一开始就是对的。主工程有全部C++类和编辑器工具`ForeverTools`(`unreal.ForeverBlueprintTools`建蓝图节点图、`unreal.ForeverAssetTools`建物理资产和改资产内部参数，见`Forever_UE/Source/ForeverTools/ForeverTools.md`)。不要先做在主工程的`/Game/...`下再移过去：移动会改路径，互相引用要跟着改。
+   - 运行方式：`UnrealEditor-Cmd.exe <Forever_UE/Forever.uproject> -ExecutePythonScript="<脚本绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，主工程和迷你工程的编辑器都要关着。
+   - 范例：`Scripts/check_blueprint_tools.py`(节点图工具自检)、`Scripts/make_tank_blueprints.py`、`Scripts/make_tank_physics.py`。
+5. **迷你工程只做三件事**：用编辑器打开看/手工改资产、跑只用引擎自带接口的资产脚本(导入模型、处理贴图)、`pak.bat`(cook并打包)。
+6. **历史**：2026-12-10之前(当天上午)迷你工程是把主工程`Source/Forever`全部源码硬链接进来自己编一遍(`sync_forever_links.ps1`+`TestEditor`目标)。能用，但要重复编译(中间文件5GB)、链接会被git和部分编辑器弄断，已经换掉。**不能用目录junction**代替：UBT不扫描junction。
+
+**完整的例子：Test 的坦克(`vehicle_tank`)**。模型、差速转向、炮塔跟镜头、履带动画、开炮、炮弹、爆炸、排气烟全部在 Test 里，主程序没有任何坦克专用代码。mod 类只指定蓝图和脚本(`Test/Cpp/Test/vehicle_tank.md`)；蓝图和特效由`Test/UE/Test/Scripts/make_tank_blueprints.py`生成；用到的主程序通用能力是载具基类的操控事件(`ControlMove`/`ControlDrive`/`ControlBrake`/`ControlPrimary`)和驱动接口(`DriveWheelsAtSpeed`/`SetBoneTransform`/`SetBoneChainPhase`/`SendVehicleAction`，见`Forever_UE/Source/Forever/Element/VehicleElement.md`"统一操控")、蓝图直接执行Change(`UForeverChangeLibrary`)、`spawn_actor`/`spawn_effect`接受任意Actor类。要做新的载具，照着它改最快。
 
 **把主工程里已有的载具蓝图搬进mod**(以公交为例)：
 1. 把蓝图的依赖闭包拷进迷你工程`Content/`，路径和主工程`/Game/...`一致(公交：`3rdParty/PAZ_652`整个文件夹，加上父蓝图`Blueprint/Vehicle/BP_VehicleElement.uasset`)。依赖可以用`strings`式扫描uasset里的`/Game/...`得到。
@@ -170,20 +176,37 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 
 **未做**：`BusVehicle`这个C++类本身没搬进`Forever_Mod`(它是纯C++ mod，搬法和`YuanshenBuilding`一样，没有技术障碍)；线路公交用的`transitMeshPath`、脚本也没搬。
 
+## mod蓝图SDK(给拿不到主程序源码的mod作者)
+
+上一节的做法要用主工程的编辑器和编好的dll，只适合我们自己。发布后mod作者拿不到主工程，用**SDK**：一个UE工程模板，里面是主程序`Forever`模块预编译好的编辑器版dll，不含源码，mod作者不用装Visual Studio、不编译任何C++。
+
+- **原理**：蓝图只需要编辑器里有`/Script/Forever`这个包里的类；编辑器加载`Binaries/Win64/UnrealEditor-Forever.dll`就有了，不需要头文件和源码。安装版引擎的构建号是固定的，同一版UE 5.7编出来的dll别的机器能直接加载(2026-12-10在本机验证：工程里没有`Source`、没有`Intermediate`，只有dll和`UnrealEditor.modules`，蓝图能创建、编译、cook)。
+- **仓库里的东西**(`Forever_UE/Tools/ModSDK/`，SDK是随主程序发布的，所以放在主工程的工具目录里，不在`Forever_Mod`下)：
+  - `Template/`：模板里不随主程序变的文件(`pak.bat`、`Config/DefaultGame.ini`)。
+  - `export_sdk.ps1`：**发布主程序时跑一次**，组装出完整的SDK(默认输出到`Forever_UE/Saved/ModSDK`，约10MB)：编`ForeverEditor`、拷dll、生成只登记`Forever`一个模块的`UnrealEditor.modules`、写蓝图接口版本号、从主工程`DefaultEngine.ini`抽出渲染/平台/碰撞预设几段生成模板的ini(渲染设置不一致cook出来的材质和游戏对不上)、按主工程的`uproject`生成模板的`Project.uproject`(引擎插件一致，`Forever`模块类型`Runtime`)。
+  - `new_mod_project.ps1`：mod作者用它从模板新建工程(工程名=插件名=资产路径第一段)。
+  - `README.md`：给mod作者看的说明，随SDK一起发。
+- **不带`ForeverTools`**：那是我们自己用脚本生成资产的工具，mod作者用编辑器或自己的工具做蓝图，SDK里只有`Forever`一个dll。所以Test的`make_tank_blueprints.py`这类脚本在SDK工程里跑不了，但它生成出来的蓝图资产在SDK工程里能正常打开、cook。
+- **蓝图接口版本**：SDK里带着`ForeverBlueprintVersion.txt`，`pak.bat`把它打进pak，主程序挂载时不一致就拒绝，见`Forever_UE/Source/Forever/Mod/ForeverModSubsystem.md`"蓝图接口版本"。主程序改了蓝图可见的接口要加版本号并重新导出SDK(CONVENTIONS第3节)。
+- **Test迷你工程和SDK工程是同一种结构**(都是预编译的`Forever`模块，没有源码)，区别只是dll的来源：Test的`pak.bat`每次从旁边的主工程拷最新的，SDK里是导出时的那一份。两边的`pak.bat`是两份文件，打包那几步要保持一致。
+- **已知限制**：mod资产不能硬引用主程序的`/Game/...`资产(SDK里没有，cook时是空引用)；mod工程里不能运行游戏；只在本机验证过，没有在另一台只装了UE的机器上试过。
+- **全新工程第一次cook会漏掉插件内容**(搜索路径里没有插件目录，也不报错，同一个工程第二次cook就正常)：SDK的`pak.bat`发现cook结果里没有插件内容会自动再cook一次，还没有就报失败。
+- **验证(2026-12-10)**：导出SDK→用`new_mod_project.ps1`新建工程`Test`→拷入坦克的资产→`pak.bat`→主程序打包版加载这个pak，坦克驾驶测试全过；把版本号改成999或去掉版本文件重新打包，主程序拒绝挂载并报原因。
+
 ## 用mod提供特效蓝图
 
 > **2026-11-17更新**：手雷爆炸和枪击特效的蓝图已搬回主工程(`/Game/Asset/Effects/BP_GrenadeExplosion`、`BP_BulletImpact`，由`Forever_UE/Tools/Internal/make_effect_blueprints.py`生成)，
 > Test迷你工程里的`BP_GrenadeExplosion`已删除。下面的做法仍然成立：mod自己的特效/弹射物蓝图继承主程序里的C++类(`AForeverExplosionEffect`特效、
-> `UForeverProjectileBridgeComponent`弹射物命中桥)，桩模块里硬链接的就是这几个文件，迷你工程里的`Scripts/make_grenade_effect.py`保留当作建蓝图的范例。
+> 弹射物命中桥`UForeverProjectileBridgeComponent`已在2026-12-10删除，蓝图改用`UForeverChangeLibrary`直接执行Change或给脚本发事件，见`Forever_UE/Source/Forever/Mod/ForeverChangeLibrary.md`)，迷你工程里的`Scripts/make_grenade_effect.py`保留当作建蓝图的范例。
 
 **结论**：爆炸这类特效是主程序里的C++类`AForeverExplosionEffect`(`Forever_UE/Source/Forever/Player/ForeverExplosionEffect.*`，参数都是`UPROPERTY(EditAnywhere)`)。mod不能带新的UE C++类，但可以带**父类为它、只覆盖参数的蓝图**：`Test`迷你工程的plugin里的`/Test/Effect/BP_GrenadeExplosion`(手雷爆炸，半径/时长/烟比枪击大)。脚本里用`spawn_effect`的`effect`字段按路径引用它(`Forever_UE/Resource/Story/asset_grenade.script`)，没有这个蓝图/没装Test plugin时不生成特效，日志里有一条Warning“特效蓝图加载失败”。
 
-**迷你工程里的Forever桩模块**(`Forever_Mod/Test/UE/Test/Source/Forever`，Editor-only)：蓝图要在迷你工程的编辑器里选到父类、保存、cook，就必须有一个叫`Forever`的模块里有这个类。**但不需要整套主程序源码**——特效类是纯UE类，只把`ForeverExplosionEffect.h/.cpp`和`ForeverExplosionShake.h/.cpp`从主工程`Source/Forever/Player/`建**NTFS硬链接**(PowerShell `New-Item -ItemType HardLink`)到迷你工程`Source/Forever/Player/`，`Forever.Build.cs`只依赖`Core/CoreUObject/Engine`，不链接`Dependence`/`Core`。游戏运行时用的永远是主程序exe里的同名类，这个模块不进游戏。以后要给别的类做蓝图，同样把那个类的头/源文件硬链接进来(类依赖`Core`内核的就不适合)，保持"类名/`UPROPERTY`名一经发布就是兼容接口"。硬链接被"替换文件"方式保存的工具断开时要重建。
+**迷你工程里的Forever模块**：蓝图要在迷你工程的编辑器里选到父类、保存、cook，就必须有一个叫`Forever`的模块里有这个类。迷你工程放的是主工程编好的`UnrealEditor-Forever.dll`(见上面"用mod提供载具"一节)，所以主程序里任何蓝图可见的类(`AForeverExplosionEffect`、`AVehicleElement`、`UForeverChangeLibrary`……)都能在迷你工程里当父类或被调用。游戏运行时用的永远是主程序exe里的同名类；保持"类名/`UPROPERTY`/`UFUNCTION`名一经发布就是兼容接口"，改了要加蓝图接口版本号。
 
 **重建/生成蓝图**(迷你工程根目录`Forever_Mod/Test/UE/Test`)：
-1. 关掉打开着的迷你工程编辑器，编译：`Build.bat TestEditor Win64 Development -Project=...\Test.uproject -WaitMutex -FromMsBuild`。
+1. 关掉打开着的迷你工程编辑器。迷你工程不用编译；主工程重编过的话跑一次`Scripts/update_forever_binaries.ps1`。
 2. 生成蓝图(已生成过就不用)：`UnrealEditor-Cmd.exe Test.uproject -ExecutePythonScript=make_grenade_effect.py -unattended`，脚本在`Forever_Mod/Test/UE/Test/Scripts/`，创建`BP_GrenadeExplosion`并写入手雷用的参数后存盘。之后用编辑器打开`Plugins/Test/Content/Effect/BP_GrenadeExplosion`调参(Class Defaults里的`Explosion`分类)。
-3. 打包：`pak.bat`(cook整个迷你工程，pak输出`Plugins/Test_Pak/Test.pak`)；打包版挂载未实测。
+3. 打包：`pak.bat`(先从主工程拷最新的预编译模块，再cook整个迷你工程，pak输出`Plugins/Test_Pak/Test.pak`)。
 4. 编辑器/PIE下主程序直接挂载plugin的`Content`目录，要让`Config`发现这个plugin，`config.json`的`resource_paths`里要有`Forever_Mod/Test/UE/Test`(见`Forever_UE/Source/Core/common/config.md`"GetPlugins")。
 
 **手雷用的参数**(目测起点，PIE里调)：`fireballRadius`150、`ringRadius`500、`totalDuration`2.2、`flashIntensity`加大、`smokeRadius`70(默认60/220/1.4/150000/35)。

@@ -224,19 +224,19 @@ UE层`UForeverTrafficFrameworkComponent::ToggleRouteWatch`执行(路径来源：
 
 - `spawn_actor`(`actor`、`position`、`direction`、`scale`，都是表达式)：在场景里放一个**蓝图Actor**，通用的"脚本在某处放一个东西"。`actor`是蓝图类路径(如`"\"/Game/Asset/Projectile/BP_RPG7Rocket\""`，不含`.`自动补`_C`)，加载不到不生成并打Warning；
   `position`必填(`"(x, y, z)"`表达式，如`$$local.fire`)；`direction`是Actor+X轴朝向(如`$$local.direction`)，留空=不旋转；`scale`空=1。
-  生成的Actor若带`UForeverProjectileBridgeComponent`，其`OwnerScriptKey`自动设成**执行这个Change的脚本**的稳定键，`Instigator`设为玩家当前操控的Pawn(弹射物据此忽略发射者)。之后怎么运动、出特效、撞击后报告命中(`projectile_hit`)都是Actor自己的事。
+  生成的Actor**属于执行这个Change的脚本**(UE层`RegisterActorOwner`，Actor上不挂任何东西)：它或它的蓝图之后调`UForeverChangeLibrary::ApplyChange`时`$$self`就是这个脚本，`SendScriptEvent`发的`actor_event`也发回这个脚本。`Instigator`是触发这次执行的Actor(载具脚本响应载具动作=这辆车；蓝图调`ApplyChange`=那个Actor或它的Instigator)，没有就是玩家当前操控的Pawn。可选字段(2026-12-10)：`speed`初速度(UE单位/秒，只对带`UProjectileMovementComponent`的Actor有效，留空=用蓝图里的值)、`lifetime`存活秒数(留空或<=0=不限)。
   UE层执行：`UForeverStoryFrameworkComponent::ApplySpawnActor`。用法见`Resource/Story/weapon_rpg.script`(`weapon_fire`→`spawn_actor`火箭弹)。
 
 ## sound_effect（2026-11-18）
 
 - `sound_effect`(`sound`、`position`、`asset`、`volume`、`pitch`，都是表达式、除`sound`外都可省略)：播放一次音效(纯听觉)。`sound`是**UE音效资产路径**(如`"\"/Game/Asset/Sound/pistol\""`，不含`.`自动补对象名)，游戏里不读磁盘文件；留空=不播放，加载不到=不播放并打一条Warning。
-  位置规则同`spawn_effect`：`position`非空时按`"(x, y, z)"`解析(武器脚本用`$$local.fire`枪口、`projectile_hit`里用`$$local.hit`爆心)，留空=`asset`(缺省=执行脚本所属资产)的位置；都没有则跳过。`volume`/`pitch`是倍率，空=1。
+  位置规则同`spawn_effect`：`position`非空时按`"(x, y, z)"`解析(武器脚本用`$$local.fire`枪口、`actor_event`里用发出方登记的位置，如火箭弹的`$$local.position`爆心)，留空=`asset`(缺省=执行脚本所属资产)的位置；都没有则跳过。`volume`/`pitch`是倍率，空=1。
   UE层执行：`UForeverAssetFrameworkComponent::ApplySoundEffect`(`UGameplayStatics::PlaySoundAtLocation`)。音效由`Tools/Internal/SoundGen/soundgen.py`合成、`Tools/Internal/import_sounds.py`导入成`/Game/Asset/Sound/`下的资产。
 - 用法：`Resource/Story/weapon_*.script`(`weapon_fire`里枪口播枪声，霰弹枪用`$$local.pellet == 0`只播一次)、`weapon_rpg.script`(发射音/爆炸音)、`asset_grenade.script`(爆炸音)。
 
 ## spawn_effect / destroy_asset（2026-11-17）
 
-- `spawn_effect`(`effect`、`scale`、`asset`、`position`、`normal`，都是表达式、都可省略)：生成一次爆炸类特效(纯视觉)。位置：`position`非空时按`"(x, y, z)"`字符串解析(如`$$local.hit`)；
+- `spawn_effect`(`effect`、`scale`、`asset`、`position`、`normal`，都是表达式、都可省略)：生成一次爆炸类特效(纯视觉)。位置：`position`非空时按`"(x, y, z)"`字符串解析(如`$$local.hit`)；**`effect`可以是任意Actor类**(2026-12-10)：主程序`AForeverExplosionEffect`的蓝图子类照旧(只换参数，带镜头震动)；别的Actor类(比如mod里只带一个Niagara组件的Actor)就在该位置生成，+Z朝`normal`，按`scale`缩放，不加镜头震动，之后怎么播、什么时候销毁是它自己的事。生成的Actor同样属于执行这个Change的脚本(规则同`spawn_actor`)。
   留空时取`asset`(缺省=执行脚本所属资产，同`pick_asset`)的场景Actor位置，没有Actor(已被捡进背包/已销毁)打Warning不生成。**没有场景实体的脚本(武器脚本)必须填`position`**。
   `normal`同格式，是特效朝向(冲击波环贴着这个面)，留空=朝上。`effect`是特效**蓝图类路径**(如`"\"/Test/Effect/BP_GrenadeExplosion\""`)，**没有默认特效**：留空=什么都不生成；指定了路径但加载不到=不生成并打一条Warning；`scale`整体缩放，空=1。
   特效蓝图的父类是主程序里的`AForeverExplosionEffect`、只覆盖参数，所以特效可以完全放在mod的UE工程plugin里，见`Forever_Mod/README.md`"用mod提供特效蓝图"。UE层执行：`UForeverAssetFrameworkComponent::ApplySpawnEffect`。

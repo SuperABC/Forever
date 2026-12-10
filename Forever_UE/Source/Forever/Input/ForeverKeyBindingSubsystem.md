@@ -20,13 +20,13 @@
   - `AForeverCharacter::SetupPlayerInputComponent`(`Jump`/`ToggleView`/`Sprint`/`MeetOptionUp`/`MeetOptionDown`/`MeetOptionSelect`/`FireWeapon`/`ReloadWeapon`/`SwitchWeapon1`/`SwitchWeapon2`/`AimWeapon`/`ThrowItem`)。
   - `AForeverPlayerController::BeginPlay`/`SetupInputComponent`(整份`GetBindingContext()`常驻加入Enhanced Input子系统;`TogglePhone`/`ToggleInventory`/`ToggleMap`/`CloseMap`/`TogglePause`绑定,见`Player/ForeverPlayerController.md`)。
   - `UPausePanelWidget::NativeOnKeyDown`(用`GetKey("TogglePause")`取配置后的实际按键——UI Only模式下Enhanced Input不触发,只能自己比对按键)。
-  - `AVehicleElement::SetupPlayerInputComponent`(`Handbrake`/`ExitVehicle`)。
-  - `APlaneElement::SetupPlayerInputComponent`(`ThrottleUp`/`ThrottleDown`/`FreeLook`=C)。
+  - `AVehicleElement::SetupPlayerInputComponent`(`Handbrake`/`ExitVehicle`/`VehiclePrimary`/`VehicleSecondary`/`ThrottleUp`/`ThrottleDown`/`FreeLook`/`MeetOption*`)：所有载具的按键只在这里绑一次，转成 `ControlXxx` 事件，见 `Element/VehicleElement.md`"统一操控"。车/船/飞机/mod 蓝图都不再自己绑键。
 - Mod可扩展点:"可绑定动作"注册表(`GetBindingDefinitions()`)是硬编码在本类里的静态列表,新增数字按键动作时在这里加一条`{名字, 默认键}`即可,不需要改配置文件解析逻辑。
 
-## 飞机专属动作
+## 载具动作
 
-- `ThrottleUp`/`ThrottleDown`：飞机动力，默认`MouseScrollUp/MouseScrollDown`，和`MeetOptionUp/Down`共用滚轮键。只在`APlaneElement::SetupPlayerInputComponent`上绑定(`Started`，每格一次，加减`powerStep`)，别的Pawn不绑，所以不冲突，见`Element/PlaneElement.md`。
-- `FreeLook`(默认C)：按住时视角不自动回正，只绑在`APlaneElement`上。
+都绑在`AVehicleElement`上(2026-12-10统一)，每个动作对应一个可重写的操控事件，具体载具决定用不用：
 
-- `TestNavigate`(默认T，测试)：绑在`AForeverPlayerController`上，随机导航到一个带活动圆的绿化区某个活动圆里的随机一点，见`ForeverPlayerController.md`。
+- `ThrottleUp`/`ThrottleDown`：默认`MouseScrollUp/MouseScrollDown`，和`MeetOptionUp/Down`共用滚轮键。绑`Triggered`(连续滚动每帧都触发；`Started`只有第一格生效)，转成`ControlWheel(±1)`。飞机用来增减动力。
+- `FreeLook`(默认C)：转成`ControlFreeLook`。飞机用来自由环视(按住时视角不自动回正)。
+- `VehiclePrimary`/`VehicleSecondary`(默认鼠标左键/右键)：转成`ControlPrimary`/`ControlSecondary`，默认什么都不做。和步行角色的`FireWeapon`/`AimWeapon`共用鼠标键，各自只在自己的Pawn上绑。

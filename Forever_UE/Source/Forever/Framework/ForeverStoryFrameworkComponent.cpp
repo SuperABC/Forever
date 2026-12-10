@@ -10,15 +10,16 @@
 #include "Framework/ForeverDeathFrameworkComponent.h"
 #include "Element/AssetElement.h"
 #include "Element/CitizenElement.h"
+#include "Element/VehicleElement.h"
 #include "Player/ForeverPlayerController.h"
 #include "Player/ForeverWeaponComponent.h"
-#include "Player/ForeverProjectileBridgeComponent.h"
 #include "Player/ForeverDamage.h"
 #include "Player/ForeverVoiceSubsystem.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/ProjectileMovementComponent.h"
 #include "UI/SectionSpeakingWidget.h"
 #include "UI/BackgroundSpeakingWidget.h"
 #include "UI/SectionOptionWidget.h"
@@ -64,6 +65,8 @@
 #include "map/room.h"
 #include "player/player.h"
 #include "common/implement.h"
+#include "common/json.h"
+#include "common/error.h"
 
 using namespace std;
 
@@ -476,12 +479,151 @@ void UForeverStoryFrameworkComponent::NotifyWeaponFire(Weapon* weapon, const FWe
 	CORE_GUARD_END
 }
 
-void UForeverStoryFrameworkComponent::NotifyProjectileHit(const string& ownerKey, const FVector& hit, const FVector& normal,
-	const string& sufferer) {
-	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::NotifyProjectileHit")
-	if (!story || ownerKey.empty()) return;
-	Script* owner = FindScriptByKey(ownerKey);
-	if (!owner) return;
+void UForeverStoryFrameworkComponent::NotifyVehicleAction(Vehicle* vehicle, AActor* sender, const string& action, const FVector& position, const FVector& direction) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::NotifyVehicleAction")
+	if (!story || !vehicle || action.empty()) return;
+	ActorEvent event(action);
+	event.SetField("vehicle", ValueType(string(vehicle->GetName())));
+	event.SetVec3("position", position.X, position.Y, position.Z);
+	event.SetVec3("direction", direction.X, direction.Y, direction.Z);
+	TGuardValue<TWeakObjectPtr<AActor>> senderScope(eventSender, sender);
+	BroadcastToVehicle(event, vehicle);
+	CORE_GUARD_END
+}
+
+// ---- 任意Actor直接执行Change / 给脚本发事件 ----
+
+UForeverStoryFrameworkComponent::FActorScriptState& UForeverStoryFrameworkComponent::GetActorState(AActor* actor) {
+	FActorScriptState& state = actorStates.FindOrAdd(actor);
+	if (!state.bDestroyHooked) {
+		// Actor销毁时清掉它的登记，免得表越积越大(弱指针键本身不会悬空)。
+		state.bDestroyHooked = true;
+		actor->OnDestroyed.AddUniqueDynamic(this, &UForeverStoryFrameworkComponent::OnScriptActorDestroyed);
+	}
+	return state;
+}
+
+void UForeverStoryFrameworkComponent::OnScriptActorDestroyed(AActor* actor) {
+	actorStates.Remove(actor);
+}
+
+void UForeverStoryFrameworkComponent::RegisterActorOwner(AActor* actor, const ScriptContext& context) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::RegisterActorOwner")
+	if (!actor) return;
+	GetActorState(actor).ownerKey = FindScriptKey(context.self);
+	CORE_GUARD_END
+}
+
+Script* UForeverStoryFrameworkComponent::ResolveActorScript(AActor* caller) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ResolveActorScript")
+	if (!caller) return nullptr;
+	if (const FActorScriptState* state = actorStates.Find(caller)) {
+		if (!state->ownerKey.empty()) return FindScriptByKey(state->ownerKey);
+	}
+	// 没登记过：载具/物品本身有自己的脚本。
+	if (AVehicleElement* vehicleElement = Cast<AVehicleElement>(caller)) {
+		return vehicleElement->GetVehicle() ? vehicleElement->GetVehicle()->GetScript() : nullptr;
+	}
+	if (AAssetElement* assetElement = Cast<AAssetElement>(caller)) {
+		return assetElement->GetAsset() ? assetElement->GetAsset()->GetScript() : nullptr;
+	}
+	CORE_GUARD_END
+	return nullptr;
+}
+
+void UForeverStoryFrameworkComponent::SetActorLocal(AActor* caller, const FString& name, const FString& value) {
+	if (!caller || name.IsEmpty()) return;
+	FActorLocal& local = GetActorState(caller).locals.FindOrAdd(name);
+	local.kind = FActorLocal::EKind::String;
+	local.text = value;
+}
+
+void UForeverStoryFrameworkComponent::SetActorLocal(AActor* caller, const FString& name, double value) {
+	if (!caller || name.IsEmpty()) return;
+	FActorLocal& local = GetActorState(caller).locals.FindOrAdd(name);
+	local.kind = FActorLocal::EKind::Number;
+	local.number = value;
+}
+
+void UForeverStoryFrameworkComponent::SetActorLocal(AActor* caller, const FString& name, const FVector& value) {
+	if (!caller || name.IsEmpty()) return;
+	FActorLocal& local = GetActorState(caller).locals.FindOrAdd(name);
+	local.kind = FActorLocal::EKind::Vector;
+	local.vector = value;
+}
+
+void UForeverStoryFrameworkComponent::ClearActorLocals(AActor* caller) {
+	if (FActorScriptState* state = actorStates.Find(caller)) state->locals.Reset();
+}
+
+void UForeverStoryFrameworkComponent::FillActorLocals(AActor* caller, ActorEvent& event) {
+	const FActorScriptState* state = caller ? actorStates.Find(caller) : nullptr;
+	if (!state) return;
+	for (const TPair<FString, FActorLocal>& pair : state->locals) {
+		const string name = TCHAR_TO_UTF8(*pair.Key);
+		switch (pair.Value.kind) {
+		case FActorLocal::EKind::String: event.SetField(name, ValueType(string(TCHAR_TO_UTF8(*pair.Value.text)))); break;
+		case FActorLocal::EKind::Number: event.SetField(name, ValueType(pair.Value.number)); break;
+		case FActorLocal::EKind::Vector: event.SetVec3(name, pair.Value.vector.X, pair.Value.vector.Y, pair.Value.vector.Z); break;
+		}
+	}
+}
+
+bool UForeverStoryFrameworkComponent::ApplyActorChange(AActor* caller, const FString& changeJson) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ApplyActorChange")
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	if (!story || !framework || changeJson.IsEmpty()) return false;
+
+	// 解析(按文本缓存)：一个对象或一个数组，条目写法同.script的"changes"。写错了是数据错误，只丢这一次调用。
+	const string text = TCHAR_TO_UTF8(*changeJson);
+	auto cached = actorChangeCache.find(text);
+	if (cached == actorChangeCache.end()) {
+		vector<Change*> parsed;
+		ErrorReport report;
+		const bool bParsed = GuardData([&]() {
+			ErrorScope scope(kErrorScopeScript, "apply_change");
+			JsonReader reader;
+			JsonValue root;
+			if (!reader.Parse(text, root, false)) {
+				THROW_EXCEPTION(DataException, "apply_change: invalid JSON: " + text + ".\n");
+			}
+			if (!root.IsArray()) {
+				JsonValue list;
+				list.append(root);
+				root = list;
+			}
+			parsed = Script::ParseChanges(root);
+		}, report);
+		if (!bParsed) {
+			UE_LOG(LogTemp, Warning, TEXT("ApplyChange(%s): %s"), *GetNameSafe(caller), UTF8_TO_TCHAR(report.ToLine().c_str()));
+			parsed.clear(); // 解析失败也记进缓存(空表)，同一段写错的文本不用每帧重新解析、重新报
+		}
+		cached = actorChangeCache.emplace(text, move(parsed)).first;
+		if (!bParsed) return false;
+	}
+	if (cached->second.empty()) return false;
+
+	ActorEvent locals;
+	FillActorLocals(caller, locals);
+	ScriptContext context;
+	context.self = ResolveActorScript(caller);
+	context.system = story->GetSystemScript();
+	context.global = story->GetGlobalScript();
+	context.local = &locals;
+	TGuardValue<TWeakObjectPtr<AActor>> senderScope(eventSender, caller);
+	// 拷一份指针再遍历：执行过程中可能再次进到这里(Change又生成Actor、Actor的BeginPlay又调ApplyChange)，缓存表会增长。
+	const vector<Change*> changes = cached->second;
+	for (Change* change : changes) framework->ApplyChange(change, context);
+	return true;
+	CORE_GUARD_END
+	return false;
+}
+
+bool UForeverStoryFrameworkComponent::SendActorEvent(AActor* caller, const FString& name) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::SendActorEvent")
+	if (!story || !caller || name.IsEmpty()) return false;
+	Script* owner = ResolveActorScript(caller);
+	if (!owner) return false;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	RequestImplement requestImplement(
 		framework ? framework->GetMap() : nullptr,
@@ -491,12 +633,13 @@ void UForeverStoryFrameworkComponent::NotifyProjectileHit(const string& ownerKey
 		framework ? framework->GetIndustry() : nullptr,
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
-	ProjectileHitEvent event;
-	event.SetField("sufferer", ValueType(sufferer));
-	event.SetVec3("hit", hit.X, hit.Y, hit.Z);
-	event.SetVec3("normal", normal.X, normal.Y, normal.Z);
+	ActorEvent event(string(TCHAR_TO_UTF8(*name)));
+	FillActorLocals(caller, event);
+	TGuardValue<TWeakObjectPtr<AActor>> senderScope(eventSender, caller);
 	BroadcastToScript(event, owner, requestImplement);
+	return true;
 	CORE_GUARD_END
+	return false;
 }
 
 void UForeverStoryFrameworkComponent::NotifyAssetResult(bool bGet, const string& type, const string& result, Script* sender) {
@@ -1113,16 +1256,33 @@ void UForeverStoryFrameworkComponent::ApplySpawnActor(const SpawnActorChange* ch
 	if (!change->GetScale().empty()) scale = static_cast<float>(ToDouble(EvaluateExpression(change->GetScale(), context)));
 	if (scale <= 0.f) scale = 1.f;
 
+	float speed = 0.f;
+	if (!change->GetSpeed().empty()) speed = static_cast<float>(ToDouble(EvaluateExpression(change->GetSpeed(), context)));
+	float lifetime = 0.f;
+	if (!change->GetLifetime().empty()) lifetime = static_cast<float>(ToDouble(EvaluateExpression(change->GetLifetime(), context)));
+
 	const FTransform transform(rotation, location, FVector(scale));
-	APawn* instigator = UGameplayStatics::GetPlayerPawn(world, 0);
-	// 延迟生成：BeginPlay之前先把所有者脚本键/Instigator写进去，Actor的BeginPlay里就能用。
+	// Instigator：触发这次执行的Actor(载具脚本响应载具动作=这辆车；蓝图调ApplyChange=那个Actor或它的Instigator)，
+	// 没有(普通脚本事件)就是玩家当前操控的Pawn。弹射物靠它忽略发射者自己。
+	APawn* instigator = nullptr;
+	if (AActor* sender = eventSender.Get()) {
+		instigator = Cast<APawn>(sender);
+		if (!instigator) instigator = sender->GetInstigator();
+	}
+	if (!instigator) instigator = UGameplayStatics::GetPlayerPawn(world, 0);
+	// 延迟生成：BeginPlay之前先登记所属脚本、写好初速度，Actor的BeginPlay里就能调ApplyChange/SendScriptEvent。
 	AActor* actor = world->SpawnActorDeferred<AActor>(actorClass, transform, nullptr, instigator,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!actor) return;
-	if (UForeverProjectileBridgeComponent* bridge = actor->FindComponentByClass<UForeverProjectileBridgeComponent>()) {
-		bridge->OwnerScriptKey = UTF8_TO_TCHAR(FindScriptKey(context.self).c_str());
+	RegisterActorOwner(actor, context);
+	if (speed > 0.f) {
+		if (UProjectileMovementComponent* movement = actor->FindComponentByClass<UProjectileMovementComponent>()) {
+			movement->InitialSpeed = speed;
+			movement->MaxSpeed = FMath::Max(movement->MaxSpeed, speed);
+		}
 	}
 	actor->FinishSpawning(transform);
+	if (lifetime > 0.f) actor->SetLifeSpan(lifetime);
 	CORE_GUARD_END
 }
 
@@ -1882,18 +2042,16 @@ std::string UForeverStoryFrameworkComponent::InterruptBackground(TArray<FPending
 
 void UForeverStoryFrameworkComponent::BeginPlay() {
 	Super::BeginPlay();
-	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BeginPlay")
-	// 弹射物蓝图(mod里)报告命中 -> projectile_hit事件发给所有者脚本。
-	UForeverProjectileBridgeComponent::HitHandler().BindLambda(
-		[this](const FString& ownerKey, const FVector& hit, const FVector& normal, const FString& sufferer) {
-			NotifyProjectileHit(string(TCHAR_TO_UTF8(*ownerKey)), hit, normal, string(TCHAR_TO_UTF8(*sufferer)));
-		});
-	CORE_GUARD_END
 }
 
 void UForeverStoryFrameworkComponent::EndPlay(const EEndPlayReason::Type EndPlayReason) {
 	CORE_GUARD_ALWAYS_BEGIN("UForeverStoryFrameworkComponent::EndPlay")
-	UForeverProjectileBridgeComponent::HitHandler().Unbind();
+	// ApplyActorChange缓存的Change是宿主自己new的，在这里(mod卸载之前)释放；Actor的登记一并清掉。
+	for (auto& entry : actorChangeCache) {
+		for (Change* change : entry.second) delete change;
+	}
+	actorChangeCache.clear();
+	actorStates.Reset();
 	if (UWorld* world = GetWorld()) world->GetTimerManager().ClearTimer(backgroundTimer);
 	backgroundQueue.Reset();
 	StopVoice(foregroundVoice);

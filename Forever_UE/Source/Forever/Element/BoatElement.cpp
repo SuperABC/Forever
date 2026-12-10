@@ -101,39 +101,11 @@ void ABoatElement::UnPossessed()
 	Super::UnPossessed();
 }
 
-void ABoatElement::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+void ABoatElement::ControlMove_Implementation(FVector2D axis)
 {
-	// 故意绕过AVehicleElement::SetupPlayerInputComponent(它把W/S绑成车的油门/刹车，并绑手刹)，直接用APawn的。
-	APawn::SetupPlayerInputComponent(PlayerInputComponent);
-
-	UEnhancedInputComponent* enhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent);
-	if (!enhancedInput) return;
-
-	enhancedInput->BindAction(moveAction, ETriggerEvent::Triggered, this, &ABoatElement::MoveBoat);
-	enhancedInput->BindAction(moveAction, ETriggerEvent::Completed, this, &ABoatElement::StopMoveBoat);
-	enhancedInput->BindAction(moveAction, ETriggerEvent::Canceled, this, &ABoatElement::StopMoveBoat);
-	enhancedInput->BindAction(lookAction, ETriggerEvent::Triggered, this, &ABoatElement::LookBoat);
-	enhancedInput->BindAction(mouseLookAction, ETriggerEvent::Triggered, this, &ABoatElement::LookBoat);
-
-	BindExitInput(enhancedInput); // Q：短按下船，被挡住时长按强制下船(基类)
-}
-
-void ABoatElement::MoveBoat(const FInputActionValue& value)
-{
-	const FVector2D movement = value.Get<FVector2D>();
-	throttleCmd = movement.Y; // W(Y>0)=前进，S(Y<0)=后退
-	steerCmd = movement.X;    // D(X>0)=右转
-}
-
-void ABoatElement::StopMoveBoat(const FInputActionValue& value)
-{
-	throttleCmd = 0.f;
-	steerCmd = 0.f;
-}
-
-void ABoatElement::LookBoat(const FInputActionValue& value)
-{
-	Look(value); // 基类：只转相机(cameraBoom跟控制器旋转)，不转船
+	throttleCmd = axis.Y; // W(Y>0)=前进，S(Y<0)=后退
+	steerCmd = axis.X;    // D(X>0)=右转
+	// 松开时基类会再发一次(0,0)，油门和舵一起归零。
 }
 
 void ABoatElement::BuildAutoPoints()

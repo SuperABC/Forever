@@ -58,7 +58,7 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
   `param`是每次启动由剧情传入的动态参数（经`Puzzle::SetParam`→`PuzzleMod::SetParam`），跟`config.json` `puzzle_mods`的静态args是两回事，也不进存档（谜题进行中不能存档）。
 - **`ApplyEnterVehicle` / `ApplyBoardVehicle` / `ApplyLeaveVehicle` / `ApplyForceLeave`**：求值载具名后转发给`UForeverTrafficFrameworkComponent`的同名方法（`ApplyForceLeave`的载具名可为空，`bForce=true`）。
 - **`ApplyOpenShop`**：由执行Change的Job脚本反查所属组织，打开商店界面并让它记住该组织（购买时付款给它）。
-- **`ApplySpawnActor`**（`spawn_actor`，2026-11-18）：求值蓝图类路径(不含`.`补`_C`)/`position`/`direction`(+X朝向)/`scale`，`SpawnActorDeferred`生成；Actor带`UForeverProjectileBridgeComponent`时把`OwnerScriptKey`设成执行Change的脚本的稳定键(`FindScriptKey(context.self)`)，`Instigator`=玩家0的Pawn，再`FinishSpawning`。类加载不到/位置无效只打Warning。
+- **`ApplySpawnActor`**（`spawn_actor`，2026-11-18；2026-12-10改）：求值蓝图类路径(不含`.`补`_C`)/`position`/`direction`(+X朝向)/`scale`/`speed`/`lifetime`，`SpawnActorDeferred`生成。`Instigator`=触发这次执行的Actor(`GetEventSender()`，是Pawn就用它，否则用它的Instigator)，没有就是玩家当前操控的Pawn。生成后`RegisterActorOwner(actor, context)`登记它属于执行这个Change的脚本；`speed`>0且Actor带`UProjectileMovementComponent`时在`FinishSpawning`之前写`InitialSpeed`；`lifetime`>0时`SetLifeSpan`。加载不到类/位置无效：打Warning跳过。
 - **`ApplyPayWage`**：该组织给被操控市民发一笔工资（`Economy::PayWage`，代扣所得税）。玩家有没有真的去上班不影响每日工资结算，这是手动打工额外拿的一份。
 
 ## Dialog展示：排队 + 分支选项
@@ -163,3 +163,19 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 - **`UpdatePlayerLocation(address, vehicle)`**(2026-11-29)：`AForeverFrameworkActor::Tick`每帧在`UpdatePlayerName`后调，第一次和变化时写`system.player.address`(`Player::GetCurrentRoom()->GetAddress()`，不在房间里为空；驾驶时是车所在的房间)和`system.player.vehicle`(玩家Possess的`AVehicleElement`/`ATransitVehicleElement`对应Core `Vehicle::GetName()`，驾驶或搭乘都算，步行为空)。`system.player.room`是房间名(不唯一)，要判断"到没到某个房间"用`address`和`record_object`拿到的地址比；进出房间事件只发给房间自己的脚本，主线脚本用`real`计时器轮询这两个变量(新手教学的写法)。
 - **`ReclaimDialogFocus()`**(2026-11-29)：手机/背包开着时脚本弹出前台对话(回复短信触发`receive_sms`、使用物品触发`use_asset`)，对话开始时记下的焦点是那个面板；面板关闭时它自己切回`GameOnly`+视口焦点，对话就收不到空格/点击，剧情卡住。所以`UPhoneWidget::ClosePhone`/`UInventoryWidget::ClosePanel`在切回游戏后调静态版`ReclaimDialogFocus(this)`：有前台对话就清掉`savedFocus`/`bSavedCursor`(对话结束回游戏)并`ShowCurrentItem()`重新切UIOnly、把焦点给当前台词/分支；没有对话什么都不做。别的会和脚本对话同时开着的面板关闭时也照这样调。
 - **`ForEachScript(includeMain, category, visit)`**(2026-11-29)：从`BroadcastToAllScripts`抽出来的全部脚本遍历(顺序：主线、组织/岗位、市民Scheduler、载具、门、电梯、建筑、房间、园区、资产快照)，`visit(script, asset)`的asset只对资产脚本非空(`BroadcastToAllScripts`据此处理资产的`game_start`只发一次)。**`GetActiveTasks()`**用它拼出所有脚本的`Script::GetTask()`，给Tab暂停页的"当前目标"(`UI/PausePanelWidget.md`)。
+
+## 载具动作(actor_event，2026-12-10)
+
+`NotifyVehicleAction(vehicle, action, position, direction)`：`AVehicleElement::SendVehicleAction`调用，构造`ActorEvent(action)`(`$$local.name`/`vehicle`/`position`/`direction`)，用`BroadcastToVehicle`只发给这辆车自己的脚本。事件说明见`Dependence/story/event.md`。
+
+## 任意Actor直接执行Change / 发事件（2026-12-10）
+
+`UForeverChangeLibrary`(蓝图函数库，`Mod/ForeverChangeLibrary.md`)的实现都在这里：
+
+- **所属脚本**：`actorStates`(`TMap<TWeakObjectPtr<AActor>, FActorScriptState>`)记每个Actor的所属脚本键(`FindScriptKey`的稳定键)和局部变量。`RegisterActorOwner`由`ApplySpawnActor`和`UForeverAssetFrameworkComponent::ApplySpawnEffect`在生成Actor时调。第一次给某个Actor建记录时挂它的`OnDestroyed`(`OnScriptActorDestroyed`)，销毁时删记录；`EndPlay`整张清掉。Actor上不加任何组件。
+- **`ResolveActorScript(caller)`**：登记过的按键`FindScriptByKey`(脚本已经没了=空)；没登记的，`AVehicleElement`取`Vehicle::GetScript()`、`AAssetElement`取`Asset::GetScript()`；都不是返回空。
+- **局部变量**：`SetActorLocal`三个重载(字符串/数字/向量)、`ClearActorLocals`。用的时候`FillActorLocals`填进一个`ActorEvent`当`$$local`(向量走`SetVec3`，同时有字符串形式和分量)。
+- **`ApplyActorChange(caller, json)`**：JSON是一个对象或数组，`Script::ParseChanges`解析；解析结果按文本存在`actorChangeCache`里，`EndPlay`时统一`delete`。不能用完就删：有的Change执行后还会被别处留着指针(对话、延迟执行的)。解析失败(`GuardData`接住`DataException`)打Warning、返回false，并把空结果也缓存，同一段写错的文本不会每帧重新解析重新报。执行时`context.self`=所属脚本(可以为空，表达式里`$$self`读不到)，逐个交给`AForeverFrameworkActor::ApplyChange`。
+- **`SendActorEvent(caller, name)`**：所属脚本为空返回false；否则构造`ActorEvent(name)`+局部变量，`BroadcastToScript`。
+- **`GetEventSender()`**：上面两个入口和`NotifyVehicleAction`执行期间，`eventSender`(弱指针，`TGuardValue`设置/恢复，支持嵌套)记着是哪个Actor触发的，`ApplySpawnActor`用它定`Instigator`。
+- 原来弹射物专用的`NotifyProjectileHit`和`UForeverProjectileBridgeComponent`的静态委托已删除。

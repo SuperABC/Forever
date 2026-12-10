@@ -25,6 +25,8 @@
 #include "Player/ForeverVoiceSubsystem.h"
 #include "UI/FadeSubsystem.h"
 #include "Mod/ForeverSaveSubsystem.h"
+#include "Mod/ForeverChangeLibrary.h"
+#include "Mod/ForeverModSubsystem.h"
 #include "Framework/ForeverPopulaceFrameworkComponent.h"
 #include "Framework/ForeverBuildingFrameworkComponent.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
@@ -41,6 +43,10 @@
 #include "Engine/DirectionalLight.h"
 #include "Components/LightComponent.h"
 #include "NavigationSystem.h"
+#include "UnrealClient.h"
+#include "Particles/ParticleSystemComponent.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 
 #include "common/random.h"
 #include "map/map.h"
@@ -71,6 +77,8 @@ void UForeverTestSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestOut="), OutDir);
 	FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestPerfSeconds="), PerfSeconds);
 	FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestSkipDays="), SkipDays);
+	FString LoadClassList;
+	if (FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestLoadClass="), LoadClassList, false)) LoadClassList.ParseIntoArray(LoadClassPaths, TEXT(","));
 	IFileManager::Get().MakeDirectory(*OutDir, true);
 	StartSeconds = FPlatformTime::Seconds();
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UForeverTestSubsystem::Tick), 0.0f);
@@ -181,6 +189,12 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 	case EPhase::SkipRun:
 		TickSkip();
 		break;
+	case EPhase::DriveRun:
+		TickDrive(DeltaTime);
+		break;
+	case EPhase::DriveAi:
+		TickDriveAi(DeltaTime);
+		break;
 	case EPhase::SaveLoadSave:
 		RunSaveLoadSave();
 		break;
@@ -226,7 +240,10 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 
 void UForeverTestSubsystem::BeginTimedSuites()
 {
-	if (WantSuite(TEXT("skip"))) {
+	if (WantSuite(TEXT("drive"))) {
+		BeginDrive();
+	}
+	else if (WantSuite(TEXT("skip"))) {
 		BeginSkip();
 	}
 	else if (WantSuite(TEXT("perform"))) {
@@ -361,9 +378,11 @@ void UForeverTestSubsystem::WriteReport(const FString& Suite)
 	for (int32 i = ReportedChecks; i < Checks.Num(); i++) if (!Checks[i].bPassed) Failed++;
 	FString Json = FString::Printf(TEXT("{\n  \"suite\": \"ue_%s\",\n  \"passed\": %d,\n  \"failed\": %d,\n  \"checks\": [\n"), *Suite,
 		Checks.Num() - ReportedChecks - Failed, Failed);
+	// ReplaceCharWithEscapedChar把单引号也转成\'，这在JSON里不合法(整份报告会读不出来)，转完再换回来。
+	auto JsonEscape = [](const FString& Text) { return Text.ReplaceCharWithEscapedChar().Replace(TEXT("\\'"), TEXT("'")); };
 	for (int32 i = ReportedChecks; i < Checks.Num(); i++) {
-		Json += FString::Printf(TEXT("    {\"name\": \"%s\", \"passed\": %s, \"detail\": \"%s\"}%s\n"), *Checks[i].Name.ReplaceCharWithEscapedChar(),
-			Checks[i].bPassed ? TEXT("true") : TEXT("false"), *Checks[i].Detail.ReplaceCharWithEscapedChar(), i + 1 < Checks.Num() ? TEXT(",") : TEXT(""));
+		Json += FString::Printf(TEXT("    {\"name\": \"%s\", \"passed\": %s, \"detail\": \"%s\"}%s\n"), *JsonEscape(Checks[i].Name),
+			Checks[i].bPassed ? TEXT("true") : TEXT("false"), *JsonEscape(Checks[i].Detail), i + 1 < Checks.Num() ? TEXT(",") : TEXT(""));
 	}
 	Json += TEXT("  ],\n  \"metrics\": [\n");
 	for (int32 i = ReportedMetrics; i < Metrics.Num(); i++) {

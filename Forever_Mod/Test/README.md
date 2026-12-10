@@ -9,6 +9,7 @@
 - **资源目录**：`resource_paths`加上：
   - `Forever_Mod/Test/Resource`：测试剧情脚本，以及Mohar小楼的楼层模板(`.layout`)。
   - `Forever_Mod/Test/UE/Test`：迷你UE工程，里面的插件提供测试用的UE资产(Mohar小楼的模型和材质也在这里)。编辑器里直接用插件目录；打包版的游戏要用它`pak.bat`打出来的pak。
+    这个工程没有C++源码、不用编译：里面放的是主工程编好的`Forever`模块(`Scripts/update_forever_binaries.ps1`从主工程拷，`pak.bat`每次自动跑)，所以能打开、cook父类在主程序里的蓝图(载具、特效)。要用主程序的编辑器工具生成的资产(坦克的蓝图和特效)是在主工程的编辑器里生成、直接存进这个工程的插件目录的。做法见`Forever_Mod/README.md`"用mod提供载具(含蓝图)"。
 - **剧情**：
   - `story_scripts`里写`Forever_Mod/Test/Resource/test.script`。
   - `main_story`写`script_test`。
@@ -42,11 +43,30 @@
   - 要有低密度住宅区(自动放置只在这种分区里，和别墅一起按权重竞争，出现得不多)。
   - `resource_paths`里要有`Forever_Mod/Test/Resource`(楼层模板)和迷你UE工程(模型)；没有模型时楼只剩房间和导航，看不到外观。
 - **用到的资源**：`Resource/3rdparty_mohar_fg1/fu2/fu3/fu4.layout`(各层的楼层模板)，迷你UE工程插件里的`Mohar`文件夹(模型、材质、贴图)。
-- **署名**："Mohar" by Francesco Coldesina，CC BY 4.0(https://www.fab.com/listings/caa6e576-14b7-4717-9fa6-6b482ee5828c)。
+- **署名**："Mohar" by Francesco Coldesina，CC BY 4.0，已修改(https://www.fab.com/listings/caa6e576-14b7-4717-9fa6-6b482ee5828c)。
+
+## `vehicle_tank` 坦克
+
+- **写在**：`vehicle_mods`。
+- **作用**：一辆可以开的 T-34-85 坦克，种类是卡车：出现在卡车车位里，组织的送货卡车也可能是它(由 AI 驾驶)。
+- **怎么开**：靠近选"上车"。W/S 前进/倒车，A/D 转向(停着的时候是原地转，走着的时候是拐弯)，空格刹车，Q 下车。
+  转动镜头，炮塔会慢慢跟过去；鼠标左键开炮(每 3 秒一发)，炮弹落点爆炸并伤到附近的市民。行驶时排气管冒烟。
+- **参数**：无专有参数。可用`--seed`。
+- **使用前提**：
+  - `resource_paths`里要有`Forever_Mod/Test/Resource`(开炮脚本`vehicle_tank.script`)和迷你UE工程(模型、蓝图、特效)。没有蓝图时这种车生成不出来，日志里有加载失败的警告。
+  - 地图上要有卡车车位(工业区的仓库、工厂等)。
+- **用到的资源**：`Resource/vehicle_tank.script`；迷你UE工程插件里的`T-34-85`文件夹(`Models`/`Materials`/`Textures`是模型，`Actor`是坦克、轮子、炮弹三个蓝图，`Effects`是排气烟和爆炸)。
+- **怎么改**：速度、转向力度、炮塔转速、开炮间隔等数值在`UE/Test/Scripts/make_tank_blueprints.py`顶部，改完在**主工程**的编辑器里重跑这个脚本(命令见脚本开头)，再跑`pak.bat`；设计和已知限制见`Cpp/Test/vehicle_tank.md`，模型怎么来的见`UE/Test/Scripts/TANK.md`。
+- **署名**："KCISA - T-34-85" by kcisa，CC BY 4.0，已修改(https://www.fab.com/listings/8aa6220b-b15a-4f90-b614-ee1756230671)。
+
+## 第三方资产的来源和许可
+
+这个 mod 带的第三方 UE 资产(Mohar 小楼、T-34-85 坦克)的来源、许可和署名清单在`UE/Test/Plugins/Test/Content/SOURCE.md`，加新的第三方资产时在那里补一行。
 
 ## 资源文件(`Resource/`)
 
 - `3rdparty_mohar_fg1/fu2/fu3/fu4.layout`：Mohar小楼各层的楼层模板，房间和行人导航按模型实测画的，模型或缩放规则改了要一起改。
+- `vehicle_tank.script`：坦克的开炮脚本(坦克蓝图发"fire"事件，这里放音效并生成炮弹)。
 - `test.script`：测试剧情。开局设好时间流速、发装备，最后一项是`control`占位。
 - `config_test.json`：完整的测试配置，`main_story`是`script_test`，剧情只挂`test.script`。
 - 下面几份是针对单个系统的小配置，同样可以用"读取配置"加载：

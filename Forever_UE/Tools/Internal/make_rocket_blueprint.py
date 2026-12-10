@@ -57,5 +57,7 @@ for key, value in OVERRIDES.items():
     default_object.set_editor_property(key, value)
 
 unreal.BlueprintEditorLibrary.compile_blueprint(blueprint)
-unreal.EditorAssetLibrary.save_asset(PATH)
+# only_if_is_dirty=False：参数没变时也强制存盘。C++父类增删了组件之后要靠重新存盘把蓝图里旧的子对象引用清掉，
+# 否则每次加载都报"Unable to load ... because its class does not exist"(2026-12-10删桥接组件时踩到)。
+unreal.EditorAssetLibrary.save_asset(PATH, only_if_is_dirty=False)
 log("saved " + PATH)

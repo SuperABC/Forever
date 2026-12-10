@@ -1257,34 +1257,39 @@ void WeaponFireEvent::SetVec3(const std::string& name, double x, double y, doubl
 	StoreVec3(fields, name, x, y, z);
 }
 
-ProjectileHitEvent::ProjectileHitEvent() {
+ActorEvent::ActorEvent(std::string name) :
+	name(move(name)) {
 
 }
 
-ProjectileHitEvent::~ProjectileHitEvent() {
+ActorEvent::~ActorEvent() {
 
 }
 
-const string& ProjectileHitEvent::GetType() const {
-	static const string type = "projectile_hit";
+const string& ActorEvent::GetType() const {
+	static const string type = "actor_event";
 	return type;
 }
 
-bool ProjectileHitEvent::Match(Event* e, const ScriptContext& context) {
-	return Event::Match(e, context);
+bool ActorEvent::Match(Event* e, const ScriptContext& context) {
+	if (!Event::Match(e, context)) return false;
+
+	auto* other = static_cast<ActorEvent*>(e);
+	return MatchLocationField(name, other->name, context);
 }
 
-bool ProjectileHitEvent::GetLocalValue(const string& key, const ValueReceiver& receive) const {
+bool ActorEvent::GetLocalValue(const string& key, const ValueReceiver& receive) const {
+	if (key == "name") { receive(ValueType(name)); return true; }
 	auto it = fields.find(key);
 	if (it == fields.end()) return false;
 	{ receive(it->second); return true; }
 }
 
-void ProjectileHitEvent::SetField(const std::string& name, ValueType value) {
+void ActorEvent::SetField(const std::string& name, ValueType value) {
 	fields[name] = move(value);
 }
 
-void ProjectileHitEvent::SetVec3(const std::string& name, double x, double y, double z) {
+void ActorEvent::SetVec3(const std::string& name, double x, double y, double z) {
 	StoreVec3(fields, name, x, y, z);
 }
 

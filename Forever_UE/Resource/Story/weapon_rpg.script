@@ -1,10 +1,10 @@
 {
 	// 火箭筒：开火(weapon_fire事件，UE层只提供枪口位置fire、枪口到瞄准点的方向direction、瞄准射线交点hit等)后
-	//   1. 记下开火者(self.shooter)和武器种类(self.weapon)，爆炸时作为击杀信息的凶手/武器(projectile_hit事件里没有这两项)；
+	//   1. 记下开火者(self.shooter)和武器种类(self.weapon)，爆炸时作为击杀信息的凶手/武器(火箭弹发回来的actor_event里没有这两项)；
 	//   2. sound_effect在枪口播发射音效(/Game/Asset/Sound/rocket_launch)；
 	//   3. spawn_actor在枪口(fire)放出火箭弹蓝图Actor，朝向瞄准点(direction=枪口→hit)。之后火箭弹怎么飞(加速/尾焰)、撞到东西后的爆炸特效
 	//      都是Actor自己的事；它通过桥组件(OwnerScriptKey=本脚本)把命中报回来。
-	// 火箭弹撞上任何东西后发projectile_hit事件(local：hit爆心/normal法线/sufferer被直接命中的市民)，这里用area_damage结算范围伤害
+	// 火箭弹撞上任何东西后发actor_event事件(name="hit"，local：position爆心/normal法线/target被直接命中的市民)，这里用area_damage结算范围伤害
 	// (爆炸特效已由火箭弹Actor在撞击点生成，不在这里放)；同一个里程碑里先用sound_effect在爆心播爆炸音效(rocket_explosion)。
 	// 飞行持续音效不走脚本：火箭弹Actor自己在Tick里用UE的音频组件连续播放(见ForeverRocketProjectile.md)。area_damage：半径800cm、中心伤害250、判断遮挡、线性衰减。数值是估计起点，等PIE里调。
 	// 火箭弹蓝图见Forever_UE/Tools/Internal/make_rocket_blueprint.py，蓝图不存在时不生成并打Warning。
@@ -27,14 +27,14 @@
 		},
 		{
 			"milestone": "explode",
-			"triggers": [ { "type": "projectile_hit" } ],
+			"triggers": [ { "type": "actor_event", "name": "\"hit\"" } ],
 			"visible": false,
 			"drop": "false",
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "sound_effect", "sound": "\"/Game/Asset/Sound/rocket_explosion\"", "position": "$$local.hit" },
-				{ "type": "area_damage", "position": "$$local.hit", "radius": "800", "damage": "250", "occlusion": "true", "power": "1",
+				{ "type": "sound_effect", "sound": "\"/Game/Asset/Sound/rocket_explosion\"", "position": "$$local.position" },
+				{ "type": "area_damage", "position": "$$local.position", "radius": "800", "damage": "250", "occlusion": "true", "power": "1",
 					"source": "$$self.shooter", "weapon": "$$self.weapon" }
 			],
 			"dialogs": [],

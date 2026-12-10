@@ -51,10 +51,90 @@ public:
 	USkeletalMeshComponent* GetCarMesh() const { return carMesh; }
 	UChaosWheeledVehicleMovementComponent* GetVehicleMovement() const { return vehicleMovement; }
 
-	// 油门/刹车/转向/手刹的统一入口：玩家WASD(Move/StopMove/Handbrake)和AI Controller
-	// (AVehicleCommandController)走同一条路，AI开车和手动开车的输入语义完全一致。
+	// 油门/刹车/转向/手刹的统一入口：玩家WASD(ControlMove的默认实现)和AI Controller(AVehicleCommandController)
+	// 走同一条路。它们只是转发给可重写的ControlDrive/ControlBrake事件(见下面"统一操控")，所以蓝图或C++子类
+	// 重写这两个事件之后，AI开这辆车和玩家开走的是同一套逻辑。
 	void SetDriveInput(float throttle, float brake, float steer);
 	void SetHandbrake(bool bOn);
+
+	// ---- 统一操控(2026-12-10，见VehicleElement.md"统一操控") ----
+	// 所有按键只在本类的SetupPlayerInputComponent里注册一次；每种输入对应下面一个事件，蓝图子类和C++子类
+	// (C++里重写XXX_Implementation)按需重写，不重写的就是默认行为。本类不认识任何具体车型。
+	// 搭乘模式(bRideMode)下除ControlLook/ControlFreeLook外都不触发。
+
+	// WASD(IA_Move)：axis.X=右(D)为正，axis.Y=前(W)为正；松开时会再触发一次(0,0)。
+	// 默认：Y>=0 -> ControlDrive(Y, 0, X)；Y<0 -> ControlDrive(0, -Y, X)。
+	UFUNCTION(BlueprintNativeEvent, Category = "Vehicle|Control")
+	void ControlMove(FVector2D axis);
+	// 抽象驾驶指令(油门0~1、刹车0~1、转向-1~1)：玩家(ControlMove的默认实现)和AI(SetDriveInput)都走这里。
+	// 默认：ApplyDriveInput(原样交给Chaos的油门/刹车/转向，刹车在低速时是倒挡)。
+	UFUNCTION(BlueprintNativeEvent, Category = "Vehicle|Control")
+	void ControlDrive(float throttle, float brake, float steer);
+	// 鼠标/手柄视角。默认：只转相机(控制器旋转)，不转车身。
+	UFUNCTION(BlueprintNativeEvent, Category = "Vehicle|Control")
+	void ControlLook(FVector2D axis);
+	// 空格(Handbrake)按下/松开；AI的SetHandbrake也走这里。默认：ApplyHandbrake。
+	UFUNCTION(BlueprintNativeEvent, Category = "Vehicle|Control")
+	void ControlBrake(bool bPressed);
+	// 鼠标左键(VehiclePrimary)/右键(VehicleSecondary)按下/松开。默认什么都不做。
+	UFUNCTION(BlueprintNativeEvent, Category = "Vehicle|Control")
+	void ControlPrimary(bool bPressed);
+	UFUNCTION(BlueprintNativeEvent, Category = "Vehicle|Control")
+	void ControlSecondary(bool bPressed);
+	// 滚轮(ThrottleUp/ThrottleDown)：每个有滚动的帧触发一次，direction=+1上/-1下。默认什么都不做。
+	UFUNCTION(BlueprintNativeEvent, Category = "Vehicle|Control")
+	void ControlWheel(float direction);
+	// C键(FreeLook)按下/松开。默认什么都不做。
+	UFUNCTION(BlueprintNativeEvent, Category = "Vehicle|Control")
+	void ControlFreeLook(bool bPressed);
+
+	// ---- 给蓝图/子类调用的通用接口(不含任何车型判断) ----
+
+	// 把油门/刹车/转向原样交给Chaos(ControlDrive的默认实现)，并解除驻车。
+	UFUNCTION(BlueprintCallable, Category = "Vehicle|Actuator")
+	void ApplyDriveInput(float throttle, float brake, float steer);
+	// Chaos手刹(ControlBrake的默认实现)。
+	UFUNCTION(BlueprintCallable, Category = "Vehicle|Actuator")
+	void ApplyHandbrake(bool bOn);
+	// 让一组轮子(WheelSetups下标)按目标线速度转(UE单位/秒，正=前进)：每个轮子的驱动扭矩=gain*(目标-当前轮缘线速度)，
+	// 限幅到±maxTorque(牛·米)，覆盖引擎给这个轮子的扭矩，并清掉这个轮子的刹车覆盖、解除驻车。要每帧(或每次指令变化)调。
+	// 两组轮子给不同的目标速度就是差速转向。只在有控制器(玩家或AI)时可靠：目标速度非零的帧会顺带阻止Chaos让整车睡眠(见Tick)。
+	UFUNCTION(BlueprintCallable, Category = "Vehicle|Actuator")
+	void DriveWheelsAtSpeed(const TArray<int32>& wheels, float targetSpeed, float gain, float maxTorque);
+	// 给一组轮子刹车扭矩(牛·米)，驱动扭矩覆盖成0。
+	UFUNCTION(BlueprintCallable, Category = "Vehicle|Actuator")
+	void BrakeWheels(const TArray<int32>& wheels, float brakeTorque);
+	// 取消所有轮子的扭矩覆盖，回到Chaos自己的引擎/刹车。没人开(驻车/UnPossessed)和切运动学时本类会自己调。
+	UFUNCTION(BlueprintCallable, Category = "Vehicle|Actuator")
+	void ClearWheelOverride();
+	// 某个轮子的轮缘线速度(UE单位/秒，正=前进)；下标无效或物理还没起来返回0。
+	UFUNCTION(BlueprintPure, Category = "Vehicle|Actuator")
+	float GetWheelSpeed(int32 wheel) const;
+	// 镜头(玩家控制器的旋转)相对车身的朝向；不是玩家在开(没人开/AI在开)返回0。Yaw正=镜头朝车头右侧，Pitch正=朝上。
+	UFUNCTION(BlueprintPure, Category = "Vehicle|Actuator")
+	FRotator GetLookRotationLocal() const;
+
+	// 给任意骨骼叠加一个局部变换(在骨骼自己的参考姿势坐标系里：先缩放、再旋转、再平移)，一直保持到再次设置或ClearBoneTransform。
+	// 由UVehicleWheelAnimInstance每帧应用。物理资产里设成"跟随动画"(Kinematic)的碰撞体会跟着骨骼一起动。
+	// 通用的骨骼驱动：炮塔、机械臂、车门、液压杆都用它，本类不区分是什么。轮子骨骼(WheelSetups里的)不要用它，轮子由物理驱动。
+	UFUNCTION(BlueprintCallable, Category = "Vehicle|Actuator")
+	void SetBoneTransform(FName bone, FVector location, FRotator rotation, FVector scale);
+	UFUNCTION(BlueprintCallable, Category = "Vehicle|Actuator")
+	void ClearBoneTransform(FName bone);
+	// 骨骼链位移：名字以prefix开头的骨骼按名字排序成一圈(必须同一个父骨骼)，每根向后数第stride根的参考姿势插值，
+	// 插值比例=phase的小数部分。phase每走过1，每根骨骼正好到了第stride根的位置，画面和phase=0相同，所以phase可以一直累加。
+	// 履带板、传送带、链条用：stride=同型的板隔几块重复一次。SetBoneTransform的批量版(一条链几十上百根，逐根调太慢)。
+	UFUNCTION(BlueprintCallable, Category = "Vehicle|Actuator")
+	void SetBoneChainPhase(FName prefix, float phase, int32 stride = 1);
+	// 给这辆车自己的脚本发actor_event事件(见Dependence/story/event.md)：$$local.name=action，
+	// position/direction=socket(插槽或骨骼名，NAME_None=车身原点)的世界位置和朝向(+X)，vehicle=载具名。脚本再执行Change。
+	UFUNCTION(BlueprintCallable, Category = "Vehicle|Actuator")
+	void SendVehicleAction(FName action, FName socket);
+
+	// 动画实例每帧读(游戏线程)。
+	const TMap<FName, FTransform>& GetBoneTransforms() const { return boneTransforms; }
+	struct FBoneChainPhase { float phase = 0.f; int32 stride = 1; };
+	const TMap<FName, FBoneChainPhase>& GetBoneChains() const { return boneChains; }
 	// 驻车(Chaos ParkingEnabled)：不需要Controller、一直保持。没人开的车必须开着，SetDriveInput会自动解除。
 	void SetParked(bool bParked);
 
@@ -69,6 +149,7 @@ public:
 	bool IsKinematicMode() const { return bKinematicMode; }
 	void ResumePhysics(const FVector& velocity);
 	// 当前沿车头方向的速度(UE单位/秒)，运动学模式下返回0。
+	UFUNCTION(BlueprintPure, Category = "Vehicle|Actuator")
 	float GetForwardSpeed() const;
 	// 前后轮轴距(UE单位)，取不到轮子骨骼时返回0。
 	float ComputeWheelbase() const;
@@ -140,29 +221,26 @@ protected:
 	void PushNearbyCharacters();
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
-	// W/S(movement.Y)按正负分别转成油门/刹车(不能把S当负油门，否则无法倒车)，A/D转向，见VehicleElement.md。
-	void Move(const FInputActionValue& value);
-
-	// WSAD松开(Completed/Canceled)时三个输入归零(Triggered在输入回到(0,0)后不再触发，不归零会停在最后一个值)。
-	void StopMove(const FInputActionValue& value);
-
-	// 鼠标/手柄视角——只转相机(cameraBoom的bUsePawnControlRotation)，不转车身。
-	void Look(const FInputActionValue& value);
+	// 各事件的默认实现(C++子类重写这些)。
+	virtual void ControlMove_Implementation(FVector2D axis);
+	virtual void ControlDrive_Implementation(float throttle, float brake, float steer);
+	virtual void ControlLook_Implementation(FVector2D axis);
+	virtual void ControlBrake_Implementation(bool bPressed);
+	virtual void ControlPrimary_Implementation(bool bPressed) {}
+	virtual void ControlSecondary_Implementation(bool bPressed) {}
+	virtual void ControlWheel_Implementation(float direction) {}
+	virtual void ControlFreeLook_Implementation(bool bPressed) {}
 
 	// Q键：转发给UForeverTrafficFrameworkComponent::ExitVehicle(带下车点碰撞检测)。
 	void ExitVehicle();
 	// 长按Q到forceExitHoldSeconds：强制下车(ExitVehicle(controller, true)，不做遮挡判定、在车周围找空位落脚)。
 	void ForceExitVehicle();
-	// 绑Q键(Started=按下即普通下车并开始计长按，Completed/Canceled=松开)。车/船/飞机各自的SetupPlayerInputComponent都调它。
+	// 绑Q键(Started=按下即普通下车并开始计长按，Completed/Canceled=松开)。
 	void BindExitInput(class UEnhancedInputComponent* enhancedInput);
 
 	// 普通下车被挡住时继续按住Q多少秒(现实时间)强制下车。
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	float forceExitHoldSeconds = 1.0f;
-
-	// 空格手刹：绑在Started/Completed(两态开关，没有连续模拟量，不用Triggered)。
-	void Handbrake(const FInputActionValue& value);
-	void StopHandbrake(const FInputActionValue& value);
 
 	// 搭乘模式下选项列表的上下/确认(键位同市民对话选项)，同ATransitVehicleElement。
 	void MeetOptionFocusUp();
@@ -197,6 +275,31 @@ protected:
 	TObjectPtr<UInputMappingContext> inputLookMapping;
 
 private:
+	// 按键回调(只在SetupPlayerInputComponent里绑一次)：判断搭乘模式后转发给对应的ControlXxx事件。
+	// IA_Move的Triggered在输入回到(0,0)后不再触发，所以松开(Completed/Canceled)时补发一次ControlMove(0,0)。
+	void InputMove(const FInputActionValue& value);
+	void InputMoveStop(const FInputActionValue& value);
+	void InputLook(const FInputActionValue& value);
+	void InputBrakePressed();
+	void InputBrakeReleased();
+	void InputPrimaryPressed();
+	void InputPrimaryReleased();
+	void InputSecondaryPressed();
+	void InputSecondaryReleased();
+	void InputWheelUp();
+	void InputWheelDown();
+	void InputFreeLookPressed();
+	void InputFreeLookReleased();
+
+	// SetBoneTransform/SetBoneChainPhase登记的数据，UVehicleWheelAnimInstance每帧在游戏线程拷走。
+	TMap<FName, FTransform> boneTransforms;
+	TMap<FName, FBoneChainPhase> boneChains;
+	// DriveWheelsAtSpeed/BrakeWheels是否改过轮子的扭矩合成方式(ClearWheelOverride只在改过时才动物理)。
+	bool bWheelOverride = false;
+	// 按轮驱动的防睡眠(见Tick)：最近一次DriveWheelsAtSpeed给非零目标速度的帧号、当前是否正给着"保持清醒"的偏航输入。
+	uint64 wheelDriveDemandFrame = 0;
+	bool bWheelKeepAwake = false;
+
 	// 玩家靠近检测，写法同ACitizenElement::BuildProximityBox，选项走同一个MeetOption UI/F键。
 	void BuildProximityBox();
 

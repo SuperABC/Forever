@@ -28,7 +28,12 @@ public:
 
 protected:
 	virtual void Tick(float DeltaTime) override;
-	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+
+	// 按键由AVehicleElement统一注册，这里只重写用到的操控事件(见VehicleElement.md"统一操控")：
+	// WASD=油门/舵；视角用基类默认的(只转相机)；船没有轮子，手刹和AI的驾驶指令都不处理。
+	virtual void ControlMove_Implementation(FVector2D axis) override;
+	virtual void ControlDrive_Implementation(float throttle, float brake, float steer) override {}
+	virtual void ControlBrake_Implementation(bool bPressed) override {}
 
 	// ---- 浮力(蓝图Details里调，长度cm，加速度cm/s²) ----
 
@@ -151,9 +156,6 @@ protected:
 	float wakeOpacity = 0.5f;
 
 private:
-	void MoveBoat(const FInputActionValue& value);
-	void StopMoveBoat(const FInputActionValue& value);
-	void LookBoat(const FInputActionValue& value);
 
 	// 按包围盒生成自动浮点/推力点(BeginPlay里floatPoints为空、没有自定义推力点时)。
 	void BuildAutoPoints();

@@ -12,6 +12,8 @@
 #include "Misc/CoreDelegates.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "ShaderCodeLibrary.h"
+#include "Misc/FileHelper.h"
+#include "Mod/ForeverBlueprintVersion.h"
 
 void UForeverModSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -136,8 +138,8 @@ void UForeverModSubsystem::MountModContent() {
 		FString pluginName = FPaths::GetBaseFilename(pakFile);
 		FString mountPoint = TEXT("/") + pluginName + TEXT("/");
 		if (mountedMountPoints.Contains(mountPoint)) continue; // 上一局已经挂载过
+		if (rejectedPaks.Contains(mountPoint)) continue; // 上一局已经判过不兼容
 		if (FCoreDelegates::MountPaksEx.IsBound()) {
-			mountedMountPoints.Add(mountPoint);
 			TArray<UE::FMountPaksExArgs> mountArgsArr;
 			UE::FMountPaksExArgs& mountArgs = mountArgsArr.AddDefaulted_GetRef();
 			mountArgs.PakFilePath = *pakFile;
@@ -148,6 +150,24 @@ void UForeverModSubsystem::MountModContent() {
 			FCoreDelegates::MountPaksEx.Execute(mountArgsArr);
 			{
 				FString virtualContentDir = TEXT("../../../") + pluginName + TEXT("/Content/");
+				// 蓝图接口版本：pak里的蓝图是按某一版主程序的类cook的，版本不一致时蓝图里引用的函数/属性可能已经不在了，
+				// 要到运行中用到才出错。所以先读pak里记的版本号(pak已经挂上，文件读得到；还没注册挂载点，资产还加载不了)，
+				// 不一致或没有这个文件就卸掉这个pak、不注册挂载点——这个mod的UE资产整体不可用，日志里给出原因。
+				FString versionText;
+				const bool bHasVersion = FFileHelper::LoadFileToString(versionText, *(virtualContentDir + FOREVER_BLUEPRINT_VERSION_FILE));
+				const int32 pakVersion = bHasVersion ? FCString::Atoi(*versionText.TrimStartAndEnd()) : -1;
+				if (pakVersion != FOREVER_BLUEPRINT_VERSION) {
+					const FString reason = bHasVersion
+						? FString::Printf(TEXT("%s was packed for blueprint interface version %d, the game uses version %d; repack the mod with the matching SDK"),
+							*pakFile, pakVersion, FOREVER_BLUEPRINT_VERSION)
+						: FString::Printf(TEXT("%s has no %s (packed without the mod SDK's pak.bat); the game uses blueprint interface version %d; repack the mod"),
+							*pakFile, FOREVER_BLUEPRINT_VERSION_FILE, FOREVER_BLUEPRINT_VERSION);
+					UE_LOG(LogTemp, Error, TEXT("ForeverModSubsystem: mod pak rejected: %s"), *reason);
+					rejectedPaks.Add(mountPoint, reason);
+					if (FCoreDelegates::OnUnmountPak.IsBound()) FCoreDelegates::OnUnmountPak.Execute(pakFile);
+					continue;
+				}
+				mountedMountPoints.Add(mountPoint);
 				FPackageName::RegisterMountPoint(mountPoint, virtualContentDir);
 				FShaderCodeLibrary::OpenLibrary(pluginName, virtualContentDir);
 				if (IAssetRegistry* assetRegistry = IAssetRegistry::Get()) {

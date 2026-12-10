@@ -118,11 +118,23 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 
 武器脚本见`Resource/Story/weapon_pistol.script`等：每次开火`spawn_effect`在`hit`放特效，打中市民再`single_damage`扣血。
 
-## projectile_hit（2026-11-17）
+## actor_event（2026-12-10）
 
-`projectile_hit`(无字段)：mod蓝图里的弹射物Actor撞到东西后，经`UForeverProjectileBridgeComponent::ReportHit`→`NotifyProjectileHit`发给**它的所有者脚本**
-(`OwnerScriptKey`，如`weapon:weapon_rocket`，没找到脚本=丢弃)。local：`hit`、`normal`(vec3，规则同weapon_fire)、`sufferer`。
-火箭筒脚本(`weapon_rpg.script`)在这里`area_damage`(爆炸特效由火箭弹Actor在撞击点自己生成)；火箭弹由同一脚本在`weapon_fire`里用`spawn_actor`放出(2026-11-18)。
+`actor_event`(`name`可省略=不限)：UE 里的 Actor 主动发给"它所属的脚本"的通用事件，类 `ActorEvent`。带一个 `name` 和发出方给的任意多个 local 字段(`SetField`/`SetVec3`，vec3 规则同 weapon_fire)。它取代了原来弹射物专用的 `projectile_hit`(2026-12-10 删除)。
+
+发出方有两种：
+
+- **任意蓝图/C++ Actor**：`UForeverChangeLibrary::SendScriptEvent(调用者, name)`(`Forever/Mod/ForeverChangeLibrary.md`)。local 是调用者之前用 `SetLocalString/Number/Vector` 登记的全部变量。发给调用者所属的脚本：调用者是 `spawn_actor`/`spawn_effect` 生成的 → 生成它的那个脚本；调用者本身是载具/物品 → 它自己的脚本；都不是 → 不发。
+  - 例：火箭弹(`AForeverRocketProjectile`)撞到东西后登记 `position`(爆心)、`normal`、`target`(被直接击中的市民姓名，可空)，再发 `name="hit"`；`weapon_rpg.script` 里用触发器 `{ "type": "actor_event", "name": "\"hit\"" }` 接住后 `area_damage`。
+- **载具**：`AVehicleElement::SendVehicleAction(action, socket)` → `UForeverStoryFrameworkComponent::NotifyVehicleAction` → 只发给**这辆车自己的脚本**(没有脚本就不发)。local：`name`(动作名)、`vehicle`(载具名)、`position`/`direction`(vec3，`socket` 指的插槽或骨骼的世界位置和 +X 朝向)。
+  - 例：坦克蓝图在左键按下且冷却到了时调 `SendVehicleAction("fire", "muzzle")`；载具脚本里写
+    ```
+    "triggers": [ { "type": "actor_event", "name": "\"fire\"" } ],
+    "changes": [ { "type": "spawn_actor", "actor": "\"/Test/...\"", "position": "$$local.position", "direction": "$$local.direction" } ]
+    ```
+    蓝图只管"什么时候开炮"，放什么、放哪个由脚本决定。
+
+想让蓝图直接执行 Change 而不经过脚本触发器，用 `UForeverChangeLibrary::ApplyChange`；`ActorEvent` 在那里只当 `$$local` 的载体，不参与匹配。
 
 ## use_asset（2026-11-18）
 

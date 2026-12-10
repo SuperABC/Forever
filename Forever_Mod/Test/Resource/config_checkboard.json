@@ -128,6 +128,7 @@
       "vehicle_train",
       "vehicle_bus",
       "vehicle_truck",
+      "vehicle_tank",
       "vehicle_sedan",
       "vehicle_boat"
    ],

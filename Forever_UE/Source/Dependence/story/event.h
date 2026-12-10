@@ -745,12 +745,16 @@ private:
 	std::map<std::string, ValueType> fields;
 };
 
-// 弹射物命中：mod蓝图里的弹射物Actor(UForeverProjectileBridgeComponent)撞到东西后报告，发给发射它的武器脚本。
-// 脚本里读$$local.hit/normal(vec3，规则同WeaponFireEvent)、$$local.sufferer(被击中的市民姓名，可空)。
-class ProjectileHitEvent : public Event {
+// actor_event：UE里的Actor主动发给"它所属的脚本"的通用事件，带一个name和发出方给的任意多个local字段。发出方：
+//   - 任意蓝图/C++ Actor：UForeverChangeLibrary::SendScriptEvent(调用者, name)，local是这个Actor用SetLocalXxx登记的全部变量；
+//     发给调用者所属的脚本(spawn_actor/spawn_effect生成的=生成它的脚本；载具/物品=它自己的脚本)。
+//   - 载具：AVehicleElement::SendVehicleAction，发给这辆车自己的脚本，name是动作名(比如"fire")，
+//     $$local：name、vehicle(载具名)、position/direction(vec3，发出动作的插槽/骨骼的世界位置和朝向)。
+// 触发条件里name可省略(留空=不限)。vec3字段的规则同WeaponFireEvent。也用来给ApplyChange的表达式提供$$local(不经过脚本匹配)。
+class ActorEvent : public Event {
 public:
-	ProjectileHitEvent();
-	virtual ~ProjectileHitEvent();
+	ActorEvent(std::string name = std::string());
+	virtual ~ActorEvent();
 
 	virtual const std::string& GetType() const override;
 	virtual bool Match(Event* e, const ScriptContext& context) override;
@@ -760,6 +764,7 @@ public:
 	void SetVec3(const std::string& name, double x, double y, double z);
 
 private:
+	std::string name;
 	std::map<std::string, ValueType> fields;
 };
 

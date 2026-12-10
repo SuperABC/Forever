@@ -139,9 +139,9 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 
 `BuildEvent`新增`throw_asset`(`asset_type`可省略)；`BuildChanges`新增`spawn_effect`(`effect`/`scale`/`asset`都可省略)、`destroy_asset`(`asset`可省略)、`spawn_actor`(`actor`/`position`必填，`direction`/`scale`可省略，2026-11-18)、`sound_effect`(`sound`/`position`/`asset`/`volume`/`pitch`，除`sound`外可省略，2026-11-18)。详见`Dependence/story/event.md`/`change.md`。
 
-## weapon_fire / projectile_hit / single_damage / area_damage（2026-11-17）
+## weapon_fire / single_damage / area_damage（2026-11-17）
 
-`BuildEvent`新增`weapon_fire`(`weapon_type`可省略)、`projectile_hit`；`BuildChanges`新增`single_damage`(`target`/`damage`/`source`/`weapon`/`part`)、`area_damage`(`position`/`radius`/`damage`/`occlusion`/`power`/`source`/`weapon`)，
+`BuildEvent`新增`weapon_fire`(`weapon_type`可省略)(当时还有弹射物专用的`projectile_hit`，2026-12-10换成通用的`actor_event`)；`BuildChanges`新增`single_damage`(`target`/`damage`/`source`/`weapon`/`part`)、`area_damage`(`position`/`radius`/`damage`/`occlusion`/`power`/`source`/`weapon`)，
 `spawn_effect`多读`position`/`normal`。`ScriptOwnerKind`新增`Weapon`：`Weapon::EnsureScript`创建的武器脚本(稳定键`weapon:<武器id>`，不进存档)。详见`Dependence/story/event.md`/`change.md`。
 
 ## use_asset / add_satiety（2026-11-18）
@@ -209,3 +209,9 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 - `ReadScript`逐个建triggers/changes/dialogs再构造`Milestone`(不写成构造参数：参数求值顺序不定，后一个抛异常时无从回收前一个)，已建好的`Milestone`由局部的`MilestoneGuard`托管到存进`caches`为止，失败的文件不进缓存。
 - 同名里程碑只保留第一个，后面的直接释放并打Warning(原来是悄悄漏掉)。
 CoreTest `save`套件`CheckScriptLoadFailureCleanup`把一份在第二个选项的嵌套Change里写错的脚本连续载入2000次，看进程私有内存(去掉回收时涨约95MB)。
+
+## actor_event（2026-12-10）
+
+`BuildEvent`新增`actor_event`(`name`可省略)→`ActorEvent`，说明见`Dependence/story/event.md`；`projectile_hit`删除。`spawn_actor`多读两个可选字段`speed`/`lifetime`。
+
+`Script::ParseChanges(root)`(public static)：把一个JSON数组(条目写法同"changes")解析成`Change`，返回的对象归调用方。给不经过脚本文件、直接执行Change的调用方用(UE层`UForeverChangeLibrary::ApplyChange`)。内部就是`BuildChanges`，未知type/缺字段照样抛`DataException`。

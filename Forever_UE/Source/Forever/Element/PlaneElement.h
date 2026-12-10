@@ -32,7 +32,14 @@ public:
 
 protected:
 	virtual void Tick(float DeltaTime) override;
-	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+
+	// 按键由AVehicleElement统一注册，这里只重写用到的操控事件(见VehicleElement.md"统一操控")：
+	// WASD=俯仰/滚转(地面上A/D同时转轮子)，鼠标=环视(镜头跟机身，不用控制器旋转)，滚轮=增减动力，空格=刹车并把动力归零，C=自由环视。
+	virtual void ControlMove_Implementation(FVector2D axis) override;
+	virtual void ControlLook_Implementation(FVector2D axis) override;
+	virtual void ControlWheel_Implementation(float direction) override;
+	virtual void ControlBrake_Implementation(bool bPressed) override;
+	virtual void ControlFreeLook_Implementation(bool bPressed) override;
 
 	// ---- 飞行系数(蓝图Details里调，加速度单位是cm/s²，速度cm/s，角加速度rad/s²) ----
 
@@ -125,16 +132,6 @@ protected:
 	float powerStep = 5.f;
 
 private:
-	void MovePlane(const FInputActionValue& value);
-	void StopMovePlane(const FInputActionValue& value);
-	void LookPlane(const FInputActionValue& value);
-	void ThrottleUp();
-	void ThrottleDown();
-	void PlaneHandbrake(const FInputActionValue& value);
-	void PlaneStopHandbrake(const FInputActionValue& value);
-	void StartFreeLook() { bFreeLook = true; }
-	void StopFreeLook() { bFreeLook = false; }
-
 	// 有没有轮子着地。没配好轮子(蓝图还没设)时当作在空中。
 	bool IsAirborne() const;
 

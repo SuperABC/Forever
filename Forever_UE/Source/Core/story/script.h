@@ -90,6 +90,10 @@ public:
 
 	void ClearContext();
 
+	// 把一个JSON数组(元素写法同.script里"changes"的条目)解析成Change。给不经过脚本文件、直接执行Change的调用方用
+	// (UE层的UForeverChangeLibrary::ApplyChange)。返回的Change归调用方，用完delete。未知type/缺字段抛DataException。
+	static std::vector<Change*> ParseChanges(const JsonValue& root);
+
 private:
 	// JSON分发：未实现的type字符串抛异常，见script.md。
 	static std::vector<Event*> BuildEvent(const JsonValue& root);

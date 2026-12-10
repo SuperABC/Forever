@@ -9,6 +9,7 @@
 - **两个Substrate材质**:`/Game/Asset/Effects/Explosion/ExplosionFire`(Additive,自发光=Color×EmissiveStrength×Opacity×(1-Fresnel),火球/环/火花共用)和`ExplosionSmoke`(TranslucentGreyTransmittance,自发光=Color,不透明度重载=Opacity×(1-Fresnel),烟用)。参数名`Color`/`EmissiveStrength`/`Opacity`必须与材质一致。淡出统一动画`Opacity`,火球初期`EmissiveStrength`很高以触发Bloom。路径是`EXPLOSION_FIRE_MATERIAL_PATH`/`EXPLOSION_SMOKE_MATERIAL_PATH`两个宏。
 - **曝光在材质里抵消**:项目太阳是10万lux,自动曝光下白天画面很暗,C++读不到渲染线程算出的曝光值。所以`ExplosionFire`/`ExplosionSmoke`的自发光都乘了材质节点Eye Adaptation Inverse(1/当前曝光),让参数值直接等于画面显示亮度,昼夜通用。代码里`emissiveScale`(火)和`smokeBrightness`(烟)只是这个显示亮度的倍率。**不要从这两个材质里去掉该节点**,否则白天特效会变黑。(历史:曾按太阳强度在C++里估算场景亮度,昼夜比例对不上,已废弃。)
 - **所有部件`NoCollision`+不投阴影**,避免挡后续射线或投出实心阴影。
+- **`Spawn`接受任意Actor类**(2026-12-10)：`effectClassPath`加载出的类是本类的子类时走下面的流程；不是(mod自己做的特效Actor)就直接`SpawnActor`，位置=命中点、+Z朝法线、整体缩放=`scale`，不加镜头震动，返回生成的Actor。`Spawn`返回值从`void`改成`AActor*`，`ApplySpawnEffect`拿它去登记所属脚本。mod的迷你工程里用的是主工程编好的`Forever`模块(不再硬链接源码)，这个类改了蓝图可见的接口要加蓝图接口版本号。
 - **延迟生成**:`Spawn`用`SpawnActorDeferred`先写入法线/缩放再`FinishSpawning`,`BeginPlay`里的初始化(火花方向、环朝向)才能用到。
 - **镜头震动**:`Spawn`末尾用`UGameplayStatics::PlayWorldCameraShake`播放`UForeverExplosionShake`(`ForeverExplosionShake.h/.cpp`),内半径300cm满强度、外半径1500cm衰减为0,所以只有玩家离爆炸近才抖。UE5.7已移除`ULegacyCameraShake`,Perlin/Wave模式在未启用的EngineCameras插件里,因此自己继承`UCameraShakePattern`:几条正弦叠加+`(1-t)^2`衰减,每次随机相位。`IsFinishedImpl`必须自己按已过时间返回,否则基类认为立刻结束。
 - 尺寸/时长/速度都是`UPROPERTY(EditAnywhere)`,单位为scale=1时的cm/秒,`effectScale`整体缩放。

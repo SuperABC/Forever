@@ -15,6 +15,17 @@
 - **用`UGameInstanceSubsystem`而不是塞进`AForeverPlayerGameMode::BeginPlay`**：参照`UForeverKeyBindingSubsystem`的既定模式，生命周期覆盖菜单关卡→`OpenLevel`切到`World.World`的整个过程，不受关卡切换影响。
 - **这里不创建任何Factory、不创建mod实例**：mod能不能注册、参数能不能传到，由ModTest(`Source/Test/Mod`，枚举全部23个concept的mod、逐个创建实例跑`UnitTest`)和CoreTest的mods套件(Core的`Registry`认不认得)覆盖。在UE里重复做一遍只会让每个mod的命名计数器多走一格。
 
+## 蓝图接口版本(2026-12-10)
+
+mod 的 pak 里可以有父类在主程序里的蓝图(载具、特效)。这些蓝图是按某一版主程序的类 cook 的：主程序后来改了蓝图可见的函数或属性，旧 pak 里的蓝图要到运行中用到才出错。所以给"蓝图能用到的主程序接口"一个版本号，做法和 mod dll 的 `FOREVER_DEPENDENCE_VERSION` 一样：
+
+- **版本号**：`Mod/ForeverBlueprintVersion.h` 的 `FOREVER_BLUEPRINT_VERSION`。什么时候加 1 写在那个头文件和 CONVENTIONS 第 3 节。
+- **pak 里记版本**：mod 的 `pak.bat` 把打包时的版本号写进 pak 里的 `<插件>/Content/ForeverBlueprintVersion.txt`(一个整数)。版本号的来源是 mod 工程 `Binaries/Win64/ForeverBlueprintVersion.txt`：SDK 里随预编译模块一起带着；我们自己的迷你工程由 `update_forever_binaries.ps1` 从头文件读出来、和 dll 一起拷过去。
+- **挂载时校验**(`MountModContent` 的打包分支)：pak 挂上之后、注册挂载点之前读这个文件(这时文件读得到、资产还加载不了)。版本不一致或没有这个文件 → 打一条 `mod pak rejected` 的 Error、`OnUnmountPak` 卸掉、不注册挂载点、记进 `GetRejectedPaks()`。这个 mod 的 UE 资产整体不可用(蓝图加载失败、模型不显示)，mod 的 dll 和脚本不受影响。
+- **没有版本文件也拒绝**：不是用 SDK 的 `pak.bat` 打的包无从判断，一律要求重新打。只有模型没有蓝图的 pak 也照此处理(规则简单，不去分析 pak 里有没有蓝图)。
+- **编辑器/PIE 不校验**：那条路径挂的是插件的 `Content` 目录，蓝图没 cook，加载时按当前的类重新编译。
+- **只打日志，不弹框**：和 mod dll 版本不一致时一样。测试的 components 套件有一项"没有 pak 被拒绝"。
+
 ## 依赖关系
 - 依赖：`Source/Core/common/config.h`(`Config::ReadConfig`/`GetMods`/`AddDllPath`/`GetPlugins`/`GetPakFiles`等)。
 - 被谁依赖：`UForeverConfigBridgeSubsystem::ValidateAndStartGame`(依赖校验通过后调用`MountModContent()`，再`OpenLevel`)、`UForeverSaveSubsystem::RequestLoad`(读档时应用存档的mod集合后调用)。UE会在game instance启动时自动实例化所有`UGameInstanceSubsystem`，`Initialize()`不需要手动触发。

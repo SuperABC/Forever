@@ -9,6 +9,8 @@
 
 ## 资产清单
 
+mod 自己带的第三方资产不记在这里，记在那个 mod 的插件内容目录里(Test mod 的 Mohar 小楼和 T-34-85 坦克：`Forever_Mod/Test/UE/Test/Plugins/Test/Content/SOURCE.md`)。
+
 | 文件夹 | Fab 商品 | 作者 | 库里的许可 | 免费商用 |
 |---|---|---|---|---|
 | BURGER_lowpoly | [BURGER lowpoly](https://www.fab.com/listings/e4579c6c-2e83-460e-8295-621c843852d5) | Salvia Design | CC-BY | 可以，需署名 |
@@ -20,7 +22,6 @@
 | Individual_First_Aid_Kit__IFAK_Black_color_ | [Individual First Aid Kit (IFAK,Black color)](https://www.fab.com/listings/6870c563-f3c8-4f19-805b-f4ba9b536559) | Barnus Model's | CC-BY | 可以，需署名 |
 | Low-poly_Airplane | [Low-poly Airplane](https://www.fab.com/listings/8ee27feb-43c9-4885-b12d-c32a37b76d72) | Max3d | Fab 标准（个人） | 可以 |
 | Megascans | 见下方"Megascans" | Quixel Megascans | Fab 标准（个人） | 可以 |
-| Mohar（2026-12-09 搬到 Test mod：`Forever_Mod/Test/UE/Test/Plugins/Test/Content/Mohar`，游戏里是 `/Test/Mohar`） | [Mohar](https://www.fab.com/listings/caa6e576-14b7-4717-9fa6-6b482ee5828c) | Francesco Coldesina | CC-BY | 可以，需署名 |
 | Mossy_Tree | [Mossy Tree](https://www.fab.com/listings/a0036f6b-139f-4d75-adb1-c814d28d4c5e) | Ryoto Rio | CC-BY | 可以，需署名 |
 | PAZ_652 | [PAZ-652](https://www.fab.com/listings/aef21118-043a-4221-a954-06c598337d4e) | Romunql | CC-BY | 可以，需署名 |
 | Pineapple_grenade | [Pineapple grenade](https://www.fab.com/listings/ec00fc6d-bd90-4b64-9d3a-c02cf8d246c1) | Sousinho Games | Fab 标准（个人） | 可以 |
@@ -56,7 +57,6 @@
 - "BURGER lowpoly" by Salvia Design, https://www.fab.com/listings/e4579c6c-2e83-460e-8295-621c843852d5 , CC BY 4.0
 - "Door with Cardreader" by Surkee, https://www.fab.com/listings/472c1dfc-ed79-4717-83ba-d8e2873e2efc , CC BY 4.0
 - "Individual First Aid Kit (IFAK,Black color)" by Barnus Model's, https://www.fab.com/listings/6870c563-f3c8-4f19-805b-f4ba9b536559 , CC BY 4.0
-- "Mohar" by Francesco Coldesina, https://www.fab.com/listings/caa6e576-14b7-4717-9fa6-6b482ee5828c , CC BY 4.0
 - "Mossy Tree" by Ryoto Rio, https://www.fab.com/listings/a0036f6b-139f-4d75-adb1-c814d28d4c5e , CC BY 4.0
 - "PAZ-652" by Romunql, https://www.fab.com/listings/aef21118-043a-4221-a954-06c598337d4e , CC BY 4.0
 - "Retro Traffic Light" by Sssb, https://www.fab.com/listings/07da7b39-d24e-4ed1-bb69-0e91a486121a , CC BY 4.0

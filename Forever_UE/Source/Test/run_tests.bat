@@ -5,7 +5,7 @@ rem Usage: run_tests.bat [quick^|full] [core^|ue^|package^|all]
 rem   quick (default): small map, few seeds, 3 months, 10s perf sample. full: 1024 map, more seeds, 24 months, 30s perf sample.
 rem   core: ModTest.exe on every mod dll under the config's dll_paths (unit tests, field checks, duplicate mod ids), then CoreTest.exe (no rendering).
 rem   ue:   Source/Test/UE module via -ForeverTest. Headless suites run with -nullrhi; perf and commute run in a window.
-rem   package: pak.bat (BuildCookRun: build+cook+stage+pak), then the packaged Forever.exe runs boot,components. Part of "all" in full mode only (slow).
+rem   package: pak.bat (BuildCookRun: build+cook+stage+pak), then the packaged Forever.exe runs boot,components and traffic, started with the test config (mounts the mod paks). Part of "all" in full mode only (slow).
 rem   Build first: build.bat (or MSBuild Source\Framework.sln /t:CoreTest + UBT ForeverEditor)
 
 set "ROOT=%~dp0..\.."
@@ -91,15 +91,18 @@ if not exist "%PKGARCH%\Forever\Content\Paks\Forever-Windows.pak" (
 	set "RESULT=1"
 	goto :summary
 )
+rem The packaged exe is started the same way as the editor suites: the test config path as the only positional argument, so the
+rem game starts through the normal "start game" path. That path mounts the mods' own paks (built by each mod's pak.bat, not by
+rem this script); opening /Game/Levels/World directly skips the mount and every mod asset fails to load.
 echo ==== Package pipeline: packaged exe boot + components (headless) ====
-"%PKGARCH%\Forever.exe" /Game/Levels/World -nullrhi -unattended -nosplash -nosound -stdout -ForeverTest=boot,components -ForeverTestOut="%PKGOUT%" > "%PKGOUT%\packaged.log" 2>&1
+"%PKGARCH%\Forever.exe" "%TESTCONFIG%" -nullrhi -unattended -nosplash -nosound -stdout -ForeverTest=boot,components -ForeverTestOut="%PKGOUT%" > "%PKGOUT%\packaged.log" 2>&1
 if errorlevel 1 (
 	echo PACKAGED RUN FAILED, see %PKGOUT%\packaged.log
 	set "RESULT=1"
 )
 rem traffic: the packaged build crashed in Chaos (vehicle destroyed while physics ran) only with a walking player among cars, so run it windowed with rendering.
 echo ==== Package pipeline: packaged exe traffic (windowed) ====
-"%PKGARCH%\Forever.exe" /Game/Levels/World -windowed -ResX=960 -ResY=540 -unattended -nosplash -nosound -ForeverTest=traffic -ForeverTestTrafficSeconds=180 -ForeverTestOut="%PKGOUT%\traffic" > "%PKGOUT%\packaged_traffic.log" 2>&1
+"%PKGARCH%\Forever.exe" "%TESTCONFIG%" -windowed -ResX=960 -ResY=540 -unattended -nosplash -nosound -ForeverTest=traffic -ForeverTestTrafficSeconds=180 -ForeverTestOut="%PKGOUT%\traffic" > "%PKGOUT%\packaged_traffic.log" 2>&1
 if errorlevel 1 (
 	echo PACKAGED TRAFFIC RUN FAILED, see %PKGOUT%\packaged_traffic.log
 	set "RESULT=1"

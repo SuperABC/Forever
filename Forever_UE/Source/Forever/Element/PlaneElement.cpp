@@ -92,83 +92,38 @@ void APlaneElement::UnPossessed()
 	Super::UnPossessed();
 }
 
-void APlaneElement::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+void APlaneElement::ControlMove_Implementation(FVector2D axis)
 {
-	// 故意绕过AVehicleElement::SetupPlayerInputComponent(它把W/S绑成油门/刹车)，直接用APawn的。
-	APawn::SetupPlayerInputComponent(PlayerInputComponent);
-
-	UEnhancedInputComponent* enhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent);
-	if (!enhancedInput) return;
-
-	enhancedInput->BindAction(moveAction, ETriggerEvent::Triggered, this, &APlaneElement::MovePlane);
-	enhancedInput->BindAction(moveAction, ETriggerEvent::Completed, this, &APlaneElement::StopMovePlane);
-	enhancedInput->BindAction(moveAction, ETriggerEvent::Canceled, this, &APlaneElement::StopMovePlane);
-	enhancedInput->BindAction(lookAction, ETriggerEvent::Triggered, this, &APlaneElement::LookPlane);
-	enhancedInput->BindAction(mouseLookAction, ETriggerEvent::Triggered, this, &APlaneElement::LookPlane);
-	BindExitInput(enhancedInput); // Q：短按下机，被挡住时长按强制下机(基类)
-
-	if (UGameInstance* gameInstance = GetGameInstance()) {
-		if (UForeverKeyBindingSubsystem* keyBindings = gameInstance->GetSubsystem<UForeverKeyBindingSubsystem>()) {
-			enhancedInput->BindAction(keyBindings->GetAction(TEXT("FreeLook")), ETriggerEvent::Started, this, &APlaneElement::StartFreeLook);
-			enhancedInput->BindAction(keyBindings->GetAction(TEXT("FreeLook")), ETriggerEvent::Completed, this, &APlaneElement::StopFreeLook);
-			enhancedInput->BindAction(keyBindings->GetAction(TEXT("FreeLook")), ETriggerEvent::Canceled, this, &APlaneElement::StopFreeLook);
-			enhancedInput->BindAction(keyBindings->GetAction(TEXT("Handbrake")), ETriggerEvent::Started, this, &APlaneElement::PlaneHandbrake);
-			enhancedInput->BindAction(keyBindings->GetAction(TEXT("Handbrake")), ETriggerEvent::Completed, this, &APlaneElement::PlaneStopHandbrake);
-			enhancedInput->BindAction(keyBindings->GetAction(TEXT("Handbrake")), ETriggerEvent::Canceled, this, &APlaneElement::PlaneStopHandbrake);
-			// 用Triggered而不是Started：滚轮连续滚动时按键值每帧都不为0，动作一直处于激活状态，Started只在
-			// 第一格触发一次，后面的格都被吞掉(实测"连续滚只是慢慢一格一格加")；Triggered每个有滚动的帧都触发。
-			enhancedInput->BindAction(keyBindings->GetAction(TEXT("ThrottleUp")), ETriggerEvent::Triggered, this, &APlaneElement::ThrottleUp);
-			enhancedInput->BindAction(keyBindings->GetAction(TEXT("ThrottleDown")), ETriggerEvent::Triggered, this, &APlaneElement::ThrottleDown);
-		}
-	}
-}
-
-void APlaneElement::MovePlane(const FInputActionValue& value)
-{
-	const FVector2D movement = value.Get<FVector2D>();
-
-	pitchCmd = -movement.Y; // W(Y>0)=机头向下，S(Y<0)=机头抬升
-	rollCmd = movement.X;   // D(X>0)=向右滚转
+	pitchCmd = -axis.Y; // W(Y>0)=机头向下，S(Y<0)=机头抬升
+	rollCmd = axis.X;   // D(X>0)=向右滚转
 	// A/D同时给轮子转向：在地面轮子起作用，在空中轮子悬空无效；滚转反过来只在空中起作用(见Tick)，互不影响。
-	vehicleMovement->SetSteeringInput(movement.X);
+	// 松开时基类会再发一次(0,0)，三个量一起归零。
+	vehicleMovement->SetSteeringInput(axis.X);
 }
 
-void APlaneElement::StopMovePlane(const FInputActionValue& value)
+void APlaneElement::ControlLook_Implementation(FVector2D axis)
 {
-	pitchCmd = 0.f;
-	rollCmd = 0.f;
-	vehicleMovement->SetSteeringInput(0.f);
-}
-
-void APlaneElement::LookPlane(const FInputActionValue& value)
-{
-	const FVector2D look = value.Get<FVector2D>();
-	lookYaw = FRotator::NormalizeAxis(lookYaw + look.X); // 一圈都能转，可以看正后方
+	lookYaw = FRotator::NormalizeAxis(lookYaw + axis.X); // 一圈都能转，可以看正后方
 	// 和AddControllerPitchInput同一个符号约定(PlayerController的InputPitchScale是负数)：Look输入的Y
 	// 为正是"往下看"，而FRotator的俯仰为正是"往上看"，所以这里要减。
-	lookPitch = FMath::Clamp(lookPitch - look.Y, -80.f, 80.f);
+	lookPitch = FMath::Clamp(lookPitch - axis.Y, -80.f, 80.f);
 	bLookedThisFrame = true;
 }
 
-void APlaneElement::ThrottleUp()
+void APlaneElement::ControlWheel_Implementation(float direction)
 {
-	power = FMath::Clamp(power + powerStep, minPower, 100.f);
+	power = FMath::Clamp(power + direction * powerStep, minPower, 100.f);
 }
 
-void APlaneElement::ThrottleDown()
+void APlaneElement::ControlBrake_Implementation(bool bPressed)
 {
-	power = FMath::Clamp(power - powerStep, minPower, 100.f);
+	if (bPressed) power = 0.f; // 按下刹车(空格)同时把动力归零，防止落地刹车后忘了关动力、松开刹车飞机溜车
+	ApplyHandbrake(bPressed);
 }
 
-void APlaneElement::PlaneHandbrake(const FInputActionValue& value)
+void APlaneElement::ControlFreeLook_Implementation(bool bPressed)
 {
-	power = 0.f; // 按下刹车(空格)同时把动力归零，防止落地刹车后忘了关动力、松开刹车飞机溜车
-	Handbrake(value);
-}
-
-void APlaneElement::PlaneStopHandbrake(const FInputActionValue& value)
-{
-	StopHandbrake(value);
+	bFreeLook = bPressed;
 }
 
 bool APlaneElement::IsAirborne() const

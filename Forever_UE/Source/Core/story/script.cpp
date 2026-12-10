@@ -496,8 +496,9 @@ vector<Event*> Script::BuildEvent(const JsonValue& root) {
 			// weapon_type可以省略(留空=不限)，见WeaponFireEvent::Match。脚本里读$$local.hit等，字段见event.h。
 			event = new WeaponFireEvent(obj["weapon_type"].AsString());
 		}
-		else if (type == "projectile_hit") {
-			event = new ProjectileHitEvent();
+		else if (type == "actor_event") {
+			// name可以省略(留空=不限)，见ActorEvent::Match。脚本里读$$local.name和发出方给的字段，见event.h。
+			event = new ActorEvent(obj["name"].AsString());
 		}
 		else if (type == "enter_vehicle" || type == "leave_vehicle") {
 			// vehicle/mode都可以省略(留空=不限)，见EnterVehicleEvent::Match。mode是"drive"/"ride"。
@@ -583,6 +584,10 @@ vector<Event*> Script::BuildEvent(const JsonValue& root) {
 
 	guard.released = true;
 	return events;
+}
+
+vector<Change*> Script::ParseChanges(const JsonValue& root) {
+	return BuildChanges(root);
 }
 
 vector<Change*> Script::BuildChanges(const JsonValue& root) {
@@ -835,9 +840,9 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			break;
 		}
 		case ChangeKind::SpawnActor: {
-			// direction/scale可以省略：不旋转、缩放1。
+			// direction/scale/speed/lifetime可以省略：不旋转、缩放1、用蓝图里的初速度、不限存活时间。
 			change = new SpawnActorChange(obj["actor"].AsString(), obj["position"].AsString(), obj["direction"].AsString(),
-				obj["scale"].AsString());
+				obj["scale"].AsString(), obj["speed"].AsString(), obj["lifetime"].AsString());
 			break;
 		}
 		case ChangeKind::SingleDamage: {

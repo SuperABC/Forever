@@ -4,7 +4,7 @@
 
 #include "Element/CitizenElement.h"
 #include "Player/ForeverExplosionEffect.h"
-#include "Player/ForeverProjectileBridgeComponent.h"
+#include "Mod/ForeverChangeLibrary.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -57,8 +57,6 @@ AForeverRocketProjectile::AForeverRocketProjectile()
 	movement->ProjectileGravityScale = 0.f;
 	movement->bRotationFollowsVelocity = false;
 	movement->bShouldBounce = false;
-
-	bridge = CreateDefaultSubobject<UForeverProjectileBridgeComponent>(TEXT("Bridge"));
 
 	// 尾焰：拉长的球(材质Additive)+橙色点光源，都挂在尾端原点向-X。
 	flame = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Flame"));
@@ -236,13 +234,17 @@ void AForeverRocketProjectile::Explode(const FHitResult& hit)
 	// 爆炸特效是独立的世界Actor(不挂在火箭弹上)，下面火箭弹自毁不会带走它。
 	AForeverExplosionEffect::Spawn(GetWorld(), point, normal, explosionScale, explosionEffectClassPath);
 
-	// 报告命中：脚本的projectile_hit里程碑里用area_damage结算范围伤害(同步执行，ReportHit返回时已结算完)。
-	FString sufferer;
+	// 报告命中：给发射它的脚本发actor_event(name="hit")，脚本的里程碑里用area_damage结算范围伤害
+	// (同步执行，SendScriptEvent返回时已结算完)。target=被直接击中的市民姓名，没有则空。
+	FString target;
 	if (ACitizenElement* citizenElement = Cast<ACitizenElement>(hit.GetActor())) {
 		Citizen* citizen = citizenElement->GetCitizen();
-		if (citizen && !citizen->IsDead()) sufferer = UTF8_TO_TCHAR(citizen->GetName().c_str());
+		if (citizen && !citizen->IsDead()) target = UTF8_TO_TCHAR(citizen->GetName().c_str());
 	}
-	bridge->ReportHit(point + normal * reportOffset, normal, sufferer);
+	UForeverChangeLibrary::SetLocalVector(this, TEXT("position"), point + normal * reportOffset);
+	UForeverChangeLibrary::SetLocalVector(this, TEXT("normal"), normal);
+	UForeverChangeLibrary::SetLocalString(this, TEXT("target"), target);
+	UForeverChangeLibrary::SendScriptEvent(this, TEXT("hit"));
 
 	// 先关碰撞/隐藏/停下，再销毁：不在移动组件扫掠中途留下仍然活动的组件。
 	SetActorEnableCollision(false);

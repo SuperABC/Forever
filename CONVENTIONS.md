@@ -56,9 +56,11 @@
 - `Source/Basic`:**动态库工程**(`ConfigurationType=DynamicLibrary`),产出`Basic.dll`到同一个`x64/<Config>/`目录,但**不会**被`Forever.Build.cs`静态链接——它是内置的默认Mod集合,和`Forever_Mod/`下的第三方Mod地位完全相同,由`Config`/`ModLoader`在运行时扫描`Basic.dll`导出的`GetMod<Concept>`/`RegisterMod<Concept>`/`FinishMod<Concept>`符号加载。因此`Source/Basic`下的代码要遵守和Mod DLL相同的约束(只`#include` Dependence头文件、只链接`Dependence.lib`、不出现任何UE类型),不能反过来依赖`Source/Core`。
 - `Source/Forever`:UE Runtime模块,通过`Forever.Build.cs`的`PublicAdditionalLibraries`手动链接`Dependence.lib`/`Core.lib`,不链接也不需要链接`Basic`(它在运行时以dll形式被发现)。
 - `Source/Test`:测试。`Test/Mod`是`ModTest`(给mod作者用的mod自测程序,只依赖Dependence,不需要Core和UE);`Test/Core`是`CoreTest`(不带UE直接跑Core+真实mod dll,项目自己用);`Test/UE`是带画面的UE测试模块`ForeverTest`。前两个都在`Framework.sln`里,用法见`Source/Test/README.md`。
+- `Source/ForeverTools`:UE Editor模块,只在编辑器里存在的资产制作工具(给无界面的Python脚本调:建物理资产、把mod插件的内容目录挂进主工程编辑器),不依赖`Forever`模块,不进发行包,见`Source/ForeverTools/ForeverTools.md`。
 - **Core和Forever(UE)层不感知任何具体mod**:只处理所有mod共性的内容——通过`<Concept>Mod`基类的字段/虚方法、Factory注册的静态函数指针、脚本词汇表(Change/Event)和mod打交道,不出现具体mod的id、类型名或只对某个mod成立的分支;某个mod需要的新能力要抽象成所有mod都能用的共性接口再加进Dependence。
 - Mod(`Forever_Mod/`下各独立目录,以及`Source/Basic`本身)编译成不依赖UE运行时的纯Win32 DLL,源码级include Dependence头文件+链接`Dependence.lib`来继承`BuildingMod`等抽象基类,运行时被`LoadLibrary`/`GetProcAddress`加载。这是Dependence/Core必须保持engine-agnostic、Basic和Mod必须只依赖Dependence的根本原因。
 - **改了Dependence(任何文件)就在同一次提交里把`Dependence/common/mod.h`的`FOREVER_DEPENDENCE_VERSION`加1**，再重编所有mod dll(`build.bat`)。游戏/ModTest/CoreTest/ModHost只加载编进去的版本号和自己一致的mod dll，不看文件时间戳，见`Dependence/common/mod.md`"Dependence版本"。
+- **改了`Source/Forever`里蓝图可见的东西就在同一次提交里把`Forever/Mod/ForeverBlueprintVersion.h`的`FOREVER_BLUEPRINT_VERSION`加1**：`Blueprintable`/`BlueprintType`的类被删或改名、`BlueprintCallable`/`BlueprintPure`/`BlueprintNativeEvent`/`BlueprintImplementableEvent`函数的名字或参数变了、蓝图可见属性的名字或类型变了、蓝图可见的结构体/枚举变了。只新增不用加。mod的pak里记着打包时的版本，打包版的主程序挂载时不一致就拒绝(见`Forever/Mod/ForeverModSubsystem.md`"蓝图接口版本")，所以加了之后带蓝图的mod都要重新跑各自的`pak.bat`，对外还要重新导出SDK(`Forever_UE/Tools/ModSDK/export_sdk.ps1`)。
 - 非UE资源(`layouts`/`story`脚本等)放在`Forever_UE/Resource`下,与`Source`、`Content`平级,不挂在`Source`目录里;任何读取这类资源路径的代码都要用这个位置。
 
 ## 4. 跨模块(跨DLL) `new`/`delete` 安全

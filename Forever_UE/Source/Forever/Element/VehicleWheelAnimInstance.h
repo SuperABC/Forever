@@ -23,7 +23,25 @@ struct FVehicleWheelPose
 	bool bHasLastRawAngle = false;
 };
 
-// 重写FAnimInstanceProxy::Evaluate()，绕开Animation Blueprint节点图，纯C++驱动轮子骨骼的滚动/转向(以及载具自己声明的"一直转的骨骼"，比如螺旋桨)，见VehicleWheelAnimInstance.md。
+// 载具用SetBoneTransform登记的"给某根骨骼叠加一个局部变换"。PreUpdate()(游戏线程)从载具拷过来，Evaluate()读。
+struct FVehicleExtraBonePose
+{
+	FBoneReference BoneReference;
+	FTransform Transform;
+};
+
+// 载具用SetBoneChainPhase登记的骨骼链：名字以Prefix开头的骨骼按名字排序成一圈，每根向后数第Stride根的参考姿势插值。
+struct FVehicleBoneChainPose
+{
+	FName Prefix;
+	TArray<FBoneReference> Bones; // 按名字排好序；第一次Evaluate时按骨架里的骨骼名填
+	bool bResolved = false;
+	float Alpha = 0.f;            // phase的小数部分
+	int32 Stride = 1;
+};
+
+// 重写FAnimInstanceProxy::Evaluate()，绕开Animation Blueprint节点图，纯C++驱动轮子骨骼的滚动/转向、载具自己声明的"一直转的骨骼"(比如螺旋桨)、
+// 以及载具登记的任意骨骼变换和骨骼链位移(AVehicleElement::SetBoneTransform/SetBoneChainPhase)，见VehicleWheelAnimInstance.md。
 USTRUCT()
 struct FOREVER_API FVehicleWheelAnimInstanceProxy : public FAnimInstanceProxy
 {
@@ -49,6 +67,10 @@ private:
 	float SpinAngle = 0.f;
 	FVector SpinAxis = FVector(1.f, 0.f, 0.f);
 	bool bHasSpinBone = false; // 这一帧owner有没有给出要转的骨骼(PreUpdate写，Evaluate读)
+
+	// 载具登记的骨骼变换/骨骼链(数据来自SpinOwner，这里不认识任何具体的载具)。
+	TArray<FVehicleExtraBonePose> ExtraBones;
+	TArray<FVehicleBoneChainPose> BoneChains;
 
 	TWeakObjectPtr<const UChaosWheeledVehicleMovementComponent> WheeledVehicleComponent;
 	TArray<FVehicleWheelPose> WheelPoses;

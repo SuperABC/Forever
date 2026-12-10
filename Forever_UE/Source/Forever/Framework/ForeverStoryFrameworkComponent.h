@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include <unordered_map>
 #include <string>
+#include <vector>
 #include "Framework/ForeverFrameworkComponent.h"
 
 #include "story/dialog.h"
@@ -35,6 +36,7 @@ struct ScriptContext;
 
 class RequestImplement;
 class Event;
+class ActorEvent;
 class PuzzleResultEvent;
 class CitizenDeceaseEvent;
 class CitizenInjuredEvent;
@@ -225,9 +227,30 @@ public:
 	// 代扣所得税)。玩家有没有真的去上班不影响每日工资结算，这是玩家手动打工额外拿的一份。
 	void ApplyPayWage(const PayWageChange* change, const ScriptContext& context);
 
-	// spawn_actor：求值蓝图类路径/位置/朝向/缩放，生成Actor；带UForeverProjectileBridgeComponent的把OwnerScriptKey设成执行这个
-	// Change的脚本(FindScriptKey(context.self))，Instigator设为玩家当前操控的Pawn。
+	// spawn_actor：求值蓝图类路径/位置/朝向/缩放/初速度/存活时间，生成Actor，并登记它属于执行这个Change的脚本
+	// (RegisterActorOwner)。Instigator=触发这次执行的Actor(GetEventSender)，没有就是玩家当前操控的Pawn。
 	void ApplySpawnActor(const SpawnActorChange* change, const ScriptContext& context);
+
+	// ---- 任意Actor直接执行Change / 给脚本发事件(UForeverChangeLibrary的实现，见Mod/ForeverChangeLibrary.md) ----
+
+	// 登记actor属于哪个脚本(spawn_actor/spawn_effect生成时调)：之后这个actor调ApplyActorChange时$$self是这个脚本，
+	// SendActorEvent发回这个脚本。actor销毁时自动清掉。
+	void RegisterActorOwner(AActor* actor, const ScriptContext& context);
+	// caller所属的脚本：登记过的(RegisterActorOwner)；否则caller本身是载具/物品就是它自己的脚本；都不是返回nullptr。
+	Script* ResolveActorScript(AActor* caller);
+	// caller的局部变量($$local.name)：ApplyActorChange/SendActorEvent时提供给表达式/事件。一直保留到再次设置、ClearActorLocals或actor销毁。
+	// 向量同时提供"(x, y, z)"字符串和.x/.y/.z分量(规则同weapon_fire的vec3)。
+	void SetActorLocal(AActor* caller, const FString& name, const FString& value);
+	void SetActorLocal(AActor* caller, const FString& name, double value);
+	void SetActorLocal(AActor* caller, const FString& name, const FVector& value);
+	void ClearActorLocals(AActor* caller);
+	// 立即执行changeJson描述的Change(一个对象或一个数组，写法同.script的"changes"条目)。$$self=caller所属的脚本(没有就查不到)，
+	// $$local=caller的局部变量。解析结果按文本缓存。JSON写错/类型不认识：打Warning，返回false。
+	bool ApplyActorChange(AActor* caller, const FString& changeJson);
+	// 给caller所属的脚本发actor_event(name + caller的局部变量)。caller不属于任何脚本返回false。
+	bool SendActorEvent(AActor* caller, const FString& name);
+	// 正在处理的事件/Change是哪个Actor触发的(ApplyActorChange/SendActorEvent/NotifyVehicleAction期间有效)，没有返回nullptr。
+	AActor* GetEventSender() const { return eventSender.Get(); }
 
 	// EnterVehicleChange的实际执行：求值载具名后转发给UForeverTrafficFrameworkComponent::ApplyEnterVehicle
 	// (查找/隐藏原pawn/Possess都在那边)。
@@ -264,8 +287,9 @@ public:
 	// 开火：一次射线(霰弹每颗弹丸各一次)发一个weapon_fire事件，只发给这把武器自己的脚本(没有脚本则不发)。
 	void NotifyWeaponFire(Weapon* weapon, const FWeaponFireInfo& info);
 
-	// 弹射物命中(UForeverProjectileBridgeComponent::ReportHit调)：发projectile_hit事件给ownerKey对应的脚本(如"weapon:<武器id>")。
-	void NotifyProjectileHit(const std::string& ownerKey, const FVector& hit, const FVector& normal, const std::string& sufferer);
+	// 载具动作(AVehicleElement::SendVehicleAction)：给这辆车自己的脚本发actor_event事件(没有脚本就不发)，
+	// $$local：name=action、vehicle=载具名、position/direction(vec3，发出动作的插槽的世界位置和朝向)。sender=发出动作的载具Actor。
+	void NotifyVehicleAction(Vehicle* vehicle, AActor* sender, const std::string& action, const FVector& position, const FVector& direction);
 
 	// 没有具体资产实例的失败(身上没有指定类型/数量不足)：只按类型发一个事件给sender。
 	void NotifyAssetResult(bool bGet, const std::string& type, const std::string& result, Script* sender);
@@ -320,6 +344,31 @@ private:
 	mutable std::unordered_map<const Container*, std::string> scriptKeyCache;
 	// create_timer的category/label指定的目标脚本(category为空时就是self)。
 	const Container* ResolveTimerOwner(const std::string& category, const std::string& label, const Container* self) const;
+
+	// ---- 任意Actor执行Change/发事件的状态 ----
+	// 一个局部变量：字符串、数字或向量。
+	struct FActorLocal {
+		enum class EKind : uint8 { String, Number, Vector } kind = EKind::String;
+		FString text;
+		double number = 0.0;
+		FVector vector = FVector::ZeroVector;
+	};
+	struct FActorScriptState {
+		std::string ownerKey;               // 所属脚本的稳定键(FindScriptKey)，空=没登记
+		TMap<FString, FActorLocal> locals;
+		bool bDestroyHooked = false;        // 已经挂了OnDestroyed
+	};
+	TMap<TWeakObjectPtr<AActor>, FActorScriptState> actorStates;
+	FActorScriptState& GetActorState(AActor* actor);
+	UFUNCTION()
+	void OnScriptActorDestroyed(AActor* actor);
+	// 把caller的局部变量填进一个ActorEvent(当$$local用)。
+	void FillActorLocals(AActor* caller, ActorEvent& event);
+	// ApplyActorChange解析出的Change按JSON文本缓存：有的Change执行后还会被保留指针(对话、延迟执行的)，不能用完就delete；
+	// EndPlay时统一释放。
+	std::unordered_map<std::string, std::vector<Change*>> actorChangeCache;
+	// 见GetEventSender。
+	TWeakObjectPtr<AActor> eventSender;
 
 	// get_asset/lose_asset事件处理里又执行Change再触发事件的嵌套深度，超过上限丢弃并警告，防止互相触发。
 	int32 assetEventDepth = 0;

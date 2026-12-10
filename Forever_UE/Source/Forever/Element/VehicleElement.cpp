@@ -7,6 +7,7 @@
 
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
+#include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Player/ForeverPlayerController.h"
 #include "Player/ForeverCharacter.h"
 #include "UI/MeetOptionWidget.h"
@@ -18,6 +19,7 @@
 
 #include "Camera/CameraComponent.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
+#include "ChaosVehicleWheel.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/OverlapResult.h"
@@ -137,6 +139,8 @@ void AVehicleElement::Init(Vehicle* inVehicle, APawn* inPreviousPawn)
 
 void AVehicleElement::SetParked(bool bParked)
 {
+	// 驻车靠Chaos自己的刹车：轮子的扭矩覆盖(DriveWheelsAtSpeed/BrakeWheels)还在的话会盖掉它，所以先取消。
+	if (bParked) ClearWheelOverride();
 	if (vehicleMovement) vehicleMovement->SetParked(bParked);
 }
 
@@ -301,6 +305,16 @@ void AVehicleElement::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AVehicleElement::SetDriveInput(float throttle, float brake, float steer)
 {
+	ControlDrive(throttle, brake, steer);
+}
+
+void AVehicleElement::SetHandbrake(bool bOn)
+{
+	ControlBrake(bOn);
+}
+
+void AVehicleElement::ApplyDriveInput(float throttle, float brake, float steer)
+{
 	if (!vehicleMovement) return;
 	vehicleMovement->SetThrottleInput(throttle);
 	vehicleMovement->SetBrakeInput(brake);
@@ -308,9 +322,132 @@ void AVehicleElement::SetDriveInput(float throttle, float brake, float steer)
 	vehicleMovement->SetSteeringInput(steer);
 }
 
-void AVehicleElement::SetHandbrake(bool bOn)
+void AVehicleElement::ApplyHandbrake(bool bOn)
 {
 	if (vehicleMovement) vehicleMovement->SetHandbrakeInput(bOn);
+}
+
+void AVehicleElement::ControlMove_Implementation(FVector2D axis)
+{
+	// W/S按正负分别转成油门/刹车(不能把S当负油门，否则无法倒车)，A/D转向。
+	if (axis.Y >= 0.f) {
+		ControlDrive(axis.Y, 0.f, axis.X);  // W + A/D
+	} else {
+		ControlDrive(0.f, -axis.Y, axis.X); // S + A/D
+	}
+}
+
+void AVehicleElement::ControlDrive_Implementation(float throttle, float brake, float steer)
+{
+	ApplyDriveInput(throttle, brake, steer);
+}
+
+void AVehicleElement::ControlLook_Implementation(FVector2D axis)
+{
+	// 只转相机(cameraBoom的bUsePawnControlRotation)，不转车身。
+	if (Controller != nullptr) {
+		AddControllerYawInput(axis.X);
+		AddControllerPitchInput(axis.Y);
+	}
+}
+
+void AVehicleElement::ControlBrake_Implementation(bool bPressed)
+{
+	ApplyHandbrake(bPressed);
+}
+
+void AVehicleElement::DriveWheelsAtSpeed(const TArray<int32>& wheels, float targetSpeed, float gain, float maxTorque)
+{
+	if (!vehicleMovement || bKinematicMode) return;
+	if (vehicleMovement->IsParked()) vehicleMovement->SetParked(false);
+	bWheelOverride = true;
+	// 有非零的目标速度=这一帧有人要车动：记下帧号，Tick里据此不让Chaos把车睡过去(见Tick里的说明)。
+	if (FMath::Abs(targetSpeed) > 1.f) wheelDriveDemandFrame = GFrameCounter;
+	const float limit = FMath::Max(maxTorque, 0.f);
+	for (int32 wheel : wheels) {
+		if (!vehicleMovement->WheelSetups.IsValidIndex(wheel)) continue;
+		const float torque = FMath::Clamp(gain * (targetSpeed - GetWheelSpeed(wheel)), -limit, limit);
+		vehicleMovement->SetTorqueCombineMethod(ETorqueCombineMethod::Override, wheel);
+		vehicleMovement->SetBrakeTorque(0.f, wheel);
+		vehicleMovement->SetDriveTorque(torque, wheel); // 内部会唤醒刚体
+	}
+}
+
+void AVehicleElement::BrakeWheels(const TArray<int32>& wheels, float brakeTorque)
+{
+	if (!vehicleMovement || bKinematicMode) return;
+	bWheelOverride = true;
+	for (int32 wheel : wheels) {
+		if (!vehicleMovement->WheelSetups.IsValidIndex(wheel)) continue;
+		vehicleMovement->SetTorqueCombineMethod(ETorqueCombineMethod::Override, wheel);
+		vehicleMovement->SetDriveTorque(0.f, wheel);
+		vehicleMovement->SetBrakeTorque(FMath::Max(brakeTorque, 0.f), wheel);
+	}
+}
+
+void AVehicleElement::ClearWheelOverride()
+{
+	if (!bWheelOverride || !vehicleMovement) return;
+	bWheelOverride = false;
+	if (bWheelKeepAwake) {
+		bWheelKeepAwake = false;
+		vehicleMovement->SetYawInput(0.f);
+	}
+	for (int32 wheel = 0; wheel < vehicleMovement->WheelSetups.Num(); wheel++) {
+		vehicleMovement->SetDriveTorque(0.f, wheel);
+		vehicleMovement->SetBrakeTorque(0.f, wheel);
+		vehicleMovement->SetTorqueCombineMethod(ETorqueCombineMethod::None, wheel);
+	}
+}
+
+float AVehicleElement::GetWheelSpeed(int32 wheel) const
+{
+	if (!vehicleMovement || bKinematicMode || !vehicleMovement->Wheels.IsValidIndex(wheel) || !vehicleMovement->Wheels[wheel]) return 0.f;
+	if (!vehicleMovement->PhysicsVehicleOutput().IsValid() || !vehicleMovement->PhysicsVehicleOutput()->Wheels.IsValidIndex(wheel)) return 0.f;
+	const UChaosVehicleWheel* chaosWheel = vehicleMovement->Wheels[wheel];
+	return chaosWheel->GetWheelAngularVelocity() * chaosWheel->GetWheelRadius(); // 弧度/秒 × 厘米
+}
+
+FRotator AVehicleElement::GetLookRotationLocal() const
+{
+	// 只有玩家的控制器旋转才是"镜头朝向"；AI控制器(AVehicleCommandController)的控制旋转没有意义，当成没有镜头。
+	if (!Cast<APlayerController>(Controller)) return FRotator::ZeroRotator;
+	return GetActorTransform().InverseTransformRotation(Controller->GetControlRotation().Quaternion()).Rotator();
+}
+
+void AVehicleElement::SetBoneTransform(FName bone, FVector location, FRotator rotation, FVector scale)
+{
+	if (bone.IsNone()) return;
+	boneTransforms.Add(bone, FTransform(rotation, location, scale));
+}
+
+void AVehicleElement::ClearBoneTransform(FName bone)
+{
+	boneTransforms.Remove(bone);
+}
+
+void AVehicleElement::SetBoneChainPhase(FName prefix, float phase, int32 stride)
+{
+	if (prefix.IsNone()) return;
+	FBoneChainPhase& chain = boneChains.FindOrAdd(prefix);
+	chain.phase = phase;
+	chain.stride = FMath::Max(stride, 1);
+}
+
+void AVehicleElement::SendVehicleAction(FName action, FName socket)
+{
+	if (!vehicle || !carMesh || action.IsNone()) return;
+	AForeverFrameworkActor* framework = cachedFramework.Get();
+	if (!framework) {
+		framework = Cast<AForeverFrameworkActor>(UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
+		cachedFramework = framework;
+	}
+	UForeverStoryFrameworkComponent* story = framework ? framework->GetStoryFramework() : nullptr;
+	if (!story) return;
+	// 插槽和骨骼都认(GetSocketTransform两种都查)；没有这个名字就退回车身原点。
+	const FTransform transform = (!socket.IsNone() && carMesh->DoesSocketExist(socket))
+		? carMesh->GetSocketTransform(socket) : carMesh->GetComponentTransform();
+	story->NotifyVehicleAction(vehicle, this, TCHAR_TO_UTF8(*action.ToString()), transform.GetLocation(), transform.GetUnitAxis(EAxis::X));
 }
 
 void AVehicleElement::DisableWheelBodies()
@@ -329,11 +466,17 @@ void AVehicleElement::DisableWheelBodies()
 void AVehicleElement::SetKinematicMode(bool bKinematic)
 {
 	if (bKinematicMode == bKinematic || !carMesh) return;
-	bKinematicMode = bKinematic;
 	if (bKinematic) {
-		SetDriveInput(0.f, 0.f, 0.f);
-		SetHandbrake(false);
+		// 先按"还在物理模式"把输入和轮子的扭矩覆盖清掉，再关物理。直接清Chaos的输入，不走ControlDrive事件：
+		// 这里是在收场，不是一条驾驶指令。
+		ClearWheelOverride();
+		ApplyDriveInput(0.f, 0.f, 0.f);
+		ApplyHandbrake(false);
+		bKinematicMode = true;
 		carMesh->SetSimulatePhysics(false);
+	}
+	else {
+		bKinematicMode = false;
 	}
 }
 
@@ -453,6 +596,7 @@ void AVehicleElement::UnPossessed()
 	// 油门/刹车/转向是持久状态，玩家失去控制后没人再调Move()，车会按最后的油门一直冲，
 	// 所以这里清零油门/转向并拉满刹车。AI Controller换手(以及搭乘模式的玩家)不做：AI每帧自己写输入。
 	if (vehicleMovement && playerController && !bRideMode) {
+		ClearWheelOverride();
 		vehicleMovement->SetThrottleInput(0.f);
 		vehicleMovement->SetSteeringInput(0.f);
 		vehicleMovement->SetBrakeInput(1.f);
@@ -477,54 +621,65 @@ void AVehicleElement::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
-	if (UEnhancedInputComponent* enhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
-		enhancedInput->BindAction(moveAction, ETriggerEvent::Triggered, this, &AVehicleElement::Move);
-		enhancedInput->BindAction(moveAction, ETriggerEvent::Completed, this, &AVehicleElement::StopMove);
-		enhancedInput->BindAction(moveAction, ETriggerEvent::Canceled, this, &AVehicleElement::StopMove);
-		enhancedInput->BindAction(lookAction, ETriggerEvent::Triggered, this, &AVehicleElement::Look);
-		enhancedInput->BindAction(mouseLookAction, ETriggerEvent::Triggered, this, &AVehicleElement::Look);
-		BindExitInput(enhancedInput);
+	// 所有载具(车/船/飞机/mod蓝图)的按键都只在这里注册，各种载具通过重写ControlXxx事件决定怎么用，见VehicleElement.md"统一操控"。
+	UEnhancedInputComponent* enhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	if (!enhancedInput) return;
+	enhancedInput->BindAction(moveAction, ETriggerEvent::Triggered, this, &AVehicleElement::InputMove);
+	enhancedInput->BindAction(moveAction, ETriggerEvent::Completed, this, &AVehicleElement::InputMoveStop);
+	enhancedInput->BindAction(moveAction, ETriggerEvent::Canceled, this, &AVehicleElement::InputMoveStop);
+	enhancedInput->BindAction(lookAction, ETriggerEvent::Triggered, this, &AVehicleElement::InputLook);
+	enhancedInput->BindAction(mouseLookAction, ETriggerEvent::Triggered, this, &AVehicleElement::InputLook);
+	BindExitInput(enhancedInput); // Q：短按下车，被挡住时长按强制下车
 
-		if (UGameInstance* gameInstance = GetGameInstance()) {
-			if (UForeverKeyBindingSubsystem* keyBindings = gameInstance->GetSubsystem<UForeverKeyBindingSubsystem>()) {
-				enhancedInput->BindAction(keyBindings->GetAction(TEXT("Handbrake")), ETriggerEvent::Started, this, &AVehicleElement::Handbrake);
-				enhancedInput->BindAction(keyBindings->GetAction(TEXT("Handbrake")), ETriggerEvent::Completed, this, &AVehicleElement::StopHandbrake);
-				enhancedInput->BindAction(keyBindings->GetAction(TEXT("Handbrake")), ETriggerEvent::Canceled, this, &AVehicleElement::StopHandbrake);
-				enhancedInput->BindAction(keyBindings->GetAction(TEXT("MeetOptionUp")), ETriggerEvent::Started, this, &AVehicleElement::MeetOptionFocusUp);
-				enhancedInput->BindAction(keyBindings->GetAction(TEXT("MeetOptionDown")), ETriggerEvent::Started, this, &AVehicleElement::MeetOptionFocusDown);
-				enhancedInput->BindAction(keyBindings->GetAction(TEXT("MeetOptionSelect")), ETriggerEvent::Started, this, &AVehicleElement::MeetOptionSelect);
-			}
-		}
-	}
+	UGameInstance* gameInstance = GetGameInstance();
+	UForeverKeyBindingSubsystem* keyBindings = gameInstance ? gameInstance->GetSubsystem<UForeverKeyBindingSubsystem>() : nullptr;
+	if (!keyBindings) return;
+	// 两态按键：Started=按下，Completed/Canceled=松开。
+	auto bindPressRelease = [&](const TCHAR* name, void (AVehicleElement::*pressed)(), void (AVehicleElement::*released)()) {
+		UInputAction* action = keyBindings->GetAction(name);
+		enhancedInput->BindAction(action, ETriggerEvent::Started, this, pressed);
+		enhancedInput->BindAction(action, ETriggerEvent::Completed, this, released);
+		enhancedInput->BindAction(action, ETriggerEvent::Canceled, this, released);
+	};
+	bindPressRelease(TEXT("Handbrake"), &AVehicleElement::InputBrakePressed, &AVehicleElement::InputBrakeReleased);
+	bindPressRelease(TEXT("VehiclePrimary"), &AVehicleElement::InputPrimaryPressed, &AVehicleElement::InputPrimaryReleased);
+	bindPressRelease(TEXT("VehicleSecondary"), &AVehicleElement::InputSecondaryPressed, &AVehicleElement::InputSecondaryReleased);
+	bindPressRelease(TEXT("FreeLook"), &AVehicleElement::InputFreeLookPressed, &AVehicleElement::InputFreeLookReleased);
+	// 滚轮用Triggered而不是Started：连续滚动时按键值每帧都不为0，动作一直处于激活状态，Started只在第一格触发一次，
+	// 后面的格都被吞掉(飞机上实测过)；Triggered每个有滚动的帧都触发。
+	enhancedInput->BindAction(keyBindings->GetAction(TEXT("ThrottleUp")), ETriggerEvent::Triggered, this, &AVehicleElement::InputWheelUp);
+	enhancedInput->BindAction(keyBindings->GetAction(TEXT("ThrottleDown")), ETriggerEvent::Triggered, this, &AVehicleElement::InputWheelDown);
+	// 搭乘模式下选项列表的上下/确认(滚轮/F)。
+	enhancedInput->BindAction(keyBindings->GetAction(TEXT("MeetOptionUp")), ETriggerEvent::Started, this, &AVehicleElement::MeetOptionFocusUp);
+	enhancedInput->BindAction(keyBindings->GetAction(TEXT("MeetOptionDown")), ETriggerEvent::Started, this, &AVehicleElement::MeetOptionFocusDown);
+	enhancedInput->BindAction(keyBindings->GetAction(TEXT("MeetOptionSelect")), ETriggerEvent::Started, this, &AVehicleElement::MeetOptionSelect);
 }
 
-void AVehicleElement::Move(const FInputActionValue& value)
+void AVehicleElement::InputMove(const FInputActionValue& value)
 {
-	if (bRideMode) return;
-	const FVector2D movement = value.Get<FVector2D>();
-
-	if (movement.Y >= 0.f) {
-		SetDriveInput(movement.Y, 0.f, movement.X);  // W + A/D
-	} else {
-		SetDriveInput(0.f, -movement.Y, movement.X); // S + A/D
-	}
+	if (!bRideMode) ControlMove(value.Get<FVector2D>());
 }
 
-void AVehicleElement::StopMove(const FInputActionValue& value)
+void AVehicleElement::InputMoveStop(const FInputActionValue& value)
 {
-	if (bRideMode) return;
-	SetDriveInput(0.f, 0.f, 0.f);
+	if (!bRideMode) ControlMove(FVector2D::ZeroVector);
 }
 
-void AVehicleElement::Look(const FInputActionValue& value)
+void AVehicleElement::InputLook(const FInputActionValue& value)
 {
-	const FVector2D look = value.Get<FVector2D>();
-
-	if (Controller != nullptr) {
-		AddControllerYawInput(look.X);
-		AddControllerPitchInput(look.Y);
-	}
+	ControlLook(value.Get<FVector2D>());
 }
+
+void AVehicleElement::InputBrakePressed() { if (!bRideMode) ControlBrake(true); }
+void AVehicleElement::InputBrakeReleased() { if (!bRideMode) ControlBrake(false); }
+void AVehicleElement::InputPrimaryPressed() { if (!bRideMode) ControlPrimary(true); }
+void AVehicleElement::InputPrimaryReleased() { if (!bRideMode) ControlPrimary(false); }
+void AVehicleElement::InputSecondaryPressed() { if (!bRideMode) ControlSecondary(true); }
+void AVehicleElement::InputSecondaryReleased() { if (!bRideMode) ControlSecondary(false); }
+void AVehicleElement::InputWheelUp() { if (!bRideMode) ControlWheel(1.f); }
+void AVehicleElement::InputWheelDown() { if (!bRideMode) ControlWheel(-1.f); }
+void AVehicleElement::InputFreeLookPressed() { ControlFreeLook(true); }
+void AVehicleElement::InputFreeLookReleased() { ControlFreeLook(false); }
 
 void AVehicleElement::MeetOptionFocusUp()
 {
@@ -617,16 +772,6 @@ void AVehicleElement::UpdateExitHold()
 	ForceExitVehicle();
 }
 
-void AVehicleElement::Handbrake(const FInputActionValue& value)
-{
-	if (!bRideMode) SetHandbrake(true);
-}
-
-void AVehicleElement::StopHandbrake(const FInputActionValue& value)
-{
-	if (!bRideMode) SetHandbrake(false);
-}
-
 void AVehicleElement::PushNearbyCharacters()
 {
 	UWorld* world = GetWorld();
@@ -650,8 +795,20 @@ void AVehicleElement::PushNearbyCharacters()
 		if (!character->GetActorEnableCollision() || !capsule->IsCollisionEnabled()) continue;
 		handled.Add(character);
 
+		// 逐个碰撞体查，取穿透最深的：车体之外还可能有跟随动画的碰撞体(SetBoneTransform驱动的骨骼上的，比如炮塔)，
+		// carMesh->ComputePenetration只查根骨那一个。
 		FMTDResult mtd;
-		if (!carMesh->ComputePenetration(mtd, capsule->GetCollisionShape(), capsule->GetComponentLocation(), capsule->GetComponentQuat())) continue;
+		bool bPenetrating = false;
+		for (FBodyInstance* body : carMesh->Bodies) {
+			if (!body || !body->IsValidBodyInstance()) continue;
+			FMTDResult bodyMtd;
+			if (body->OverlapTest(capsule->GetComponentLocation(), capsule->GetComponentQuat(), capsule->GetCollisionShape(), &bodyMtd)
+				&& (!bPenetrating || bodyMtd.Distance > mtd.Distance)) {
+				mtd = bodyMtd;
+				bPenetrating = true;
+			}
+		}
+		if (!bPenetrating) continue;
 		FVector adjust = mtd.Direction * (mtd.Distance + 1.f);
 		adjust.Z = 0.f; // 只水平推：站在车顶/车边时别把人往上弹
 		if (adjust.IsNearlyZero()) continue;
@@ -665,6 +822,19 @@ void AVehicleElement::Tick(float DeltaTime)
 	CORE_GUARD_BEGIN("AVehicleElement::Tick")
 
 	ApplyWaterForces(); // 放在!vehicle判断前：关卡里直接摆的车(没有Core Vehicle)也受水
+
+	// 按轮覆盖扭矩时的防睡眠：Chaos载具在"没有控制输入且速度很低"时会主动让整车睡眠，睡着后整套轮子模拟都跳过，
+	// 而它只认油门/刹车/转向变化/俯仰/滚转/偏航这几个输入，不认我们按轮覆盖的扭矩——结果是车一停下就再也驱动不了
+	// (SetDriveTorque里的唤醒会在同一帧被它的睡眠判定盖掉)。所以这一帧(或上一帧)DriveWheelsAtSpeed给过非零目标速度时，
+	// 给一个偏航输入充当"有输入"。偏航输入只对机翼/推进器/扭矩控制起作用，轮式载具都没开，没有别的副作用。
+	// 目标速度为0时不给，让停稳的车照常睡眠。只有带控制器(玩家或AI)的车输入才会被处理，按轮驱动本来也只在有人开时用。
+	if (vehicleMovement && bWheelOverride) {
+		const bool bDemand = GFrameCounter - wheelDriveDemandFrame <= 1;
+		if (bDemand != bWheelKeepAwake) {
+			bWheelKeepAwake = bDemand;
+			vehicleMovement->SetYawInput(bDemand ? 1.f : 0.f);
+		}
+	}
 	UpdateExitHold();
 
 	if (!vehicle) return;

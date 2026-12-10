@@ -1523,12 +1523,14 @@ const std::string& SoundEffectChange::GetPitch() const {
 }
 
 SpawnActorChange::SpawnActorChange() :
-	Change(Kind), actor(), position(), direction(), scale() {
+	Change(Kind), actor(), position(), direction(), scale(), speed(), lifetime() {
 
 }
 
-SpawnActorChange::SpawnActorChange(std::string actor, std::string position, std::string direction, std::string scale) :
-	Change(Kind), actor(move(actor)), position(move(position)), direction(move(direction)), scale(move(scale)) {
+SpawnActorChange::SpawnActorChange(std::string actor, std::string position, std::string direction, std::string scale,
+	std::string speed, std::string lifetime) :
+	Change(Kind), actor(move(actor)), position(move(position)), direction(move(direction)), scale(move(scale)),
+	speed(move(speed)), lifetime(move(lifetime)) {
 
 }
 
@@ -1566,6 +1568,22 @@ void SpawnActorChange::SetScale(std::string scale) {
 
 const std::string& SpawnActorChange::GetScale() const {
 	return scale;
+}
+
+void SpawnActorChange::SetSpeed(std::string speed) {
+	this->speed = move(speed);
+}
+
+const std::string& SpawnActorChange::GetSpeed() const {
+	return speed;
+}
+
+void SpawnActorChange::SetLifetime(std::string lifetime) {
+	this->lifetime = move(lifetime);
+}
+
+const std::string& SpawnActorChange::GetLifetime() const {
+	return lifetime;
 }
 
 DestroyAssetChange::DestroyAssetChange() :
