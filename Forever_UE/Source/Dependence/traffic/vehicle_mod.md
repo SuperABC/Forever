@@ -7,7 +7,7 @@
 ## 关键设计
 
 - **`SetProperty()`两段式**：具体子类在这里填下面所有字段，不在构造函数里赋值；构造函数只负责id/count这类登记，Core创建完实例后立刻调一次，和`StorageMod::SetProperty()`同一套约定。
-- **`blueprintPath`**：指向一个继承`AVehicleElement`的蓝图类的资源路径(`/Game/.../BP_XxxElement.BP_XxxElement_C`)。Dependence/Basic层是纯C++，不能持有`UClass`指针，只能存路径字符串。**用"蓝图类路径"而不是"骨骼网格路径"**，是因为Chaos载具组件要求骨骼网格在Actor构造函数阶段就绑好，而`SpawnActor`不能给构造函数传参，"这个Actor长什么样"必须靠"用哪个`UClass`去生成"在生成前定下来。`UForeverTrafficFrameworkComponent`用这个路径`LoadClass<AVehicleElement>()`再`SpawnActor`。新增车型的完整流程见`Forever_UE/Tools/VehicleRig/README.md`。
+- **`blueprintPath`**：指向一个继承`AVehicleElement`的蓝图类的资源路径(`/Game/.../BP_XxxElement.BP_XxxElement_C`)。Dependence/Basic层是纯C++，不能持有`UClass`指针，只能存路径字符串。**用"蓝图类路径"而不是"骨骼网格路径"**，是因为Chaos载具组件要求骨骼网格在Actor构造函数阶段就绑好，而`SpawnActor`不能给构造函数传参，"这个Actor长什么样"必须靠"用哪个`UClass`去生成"在生成前定下来。`UForeverTrafficFrameworkComponent`用这个路径`LoadClass<AVehicleElement>()`再`SpawnActor`。新增车型的完整流程见`Forever_UE/Tools/Internal/VehicleRig/README.md`。
 - **轮子半径和重心不在这里**：它们是`AVehicleElement`蓝图里的变量(`wheelRadius`/`centerOfMassOffset`)，按车型在蓝图里填。
 - **Script配置**：`scriptModName`(成员默认空串=脚本没有ScriptMod，Basic的各车型都是这样)+`milestoneNames`，和`JobMod`同一模式；用来驱动"靠近车辆弹出'上车'选项"，车辆自己的milestone脚本在`game_start`时`add_option`，选中后`enter_vehicle`。
 - **下车点**：`exitOffsetX/Y/Z`，车身局部坐标(UE单位，X前/Y右/Z上)，默认车身左侧。下车前用它算世界坐标并检测站不站得下人，站不下就拒绝下车。`exitOffsetZ`默认100而不是0：车身Actor原点在车轮接地点附近，碰撞检测胶囊体是以给定点为中心，若用贴地高度当中心，胶囊下半截会整个扎进地板，永远报"被挡住"。

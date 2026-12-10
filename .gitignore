@@ -51,7 +51,7 @@
 *.sln
 # 手写的 sln 需要进 git(Forever.sln 由 UE 生成，仍忽略)
 !Forever_UE/Source/Framework.sln
-!Forever_UE/Tools/RoadnetViz/RoadnetViz.sln
+!Forever_UE/Tools/Internal/RoadnetViz/RoadnetViz.sln
 !Forever_Mod/Empty/Cpp/Empty.sln
 !Forever_Mod/Test/Cpp/Test.sln
 !Forever_Mod/Yuanshen/Cpp/Yuanshen.sln
@@ -86,10 +86,10 @@ Thumbs.db
 # ---- Personal/local test scripts (not repo content) ----
 Forever_Mod/Yuanshen/Resource/ys.script
 
-# 市民头像生成物(由 Forever_UE/Tools/AvatarGen 重新生成)
+# 市民头像生成物(由 Forever_UE/Tools/Internal/AvatarGen 重新生成)
 Forever_UE/Resource/Avatars/
-Forever_UE/Tools/AvatarGen/node_modules/
-Forever_UE/Tools/AvatarGen/sample.png
+Forever_UE/Tools/Internal/AvatarGen/node_modules/
+Forever_UE/Tools/Internal/AvatarGen/sample.png
 
 # 通用对战模型的训练工具(Forever_Mod/Wxdj/Train)：代码和模型(models/*/*.pt，走Git LFS)进仓库，编译产物、历史快照、训练输出、评测结果不进
 Forever_Mod/Wxdj/Train/env/wxenv.dll

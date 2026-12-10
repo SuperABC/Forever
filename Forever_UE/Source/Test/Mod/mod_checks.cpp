@@ -257,7 +257,7 @@ namespace {
 	// ---- 房间家具布局检查 ----
 	// 对一批尺寸/门窗组合调Layout。家具的锚点必须在房间里、yaw是90度的倍数；尺寸表(Basic的room_furniture_catalog.h)里查得到
 	// 的家具再查占地：整件在房间内、互不重叠、不压门前、不挡窗。尺寸表里没有的家具(mod自带的模型)只查锚点，记一条Note。
-	// 环境变量FURNITURE_DUMP=<路径>时把每个样本的布局写成json给Tools/Furniture/preview.html看，
+	// 环境变量FURNITURE_DUMP=<路径>时把每个样本的布局写成json给Tools/Internal/Furniture/preview.html看，
 	// FURNITURE_DUMP_MOD指定导出哪个mod(不设=room_flat)。
 	struct FootRect { float u0, u1, v0, v1; };
 	bool Overlap(const FootRect& a, const FootRect& b, float eps) {

@@ -1,6 +1,6 @@
 #pragma once
 
-// 由 Tools/Villa/make_villa_rooms.py 生成，不要手改(手改了别墅模板就重新跑一遍脚本)。
+// 由 Tools/Internal/Villa/make_villa_rooms.py 生成，不要手改(手改了别墅模板就重新跑一遍脚本)。
 // 别墅八套模板里每个single槽位的用途、矩形和门窗洞，building_residence_low_furnish.h 据此在房间里摆家具。
 
 enum VillaRoomKind : unsigned char {

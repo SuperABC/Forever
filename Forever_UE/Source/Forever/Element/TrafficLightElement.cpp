@@ -14,7 +14,7 @@ namespace {
 	// 实际写入的是 这个值 × brightnessScale(夜里按曝光缩小，见SetBrightnessScale)。
 	constexpr float kLampLitValue = 100.f;
 
-	// 模型由 Tools/TrafficLight 从 /Game/3rdParty/Retro_traffic_light 拆出来(框架+三个灯罩)，灯罩已经配好 MI_TrafficLamp_*。
+	// 模型由一次性工具 Tools/TrafficLight(2026-12-09 已删，见 git 历史)从 /Game/3rdParty/Retro_traffic_light 拆出来(框架+三个灯罩)，灯罩已经配好 MI_TrafficLamp_*。
 	UInstancedStaticMeshComponent* CreateLightMesh(AActor* owner, const TCHAR* name, UStaticMesh* mesh, bool bLamp) {
 		UInstancedStaticMeshComponent* component = owner->CreateDefaultSubobject<UInstancedStaticMeshComponent>(name);
 		component->SetupAttachment(owner->GetRootComponent());

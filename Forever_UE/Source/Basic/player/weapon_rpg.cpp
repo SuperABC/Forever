@@ -27,7 +27,7 @@ void RpgWeapon::SetProperty() {
 	magazineCapacity = 1;
 	reloadDuration = 3.f;
 
-	// 发射器是空的(火箭弹是开火时才出现的独立Actor)。模型原点在发射器尾端、枪口朝+X，见Tools/split_rpg7.py。
+	// 发射器是空的(火箭弹是开火时才出现的独立Actor)。模型原点在发射器尾端、枪口朝+X，见Tools/Internal/split_rpg7.py。
 	firstPersonMeshPath = "/Game/3rdParty/RPG7/StaticMeshes/SM_RPG7_Launcher.SM_RPG7_Launcher";
 
 	// 3D变换：缩放和枪口位置按实测模型尺寸估(见weapon_rpg.md)，挂载偏移先沿用步枪，后面再调。

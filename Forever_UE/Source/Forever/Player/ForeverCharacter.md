@@ -33,7 +33,7 @@
   - **浮高**：胶囊体中心浮在`水面+swimFloatOffset`(默认-60，原地踩水用)；原地/游动同一个高度，两种姿势头的高度差在AnimBP里用Transform (Modify) Bone(root，Component Space的Z)补。游泳状态竖直速度每帧直接补到浮高(一帧到位，不平滑，不会下潜)；潜水时没有输入默认原地悬停(`swimBuoyancySpeed`默认0；>0才以该速度缓慢上浮)，向上速度钳在"到浮高的距离/帧时间"以内，不冲出水面。
   - **操控**：游泳时前进方向只在水平面内；潜水时带视角俯仰(低头下潜)，空格=上浮(游泳状态空格无效)。Shift冲刺=快速游泳(`swimSpeedMultiplier`0.7×`swimSprintMultiplier`2.5×`walkSpeed`)。游泳/潜水时`bOrientRotationToMovement`关掉，偏航由`UpdateSwimBody`自己转(引擎Flying模式会让胶囊体跟加速度俯仰)。
   - **身体俯仰**：胶囊体始终竖直，只转网格(绕胶囊中心)。潜水时俯仰=镜头俯仰×`diveBodyPitchFollow`(0.6)，按住空格上浮再加`diveRiseBodyPitch`(35度)，`FInterpTo`平滑；不是等于镜头方向，也不是全程平的。
-  - **给动画蓝图的变量**(蓝图里Cast成`AForeverCharacter`)：`bIsSwimming`(游泳或潜水都为真)、`bIsDiving`(仅潜水)、`bIsSwimMoving`(游泳/潜水且有移动输入，动画蓝图可用它在游动/踩水间切)、`bIsUnderwater`(头部——`head`socket，没有则胶囊顶——低于水面)、`bIsFastSwimming`；速度从移动组件的`Velocity`取。游泳动画(Mixamo重定向的`Swimming`/`Treading_Water`，流程见`Tools/MixamoRetarget/README.md`)本身带趴姿，胶囊体保持竖直、不旋转网格；中心高度对不上就调`swimFloatOffset`。
+  - **给动画蓝图的变量**(蓝图里Cast成`AForeverCharacter`)：`bIsSwimming`(游泳或潜水都为真)、`bIsDiving`(仅潜水)、`bIsSwimMoving`(游泳/潜水且有移动输入，动画蓝图可用它在游动/踩水间切)、`bIsUnderwater`(头部——`head`socket，没有则胶囊顶——低于水面)、`bIsFastSwimming`；速度从移动组件的`Velocity`取。游泳动画(Mixamo重定向的`Swimming`/`Treading_Water`，流程见`Tools/Internal/MixamoRetarget/README.md`)本身带趴姿，胶囊体保持竖直、不旋转网格；中心高度对不上就调`swimFloatOffset`。
   - **未做**：氧气/溺水、水下相机碰撞和后处理(雾/色调/焦散)、水花粒子和音效。
 - 蹲下(C键)和挥拳(左键)未实现:蹲姿需要在AnimGraph加`Blend Poses by bool`才能平滑过渡,效果不理想,已放弃。
 

@@ -55,7 +55,7 @@ UTexture2D* UForeverAvatarSubsystem::GetCitizenAvatar(const Citizen* citizen, co
 	const TArray<FAvatarEntry>& list = entries[citizen->GetGender() == GENDER_FEMALE ? 1 : 0];
 	if (list.IsEmpty()) return nullptr;
 
-	// 年龄段边界必须和Tools/AvatarGen/generate.mjs里的BANDS一致；同一段内的市民从这一段的头像里按
+	// 年龄段边界必须和Tools/Internal/AvatarGen/generate.mjs里的BANDS一致；同一段内的市民从这一段的头像里按
 	// avatarIndex挑，年龄在段内增长时头像不变，跨段才换(自然的"长大了")。
 	static const int32 kBandMax[] = { 5, 12, 17, 29, 44, 59, 74, MAX_int32 };
 	const int32 age = FMath::Max(0, citizen->GetAge(now));

@@ -15,7 +15,7 @@ Room域的默认实现。`SetProperty()`里按类型声明房间的功能属性(
 
 ## 家具布局(`FlatRoom::Layout`)
 
-所有住宅都是这一个类型，靠**规模分档 + 随机**做出不同户型。数据来自`RoomLayoutInfo`(房间宽/深/层高、门窗洞)，结果经`AddFurniture`登记，规则见`Dependence/map/room_mod.md`。家具网格和尺寸表：`/Game/Asset/Room/Mesh/<名字>`，尺寸来自生成器导出的`room_furniture_catalog.h`(`kRoomFurnitureCatalog`，名字/进深/宽/高，米，**由`Tools/Furniture/make_furniture.py --header`生成，不要手改**)。
+所有住宅都是这一个类型，靠**规模分档 + 随机**做出不同户型。数据来自`RoomLayoutInfo`(房间宽/深/层高、门窗洞)，结果经`AddFurniture`登记，规则见`Dependence/map/room_mod.md`。家具网格和尺寸表：`/Game/Asset/Room/Mesh/<名字>`，尺寸来自生成器导出的`room_furniture_catalog.h`(`kRoomFurnitureCatalog`，名字/进深/宽/高，米，**由`Tools/Internal/Furniture/make_furniture.py --header`生成，不要手改**)。
 
 - **整体放大 `ROOM_FURNITURE_SCALE`(1.5)**：游戏多是头顶第三视角，家具要比真实尺寸大才不显得挤。做法是`Layout()`里把房间尺寸/门窗洞按1/S缩小后用原尺寸家具和间距布局，结果再放大S倍(位置、z、`FurnitureSpec`缩放都乘S，网格资产本身不变)，所以家具、走道、门前清空区、吊柜高度同比放大，疏密不变。**下面所有分档/长度数字都是缩小后的空间里的值**(真实尺寸要乘S)：比如"<40㎡"对应真实<90㎡，真实边<3.75m或<18㎡不装；小户型(真实<60㎡)会缺厨房/床，大户型卧室数也相应变少。要调松紧改这个宏即可。
 - **中心留空**：家具中心不得落进房间中央的"留空区"(每边内缩 `clamp(短边*ROOM_CORE_INSET_RATIO, ROOM_CORE_INSET_MIN, ROOM_CORE_INSET_MAX)`，缩小后的空间里)，所以家具都沿四周摆；地毯、吊柜和茶几/餐椅/书桌椅这类必须挨着主件的配套件(`TryPlace`的`accessory`)除外。餐桌长边贴一面真墙，墙和桌子之间留一圈椅子位置。电视柜对面墙放不下就退回侧边。
@@ -27,7 +27,7 @@ Room域的默认实现。`SetProperty()`里按类型声明房间的功能属性(
 - **网格必须居中**：布局把家具当"原点居中的矩形"，`make_furniture.py`的`build_catalog`末尾对每件`recenter()`(X/Y包围盒居中)，否则不对称的件(马桶水箱在背面、水龙头在台面一侧)靠墙时会有一部分穿出墙外。
 - **随机性**：整体镜像(门窗镜像后布局，再把结果镜回来，保证和真实门窗一致)、功能区顺序、每类家具的款式变体(`Variant`)、沿墙位置、可选件概率。全走`GetRandom`(mod流，`--seed`可复现)。摆不下就丢件，不报错。
 - **可调项**：文件顶部的`#define`(`ROOM_MARGIN`/`ROOM_DOOR_CLEAR_*`/`ROOM_WINDOW_DEPTH`/`ROOM_WINDOW_SIDE`/`ROOM_WALL_CABINET_Z`/`ROOM_TWO_BAND_*`/`ROOM_ZONE_SHRINK`)，以及`ZoneWeight`/`ZoneMin`和各区概率。
-- **验证**：ModTest(`Source/Test/Mod/mod_checks.cpp`)的`CheckRoomLayouts`(12种尺寸×8次)断言：在房间内、非吊柜/地毯互不重叠、吊柜之间互不重叠、不堵门、不压窗前禁放区(`blocks a window`)、yaw只有0/±90/180、>=20㎡至少5件。环境变量`FURNITURE_DUMP=<路径>.json`时把`room_flat`的布局导出，用`Tools/Furniture/make_preview_data.py`生成俯视预览页看。
+- **验证**：ModTest(`Source/Test/Mod/mod_checks.cpp`)的`CheckRoomLayouts`(12种尺寸×8次)断言：在房间内、非吊柜/地毯互不重叠、吊柜之间互不重叠、不堵门、不压窗前禁放区(`blocks a window`)、yaw只有0/±90/180、>=20㎡至少5件。环境变量`FURNITURE_DUMP=<路径>.json`时把`room_flat`的布局导出，用`Tools/Internal/Furniture/make_preview_data.py`生成俯视预览页看。
 - **局限**：没有隔墙(开放式摆放)；家具碰撞是每件一个包围盒(UE侧，见`BuildingElement.md`)；市民寻路不感知家具；预览页只是俯视方块，真实观感要进游戏看。
 
 ## 依赖关系

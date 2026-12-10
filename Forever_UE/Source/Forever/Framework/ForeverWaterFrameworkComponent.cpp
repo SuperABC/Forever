@@ -172,7 +172,7 @@ void UForeverWaterFrameworkComponent::UpdateWaterParameters() {
 			ok &= instance->SetScalarParameterValue(TEXT("WaterBaseLevel"), cameraInWaterCell ? baseLevel : -1.0e9f);
 			if (!ok && !bCollectionWarned) {
 				bCollectionWarned = true;
-				UE_LOG(LogTemp, Warning, TEXT("UForeverWaterFrameworkComponent: MPC_Water lacks WaterTime/WaterBaseLevel/WaterLightScale (rerun Tools/WaterMaterial/build_water_assets.py)."));
+				UE_LOG(LogTemp, Warning, TEXT("UForeverWaterFrameworkComponent: MPC_Water lacks WaterTime/WaterBaseLevel/WaterLightScale (rerun Tools/Internal/WaterMaterial/build_water_assets.py)."));
 			}
 		}
 	}

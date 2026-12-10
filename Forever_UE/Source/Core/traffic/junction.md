@@ -2,7 +2,7 @@
 
 ## 职责
 
-`JunctionTraffic`：路口通行管理。车/人只和它交互，它只认路口里的 `Connection*`，不持有车/人的指针（车/人用一个 `int64` entity 标识自己，`MakeEntity(kind, id)`）。不读任何时钟：`now`（秒，单调、暂停时不走）由调用方传入，所以可以脱离 UE 单测（`Tools/JunctionTest`）。
+`JunctionTraffic`：路口通行管理。车/人只和它交互，它只认路口里的 `Connection*`，不持有车/人的指针（车/人用一个 `int64` entity 标识自己，`MakeEntity(kind, id)`）。不读任何时钟：`now`（秒，单调、暂停时不走）由调用方传入，所以可以脱离 UE 单测（`Tools/Internal/JunctionTest`）。
 
 ## 关键设计
 
@@ -37,4 +37,4 @@
 ## 依赖关系
 
 - 依赖：`map/map.h`（`GetJunctions`/导航图，仅 `BuildFromMap`）、`map/roadnet.h`（`RoadJunction`）、`map/geometry.h`（`Connection`/`Node`）。
-- 被谁依赖：UE 层 `UForeverTrafficFrameworkComponent`（持有）、`AVehicleCommandController`、`ACitizenController`；测试 `Tools/JunctionTest`。
+- 被谁依赖：UE 层 `UForeverTrafficFrameworkComponent`（持有）、`AVehicleCommandController`、`ACitizenController`；测试 `Tools/Internal/JunctionTest`。

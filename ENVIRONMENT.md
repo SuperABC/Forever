@@ -7,8 +7,8 @@
 | Unreal Engine | **5.7**（Installed Build，非源码版）。当前路径硬编码为 `C:\Workspace\UE5\Engine\UE_5.7` |
 | Visual Studio 2022 | 组件见 `Forever_UE/.vsconfig`（NativeDesktop + NativeGame + CoreEditor 工作负载、MSVC 14.38 与 14.44 工具集、Windows 11 SDK 22621、Clang）。VS 的“导入配置”可直接装 |
 | Git + Git LFS | `git lfs install` 后再 clone；`.gitattributes` 里 `Content/3rdParty/*` 若干目录和 `Forever_Mod/Wxdj/Train/models/**/*.pt` 走 LFS |
-| Python 3 | 测试汇总脚本、`Tools/VehicleRig`；Wxdj 训练另需其 `Train` 目录的依赖 |
-| Node.js | 仅 `Tools/AvatarGen` 生成头像用 |
+| Python 3 | 测试汇总脚本、`Tools/Internal/VehicleRig`；Wxdj 训练另需其 `Train` 目录的依赖 |
+| Node.js | 仅 `Tools/Internal/AvatarGen` 生成头像用 |
 | Emscripten | 仅 `Tools/ModWeb` 用，装到 `Tools/ModWeb/.emsdk`（被忽略） |
 
 ## 2. 硬编码的绝对路径
@@ -26,7 +26,7 @@
    1. `Source/Framework.sln`（Dependence / Core / Basic / Test，Release x64）。Basic 是运行期 DLL，由 `config.json` 的 `dll_paths` 加载，不链进 UE 模块。
    2. UE 模块 `ForeverEditor Win64 Development`（UBT；含 `ForeverTest` 测试模块）。
    3. 外部 mod：`Forever_Mod/{Empty,Test,Yuanshen,Wxdj,Tutorial}/Cpp/*.sln`（Release x64）。
-3. 生成头像：`cd Forever_UE/Tools/AvatarGen && npm install && node generate.mjs`（输出 `Resource/Avatars`，被忽略，没有则头像缺失）。
+3. 生成头像：`cd Forever_UE/Tools/Internal/AvatarGen && npm install && node generate.mjs`（输出 `Resource/Avatars`，被忽略，没有则头像缺失）。
 4. 用编辑器打开 `Forever.uproject`，进 `/Game/Levels/World` 或从菜单关卡开始。
 
 ## 4. 测试

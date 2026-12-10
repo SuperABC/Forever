@@ -1195,7 +1195,7 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 			ism->SetStaticMesh(mesh);
 			ism->SetupAttachment(elementRoot);
 			ism->SetMobility(EComponentMobility::Static);
-			// 碰撞存在网格资产里(简单碰撞的Box，Tools/Furniture/make_furniture.py里和外形一起定、import_furniture.py写进资产)，
+			// 碰撞存在网格资产里(简单碰撞的Box，Tools/Internal/Furniture/make_furniture.py里和外形一起定、import_furniture.py写进资产)，
 			// 每个实例各自带着资产的盒子挡人。资产里没有碰撞盒的(地毯这类薄片)不开碰撞。
 			const UBodySetup* bodySetup = mesh->GetBodySetup();
 			if (bodySetup && bodySetup->AggGeom.GetElementCount() > 0) FurnitureCollision::ApplyBlockingResponse(ism); // 挡人/物理物体/射线/相机

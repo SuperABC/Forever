@@ -1,6 +1,6 @@
 // WaterWave.inc -- function body of Height(x, y, t, iterations) -> float (cm).
 // Shared verbatim by C++ (WaterWave.h #includes it) and the HLSL Custom node of M_WaterSurface / PP_Underwater
-// (Tools/WaterMaterial/build_water_assets.py pastes this file's text into the node). Keep to the C++/HLSL common
+// (Tools/Internal/WaterMaterial/build_water_assets.py pastes this file's text into the node). Keep to the C++/HLSL common
 // subset: scalar floats, sin/cos/exp/sqrt/floor/ceil, for/if/break, no arrays, no vector types, no comments with
 // non-ASCII characters.
 //

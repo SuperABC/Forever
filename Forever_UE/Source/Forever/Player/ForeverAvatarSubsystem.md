@@ -4,7 +4,7 @@
 
 ## 文件布局
 
-`Resource/Avatars/male/00000.png … 09999.png`、`Resource/Avatars/female/…`，由 `Tools/AvatarGen` 生成（生成物不进 git，见该目录 README）。
+`Resource/Avatars/male/00000.png … 09999.png`、`Resource/Avatars/female/…`，由 `Tools/Internal/AvatarGen` 生成（生成物不进 git，见该目录 README）。
 `Resource/` 打包时是 junction（`pak.bat`），放进去自动随包，不需要 cook/NonUFS 配置。
 **每张图的年龄标注在文件名里**：`a{年龄:3位}_{编号:5位}.png`，如 `male/a023_01234.png`。子系统启动时扫描每个性别目录，按文件名里的年龄建索引（不读图），所以不需要清单文件。
 脚本指定的自定义头像放在同目录下任意子路径，如 `Resource/Avatars/custom/hero.png`（路径里不允许 `..`）。
@@ -13,7 +13,7 @@
 
 `GetCitizenAvatar(citizen, now)`：（`now` 是当前游戏日期，由调用方传入，年龄按生日算）
 1. `Citizen::GetAvatar()` 非空 → 读 `Resource/Avatars/<avatar>.png`；以 `/` 开头则当作UE资产对象路径（如mod插件里的 `/Yuanshen/kong.kong`），用 `LoadObject<UTexture2D>` 加载；找不到打警告并回退；
-2. 自动 → 在**该性别、该年龄段**的头像集合里挑：年龄 = `citizen->GetAge(now)`（按生日），落到年龄段（3-5、6-12、13-17、18-29、30-44、45-59、60-74、75+，边界必须和 `Tools/AvatarGen/generate.mjs` 的 `BANDS` 一致，代码里是 `kBandMax`），再用 `Citizen::GetAvatarIndex() % 段内张数` 取一张。`avatarIndex` 在 Core 里随机并随存档保存，所以同一个市民读档前后头像不变；年龄在段内增长时头像不变，跨段才换（"长大了"）。该段没有图时取年龄最接近的一张。
+2. 自动 → 在**该性别、该年龄段**的头像集合里挑：年龄 = `citizen->GetAge(now)`（按生日），落到年龄段（3-5、6-12、13-17、18-29、30-44、45-59、60-74、75+，边界必须和 `Tools/Internal/AvatarGen/generate.mjs` 的 `BANDS` 一致，代码里是 `kBandMax`），再用 `Citizen::GetAvatarIndex() % 段内张数` 取一张。`avatarIndex` 在 Core 里随机并随存档保存，所以同一个市民读档前后头像不变；年龄在段内增长时头像不变，跨段才换（"长大了"）。该段没有图时取年龄最接近的一张。
 没有头像目录/文件读取失败 → 返回 nullptr，调用方（`ACitizenElement::Init`）保持角色默认头像。
 
 ## 缓存

@@ -2,7 +2,7 @@
 	// 步枪：开火(weapon_fire事件，UE层射线求交后发给这把武器自己的脚本，霰弹每颗弹丸各一次)后
 	//   1. 在命中点放枪击特效(打到墙/地面/市民都放；没打中是射程终点)，朝向命中面法线；
 	//   2. 打中了活着的市民才扣血：伤害 = 40 * (1 - 距离/射程10000)，线性衰减(和以前WeaponMod::ComputeDamage一致)。
-	// 特效蓝图路径见Forever_UE/Tools/make_effect_blueprints.py，蓝图不存在时不生成特效并打Warning。
+	// 特效蓝图路径见Forever_UE/Tools/Internal/make_effect_blueprints.py，蓝图不存在时不生成特效并打Warning。
 	"milestones": [
 		{
 			"milestone": "fire",

@@ -52,7 +52,7 @@
 "terrain_mods": [ "terrain_file --path=C:/maps/city.terrain" ],
 "roadnet_mods": [ "roadnet_file --path=C:/maps/city.roadnet" ]
 ```
-路径用绝对路径（或相对进程工作目录）。地图尺寸以游戏为准：文件比游戏地图大则裁剪，小则补 plain，并打日志警告。`samples/` 里有一份演示（`demo.terrain`、`demo.roadnet`、`demo_config.json`，配置里是本机绝对路径，换机器要改），可用 `Tools/RoadnetViz` 出图：
+路径用绝对路径（或相对进程工作目录）。地图尺寸以游戏为准：文件比游戏地图大则裁剪，小则补 plain，并打日志警告。`samples/` 里有一份演示（`demo.terrain`、`demo.roadnet`、`demo_config.json`，配置里是本机绝对路径，换机器要改），可用 `Tools/Internal/RoadnetViz` 出图：
 
 ```
 x64\Release\RoadnetViz.exe Tools\MapEditor\samples\demo_config.json

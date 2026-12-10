@@ -23,4 +23,4 @@
 - 被谁依赖：`basic.cpp`注册(依赖表里武器资产->武器->备弹资产)；`Core/player/asset.h`消费。
 
 ## 补充说明
-- 手雷`milestoneNames={"asset_grenade"}`：`Resource/Story/asset_grenade.script`，`throw_asset`(记下`$$local.thrower`)→3现实秒引信(`create_timer` mode `real`)→`spawn_effect`(蓝图`/Game/Asset/Effects/BP_GrenadeExplosion`，由`Tools/make_effect_blueprints.py`生成；没有就无特效并打Warning)+`area_damage`(半径500cm、中心伤害150、判断遮挡、线性衰减，凶手=投掷者)+`destroy_asset`。
+- 手雷`milestoneNames={"asset_grenade"}`：`Resource/Story/asset_grenade.script`，`throw_asset`(记下`$$local.thrower`)→3现实秒引信(`create_timer` mode `real`)→`spawn_effect`(蓝图`/Game/Asset/Effects/BP_GrenadeExplosion`，由`Tools/Internal/make_effect_blueprints.py`生成；没有就无特效并打Warning)+`area_damage`(半径500cm、中心伤害150、判断遮挡、线性衰减，凶手=投掷者)+`destroy_asset`。

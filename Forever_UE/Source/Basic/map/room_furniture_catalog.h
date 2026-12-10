@@ -1,6 +1,6 @@
 #pragma once
 
-// 由 Tools/Furniture/make_furniture.py 生成，不要手改(改家具就改脚本再重新生成)。
+// 由 Tools/Internal/Furniture/make_furniture.py 生成，不要手改(改家具就改脚本再重新生成)。
 // 家具包围盒尺寸(米)：depth=X(前后，-X背面/+X正面)、width=Y(左右)、height=Z。资产路径 /Game/Asset/Room/Mesh/<name>。
 
 struct RoomFurnitureDims {

@@ -104,7 +104,7 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
   (`Basic/map/room_furniture_catalog.h`)里查得到时再查占地：整件在房间内、互不重叠、吊柜之间不重叠、不压门前、不挡窗。
   尺寸表里没有的家具(mod自带的模型)只查锚点，报告里记一条`note:`。
 
-环境变量`FURNITURE_DUMP=<路径>`时把一个房间mod每个样本的布局写成json给`Tools/Furniture/preview.html`看；`FURNITURE_DUMP_MOD`
+环境变量`FURNITURE_DUMP=<路径>`时把一个房间mod每个样本的布局写成json给`Tools/Internal/Furniture/preview.html`看；`FURNITURE_DUMP_MOD`
 指定导出哪个mod(不设是`room_flat`)。
 
 ## 关键设计

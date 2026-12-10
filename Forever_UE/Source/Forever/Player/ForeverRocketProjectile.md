@@ -19,12 +19,12 @@
   所有者脚本键(`OwnerScriptKey`)由`spawn_actor`在生成时自动写入；没有键(不是脚本放出来的)时`ReportHit`什么都不发生，爆炸特效照常。
 - **尾焰(程序化，不需要Niagara)**：火焰球沿-X拉长并闪烁(复用`/Game/Asset/Effects/Explosion/ExplosionFire`材质，参数`Color`/`EmissiveStrength`/`Opacity`，同爆炸特效已抵消曝光)；每隔`smokeInterval`在尾端留一团世界坐标的烟(`ExplosionSmoke`材质)，半径从`smokeRadiusStart`胀到`smokeRadiusEnd`并淡出；尾部点光源随闪烁变化。
   以后要换Niagara尾焰可以在蓝图子类里隐藏这些组件、自己挂Niagara，不用改C++。
-- **蓝图只覆盖参数**：`/Game/Asset/Projectile/BP_RPG7Rocket`(`Forever_UE/Tools/make_rocket_blueprint.py`生成)父类是本类，设`rocketMesh=SM_RPG7_Rocket`、`boxHalfExtent`、速度/爆炸/尾焰参数。所有`UPROPERTY`都是可调参数，名字一经蓝图引用就是兼容接口。
+- **蓝图只覆盖参数**：`/Game/Asset/Projectile/BP_RPG7Rocket`(`Forever_UE/Tools/Internal/make_rocket_blueprint.py`生成)父类是本类，设`rocketMesh=SM_RPG7_Rocket`、`boxHalfExtent`、速度/爆炸/尾焰参数。所有`UPROPERTY`都是可调参数，名字一经蓝图引用就是兼容接口。
 
 ## 依赖关系
 
 - 依赖：`ForeverExplosionEffect`(爆炸)、`ForeverProjectileBridgeComponent`(命中报告)、`Element/CitizenElement`、Core `populace/citizen.h`(取姓名/判死亡)、引擎`ProjectileMovementComponent`。
-- 被谁依赖：`Tools/make_rocket_blueprint.py`生成的蓝图；脚本通过`spawn_actor`的蓝图类路径引用。
+- 被谁依赖：`Tools/Internal/make_rocket_blueprint.py`生成的蓝图；脚本通过`spawn_actor`的蓝图类路径引用。
 
 ## 补充说明
 - 声音(2026-11-18)：发射音/爆炸音在武器脚本里用`sound_effect`(`weapon_fire`/`projectile_hit`)；**飞行持续音效不走脚本**：Actor自己的`UAudioComponent flightAudio`，声音资源由`flightSoundPath`(UE资产路径，默认`/Game/Asset/Sound/rocket_flight`)在`BeginPlay`里加载，`Tick`里`UpdateFlightSound`保证连续播放(没在播就重新`Play`，所以资源不循环也不会断)，音调按速度在`flightPitchAtStart`~`flightPitchAtMax`之间插值，爆炸时`Stop`。加载不到打Warning、静音飞行。

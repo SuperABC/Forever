@@ -32,7 +32,7 @@
 
 用户要求：户型固定，所以由**别墅建筑**摆家具(不是房间mod)，用住宅里现成的那批家具(`/Game/Asset/Room/Mesh/<名字>`，尺寸表`room_furniture_catalog.h`)，按设计时每个房间的用途和实际楼体范围推导房间几何再摆。
 
-- **户型表`building_residence_low_rooms.h`**：`Tools/Villa/make_villa_rooms.py`从26个模板里读出每个single的矩形和门窗洞(比例+偏移，原样照抄)，配上脚本里`KINDS`写的用途(客厅/餐厅/厨房/餐厨/书房/主卧/卧室/卫生间/主卫/储藏/家庭室/茶室/洗衣间/衣帽间/画室/观景房/玄关间/车库)生成。**手改了模板(挪墙、挪门窗、加减single)要重新跑一遍脚本再重编Basic**，否则家具还按旧的房间摆。
+- **户型表`building_residence_low_rooms.h`**：`Tools/Internal/Villa/make_villa_rooms.py`从26个模板里读出每个single的矩形和门窗洞(比例+偏移，原样照抄)，配上脚本里`KINDS`写的用途(客厅/餐厅/厨房/餐厨/书房/主卧/卧室/卫生间/主卫/储藏/家庭室/茶室/洗衣间/衣帽间/画室/观景房/玄关间/车库)生成。**手改了模板(挪墙、挪门窗、加减single)要重新跑一遍脚本再重编Basic**，否则家具还按旧的房间摆。
 - **房间几何**：模板系(face 2)里楼体的真实宽/深=`bodyX`/`bodyY`乘10米(朝东西时两个对调)，房间矩形和门窗洞=表里的比例×真实尺寸+偏移。楼体是按地块拉大的，房间往往是画模板时的1.5~2.5倍，所以布局全部按真实尺寸算。
 - **布局器`building_residence_low_furnish.h`**(`villa_furnish::Planner`/`FurnishVilla`)：只依赖标准库和两张表，随机数由调用方传进来。每个房间一个`Planner`，在房间局部系(原点西北角，x东y南)里摆，yaw 0东/90南/180西/270北(=`BuildingFurnitureSpec`的约定)。
   - 和公寓同一个做法、同一个倍数整体放大`VILLA_FURNITURE_SCALE`=1.5：房间按1/1.5缩小后用原尺寸家具和间距布局，结果再放大，所以别墅和公寓里的家具一样大。

@@ -27,7 +27,7 @@
 
 ## 测试
 
-- 2026-11-27 用 `Tools/SoundGen/voicegen.py` 合成的占位语音（WAV 和 `--ogg` 转出的 OGG）在 UE 里验证过：两种格式解码出的声道和时长一致，前台/后台/UE 资产三种播放都正常。验证完演示文件和脚本里的 `voice` 都撤掉了，仓库里没有常驻的语音文件；以后要再测就用这个脚本重新生成，放进任一 `resource_paths` 目录。
+- 2026-11-27 用 `Tools/Internal/SoundGen/voicegen.py` 合成的占位语音（WAV 和 `--ogg` 转出的 OGG）在 UE 里验证过：两种格式解码出的声道和时长一致，前台/后台/UE 资产三种播放都正常。验证完演示文件和脚本里的 `voice` 都撤掉了，仓库里没有常驻的语音文件；以后要再测就用这个脚本重新生成，放进任一 `resource_paths` 目录。
 - UE 测试 `components` 套件（`Source/Test/UE`）常驻检查：UE 资产路径能加载、找不到的文件和空串返回空。
 
 ## 依赖关系

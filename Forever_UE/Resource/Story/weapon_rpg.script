@@ -7,7 +7,7 @@
 	// 火箭弹撞上任何东西后发projectile_hit事件(local：hit爆心/normal法线/sufferer被直接命中的市民)，这里用area_damage结算范围伤害
 	// (爆炸特效已由火箭弹Actor在撞击点生成，不在这里放)；同一个里程碑里先用sound_effect在爆心播爆炸音效(rocket_explosion)。
 	// 飞行持续音效不走脚本：火箭弹Actor自己在Tick里用UE的音频组件连续播放(见ForeverRocketProjectile.md)。area_damage：半径800cm、中心伤害250、判断遮挡、线性衰减。数值是估计起点，等PIE里调。
-	// 火箭弹蓝图见Forever_UE/Tools/make_rocket_blueprint.py，蓝图不存在时不生成并打Warning。
+	// 火箭弹蓝图见Forever_UE/Tools/Internal/make_rocket_blueprint.py，蓝图不存在时不生成并打Warning。
 	"milestones": [
 		{
 			"milestone": "fire",
