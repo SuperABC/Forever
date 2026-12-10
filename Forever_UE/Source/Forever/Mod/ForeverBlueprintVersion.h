@@ -9,7 +9,7 @@
 // 和自己的不一样(或者没有这个文件)就拒绝挂载，见ForeverModSubsystem.md"蓝图接口版本"。
 // 这个头文件也被脚本按文本读(Forever_UE/Tools/ModSDK/export_sdk.ps1、mod迷你工程的update_forever_binaries.ps1)：
 // 下面这行必须保持"#define FOREVER_BLUEPRINT_VERSION <整数>"的写法。
-#define FOREVER_BLUEPRINT_VERSION 1
+#define FOREVER_BLUEPRINT_VERSION 2
 
 // pak里记版本号的文件名(在插件Content目录的根上，内容就是一个整数)。
 #define FOREVER_BLUEPRINT_VERSION_FILE TEXT("ForeverBlueprintVersion.txt")

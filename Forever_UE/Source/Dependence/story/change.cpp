@@ -62,9 +62,11 @@ namespace {
 		"send_sms",
 		"request_get",
 		"request_post",
+		"open_widget",
+		"close_widget",
 	};
 	constexpr int kChangeKindCount = static_cast<int>(sizeof(kChangeKindNames) / sizeof(kChangeKindNames[0]));
-	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::RequestPost) + 1, "kChangeKindNames must list every ChangeKind");
+	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::CloseWidget) + 1, "kChangeKindNames must list every ChangeKind");
 }
 
 const string& ChangeKindName(ChangeKind kind) {
@@ -1863,4 +1865,56 @@ RequestPostChange::RequestPostChange() :
 RequestPostChange::RequestPostChange(string request, string params, string variable) :
 	RequestChange(Kind, move(request), move(params), move(variable)) {
 
+}
+
+OpenWidgetChange::OpenWidgetChange() :
+	Change(Kind), widget(), modal() {
+
+}
+
+OpenWidgetChange::OpenWidgetChange(std::string widget, std::string modal) :
+	Change(Kind), widget(move(widget)), modal(move(modal)) {
+
+}
+
+OpenWidgetChange::~OpenWidgetChange() {
+
+}
+
+void OpenWidgetChange::SetWidget(std::string widget) {
+	this->widget = move(widget);
+}
+
+const std::string& OpenWidgetChange::GetWidget() const {
+	return widget;
+}
+
+void OpenWidgetChange::SetModal(std::string modal) {
+	this->modal = move(modal);
+}
+
+const std::string& OpenWidgetChange::GetModal() const {
+	return modal;
+}
+
+CloseWidgetChange::CloseWidgetChange() :
+	Change(Kind), widget() {
+
+}
+
+CloseWidgetChange::CloseWidgetChange(std::string widget) :
+	Change(Kind), widget(move(widget)) {
+
+}
+
+CloseWidgetChange::~CloseWidgetChange() {
+
+}
+
+void CloseWidgetChange::SetWidget(std::string widget) {
+	this->widget = move(widget);
+}
+
+const std::string& CloseWidgetChange::GetWidget() const {
+	return widget;
 }

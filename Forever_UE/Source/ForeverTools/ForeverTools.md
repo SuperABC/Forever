@@ -4,7 +4,7 @@
 
 只在编辑器里存在的资产制作工具，给无界面的 Python 脚本(`UnrealEditor-Cmd.exe <uproject> -ExecutePythonScript=...`)调用。UE 的 Python 接口做不了的事，用 C++ 包一层 `BlueprintCallable` 的静态函数暴露出去。不进发行包，游戏运行时不存在。
 
-文件：`ForeverTools.Build.cs`、`ForeverTools.cpp`(模块入口)、`ForeverAssetTools.h/.cpp`(`UForeverAssetTools`：挂载内容目录、盒体物理资产)、`ForeverBlueprintTools.h/.cpp`(`UForeverBlueprintTools`：蓝图节点图)。在 `Forever.uproject`(`Type: Editor`)和 `ForeverEditor.Target.cs` 里登记。
+文件：`ForeverTools.Build.cs`、`ForeverTools.cpp`(模块入口)、`ForeverAssetTools.h/.cpp`(`UForeverAssetTools`：挂载内容目录、盒体物理资产)、`ForeverBlueprintTools.h/.cpp`(`UForeverBlueprintTools`：蓝图节点图)、`ForeverWidgetTools.h/.cpp`(`UForeverWidgetTools`：界面蓝图的控件树和控件事件)。在 `Forever.uproject`(`Type: Editor`)和 `ForeverEditor.Target.cs` 里登记。
 
 这个模块只在主工程的编辑器里有(mod 的迷你工程和对外的 SDK 里都只有预编译的 `Forever` 模块)。要用它给 mod 做资产，就在主工程的编辑器里跑脚本，用下面的 `MountContent` 把 mod 的插件目录挂进来，生成的资产直接存进 mod。
 
@@ -41,6 +41,7 @@ UE 自带的 Python 接口能建蓝图、改类默认值，但**不能往事件�
   | `add_event(bp, function_name)` | 重写父类事件：`BlueprintNativeEvent`/`BlueprintImplementableEvent` 的函数名，如 `ControlDrive`、`ReceiveTick`、`ReceiveBeginPlay`、`ReceiveHit` |
   | `add_call(bp, owner_class, function_name)` | 函数调用节点(成员或静态函数)。`self` 不连=对蓝图自己调用 |
   | `add_variable_get / add_variable_set(bp, name)` | 读/写成员变量、本蓝图的组件、父类里蓝图可见的属性 |
+  | `add_property_get / add_property_set(bp, owner_class, name)` | 读/写**别的对象**的属性(比如某个组件的属性：弹簧臂的 `TargetArmLength`，引擎没给它设置函数)。目标对象连到 `self` 引脚，值引脚名=属性名 |
   | `add_branch(bp)`、`add_sequence(bp, outputs)` | 分支、顺序 |
   | `connect(bp, from_node, from_pin, to_node, to_pin)` | 连线。能自动转换的类型(如 bool→float)引擎会自动插转换节点；连不上返回 False |
   | `set_pin_default(bp, node, pin, value)` | 输入引脚默认值；对象/类引脚写资产路径 |
@@ -51,10 +52,27 @@ UE 自带的 Python 接口能建蓝图、改类默认值，但**不能往事件�
 - **节点位置**按创建顺序排成 6 列网格，能看但不好看。生成的蓝图之后可以在编辑器里正常打开修改；重新跑生成脚本(`clear_event_graph` 后重建)会覆盖手改的图。
 - **节点标题随编辑器语言变**(`dump_event_graph` 在中文环境下事件/分支是中文)，脚本里核对导出文本时只比对函数名、默认值和连线。
 - **引擎自带函数的节点标题是本地化的**(中文编辑器里 `IgnoreActorWhenMoving` 显示成"移动时忽略actor")，主程序自己的函数显示原名。
-- **实例**：`make_tank_blueprints.py` 里的 `Graph` 类是在这些函数上包的一层(值写成 `(节点, 引脚)` 就是连线，否则是默认值)，坦克蓝图 138 个节点全是它生成的，照着写新蓝图最快。
+- **实例**：`make_tank_blueprints.py` 里的 `Graph` 类是在这些函数上包的一层(值写成 `(节点, 引脚)` 就是连线，否则是默认值)，坦克蓝图 240 个节点全是它生成的，照着写新蓝图最快。
 - **自检**：`Forever_Mod/Test/UE/Test/Scripts/check_blueprint_tools.py` 在迷你工程里生成一个父类是 `AVehicleElement` 的蓝图，把每种节点用一遍并核对结果，改了这个工具之后在主工程的编辑器里跑它。
+
+## 界面蓝图(`UForeverWidgetTools`，2026-12-10)
+
+界面蓝图(Widget Blueprint)比普通蓝图多一棵控件树，UE 自带的 Python 接口建不了它、也加不了控件。这里只包界面蓝图特有的三件事，事件图里的节点(`Tick`、函数调用、读控件变量……)仍然用上一节的 `UForeverBlueprintTools`——界面蓝图也是蓝图，两边用同一个对象。
+
+| 函数 | 作用 |
+| --- | --- |
+| `get_or_create_widget_blueprint(asset_path, parent_class)` | 取已有的或新建。父类要是 `UUserWidget` 的子类(mod 的界面用主程序的 `ModWidget`)。已有的父类不一致、或那个路径上不是界面蓝图：返回空 |
+| `clear_widgets(bp)` | 删掉控件树里的全部控件(重新生成前调) |
+| `add_widget(bp, widget_class, name, parent_name)` | 加一个控件，返回模板对象：用 `set_editor_property` 改属性，用它的 `slot` 改布局(画布面板里是 `CanvasPanelSlot`：`set_anchors`/`set_alignment`/`set_position`/`set_size`/`set_auto_size`)。`parent_name` 是能放子控件的控件名(`CanvasPanel`、`Overlay`、`Button`……)，`'None'` = 当根控件 |
+| `add_widget_event(bp, widget_name, event_name)` | 控件事件节点，`event_name` 是控件上多播委托属性的名字(按钮的 `OnClicked`)。返回节点 id，执行输出是 `then`。要在控件都加完之后调 |
+
+- 加出来的控件都是变量：事件图里 `add_variable_get(bp, 控件名)` 读到它(比如把文本控件连到 `SetText` 的 `self`)。
+- 界面蓝图的事件名和 Actor 不一样：每帧是 `Tick`(引脚 `MyGeometry`、`InDeltaTime`)，创建时是 `Construct`。
+- 顺序：建蓝图 → `clear_widgets` → 加控件、设属性 → 改类默认值 → `clear_event_graph`、加节点 → `compile_and_save`。
+- 只做了这次用到的：没有动画、属性绑定、命名插槽。控件的外观(字体、颜色、画刷)靠 `set_editor_property` 一项项设，做不出复杂的样式；要好看就在编辑器里手工做，或者生成后手工改(重新跑生成脚本会覆盖)。
+- **实例**：`make_tank_blueprints.py` 的 `make_widgets`(HUD、准星)。按钮事件(`add_widget_event`)开发时用测试面板验证过，面板已删，现在没有实例。
 
 ## 依赖关系
 
-- 依赖：引擎的 `UnrealEd`、`AssetRegistry`、`PhysicsCore`、`PhysicsUtilities`、`BlueprintGraph`、`KismetCompiler`。
+- 依赖：引擎的 `UMG`、`UMGEditor`(界面蓝图)、`UnrealEd`、`AssetRegistry`、`PhysicsCore`、`PhysicsUtilities`、`BlueprintGraph`、`KismetCompiler`。
 - 被谁依赖：`Forever_Mod/Test/UE/Test/Scripts/make_tank_physics.py`(坦克的三盒体物理资产)、`make_tank_blueprints.py`(坦克的全部蓝图和特效)、`check_blueprint_tools.py`(节点图工具自检)。

@@ -26,6 +26,7 @@
 #include "UI/MeetOptionWidget.h"
 #include "UI/PuzzleWidget.h"
 #include "UI/ShopWidget.h"
+#include "UI/ModWidget.h"
 
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -570,7 +571,11 @@ void UForeverStoryFrameworkComponent::FillActorLocals(AActor* caller, ActorEvent
 }
 
 bool UForeverStoryFrameworkComponent::ApplyActorChange(AActor* caller, const FString& changeJson) {
-	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ApplyActorChange")
+	return ApplyChangeAs(caller, FString(), changeJson);
+}
+
+bool UForeverStoryFrameworkComponent::ApplyChangeAs(AActor* caller, const FString& scriptKey, const FString& changeJson) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ApplyChangeAs")
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	if (!story || !framework || changeJson.IsEmpty()) return false;
 
@@ -606,7 +611,7 @@ bool UForeverStoryFrameworkComponent::ApplyActorChange(AActor* caller, const FSt
 	ActorEvent locals;
 	FillActorLocals(caller, locals);
 	ScriptContext context;
-	context.self = ResolveActorScript(caller);
+	context.self = scriptKey.IsEmpty() ? ResolveActorScript(caller) : FindScriptByKey(string(TCHAR_TO_UTF8(*scriptKey)));
 	context.system = story->GetSystemScript();
 	context.global = story->GetGlobalScript();
 	context.local = &locals;
@@ -1221,6 +1226,46 @@ void UForeverStoryFrameworkComponent::ApplyOpenShop(const ScriptContext& context
 		return;
 	}
 	playerController->GetShopWidget()->OpenShop(organization);
+	CORE_GUARD_END
+}
+
+namespace {
+	// open_widget/close_widget的widget字段 -> 界面类。路径只写包路径时补上蓝图生成类的名字(<名>_C)，同spawn_actor。
+	UClass* LoadModWidgetClass(const string& value, const TCHAR* changeName) {
+		FString path = UTF8_TO_TCHAR(value.c_str());
+		if (path.IsEmpty()) return nullptr;
+		if (!path.Contains(TEXT("."))) path += TEXT(".") + FPackageName::GetShortName(path) + TEXT("_C");
+		UClass* widgetClass = LoadClass<UModWidget>(nullptr, *path);
+		if (!widgetClass) {
+			UE_LOG(LogTemp, Warning, TEXT("%s: failed to load widget class %s (missing, or not a UModWidget blueprint), skipped."), changeName, *path);
+		}
+		return widgetClass;
+	}
+}
+
+void UForeverStoryFrameworkComponent::ApplyOpenWidget(const OpenWidgetChange* change, const ScriptContext& context) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ApplyOpenWidget")
+	UWorld* world = GetWorld();
+	if (!world || change->GetWidget().empty()) return;
+	AForeverPlayerController* playerController = Cast<AForeverPlayerController>(world->GetFirstPlayerController());
+	if (!playerController) return;
+	UClass* widgetClass = LoadModWidgetClass(ToString(EvaluateExpression(change->GetWidget(), context)), TEXT("open_widget"));
+	if (!widgetClass) return;
+	bool bModal = true;
+	if (!change->GetModal().empty()) bModal = ToBool(EvaluateExpression(change->GetModal(), context));
+	const FString scriptKey = UTF8_TO_TCHAR(FindScriptKey(context.self).c_str());
+	playerController->ShowModWidget(nullptr, widgetClass, bModal, scriptKey);
+	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::ApplyCloseWidget(const CloseWidgetChange* change, const ScriptContext& context) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ApplyCloseWidget")
+	UWorld* world = GetWorld();
+	if (!world || change->GetWidget().empty()) return;
+	AForeverPlayerController* playerController = Cast<AForeverPlayerController>(world->GetFirstPlayerController());
+	if (!playerController) return;
+	UClass* widgetClass = LoadModWidgetClass(ToString(EvaluateExpression(change->GetWidget(), context)), TEXT("close_widget"));
+	if (widgetClass) playerController->HideModWidgetsOfClass(widgetClass);
 	CORE_GUARD_END
 }
 

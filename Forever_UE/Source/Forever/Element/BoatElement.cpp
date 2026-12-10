@@ -9,17 +9,15 @@
 #include "Camera/CameraComponent.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
-#include "Engine/StaticMesh.h"
 #include "EnhancedInputComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "InputActionValue.h"
 #include "Kismet/GameplayStatics.h"
-#include "Materials/MaterialInstanceDynamic.h"
-#include "Materials/MaterialInterface.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "UObject/ConstructorHelpers.h"
 
 #include "map/map.h"
@@ -28,8 +26,6 @@ namespace {
 	// AddOnScreenDebugMessage的key：同一个key新消息会替换旧消息。9000/200/201/202/210已被占用(见PlaneElement.cpp)。
 	constexpr int32 kBoatHudKey = 211;
 	constexpr float kBoatCmPerSecToKmh = 0.036f; // cm/s -> m/s(0.01) -> km/h(3.6)
-	// 球体网格(/Engine/BasicShapes/Sphere)直径100cm；烟雾材质(参数Color/Opacity)和爆炸特效共用。
-	constexpr float kSphereDiameter = 100.f;
 }
 
 ABoatElement::ABoatElement()
@@ -50,21 +46,9 @@ ABoatElement::ABoatElement()
 	cameraBoom->TargetArmLength = 1800.f;
 	cameraBoom->SetRelativeLocation(FVector(0.f, 0.f, 300.f));
 
-	// 浪花粒子池：球体网格+烟雾材质，世界空间(不跟船)，没有碰撞和阴影，默认隐藏。
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> sphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> smokeFinder(TEXT("/Game/Asset/Effects/Explosion/ExplosionSmoke.ExplosionSmoke"));
-	for (int32 i = 0; i < kWakeParticleCount; i++) {
-		UStaticMeshComponent* mesh = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Wake%d"), i));
-		mesh->SetupAttachment(RootComponent);
-		mesh->SetAbsolute(true, true, true);
-		mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		mesh->SetGenerateOverlapEvents(false);
-		mesh->SetCastShadow(false);
-		mesh->SetVisibility(false);
-		if (sphereFinder.Succeeded()) mesh->SetStaticMesh(sphereFinder.Object);
-		if (smokeFinder.Succeeded()) mesh->SetMaterial(0, smokeFinder.Object);
-		wakeMeshes.Add(mesh);
-	}
+	// 船尾水花的两个一次性粒子系统(蓝图里可换)。只记路径，BeginPlay再加载(见头文件)；/Game/Asset整个目录总会被cook(DefaultGame.ini)。
+	wakeFoamSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Asset/Effects/NS_BoatFoam.NS_BoatFoam")));
+	wakeSpraySystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Asset/Effects/NS_BoatSpray.NS_BoatSpray")));
 }
 
 void ABoatElement::BeginPlay()
@@ -74,12 +58,8 @@ void ABoatElement::BeginPlay()
 	BuildAutoPoints();
 	if (carMesh) UE_LOG(LogTemp, Log, TEXT("Boat mass: %s = %.0f kg (displacementMassKg=%.0f, 0=取当前质量)"), *GetName(), carMesh->GetMass(), displacementMassKg);
 
-	// 每个粒子一个材质实例：各自的颜色/不透明度。
-	wakeMaterials.Reset();
-	wakeParticles.SetNum(kWakeParticleCount);
-	for (UStaticMeshComponent* mesh : wakeMeshes) {
-		wakeMaterials.Add(mesh && mesh->GetMaterial(0) ? mesh->CreateAndSetMaterialInstanceDynamic(0) : nullptr);
-	}
+	loadedWakeFoam = wakeFoamSystem.IsNull() ? nullptr : wakeFoamSystem.LoadSynchronous();
+	loadedWakeSpray = wakeSpraySystem.IsNull() ? nullptr : wakeSpraySystem.LoadSynchronous();
 
 	// Chaos轮式载具对船没用(没有轮子)，关掉它的Tick省掉每帧开销。
 	if (vehicleMovement) vehicleMovement->SetComponentTickEnabled(false);
@@ -256,74 +236,33 @@ void ABoatElement::Tick(float DeltaTime)
 
 void ABoatElement::UpdateWake(float deltaTime, const FTransform& transform, const FVector& velocity, double time, float propellerWet)
 {
-	if (wakeParticles.Num() != wakeMeshes.Num()) return;
-
-	const FVector forward = transform.GetUnitAxis(EAxis::X);
-	const FVector right = transform.GetUnitAxis(EAxis::Y);
+	// 每开过wakeXxxSpacing就在船尾水面放一团一次性的水花。放下后不跟船走：轻量发射器的粒子只能跟着自己的组件，
+	// 一个挂在船上的组件拖不出尾迹，所以一团一个组件、留在原地(引擎的组件池回收，自己放完自己释放)。
+	// 朝向只取船的偏航：两个系统的喷射方向在资产里是"往船尾后上方"。
 	const float speed = velocity.Size();
-	const float gravity = FMath::Abs(GetWorld()->GetGravityZ());
-
-	// 发射：速度越快越密，螺旋桨出水(跳起来)就停。起点在船尾水面高度。
-	const float speedAlpha = FMath::Clamp((speed - wakeMinSpeed) / FMath::Max(wakeFullSpeed - wakeMinSpeed, 1.f), 0.f, 1.f);
-	if (speedAlpha > 0.f && propellerWet > 0.f) {
-		wakeEmitAccumulator += wakeRate * speedAlpha * deltaTime;
-		const FVector sourceWorld = transform.TransformPosition(activeThrustPoint + wakeOffset);
-		float depth = 0.f, surfaceZ = 0.f;
-		if (SamplePoint(sourceWorld, time, depth, surfaceZ)) {
-			while (wakeEmitAccumulator >= 1.f) {
-				wakeEmitAccumulator -= 1.f;
-				FWakeParticle* slot = nullptr;
-				for (FWakeParticle& particle : wakeParticles) {
-					if (!particle.bActive) { slot = &particle; break; }
-				}
-				if (!slot) break; // 池满了就丢掉这一批
-				slot->bActive = true;
-				slot->age = 0.f;
-				slot->life = wakeLife * FMath::FRandRange(0.7f, 1.2f);
-				slot->size = wakeSize * FMath::FRandRange(0.6f, 1.f);
-				slot->position = FVector(sourceWorld.X, sourceWorld.Y, surfaceZ) + right * FMath::FRandRange(-120.f, 120.f);
-				// 向船尾后方抛出：船尾后方+左右散开+上抬。
-				slot->velocity = velocity * 0.3f - forward * (80.f + speed * 0.15f)
-					+ right * FMath::FRandRange(-250.f, 250.f) + FVector(0.f, 0.f, FMath::FRandRange(200.f, 420.f));
-			}
+	const FVector sourceWorld = transform.TransformPosition(activeThrustPoint + wakeOffset);
+	float depth = 0.f, surfaceZ = 0.f;
+	const bool bOnWater = propellerWet > 0.f && SamplePoint(sourceWorld, time, depth, surfaceZ);
+	const FRotator heading(0.f, transform.Rotator().Yaw, 0.f);
+	const FVector right = transform.GetUnitAxis(EAxis::Y);
+	const float travelled = speed * deltaTime;
+	auto emit = [&](UNiagaraSystem* system, float minSpeed, float spacing, float& distance) {
+		if (!system || !bOnWater || speed <= minSpeed) {
+			distance = 0.f;
+			return;
 		}
-	}
-	else {
-		wakeEmitAccumulator = 0.f;
-	}
-
-	// 更新粒子：重力、落到水面或寿命到就回收；半径越来越大，不透明度先升后降。
-	for (int32 i = 0; i < wakeParticles.Num(); i++) {
-		FWakeParticle& particle = wakeParticles[i];
-		UStaticMeshComponent* mesh = wakeMeshes[i];
-		if (!mesh) continue;
-		if (!particle.bActive) {
-			if (mesh->IsVisible()) mesh->SetVisibility(false);
-			continue;
+		distance += travelled;
+		// 一帧最多放3团：卡顿的一帧不至于一下子冒出一大串。
+		for (int32 count = 0; distance >= FMath::Max(spacing, 10.f) && count < 3; count++) {
+			distance -= FMath::Max(spacing, 10.f);
+			const FVector location(sourceWorld.X, sourceWorld.Y, surfaceZ);
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, system, location + right * FMath::FRandRange(-wakeSpread, wakeSpread),
+				heading, FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
 		}
-
-		particle.age += deltaTime;
-		particle.velocity.Z -= gravity * deltaTime;
-		particle.position += particle.velocity * deltaTime;
-
-		float depth = 0.f, surfaceZ = 0.f;
-		const bool bHasWater = SamplePoint(particle.position, time, depth, surfaceZ);
-		if (particle.age >= particle.life || (bHasWater && depth > 20.f && particle.velocity.Z < 0.f)) {
-			particle.bActive = false;
-			mesh->SetVisibility(false);
-			continue;
-		}
-
-		const float u = particle.age / particle.life;
-		const float diameter = particle.size * FMath::Lerp(0.4f, 1.f, u);
-		mesh->SetWorldLocation(particle.position);
-		mesh->SetWorldScale3D(FVector(diameter / kSphereDiameter));
-		if (!mesh->IsVisible()) mesh->SetVisibility(true);
-		if (UMaterialInstanceDynamic* material = wakeMaterials.IsValidIndex(i) ? wakeMaterials[i].Get() : nullptr) {
-			material->SetVectorParameterValue(TEXT("Color"), wakeColor);
-			material->SetScalarParameterValue(TEXT("Opacity"), wakeOpacity * FMath::SmoothStep(0.f, 0.15f, u) * (1.f - FMath::SmoothStep(0.4f, 1.f, u)));
-		}
-	}
+		distance = FMath::Min(distance, FMath::Max(spacing, 10.f));
+	};
+	emit(loadedWakeFoam, wakeMinSpeed, wakeFoamSpacing, wakeFoamDistance);
+	emit(loadedWakeSpray, wakeSpraySpeed, wakeSpraySpacing, wakeSprayDistance);
 }
 
 void ABoatElement::UpdateHud(float speedCmPerSec)

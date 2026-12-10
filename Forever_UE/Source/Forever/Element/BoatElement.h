@@ -7,11 +7,10 @@
 
 class Map;
 class AForeverFrameworkActor;
-class UStaticMeshComponent;
-class UMaterialInstanceDynamic;
+class UNiagaraSystem;
 
 // 可驾驶的船：停在港口船位里、玩家可以上去开。继承AVehicleElement复用骨骼网格/选项/上下船/位置写回Core的链路，
-// 没有轮子(Chaos轮式载具组件留着但WheelSetups清空)，浮力/推进/转向/阻力每帧手写，浪花是C++画的程序化粒子，详见BoatElement.md。
+// 没有轮子(Chaos轮式载具组件留着但WheelSetups清空)，浮力/推进/转向/阻力每帧手写，船尾水花是两个Niagara系统(白沫+喷溅)，详见BoatElement.md。
 // 操控：W前进、S后退、A/D转向(停着转不了，越快转得越快)，鼠标环视，Q下船。
 // 约定：骨骼网格船头朝+X，原点在船体中心附近。
 UCLASS(Blueprintable)
@@ -127,33 +126,35 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Steer")
 	float yawResponse = 2.f;
 
-	// ---- 浪花(程序化粒子，没有Niagara/新资产依赖) ----
+	// ---- 船尾水花(两个一次性Niagara系统，资产由Tools/Internal/make_boat_wake.py生成) ----
+	// 船每开过一段距离，就在船尾水面放一团(放下后留在原地，开过去身后是一道，越快越密)。
 
-	// 浪花起点相对推力点的偏移(船体局部坐标，cm)。
+	// 水花发射口相对推力点的偏移(船体局部坐标，cm)；高度不用管，每帧贴到那里的水面上。
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
 	FVector wakeOffset = FVector(-150.f, 0.f, 0.f);
 
-	// 速度(cm/s)超过它才出浪花；到wakeFullSpeed时发射率满。
+	// 白沫：速度(cm/s)超过wakeMinSpeed就有；喷溅：超过wakeSpraySpeed才有。螺旋桨出水(船跳起来)时都停。
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
 	float wakeMinSpeed = 150.f;
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	float wakeFullSpeed = 1200.f;
+	float wakeSpraySpeed = 600.f;
 
-	// 满速时每秒发射的粒子数(粒子池一共32个，rate*life不要超过它)。
+	// 每开过多远(cm)放一团白沫/喷溅。越小越密，同时存在的粒子系统越多。
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	float wakeRate = 30.f;
+	float wakeFoamSpacing = 120.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
+	float wakeSpraySpacing = 150.f;
 
-	// 粒子寿命(秒)和最大直径(cm)。
+	// 每团在船尾左右随机错开的范围(cm，±)，水花不至于排成一条线。
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	float wakeLife = 1.0f;
-	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	float wakeSize = 120.f;
+	float wakeSpread = 70.f;
 
-	// 粒子颜色和峰值不透明度(用ExplosionSmoke材质的Color/Opacity参数)。
+	// 两个粒子系统。默认是/Game/Asset/Effects/NS_BoatFoam、NS_BoatSpray，换别的船可以填自己的；留空=不出这一种。
+	// 软引用、BeginPlay时才加载：打包版里引擎初始化阶段(构造类默认对象时)加载轻量Niagara系统会崩(2026-12-10 实测)。
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	FLinearColor wakeColor = FLinearColor(0.9f, 0.95f, 1.f);
+	TSoftObjectPtr<UNiagaraSystem> wakeFoamSystem;
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	float wakeOpacity = 0.5f;
+	TSoftObjectPtr<UNiagaraSystem> wakeSpraySystem;
 
 private:
 
@@ -177,24 +178,11 @@ private:
 
 	bool bWarnedNotSimulating = false;
 
-
-	// ---- 浪花粒子池 ----
-	static constexpr int32 kWakeParticleCount = 32;
-
-	struct FWakeParticle
-	{
-		bool bActive = false;
-		FVector position = FVector::ZeroVector;
-		FVector velocity = FVector::ZeroVector;
-		float age = 0.f;
-		float life = 1.f;
-		float size = 100.f;
-	};
-
+	// 船尾水花：BeginPlay加载好的两个粒子系统、上一团放下之后又开过的距离(cm)。
 	UPROPERTY()
-	TArray<TObjectPtr<UStaticMeshComponent>> wakeMeshes;
+	TObjectPtr<UNiagaraSystem> loadedWakeFoam;
 	UPROPERTY()
-	TArray<TObjectPtr<UMaterialInstanceDynamic>> wakeMaterials;
-	TArray<FWakeParticle> wakeParticles;
-	float wakeEmitAccumulator = 0.f;
+	TObjectPtr<UNiagaraSystem> loadedWakeSpray;
+	float wakeFoamDistance = 0.f;
+	float wakeSprayDistance = 0.f;
 };

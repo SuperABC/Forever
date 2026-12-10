@@ -31,7 +31,7 @@
     - `ApplyDriveInput`/`ApplyHandbrake`：Chaos 的油门/刹车/转向/手刹。
     - `DriveWheelsAtSpeed(wheels, targetSpeed, gain, maxTorque)`：让一组轮子按目标线速度转。每个轮子的驱动扭矩 = `gain`×(目标−当前轮缘线速度)，限幅 ±`maxTorque`，用 Chaos 的按轮扭矩覆盖(`SetTorqueCombineMethod(Override)`+`SetDriveTorque`，后者会唤醒刚体)，并解除驻车。两组轮子给不同目标速度就是差速转向。要每帧或每次指令变化时调。`BrakeWheels(wheels, brakeTorque)` 给一组轮子刹车扭矩。`ClearWheelOverride()` 取消覆盖；`SetParked(true)`、`UnPossessed`、切运动学时本类会自己调(驻车靠 Chaos 自己的刹车，覆盖还在会盖掉它)。
     - `GetWheelSpeed(wheel)`：轮缘线速度(角速度×半径)。`GetForwardSpeed()`。`GetLookRotationLocal()`：镜头相对车身的朝向；**只有玩家在开时才有值**，没人开或 AI 在开返回 0(AI 控制器的控制旋转没有意义，2026-12-10 改，之前 AI 开的车会读到一个乱的朝向)。
-    - **按轮驱动时的防睡眠**(2026-12-10)：Chaos 载具在"没有控制输入且速度很低"时会主动让整车睡眠，睡着后整套轮子模拟都跳过；它只认油门/刹车/转向变化/俯仰/滚转/偏航这几个输入，不认按轮覆盖的扭矩，`SetDriveTorque` 里的唤醒会在同一帧被它的睡眠判定盖掉——结果是只用 `DriveWheelsAtSpeed` 驱动的车**一停下就再也开不动**。所以 `Tick` 里：这一帧(或上一帧)`DriveWheelsAtSpeed` 给过非零目标速度时，给一个偏航输入(`SetYawInput(1)`)充当"有输入"，没有时撤掉(停稳的车照常睡眠)。偏航输入只对机翼/推进器/扭矩控制起作用，轮式载具都没开，没有别的副作用。只有带控制器(玩家或 AI)的车输入才会被 Chaos 处理，所以按轮驱动只在有人开时可靠。
+    - **按轮驱动时的防睡眠**(2026-12-10)：Chaos 载具在"没有控制输入且速度很低"时会主动让整车睡眠，睡着后整套轮子模拟都跳过；它只认油门/刹车/转向变化/俯仰/滚转/偏航这几个输入，不认按轮覆盖的扭矩，`SetDriveTorque` 里的唤醒会在同一帧被它的睡眠判定盖掉——结果是只用 `DriveWheelsAtSpeed` 驱动的车**一停下就再也开不动**。所以 `Tick` 里：这一帧(或上一帧)`DriveWheelsAtSpeed` 给过非零目标速度时，给一个偏航输入(`SetYawInput(1)`)充当"有输入"，没有时撤掉(停稳的车照常睡眠)。偏航输入只对机翼/推进器/扭矩控制起作用，轮式载具都没开，没有别的副作用。只有带控制器(玩家或 AI)的车输入才会被 Chaos 处理，所以按轮驱动只在有人开时可靠。 **未解决**(2026-12-10)：刚生成、从没被唤醒过(还悬在生成高度)的车，这个防睡眠有时不生效——逐帧看是引擎每 5 帧把车重新判睡一次，直到轮速超过约 1 厘米/秒才真正醒；驱动扭矩大时一瞬间就过了看不出来，扭矩小(Test 的坦克调缓加速后)要 0.7~1.8 秒。原因没查清。
     - `SetBoneTransform(bone, location, rotation, scale)`/`ClearBoneTransform`：给**任意骨骼**叠加一个局部变换，一直保持。通用的骨骼驱动(炮塔、机械臂、车门、液压杆)，由 `UVehicleWheelAnimInstance` 每帧应用。`SetBoneChainPhase(prefix, phase, stride)`：骨骼链位移(履带板、传送带)，见 `VehicleWheelAnimInstance.md`。
     - `SendVehicleAction(action, socket)`：给这辆车自己的脚本发 `actor_event`(`$$local.name`=动作名，`position`/`direction`=插槽或骨骼的世界位置和 +X 朝向，`vehicle`=载具名)，见 `Dependence/story/event.md`。
   - **碰撞体跟着骨骼动**：物理资产里把那根骨骼上的碰撞体设成 Kinematic(跟随动画)，并在物理资产里关掉它和其它碰撞体之间的碰撞，`SetBoneTransform` 转骨骼时碰撞体就跟着走，不用写代码(`USkeletalMeshComponent::SetSimulatePhysics` 只把 `PhysType_Default` 的碰撞体设成模拟，Kinematic 的每帧 `UpdateKinematicBonesToAnim`)。跟随动画的碰撞体挡得住射线/弹射物/物理物体，但不会被静态场景挡住(运动学刚体不和静态物体碰撞)。`PushNearbyCharacters` 逐个碰撞体查穿透，所以人也会被这些碰撞体推开。`Tools/ForeverTools` 的 `BuildBoxPhysicsAsset` 能建这种物理资产。
@@ -56,6 +56,9 @@
   - 浮力：`没入比例=clamp((水面-点高)/柱高,0,1)`，每点向上力 `=max(0, 质量*g*waterBuoyancyRatio*没入比例 - 质量*waterVerticalDamping*点垂向速度)/N`，`AddForceAtLocation` 到该点(各点差异给俯仰/横滚恢复力矩)。全没入时合力=重力×`waterBuoyancyRatio`(默认0.7)，船以外的载具要<1，所以会慢慢沉底。
   - 水阻：`入水程度`=各点没入比例平均，加速度 `-(waterLinearDrag*v + waterQuadDrag*|v|*v)*入水程度`(各方向同性，水静止)；角速度阻尼 `waterAngularDamping*入水程度`。引擎/轮子不改：沉底后轮子着地还能开，但被水阻拖慢。
   - 参数都在蓝图 Details 的 Water 分类，按车型调。船(`ABoatElement`)有自己的浮力/推进，构造函数里把 `bApplyWaterPhysics` 关掉。
+  - **入水程度给蓝图读**(`GetWaterImmersion()`，2026-12-10)：就是上面的"入水程度"(各点没入比例的平均，0~1)，每帧 `ApplyWaterForces` 开头清 0、算完写入。载具蓝图拿它判断"浮在水上"自己加推进(例子：Test 的坦克，`waterBuoyancyRatio` 调到 4 浮起来，入水程度超过 0.1 时在蓝图里给车体加水平推力和偏航力矩)。
+
+- **HUD**(`hudWidgetClass`，蓝图里的 `Hud Widget Class`，按车型选，默认空，2026-12-10)：这种载具自己的 HUD，是 mod 插件里父类为 `UModWidget` 的界面蓝图(`UI/ModWidget.md`)。`PossessedBy` 里玩家接手驾驶(不是搭乘)时 `AForeverPlayerController::ShowModWidget(this, hudWidgetClass, 不独占)`；`UnPossessed` 里 `HideModWidgetsOwnedBy(this)`，把这辆车名下的界面全部关掉——HUD，以及载具蓝图自己用 `UModWidgetLibrary::ShowWidget` 打开的(准星、面板)。AI 开车、没人开、玩家搭乘时都不显示。界面里 `GetOwnerActor()` 就是这辆车。主程序不认识具体的 HUD，显示什么由界面蓝图自己读。
 
 ## 依赖关系
 

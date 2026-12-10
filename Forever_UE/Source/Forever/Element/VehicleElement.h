@@ -10,6 +10,7 @@ class Room;
 class Map;
 class AForeverFrameworkActor;
 class AVehicleCommandController;
+class UModWidget;
 class UForeverTrafficFrameworkComponent;
 class USkeletalMeshComponent;
 class UChaosWheeledVehicleMovementComponent;
@@ -183,6 +184,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Line")
 	TSubclassOf<AVehicleCommandController> lineControllerClass;
 
+	// 这种载具自己的HUD(mod插件里的界面蓝图，父类UModWidget)。玩家开上这辆车时自动显示，下车自动关；
+	// AI开车、没人开、玩家只是搭乘时不显示。留空=没有HUD。界面里GetOwnerActor()就是这辆车。
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UModWidget> hudWidgetClass;
+
 	// 轮子之外还要一直转的骨骼(比如螺旋桨)：有的话子类覆盖并返回true，给出骨骼名、绕骨骼自己哪根局部轴转、当前累计角度(度)。
 	// UVehicleWheelAnimInstance每帧在游戏线程问一次，和车轮一起叠加到骨骼上，所以它只需要认识本类。基类没有这样的骨骼。
 	virtual bool GetSpinningBone(FName& outBoneName, FVector& outAxis, float& outAngleDegrees) const { return false; }
@@ -210,6 +216,11 @@ public:
 	// 入水时角速度阻尼(1/s)，免得在水里乱转。
 	UPROPERTY(EditDefaultsOnly, Category = "Water")
 	float waterAngularDamping = 2.f;
+
+	// 这一帧的入水程度：各水体采样点没入比例的平均(0=不在水里，1=整车没入)，ApplyWaterForces每帧更新。
+	// 给载具蓝图判断"在水上"用(比如水上推进)；bApplyWaterPhysics关掉的车(船)一直是0。
+	UFUNCTION(BlueprintPure, Category = "Water")
+	float GetWaterImmersion() const { return waterImmersion; }
 
 protected:
 	// 取Core地图(缓存框架Actor)；没有返回nullptr(此时没有水体受力)。船的浮力也用它。
@@ -323,6 +334,8 @@ private:
 	// 水体受力采样点(车身局部坐标)：局部包围盒底面4角(0.8倍)+底面中心，BeginPlay生成；每点代表一根waterColumnHeight高的竖柱。
 	TArray<FVector> waterSamplePoints;
 	float waterColumnHeight = 150.f;
+	// 见GetWaterImmersion。
+	float waterImmersion = 0.f;
 
 	UFUNCTION()
 	void OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,

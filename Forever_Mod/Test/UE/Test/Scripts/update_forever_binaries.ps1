@@ -24,7 +24,7 @@ if (-not ((Test-Path $dll) -and (Test-Path $modules) -and (Test-Path $headerPath
 	exit 0
 }
 $buildId = (Get-Content $modules -Raw | ConvertFrom-Json).BuildId
-$header = Get-Content $headerPath -Raw
+$header = Get-Content $headerPath -Raw -Encoding UTF8
 if ($header -notmatch '(?m)^#define\s+FOREVER_BLUEPRINT_VERSION\s+(\d+)') { throw 'FOREVER_BLUEPRINT_VERSION not found in ForeverBlueprintVersion.h' }
 $version = $Matches[1]
 

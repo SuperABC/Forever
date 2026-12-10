@@ -4,7 +4,7 @@
 
 `Change`是纯数据类——没有`Apply`之类的虚方法，执行逻辑在调用方按**种类**(`GetKind()`)分派。基类有
 `kind`（`ChangeKind`，构造时由子类传入、之后不变）+ `condition`（控制条件，`std::string`，`GetCondition`/`SetCondition`）。
-目前共54个具体子类(另有`request_get`/`request_post`共用的中间基类`RequestChange`)，每个子类只有字段 + getter/setter + 一个静态常量`Kind`。`GetType()`返回的snake_case字符串就是JSON里的`type`，
+目前共56个具体子类(另有`request_get`/`request_post`共用的中间基类`RequestChange`)，每个子类只有字段 + getter/setter + 一个静态常量`Kind`。`GetType()`返回的snake_case字符串就是JSON里的`type`，
 由种类查表得到。
 
 ## 种类(`ChangeKind`，2026-11-25)
@@ -318,3 +318,12 @@ UE层`AForeverFrameworkActor::ApplyTeleportPlayer`执行。
   失败时响应体是`{"error": ...}`，所以原因在`self.t.error`。脚本判断成功写`$$self.t == 200`，按下标读写`$$self.t.addresses[$$($$self.i)]`。
 - **同一个里程碑里按顺序执行**：后面的change执行时才求值，能读到前面请求刚写进去的结果(上面第二行用了第一行的`self.t.name`)。
 - 执行：UE层`AForeverFrameworkActor::ApplyChangeUnguarded`现场构造`RequestImplement`(七个域，不注入截屏回调，所以脚本发`screen capture`拿到503)，交给`Story::ApplyRequest`(Core，只认`RequestHandle`接口，CoreTest直接测)。
+
+## open_widget / close_widget（2026-12-10）
+
+- `open_widget`(`widget`必填、`modal`可省略，都是表达式)：在屏幕上显示一个**mod插件里的界面蓝图**。`widget`是蓝图类路径(如`"\"/Test/T-34-85/UI/WBP_TankTestPanel\""`，不含`.`自动补`_C`，写法同`spawn_actor`)，蓝图的父类必须是主程序的`UModWidget`(`Forever/UI/ModWidget.md`)；加载不到或父类不对=不显示并打一条Warning。
+  `modal`：留空或true=独占(显示鼠标、键盘焦点给界面自己指定的控件)；false=只叠在画面上，不碰输入(HUD那种)。
+  这个界面**属于执行这个Change的脚本**：界面蓝图里调`ApplyChange`时`$$self`就是这个脚本。同一个类已经显示着就不重复开。
+- `close_widget`(`widget`必填)：把这个类正显示着的界面全部关掉(不管是脚本还是蓝图打开的)；没显示着就什么都不做。
+- UE层执行：`UForeverStoryFrameworkComponent::ApplyOpenWidget/ApplyCloseWidget`(求值路径、加载类，交给`AForeverPlayerController::ShowModWidget/HideModWidgetsOfClass`)。Core不处理。
+- 界面不进存档：读档后脚本打开的界面不会恢复。

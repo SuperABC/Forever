@@ -11,6 +11,7 @@
 #include "Player/ForeverPlayerController.h"
 #include "Player/ForeverCharacter.h"
 #include "UI/MeetOptionWidget.h"
+#include "UI/ModWidget.h"
 #include "Water/WaterQuery.h"
 
 #include "Element/VehicleWheelFront.h"
@@ -189,6 +190,7 @@ Map* AVehicleElement::GetCoreMap()
 
 void AVehicleElement::ApplyWaterForces()
 {
+	waterImmersion = 0.f;
 	if (!bApplyWaterPhysics || bKinematicMode || !carMesh || waterSamplePoints.IsEmpty()) return;
 	// IsSimulatingPhysics()对骨骼网格按根骨查body，物理资产配置不同时可能误判，用IsAnySimulatingPhysics()(同ABoatElement)。
 	if (!carMesh->IsAnySimulatingPhysics()) return;
@@ -219,6 +221,7 @@ void AVehicleElement::ApplyWaterForces()
 		carMesh->AddForceAtLocation(FVector(0.f, 0.f, force), world);
 	}
 	wetness /= pointCount;
+	waterImmersion = wetness;
 	if (wetness <= 0.f) return;
 
 	// 水阻：各方向同性，按入水程度缩放(加速度制，乘质量)。
@@ -573,6 +576,11 @@ void AVehicleElement::PossessedBy(AController* NewController)
 			// 玩家接手驾驶：松开AI可能留下的手刹。
 			SetParked(false);
 			SetHandbrake(false);
+			if (hudWidgetClass) {
+				if (AForeverPlayerController* foreverController = Cast<AForeverPlayerController>(playerController)) {
+					foreverController->ShowModWidget(this, hudWidgetClass, false);
+				}
+			}
 		}
 	}
 }
@@ -611,6 +619,10 @@ void AVehicleElement::UnPossessed()
 		if (bRideMode) {
 			HideOptions();
 			bRideMode = false;
+		}
+		// 这辆车打开的界面(HUD，以及载具蓝图自己ShowWidget的)全部关掉。
+		if (AForeverPlayerController* foreverController = Cast<AForeverPlayerController>(playerController)) {
+			foreverController->HideModWidgetsOwnedBy(this);
 		}
 	}
 

@@ -228,6 +228,32 @@ FString UForeverBlueprintTools::AddVariableSet(UBlueprint* blueprint, FName name
 	return NodeId(node);
 }
 
+FString UForeverBlueprintTools::AddPropertyGet(UBlueprint* blueprint, UClass* ownerClass, FName name)
+{
+	UEdGraph* graph = EventGraph(blueprint);
+	if (!graph || !ownerClass) return FString();
+	if (!ownerClass->FindPropertyByName(name)) {
+		UE_LOG(LogForeverBlueprintTools, Error, TEXT("AddPropertyGet: %s has no property %s."), *ownerClass->GetName(), *name.ToString());
+		return FString();
+	}
+	UK2Node_VariableGet* node = FEdGraphSchemaAction_K2NewNode::SpawnNode<UK2Node_VariableGet>(graph, NextPosition(graph), EK2NewNodeFlags::None,
+		[&](UK2Node_VariableGet* get) { get->VariableReference.SetExternalMember(name, ownerClass); });
+	return NodeId(node);
+}
+
+FString UForeverBlueprintTools::AddPropertySet(UBlueprint* blueprint, UClass* ownerClass, FName name)
+{
+	UEdGraph* graph = EventGraph(blueprint);
+	if (!graph || !ownerClass) return FString();
+	if (!ownerClass->FindPropertyByName(name)) {
+		UE_LOG(LogForeverBlueprintTools, Error, TEXT("AddPropertySet: %s has no property %s."), *ownerClass->GetName(), *name.ToString());
+		return FString();
+	}
+	UK2Node_VariableSet* node = FEdGraphSchemaAction_K2NewNode::SpawnNode<UK2Node_VariableSet>(graph, NextPosition(graph), EK2NewNodeFlags::None,
+		[&](UK2Node_VariableSet* set) { set->VariableReference.SetExternalMember(name, ownerClass); });
+	return NodeId(node);
+}
+
 FString UForeverBlueprintTools::AddBranch(UBlueprint* blueprint)
 {
 	UEdGraph* graph = EventGraph(blueprint);

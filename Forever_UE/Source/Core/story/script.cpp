@@ -827,6 +827,21 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 				obj["position"].AsString(), obj["normal"].AsString());
 			break;
 		}
+		case ChangeKind::OpenWidget: {
+			// modal可以省略(=独占)。
+			if (obj["widget"].IsNull()) {
+				THROW_EXCEPTION(DataException, "Missing widget for open_widget change.\n");
+			}
+			change = new OpenWidgetChange(obj["widget"].AsString(), obj["modal"].AsString());
+			break;
+		}
+		case ChangeKind::CloseWidget: {
+			if (obj["widget"].IsNull()) {
+				THROW_EXCEPTION(DataException, "Missing widget for close_widget change.\n");
+			}
+			change = new CloseWidgetChange(obj["widget"].AsString());
+			break;
+		}
 		case ChangeKind::SoundEffect: {
 			// position/asset/volume/pitch都可以省略：执行脚本所属资产的位置、音量和音调倍率1。
 			change = new SoundEffectChange(obj["sound"].AsString(), obj["position"].AsString(), obj["asset"].AsString(),

@@ -43,10 +43,6 @@
 #include "Engine/DirectionalLight.h"
 #include "Components/LightComponent.h"
 #include "NavigationSystem.h"
-#include "UnrealClient.h"
-#include "Particles/ParticleSystemComponent.h"
-#include "ChaosWheeledVehicleMovementComponent.h"
-#include "Components/SkeletalMeshComponent.h"
 
 #include "common/random.h"
 #include "map/map.h"
@@ -77,8 +73,6 @@ void UForeverTestSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestOut="), OutDir);
 	FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestPerfSeconds="), PerfSeconds);
 	FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestSkipDays="), SkipDays);
-	FString LoadClassList;
-	if (FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestLoadClass="), LoadClassList, false)) LoadClassList.ParseIntoArray(LoadClassPaths, TEXT(","));
 	IFileManager::Get().MakeDirectory(*OutDir, true);
 	StartSeconds = FPlatformTime::Seconds();
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UForeverTestSubsystem::Tick), 0.0f);
@@ -189,12 +183,6 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 	case EPhase::SkipRun:
 		TickSkip();
 		break;
-	case EPhase::DriveRun:
-		TickDrive(DeltaTime);
-		break;
-	case EPhase::DriveAi:
-		TickDriveAi(DeltaTime);
-		break;
 	case EPhase::SaveLoadSave:
 		RunSaveLoadSave();
 		break;
@@ -240,10 +228,7 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 
 void UForeverTestSubsystem::BeginTimedSuites()
 {
-	if (WantSuite(TEXT("drive"))) {
-		BeginDrive();
-	}
-	else if (WantSuite(TEXT("skip"))) {
+	if (WantSuite(TEXT("skip"))) {
 		BeginSkip();
 	}
 	else if (WantSuite(TEXT("perform"))) {

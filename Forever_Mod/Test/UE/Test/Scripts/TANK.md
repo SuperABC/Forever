@@ -14,7 +14,8 @@ Fab 上下载的 T-34-85 是纯静态网格(一个整车网格 + 40 多个零件
 | 6 | `downsample_tank_textures.py` | `python -X utf8` | 贴图降采样(内部会调 `tank_texture_io.py` 两次)。 |
 | 7 | `make_tank_physics.py` | 同 1，但 uproject 换成**主工程**的 `Forever_UE/Forever.uproject` | 建三盒体物理资产 `PA_T34` 并设给 `SK_T34`。要用主工程的 `ForeverTools` 模块(Python 改不了物理资产的碰撞体列表)，脚本自己把插件内容目录挂成 `/Test`。 |
 
-| 8 | `make_tank_blueprints.py` | 同 7(主工程) | 生成坦克、轮子、炮弹三个蓝图和排气烟、爆炸两个特效(`/Test/T-34-85/Actor`、`Effects`)。要用主工程的类和 `ForeverTools`，脚本自己把插件内容目录挂成 `/Test`。操控怎么设计的见 `Forever_Mod/Test/Cpp/Test/vehicle_tank.md`。 |
+| 7.5 | `make_tank_sounds.py` | `python -X utf8` | 合成开炮声和爆炸声的 WAV，写到 `Saved/TankSound/`(第 8 步导入成资产)。 |
+| 8 | `make_tank_blueprints.py` | 同 7(主工程) | 生成坦克、轮子、炮弹三个蓝图和排气烟、爆炸特效(`/Test/T-34-85/Actor`、`Effects`)，并把 7.5 的 WAV 导入成 `/Test/T-34-85/Sound`。要用主工程的类和 `ForeverTools`，脚本自己把插件内容目录挂成 `/Test`。操控怎么设计的见 `Forever_Mod/Test/Cpp/Test/vehicle_tank.md`。 |
 
 做完 8 之后跑迷你工程根目录的 `pak.bat`，打包版的游戏才用得上。
 

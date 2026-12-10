@@ -176,6 +176,8 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 - **`ResolveActorScript(caller)`**：登记过的按键`FindScriptByKey`(脚本已经没了=空)；没登记的，`AVehicleElement`取`Vehicle::GetScript()`、`AAssetElement`取`Asset::GetScript()`；都不是返回空。
 - **局部变量**：`SetActorLocal`三个重载(字符串/数字/向量)、`ClearActorLocals`。用的时候`FillActorLocals`填进一个`ActorEvent`当`$$local`(向量走`SetVec3`，同时有字符串形式和分量)。
 - **`ApplyActorChange(caller, json)`**：JSON是一个对象或数组，`Script::ParseChanges`解析；解析结果按文本存在`actorChangeCache`里，`EndPlay`时统一`delete`。不能用完就删：有的Change执行后还会被别处留着指针(对话、延迟执行的)。解析失败(`GuardData`接住`DataException`)打Warning、返回false，并把空结果也缓存，同一段写错的文本不会每帧重新解析重新报。执行时`context.self`=所属脚本(可以为空，表达式里`$$self`读不到)，逐个交给`AForeverFrameworkActor::ApplyChange`。
+- **`ApplyChangeAs(caller, scriptKey, json)`**(2026-12-10)：`ApplyActorChange`的本体。`scriptKey`非空时`$$self`直接按这个稳定键`FindScriptByKey`，为空时按`caller`解析(=`ApplyActorChange`)；`caller`可以为空(没有局部变量、没有事件发送者)。mod界面(`UModWidget::ApplyChange`)用它：界面只存脚本键和所有者Actor，不存脚本指针。
+- **`ApplyOpenWidget`/`ApplyCloseWidget`**(`open_widget`/`close_widget`，2026-12-10)：求值`widget`路径(只写包路径时补`.<名>_C`)，`LoadClass<UModWidget>`(加载不到或不是`UModWidget`子类打Warning跳过)，交给`AForeverPlayerController::ShowModWidget(nullptr, 类, modal, FindScriptKey(context.self))`/`HideModWidgetsOfClass`。见`UI/ModWidget.md`。
 - **`SendActorEvent(caller, name)`**：所属脚本为空返回false；否则构造`ActorEvent(name)`+局部变量，`BroadcastToScript`。
 - **`GetEventSender()`**：上面两个入口和`NotifyVehicleAction`执行期间，`eventSender`(弱指针，`TGuardValue`设置/恢复，支持嵌套)记着是哪个Actor触发的，`ApplySpawnActor`用它定`Instigator`。
 - 原来弹射物专用的`NotifyProjectileHit`和`UForeverProjectileBridgeComponent`的静态委托已删除。

@@ -10,6 +10,6 @@ public class ForeverTools : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetRegistry", "PhysicsCore", "PhysicsUtilities", "BlueprintGraph", "KismetCompiler" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetRegistry", "PhysicsCore", "PhysicsUtilities", "BlueprintGraph", "KismetCompiler", "UMG", "UMGEditor" });
 	}
 }

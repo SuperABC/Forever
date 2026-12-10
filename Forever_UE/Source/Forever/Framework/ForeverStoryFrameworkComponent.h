@@ -16,6 +16,8 @@ class UAudioComponent;
 class Change;
 class ChangeControlChange;
 class StartPuzzleChange;
+class OpenWidgetChange;
+class CloseWidgetChange;
 class PayWageChange;
 class CreateTimerChange;
 class JumpTimeChange;
@@ -231,6 +233,11 @@ public:
 	// (RegisterActorOwner)。Instigator=触发这次执行的Actor(GetEventSender)，没有就是玩家当前操控的Pawn。
 	void ApplySpawnActor(const SpawnActorChange* change, const ScriptContext& context);
 
+	// open_widget/close_widget：求值界面蓝图类路径(写法同spawn_actor)，交给AForeverPlayerController显示/关闭。
+	// 显示出来的界面属于执行这个Change的脚本(界面里ApplyChange的$$self)。
+	void ApplyOpenWidget(const OpenWidgetChange* change, const ScriptContext& context);
+	void ApplyCloseWidget(const CloseWidgetChange* change, const ScriptContext& context);
+
 	// ---- 任意Actor直接执行Change / 给脚本发事件(UForeverChangeLibrary的实现，见Mod/ForeverChangeLibrary.md) ----
 
 	// 登记actor属于哪个脚本(spawn_actor/spawn_effect生成时调)：之后这个actor调ApplyActorChange时$$self是这个脚本，
@@ -247,6 +254,9 @@ public:
 	// 立即执行changeJson描述的Change(一个对象或一个数组，写法同.script的"changes"条目)。$$self=caller所属的脚本(没有就查不到)，
 	// $$local=caller的局部变量。解析结果按文本缓存。JSON写错/类型不认识：打Warning，返回false。
 	bool ApplyActorChange(AActor* caller, const FString& changeJson);
+	// 同ApplyActorChange，但$$self可以直接用脚本的稳定键指定(scriptKey，open_widget打开的界面用)；scriptKey为空时
+	// 按caller解析。caller可以为空(没有局部变量、没有事件发送者)。
+	bool ApplyChangeAs(AActor* caller, const FString& scriptKey, const FString& changeJson);
 	// 给caller所属的脚本发actor_event(name + caller的局部变量)。caller不属于任何脚本返回false。
 	bool SendActorEvent(AActor* caller, const FString& name);
 	// 正在处理的事件/Change是哪个Actor触发的(ApplyActorChange/SendActorEvent/NotifyVehicleAction期间有效)，没有返回nullptr。

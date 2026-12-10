@@ -147,7 +147,7 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 
 ## 用mod提供载具(含蓝图)
 
-**结论**：mod可以带自己的载具蓝图，父类留在主程序里即可。已验证：编辑器PIE下公交从`/Test/Bus/Actor/BP_BusElement`正常生成、上车、驾驶；打包版2026-12-10实测通过：迷你工程里用脚本生成一个父类`AVehicleElement`、带事件图的蓝图，`pak.bat`打进`Test.pak`，主程序打包出来的`Forever.exe`带配置文件启动后挂载这个pak，蓝图类能加载、Actor能生成(`-ForeverTest=components -ForeverTestLoadClass=<类路径>`，见`Forever_UE/Source/Test/README.md`)。同一天坦克(`vehicle_tank`)做完后又用打包版跑了通用驾驶测试(`-ForeverTest=drive -ForeverTestDriveVehicle=vehicle_tank`)：蓝图事件图在打包版里正常执行(差速转向、炮塔跟镜头、开炮、排气烟和爆炸特效都在)。注意打包版必须走正常开局(带配置文件启动或菜单"开始游戏")才会挂载mod的pak；直接打开`/Game/Levels/World`不挂载，mod的资产全部加载失败。
+**结论**：mod可以带自己的载具蓝图，父类留在主程序里即可。已验证：编辑器PIE下公交从`/Test/Bus/Actor/BP_BusElement`正常生成、上车、驾驶；打包版2026-12-10实测通过：迷你工程里用脚本生成一个父类`AVehicleElement`、带事件图的蓝图，`pak.bat`打进`Test.pak`，主程序打包出来的`Forever.exe`带配置文件启动后挂载这个pak，蓝图类能加载、Actor能生成。同一天坦克(`vehicle_tank`)做完后又在打包版里开过(当时的临时驾驶测试，已删)：蓝图事件图在打包版里正常执行(差速转向、炮塔跟镜头、开炮、排气烟和爆炸特效都在)。注意打包版必须走正常开局(带配置文件启动或菜单"开始游戏")才会挂载mod的pak；直接打开`/Game/Levels/World`不挂载，mod的资产全部加载失败。
 
 **边界**(原因：安装版引擎只支持单体Game构建，见`Forever_UE/Source/Forever/Element/PlaneElement.md`与CONVENTIONS)：
 - 能放进mod的：`<Name>Vehicle`(纯C++ `VehicleMod`，Dependence接口)、脚本、模型/材质/物理资产/骨架、**载具蓝图**(父类`AVehicleElement`或其蓝图子类在主程序里)。
@@ -192,6 +192,25 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 - **已知限制**：mod资产不能硬引用主程序的`/Game/...`资产(SDK里没有，cook时是空引用)；mod工程里不能运行游戏；只在本机验证过，没有在另一台只装了UE的机器上试过。
 - **全新工程第一次cook会漏掉插件内容**(搜索路径里没有插件目录，也不报错，同一个工程第二次cook就正常)：SDK的`pak.bat`发现cook结果里没有插件内容会自动再cook一次，还没有就报失败。
 - **验证(2026-12-10)**：导出SDK→用`new_mod_project.ps1`新建工程`Test`→拷入坦克的资产→`pak.bat`→主程序打包版加载这个pak，坦克驾驶测试全过；把版本号改成999或去掉版本文件重新打包，主程序拒绝挂载并报原因。
+
+## 用mod提供界面蓝图(HUD、面板)
+
+**结论**(2026-12-10)：mod可以在自己的UE插件里放界面蓝图(Widget Blueprint)，父类选主程序的`ModWidget`。主程序负责显示、关闭、鼠标和焦点，不认识任何具体的界面。完整说明见`Forever_UE/Source/Forever/UI/ModWidget.md`。
+
+**三种打开方式**：
+- **载具的HUD**：载具蓝图的类默认值里把`Hud Widget Class`填成你的界面蓝图。玩家开上这辆车时自动显示，下车自动关，不用写任何节点。
+- **蓝图里打开**：任何蓝图调`Mod Widget Library`的`ShowWidget(owner, 界面类, bModal)`/`HideWidget(owner, 界面类)`。`owner`默认是调用的蓝图自己；`owner`销毁、或`owner`是载具而玩家下车时，界面自动关。
+- **脚本里打开**：`.script`里用`open_widget`/`close_widget`两个Change(`Forever_UE/Source/Dependence/story/change.md`)，`widget`字段写界面蓝图的路径。
+
+**界面蓝图里能用的**(父类`ModWidget`提供)：`GetOwnerActor()`拿到打开它的Actor(HUD里就是那辆车，可以读它的速度等)；`ApplyChange(json)`直接执行任意Change；`CloseSelf()`关掉自己；类默认值`Initial Focus`填一个控件名，独占方式打开时键盘焦点给它。
+
+**独占不独占**：`bModal`(脚本里是`modal`字段，默认true)为真时显示鼠标、焦点给界面；为假时只是叠在画面上(HUD、准星)。独占界面开着时游戏输入不屏蔽，键盘照样能开车。
+
+**例子**(Test的坦克，都由`Test/UE/Test/Scripts/make_tank_blueprints.py`的`make_widgets`生成)：
+- `/Test/T-34-85/UI/WBP_TankHud`：右上角显示车速，填在`BP_TankElement`的`Hud Widget Class`里。
+- `/Test/T-34-85/UI/WBP_TankCrosshair`：准星。坦克蓝图在右键按下时`ShowWidget`、松开时`HideWidget`。
+
+**限制**：界面蓝图不能硬引用主程序的`/Game/...`资产(字体、贴图要用引擎自带的或自己带)；脚本打开的界面没有所有者Actor；界面不进存档。
 
 ## 用mod提供特效蓝图
 

@@ -25,7 +25,7 @@ if (-not (Test-Path $dll)) { throw "missing $dll (build ForeverEditor first)" }
 $buildId = (Get-Content (Join-Path $main 'Binaries\Win64\UnrealEditor.modules') -Raw | ConvertFrom-Json).BuildId
 
 # 2. Blueprint interface version, read as text from the header (the game compares it with the number inside each mod pak).
-$header = Get-Content (Join-Path $main 'Source\Forever\Mod\ForeverBlueprintVersion.h') -Raw
+$header = Get-Content (Join-Path $main 'Source\Forever\Mod\ForeverBlueprintVersion.h') -Raw -Encoding UTF8
 if ($header -notmatch '(?m)^#define\s+FOREVER_BLUEPRINT_VERSION\s+(\d+)') { throw 'FOREVER_BLUEPRINT_VERSION not found in ForeverBlueprintVersion.h' }
 $version = $Matches[1]
 

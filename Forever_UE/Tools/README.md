@@ -40,6 +40,7 @@
 | import_rpg7.py | 把上面两个glb导入 `/Game/3rdParty/RPG7/StaticMeshes/`，材质指向现有RPG7材质，日志打印包围盒 | 环境变量 `RPG7_GLB_DIR`=glb目录；`UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<绝对路径>" -unattended -stdout -FullStdOutLogOutput`，编辑器须关闭 |
 | make_rocket_blueprint.py | 创建 `/Game/Asset/Projectile/BP_RPG7Rocket`（父类 `AForeverRocketProjectile`，只填参数），须先跑import_rpg7 | 同上调用方式 |
 | make_effect_blueprints.py | 创建爆炸等特效蓝图 | 同上调用方式 |
+| make_boat_wake.py | 生成船尾水花的两个 Niagara 系统 `/Game/Asset/Effects/NS_BoatFoam`、`NS_BoatSpray`(从引擎模板 FountainLightweight 复制再改参数，`ABoatElement` 用，见 `BoatElement.md`"船尾水花") | `UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<make_boat_wake.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志最后一行 `BOATWAKE done ok` |
 
 ## 相关
 

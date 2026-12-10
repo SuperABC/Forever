@@ -24,7 +24,7 @@ private:
 	struct FCheck { FString Name; bool bPassed; FString Detail; };
 	struct FMetric { FString Name; double Value; FString Unit; };
 
-	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideBoard, RideRun, SkipRun, DriveRun, DriveAi, Finish };
+	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideBoard, RideRun, SkipRun, Finish };
 
 	bool Tick(float DeltaTime);
 	void Check(bool bPassed, const FString& Name, const FString& Detail = FString());
@@ -41,11 +41,6 @@ private:
 	void BeginCommute();
 	void BeginSkip();
 	void TickSkip();
-	// drive：玩家上一辆指定mod id的载具(-ForeverTestDriveVehicle=)，按固定的输入序列开一遍，记位移/转角/倾斜并截图。
-	void BeginDrive();
-	void TickDrive(float DeltaTime);
-	void DriveNextStep();
-	void TickDriveAi(float DeltaTime);
 	void TickCommute(float DeltaTime);
 	// junction：早高峰出门潮之后，挑经过人行横道的步行者最多的路口，把玩家放到横道一端，采样市民过马路时的帧。
 	void BeginJunction();
@@ -74,8 +69,6 @@ private:
 	double StartSeconds = 0.0;
 	double WaitDeadlineSeconds = 600.0;
 	double PerfSeconds = 30.0;
-	// components：-ForeverTestLoadClass=里列的类路径(逗号分隔)，逐个检查能加载、Actor类能生成。
-	TArray<FString> LoadClassPaths;
 	double PerfStart = 0.0;
 	double PerfSettleStart = 0.0;
 	// perform(静息)采样期间把时钟流速压到几乎为0，结束后恢复成这个值。
@@ -126,19 +119,4 @@ private:
 	// skip：跳SkipDays天(-ForeverTestSkipDays=，默认15，同死亡复活)，记录总耗时和跳时间的分段耗时(AForeverFrameworkActor::GetLastTimeSkipMetrics)。
 	int32 SkipDays = 15;
 	double SkipStart = 0.0;
-	// drive：载具mod id、当前步骤和它已经持续的时间(游戏时间)、步骤开始时的位置/朝向、这一步累计的转角和最大倾斜。
-	FString DriveVehicleId;
-	FString DriveVehicleName;
-	int32 DriveStep = 0;
-	double DriveStepTime = 0.0;
-	FVector DriveStepLocation = FVector::ZeroVector;
-	FVector DriveStepForward = FVector::ForwardVector;
-	double DriveStepYaw = 0.0, DriveLastYaw = 0.0, DriveMaxTilt = 0.0, DriveFreeDistance = 0.0;
-	FVector DrivePlayerStart = FVector::ZeroVector;
-	bool bDriveFired = false, bDriveFireShot = false;
-	// drive的最后一段：玩家下车后让AI开这辆车，累计行驶距离和最高速度。
-	TWeakObjectPtr<class AVehicleElement> DriveAiElement;
-	bool bDriveAiStarted = false;
-	double DriveAiDistance = 0.0, DriveAiMaxSpeed = 0.0;
-	int32 DriveActorsBeforeFire = 0;
 };

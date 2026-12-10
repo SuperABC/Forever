@@ -23,6 +23,7 @@ enum class ChangeKind : int {
 	PlayerSleep, ChangeWeather, ChangeControl, PickAsset, GrantAsset, DeductAsset,
 	DropAsset, SpawnEffect, SoundEffect, SpawnActor, DestroyAsset, SingleDamage,
 	AddSatiety, AreaDamage, CitizenFlee, SendSms, RequestGet, RequestPost,
+	OpenWidget, CloseWidget,
 };
 
 // 种类 <-> 脚本里的类型名("set_value"这种)，全工程只有这一张表(change.cpp)。名字不认识返回false。
@@ -1578,3 +1579,43 @@ template <typename T>
 const T* ChangeCast(const Change* change) {
 	return change && change->GetKind() == T::Kind ? static_cast<const T*>(change) : nullptr;
 }
+
+// 在屏幕上显示一个mod插件里的界面蓝图(父类是主程序的UModWidget，见Forever/UI/ModWidget.md)。widget是蓝图类路径(表达式，
+// 如"/Test/T-34-85/UI/WBP_TankTestPanel"，不含'.'自动补"_C")，加载不到或不是UModWidget的子类就不显示(打一条Warning)。
+// modal(表达式，留空=true)：true=独占(显示鼠标、键盘焦点给界面指定的控件)，false=只是叠在画面上(HUD那种，不碰输入)。
+// 这个界面"属于"执行这个Change的脚本：界面蓝图里调ApplyChange时$$self就是这个脚本。同一个类已经显示着就不重复开。
+// 只在UE层执行。
+class OpenWidgetChange : public Change {
+public:
+	OpenWidgetChange();
+	OpenWidgetChange(std::string widget, std::string modal = std::string());
+	virtual ~OpenWidgetChange();
+
+	static constexpr ChangeKind Kind = ChangeKind::OpenWidget;
+
+	void SetWidget(std::string widget);
+	const std::string& GetWidget() const;
+	void SetModal(std::string modal);
+	const std::string& GetModal() const;
+
+private:
+	std::string widget;
+	std::string modal;
+};
+
+// 关掉OpenWidgetChange(或蓝图)显示的界面：widget是蓝图类路径(表达式)，这个类正显示着的界面全部关掉；没有显示着就什么都不做。
+// 只在UE层执行。
+class CloseWidgetChange : public Change {
+public:
+	CloseWidgetChange();
+	CloseWidgetChange(std::string widget);
+	virtual ~CloseWidgetChange();
+
+	static constexpr ChangeKind Kind = ChangeKind::CloseWidget;
+
+	void SetWidget(std::string widget);
+	const std::string& GetWidget() const;
+
+private:
+	std::string widget;
+};

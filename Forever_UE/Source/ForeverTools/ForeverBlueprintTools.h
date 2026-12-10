@@ -66,6 +66,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
 	static FString AddVariableSet(UBlueprint* blueprint, FName name);
 
+	// 读/写**别的对象**的属性(比如某个组件的属性：弹簧臂的TargetArmLength)：ownerClass里蓝图可读/可写的属性name。
+	// 目标对象连到"self"引脚(一般是组件的读节点)；值引脚名=属性名。写节点带执行引脚。
+	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
+	static FString AddPropertyGet(UBlueprint* blueprint, UClass* ownerClass, FName name);
+	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
+	static FString AddPropertySet(UBlueprint* blueprint, UClass* ownerClass, FName name);
+
 	// 分支：输入"execute"、"Condition"，输出"then"(真)、"else"(假)。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
 	static FString AddBranch(UBlueprint* blueprint);

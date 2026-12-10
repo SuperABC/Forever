@@ -17,6 +17,7 @@ class UPausePanelWidget;
 class UThrowListWidget;
 class UFadeWidget;
 class UDeathWidget;
+class UModWidget;
 class UForeverIdentifyComponent;
 class UInputComponent;
 
@@ -172,4 +173,29 @@ public:
 	FORCEINLINE UPausePanelWidget* GetPauseWidget() const { return pauseWidget; }
 	FORCEINLINE UThrowListWidget* GetThrowListWidget() const { return throwListWidget; }
 	FORCEINLINE UDeathWidget* GetDeathWidget() const { return deathWidget; }
+
+	// ---- mod插件里的界面蓝图(UModWidget，见UI/ModWidget.md) ----
+	// 显示widgetClass。按"owner+类"识别，已经显示着就直接返回它。bModal=独占(显示鼠标、焦点给界面的initialFocus控件)。
+	// scriptKey：open_widget打开时是执行它的脚本的稳定键(界面里ApplyChange的$$self)，蓝图打开的留空。
+	UModWidget* ShowModWidget(AActor* owner, TSubclassOf<UModWidget> widgetClass, bool bModal, const FString& scriptKey = FString());
+	// 关掉owner打开的widgetClass。
+	void HideModWidget(AActor* owner, TSubclassOf<UModWidget> widgetClass);
+	// 关掉这个类正显示着的全部界面，不管是谁打开的(close_widget)。
+	void HideModWidgetsOfClass(TSubclassOf<UModWidget> widgetClass);
+	// 关掉owner打开的全部界面(载具在玩家下车时调)。
+	void HideModWidgetsOwnedBy(AActor* owner);
+	// 关掉这一个(UModWidget::CloseSelf)。
+	void CloseModWidget(UModWidget* widget);
+	bool HasModalModWidget() const;
+	const TArray<TObjectPtr<UModWidget>>& GetModWidgets() const { return modWidgets; }
+
+protected:
+	// 正显示着的mod界面。
+	UPROPERTY()
+	TArray<TObjectPtr<UModWidget>> modWidgets;
+
+	// 把modWidgets里满足条件的全部关掉；关掉了独占的且已经没有独占的了，就把输入还给游戏。
+	void RemoveModWidgets(TFunctionRef<bool(const UModWidget*)> match);
+	// 主程序自己的面板(手机/背包/地图/商店/小游戏/对话/投掷物列表/暂停页)有没有开着的：开着时输入模式归它们管。
+	bool IsPanelShown() const;
 };

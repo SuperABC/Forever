@@ -609,6 +609,16 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 		if (storyFramework) storyFramework->ApplySpawnActor(spawnActor, context);
 		return;
 	}
+	case ChangeKind::OpenWidget: {
+		auto* openWidget = static_cast<const OpenWidgetChange*>(change);
+		if (storyFramework) storyFramework->ApplyOpenWidget(openWidget, context);
+		return;
+	}
+	case ChangeKind::CloseWidget: {
+		auto* closeWidget = static_cast<const CloseWidgetChange*>(change);
+		if (storyFramework) storyFramework->ApplyCloseWidget(closeWidget, context);
+		return;
+	}
 
 	case ChangeKind::ForRange: {
 		auto* forRange = static_cast<const ForRangeChange*>(change);

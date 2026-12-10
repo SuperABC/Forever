@@ -20,6 +20,8 @@
 #include "UI/FadeSubsystem.h"
 #include "UI/FadeWidget.h"
 #include "UI/DeathWidget.h"
+#include "UI/ModWidget.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Framework/ForeverDeathFrameworkComponent.h"
 #include "Player/ForeverIdentifyComponent.h"
 #include "Framework/ForeverFrameworkActor.h"
@@ -81,6 +83,10 @@ void AForeverPlayerController::Tick(float DeltaSeconds) {
 	Super::Tick(DeltaSeconds);
 	// 用不受时间缩放影响的真实帧时长：暂停/跳时间冻结世界时，后台App(音乐)照常跑。
 	if (phoneWidget) phoneWidget->TickHidden(FApp::GetDeltaTime());
+	// 所有者Actor已经销毁的mod界面跟着关掉。
+	if (modWidgets.Num() > 0) {
+		RemoveModWidgets([](const UModWidget* widget) { return widget->HadOwner() && !widget->GetOwnerActor(); });
+	}
 }
 
 void AForeverPlayerController::BeginPlay() {
@@ -243,6 +249,8 @@ void AForeverPlayerController::CloseGameplayPanels() {
 	// 小游戏是取消(不发puzzle_result)，不是正常结束。
 	if (shopWidget && shopWidget->IsOpen()) shopWidget->CloseShop();
 	if (puzzleWidget && puzzleWidget->IsRunning()) puzzleWidget->CancelPuzzle();
+	// mod的独占界面一起关(HUD那种不独占的留着，跟着它的所有者走)。
+	RemoveModWidgets([](const UModWidget* widget) { return widget->IsModal(); });
 }
 
 void AForeverPlayerController::EnterIdentify() {
@@ -280,10 +288,87 @@ void AForeverPlayerController::TogglePause() {
 		return;
 	}
 
-	auto isShown = [](UUserWidget* widget) { return widget && widget->IsVisible(); };
-	if (isShown(mapWidget) || isShown(phoneWidget) || isShown(inventoryWidget) || isShown(puzzleWidget) || isShown(shopWidget)
-		|| isShown(sectionSpeakingWidget) || isShown(sectionOptionWidget) || isShown(throwListWidget)) {
-		return;
-	}
+	if (IsPanelShown() || HasModalModWidget()) return;
 	pauseWidget->OpenPanel();
+}
+
+bool AForeverPlayerController::IsPanelShown() const {
+	auto isShown = [](const UUserWidget* widget) { return widget && widget->IsVisible(); };
+	return isShown(mapWidget) || isShown(phoneWidget) || isShown(inventoryWidget) || isShown(puzzleWidget) || isShown(shopWidget)
+		|| isShown(sectionSpeakingWidget) || isShown(sectionOptionWidget) || isShown(throwListWidget)
+		|| (pauseWidget && pauseWidget->IsOpen());
+}
+
+UModWidget* AForeverPlayerController::ShowModWidget(AActor* owner, TSubclassOf<UModWidget> widgetClass, bool bModal, const FString& scriptKey) {
+	if (!widgetClass || !IsLocalController()) return nullptr;
+	for (UModWidget* shown : modWidgets) {
+		if (shown && shown->GetClass() == widgetClass.Get() && shown->GetOwnerActor() == owner) return shown;
+	}
+	UModWidget* widget = CreateWidget<UModWidget>(this, widgetClass);
+	if (!widget) return nullptr;
+	widget->SetupModWidget(owner, scriptKey, bModal);
+	// 独占的盖在不独占的(HUD/准星)上面；ZOrder取负数，都压在主程序自己的界面(默认0)下面。
+	widget->AddToViewport(bModal ? -10 : -20);
+	modWidgets.Add(widget);
+
+	if (bModal) {
+		// 游戏输入不屏蔽(车还能开)，只是鼠标点击和有焦点的控件先拿到输入。
+		bShowMouseCursor = true;
+		UWidget* focus = widget->GetInitialFocusWidget();
+		FInputModeGameAndUI mode;
+		mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		mode.SetHideCursorDuringCapture(false);
+		if (focus) mode.SetWidgetToFocus(focus->TakeWidget());
+		SetInputMode(mode);
+		// 光SetInputMode不一定拿得到焦点(同PuzzleWidget)，再显式设一次。
+		if (focus) focus->SetUserFocus(this);
+	}
+	return widget;
+}
+
+void AForeverPlayerController::HideModWidget(AActor* owner, TSubclassOf<UModWidget> widgetClass) {
+	if (!widgetClass) return;
+	RemoveModWidgets([&](const UModWidget* widget) { return widget->GetClass() == widgetClass.Get() && widget->GetOwnerActor() == owner; });
+}
+
+void AForeverPlayerController::HideModWidgetsOfClass(TSubclassOf<UModWidget> widgetClass) {
+	if (!widgetClass) return;
+	RemoveModWidgets([&](const UModWidget* widget) { return widget->GetClass() == widgetClass.Get(); });
+}
+
+void AForeverPlayerController::HideModWidgetsOwnedBy(AActor* owner) {
+	if (!owner) return;
+	RemoveModWidgets([&](const UModWidget* widget) { return widget->GetOwnerActor() == owner; });
+}
+
+void AForeverPlayerController::CloseModWidget(UModWidget* widget) {
+	if (!widget) return;
+	RemoveModWidgets([&](const UModWidget* shown) { return shown == widget; });
+	// 不在表里的(不是通过这里显示的)也照样从屏幕上拿掉。
+	if (widget->IsInViewport()) widget->RemoveFromParent();
+}
+
+bool AForeverPlayerController::HasModalModWidget() const {
+	for (const UModWidget* widget : modWidgets) {
+		if (widget && widget->IsModal()) return true;
+	}
+	return false;
+}
+
+void AForeverPlayerController::RemoveModWidgets(TFunctionRef<bool(const UModWidget*)> match) {
+	bool bRemovedModal = false;
+	for (int32 index = modWidgets.Num() - 1; index >= 0; --index) {
+		UModWidget* widget = modWidgets[index];
+		if (widget && !match(widget)) continue;
+		modWidgets.RemoveAt(index);
+		if (!widget) continue;
+		bRemovedModal |= widget->IsModal();
+		widget->RemoveFromParent();
+	}
+	// 最后一个独占界面关了：鼠标和焦点还给游戏。主程序自己的面板开着时输入归它们管，不动。
+	if (bRemovedModal && !HasModalModWidget() && !IsPanelShown()) {
+		bShowMouseCursor = false;
+		UWidgetBlueprintLibrary::SetInputMode_GameOnly(this);
+		UWidgetBlueprintLibrary::SetFocusToGameViewport();
+	}
 }
