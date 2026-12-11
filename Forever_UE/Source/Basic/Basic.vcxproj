@@ -192,7 +192,6 @@
     <ClCompile Include="player\asset_ammo_rifle.cpp" />
     <ClCompile Include="player\asset_ammo_shotgun.cpp" />
     <ClCompile Include="player\asset_ammo_sniper.cpp" />
-    <ClCompile Include="player\asset_ammo_rpg.cpp" />
     <ClCompile Include="player\asset_beef.cpp" />
     <ClCompile Include="player\asset_burger.cpp" />
     <ClCompile Include="player\asset_camera.cpp" />
@@ -203,7 +202,6 @@
     <ClCompile Include="player\asset_shotgun.cpp" />
     <ClCompile Include="player\asset_smoke_grenade.cpp" />
     <ClCompile Include="player\asset_sniper.cpp" />
-    <ClCompile Include="player\asset_rpg.cpp" />
     <ClCompile Include="player\asset_wheat.cpp" />
     <ClCompile Include="player\puzzle_anykey.cpp" />
     <ClCompile Include="player\puzzle_burger.cpp" />
@@ -222,7 +220,6 @@
     <ClCompile Include="player\weapon_rifle.cpp" />
     <ClCompile Include="player\weapon_shotgun.cpp" />
     <ClCompile Include="player\weapon_sniper.cpp" />
-    <ClCompile Include="player\weapon_rpg.cpp" />
     <ClCompile Include="polit\party_common.cpp" />
     <ClCompile Include="polit\party_republican.cpp" />
     <ClCompile Include="polit\party_democratic.cpp" />
@@ -339,7 +336,6 @@
     <ClInclude Include="player\asset_ammo_rifle.h" />
     <ClInclude Include="player\asset_ammo_shotgun.h" />
     <ClInclude Include="player\asset_ammo_sniper.h" />
-    <ClInclude Include="player\asset_ammo_rpg.h" />
     <ClInclude Include="player\asset_beef.h" />
     <ClInclude Include="player\asset_burger.h" />
     <ClInclude Include="player\asset_camera.h" />
@@ -350,7 +346,6 @@
     <ClInclude Include="player\asset_shotgun.h" />
     <ClInclude Include="player\asset_smoke_grenade.h" />
     <ClInclude Include="player\asset_sniper.h" />
-    <ClInclude Include="player\asset_rpg.h" />
     <ClInclude Include="player\asset_wheat.h" />
     <ClInclude Include="player\puzzle_anykey.h" />
     <ClInclude Include="player\puzzle_burger.h" />
@@ -370,7 +365,6 @@
     <ClInclude Include="player\weapon_rifle.h" />
     <ClInclude Include="player\weapon_shotgun.h" />
     <ClInclude Include="player\weapon_sniper.h" />
-    <ClInclude Include="player\weapon_rpg.h" />
     <ClInclude Include="polit\party_common.h" />
     <ClInclude Include="polit\party_republican.h" />
     <ClInclude Include="polit\party_democratic.h" />

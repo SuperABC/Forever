@@ -79,6 +79,11 @@ public:
 	// 顺序：输入"execute"，输出"then_0"、"then_1"……共outputs个，依次执行。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
 	static FString AddSequence(UBlueprint* blueprint, int32 outputs);
+	// 数组遍历(引擎StandardMacros里的ForEachLoop宏)。输入：执行"Exec"、数组"Array"(连上数组后元素类型自动确定)；
+	// 输出：每个元素执行一次"LoopBody"，当前元素"Array Element"、下标"Array Index"，全部走完执行"Completed"。
+	// 引脚名以引擎宏为准，不确定时用GetPins看。
+	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
+	static FString AddForEachLoop(UBlueprint* blueprint);
 
 	// 连线。类型不完全一样但能自动转换的(比如float连到double)会自动插转换节点。连不上返回false并打Error。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")

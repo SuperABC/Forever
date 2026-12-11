@@ -46,4 +46,7 @@ void SniperWeapon::SetProperty() {
 	recoilYawMax = 0.8f;
 
 	ammoType = "asset_ammo_sniper";
+	// 武器HUD(准星/弹药/换弹进度)，Tools/Internal/make_weapon_huds.py生成，见UI/WeaponHudWidget.md。
+	hudWidgetPath = "/Game/Asset/UI/Weapon/WBP_SniperHud";
+	aimFov = 20.f; // 瞄准时视野20度(默认90)，放大约4.5倍，转视角同比变慢
 }

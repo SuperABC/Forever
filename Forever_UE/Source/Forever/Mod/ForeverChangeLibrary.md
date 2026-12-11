@@ -42,4 +42,4 @@
 ## 依赖关系
 
 - 依赖：`Framework/ForeverFrameworkActor`、`Framework/ForeverStoryFrameworkComponent`。
-- 被谁依赖：`Player/ForeverRocketProjectile`(命中后 `SendScriptEvent("hit")`)；mod 蓝图；`Source/Test/UE` 的 components 套件(三项通用检查)。
+- 被谁依赖：mod 蓝图；`Source/Test/UE` 的 components 套件(三项通用检查)。

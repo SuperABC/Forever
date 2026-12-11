@@ -197,10 +197,11 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 
 **结论**(2026-12-10)：mod可以在自己的UE插件里放界面蓝图(Widget Blueprint)，父类选主程序的`ModWidget`。主程序负责显示、关闭、鼠标和焦点，不认识任何具体的界面。完整说明见`Forever_UE/Source/Forever/UI/ModWidget.md`。
 
-**三种打开方式**：
+**四种打开方式**：
 - **载具的HUD**：载具蓝图的类默认值里把`Hud Widget Class`填成你的界面蓝图。玩家开上这辆车时自动显示，下车自动关，不用写任何节点。
 - **蓝图里打开**：任何蓝图调`Mod Widget Library`的`ShowWidget(owner, 界面类, bModal)`/`HideWidget(owner, 界面类)`。`owner`默认是调用的蓝图自己；`owner`销毁、或`owner`是载具而玩家下车时，界面自动关。
 - **脚本里打开**：`.script`里用`open_widget`/`close_widget`两个Change(`Forever_UE/Source/Dependence/story/change.md`)，`widget`字段写界面蓝图的路径。
+- **武器的HUD**：武器mod的C++里填`hudWidgetPath`，界面蓝图父类选`WeaponHudWidget`，见下一节"用mod提供武器(含HUD)"。
 
 **界面蓝图里能用的**(父类`ModWidget`提供)：`GetOwnerActor()`拿到打开它的Actor(HUD里就是那辆车，可以读它的速度等)；`ApplyChange(json)`直接执行任意Change；`CloseSelf()`关掉自己；类默认值`Initial Focus`填一个控件名，独占方式打开时键盘焦点给它。
 
@@ -211,6 +212,16 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 - `/Test/T-34-85/UI/WBP_TankCrosshair`：准星。坦克蓝图在右键按下时`ShowWidget`、松开时`HideWidget`。
 
 **限制**：界面蓝图不能硬引用主程序的`/Game/...`资产(字体、贴图要用引擎自带的或自己带)；脚本打开的界面没有所有者Actor；界面不进存档。
+
+## 用mod提供武器(含HUD)
+
+**结论**(2026-12-11，Test的火箭筒验证过)：外部mod可以注册武器(`GetModWeapons`/`RegisterModWeapons`/`FinishModWeapons`)和肩上激活它的武器资产、弹药资产(`GetModAssets`/`RegisterModAssets`/`FinishModAssets`)，写法同Basic；武器不用做成蓝图，模型、HUD、弹射物都按路径引用自己插件里的资产。完整例子是`Test/Cpp/Test/weapon_rpg.*`、`asset_rpg.*`、`asset_ammo_rpg.*`。
+
+- **依赖**：武器存在依赖它的弹药资产(换弹要扣)，武器资产存在依赖它装备的武器(`AssetMod::weaponType`)。
+- **开火**：`WeaponMod`的`milestoneNames`挂一份脚本，开火时收到`weapon_fire`事件(枪口位置、方向、瞄准点)。要发射东西就`spawn_actor`一个普通Actor蓝图(弹射物)，蓝图撞到东西时调`ForeverChangeLibrary`的`SetLocalVector`登记位置/法线、再`ApplyChange`执行特效/音效/范围伤害，`$$self`就是放出它的武器脚本(凶手、武器种类可以开火时记在脚本变量里)。例子：`Test/Resource/weapon_rpg.script`和`/Test/RPG7/Actor/BP_RPG7Rocket`(`Test/UE/Test/Scripts/make_rpg_blueprints.py`生成)。
+- **HUD**：`WeaponMod::hudWidgetPath`填界面蓝图路径，父类选主程序的`WeaponHudWidget`(`Forever_UE/Source/Forever/UI/WeaponHudWidget.md`)。玩家装备这把武器时显示，卸下、切换、上车时关掉。准星、弹药、换弹进度都是蓝图自己画，父类提供`IsAiming`、`GetCurrentAmmo`、`GetMagazineCapacity`、`GetReserveAmmo`、`IsReloading`、`GetReloadProgress`，以及可以重写的开火回调`OnFire`(每次开火调一次，在射线/截屏之前同一帧里；相机用它隐藏模型、快门闪白)。约定：弹药放右上角(右下角是手机)，准星只在瞄准时显示。例子：`/Test/RPG7/UI/WBP_RpgHud`(`Test/UE/Test/Scripts/make_rpg_hud.py`，复用主工程`Forever_UE/Tools/Internal/make_weapon_huds.py`)。
+- **瞄准放大**：`WeaponMod::aimFov`填瞄准时的视野角(度，0=不变)，转视角灵敏度会同比变慢。
+- **注意**：资产要放在mod插件里(`/Test/...`)，`resource_paths`里要有插件目录和脚本目录；不能引用主工程`/Game/...`下只有主工程才有的东西(爆炸特效等要自己带一份，火箭筒复用的是同一个mod里坦克的`BP_ShellExplosion`)。
 
 ## 用mod提供特效蓝图
 

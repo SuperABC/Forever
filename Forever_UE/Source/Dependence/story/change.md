@@ -222,10 +222,10 @@ UE层`UForeverTrafficFrameworkComponent::ToggleRouteWatch`执行(路径来源：
 
 ## spawn_actor（2026-11-18）
 
-- `spawn_actor`(`actor`、`position`、`direction`、`scale`，都是表达式)：在场景里放一个**蓝图Actor**，通用的"脚本在某处放一个东西"。`actor`是蓝图类路径(如`"\"/Game/Asset/Projectile/BP_RPG7Rocket\""`，不含`.`自动补`_C`)，加载不到不生成并打Warning；
+- `spawn_actor`(`actor`、`position`、`direction`、`scale`，都是表达式)：在场景里放一个**蓝图Actor**，通用的"脚本在某处放一个东西"。`actor`是蓝图类路径(如`"\"/Test/RPG7/Actor/BP_RPG7Rocket\""`，不含`.`自动补`_C`)，加载不到不生成并打Warning；
   `position`必填(`"(x, y, z)"`表达式，如`$$local.fire`)；`direction`是Actor+X轴朝向(如`$$local.direction`)，留空=不旋转；`scale`空=1。
   生成的Actor**属于执行这个Change的脚本**(UE层`RegisterActorOwner`，Actor上不挂任何东西)：它或它的蓝图之后调`UForeverChangeLibrary::ApplyChange`时`$$self`就是这个脚本，`SendScriptEvent`发的`actor_event`也发回这个脚本。`Instigator`是触发这次执行的Actor(载具脚本响应载具动作=这辆车；蓝图调`ApplyChange`=那个Actor或它的Instigator)，没有就是玩家当前操控的Pawn。可选字段(2026-12-10)：`speed`初速度(UE单位/秒，只对带`UProjectileMovementComponent`的Actor有效，留空=用蓝图里的值)、`lifetime`存活秒数(留空或<=0=不限)。
-  UE层执行：`UForeverStoryFrameworkComponent::ApplySpawnActor`。用法见`Resource/Story/weapon_rpg.script`(`weapon_fire`→`spawn_actor`火箭弹)。
+  UE层执行：`UForeverStoryFrameworkComponent::ApplySpawnActor`。用法见`Forever_Mod/Test/Resource/weapon_rpg.script`(`weapon_fire`→`spawn_actor`火箭弹)。
 
 ## sound_effect（2026-11-18）
 

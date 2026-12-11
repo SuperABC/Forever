@@ -636,8 +636,8 @@ void UForeverTestSubsystem::RunChangesSuite()
 	// 找不到的界面类(主程序自己没有UModWidget蓝图)：只走"求值路径、加载类"的入口，打一条Warning，不显示。
 	Add("open_widget", false, [] { return new OpenWidgetChange(Q("/Game/changes_no_such_widget")); });
 	Add("close_widget", false, [] { return new CloseWidgetChange(Q("/Game/changes_no_such_widget")); });
-	// 火箭弹朝正上方飞走，不打到人；撞击后的actor_event(hit)发回主线脚本(没人响应)。
-	Add("spawn_actor", true, [&] { return new SpawnActorChange(Q("/Game/Asset/Projectile/BP_RPG7Rocket"), Above, Q("(0, 0, 1)")); });
+	// 主程序自带的蓝图Actor(枪击特效，自己会消失)；火箭弹蓝图2026-12-11搬进了Test mod，测试不依赖具体mod。
+	Add("spawn_actor", true, [&] { return new SpawnActorChange(Q("/Game/Asset/Effects/BP_BulletImpact"), Above, Q("(0, 0, 1)")); });
 	Add("single_damage", Victim != "nobody", [&] { return new SingleDamageChange(Q(Victim), "1", "", "", Q("body")); });
 	Add("area_damage", true, [&] { return new AreaDamageChange(Here, "300", "1", "true", "1", "", ""); });
 	// 找不到的资产名：只走"查找并登记"的入口(真正销毁在下一帧)。

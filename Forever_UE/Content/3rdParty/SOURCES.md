@@ -25,7 +25,6 @@ mod 自己带的第三方资产不记在这里，记在那个 mod 的插件内�
 | Mossy_Tree | [Mossy Tree](https://www.fab.com/listings/a0036f6b-139f-4d75-adb1-c814d28d4c5e) | Ryoto Rio | CC-BY | 可以，需署名 |
 | PAZ_652 | [PAZ-652](https://www.fab.com/listings/aef21118-043a-4221-a954-06c598337d4e) | Romunql | CC-BY | 可以，需署名 |
 | Pineapple_grenade | [Pineapple grenade](https://www.fab.com/listings/ec00fc6d-bd90-4b64-9d3a-c02cf8d246c1) | Sousinho Games | Fab 标准（个人） | 可以 |
-| RPG7 | [RPG7](https://www.fab.com/listings/ada63d7d-f86c-425e-8b8b-e3f79602863d) | Max3d | Fab 标准（个人） | 可以 |
 | Realistic_Cow | Realistic Cow（Fab 链接、作者、许可待补；2026-12-08 牧场奶牛用，骨骼网格+原地动画） | 待补 | 待补 | 待核对 |
 | Retro_traffic_light | [Retro Traffic Light](https://www.fab.com/listings/07da7b39-d24e-4ed1-bb69-0e91a486121a) | Sssb | CC-BY | 可以，需署名 |
 | SM_ufekaevdw_tier_3 | [Modular Railway Track](https://www.fab.com/listings/014934a2-1772-4077-aadb-4f7850b57b3e)（Megascans ID ufekaevdw） | Quixel Megascans | Fab 标准（个人） | 可以 |

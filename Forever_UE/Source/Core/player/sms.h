@@ -88,7 +88,8 @@ class SmsApp : public AppMod {
 public:
 	static const char* GetId() { return "app_sms"; }
 	virtual const char* GetType() const override { return "app_sms"; }
-	virtual const char* GetName() override { return "信息"; }
+	virtual const char* GetName() override { return "SmsApp"; } // 内置app只有这一份，实例名固定
+	virtual const char* GetDisplay() override { return "信息"; }
 
 	virtual bool UnitTest(TestPrintFn print) override;
 	virtual void Init(Canvas* canvas, RequestHandle* request) override;

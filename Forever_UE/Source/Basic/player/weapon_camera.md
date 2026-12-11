@@ -26,6 +26,8 @@
 ## 参数
 - `--script a,b`：额外挂的剧情脚本(文件名不带扩展名，按`resource_paths`查找)，构造时用`ModArgs::GetList("script")`读进`extraScripts`，`SetProperty()`里追加到`milestoneNames`后面(原有脚本不变)。约定见`Source/Dependence/common/mod.md`"约定参数"。例：新手教学`config_tutorial.json`给它挂中继脚本，把只发给本实体脚本的事件用`global_message`转给主线。
 
+- **HUD**(2026-12-11)：`hudWidgetPath`=`/Game/Asset/UI/Weapon/WBP_CameraHud`(`Tools/Internal/make_weapon_huds.py`生成)，瞄准时显示四角取景框+中心对焦框，没有弹药和换弹；重写开火回调`OnFire`：开火那一帧隐藏手上的相机模型(照片里没有它，两帧后恢复)，屏幕全白再0.5秒渐隐(快门闪白)，瞄准时模型正常显示；右上角弹药(弹夹 / 备弹)、换弹进度条是各HUD共有的。
+
 ## 依赖关系
 
 - 依赖：`player/weapon_mod.h`。

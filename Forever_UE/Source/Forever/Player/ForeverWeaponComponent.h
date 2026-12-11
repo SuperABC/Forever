@@ -6,6 +6,7 @@
 
 class Weapon;
 class AForeverCharacter;
+class UModWidget;
 
 // 挂在AForeverCharacter上的武器组件：开火/换弹/切枪等高频路径全是纯C++调用，只有致死时才
 // 跨到Story，见ForeverWeaponComponent.md。
@@ -33,6 +34,10 @@ public:
 	void Reload();
 
 	bool IsReloading() const { return bReloading; }
+	// 换弹进度0~1，不在换弹时为0(武器HUD的进度条用)。
+	float GetReloadProgress() const;
+	// 背包里当前武器的备弹总数(Player::CountByType(ammoType))，没有武器/不用弹药为0。
+	int32 GetReserveAmmo() const;
 	int32 GetCurrentAmmo() const { return currentAmmo; }
 	// 读档恢复弹匣余量(夹到[0, 弹匣容量])。
 	void SetCurrentAmmo(int32 value);
@@ -70,6 +75,14 @@ private:
 	int32 sourceSlot = 0;
 	// 把currentAmmo写回sourceSlot上的Asset(没有绑定/不用弹药的武器什么都不做)。
 	void SyncAmmoToAsset();
+	// 武器HUD(WeaponMod::hudWidgetPath)：装备时加载类；TickComponent里按"有武器且正被玩家操控"开关，
+	// 所以切枪、卸下、上下车、换人都不用各自去关。界面归AForeverPlayerController管，这里只记弱引用。
+	UPROPERTY()
+	TSubclassOf<UModWidget> hudClass;
+	TWeakObjectPtr<UModWidget> hudWidget;
+	void UpdateHud();
+	void CloseHud();
+
 	float lastFireTime = -1000.f;
 	bool bWantsToFire = false;
 	bool bReloading = false;

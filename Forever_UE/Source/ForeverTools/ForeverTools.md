@@ -43,12 +43,13 @@ UE 自带的 Python 接口能建蓝图、改类默认值，但**不能往事件�
   | `add_variable_get / add_variable_set(bp, name)` | 读/写成员变量、本蓝图的组件、父类里蓝图可见的属性 |
   | `add_property_get / add_property_set(bp, owner_class, name)` | 读/写**别的对象**的属性(比如某个组件的属性：弹簧臂的 `TargetArmLength`，引擎没给它设置函数)。目标对象连到 `self` 引脚，值引脚名=属性名 |
   | `add_branch(bp)`、`add_sequence(bp, outputs)` | 分支、顺序 |
+  | `add_for_each_loop(bp)` | 数组遍历(引擎 StandardMacros 的 ForEachLoop 宏，2026-12-11 加，武器 HUD 遍历角色挂着的 Actor 用)。引脚以引擎宏为准：输入执行和 `Array`，输出 `LoopBody`、`Array Element`、`Array Index`、`Completed`，不确定时用 `get_pins` 看 |
   | `connect(bp, from_node, from_pin, to_node, to_pin)` | 连线。能自动转换的类型(如 bool→float)引擎会自动插转换节点；连不上返回 False |
   | `set_pin_default(bp, node, pin, value)` | 输入引脚默认值；对象/类引脚写资产路径 |
   | `get_pins(bp, node)`、`dump_event_graph(bp)` | 列引脚、把整张图导成文本(核对用) |
   | `compile_and_save(bp)` | 编译并存盘，返回错误/警告文本(空串=没问题)。有 Error 时不存盘 |
 
-- **只支持事件图**，节点种类就是上表这些：没有宏、循环(`ForEach` 是宏)、时间轴、自定义函数图、自定义事件。需要循环的逻辑做成主程序里的 `BlueprintCallable` 批量接口(例如 `AVehicleElement::DriveWheelsAtSpeed` 收一个轮子下标数组)。
+- **只支持事件图**，节点种类就是上表这些：宏只有 `ForEachLoop` 一个，没有时间轴、自定义函数图、自定义事件。需要循环的逻辑做成主程序里的 `BlueprintCallable` 批量接口(例如 `AVehicleElement::DriveWheelsAtSpeed` 收一个轮子下标数组)。
 - **节点位置**按创建顺序排成 6 列网格，能看但不好看。生成的蓝图之后可以在编辑器里正常打开修改；重新跑生成脚本(`clear_event_graph` 后重建)会覆盖手改的图。
 - **节点标题随编辑器语言变**(`dump_event_graph` 在中文环境下事件/分支是中文)，脚本里核对导出文本时只比对函数名、默认值和连线。
 - **引擎自带函数的节点标题是本地化的**(中文编辑器里 `IgnoreActorWhenMoving` 显示成"移动时忽略actor")，主程序自己的函数显示原名。

@@ -50,6 +50,18 @@ UWidget* UModWidget::GetInitialFocusWidget() const
 	return initialFocus.IsNone() || !WidgetTree ? nullptr : WidgetTree->FindWidget(initialFocus);
 }
 
+UClass* UModWidgetLibrary::LoadWidgetClass(const FString& rawPath, const TCHAR* who)
+{
+	FString path = rawPath;
+	if (path.IsEmpty()) return nullptr;
+	if (!path.Contains(TEXT("."))) path += TEXT(".") + FPackageName::GetShortName(path) + TEXT("_C");
+	UClass* widgetClass = LoadClass<UModWidget>(nullptr, *path);
+	if (!widgetClass) {
+		UE_LOG(LogTemp, Warning, TEXT("%s: failed to load widget class %s (missing, or not a UModWidget blueprint), skipped."), who, *path);
+	}
+	return widgetClass;
+}
+
 UModWidget* UModWidgetLibrary::ShowWidget(AActor* owner, TSubclassOf<UModWidget> widgetClass, bool bModal)
 {
 	AForeverPlayerController* controller = FindController(owner);

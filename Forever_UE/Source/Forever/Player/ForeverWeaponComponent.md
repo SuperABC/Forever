@@ -49,7 +49,7 @@
 `Fire()`最前面(比`fireRate`冷却/弹药检查更早)判断`if (!character || !character->IsAiming()) return;`——不瞄准时按开火键完全是空操作,不消耗弹药、不触发冷却、不打印任何消息。这个检查必须放在最前面,否则"没瞄准时按开火键"仍会消耗弹药/占用冷却。全自动武器持续按住开火键但未瞄准时,`TickComponent()`每帧调`Fire()`都会在这里直接返回,一旦开始瞄准会立刻恢复开火,不需要重新按键。
 
 ### 按住左键连续开火+弹药显示
-`PistolWeapon`/`RifleWeapon`均为`fullAuto = true`,连发逻辑(`StartFire()`/`TickComponent()`/`fireRate`冷却)对两者通用。玩家手上有武器时,`TickComponent()`每帧用`AddOnScreenDebugMessage`(固定Key`200`,显示0.1秒)刷新`"弹药: X/Y"`,所以一直显示;武器被清掉或换人操控后这一行很快自己消失。只认`IsPlayerControlled()`的拥有者。空弹匣扣扳机时什么都不打印。目前没有正式UMG弹药UI。
+`PistolWeapon`/`RifleWeapon`均为`fullAuto = true`,连发逻辑(`StartFire()`/`TickComponent()`/`fireRate`冷却)对两者通用。弹药数、准星、换弹进度由武器HUD显示(见下面"HUD")，原来左上角的`"弹药: X/Y"`调试输出2026-12-11删了。空弹匣扣扳机时什么都不打印。
 
 ### 换弹:按`ammoType`从Player背包扣减整个弹匣容量的备弹
 `Reload()`检查未在换弹中且弹匣未满后启动计时(`reloadDuration`),真正的备弹检查/扣减放在计时结束时(`TickComponent`),不在按下R的瞬间就扣。无论弹匣里剩多少发,一次换弹都按`WeaponMod::GetAmmoType()`扣除整个弹匣容量的备弹(`Player::ConsumeByType`),不是"补齐差额";备弹不够就不扣减、不填满,`currentAmmo`保持原值(没有做"部分填充"这个edge case)。
@@ -60,6 +60,13 @@
 
 ### 与投掷物互斥
 同一时刻手上要么是肩上的武器、要么是投掷物(见`ForeverThrowableComponent.md`)：激活投掷物会`ClearWeapon()`，按1/2切回武器会让投掷物退出激活。投掷物激活期间`StartFireWeapon`不会走本组件的`StartFire`。
+
+## HUD(2026-12-11)
+
+- `EquipWeapon`先关掉上一把的HUD，再按`Weapon::GetHudWidgetPath()`(`WeaponMod::hudWidgetPath`)用`UModWidgetLibrary::LoadWidgetClass`加载类，存在`hudClass`；`ClearWeapon`/`EndPlay`关掉并清空。
+- 显示/关闭集中在`UpdateHud()`：有武器、有HUD类、拥有者正被玩家操控(`IsPlayerControlled`)就经拥有者的`AForeverPlayerController::ShowModWidget(角色, 类, 非独占)`显示，否则`CloseHud()`(用界面自己的`GetOwningPlayer`找控制器、`CloseModWidget`)。`TickComponent`每帧调它，所以上车、换人(不再被操控)、下车回来都不用另外挂钩子。界面只记弱引用`hudWidget`，归控制器管。
+- `Fire()`通过公共闸门、扣完弹药后，分派到射线/截屏之前，调一次HUD的开火回调`UWeaponHudWidget::OnFire()`(基类空实现，蓝图重写；相机用它在这一帧隐藏手上的模型、快门闪白)。
+- 给HUD读的数：`GetCurrentAmmo`、`GetMagazineCapacity`、`GetReserveAmmo`(`Player::CountByType(ammoType)`，不用弹药的为0)、`IsReloading`、`GetReloadProgress`(按`reloadEndTime`和换弹时长算0~1)。蓝图侧接口见`UI/WeaponHudWidget.md`。
 
 ## 已知坑(避免重踩)
 - 碰撞检测必须用`ECC_Pawn`,不能用`ECC_Visibility`,见上"命中判定"一节及`CONVENTIONS.md`第11节。
@@ -74,4 +81,4 @@
 - 被谁依赖:`AForeverCharacter`(`CreateDefaultSubobject`+`StartFireWeapon`/`StopFireWeapon`/`ReloadWeapon`/`ActivateShoulderWeapon`转发)。
 
 ## 开火方式分派(`FireMode`)与不用弹药的武器
-`Fire()`只做公共闸门(有武器/没在换弹/正在瞄准/冷却)，之后若`Weapon::UsesAmmo()`才检查并扣`currentAmmo`，然后按`Weapon::GetFireMode()`分派：`Hitscan`→`FireHitscan()`(原有的摄像机射线+伤害+爆炸特效+击杀事件+后坐力)，`Custom`→`FireCustom()`(现场构造`RequestImplement`并注入截屏handler，调`Weapon::FireCustom(&request)`→`WeaponMod::OnFire`，mod自己通过`request`向Core发请求；相机发`"screen capture"`，用`FScreenshotRequest`存到`Saved/Photos/`，路径是临时的；`OnFire`之后照样`NotifyWeaponFire`发一次`weapon_fire`，命中对象留空、`hit`取镜头正前方射程处，2026-11-29)。截屏卡顿优化：引擎默认在游戏线程同步压PNG(约250ms，第一次约800ms)，所以`FireCustom`订阅一次性的`UGameViewportClient::OnScreenshotCaptured`接管——引擎只做GPU回读，拿到像素后PNG压缩+写盘丢到线程池；装备相机时(`EquipWeapon`)用1x1图预热ImageWrapper；第一次GPU回读的初始化(约0.5s)由`WarmUpScreenshot`趁加载界面预热掉(`AForeverFrameworkActor`的"预热截屏"阶段)，拍照实测每张约50ms。截图读的是视口渲染结果，UMG(Slate)本来就不在里面；AHUD的准星是画在渲染目标上的，所以截屏这一帧临时`bShowHUD=false`，`OnScreenshotRequestProcessed`时恢复。火箭弹、颜料球等抛射物武器再加`FireMode`值和各自的`FireXxx()`，不复用射线。`!UsesAmmo()`的武器`Reload()`直接返回，`TickComponent`不显示"弹药: X/Y"。
+`Fire()`只做公共闸门(有武器/没在换弹/正在瞄准/冷却)，之后若`Weapon::UsesAmmo()`才检查并扣`currentAmmo`，然后按`Weapon::GetFireMode()`分派：`Hitscan`→`FireHitscan()`(原有的摄像机射线+伤害+爆炸特效+击杀事件+后坐力)，`Custom`→`FireCustom()`(现场构造`RequestImplement`并注入截屏handler，调`Weapon::FireCustom(&request)`→`WeaponMod::OnFire`，mod自己通过`request`向Core发请求；相机发`"screen capture"`，用`FScreenshotRequest`存到`Saved/Photos/`，路径是临时的；`OnFire`之后照样`NotifyWeaponFire`发一次`weapon_fire`，命中对象留空、`hit`取镜头正前方射程处，2026-11-29)。截屏卡顿优化：引擎默认在游戏线程同步压PNG(约250ms，第一次约800ms)，所以`FireCustom`订阅一次性的`UGameViewportClient::OnScreenshotCaptured`接管——引擎只做GPU回读，拿到像素后PNG压缩+写盘丢到线程池；装备相机时(`EquipWeapon`)用1x1图预热ImageWrapper；第一次GPU回读的初始化(约0.5s)由`WarmUpScreenshot`趁加载界面预热掉(`AForeverFrameworkActor`的"预热截屏"阶段)，拍照实测每张约50ms。截图读的是视口渲染结果，UMG(Slate，包括武器HUD/相机取景框)本来就不在里面，不用另外隐藏界面(2026-12-11删了截屏这一帧临时关`AHUD`的逻辑：准星改成武器HUD画以后AHUD只剩左上角测试用的生命值，拍进去不管)。火箭弹、颜料球等抛射物武器再加`FireMode`值和各自的`FireXxx()`，不复用射线。`!UsesAmmo()`的武器`Reload()`直接返回，HUD里`GetMagazineCapacity()==0`，蓝图据此不显示弹药。

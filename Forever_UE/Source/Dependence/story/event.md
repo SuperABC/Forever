@@ -125,7 +125,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 发出方有两种：
 
 - **任意蓝图/C++ Actor**：`UForeverChangeLibrary::SendScriptEvent(调用者, name)`(`Forever/Mod/ForeverChangeLibrary.md`)。local 是调用者之前用 `SetLocalString/Number/Vector` 登记的全部变量。发给调用者所属的脚本：调用者是 `spawn_actor`/`spawn_effect` 生成的 → 生成它的那个脚本；调用者本身是载具/物品 → 它自己的脚本；都不是 → 不发。
-  - 例：火箭弹(`AForeverRocketProjectile`)撞到东西后登记 `position`(爆心)、`normal`、`target`(被直接击中的市民姓名，可空)，再发 `name="hit"`；`weapon_rpg.script` 里用触发器 `{ "type": "actor_event", "name": "\"hit\"" }` 接住后 `area_damage`。
+  - 例：坦克炮弹、火箭弹这类蓝图(Test mod 的 `BP_TankShell`、`BP_RPG7Rocket` 现在改成在蓝图里直接 `ApplyChange`，不再发事件；2026-12-11 删掉了 C++ 的 `AForeverRocketProjectile`)撞到东西后登记 `position`(爆心)、`normal`、`target`(被直接击中的市民姓名，可空)，再发 `name="hit"`；`weapon_rpg.script` 里用触发器 `{ "type": "actor_event", "name": "\"hit\"" }` 接住后 `area_damage`。
 - **载具**：`AVehicleElement::SendVehicleAction(action, socket)` → `UForeverStoryFrameworkComponent::NotifyVehicleAction` → 只发给**这辆车自己的脚本**(没有脚本就不发)。local：`name`(动作名)、`vehicle`(载具名)、`position`/`direction`(vec3，`socket` 指的插槽或骨骼的世界位置和 +X 朝向)。
   - 例：坦克蓝图在左键按下且冷却到了时调 `SendVehicleAction("fire", "muzzle")`；载具脚本里写
     ```

@@ -18,6 +18,7 @@
 #include "K2Node_Event.h"
 #include "K2Node_ExecutionSequence.h"
 #include "K2Node_IfThenElse.h"
+#include "K2Node_MacroInstance.h"
 #include "K2Node_VariableGet.h"
 #include "K2Node_VariableSet.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -268,6 +269,29 @@ FString UForeverBlueprintTools::AddSequence(UBlueprint* blueprint, int32 outputs
 	UK2Node_ExecutionSequence* node = FEdGraphSchemaAction_K2NewNode::SpawnNode<UK2Node_ExecutionSequence>(graph, NextPosition(graph), EK2NewNodeFlags::None);
 	// 默认两个输出，不够就加。
 	for (int32 i = 2; node && i < outputs; i++) node->AddInputPin();
+	return NodeId(node);
+}
+
+FString UForeverBlueprintTools::AddForEachLoop(UBlueprint* blueprint)
+{
+	UEdGraph* graph = EventGraph(blueprint);
+	if (!graph) return FString();
+	UBlueprint* macros = LoadObject<UBlueprint>(nullptr, TEXT("/Engine/EditorBlueprintResources/StandardMacros.StandardMacros"));
+	UEdGraph* macroGraph = nullptr;
+	if (macros) {
+		for (UEdGraph* candidate : macros->MacroGraphs) {
+			if (candidate && candidate->GetFName() == TEXT("ForEachLoop")) {
+				macroGraph = candidate;
+				break;
+			}
+		}
+	}
+	if (!macroGraph) {
+		UE_LOG(LogForeverBlueprintTools, Error, TEXT("AddForEachLoop: ForEachLoop macro not found in StandardMacros"));
+		return FString();
+	}
+	UK2Node_MacroInstance* node = FEdGraphSchemaAction_K2NewNode::SpawnNode<UK2Node_MacroInstance>(graph, NextPosition(graph), EK2NewNodeFlags::None,
+		[macroGraph](UK2Node_MacroInstance* instance) { instance->SetMacroGraph(macroGraph); });
 	return NodeId(node);
 }
 

@@ -1329,7 +1329,7 @@ private:
 };
 
 // 在场景里放一个蓝图Actor(通用，不限于火箭弹：以后任何"脚本在某处放一个东西"都用它)。actor是蓝图类路径(表达式，
-// 如"/Game/Asset/Projectile/BP_RPG7Rocket"，不含'.'自动补"_C")，加载不到不生成(打一条Warning)；position是"(x, y, z)"
+// 如"/Test/RPG7/Actor/BP_RPG7Rocket"，不含'.'自动补"_C")，加载不到不生成(打一条Warning)；position是"(x, y, z)"
 // 表达式(如$$local.fire，必填，缺省/无效跳过)；direction同格式，Actor的+X轴朝向(如$$local.direction，留空=不旋转)；
 // scale整体缩放(表达式，留空=1)；speed初速度(表达式，UE单位/秒，留空=用蓝图里的值；只对带UProjectileMovementComponent的Actor有效)；
 // lifetime存活秒数(表达式，留空或<=0=不限，到时间自动销毁)。

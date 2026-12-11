@@ -92,11 +92,17 @@
     <ClCompile Include="mod_test.cpp" />
     <ClCompile Include="script_test.cpp" />
     <ClCompile Include="vehicle_tank.cpp" />
+    <ClCompile Include="weapon_rpg.cpp" />
+    <ClCompile Include="asset_rpg.cpp" />
+    <ClCompile Include="asset_ammo_rpg.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="building_mohar.h" />
     <ClInclude Include="script_test.h" />
     <ClInclude Include="vehicle_tank.h" />
+    <ClInclude Include="weapon_rpg.h" />
+    <ClInclude Include="asset_rpg.h" />
+    <ClInclude Include="asset_ammo_rpg.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -10,18 +10,17 @@
       "asset_ammo_rifle",
       "asset_ammo_shotgun",
       "asset_ammo_sniper",
-      "asset_ammo_rpg",
       "asset_pistol",
       "asset_rifle",
       "asset_shotgun",
       "asset_sniper",
-      "asset_rpg",
       "asset_camera",
       "asset_grenade --script tut_asset",
       "asset_smoke_grenade"
    ],
    "building_mods": [
       "building_residence_high",
+      "building_residence_middle",
       "building_burger_factory",
       "building_farm",
       "building_ranch",
@@ -178,7 +177,6 @@
       "weapon_rifle",
       "weapon_shotgun",
       "weapon_sniper",
-      "weapon_rpg",
       "weapon_camera --script tut_weapon"
    ],
    "zone_mods": [

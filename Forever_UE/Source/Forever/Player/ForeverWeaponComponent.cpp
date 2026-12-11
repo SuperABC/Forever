@@ -9,13 +9,15 @@
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Framework/ForeverPopulaceFrameworkComponent.h"
+#include "Player/ForeverPlayerController.h"
+#include "UI/ModWidget.h"
+#include "UI/WeaponHudWidget.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Controller.h"
-#include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Engine.h"
@@ -23,7 +25,6 @@
 #include "Async/Async.h"
 #include "Engine/GameViewportClient.h"
 #include "ImageUtils.h"
-#include "Containers/Ticker.h"
 #include "Misc/DateTime.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
@@ -42,6 +43,7 @@ UForeverWeaponComponent::UForeverWeaponComponent() {
 }
 
 void UForeverWeaponComponent::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+	CloseHud();
 	currentWeapon = nullptr; // Weapon归Core的Player常驻持有，这里只是引用
 	Super::EndPlay(EndPlayReason);
 }
@@ -54,11 +56,19 @@ bool UForeverWeaponComponent::EquipWeapon(const FString& weaponId) {
 	Weapon* newWeapon = player ? player->FindWeapon(TCHAR_TO_UTF8(*weaponId)) : nullptr;
 	if (!newWeapon) return false;
 
+	// 换武器先关掉上一把的HUD，再加载这一把的(没配就没有)；显示交给UpdateHud(只在玩家操控时显示)。
+	CloseHud();
 	currentWeapon = newWeapon;
+	hudClass = currentWeapon->GetHudWidgetPath().empty() ? nullptr
+		: UModWidgetLibrary::LoadWidgetClass(UTF8_TO_TCHAR(currentWeapon->GetHudWidgetPath().c_str()), TEXT("weapon hud"));
+	if (hudClass && !hudClass->IsChildOf(UWeaponHudWidget::StaticClass())) {
+		UE_LOG(LogTemp, Warning, TEXT("weapon hud: %s is not a UWeaponHudWidget blueprint, shown anyway but has no weapon readouts."), *hudClass->GetPathName());
+	}
 	currentAmmo = currentWeapon->GetMagazineCapacity();
 	sourceSlot = 0; // 由调用方(ActivateShoulderWeapon)再绑定槽位并恢复该Asset记着的余量
 	bReloading = false;
 	bWantsToFire = false;
+	UpdateHud();
 
 	// 相机第一次拍照要加载ImageWrapper模块/初始化PNG编码，装备时用一张1x1的图预热，避免第一次拍照多卡。
 	if (currentWeapon->GetFireMode() == FireMode::Custom) {
@@ -105,6 +115,8 @@ void UForeverWeaponComponent::WarmUpScreenshot() {
 void UForeverWeaponComponent::ClearWeapon() {
 	if (!currentWeapon) return;
 
+	CloseHud();
+	hudClass = nullptr;
 	currentWeapon = nullptr; // 只放下，Weapon和它的脚本继续由Player持有
 	currentAmmo = 0;
 	sourceSlot = 0;
@@ -114,6 +126,44 @@ void UForeverWeaponComponent::ClearWeapon() {
 
 int32 UForeverWeaponComponent::GetMagazineCapacity() const {
 	return currentWeapon ? currentWeapon->GetMagazineCapacity() : 0;
+}
+
+float UForeverWeaponComponent::GetReloadProgress() const {
+	if (!bReloading || !currentWeapon || !GetWorld()) return 0.f;
+	const float duration = currentWeapon->GetReloadDuration();
+	if (duration <= 0.f) return 1.f;
+	return FMath::Clamp(1.f - (reloadEndTime - GetWorld()->GetTimeSeconds()) / duration, 0.f, 1.f);
+}
+
+int32 UForeverWeaponComponent::GetReserveAmmo() const {
+	if (!currentWeapon || !currentWeapon->UsesAmmo()) return 0;
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
+		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
+	Player* player = framework ? framework->GetPlayer() : nullptr;
+	return player ? player->CountByType(currentWeapon->GetAmmoType()) : 0;
+}
+
+void UForeverWeaponComponent::UpdateHud() {
+	APawn* ownerPawn = Cast<APawn>(GetOwner());
+	const bool bWant = currentWeapon && hudClass && ownerPawn && ownerPawn->IsPlayerControlled();
+	if (!bWant) {
+		CloseHud();
+		return;
+	}
+	if (hudWidget.IsValid()) return;
+	if (AForeverPlayerController* controller = Cast<AForeverPlayerController>(ownerPawn->GetController())) {
+		hudWidget = controller->ShowModWidget(ownerPawn, hudClass, /*bModal=*/false);
+	}
+}
+
+void UForeverWeaponComponent::CloseHud() {
+	UModWidget* widget = hudWidget.Get();
+	hudWidget = nullptr;
+	if (!widget) return;
+	// 按"所有者+类"关：所有者是拿枪的角色，下车/换人后它已经不是当前Pawn，所以不从Pawn找控制器，直接用界面所属的玩家控制器。
+	if (AForeverPlayerController* controller = Cast<AForeverPlayerController>(widget->GetOwningPlayer())) {
+		controller->CloseModWidget(widget);
+	}
 }
 
 void UForeverWeaponComponent::StartFire() {
@@ -159,14 +209,8 @@ void UForeverWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		Fire();
 	}
 
-	// 固定Key每帧刷新同一行、显示时长很短，武器被清掉或换人后自己消失；只显示玩家正在操控的Pawn。
-	APawn* ownerPawn = Cast<APawn>(GetOwner());
-	if (GEngine && currentWeapon && ownerPawn && ownerPawn->IsPlayerControlled()) {
-		if (currentWeapon->UsesAmmo()) {
-			GEngine->AddOnScreenDebugMessage(200, 0.1f, FColor::White,
-				FString::Printf(TEXT("弹药: %d/%d"), currentAmmo, currentWeapon->GetMagazineCapacity()));
-		}
-	}
+	// 武器HUD跟着"有武器且正被玩家操控"走：上车/换人(不再被操控)关掉，回来重新打开。
+	UpdateHud();
 	CORE_GUARD_END
 }
 
@@ -187,6 +231,10 @@ void UForeverWeaponComponent::Fire() {
 		SyncAmmoToAsset();
 	}
 	lastFireTime = now;
+
+	// 武器HUD的开火回调(基类空实现，蓝图按需重写)：在射线/截屏之前、同一帧的游戏线程里调，
+	// 蓝图在这里改画面(比如相机隐藏手上的模型)能赶上这一帧的渲染和截图。
+	if (UWeaponHudWidget* hud = Cast<UWeaponHudWidget>(hudWidget.Get())) hud->OnFire();
 
 	// 按开火方式分派：射线(发weapon_fire事件，结算在武器脚本里)/拍照。
 	switch (currentWeapon->GetFireMode()) {
@@ -214,26 +262,18 @@ void UForeverWeaponComponent::FireCustom(AForeverCharacter* character) {
 		framework ? framework->GetPlayer() : nullptr);
 
 	// Post "screen capture"请求的执行者：存到<项目>/Saved/Photos/<name>_<时间戳>.png(临时路径)，FScreenshotRequest在本帧渲染结束后写盘。
-	// 截图读的是视口渲染结果，UMG(Slate)本来就不在里面；但AHUD的准星是画在渲染目标上的，会被截进去，所以截屏这一帧临时关掉HUD。
-	TWeakObjectPtr<AHUD> hud;
-	if (APlayerController* playerController = Cast<APlayerController>(character->GetController())) hud = playerController->GetHUD();
-
-	request.SetScreenshotHandler([hud](const string& name) -> string {
+	// 截图读的是视口渲染结果，UMG(Slate，包括武器HUD/取景框)本来就不在里面，不用另外隐藏界面。
+	// (2026-12-11删了截屏这一帧临时关AHUD的逻辑：准星已改成武器HUD画，AHUD只剩左上角测试用的生命值，拍进去不管。)
+	request.SetScreenshotHandler([](const string& name) -> string {
 		FString fileName = FString::Printf(TEXT("%s_%s.png"), UTF8_TO_TCHAR(name.c_str()),
 			*FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
 		FString path = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Photos"), fileName));
 		// 引擎默认在游戏线程同步压PNG+写盘(约250ms，第一次更久)。这里订阅截屏回调接管：引擎只做GPU回读，
 		// 拿到像素后马上返回，PNG压缩和写盘丢到线程池。回调是一次性的，用完立刻退订，不影响别处的截屏。
-		// 恢复HUD：不能只靠OnScreenshotRequestProcessed(截屏被接管后它不一定触发，HUD就永远关了)，
-		// 所以像素回调里恢复一次，再加一个2秒的兜底定时器；重复恢复无害。
-		auto restoreHud = [hud]() {
-			if (AHUD* h = hud.Get()) h->bShowHUD = true;
-		};
 		auto handle = MakeShared<FDelegateHandle>();
 		*handle = UGameViewportClient::OnScreenshotCaptured().AddLambda(
-			[handle, restoreHud](int32 width, int32 height, const TArray<FColor>& colors) {
+			[handle](int32 width, int32 height, const TArray<FColor>& colors) {
 				UGameViewportClient::OnScreenshotCaptured().Remove(*handle);
-				restoreHud();
 				FString file = FScreenshotRequest::GetFilename();
 				if (file.IsEmpty() || colors.Num() < width * height) return;
 
@@ -243,21 +283,6 @@ void UForeverWeaponComponent::FireCustom(AForeverCharacter* character) {
 					FImageUtils::SaveImageByExtension(*file, view);
 				});
 			});
-		// 请求本帧渲染结束时处理(HUD在这之前画)，所以现在关HUD、处理完(无论成功失败)再恢复。
-		if (AHUD* hudActor = hud.Get()) {
-			if (hudActor->bShowHUD) {
-				hudActor->bShowHUD = false;
-				auto restoreHandle = MakeShared<FDelegateHandle>();
-				*restoreHandle = FScreenshotRequest::OnScreenshotRequestProcessed().AddLambda([restoreHud, restoreHandle]() {
-					FScreenshotRequest::OnScreenshotRequestProcessed().Remove(*restoreHandle);
-					restoreHud();
-				});
-				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([restoreHud](float) {
-					restoreHud();
-					return false;
-				}), 2.f);
-			}
-		}
 		FScreenshotRequest::RequestScreenshot(path, /*bInShowUI=*/false, /*bAddFilenameSuffix=*/false);
 		return string(TCHAR_TO_UTF8(*path));
 	});

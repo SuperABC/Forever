@@ -17,6 +17,7 @@ public:
 	static const char* GetId() { return "app_music"; }
 	virtual const char* GetType() const override { return "app_music"; }
 	virtual const char* GetName() override;
+	virtual const char* GetDisplay() override { return "音乐"; } // 手机桌面图标下显示的名字
 
 	virtual bool UnitTest(TestPrintFn print) override;
 	virtual void Init(Canvas* canvas, RequestHandle* request) override;

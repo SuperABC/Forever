@@ -14,6 +14,7 @@ public:
 	static const char* GetId() { return "app_notes"; }
 	virtual const char* GetType() const override { return "app_notes"; }
 	virtual const char* GetName() override;
+	virtual const char* GetDisplay() override { return "便签"; } // 手机桌面图标下显示的名字
 
 	virtual void Init(Canvas* canvas, RequestHandle* request) override;
 	virtual void Loop(Canvas* canvas, int ms, RequestHandle* request) override;

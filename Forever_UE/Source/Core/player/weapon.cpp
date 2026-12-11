@@ -56,6 +56,8 @@ Weapon::Weapon(WeaponFactory* factory, const string& id) :
 	recoilPitchMax = mod->recoilPitchMax;
 	recoilYawMin = mod->recoilYawMin;
 	recoilYawMax = mod->recoilYawMax;
+	hudWidgetPath = mod->hudWidgetPath;
+	aimFov = mod->aimFov;
 }
 
 Weapon::~Weapon() {
@@ -99,6 +101,8 @@ float Weapon::GetRecoilPitchMin() const { return recoilPitchMin; }
 float Weapon::GetRecoilPitchMax() const { return recoilPitchMax; }
 float Weapon::GetRecoilYawMin() const { return recoilYawMin; }
 float Weapon::GetRecoilYawMax() const { return recoilYawMax; }
+const string& Weapon::GetHudWidgetPath() const { return hudWidgetPath; }
+float Weapon::GetAimFov() const { return aimFov; }
 
 void Weapon::EnsureScript() {
 	if (script || !mod) return;

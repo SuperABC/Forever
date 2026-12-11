@@ -67,6 +67,9 @@ public:
 	float GetRecoilYawMin() const;
 	float GetRecoilYawMax() const;
 
+	const std::string& GetHudWidgetPath() const;
+	float GetAimFov() const;
+
 	// fireMode==Custom的武器开火：转发给mod->OnFire(request)，由mod自己通过request向Core发请求(保留mod指针活到Weapon析构就是为了这个转发)。
 	void FireCustom(RequestHandle* request) const;
 
@@ -108,4 +111,7 @@ private:
 	float recoilPitchMax = 0.f;
 	float recoilYawMin = 0.f;
 	float recoilYawMax = 0.f;
+
+	std::string hudWidgetPath;
+	float aimFov = 0.f;
 };

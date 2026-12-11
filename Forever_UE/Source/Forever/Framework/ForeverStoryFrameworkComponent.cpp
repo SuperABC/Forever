@@ -1232,14 +1232,7 @@ void UForeverStoryFrameworkComponent::ApplyOpenShop(const ScriptContext& context
 namespace {
 	// open_widget/close_widget的widget字段 -> 界面类。路径只写包路径时补上蓝图生成类的名字(<名>_C)，同spawn_actor。
 	UClass* LoadModWidgetClass(const string& value, const TCHAR* changeName) {
-		FString path = UTF8_TO_TCHAR(value.c_str());
-		if (path.IsEmpty()) return nullptr;
-		if (!path.Contains(TEXT("."))) path += TEXT(".") + FPackageName::GetShortName(path) + TEXT("_C");
-		UClass* widgetClass = LoadClass<UModWidget>(nullptr, *path);
-		if (!widgetClass) {
-			UE_LOG(LogTemp, Warning, TEXT("%s: failed to load widget class %s (missing, or not a UModWidget blueprint), skipped."), changeName, *path);
-		}
-		return widgetClass;
+		return UModWidgetLibrary::LoadWidgetClass(UTF8_TO_TCHAR(value.c_str()), changeName);
 	}
 }
 

@@ -78,21 +78,21 @@ void Phone::BuildAppList() {
 		App probe(BuiltinApps::Create(id));
 		if (!probe.ShowOnDesktop()) continue;
 		appTypes.push_back(id);
-		appNames.push_back(probe.GetName());
+		appNames.push_back(probe.GetDisplay());
 	}
 	for (const string& id : Registry::Get().GetAppFactory().GetRegisteredIds()) {
 		if (BuiltinApps::IsBuiltin(id)) {
 			debugf(DebugLevel::Warning, "Phone: app mod %s has the same id as a builtin app, the builtin one is used.\n", id.c_str());
 			continue;
 		}
-		// 临时建一个实例(不Init)读两样东西，随即销毁：要不要上桌面(AppMod::showOnDesktop，由mod自己声明)、图标下显示的名字。
+		// 临时建一个实例(不Init)读两样东西，随即销毁：要不要上桌面(AppMod::showOnDesktop，由mod自己声明)、图标下显示的名字(GetDisplay)。
 		string name = id;
 		bool show = true;
 		ErrorReport report;
 		if (!GuardCall([&] {
 			App probe(&Registry::Get().GetAppFactory(), id);
 			show = probe.ShowOnDesktop();
-			name = probe.GetName();
+			name = probe.GetDisplay();
 		}, report)) {
 			debugf(DebugLevel::Warning, "Phone: cannot read the name of app %s, showing its id instead: %s\n", id.c_str(), report.ToLine().c_str());
 		}
@@ -407,7 +407,7 @@ void Phone::RenderTaskList(Canvas* canvas) {
 
 		canvas->SetFontSize(max(24, height / 21));
 		canvas->SetColor(255, 255, 255);
-		canvas->PutString(entry.app->GetName(), thumbX, thumbY + thumbHeight + height / 30);
+		canvas->PutString(entry.app->GetDisplay(), thumbX, thumbY + thumbHeight + height / 30);
 
 		canvas->SetColor(220, 60, 60);
 		int closeSize = max(12, height / 25);

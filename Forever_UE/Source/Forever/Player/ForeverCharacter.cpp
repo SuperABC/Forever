@@ -39,6 +39,7 @@
 
 #include "player/player.h"
 #include "player/asset.h"
+#include "player/weapon.h"
 #include "map/room.h"
 #include "map/map.h"
 #include "Water/WaterQuery.h"
@@ -244,6 +245,8 @@ void AForeverCharacter::BeginPlay()
 	meshDefaultRotation = GetMesh()->GetRelativeRotation().Quaternion();
 	bMeshDefaultCaptured = true;
 	boomBaseLocation = cameraBoom->GetRelativeLocation();
+	defaultFollowFov = followCamera->FieldOfView;
+	defaultFirstPersonFov = firstPersonCamera->FieldOfView;
 	standingCapsuleRadius = GetCapsuleComponent()->GetUnscaledCapsuleRadius();
 	standingCapsuleHalfHeight = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	// 构造函数里已经按默认值摆过一次；这里按(可能被子类/蓝图默认值改过的)属性再摆一遍。
@@ -340,6 +343,15 @@ void AForeverCharacter::Tick(float DeltaTime)
 	float targetArmLength = bIsAiming ? aimArmLength : defaultArmLength;
 	cameraBoom->SocketOffset = FMath::VInterpTo(cameraBoom->SocketOffset, targetSocketOffset, DeltaTime, aimTransitionSpeed);
 	cameraBoom->TargetArmLength = FMath::FInterpTo(cameraBoom->TargetArmLength, targetArmLength, DeltaTime, aimTransitionSpeed);
+	// 瞄准视野(WeaponMod::aimFov，狙击枪放大)：两个相机都按"目标视野/默认视野"的比例同步插值，转视角灵敏度也乘这个比例(Look)。
+	float targetFovRatio = 1.f;
+	if (bIsAiming && !IsAimingThrow() && weaponComponent && weaponComponent->GetWeapon() && defaultFollowFov > 0.f) {
+		const float aimFov = weaponComponent->GetWeapon()->GetAimFov();
+		if (aimFov > 0.f) targetFovRatio = aimFov / defaultFollowFov;
+	}
+	fovRatio = FMath::FInterpTo(fovRatio, targetFovRatio, DeltaTime, aimTransitionSpeed);
+	followCamera->SetFieldOfView(defaultFollowFov * fovRatio);
+	firstPersonCamera->SetFieldOfView(defaultFirstPersonFov * fovRatio);
 	CORE_GUARD_END
 }
 
@@ -839,9 +851,6 @@ void AForeverCharacter::ActivateShoulderWeapon(int32 slot)
 	if (!toActivate) {
 		// 这个肩膀是空的：手上跟着空下来，不保留切换前那把；StartAim()会因HasWeapon()==false拒绝瞄准。
 		weaponComponent->ClearWeapon();
-		if (GEngine) {
-			GEngine->AddOnScreenDebugMessage(201, 3.f, FColor::Cyan, TEXT("当前武器: 无"));
-		}
 		return;
 	}
 
@@ -852,12 +861,6 @@ void AForeverCharacter::ActivateShoulderWeapon(int32 slot)
 		// 弹匣余量跟着这把枪的Asset走：绑定槽位(之后开火/换弹写回)，Asset记着余量就恢复，否则保持满弹匣。
 		weaponComponent->SetSourceSlot(slot);
 		if (toActivate->GetMagazineAmmo() >= 0) weaponComponent->SetCurrentAmmo(toActivate->GetMagazineAmmo());
-	}
-
-	// 固定Key，切枪刷新同一行。
-	if (GEngine) {
-		GEngine->AddOnScreenDebugMessage(201, 3.f, FColor::Cyan,
-			FString::Printf(TEXT("当前武器: %s"), *activatedType));
 	}
 }
 
@@ -912,8 +915,9 @@ void AForeverCharacter::Look(const FInputActionValue& value)
 	const FVector2D look = value.Get<FVector2D>();
 
 	if (Controller != nullptr) {
-		AddControllerYawInput(look.X);
-		AddControllerPitchInput(look.Y);
+		// 瞄准放大视野时(狙击枪)按视野比例放慢转视角，否则画面里一挪就飞出去。
+		AddControllerYawInput(look.X * fovRatio);
+		AddControllerPitchInput(look.Y * fovRatio);
 	}
 }
 

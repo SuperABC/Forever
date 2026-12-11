@@ -198,6 +198,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Aim")
 	float aimTransitionSpeed = 10.f;
 
+	// 瞄准视野(WeaponMod::aimFov)：BeginPlay记下两个相机的默认视野；fovRatio=当前视野/默认视野，Tick里插值，Look乘它。
+	float defaultFollowFov = 90.f;
+	float defaultFirstPersonFov = 90.f;
+	float fovRatio = 1.f;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	float walkSpeed = 180.f; // 平常走路的基准速度；市民脚本speed倍率(1.0=按它走)和Core推算的走路速度都以它为准
 

@@ -76,7 +76,7 @@ private:
 	// 底部工具栏(返回/主页/任务)，三态都常驻渲染。
 	int barHeight = 0, barY = 0;
 
-	std::vector<std::string> appNames; // 与appTypes一一对应，桌面图标下显示的App::GetName()
+	std::vector<std::string> appNames; // 与appTypes一一对应，桌面图标下显示的App::GetDisplay()
 	std::vector<std::string> appTypes; // 已启用的App类型(桌面图标顺序)，来自AppFactory::GetRegisteredIds()，跳过AppMod::showOnDesktop为false的
 	std::vector<AppEntry> entries;     // 打开过的App("最近任务")
 	Canvas hiddenCanvas;               // 后台App用的画布：和真画布同尺寸，关掉绘制(Canvas::SetDrawEnabled(false))

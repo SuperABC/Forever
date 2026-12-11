@@ -1,10 +1,15 @@
 #include "map/building_factory.h"
 #include "story/script_factory.h"
 #include "traffic/vehicle_factory.h"
+#include "player/asset_factory.h"
+#include "player/weapon_factory.h"
 #include "common/mod.h"
 #include "script_test.h"
 #include "building_mohar.h"
 #include "vehicle_tank.h"
+#include "weapon_rpg.h"
+#include "asset_rpg.h"
+#include "asset_ammo_rpg.h"
 
 #pragma comment(lib, "Dependence.lib")
 
@@ -17,6 +22,10 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		// Mohar的房间全是Basic的空房，挂在Basic的住宅component下(外部mod按id声明对Basic的依赖)。
 		{ MoharBuilding::GetId(), { "component_residence", "room_empty" } },
 		{ TankVehicle::GetId(), {} },
+		// 火箭筒(2026-12-11从Basic搬来，验证外部武器mod)：武器换弹要用弹药资产；肩上的武器资产激活时装备这把武器。
+		{ RpgWeapon::GetId(), { RpgAmmoAsset::GetId() } },
+		{ RpgWeaponAsset::GetId(), { RpgWeapon::GetId() } },
+		{ RpgAmmoAsset::GetId(), {} },
 	};
 	return (void*)&dependencies;
 }
@@ -63,4 +72,35 @@ extern "C" __declspec(dllexport) void RegisterModVehicles(VehicleFactory* factor
 }
 
 extern "C" __declspec(dllexport) void FinishModVehicles(VehicleFactory* factory) {
+}
+
+extern "C" __declspec(dllexport) void* GetModAssets() {
+	static std::vector<std::string> mods = { RpgAmmoAsset::GetId(), RpgWeaponAsset::GetId() };
+	return (void*)&mods;
+}
+
+extern "C" __declspec(dllexport) void RegisterModAssets(AssetFactory* factory) {
+	factory->RegisterAsset(RpgAmmoAsset::GetId(),
+		[](const std::string&) -> AssetMod* { return new RpgAmmoAsset(); },
+		[](AssetMod* asset) { delete asset; });
+	factory->RegisterAsset(RpgWeaponAsset::GetId(),
+		[](const std::string&) -> AssetMod* { return new RpgWeaponAsset(); },
+		[](AssetMod* asset) { delete asset; });
+}
+
+extern "C" __declspec(dllexport) void FinishModAssets(AssetFactory* factory) {
+}
+
+extern "C" __declspec(dllexport) void* GetModWeapons() {
+	static std::vector<std::string> mods = { RpgWeapon::GetId() };
+	return (void*)&mods;
+}
+
+extern "C" __declspec(dllexport) void RegisterModWeapons(WeaponFactory* factory) {
+	factory->RegisterWeapon(RpgWeapon::GetId(),
+		[](const std::string&) -> WeaponMod* { return new RpgWeapon(); },
+		[](WeaponMod* weapon) { delete weapon; });
+}
+
+extern "C" __declspec(dllexport) void FinishModWeapons(WeaponFactory* factory) {
 }

@@ -16,10 +16,12 @@
 - **后坐力**：每次开火瞬间踢一下视角，不自动回正，靠玩家压枪抵消。`recoilPitchMin/Max`(都是正数，保证只往上踢)和`recoilYawMin/Max`在范围内随机取值，模拟每发不完全一致的手感，不是精确复刻某支枪的真实轨迹。单发/连发都走同一个`Fire()`调用，所以都会踢。
 - 瞄准倍率明确不做，见`weapon_*.md`。
 
+- **HUD和瞄准视野**(2026-12-11)：`hudWidgetPath`=武器HUD界面蓝图的UE资产路径(父类`UWeaponHudWidget`，可以不带`_C`，空=没有HUD)，玩家操控的角色装备时显示，卸下/切换/上车/换人时关掉，准星、弹药、换弹进度都由它画(`Forever/UI/WeaponHudWidget.md`)；`aimFov`=瞄准时镜头视野(度，0=不变)，狙击枪20，转视角灵敏度同比变慢(`Forever/Player/ForeverCharacter.md`)。外部mod的例子是Test的火箭筒(`/Test/RPG7/UI/WBP_RpgHud`)。
+
 ## 依赖关系
 
 - 依赖：`common/mod.h`。
 - 被谁依赖：`weapon_factory.h`创建它；`Core/player/weapon.h`消费它；`Source/Forever/Player/ForeverWeaponComponent`、`ForeverWeaponVisualComponent`读它的字段；具体实现在`Source/Basic/player/weapon_*.*`。
 
 ## 开火方式 `FireMode`
-`fireMode`(`Hitscan`默认 / `Custom`)只是数据标签，决定Forever层`UForeverWeaponComponent::Fire()`走哪条结算路径：`Hitscan`=摄像机射线瞬间判定，**每颗弹丸(`pelletCount`，各自在`baseSpread`圆锥内散射)各向武器脚本发一次`weapon_fire`事件**，特效和伤害由脚本完成(2026-11-17取消了飞行弹道：`Ballistic`、初速、重力倍率、曳光线都已删，狙击枪没有下坠和飞行时间；带发射物的武器(火箭筒`weapon_rpg`，2026-11-18)用`FireMode::Hitscan`只拿`weapon_fire`的枪口/朝向/瞄准点，脚本里`spawn_actor`放出蓝图弹射物Actor，见`Forever/Player/ForeverRocketProjectile.md`、`ForeverProjectileBridgeComponent.md`)，`Custom`=开火后调`WeaponMod::OnFire(RequestHandle*)`，由mod自己通过`request`向Core发请求(相机发`"screen capture"`截屏；不耗弹药、无伤害、无脚本)。`OnFire`默认空实现，`request`只在这次调用期间有效。`magazineCapacity=0`表示不用弹药(不扣子弹、不换弹、不显示弹药数)。
+`fireMode`(`Hitscan`默认 / `Custom`)只是数据标签，决定Forever层`UForeverWeaponComponent::Fire()`走哪条结算路径：`Hitscan`=摄像机射线瞬间判定，**每颗弹丸(`pelletCount`，各自在`baseSpread`圆锥内散射)各向武器脚本发一次`weapon_fire`事件**，特效和伤害由脚本完成(2026-11-17取消了飞行弹道：`Ballistic`、初速、重力倍率、曳光线都已删，狙击枪没有下坠和飞行时间；带发射物的武器(火箭筒`weapon_rpg`，2026-11-18)用`FireMode::Hitscan`只拿`weapon_fire`的枪口/朝向/瞄准点，脚本里`spawn_actor`放出蓝图弹射物Actor(普通Actor蓝图，撞到东西时在蓝图里`ApplyChange`结算；火箭筒2026-12-11搬进了Test mod，见`Forever_Mod/Test/Cpp/Test/weapon_rpg.md`))，`Custom`=开火后调`WeaponMod::OnFire(RequestHandle*)`，由mod自己通过`request`向Core发请求(相机发`"screen capture"`截屏；不耗弹药、无伤害、无脚本)。`OnFire`默认空实现，`request`只在这次调用期间有效。`magazineCapacity=0`表示不用弹药(不扣子弹、不换弹、不显示弹药数)。

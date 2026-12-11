@@ -44,6 +44,11 @@ public:
 	*/
 	std::string GetName() const;
 
+	/*
+	* 给玩家看的名字(手机桌面图标下、任务列表里显示)，AppMod::GetDisplay
+	*/
+	std::string GetDisplay() const;
+
 	// 这个App要不要上手机桌面(AppMod::showOnDesktop)。
 	bool ShowOnDesktop() const;
 

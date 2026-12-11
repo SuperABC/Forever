@@ -26,6 +26,8 @@
 ## 参数
 - `--script a,b`：额外挂的剧情脚本(文件名不带扩展名，按`resource_paths`查找)，构造时用`ModArgs::GetList("script")`读进`extraScripts`，`SetProperty()`里追加到`milestoneNames`后面(原有脚本不变)。约定见`Source/Dependence/common/mod.md`"约定参数"。例：新手教学`config_tutorial.json`给它挂中继脚本，把只发给本实体脚本的事件用`global_message`转给主线。
 
+- **HUD**(2026-12-11)：`hudWidgetPath`=`/Game/Asset/UI/Weapon/WBP_PistolHud`(`Tools/Internal/make_weapon_huds.py`生成)，瞄准时显示小十字+中心点；右上角弹药(弹夹 / 备弹)、换弹进度条是各HUD共有的。
+
 ## 依赖关系
 
 - 依赖：`player/weapon_mod.h`。

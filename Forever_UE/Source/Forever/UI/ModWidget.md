@@ -8,13 +8,14 @@ mod 在自己的 UE 插件里提供界面蓝图（HUD、面板、准星……）
 - `UModWidgetLibrary`：给 mod 蓝图用的**显示/关闭函数**。
 - 主程序不认识任何具体的界面，只管显示、关闭、鼠标和焦点。
 
-## 三种打开方式
+## 四种打开方式
 
 | 方式 | 谁来写 | 所有者 Actor | 什么时候关 |
 |---|---|---|---|
 | 载具蓝图默认值里填 `hudWidgetClass` | 不用写节点 | 那辆车 | 玩家开上车自动显示，下车自动关（`Element/VehicleElement.md`） |
 | 蓝图调 `ShowWidget(owner, 类, bModal)` | mod 的蓝图 | `owner`（默认 self） | `HideWidget`、界面自己 `CloseSelf`、`owner` 销毁、`owner` 是载具时玩家下车 |
 | 脚本里 `open_widget` | mod 的 `.script` | 没有 | `close_widget`、界面自己 `CloseSelf` |
+| 武器 mod 的 `hudWidgetPath`(2026-12-11) | 武器 mod 的 C++ 里填路径，蓝图父类要是 `UWeaponHudWidget` | 拿着武器的角色 | 卸下/切换武器、角色不再被玩家操控(上车、换人)时由 `UForeverWeaponComponent` 关掉(`UI/WeaponHudWidget.md`) |
 
 界面按"所有者 + 界面类"识别：同一个所有者的同一个类已经显示着，再开一次什么都不发生（返回已有的那个）。所以蓝图不用自己存引用，`HideWidget(owner, 类)` 就能关。
 
@@ -42,6 +43,7 @@ mod 在自己的 UE 插件里提供界面蓝图（HUD、面板、准星……）
 ## 实现
 
 - 显示/关闭的实现和"正显示着的 mod 界面"表都在 `AForeverPlayerController`（`ShowModWidget`/`HideModWidget`/`HideModWidgetsOfClass`/`HideModWidgetsOwnedBy`/`CloseModWidget`，见 `Player/ForeverPlayerController.md`）。本文件的两个类只是转发。
+- `UModWidgetLibrary::LoadWidgetClass(路径, 调用方名)`(只给 C++)：按资产路径加载界面类，路径不带 `.名字_C` 时自动补；`open_widget` 和武器 HUD 共用。
 - `open_widget`/`close_widget` 的执行在 `UForeverStoryFrameworkComponent::ApplyOpenWidget/ApplyCloseWidget`（求值路径、加载类、交给控制器）；字段见 `Dependence/story/change.md`。
 - 界面里的 `ApplyChange` 走 `UForeverStoryFrameworkComponent::ApplyChangeAs(所有者Actor, 脚本键, json)`。界面只存脚本的稳定键（字符串），不存脚本指针。
 - 菜单关卡里没有 `AForeverPlayerController`，所有函数都是空操作。

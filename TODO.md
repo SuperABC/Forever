@@ -29,6 +29,7 @@
 - [ ] **玩家受伤、康复、生病、痊愈**：要有对应的 event 和 change（2026-11-28 把从没实现过的 `player_injured`/`player_cured`/`player_ill`/`player_recover` 删了，做这个功能时重新设计）（`event.md`、`change.md`）。
 - [ ] **房屋与车辆的交易**：买卖、过户名下的房产和车辆，以及对应的 event 和 change（原来没实现的 `give_estate`/`remove_estate`/`give_vehicle`/`remove_vehicle` 已删）（`Core/player/asset.md`、`change.md`）。
 - [ ] **转账**：个人、组织、政府之间互相转账的 event 和 change（原来没实现的 `bank_transaction` change 和 `transaction_result` 事件已删）（`Core/society/ledger.md`、`event.md`、`change.md`）。
+- [ ] **截屏路径和默认存档路径可配置**：相机拍照现在存在临时目录 `<项目>/Saved/Photos/`（UE 层 `UForeverWeaponComponent::FireCustom` 注入的截屏回调里写死，打包版在用户本地应用数据目录下，玩家不好找、清缓存可能被删）；存档只有保存/读取时弹的文件对话框，默认文件名 `save.fsav`，没有默认目录。要在 config.json 里能指定游戏截屏目录和默认存档目录（不配时给一个合理的默认，比如"我的文档"下的游戏目录），截屏回调和存档对话框都读它（`ForeverWeaponComponent.md`、`Mod/ForeverSaveSubsystem.md`、`Core/common/config.md`）。
 - [ ] **mod 界面蓝图的后续**（入口 2026-12-10 已做：`UModWidget`、`ShowWidget`/`HideWidget`、`open_widget`/`close_widget`、载具 `hudWidgetClass`，见 `Forever/UI/ModWidget.md`）：界面读不到脚本变量、脚本也不能往已经打开的界面里送数据（原设想的 `widget_message` 事件没做）；界面不进存档；独占界面开着时再开关主程序的面板(手机等)，鼠标会被收走；独占界面不屏蔽游戏输入也不暂停。
 - [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorComponent.md`）。
 - [ ] **窗户 mesh**：窗户资产有问题已经去掉显示，现在门窗只是墙上的几何缺口（`building.md`、`ForeverBuildingFrameworkComponent.md`）。
@@ -41,7 +42,6 @@
 - [ ] **线路载具倒车**：线路车(火车、公交)现在只会往前开，线路必须成环，到头靠几何掉头：火车在地图边界和掉头节点铺一段半圆轨道(`boundaryExtern`/`addUTurn`)，公交靠路口的 U 形连接回到对侧站。要让线路载具能倒着开，比如火车在尽头站停车后换向原路返回(不用铺半圆)，线路条目里要能表达"在这里换向"（`Dependence/traffic/route_mod.md`、`Basic/traffic/route_train.md`、`Core/traffic/route.md`、`Core/traffic/vehicle.md`、`TransitVehicleElement.md`）。
 - [ ] **路网自定义是否放置红绿灯**：现在多于两条路的路口全放，要能由路网(地图编辑器)指定哪些路口放（`junction.md`、`ForeverTrafficLightFrameworkComponent.md`）。
 - [ ] **载具细节**：①**损毁(通用)**：所有载具都能受伤害——子弹、爆炸(`single_damage`/`area_damage`)和碰撞都扣耐久，耐久见底就坏掉(开不动、冒烟/起火之类的表现)，不按载具种类写死，各车型在载具蓝图/mod 里只填参数；现在子弹、爆炸打不坏载具（`ForeverDamage.md`）。②**油量(通用)**：所有载具都有油量，开车消耗、耗尽开不动，加油的入口另定；不只是飞机。③飞机专有的：起落架收放、襟翼；轮子没刷权重时不随转动画（`PlaneElement.md`）。④HUD：载具自带 HUD 的入口已有（`VehicleElement.md` 的 `hudWidgetClass`），飞机/船/汽车自己的 HUD 还没做，耐久和油量做好后要显示在上面。
-- [ ] **从未唤醒过的载具按轮驱动时起步延迟**（2026-12-10）：刚生成、还悬在生成高度睡着的车，用 `DriveWheelsAtSpeed` 驱动(Test 的坦克)时要 0.7~1.8 秒才真正醒来，期间引擎每 5 帧把它重新判睡一次，`AVehicleElement::Tick` 的防休眠没生效，原因没查清。（`Forever_Mod/Test/Cpp/Test/vehicle_tank.md` 已知限制、`VehicleElement.md`）。
 - [ ] **市民反击**：市民被攻击时只会逃跑，不会反击；`Player::TakeDamage` 现在没有调用方，有会反击的市民或敌人时再接上（`ForeverWeaponComponent.md`）。
 - [ ] **准星自定义**：准星现在是 HUD 里画的固定图形，要能换成贴图、按武器自定义(比如按 `baseSpread` 张开)（`ForeverHUD.md`、`ForeverWeaponComponent.md`）。
 - [ ] **游戏内改键**：游戏里改按键并持久化；Move/Look 的模拟量组合按键也要能配置（`ForeverKeyBindingSubsystem.md`）。

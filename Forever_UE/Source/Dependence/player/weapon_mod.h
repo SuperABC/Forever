@@ -91,6 +91,13 @@ public:
 	float recoilYawMin = -0.25f;   // 左右踢动范围(度,负=向左)
 	float recoilYawMax = 0.25f;
 
+	// ---- 界面/镜头(2026-12-11) ----
+	// 武器的HUD界面蓝图(UE资产路径，父类须是UWeaponHudWidget，可以不带"_C")：玩家操控的角色装备这把武器时显示，卸下/切换/下车时关掉。
+	// 准星、弹药、换弹进度都由这个蓝图自己画，空串=没有HUD。见weapon_mod.md"HUD"。
+	std::string hudWidgetPath;
+	// 瞄准时镜头的视野角(度)，0=不变；狙击枪设小值放大视野，转视角灵敏度按视野比例同步变慢。
+	float aimFov = 0.f;
+
 	// fireMode==Custom的武器每次开火(通过瞄准/冷却/弹药闸门之后)调一次:mod在这里通过post向Core发请求
 	// (比如相机发Post "screen capture"请求截屏),默认什么都不做。request只在这次调用期间有效,不要保存。
 	virtual void OnFire(RequestHandle* request) {}

@@ -60,14 +60,26 @@
 - **怎么改**：速度、转向力度、炮塔转速、开炮间隔等数值在`UE/Test/Scripts/make_tank_blueprints.py`顶部，改完在**主工程**的编辑器里重跑这个脚本(命令见脚本开头)，再跑`pak.bat`；设计和已知限制见`Cpp/Test/vehicle_tank.md`，模型怎么来的见`UE/Test/Scripts/TANK.md`。
 - **署名**："KCISA - T-34-85" by kcisa，CC BY 4.0，已修改(https://www.fab.com/listings/8aa6220b-b15a-4f90-b614-ee1756230671)。
 
+## `weapon_rpg` 火箭筒(还有`asset_rpg`、`asset_ammo_rpg`)
+
+- **写在**：`weapon_mods`写`weapon_rpg`，`asset_mods`写`asset_rpg`(肩上激活时装备火箭筒)和`asset_ammo_rpg`(火箭弹)。
+- **作用**：2026-12-11 从Basic整套搬来，验证外部武器mod能跑通：武器、两个资产、开火脚本、火箭弹蓝图、HUD、模型和声音都在这个mod里。
+- **怎么用**：`test.script`开局把火箭筒和10发火箭弹放进背包，拖到肩膀上按1/2切换；按住右键瞄准(屏幕中心出现V形标记和测距刻度，右上角显示"弹夹 / 备弹")，左键发射；火箭弹出膛后加速，拖着尾烟，撞到东西爆炸并伤到附近的人；R换弹，换弹时屏幕中下方有进度条。
+- **参数**：无专有参数。可用`--seed`。
+- **使用前提**：`resource_paths`里要有`Forever_Mod/Test/Resource`(开火脚本`weapon_rpg.script`)和迷你UE工程(模型、火箭弹蓝图、HUD、声音)；爆炸特效借用坦克的`BP_ShellExplosion`。
+- **用到的资源**：`Resource/weapon_rpg.script`；迷你UE工程插件里的`RPG7`文件夹(`StaticMeshes`/`Materials`/`Textures`是模型，`Actor/BP_RPG7Rocket`是火箭弹，`Effects`是尾烟、尾焰，`Sound`是发射、飞行、爆炸声，`UI`是HUD和准星贴图)。
+- **怎么改**：火箭弹的速度、加速度、伤害在`UE/Test/Scripts/make_rpg_blueprints.py`顶部，HUD在`make_rpg_hud.py`，改完在**主工程**的编辑器里重跑(命令见脚本开头)，再跑`pak.bat`；模型怎么来的见`split_rpg7.py`、`import_rpg7.py`；设计见`Cpp/Test/weapon_rpg.md`。
+- **署名**：RPG7 by Max3d，Fab 标准许可(个人)，不用署名。
+
 ## 第三方资产的来源和许可
 
-这个 mod 带的第三方 UE 资产(Mohar 小楼、T-34-85 坦克)的来源、许可和署名清单在`UE/Test/Plugins/Test/Content/SOURCE.md`，加新的第三方资产时在那里补一行。
+这个 mod 带的第三方 UE 资产(Mohar 小楼、T-34-85 坦克、RPG7 火箭筒)的来源、许可和署名清单在`UE/Test/Plugins/Test/Content/SOURCE.md`，加新的第三方资产时在那里补一行。
 
 ## 资源文件(`Resource/`)
 
 - `3rdparty_mohar_fg1/fu2/fu3/fu4.layout`：Mohar小楼各层的楼层模板，房间和行人导航按模型实测画的，模型或缩放规则改了要一起改。
 - `vehicle_tank.script`：坦克的开炮脚本(坦克蓝图发"fire"事件，这里放音效并生成炮弹)。
+- `weapon_rpg.script`：火箭筒的开火脚本(记开火者、放发射声、生成火箭弹；命中后的结算在火箭弹蓝图里)。
 - `test.script`：测试剧情。开局设好时间流速、发装备，最后一项是`control`占位。
 - `config_test.json`：完整的测试配置，`main_story`是`script_test`，剧情只挂`test.script`。
 - 下面几份是针对单个系统的小配置，同样可以用"读取配置"加载：

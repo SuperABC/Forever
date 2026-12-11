@@ -1,0 +1,27 @@
+{
+	// 火箭筒(Test工程，验证外部武器mod)：开火(weapon_fire事件，UE层只提供枪口位置fire、枪口到瞄准点的方向direction、瞄准射线交点hit等)后
+	//   1. 记下开火者(self.shooter)和武器种类(self.weapon)：火箭弹撞到东西时在蓝图里用ApplyChange结算area_damage，
+	//      那里的$$self就是这个脚本(spawn_actor生成时登记)，凶手/武器从这两个变量取；
+	//   2. sound_effect在枪口播发射音效；
+	//   3. spawn_actor在枪口放出火箭弹蓝图(/Test/RPG7/Actor/BP_RPG7Rocket，父类是普通Actor)，朝向瞄准点(direction=枪口→hit)。
+	//      之后加速、尾烟、飞行声、撞击后的爆炸特效/音效/范围伤害(半径800cm、中心伤害250、判断遮挡)都在火箭弹蓝图里，
+	//      见Forever_Mod/Test/UE/Test/Scripts/make_rpg_blueprints.py。
+	"milestones": [
+		{
+			"milestone": "fire",
+			"triggers": [ { "type": "weapon_fire" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "set_value", "variable": "self.shooter", "value": "$$local.shooter" },
+				{ "type": "set_value", "variable": "self.weapon", "value": "$$local.weapon" },
+				{ "type": "sound_effect", "sound": "\"/Test/RPG7/Sound/rocket_launch\"", "position": "$$local.fire" },
+				{ "type": "spawn_actor", "actor": "\"/Test/RPG7/Actor/BP_RPG7Rocket\"", "position": "$$local.fire", "direction": "$$local.direction" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}

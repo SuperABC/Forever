@@ -7,7 +7,7 @@
 # 然后：  UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<abs>/Tools/Internal/Furniture/import_furniture.py" (环境变量 FURNITURE_DIR=<out_dir>)
 #
 # 坐标约定(家具局部，米)：X=前(家具正面)，Y=右，Z=上；原点在底面中心。每件由若干长方体拼成(12面/件盒)，
-# 平面法线。UE导入映射和Tools/Internal/split_rpg7.py一致：gltf(x,y,z) = (前, 上, 右)，所以 UE=(gx,gz,gy)*100。
+# 平面法线。UE导入映射和split_rpg7.py(Forever_Mod/Test/UE/Test/Scripts)一致：gltf(x,y,z) = (前, 上, 右)，所以 UE=(gx,gz,gy)*100。
 # 材质：所有家具用同一个材质M_Furniture(调色板贴图)，颜色/款式变化靠不同mesh变体(A/B/C)和布局。
 import json
 import os

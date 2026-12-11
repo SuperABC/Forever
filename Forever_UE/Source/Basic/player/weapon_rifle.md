@@ -23,6 +23,8 @@
 
 - **`ammoType`**对应`Basic/player`里的备弹资产(`asset_ammo_pistol`/`rifle`/`shotgun`/`sniper`)，换弹时从背包按这个type扣减。
 
+- **HUD**(2026-12-11)：`hudWidgetPath`=`/Game/Asset/UI/Weapon/WBP_RifleHud`(`Tools/Internal/make_weapon_huds.py`生成)，瞄准时显示中间留大空隙的十字；右上角弹药(弹夹 / 备弹)、换弹进度条是各HUD共有的。
+
 ## 依赖关系
 
 - 依赖：`player/weapon_mod.h`。

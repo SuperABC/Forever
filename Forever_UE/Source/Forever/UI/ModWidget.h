@@ -62,4 +62,8 @@ public:
 	// 关掉owner打开的widgetClass；没显示着就什么都不做。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Widget", meta = (DefaultToSelf = "owner"))
 	static void HideWidget(AActor* owner, TSubclassOf<UModWidget> widgetClass);
+
+	// 主程序用(不给蓝图)：按UE资产路径加载界面蓝图类，路径可以不带".名字_C"；加载不到或不是UModWidget返回nullptr并打Warning(who=调用方，进日志)。
+	// open_widget和武器HUD(WeaponMod::hudWidgetPath)共用。
+	static UClass* LoadWidgetClass(const FString& path, const TCHAR* who);
 };

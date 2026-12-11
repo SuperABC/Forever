@@ -37,6 +37,10 @@ string App::GetName() const {
 	return mod->GetName();
 }
 
+string App::GetDisplay() const {
+	return mod->GetDisplay();
+}
+
 bool App::ShowOnDesktop() const {
 	return mod->showOnDesktop;
 }
