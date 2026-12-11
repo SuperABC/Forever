@@ -23,6 +23,7 @@
 #include "player/puzzle_factory.h"
 #include "player/weapon_factory.h"
 #include "polit/party_factory.h"
+#include "society/service_factory.h"
 
 #include "common/loader.h"
 
@@ -33,7 +34,7 @@
 #include <vector>
 
 
-// 23个concept的mod注册表(全局单例)，设计见registry.md
+// 24个concept的mod注册表(全局单例)，设计见registry.md
 class Registry {
 public:
 	static Registry& Get();
@@ -67,7 +68,7 @@ public:
 	// 任意一个Factory认得这个id即true(不看id的格式，直接问全部Factory)
 	bool CheckModRegistered(const std::string& id);
 
-	// ---- 23个concept的唯一清单 ----
+	// ---- 24个concept的唯一清单 ----
 	// 对每个concept调一次fn(conceptKey, factory, &Factory::CreateXxx, &Factory::DestroyXxx)，fn用泛型lambda。
 	// 注册、灌参数、查询、数活实例、注销(本类)和存档的逐concept操作(save.cpp)全都从这里遍历，别处不再各列一遍。
 	// 新增concept：Dependence的mod.cpp加一行(导出符号)，这里加一行，下面加getter和成员。这份清单漏了或者
@@ -97,6 +98,7 @@ public:
 		fn("Apps", appFactory, &AppFactory::CreateApp, &AppFactory::DestroyApp);
 		fn("Weapons", weaponFactory, &WeaponFactory::CreateWeapon, &WeaponFactory::DestroyWeapon);
 		fn("Parties", partyFactory, &PartyFactory::CreateParty, &PartyFactory::DestroyParty);
+		fn("Services", serviceFactory, &ServiceFactory::CreateService, &ServiceFactory::DestroyService);
 	}
 	// 上面清单里的conceptKey，按清单顺序。
 	std::vector<std::string> GetConceptKeys();
@@ -132,13 +134,15 @@ public:
 
 	PartyFactory& GetPartyFactory() { return partyFactory; }
 
+	ServiceFactory& GetServiceFactory() { return serviceFactory; }
+
 private:
 	Registry();
 
 	// 自检：ForEachConcept的清单必须和Dependence的mod_concepts表一一对上，否则抛InternalException。
 	void CheckConceptList();
 
-	// 对paths里的dll做23个concept的RegisterConcept，成功加载的记进loadedDllPaths
+	// 对paths里的dll做24个concept的RegisterConcept，成功加载的记进loadedDllPaths
 	void RegisterMods(const std::vector<std::string>& paths);
 
 	// 已经成功加载并注册过的dll路径，RefreshMods只处理不在这里的。
@@ -146,7 +150,7 @@ private:
 	// 每个已加载的dll提供的mod id(加载时从Config抄一份)，卸载时用它把"还活着的实例"对应回dll。
 	std::unordered_map<std::string, std::vector<std::string>> dllModIds;
 
-	// 必须活得比23个Factory一样长(creator/deleter指向dll代码段)
+	// 必须活得比24个Factory一样长(creator/deleter指向dll代码段)
 	ModLoader modLoader;
 
 	TerrainFactory terrainFactory;
@@ -179,6 +183,8 @@ private:
 	WeaponFactory weaponFactory;
 
 	PartyFactory partyFactory;
+
+	ServiceFactory serviceFactory;
 
 };
 

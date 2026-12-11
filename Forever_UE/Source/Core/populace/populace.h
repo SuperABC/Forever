@@ -117,6 +117,7 @@ private:
 	Time lastTickTime;
 	bool hasLastTickTime = false;
 	std::vector<Citizen*> forcedSleepers; // 本次Tick里瞌睡值掉到0、被强制睡下的市民，ConsumeForcedSleepers取走
+	const Citizen* sleepTicked = nullptr; // 上一个Tick处理瞌睡值的市民(=当时被操控的)；换人时新的那个先补算恢复。不存档
 
 	// Scheduler独立的一套timer，和jobTimerSet平行。
 	std::set<std::tuple<Time, Citizen*, std::string>> schedulerTimerSet;

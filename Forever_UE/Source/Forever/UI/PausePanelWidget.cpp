@@ -62,24 +62,31 @@ void UPausePanelWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime)
 
 void UPausePanelWidget::RefreshStatus() {
 	if (!StatusText) return;
-	FString satiety = TEXT("--");
-	FString sleepiness = TEXT("--");
+	// 一行一项：金钱、瞌睡值(特例，不和service挂钩)，然后每个服务大类一行"<显示名>：百分数"(按大类id排序)。
+	// 都取玩家扮演的市民(开车坐车时也算)；取不到的显示"--"。
 	FString money = TEXT("--");
+	FString sleepiness = TEXT("--");
+	FString services;
 	if (AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()))) {
-		const Citizen* citizen = framework->GetControlledCitizen();
-		if (citizen && citizen->IsStatsActive()) {
-			satiety = FString::Printf(TEXT("%d%%"), FMath::RoundToInt(citizen->GetSatiety() * 100.f));
-			sleepiness = FString::Printf(TEXT("%d%%"), FMath::RoundToInt(citizen->GetSleepiness() * 100.f));
-		}
+		const Citizen* citizen = framework->GetPlayerCitizen();
+		if (citizen) sleepiness = FString::Printf(TEXT("%d%%"), FMath::RoundToInt(citizen->GetSleepiness() * 100.f));
 		// 玩家的钱就是被操控市民在Ledger里的账户(分)，见Core/society/economy.md"玩家参与经济"。
-		Society* society = framework->GetSociety();
-		if (citizen && society) {
-			int64_t cents = society->GetLedger().Balance(Holder::Of(citizen));
-			money = FString::Printf(TEXT("%.2f元"), static_cast<double>(cents) / 100.0);
+		if (Society* society = framework->GetSociety()) {
+			if (citizen) {
+				int64_t cents = society->GetLedger().Balance(Holder::Of(citizen));
+				money = FString::Printf(TEXT("%.2f元"), static_cast<double>(cents) / 100.0);
+			}
+			const auto& categories = society->GetServiceCategories();
+			for (size_t i = 0; i < categories.size(); i++) {
+				float percent = 0.f;
+				const FString value = society->GetPlayerServicePercent(citizen, i, percent)
+					? FString::Printf(TEXT("%d%%"), FMath::RoundToInt(percent)) : FString(TEXT("--"));
+				services += FString::Printf(TEXT("\n%s：%s"), UTF8_TO_TCHAR(categories[i].statusName.c_str()), *value);
+			}
 		}
 	}
-	StatusText->SetText(FText::FromString(FString::Printf(TEXT("饱食度：%s\n瞌睡值：%s\n金钱：%s"), *satiety, *sleepiness, *money)));
+	StatusText->SetText(FText::FromString(FString::Printf(TEXT("金钱：%s\n瞌睡值：%s%s"), *money, *sleepiness, *services)));
 }
 
 void UPausePanelWidget::RefreshGoals() {

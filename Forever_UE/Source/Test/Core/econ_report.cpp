@@ -160,7 +160,9 @@ void Reporter::PrintIndustry(const ServiceTotals& totals) {
 		long long internal = industryPeriod.internal.count(type) ? industryPeriod.internal.at(type) : 0;
 		Out("      %-16s %8lld(%5lld/天)\n", type.c_str(), internal, internal / days);
 	}
-	Out("    内销: 商店零售给市民(food) %lld 份(%lld/天)\n", totals.sold, totals.sold / days);
+	for (const auto& [category, service] : totals.services) {
+		Out("    内销: 卖给市民的服务(%s) %lld 份(%lld/天)\n", category.c_str(), service.sold, service.sold / days);
+	}
 }
 
 void Reporter::PrintCity() {
@@ -385,6 +387,14 @@ void Reporter::PrintOrganizations(const Snapshot& begin, const Snapshot& end) {
 	}
 	Out("  倒闭中 %d / %zu 家 | 最少 %s | 中位 %s | 最多 %s\n", bankrupt, balances.size(), Yuan(balances.front()).c_str(),
 		Yuan(balances[balances.size() / 2]).c_str(), Yuan(balances.back()).c_str());
+	// 按组织类型(mod id)拆开：倒闭中 / 总数，看是哪类组织在倒闭。
+	map<string, pair<int, int>> byType;
+	for (Organization* organization : society.GetOrganizations()) {
+		pair<int, int>& entry = byType[organization->GetType()];
+		entry.second++;
+		if (organization->IsBankrupt()) entry.first++;
+	}
+	for (const auto& [type, entry] : byType) Out("    %-32s 倒闭中 %4d / %4d 家\n", type.c_str(), entry.first, entry.second);
 }
 
 void Reporter::PrintInitial() {
@@ -412,10 +422,13 @@ void Reporter::PrintPeriod(const string& title) {
 
 void Reporter::PrintRunSummary(const string& title, const ServiceTotals& totals) {
 	Out("---- %s运行概况 ----\n", title.c_str());
-	Out("  吃饭: 需求 %lld 份, 卖出 %lld 份, 没买到 %lld 份(%.2f%%), 营业额 %s\n", totals.demand, totals.sold, totals.unmet,
-		totals.demand ? 100.0 * totals.unmet / totals.demand : 0.0, Yuan(totals.revenue).c_str());
-	for (const auto& [quality, sold] : totals.soldByQuality) Out("    质量%.2f 卖出 %lld 份\n", quality, sold);
-	Out("  视频: 需求 %lld 份, 卖出 %lld 份, 没买到 %lld 份, 营业额 %s\n", totals.videoDemand, totals.videoSold, totals.videoUnmet, Yuan(totals.videoRevenue).c_str());
+	// 每个服务大类一段(大类由service mod声明)：没买到的份数留在市民的需求值里，下次再买，所以和需求不是同一天的口径。
+	for (const auto& [category, service] : totals.services) {
+		Out("  服务%s: 需求 %lld 份, 卖出 %lld 份, 没买到 %lld 份(%.2f%%), 营业额 %s\n", category.c_str(), service.demand, service.sold, service.unmet,
+			service.demand ? 100.0 * service.unmet / service.demand : 0.0, Yuan(service.revenue).c_str());
+		for (const auto& [quality, sold] : service.soldByQuality) Out("    质量%.2f 卖出 %lld 份\n", quality, sold);
+		if (service.exported > 0) Out("    出口 %lld 份, 出口收入 %s\n", service.exported, Yuan(service.exportRevenue).c_str());
+	}
 	Out("  企业: 本期新倒闭 %d 家, 重启 %d 家\n", totals.newBankruptcies, totals.restarts);
 	{
 		// 岗位与就业：开放岗位/空缺/成年无工作的人数，以及本期的招聘、裁员流动。

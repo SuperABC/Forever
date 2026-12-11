@@ -104,6 +104,7 @@
     <ClCompile Include="polit\policy.cpp" />
     <ClCompile Include="society\settlement.cpp" />
     <ClCompile Include="society\society.cpp" />
+    <ClCompile Include="society\service.cpp" />
     <ClCompile Include="society\job.cpp" />
     <ClCompile Include="society\organization.cpp" />
     <ClCompile Include="industry\product.cpp" />
@@ -169,6 +170,7 @@
     <ClInclude Include="polit\policy.h" />
     <ClInclude Include="society\settlement.h" />
     <ClInclude Include="society\society.h" />
+    <ClInclude Include="society\service.h" />
     <ClInclude Include="society\job.h" />
     <ClInclude Include="society\organization.h" />
     <ClInclude Include="industry\industry.h" />

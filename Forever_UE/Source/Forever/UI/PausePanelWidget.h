@@ -42,7 +42,7 @@ protected:
 	// 可选：显示保存成功/失败原因的文字。没放的话结果打在屏幕左上角的调试信息里。
 	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UTextBlock> MessageText;
 
-	// 可选：状态文本框(饱食度/金钱)，见md。暂停时NativeTick不受时间缩放影响，打开期间每帧刷新。
+	// 可选：状态文本框(金钱/瞌睡值/各服务大类)，见md。暂停时NativeTick不受时间缩放影响，打开期间每帧刷新。
 	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UTextBlock> StatusText;
 
 	// 可选：当前目标文本框(所有脚本active里程碑的goal/description)，见md。打开时写一次，没有目标时收起。

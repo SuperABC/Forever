@@ -38,18 +38,21 @@ public:
 	// 输出当前时期的报表（相对BeginPeriod()的变化），title是这一期的名字。
 	void PrintPeriod(const std::string& title);
 
-	// 运行概况：每个月的买饭供需，由主循环累加后传入。
+	// 运行概况：每个月各服务大类的供需(大类由service mod声明，按大类id排序输出)，由主循环累加后传入。
 	struct ServiceTotals {
-		long long demand = 0, sold = 0, unmet = 0;
-		std::map<float, long long> soldByQuality;
-		int64_t revenue = 0;
+		struct Service {
+			long long demand = 0, sold = 0, unmet = 0;
+			std::map<float, long long> soldByQuality;
+			int64_t revenue = 0;
+			long long exported = 0; // 出口到城外的份数
+			int64_t exportRevenue = 0;
+		};
+		std::map<std::string, Service> services; // 大类 -> 供需
 		int newBankruptcies = 0, restarts = 0;
 		int hired = 0;                 // 再就业配对成功人数
 		int dismissedByBankruptcy = 0; // 企业倒闭裁掉的在岗人数
 		int positionsReopened = 0;     // 重启企业重开/新建的岗位数
 		int positionsOpened = 0, positionsClosed = 0, dismissed = 0; // 月结扩招/裁员
-		long long videoDemand = 0, videoSold = 0, videoUnmet = 0; // 视频服务(video)供需
-		int64_t videoRevenue = 0;
 	};
 	void PrintRunSummary(const std::string& title, const ServiceTotals& totals);
 

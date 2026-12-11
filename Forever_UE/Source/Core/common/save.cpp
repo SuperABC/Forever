@@ -99,7 +99,7 @@ namespace {
 		return filesystem::path(path).stem().string();
 	}
 
-	// 23个concept的统一操作表：按jsonKey枚举存活实例(id+计数器+状态版本)、临时创建实例取状态
+	// 24个concept的统一操作表：按jsonKey枚举存活实例(id+计数器+状态版本)、临时创建实例取状态
 	// 版本、恢复计数器。每个concept的Factory/Mod类型不同，用模板+成员函数指针生成；concept清单来自Registry::ForEachConcept。
 	struct ConceptOps {
 		string jsonKey;

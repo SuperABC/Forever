@@ -8,6 +8,7 @@
 #include "society/organization.h"
 #include "society/job.h"
 #include "society/emigration.h"
+#include "society/service.h"
 #include "industry/industry.h"
 #include "map/component.h"
 #include "map/room.h"
@@ -20,6 +21,7 @@
 #include "industry/product.h"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <set>
@@ -30,13 +32,6 @@
 using namespace std;
 
 namespace {
-	// 本版市民只需要吃饭：每人每天1份food服务。以后有更多需求类型时扩展这里。
-	constexpr const char* kMealServiceType = "food";
-	// 视频需求：按市民手里的钱(账户余额+存款+国债本金，分)定每天要几份video。
-	constexpr const char* kVideoServiceType = "video";
-	constexpr int64_t kVideoWealthLow = 200000;  // 2000元：不到这个数无视频需求，到了需求1
-	constexpr int64_t kVideoWealthHigh = 500000; // 5000元：超过这个数需求2
-
 	// 增发：总股本最多涨到初始发行量的4倍（是否增发、增发多少由mod在MonthlySettle里决定）。
 	constexpr int64_t kMaxShareMultiple = 4;
 
@@ -90,6 +85,7 @@ namespace {
 		int quota = 0;
 		int sold = 0;
 		int64_t revenue = 0;
+		int exported = 0; // 出口到城外的份数(组织开了exportServices)
 	};
 
 	// 组织名下的仓库：组织占用的Component里的房间生成的Storage。
@@ -131,7 +127,7 @@ DailyReport Economy::Daily(Society& society, Industry& industry, const std::vect
 	SyncIndustry(society, industry);
 
 	report.goods = Settlement::SettleGoods(society, industry);
-	RunServices(society, industry, rooms, request, time, report);
+	RunServices(society, industry, rooms, request, time, report, protectedCitizen);
 	report.rent = Settlement::PayRents(society, rooms, time);
 	PayWages(society, report);
 	PaySubsidies(society, citizens, time, report);
@@ -166,7 +162,7 @@ void Economy::FundGovernment(Society& society, const vector<Citizen*>& citizens,
 }
 
 void Economy::RunServices(Society& society, Industry& industry, const vector<Room*>& rooms,
-	RequestHandle* request, const Time& now, DailyReport& report) {
+	RequestHandle* request, const Time& now, DailyReport& report, const Citizen* protectedCitizen) {
 	Ledger& ledger = society.GetLedger();
 
 	vector<string> stockTypes;
@@ -253,70 +249,67 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 		}
 	}
 
-	// 三、市民按户反馈需求：成年人每天1份food，未成年(<adultAge)吃一半，整户合计向上取整到整份。
-	// 预算=全家账户余额合计/30(先写死，以后由scheduler自定义)，在"质量->单份价格"档位表里取
-	// "单份价格*份数<=预算"的最高档，预算连最低档都不够就取最低档(账户允许为负)。
+	// 三、市民的需求(service mod声明，按大类)：未被操控的市民每人每个大类记一个需求值，大类今天有供给者时先涨当天的
+	// DailyDemand(不超过上限)，再按整数部分去买；今天没有供给者的大类不涨(没有理发店就没有理发需求)。玩家(protectedCitizen)
+	// 不在这里涨也不在这里买，他的需求值由Society::TickPlayerServices按百分数推进。
+	// 选档：单位预算=Budget(整户余额)÷整户今天这个大类要买的总份数，Budget用这个市民所属的service；在"质量->当日最低单价"
+	// 档位表里取单价<=单位预算的最高档，一档都够不着就取最低档(账户允许为负)。
 	struct Need {
 		Household* household;
+		Citizen* citizen;
 		int quantity;
-		float tier; // 选定的质量档(也是该户愿意接受的最高质量)
+		float tier; // 选定的质量档(也是愿意接受的最高质量)
 		int remaining;
 	};
 	map<string, vector<Need>> needs;
+	const vector<Society::ServiceCategory>& categories = society.GetServiceCategories();
+	vector<map<float, int64_t>> tierPrices(categories.size()); // 每个大类：质量 -> 当日该质量的最低单价
+	for (size_t c = 0; c < categories.size(); c++) {
+		for (const Provider& provider : providers[categories[c].id]) {
+			auto it = tierPrices[c].find(provider.offer.quality);
+			if (it == tierPrices[c].end() || provider.offer.unitPrice < it->second) tierPrices[c][provider.offer.quality] = provider.offer.unitPrice;
+		}
+	}
 	for (const Room* room : rooms) {
 		if (!room || !room->IsResidence()) continue;
 		for (Household* household : room->GetHouseholds()) {
-			int halfPortions = 0;
-			int64_t balance = 0;      // 成年成员的账户余额合计(预算只看成年人的钱)
-			int64_t allBalance = 0;   // 全体成员合计，仅在一户没有成年人时当预算
-			bool hasAdult = false;
-			int videoQuantity = 0;
-			for (const Citizen* member : household->GetMembers()) {
+			vector<Citizen*> members;
+			int64_t balance = 0; // 整户余额：全体成员账户余额之和
+			for (Citizen* member : household->GetMembers()) {
 				if (!member || !member->IsActive()) continue;
-				bool adult = member->GetAge(now) >= society.GetPolicy().adultAge;
-				halfPortions += adult ? 2 : 1;
-				int64_t own = ledger.Balance(Holder::Of(member));
-				allBalance += own;
-				if (!adult) continue; // 未成年人的钱不参与需求和预算，也不产生视频需求
-				hasAdult = true;
-				balance += own;
-				int64_t wealth = own + society.GetTreasury().DepositOf(member) + society.GetTreasury().BondsOf(member);
-				videoQuantity += wealth > kVideoWealthHigh ? 2 : (wealth >= kVideoWealthLow ? 1 : 0);
+				balance += ledger.Balance(Holder::Of(member));
+				if (member != protectedCitizen) members.push_back(member);
 			}
-			int portions = (halfPortions + 1) / 2;
-			if (!hasAdult) balance = allBalance;
-
-			// 档位表：质量->当日该质量的最低单价(同服务类型下)；预算内取最高档，预算连最低档都不够就取最低档(账户允许为负)。
-			auto addNeed = [&](const char* type, int quantity, int64_t budget, float fixedTier = -1.f) {
-				if (quantity <= 0) return;
-				if (fixedTier >= 0.f) { // 固定质量档：不看预算，价格再高也买(账户允许为负)
-					needs[type].push_back({ household, quantity, fixedTier, quantity });
-					return;
+			for (size_t c = 0; c < categories.size(); c++) {
+				if (tierPrices[c].empty()) continue; // 今天没有供给者：不涨需求
+				const string& category = categories[c].id;
+				vector<pair<Citizen*, int>> buys;
+				int householdQuantity = 0;
+				for (Citizen* member : members) {
+					Service* service = society.AssignedService(member, c);
+					const float daily = service->DailyDemand(society.WealthOf(member), member->GetAge(now));
+					const float demand = min(society.GetServiceDemand(member, c) + daily, service->MaxDemand(daily));
+					member->SetServiceDemand(category, demand);
+					const int quantity = static_cast<int>(floor(demand));
+					if (quantity <= 0) continue;
+					buys.push_back({ member, quantity });
+					householdQuantity += quantity;
 				}
-				map<float, int64_t> tierPrice;
-				for (const Provider& provider : providers[type]) {
-					auto it = tierPrice.find(provider.offer.quality);
-					if (it == tierPrice.end() || provider.offer.unitPrice < it->second) tierPrice[provider.offer.quality] = provider.offer.unitPrice;
+				for (const auto& [member, quantity] : buys) {
+					const int64_t unitBudget = society.AssignedService(member, c)->Budget(balance) / householdQuantity;
+					float tier = tierPrices[c].begin()->first;
+					for (const auto& [quality, price] : tierPrices[c]) {
+						if (price <= unitBudget) tier = quality;
+					}
+					needs[category].push_back({ household, member, quantity, tier, quantity });
 				}
-				if (tierPrice.empty()) {
-					needs[type].push_back({ household, quantity, 0.f, quantity });
-					return;
-				}
-				float tier = tierPrice.begin()->first;
-				for (const auto& [quality, price] : tierPrice) {
-					if (price * quantity <= budget) tier = quality;
-				}
-				needs[type].push_back({ household, quantity, tier, quantity });
-			};
-			addNeed(kMealServiceType, portions, balance / 30);
-			// 视频：每人按自己的钱定份数，整户合计；质量档固定为1(接受任何质量的供给)，不看预算。
-			addNeed(kVideoServiceType, videoQuantity, balance / 30, 1.f);
+			}
 		}
 	}
 
-	// 四、按质量档从高到低填充：供给按质量分组，从最高质量组往低处理；一组只能服务所选质量档>=该组质量的户，
+	// 四、按质量档从高到低填充：供给按质量分组，从最高质量组往低处理；一组只能服务所选质量档>=该组质量的需求，
 	// 高质量供给剩余不会去服务更低档的需求，也就不会提供超过预算的服务。同一组内多家提供者按份数比例分，
-	// 户按所选档从高到低依次领取；最低档供给用完仍没满足的需求直接丢弃(计入unmet)。
+	// 需求按所选档从高到低依次领取；没买到的计入unmet，但份数留在市民的需求值里，下次再买。
 	for (auto& [type, typeNeeds] : needs) {
 		ServiceStat& stat = report.services[type];
 		for (const Need& need : typeNeeds) stat.demand += need.quantity;
@@ -354,7 +347,7 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 				group[remainders[k].second]->quota++;
 			}
 
-			// 五、各户依次从本组配额里买：成年成员均摊付款。
+			// 五、各条需求依次从本组配额里买：所在户的成年成员均摊付款。
 			for (Need* need : order) {
 				if (need->tier < quality || need->remaining <= 0) continue;
 				vector<Citizen*> payers = need->household->GetAdults(now);
@@ -381,16 +374,47 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 				}
 			}
 		}
-		for (const Need& need : typeNeeds) stat.unmet += need.remaining;
+		for (const Need& need : typeNeeds) {
+			stat.unmet += need.remaining;
+			// 买到几份，需求值就减几份。
+			const int bought = need.quantity - need.remaining;
+			if (bought > 0) {
+				float demand = 0.f;
+				need.citizen->FindServiceDemand(type, demand);
+				need.citizen->SetServiceDemand(type, demand - static_cast<float>(bought));
+			}
+		}
 	}
 
-	// 六、组织扣除被用掉的服务（mod只改script变量），再按变量值回写仓库库存。
+	// 六、服务出口(组织mod开了exportServices)：卖给市内之后，剩下的产能按
+	//   出口份数 = 产能 × ln(2−x) × 1/(1+注资比)
+	// 卖到城外。x=当天卖给市内的份数/产能，市内卖得越多出口越少，卖光就不出口；ln(2−x)=ln(1+(1−x))≤1−x，所以不会超过剩下的产能。
+	// 1/(1+注资比)和商品出口同一个总量负反馈(SyncIndustry里出口阈值=1−1/(x+1))：城里的钱越多，出口越少。
+	// 单价=市内单价的一半，城市外付钱，不缴消费税。出口的份数也算用掉的，下面一并交给ApplyServiceUsage。
+	const double exportFeedback = 1.0 / (ledger.InjectionRatio() + 1.0);
 	for (auto& [type, typeProviders] : providers) {
 		ServiceStat& stat = report.services[type];
 		for (Provider& provider : typeProviders) {
-			if (provider.sold <= 0) continue;
-			MOD_CALL(provider.organization->GetMod(), provider.organization->GetMod()->ApplyServiceUsage(provider.offer.name, provider.sold,
-				provider.organization->GetScript()));
+			if (!provider.organization->GetMod()->exportServices || provider.offer.capacity <= 0) continue;
+			const double domestic = static_cast<double>(provider.sold) / provider.offer.capacity;
+			int exported = static_cast<int>(floor(provider.offer.capacity * log(2.0 - domestic) * exportFeedback));
+			exported = min(exported, provider.offer.capacity - provider.sold);
+			if (exported <= 0) continue;
+			const int64_t revenue = provider.offer.unitPrice / 2 * exported;
+			ledger.Transfer(Holder::Outside(), Holder::Of(provider.organization), revenue, Flow::SERVICE_EXPORT);
+			provider.exported = exported;
+			stat.exported += exported;
+			stat.exportRevenue += revenue;
+		}
+	}
+
+	// 七、组织扣除被用掉的服务（mod只改script变量，卖给市内的+出口的），再按变量值回写仓库库存。
+	for (auto& [type, typeProviders] : providers) {
+		ServiceStat& stat = report.services[type];
+		for (Provider& provider : typeProviders) {
+			if (provider.sold + provider.exported <= 0) continue;
+			MOD_CALL(provider.organization->GetMod(), provider.organization->GetMod()->ApplyServiceUsage(provider.offer.name,
+				provider.sold + provider.exported, provider.organization->GetScript()));
 			// 消费税即时缴纳：卖方每笔销售当场把销售额的一部分交给政府。
 			int64_t consumptionTax = society.GetPolicy().Tax(provider.revenue, society.GetPolicy().consumptionTaxPercent);
 			society.GetLedger().Transfer(Holder::Of(provider.organization), Holder::Government(), consumptionTax, Flow::CONSUMPTION_TAX);

@@ -160,6 +160,8 @@
     <ClCompile Include="society\organization_stall.cpp" />
     <ClCompile Include="society\organization_shop.cpp" />
     <ClCompile Include="society\organization_video_company.cpp" />
+    <ClCompile Include="society\service_food.cpp" />
+    <ClCompile Include="society\service_video.cpp" />
     <ClCompile Include="story\script_basic.cpp" />
     <ClCompile Include="industry\manufacture_farm.cpp" />
     <ClCompile Include="industry\manufacture_burger.cpp" />
@@ -303,6 +305,8 @@
     <ClInclude Include="society\organization_stall.h" />
     <ClInclude Include="society\organization_shop.h" />
     <ClInclude Include="society\organization_video_company.h" />
+    <ClInclude Include="society\service_food.h" />
+    <ClInclude Include="society\service_video.h" />
     <ClInclude Include="story\script_basic.h" />
     <ClInclude Include="industry\manufacture_farm.h" />
     <ClInclude Include="industry\manufacture_burger.h" />

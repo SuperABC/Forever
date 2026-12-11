@@ -629,7 +629,7 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("change_control", bCitizens, [&] { return new ChangeControlChange(Q(NameB)); });
 	Add("change_weather", true, [] { return new ChangeWeatherChange(Q("rain")); });
 	Add("player_sleep", true, [] { return new PlayerSleepChange("0"); });
-	Add("add_satiety", true, [] { return new AddSatietyChange("", "0.01"); }); // 空target=玩家当前操控的市民
+	Add("satisfy_service", true, [] { return new SatisfyServiceChange("", "\"food\"", "0.01"); }); // 空target=玩家当前操控的市民
 	// ---- 武器/特效/音效(脚本统一的开火和爆炸，见weapon_script_unification) ----
 	Add("spawn_effect", true, [&] { return new SpawnEffectChange(Q("/Game/Asset/Effects/BP_BulletImpact"), "1", "", Here); });
 	Add("sound_effect", true, [&] { return new SoundEffectChange(Q("/Game/Asset/Sound/camera"), Here); });

@@ -251,6 +251,7 @@ namespace {
 		{ "Apps",          "GetModApps",          "RegisterModApps",          "FinishModApps" },
 		{ "Weapons",       "GetModWeapons",       "RegisterModWeapons",       "FinishModWeapons" },
 		{ "Parties",       "GetModParties",       "RegisterModParties",       "FinishModParties" },
+		{ "Services",      "GetModServices",      "RegisterModServices",      "FinishModServices" },
 	};
 }
 

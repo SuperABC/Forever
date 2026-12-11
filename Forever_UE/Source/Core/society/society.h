@@ -4,6 +4,7 @@
 
 #include "society/organization_factory.h"
 #include "society/job_factory.h"
+#include "society/service_factory.h"
 #include "story/script_factory.h"
 
 #include "society/ledger.h"
@@ -101,12 +102,54 @@ public:
 	// 占用这个房间的组织（房间所在Component被哪个组织claim）；没有组织占用（或room为空）归政府。
 	Holder OwnerOf(const Room* room) const;
 
+	// ---- 服务需求(service mod，2026-12-11)，见service.md ----
+	// 一个大类：显示名和参与按姓名分配的service(权重>0，按id排序)。构造时按启用的service mod建好(新开局和读档都走构造)，一局里不变。
+	struct ServiceCategory {
+		std::string id;
+		std::string statusName;
+		std::vector<Service*> services;
+		float totalPower = 0.f;
+	};
+	// 按大类id排序；没有任何权重>0的service的大类不在里面。
+	const std::vector<ServiceCategory>& GetServiceCategories() const { return serviceCategories; }
+	// 大类在GetServiceCategories里的下标，没有返回-1。
+	int FindServiceCategory(const std::string& category) const;
+	// 这个市民在第index个大类里分到的service：按"姓名|大类"的哈希在[0,1)上落点，按权重累积分布挑，同一个人永远落到同一个。
+	Service* AssignedService(const Citizen* citizen, size_t index) const;
+	// 需求值：Citizen上有记录就用；没有就用"姓名#大类"的哈希小数[0,1)当初始值(大家不在同一天集体去买，也不用随机数)。
+	float GetServiceDemand(const Citizen* citizen, size_t index) const;
+	// 本人财富=账户余额+存款+国债本金(分)，ServiceMod::DailyDemand的wealth参数。
+	int64_t WealthOf(const Citizen* citizen) const;
+	// 玩家扮演的市民(开车坐车也算)的服务状态，每个世界步推进一次(WorldStep::Step)：百分数按经过的游戏秒数扣减，
+	// 写回需求值。换了人或跨天时重算每天需求。player为空=没有玩家(死亡、测试)。
+	void TickPlayerServices(Citizen* player, const Time& now);
+	// 玩家第index个大类的当前百分数；player不是正在推进的那个人返回false。暂停面板用。
+	bool GetPlayerServicePercent(const Citizen* player, size_t index, float& percent) const;
+	// satisfy_service：这个市民在category大类的需求减少count份(不低于0)；是玩家时百分数跟着更新。大类不存在返回false。
+	bool SatisfyService(Citizen* citizen, const std::string& category, float count);
+
 private:
 	OrganizationFactory& organizationFactory;
 	JobFactory& jobFactory;
 	ScriptFactory& scriptFactory;
+	ServiceFactory& serviceFactory;
 
 	std::vector<Organization*> organizations; // 持有所有权
+
+	// 每个启用的service mod一个实例(持有所有权，按id排序)和按大类的分组，构造时建好。
+	void InitServices();
+	std::vector<Service*> services;
+	std::vector<ServiceCategory> serviceCategories;
+	// 正在推进的玩家的服务状态：每天需求和百分数按大类下标存(百分数缓存在这里，避免每帧来回换算产生误差)。不存档，
+	// 读档后第一步从需求值重新算。
+	struct PlayerServiceState {
+		const Citizen* citizen = nullptr;
+		int dayKey = 0;
+		std::vector<float> daily;
+		std::vector<float> percent;
+		Time lastTime;
+		bool hasLastTime = false;
+	} playerServices;
 
 	Ledger ledger;
 	GovernmentPolicy ownPolicy;

@@ -106,6 +106,12 @@ DailyReport WorldStep::Step(const WorldDomains& domains, bool crossedDay, const 
 
 	TickPopulace(domains, crossedDay, request, hooks);
 	TickSociety(domains, crossedDay, request, hooks);
+	// 玩家扮演的市民(开车坐车也算)的服务状态(饱食度等)按经过的游戏时间扣，见Core/society/service.md。
+	// 钩子里只按const传，市民本身归Populace所有、可以改。
+	if (domains.society) {
+		const Citizen* player = hooks.protectedCitizen ? hooks.protectedCitizen : hooks.controlledCitizen;
+		domains.society->TickPlayerServices(const_cast<Citizen*>(player), now);
+	}
 
 	if (domains.industry && domains.society) Economy::SyncIndustry(*domains.society, *domains.industry); // 倒闭企业的房间停业
 	if (domains.industry) {

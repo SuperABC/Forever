@@ -1,6 +1,6 @@
 {
 	// 汉堡：背包里"使用"时(use_asset事件，由背包界面发给这件资产自己的脚本)给使用者加饱食度。
-	//   - $$local.user是使用者市民姓名；add_satiety的amount加到饱食度上，结果截断到[0,1]，超出不惩罚；
+	//   - $$local.user是使用者市民姓名；satisfy_service让他food大类的需求减1份(饱食度随之上升，到100%为止，超出不惩罚)；
 	//   - 数量扣减/用完销毁不在脚本里，由UE层在事件处理完之后做(AssetMod::usable)。
 	// 汉堡在地上时(丢出去的、房间里摆着的)玩家走近弹"捡起"：pick_asset把自己捡进身上(背包->手)。
 	"milestones": [
@@ -36,7 +36,7 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "add_satiety", "target": "$$local.user", "amount": "0.5" }
+				{ "type": "satisfy_service", "target": "$$local.user", "category": "\"food\"", "count": "1" }
 			],
 			"dialogs": [],
 			"subsequences": []

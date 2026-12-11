@@ -20,7 +20,7 @@ class SoundEffectChange;
 class DestroyAssetChange;
 class SingleDamageChange;
 class AreaDamageChange;
-class AddSatietyChange;
+class SatisfyServiceChange;
 struct ScriptContext;
 
 // 地上的物品(房间里Room::assets的、室外Player::worldAssets的)在场景里的实体：登记、按玩家距离流式生成/销毁，
@@ -105,8 +105,8 @@ public:
 	// single_damage/area_damage：伤害Change的执行(扣血、致死处理见FForeverDamage)。area_damage的position规则同spawn_effect。
 	void ApplySingleDamage(const SingleDamageChange* change, const ScriptContext& context);
 	void ApplyAreaDamage(const AreaDamageChange* change, const ScriptContext& context);
-	// add_satiety：给市民加饱食度(target空=玩家当前操控的市民)。
-	void ApplyAddSatiety(const AddSatietyChange* change, const ScriptContext& context);
+	// satisfy_service：市民在某个大类的服务需求减少count份(target空=玩家当前操控的市民)，见Core/society/service.md。
+	void ApplySatisfyService(const SatisfyServiceChange* change, const ScriptContext& context);
 	// destroy_asset：销毁地面资产。这里只隐藏Actor并登记名字——同一个里程碑里后面的Change还要用这件资产的脚本
 	// (context.self)，所以真正的销毁(Actor+Asset)推迟到FlushPendingDestroy，由AForeverFrameworkActor::Tick调用。
 	void ApplyDestroyAsset(const DestroyAssetChange* change, const ScriptContext& context);

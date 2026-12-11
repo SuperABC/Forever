@@ -13,7 +13,7 @@
 - `Tutorial/`——新手教学mod组，只放只在新手教学里用的mod，详见`Tutorial/README.md`：
   - `Tutorial/Cpp/Tutorial/`(`Tutorial.dll`)：`SmallTerrain`(id `terrain_small`)/`SmallRoadnet`(id `roadnet_small`)，由`Forever_UE/Tools/MapEmbed`把`Forever_UE/Resource/Mod/Basic/small.terrain`/`small.roadnet`内嵌进代码生成(勿手改，见各自`.md`)，效果同`terrain_file`/`roadnet_file --path=<small.*>`；`TutorialApp`(id `app_tutorial`)是手机上的"新手教程"App(按键表和各系统简介，见`app_tutorial.md`)；`TutorialGuideScheduler`(id `scheduler_tutorial_guide`，权重0)是向导林夏专用的Scheduler，只挂`tut_guide.script`(被玩家打伤/打死时指责、死后复活)，不带测试选项和受伤逃跑；`TutorialSparringScheduler`(id `scheduler_tutorial_sparring`，权重0)是练枪陪练周强/吴明专用的，只挂`tut_sparring.script`(打倒后4秒在停车场复活)。
   - `Tutorial/Resource/`：`config_tutorial.json`(菜单"读取配置"加载，只用`Basic`+`Empty`+`Tutorial`三个dll里的mod，`main_story`是`script_empty`)；主线`tutorial.script`(按章节串起来的里程碑链，正在等待的那步写`goal`/`description`，Tab暂停页显示；第一批写到第5章"走出大楼")；中继脚本`tut_asset`/`tut_weapon`/`tut_car`/`tut_bus`/`tut_train`/`tut_boat`/`tut_plane`，config里用`--script`挂到对应mod上，把只发给实体自己脚本的事件(使用/扔/拖拽物品、开火、上下车、进站)转成`global_message`发给主线。"走到某处"由主线每秒轮询`$$system.player.address`/`building`/`vehicle`。
-- `Empty/Cpp/Empty/`——22个concept(23个里除Weapon外)各一个`Empty<Concept>`(id为`<concept>_empty`)，用来验证`config.json`按mod id配置的命令行式参数能一路传到mod：构造函数直接接收参数字符串，拼进`GetName()`，详见`Empty/README.md`、`Empty/Cpp/Empty/empty_mods.md`。
+- `Empty/Cpp/Empty/`——23个concept(24个里除Weapon外)各一个`Empty<Concept>`(id为`<concept>_empty`)，用来验证`config.json`按mod id配置的命令行式参数能一路传到mod：构造函数直接接收参数字符串，拼进`GetName()`，详见`Empty/README.md`、`Empty/Cpp/Empty/empty_mods.md`。
 
 ## 目录结构约定
 
@@ -66,7 +66,7 @@
 ## 每个mod DLL必须导出的三个函数
 
 以`Building`概念为例(其余概念符号名把`Buildings`换成对应复数,参见
-`Forever_UE/Source/Dependence/common/mod.h`的23个concept符号表):
+`Forever_UE/Source/Dependence/common/mod.h`的24个concept符号表):
 
 ```cpp
 extern "C" __declspec(dllexport) void* GetModBuildings();                    // 返回该dll提供的static id列表

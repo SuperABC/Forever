@@ -761,9 +761,9 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 		}
 		return;
 	}
-	case ChangeKind::AddSatiety: {
-		auto* addSatiety = static_cast<const AddSatietyChange*>(change);
-		if (assetFramework) assetFramework->ApplyAddSatiety(addSatiety, context);
+	case ChangeKind::SatisfyService: {
+		auto* satisfyService = static_cast<const SatisfyServiceChange*>(change);
+		if (assetFramework) assetFramework->ApplySatisfyService(satisfyService, context);
 		return;
 	}
 	case ChangeKind::AreaDamage: {

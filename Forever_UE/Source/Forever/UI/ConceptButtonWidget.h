@@ -7,9 +7,9 @@
 class UTextBlock;
 class UButton;
 
-// Mod screen中间一列固定的21个按钮里的一个，每个对应一个concept(按
+// Mod screen中间一列固定的24个按钮里的一个，每个对应一个concept(按
 // Source/Core/common/loader.h GetModConceptDescriptors()的顺序由ModPanelWidget
-// 在NativeConstruct里动态生成，不需要在Blueprint里手摆21个按钮)。点击后通知owner切换
+// 在NativeConstruct里动态生成，不需要在Blueprint里手摆24个按钮)。点击后通知owner切换
 // 右侧ScrollBox显示哪个concept的mod列表。
 UCLASS()
 class FOREVER_API UConceptButtonWidget : public UUserWidget

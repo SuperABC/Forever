@@ -104,6 +104,12 @@ ForeverFrameworkActor.md`"统一的Change消费入口：`ApplyChange`"一节。
 `Society::ApplyChange(const Change*, const ScriptContext&)`恒返回false（Society域目前没有自己认识的Change子类；
 七个域都不认识时由`AForeverFrameworkActor::ApplyChange`统一打"未实现"警告）。
 
+## 服务需求(2026-12-11)
+
+`Society`构造时按启用的service mod各建一个`Service`实例并按大类分组(`GetServiceCategories`)，持有到析构；按姓名稳定分配(`AssignedService`)、
+需求初始值(`GetServiceDemand`)、财富(`WealthOf`)、玩家的服务状态推进(`TickPlayerServices`/`GetPlayerServicePercent`)和`SatisfyService`都在这里，
+每天的需求累积和购买在`Economy::RunServices`。设计见`service.md`。
+
 ## 政府资产列表
 
 政府没有独立的类（`Holder::Government()`只是个值），资产列表放在`Society`：`AddGovernmentAsset`/`SetGovernmentAssets`/
@@ -116,7 +122,7 @@ ForeverFrameworkActor.md`"统一的Change消费入口：`ApplyChange`"一节。
   `Dependence/society/job_mod.h`/`job_factory.h`、`Core/story/script_factory.h`、
   `Core/society/organization.h`/`job.h`、`Core/map/component.h`、
   `Core/populace/citizen.h`、`Core/populace/experience.h`（`JobExperience`，
-  `GenerateEmploymentHistory`用）、`Core/common/registry.h`。
+  `GenerateEmploymentHistory`用）、`Core/common/registry.h`、`Dependence/society/service_factory.h`+`Core/society/service.h`（服务需求）。
 - 被谁依赖：`Core/common/implement.h`（`RequestImplement`构造函数）、
   `Source/Forever/Framework/ForeverFrameworkActor.h/.cpp`（持有+`Tick`驱动，
   `ApplyChange`转发）。

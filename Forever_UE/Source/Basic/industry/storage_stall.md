@@ -7,7 +7,7 @@
 ## 关键设计
 
 - 照`storage_restaurant`：`categories={food}`、`canTake=false`/`canPut=true`(货只被市民买走，摊位之间不互搬)、`serviceTypeDemand={food:1.0}`(每天向汉堡厂补到满)。
-- `capacity=5`，比餐厅(10)小。
+- `capacity=10`，和餐厅一样(2026-12-11从5调到10)。
 - `GetName()`全局唯一(static计数器+id+现拼)，计数器存档见`Dependence/common/mod.md`。
 
 ## 依赖关系

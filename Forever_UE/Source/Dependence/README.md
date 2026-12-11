@@ -3,7 +3,7 @@
 ## 职责
 
 `Source/Dependence`是和UE完全无关的纯C++静态库，为每个domain的每个concept提供一套
-`<Concept>Mod`(可扩展接口)+`<Concept>Factory`(创建/销毁/枚举)，共23个concept。`common/`放`error.h/.cpp`
+`<Concept>Mod`(可扩展接口)+`<Concept>Factory`(创建/销毁/枚举)，共24个concept。`common/`放`error.h/.cpp`
 (异常类)、`json.h/.cpp`(JSON解析器)、`mod`(mod参数串解析、存档读写器、单元测试接口、concept描述表)、
 `handle`(mod向Core发请求的`RequestHandle`)、`random`(可复现随机流)、`archive`(存档二进制归档)、`path`(UTF-8路径转换)这类不属于任何
 具体concept的共享支持代码。
@@ -27,6 +27,7 @@
 | populace | Scheduler | `populace/scheduler_mod.h` → `SchedulerMod` | `populace/scheduler_factory.h/.cpp` → `SchedulerFactory` | `GetModSchedulers` |
 | society | Job | `society/job_mod.h` → `JobMod` | `society/job_factory.h/.cpp` → `JobFactory` | `GetModJobs` |
 | society | Organization | `society/organization_mod.h` → `OrganizationMod` | `society/organization_factory.h/.cpp` → `OrganizationFactory` | `GetModOrganizations` |
+| society | Service | `society/service_mod.h` → `ServiceMod` | `society/service_factory.h/.cpp` → `ServiceFactory` | `GetModServices` |
 | polit | Party | `polit/party_mod.h` → `PartyMod` | `polit/party_factory.h/.cpp` → `PartyFactory` | `GetModParties` |
 | story | Script | `story/script_mod.h` → `ScriptMod` | `story/script_factory.h/.cpp` → `ScriptFactory` | `GetModScripts` |
 | industry | Product | `industry/product_mod.h` → `ProductMod` | `industry/product_factory.h/.cpp` → `ProductFactory` | `GetModProducts` |
@@ -93,7 +94,7 @@
 ## 依赖关系
 
 - 依赖：无(纯C++，不依赖UE、不依赖Core内容)。
-- 被谁依赖：`Source/Core`(`common/registry.h`的`Registry`单例持有全部23个Factory，各域管理类通过
+- 被谁依赖：`Source/Core`(`common/registry.h`的`Registry`单例持有全部24个Factory，各域管理类通过
   它取引用)、`Source/Basic/<domain>/<mod id>.h`(内置mod，每个mod一组以id命名的文件，继承
   `<Concept>Mod`)、`Source/Test/Mod`(ModTest：只链接`Dependence.lib`，逐个创建mod跑`UnitTest`和字段检查)、`Forever_Mod/`下的各外部Mod(继承`<Concept>Mod`、调用
   `<Concept>Factory::Register<Concept>`)。
@@ -130,4 +131,4 @@
 头文件污染(其余均原样移植)。`debugf`后来重做成"带级别+可替换输出函数"，见`common/utility.md`。
 
 ## GetDisplay(2026-11-28)
-每个concept的Mod基类(全部23个`*_mod.h`)在`GetType`/`GetName`后面都有`virtual const char* GetDisplay()`：给玩家看的名字(界面、短信、事件的`$$local`字段)。`GetType`是mod id、`GetName`是每个实例唯一的实例名，都不适合直接显示。默认实现返回`GetName()`，不是纯虚函数，所以现有mod不用改；要显示的mod自己重写。目前只有党派(内置两党)重写并被Core用上(`Party::GetDisplayName`)，其余concept还没用上，见根目录`TODO.md`。返回的指针由mod持有(同`GetName`)，Core只读拷贝。
+每个concept的Mod基类(全部24个`*_mod.h`)在`GetType`/`GetName`后面都有`virtual const char* GetDisplay()`：给玩家看的名字(界面、短信、事件的`$$local`字段)。`GetType`是mod id、`GetName`是每个实例唯一的实例名，都不适合直接显示。默认实现返回`GetName()`，不是纯虚函数，所以现有mod不用改；要显示的mod自己重写。目前只有党派(内置两党)重写并被Core用上(`Party::GetDisplayName`)，其余concept还没用上，见根目录`TODO.md`。返回的指针由mod持有(同`GetName`)，Core只读拷贝。

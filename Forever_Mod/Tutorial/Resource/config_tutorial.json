@@ -143,6 +143,7 @@
    "script_mods": [
       "script_empty"
    ],
+   "service_mods": [ "service_food", "service_video" ],
    "station_mods": [
       "station_air",
       "station_train",

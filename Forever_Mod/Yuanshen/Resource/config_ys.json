@@ -108,6 +108,7 @@
       "script_basic",
       "script_empty --test true"
    ],
+   "service_mods" : [ "service_food", "service_video" ],
    "station_mods" : [
       "station_bus",
       "station_train",

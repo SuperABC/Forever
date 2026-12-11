@@ -22,7 +22,7 @@ enum class ChangeKind : int {
 	RegisterDoor, JumpTime, CreateTimer, RemoveTimer, LaunchElevator, Music,
 	PlayerSleep, ChangeWeather, ChangeControl, PickAsset, GrantAsset, DeductAsset,
 	DropAsset, SpawnEffect, SoundEffect, SpawnActor, DestroyAsset, SingleDamage,
-	AddSatiety, AreaDamage, CitizenFlee, SendSms, RequestGet, RequestPost,
+	SatisfyService, AreaDamage, CitizenFlee, SendSms, RequestGet, RequestPost,
 	OpenWidget, CloseWidget,
 };
 
@@ -1416,25 +1416,28 @@ private:
 	std::string part;
 };
 
-// 增加饱食度：给一个市民的饱食度加amount(0~1，可为负，结果截断到[0,1]，没实例化动态属性的市民先激活)。
-// target：市民姓名(表达式，如$$local.user)，留空=玩家当前操控的市民。amount：数值表达式。
-// 用于可用资产(汉堡)的脚本：use_asset事件里$$local.user就是使用者。
-class AddSatietyChange : public Change {
+// 满足服务需求：一个市民在category大类的需求值减少count份(不低于0)，状态百分数随之上升(按这个市民所属service的换算)。
+// target：市民姓名(表达式，如$$local.user)，留空=玩家当前操控的市民。category：大类(表达式，如"\"food\"")。count：份数(数值表达式)。
+// 用于可用资产(汉堡)的脚本：use_asset事件里$$local.user就是使用者。见Core/society/service.md。
+class SatisfyServiceChange : public Change {
 public:
-	AddSatietyChange();
-	AddSatietyChange(std::string target, std::string amount);
-	virtual ~AddSatietyChange();
+	SatisfyServiceChange();
+	SatisfyServiceChange(std::string target, std::string category, std::string count);
+	virtual ~SatisfyServiceChange();
 
-	static constexpr ChangeKind Kind = ChangeKind::AddSatiety;
+	static constexpr ChangeKind Kind = ChangeKind::SatisfyService;
 
 	void SetTarget(std::string target);
 	const std::string& GetTarget() const;
-	void SetAmount(std::string amount);
-	const std::string& GetAmount() const;
+	void SetCategory(std::string category);
+	const std::string& GetCategory() const;
+	void SetCount(std::string count);
+	const std::string& GetCount() const;
 
 private:
 	std::string target;
-	std::string amount;
+	std::string category;
+	std::string count;
 };
 
 // 范围伤害：以position为中心、radius为半径，对范围内已实例化(有Actor)的市民造成伤害。每个市民的伤害 =

@@ -23,10 +23,15 @@
 2. **服务**（`RunServices`）：
    1. 把各组织（有script的）仓库里的货物写进`script`的`self.stock.<货物类型>`（整数库存）；
    2. 收集全城组织的服务：组织mod的`CollectServices`在自己的`services`里填(服务名,类型,单价,质量,capacity)；
-   3. 市民按户反馈需求：成年人每天1份`food`、未成年(<18)吃一半，整户合计向上取整到整份。预算=全家成员账户余额合计/30(先写死，以后由scheduler自定义)；用全城报价得到"质量->最低单价"档位表，取"单价*份数<=预算"的最高档，预算连最低档都不够则取最低档(账户允许为负)；该档就是该户愿意接受的最高质量；
-   4. 供给按质量分组，从最高质量组往低**逐组填充**：一组只服务所选档>=该组质量的户(高质量剩余不会去服务低档，不提供超过预算的服务)，户按所选档从高到低领取；组内多家提供者按`capacity`比例分，余数按小数部分补；
-   5. 各户依次从本组配额里买：成年成员均摊付款，价格是提供者自己的`unitPrice`。**市民账户允许为负**；最低档供给用完仍没满足的需求直接丢弃，计入`unmet`；`ServiceStat::soldByQuality`记各质量档卖出份数；
-   6. 组织mod的`ApplyServiceUsage`只改script变量（扣`self.stock.*`），系统按变量值回写Storage库存，mod不碰Core对象；商店当场缴消费税。
+   3. 市民的需求(2026-12-11起由service mod声明，见`service.md`)：供给按大类(`ServiceOffer::type`)归类，"质量->当日最低单价"档位表按大类各建一张。
+      每户、每个大类：**今天这个大类有供给者**时，户里每个未被操控的活跃市民先涨当天的`DailyDemand(本人财富, 年龄)`(不超过上限`PercentToDemand(0, daily)`)，
+      再按需求值的整数部分买；没有供给者的大类不涨(没有理发店就没有理发需求)。玩家(`protectedCitizen`)不涨也不在这里买。
+      选档：单位预算=`Budget(整户余额)`÷整户今天这个大类要买的总份数(整户余额=全体成员账户余额之和，`Budget`用这个市民所属的service)，取单价<=单位预算的最高档，一档都够不着取最低档(账户允许为负)；该档就是这条需求愿意接受的最高质量；
+   4. 供给按质量分组，从最高质量组往低**逐组填充**：一组只服务所选档>=该组质量的需求(高质量剩余不会去服务低档，不提供超过预算的服务)，需求按所选档从高到低领取；组内多家提供者按`capacity`比例分，余数按小数部分补；
+   5. 各条需求依次从本组配额里买：所在户的成年成员均摊付款(没有成年人时全体成员均摊)，价格是提供者自己的`unitPrice`。**市民账户允许为负**；买到几份需求值就减几份，没买到的计入`unmet`但**留在需求值里**下次再买；`ServiceStat::soldByQuality`记各质量档卖出份数；
+   6. **服务出口**(2026-12-11)：组织mod开了`exportServices`的，每条报价在卖给市内之后再卖`floor(产能×ln(2−x)×1/(1+注资比))`份到城外，x=当天卖给市内的份数/产能(卖光不出口；ln(2−x)≤1−x，不会超过剩下的产能)，
+      1/(1+注资比)是和商品出口同一个总量负反馈(城里钱越多出口越少；商品那边是`SyncIndustry`里的出口阈值1−1/(注资比+1))；单价=市内单价的一半，城市外付给组织(`Flow::SERVICE_EXPORT`)，不缴消费税。`ServiceStat::exported/exportRevenue`记份数和收入。公式和价格比例写死在Core，不做成mod可定制；
+   7. 组织mod的`ApplyServiceUsage`只改script变量（扣`self.stock.*`，用掉的份数=卖给市内的+出口的），系统按变量值回写Storage库存，mod不碰Core对象；商店当场缴消费税(只对卖给市内的)。
 3. **房租日结**（`Settlement::PayRents`，含房租税）。
 4. **工资日结**：每个有人上岗的岗位，组织付`mod->wage`给员工，当场代扣所得税。
 5. **补助日结**：政府付给未成年人（<18）20元（发给所在户的成年人均摊）、18岁到60岁无工作者失业补助50元、满60岁养老金50元，补助不征税。
@@ -47,7 +52,7 @@
 
 ## 关键设计
 - 全部金额int64分，资金只经`Ledger::Transfer`流动，总和恒为0。
-- "需求类型"目前写死`food`（成年人1份、未成年半份），没有按积蓄选质量的逻辑。
+- 需求类型、每天涨多少、预算怎么定都由service mod声明(2026-12-11)，Core只按大类撮合，不认识任何具体服务。
 - 员工不会因为企业亏损离职。
 - 每日顺序里 `UpdateBankruptcies` 与 `SyncIndustry` 在货款结算之前，Industry 必须已经 `Tick`。
 
@@ -61,12 +66,9 @@
 - `ListShopItems(industry, player, organization)`：商店商品列表。组织占用的Component里所有房间对应的仓库库存按productType汇总(向下取整，>=1)，价格取Product零售价，`Player::FindAssetTypeByProduct`找不到对应Asset的不列出，按productType字典序。
 - `PlayerPurchaseCart(society, industry, player, seller, buyer, cart)`：按购物车(productType→数量)买。要求不超库存、总价不超过buyer的账本余额(存款/国债已转到政府账户，不在账本余额里)、`Player::PlanCarry`可行，否则返回NoMoney/NoSpace/Invalid且不改任何状态；成功后按方案把每件(count=1)放进容器(`AddContent`)或手上(`AddByPath`)，只对实际放下的件数付款(buyer→seller `SERVICE_PURCHASE`)、由seller缴消费税，并按仓库顺序`Storage::Output`扣库存。返回`PurchaseResult`{Success, NoMoney, NoSpace, Invalid}。
 
-## video需求与在岗人数(2026-11-16)
+## 在岗人数(2026-11-16)
 - `RunServices`每天先把各组织在岗人数写进脚本`self.employees`(`Job::IsOpen()`且有人)，供没有库存的服务型组织算产能(视频公司)。
-- 市民按自己的钱(账户余额+存款+国债本金)定每天的`video`需求：不到2000元为0、2000~5000元为1、超过5000元为2，整户合计，未成年人(<adultAge)不产生视频需求；需求质量档固定为1(接受任何质量的供给，不看预算，钱不够照买、账户可为负)，`addNeed`的`fixedTier`参数。video由`organization_video_company`提供(质量0.1，价格10元)。
-
-## 未成年人的钱不参与计算(2026-11-16)
-吃饭/视频的需求份数、预算(全家余额/30)、付款都只用成年成员的钱；未成年人只按年龄贡献半份吃饭需求，不产生视频需求。一户没有成年人时，预算取全体成员余额合计、付款由全体成员均摊(付款原本就是这个口径)。
+- 原来写死在这里的`food`/`video`需求规则(成年人1份饭、未成年半份；按财富0/1/2份视频；预算=成年人余额/30)2026-12-11搬进了Basic的`service_food`/`service_video`，见`Basic/society/service_*.md`。
 
 ## 每日送货目的地变量（2026-11-16）
 

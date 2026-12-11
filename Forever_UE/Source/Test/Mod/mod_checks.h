@@ -32,7 +32,7 @@ struct ModCheckContext {
 	std::function<bool(const std::string&)> isKnownId;
 };
 
-// 一个concept在ModTest里的全部操作：ModTestHost按Dependence的23个Factory各生成一份。
+// 一个concept在ModTest里的全部操作：ModTestHost按Dependence的24个Factory各生成一份。
 struct ModConceptOps {
 	std::string conceptKey;
 	std::function<void(const std::unordered_map<std::string, std::string>&)> setArgs;
@@ -43,7 +43,7 @@ struct ModConceptOps {
 	std::function<void(const ModCheckContext&, ModOutcome&)> run;
 };
 
-// 持有23个Factory(和游戏里Registry持有的是同一批类，只是这里是ModTest自己的实例)。
+// 持有24个Factory(和游戏里Registry持有的是同一批类，只是这里是ModTest自己的实例)。
 class ModTestHost {
 public:
 	ModTestHost();

@@ -118,6 +118,7 @@
    "route_mods" : [ "route_air", "route_train", "route_bus" ],
    "scheduler_mods" : [ "scheduler_basic" ],
    "script_mods" : [ "script_empty", "script_test" ],
+   "service_mods" : [ "service_food", "service_video" ],
    "station_mods" : [ "station_air", "station_train", "station_bus" ],
    "storage_mods" : [ "storage_solid", "storage_shop", "storage_restaurant", "storage_stall" ],
    "story_scripts" : [

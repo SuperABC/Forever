@@ -123,6 +123,12 @@
     <ClCompile Include="society\organization_factory.cpp">
       <Filter>society</Filter>
     </ClCompile>
+    <ClCompile Include="society\service_factory.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_mod.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
     <ClCompile Include="story\script_factory.cpp">
       <Filter>story</Filter>
     </ClCompile>
@@ -378,6 +384,12 @@
       <Filter>society</Filter>
     </ClInclude>
     <ClInclude Include="society\organization_factory.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_factory.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_mod.h">
       <Filter>society</Filter>
     </ClInclude>
     <ClInclude Include="story\script_factory.h">

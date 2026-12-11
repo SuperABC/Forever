@@ -66,6 +66,7 @@ const char* FlowName(Flow flow) {
 	case Flow::PRINT_MONEY: return "印钞";
 	case Flow::EMIGRATE: return "离城带走";
 	case Flow::INHERIT: return "遗产";
+	case Flow::SERVICE_EXPORT: return "服务出口";
 	default: return "?";
 	}
 }

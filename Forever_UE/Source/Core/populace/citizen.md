@@ -4,7 +4,7 @@
 
 `Citizen`：市民数据类。存姓名/性别/生日、头像、所在lot/园区/建筑/房间（家）、当前所在房间、3D坐标、
 配偶/子女链接、所属户、职业(`job`)、行为调度器(`scheduler`)、性格(`Personality`)、人际关系
-(`acquaintances`+`experiences`)、生命值与死亡状态、饱食度、对话选项。资产列表（`assets`）只存不动产和载具，不拥有所有权、不存档，见下"资产"。
+(`acquaintances`+`experiences`)、生命值与死亡状态、瞌睡值、服务需求值、对话选项。资产列表（`assets`）只存不动产和载具，不拥有所有权、不存档，见下"资产"。
 同文件还有`Personality`（13项性格）和`Relation`（6项关系强度）两个小结构。
 
 ## 关键设计
@@ -40,12 +40,14 @@
   "从当前推算位置起的剩余路径"，读档用`BeginWalk(path, dest, 0, speed)`恢复，再由UE侧`RestartWalk(now)`把起算时间
   对齐到新关卡的游戏时钟。`wasSpawned`（`WasSpawned`/`SetWasSpawned`）记录存档时这个市民是否有Actor，
   同样随人口段存档，读档后UE侧据此先把这些市民全部生成出来，生成完清掉，不参与游戏逻辑。
-- **动态属性（饱食度、瞌睡值）**：只有`statsActive`的市民参与`Populace::Tick`的计算，避免全城实时模拟。这是**暂定逻辑**，见下面"待办"。
-  `ActivateStats()`在被玩家`change_control`操控时调用（饱食度随机0.5~1），放手后保持实例化。`DecaySatiety(days)`
-  乘`0.5^days`（一天减半），`AddSatiety`截断到[0,1]；`GetSatiety()`对外四舍五入到两位小数，内部存精确值（否则
-  每帧衰减量小于0.005时永远降不下去）。目前没有任何后续影响（不饿死）。随人口段存档。
-- **瞌睡值（2026-11-26，暂定逻辑）**：`sleepiness`，1=完全清醒，`ActivateStats()`时从1开始(不抽随机数)。
-  **只有玩家正在操控的那个市民扣瞌睡值**(`Populace::Tick`的`controlled`参数)；操控过又放手的市民瞌睡值停在原处，不会被强制睡觉，重新操控后接着掉。
+- **服务需求值（2026-12-11，取代原来只给被操控过的市民的饱食度）**：`serviceDemand`是"大类 -> 需求值(份)"，全体市民都有，
+  只存写过的大类，没写过的由`Society::GetServiceDemand`按"姓名#大类"的哈希给[0,1)的初始值。未被操控的市民每天在
+  `Economy::RunServices`里涨、按整数部分买；玩家由`Society::TickPlayerServices`按百分数实时扣再写回。随人口段存档。见`Core/society/service.md`。
+- **瞌睡值（2026-11-26，2026-12-11改成全体市民都有，暂定逻辑）**：`sleepiness`，1=完全清醒，开局都是1。
+  **只有玩家正在操控的那个市民扣瞌睡值**(`Populace::Tick`的`controlled`参数)；没在操控的市民不扣、不会被强制睡觉，
+  而是按`kSleepRecoverPerHour`(0.04，从0回满25个游戏小时)慢慢恢复。恢复是**惰性结算**：`sleepinessTime`记结算到的时间，
+  被操控期间每个Tick`SettleSleepiness(now)`推到现在，换成操控他时`RecoverSleepiness(now)`一次补算放手以来的恢复(睡着且已到点的先醒来)。
+  所以A->B->A马上切回来瞌睡值不变，在B身上过一段时间再切回A，A的瞌睡值才回升；不需要每帧遍历全体市民。
   - **下降**：醒着时每个Tick按经过的游戏时间扣，速度分时段——6点到24点每小时2%(`kSleepDropDay`)、0点到6点每小时3%(`kSleepDropNight`)；
     `SleepinessDrop(from, seconds)`把一段时间按0点/6点切开分段累加。
   - **要睡多久**：`SleepHoursFor(sleepiness) = 20 - 1/(0.0025x)`小时，x=离100%差的百分点，夹在[0,16]。瞌睡值在80%及以上时是0=还不困、不能睡；

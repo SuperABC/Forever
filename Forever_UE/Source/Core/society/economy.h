@@ -24,6 +24,8 @@ struct ServiceStat {
 	int64_t revenue = 0;
 	int64_t consumptionTax = 0; // 卖方当场缴的消费税
 	std::map<float, int> soldByQuality; // 各质量档卖出的份数
+	int exported = 0;           // 出口到城外的份数(组织开了exportServices)
+	int64_t exportRevenue = 0;  // 出口收入
 };
 
 // 月度分红结算汇总（分）。
@@ -126,8 +128,9 @@ private:
 	// 成年市民时，从这些人账户按占股比例集齐初始资金，核销旧负债，旧股东的股份作废、换成新股东，重新营业。
 	static void UpdateBankruptcies(Society& society, const std::vector<Citizen*>& citizens, const Time& now,
 		DailyReport& report);
+	// 服务买卖：需求由service mod声明(Society的服务大类)，protectedCitizen(玩家)不累积也不自动购买，见economy.md。
 	static void RunServices(Society& society, Industry& industry, const std::vector<Room*>& rooms,
-		RequestHandle* request, const Time& now, DailyReport& report);
+		RequestHandle* request, const Time& now, DailyReport& report, const Citizen* protectedCitizen);
 	static void PayWages(Society& society, DailyReport& report);
 	static void PaySubsidies(Society& society, const std::vector<Citizen*>& citizens, const Time& now,
 		DailyReport& report);

@@ -1070,9 +1070,6 @@ ACitizenElement* UForeverStoryFrameworkComponent::PossessCitizenByName(const FSt
 	if (APlayerController* playerController = UGameplayStatics::GetPlayerController(GetWorld(), 0)) {
 		playerController->Possess(target);
 	}
-	// 被玩家操控的市民才实例化动态属性(饱食度)，放手后保持实例化，见Citizen::ActivateStats。
-	if (Citizen* controlled = target->GetCitizen()) controlled->ActivateStats();
-
 	// 切换控制权时建筑近处LOD可能还没建完(如游戏刚开始)，玩家会先掉到没有细节的地面上：
 	// 请求冻结世界直到LOD切换队列清空，见UForeverBuildingFrameworkComponent::RequestFreezeUntilLodSettled。
 	if (framework->GetBuildingFramework()) {

@@ -105,6 +105,7 @@
       "script_empty --test true",
       "script_yuanshen"
    ],
+   "service_mods" : [ "service_food", "service_video" ],
    "station_mods" : [
       "station_bus",
       "station_train",

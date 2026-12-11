@@ -5,7 +5,7 @@
 - **空房间/空组件**：楼里需要房间但不需要功能时，用`room_empty`/`component_empty`填。
 - **验证参数传递**：参数写在`config.json`里，能不能一路传到mod，看这些占位mod的名字就知道。
 
-除武器外每种mod都有一个，共22个。
+除武器外每种mod都有一个，共23个。
 
 ## 安装
 
@@ -19,7 +19,7 @@
 
 - 这组mod都没有专有参数，写什么都不改变行为。
 - 大多数占位mod会把参数原样显示在自己的名字里(写成`empty(--test true)`)，只用来确认参数传到了。
-  `zone_empty`、`green_empty`、`party_empty`、`building_empty`不收参数，名字里也看不到；`room_empty`的名字是带编号的`EmptyRoom0`、`EmptyRoom1`…，参数也不显示。
+  `zone_empty`、`green_empty`、`party_empty`、`service_empty`、`building_empty`不收参数，名字里也看不到；`room_empty`的名字是带编号的`EmptyRoom0`、`EmptyRoom1`…，参数也不显示。
 - 游戏对所有mod都支持的通用参数照样有效：
 
 | 参数 | 类型 | 作用 |
@@ -55,6 +55,12 @@
 
 - **写在**：`party_mods`。
 - **作用**：没有任何内容的占位党派。
+- **参数**：不收参数。
+
+## `service_empty` 空服务
+
+- **写在**：`service_mods`。
+- **作用**：大类`empty`、权重0，不分配给任何市民，不产生需求，暂停页里也不显示。
 - **参数**：不收参数。
 
 ## `building_empty` 空建筑

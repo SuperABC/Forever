@@ -72,3 +72,4 @@ class VehicleAsset;
 
 class Polit;
 class Party;
+class Service;

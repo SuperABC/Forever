@@ -4,6 +4,7 @@
 #include "common/utility.h"
 #include "populace/experience.h" // RELATIONSHIP_CATEGORY——Relation::category字段用
 
+#include <map>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -300,17 +301,19 @@ public:
 	bool WasSpawned() const;
 	void SetWasSpawned(bool value);
 
-	// 动态属性(饱食度、瞌睡值)：只有statsActive的市民参与Populace::Tick的衰减，见citizen.md。
-	bool IsStatsActive() const;
-	void ActivateStats(); // 已实例化则什么也不做
-	float GetSatiety() const; // 对外保留两位小数(内部存精确值，否则每帧衰减量小于0.005时永远降不下去)
-	void AddSatiety(float delta); // 截断到[0,1]，超出不惩罚
-	void DecaySatiety(double days); // 衰减：乘0.5^days(days=经过的游戏天数)，一天减半
+	// 服务需求(service mod，2026-12-11)：大类 -> 需求值(份)。只存写过的大类，没写过的由Society给初始值
+	// (Society::GetServiceDemand)；未被操控的市民按天涨、按整数买，玩家按百分数实时扣，见Core/society/service.md。
+	bool FindServiceDemand(const std::string& category, float& demand) const;
+	void SetServiceDemand(const std::string& category, float demand);
+	const std::map<std::string, float>& GetServiceDemands() const;
 
-	// 瞌睡值(暂定逻辑，和饱食度一样只有statsActive的市民有)：1=完全清醒，醒着的时候随时间往下掉，掉到0强制睡觉。
+	// 瞌睡值(暂定逻辑，全体市民都有，2026-12-11)：1=完全清醒。只有玩家正在操控的市民醒着时往下掉，掉到0强制睡觉。
 	// 下降速度分时段(每游戏小时的量，实际每个Tick按经过的时间扣)：6点到24点kSleepDropDay，0点到6点kSleepDropNight。
+	// 没被操控的市民不掉，按kSleepRecoverPerHour慢慢恢复：惰性结算，重新被操控时RecoverSleepiness一次补算，不每帧遍历。
+	// 这样A->B->A马上切回来瞌睡值不变，在B身上过一段时间再切回A，A的瞌睡值才回升。
 	static constexpr double kSleepDropDay = 0.02;
 	static constexpr double kSleepDropNight = 0.03;
+	static constexpr double kSleepRecoverPerHour = 0.04; // 从0回满要25个游戏小时
 	static constexpr int kForcedSleepHours = 16; // 瞌睡值掉到0时强制睡这么久
 	// 从from起经过seconds游戏秒，瞌睡值一共该掉多少(跨过0点/6点时按各时段的速度分段累加)。
 	static double SleepinessDrop(const Time& from, double seconds);
@@ -319,7 +322,12 @@ public:
 	static double SleepHoursFor(float sleepiness);
 	float GetSleepiness() const;              // 精确值[0,1]
 	void DropSleepiness(double amount);       // 往下扣，截断到0
-	double GetSleepHoursNeeded() const;       // = SleepHoursFor(当前瞌睡值)；没实例化动态属性返回0
+	double GetSleepHoursNeeded() const;       // = SleepHoursFor(当前瞌睡值)
+	// 没被操控期间的恢复：从上次结算时间到now按kSleepRecoverPerHour往上加(截断到1)；睡着且已到醒来时间的先醒来。
+	// 结算时间推到now。开始操控一个市民时调一次。
+	void RecoverSleepiness(const Time& now);
+	// 被操控期间每个Tick把结算时间推到now(这段时间按扣减算过了，以后的恢复从这里开始)。
+	void SettleSleepiness(const Time& now);
 	// 睡觉：到GetSleepUntil()之前不掉瞌睡值，到点由Populace::Tick调WakeUp()回满。谁来"跳过"这段时间不归这里管。
 	bool IsSleeping() const;
 	const Time& GetSleepUntil() const;
@@ -398,11 +406,11 @@ private:
 	float posY = 0.f;
 	float posZ = 0.f;
 
-	bool statsActive = false;
-	float satiety = 0.f;
-	float sleepiness = 1.f; // 1=完全清醒；ActivateStats时从1开始
+	float sleepiness = 1.f; // 1=完全清醒
 	bool sleeping = false;
 	Time sleepUntil;
+	Time sleepinessTime; // 瞌睡值结算到的时间(无效时间=从没结算过，恢复会直接回满)
+	std::map<std::string, float> serviceDemand; // 大类 -> 需求值(份)
 	bool inEconomy = true;
 
 	bool wasSpawned = false;

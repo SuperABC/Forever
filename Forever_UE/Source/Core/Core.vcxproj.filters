@@ -90,6 +90,9 @@
     <ClCompile Include="society\society.cpp">
       <Filter>society</Filter>
     </ClCompile>
+    <ClCompile Include="society\service.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
     <ClCompile Include="society\job.cpp">
       <Filter>society</Filter>
     </ClCompile>
@@ -291,6 +294,9 @@
       <Filter>society</Filter>
     </ClInclude>
     <ClInclude Include="society\society.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service.h">
       <Filter>society</Filter>
     </ClInclude>
     <ClInclude Include="society\job.h">

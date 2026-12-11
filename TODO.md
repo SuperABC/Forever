@@ -11,14 +11,10 @@
 
 - [ ] **仓库要有收入**：仓储公司(`organization_storage`)现在只有工资和库房房租支出，没有收入；货物进出库时按批发价同价买卖，不赚钱，亏损只能靠增发股票补。要给仓库设计收入，比如按存放量/天向货主收仓储费，或进出库差价（`Basic/society/organization_storage.md`、`Basic/industry/storage_solid.md`、`Core/society/settlement.cpp`）。
 
-- [ ] **市民需求可定制化**：每日需求的服务类型现在写死在 Core 里（`kMealServiceType="food"`、`kVideoServiceType="video"`，视频需求的财富阈值 `kVideoWealthLow/High` 是 2000 元/5000 元，位置 [economy.cpp:34-38](Forever_UE/Source/Core/society/economy.cpp:34)、284、311-313）。"市民需要什么服务、需要多少"应该由餐厅、视频公司这类 mod 声明，比如让 `SchedulerMod` 或一个新的需求声明接口返回"(服务类型, 份数, 预算规则)"列表，Core 只做撮合；现在换一套组织 mod 后仍然只会产生这两种需求。
 - [ ] **日程(scheduler)支持固定数量分配**：现在 `Populace::AssignSchedulers` 只按各 scheduler mod 的 `GetPower` 权重(已限制在[0,1]，见 `Core/common/registry.md`"权重上限")对全体市民按 CDF 抽签。要支持"全城固定 N 个人分配这个 scheduler"(比如只有 1 个人)：先按数量分出这 N 个人，权重再置 0 表示之后不会再有人被分配成它(包括运行时出生/迁入的新市民)。接口形式(新的 static 函数还是数量字段)、挑哪 N 个人、存档里怎么记已分配的人数都还没定。
 - [ ] **载具分配可定制化**：`AssignVehicles` 写死成年市民 20% 概率分一辆 `"car"`、组织随机 1-5 次分 `"truck"`（[traffic.cpp:567-568](Forever_UE/Source/Core/traffic/traffic.cpp:567)、587-588），这是 Core 里仅剩的两个载具种类名。应该由 mod 声明"谁拥有哪类车、概率多少"（比如 `OrganizationMod`/`SchedulerMod` 上的字段，或车辆 mod 注册时带"适用所有者"），Core 只负责找车位和建资产。顺带：这里的成年年龄用的是自己的 `kAdultAge = 18`（35 行），经济和选举用的是可调政策 `GovernmentPolicy::adultAge`，两处会不一致。
-- [ ] **动态属性应用到所有市民**（`Core/populace/citizen.md`）
-  - 现在只有被玩家操控过的市民才有饱食度、瞌睡值；瞌睡值更窄，只有正在操控的那个才扣。别的市民不会饿、不会困。
-  - 市民"吃饭"现在只是经济系统每天按户扣钱，和饱食度互不相关；"睡着"只是一个标记，没有动作，不影响日程和对话。
-  - 要做的是：全体市民都有这两项，由他们自己的日程去吃饭、睡觉来恢复。届时要重新考虑每帧给几千人算一遍的开销（现在的做法就是为了躲开它），以及它们和经济需求、日程的关系。
-  - 一并考虑：瞌睡值掉到 0 的强制睡觉触发跳时间时，不检查是否正在对话。
+- [ ] **各状态值低的时候加惩罚**：现在只有瞌睡值掉到 0 会强制睡觉；服务状态(饱食度、短视频等，由 service mod 声明，见 `Forever_UE/Source/Core/society/service.md`)掉到 0% 没有任何后果。要给各状态值低的时候加上惩罚。
+- [ ] **跳时间的时候清掉所有前景和背景对话**：现在跳时间(睡觉、jump_time、瞌睡值到 0 强制睡觉、死亡复活)不碰对话队列，黑屏期间前景对话还开着、背景对话的计时器照走，跳完以后旧对话还会接着播。跳时间开始时要清掉所有前景和背景对话。
 - [ ] **市民房间内行为**：市民在房间里没有任何活动，没有工作或日程的市民就站在分配到的房间里不动；做的时候房间内寻路要感知家具(现在不感知，靠布局器保证房间中央和门前留空)，房间分区之间也没有隔墙（`citizen.md`、`populace.md`、`CitizenElement.md`、`room.md`）。
 - [ ] **市民同行**：现在每个市民都单独寻路、单独走（`RequestWalk` 一人一条路线），没有几个人一起走的情况(一家人出门、同事结伴、跟着玩家走)。要支持多个市民同行：共用一条路线、按队形并排或前后跟随、互相等待(过横道、上下车)，以及对应的 change（`ForeverPopulaceFrameworkComponent.md`、`Controller/CitizenController.md`、`citizen.md`）。
 - [ ] **被打死的人要进行结算**：现在武器致死（`FForeverDamage::DamageCitizen` → `Citizen::TakeDamage` → `Die()`）不结算遗产、不释放工作、不腾房，死者还在领利息/分红/房租；只有自然死亡走 `Demography::Kill`。要单独设计（要考虑 `npc_revive` 复活后怎么办），不能直接套自然死亡那套。另外要有死亡动画与尸体清理：现在市民一死 Actor 就被直接 Destroy（`UForeverPopulaceFrameworkComponent::HandleCitizenDeath`），没有倒地，也不留尸体(只有玩家自己死时 `AForeverCharacter` 有布娃娃)；要让死者倒地(死亡动画或布娃娃)、尸体留在原地一段时间，再按时间、离玩家的距离和数量上限清理，读档时尸体怎么处理也要定（`Core/populace/demography.md`、`ForeverDamage.md`、`ForeverPopulaceFrameworkComponent.md`）。

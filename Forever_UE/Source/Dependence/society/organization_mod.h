@@ -118,6 +118,9 @@ public:
 	std::vector<float> shareholders;
 	int64_t wage = 0;
 	float dividendPayoutRatio = 1.f; // 分红率[0,1]：月度可分配利润(税后)里发给股东的比例，其余留在企业账户
+	// 服务出口开关(2026-12-11)：true时每天卖给市内之后，剩下的服务产能按Core的公式卖一部分到城外(价格为市内单价的一半)。
+	// 语义是否合理(比如理发能不能出口)由mod自己保证，Core不拦，见organization_mod.md。
+	bool exportServices = false;
 	std::unordered_map<std::string, Time> plans;
 	std::vector<Change*> changes;
 

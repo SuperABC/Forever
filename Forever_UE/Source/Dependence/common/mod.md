@@ -9,7 +9,7 @@
 ## 单元测试
 
 ### 职责
-23个concept的mod基类各有一个纯虚`bool UnitTest(TestPrintFn print)`，ModTest(`Source/Test/Mod`，给mod作者用的自测程序)对每个被测的mod创建实例并调用它，返回false即该mod测试失败。
+24个concept的mod基类各有一个纯虚`bool UnitTest(TestPrintFn print)`，ModTest(`Source/Test/Mod`，给mod作者用的自测程序)对每个被测的mod创建实例并调用它，返回false即该mod测试失败。
 
 ### 关键设计
 - `TestPrintFn`是裸函数指针`void(*)(const char*)`：函数体在宿主一侧，参数只有`const char*`，不跨DLL传std容器/std::string(见CONVENTIONS第4节)。
@@ -18,7 +18,7 @@
 - 基类纯虚会改变vtable：Basic、所有外部mod DLL必须一起重编(`build.bat`已覆盖)。
 
 ### 依赖关系
-- 依赖：无。被21个`<concept>_mod.h`包含，被Basic/外部mod的类体使用。
+- 依赖：无。被24个`<concept>_mod.h`包含，被Basic/外部mod的类体使用。
 - 测试管线：`Source/Test/Mod`(ModTest，见`ModTest.md`)。
 
 ## 存档状态
@@ -29,7 +29,7 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 `JsonStateWriter` / `JsonStateReader`，见 `Source/Core/common/save.h`）实现，mod 在 `SaveState` / `LoadState`
 里调用。存档系统总说明见 `Source/Core/common/save.md`。
 
-### 23 个 mod 基类末尾追加的存档虚函数
+### 24 个 mod 基类末尾追加的存档虚函数
 
 | 函数 | 默认 | 作用 |
 |---|---|---|
@@ -62,7 +62,7 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 ### 依赖关系
 
 - 依赖：只有标准库（`<cstdint>`）。
-- 被谁依赖：23 个 `*_mod.h` 基类；`Source/Core/common/save.*`。
+- 被谁依赖：24 个 `*_mod.h` 基类；`Source/Core/common/save.*`。
 
 ## 启动参数
 
@@ -106,7 +106,7 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 
 ### 职责
 
-宿主和mod dll之间的**导出符号约定**：23个concept各自的三个导出函数名(`GetMod<Concepts>`/`RegisterMod<Concepts>`/
+宿主和mod dll之间的**导出符号约定**：24个concept各自的三个导出函数名(`GetMod<Concepts>`/`RegisterMod<Concepts>`/
 `FinishMod<Concepts>`)、每个dll一份的依赖声明符号`GetModDependencies`，以及concept名到`config.json`里key的换算
 (`ModConceptJsonKey`：`"Terrains"`->`"terrain_mods"`)。另外提供`ProbeModDll(path)`：不加载、不执行，只读文件判断
 一个dll是不是mod dll、是不是调试版；以及宿主把自己的东西交给mod dll的**宿主绑定**(`ModHostBinding`、`BindModHost`、

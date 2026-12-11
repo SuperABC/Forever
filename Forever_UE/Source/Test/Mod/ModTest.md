@@ -3,7 +3,7 @@
 ## 职责
 
 给**mod作者**用的mod自测程序(`x64/Release/ModTest.exe`)。只依赖Dependence(头文件+`Dependence.lib`)，不需要Core，也不需要UE——
-mod作者手里只有这些。它把mod dll加载进来，像游戏那样注册进23个`<Concept>Factory`，逐个创建mod实例跑检查。
+mod作者手里只有这些。它把mod dll加载进来，像游戏那样注册进24个`<Concept>Factory`，逐个创建mod实例跑检查。
 
 和CoreTest的分工：
 
@@ -82,6 +82,7 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
   - 房间：容量/房租不为负、住宅有床位、工位房有工位；tag非空且权重在[0,1]；家具布局见下。
   - 权重(2026-12-11)：建筑`GetPower(area)`(除占位分区外每个分区)、绿化`GetPowerFree`/`GetPowerLinked`、日程/组织`GetPower`、房间tag权重都必须在[0,1]，防止写很大的权重让自己的东西出现得多；游戏运行时Core同样夹紧并警告(`ClampModWeight`，见`Core/common/registry.md`"权重上限")。
   - 建筑的按tag分配(`AssignRoomTag`/`ArrangeRowTag`)：tag非空、必须给退化房间。
+  - 服务(2026-12-11)：声明了大类(`static GetCategory()`非空)、`statusName`非空、权重在[0,1]；用7个财富×7个年龄取`DailyDemand`样本(有限、不为负)；对每个样本`daily`查换算函数：`DemandToPercent(0)=100`、`PercentToDemand(100)=0`、上限`PercentToDemand(0)`有限(`daily>0`时还要大于0)、两个换算单调、需求值→百分数→需求值不变、需求值→百分数→`DecayPercent`一天→需求值=需求值+`daily`(超过上限按上限)，容差1e-3；`Budget`调一遍。见`Dependence/society/service_mod.md`。
   - 仓库：容量不为负、至少能取或能放。工坊：目标有产品类型和正的批数。地形：`SetupTexture`后有地图颜色。武器：弹匣/射程/缩放为正
     (弹匣和射程都是0的视为不开火的工具，不查)。
 - **引用的mod必须存在**(检查名`referenced mods are provided by a loaded dll`)：mod在字段里写了别的mod的id就是引用，
@@ -112,7 +113,7 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
 
 - **只依赖Dependence**：工程只链接`Dependence.lib`，include路径没有`Core`。所以它不能用Core的`Config`/`ModLoader`/`Registry`，
   自己做了一份很小的加载：`LoadLibrary`、按`Dependence/common/mod.h`的符号表`GetProcAddress`、把随机host交给dll
-  (`BindModHost`)、调`RegisterMod<Concepts>`。23个Factory是ModTest自己的实例(`ModTestHost`)。
+  (`BindModHost`)、调`RegisterMod<Concepts>`。24个Factory是ModTest自己的实例(`ModTestHost`)。
 - **发现的mod一律视为启用**：ModTest把所有发现的id都放进Factory的参数表(参数来自`--config`或空串)，不受`config.json`里
   启用/禁用的影响。`--seed`参数像游戏里一样被剥掉，不传给mod的构造函数。
 - **引用按"加载进来的id集合"校验**，不是按"是否启用"：作者测单个mod时，把它引用的mod所在的dll用`--with`带上即可。
@@ -133,7 +134,7 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
 ## 文件分工
 
 - `main.cpp`：命令行、dll扫描和加载、id合法性/重名/依赖声明/依赖成环检查、逐mod驱动、汇总和报告。
-- `mod_checks.h/.cpp`：`ModTestHost`(23个Factory和每个concept的操作表)、各concept的字段检查和引用收集、引用核对、
+- `mod_checks.h/.cpp`：`ModTestHost`(24个Factory和每个concept的操作表)、各concept的字段检查和引用收集、引用核对、
   房间家具布局检查、`RunMod`。
 
 ## 补充说明

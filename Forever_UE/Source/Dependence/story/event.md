@@ -139,7 +139,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 ## use_asset（2026-11-18）
 
 `use_asset`(无过滤字段)：玩家在背包里"使用"一件可用资产(`AssetMod::usable`非0)时，由`UInventoryWidget::HandleUse`调`NotifyUseAsset`发出，只发给这件资产自己的脚本(没有脚本不发)，同步处理完才扣数量/销毁。
-脚本里读`$$local.asset`(资产名)、`$$local.type`(资产mod id)、`$$local.user`(使用者市民姓名)。用法：`Resource/Story/asset_burger.script`(`use_asset`→`add_satiety`)。
+脚本里读`$$local.asset`(资产名)、`$$local.type`(资产mod id)、`$$local.user`(使用者市民姓名)。用法：`Resource/Story/asset_burger.script`(`use_asset`→`satisfy_service`)。
 
 ## meeting_start / meeting_end（2026-11-21）
 

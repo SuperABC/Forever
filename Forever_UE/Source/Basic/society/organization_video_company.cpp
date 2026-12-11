@@ -11,7 +11,7 @@ using namespace std;
 namespace {
 	constexpr int64_t kVideoPrice = 1000;     // 每份视频10元(分)
 	constexpr float kVideoQuality = 0.1f;
-	constexpr int kVideosPerWorkerPerDay = 20; // 每个在岗视频制作员每天能做的份数
+	constexpr int kVideosPerWorkerPerDay = 40; // 每个在岗视频制作员每天能做的份数(2026-12-11从20调到40：20份×10元只有200元，扣完税付不起150元日薪)
 }
 
 int VideoCompanyOrganization::count = 0;
@@ -22,6 +22,7 @@ VideoCompanyOrganization::VideoCompanyOrganization() : id(count++) {
 	initialFunds = 20000000;         // 20万元
 	shareholders = vector<float>(10, 0.1f); // 10个股东各占10%
 	dividendPayoutRatio = 0.5f;             // 税后利润分一半，其余留在企业账户
+	exportServices = true;                  // 视频可以卖到城外：市内卖不完的产能按Core的公式出口(半价)
 	wage = 15000;                    // 每个员工每日150元
 }
 

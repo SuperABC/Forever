@@ -395,31 +395,32 @@ vector<Citizen*> Populace::ConsumeForcedSleepers() {
 void Populace::Tick(const Time& currentTime, bool crossedDay,
 	const function<void(Citizen*, const vector<Change*>&)>& onActions, RequestHandle* request,
 	const Citizen* controlled) {
-	// 动态属性：只有实例化了的市民每个Tick按经过的游戏时间算。lastTickTime不存档，读档后第一帧只记时间不算。
-	//   饱食度：每天减半即0.5^天数(目前没有任何后续影响)。
-	//   瞌睡值：**只有玩家正在操控的那个市民(controlled)扣**——醒着时按时段的速度往下掉(Citizen::SleepinessDrop)，
-	//   掉到0就地强制睡下并记进forcedSleepers。没在操控的市民(包括操控过又放手的)瞌睡值停在原处。
-	//   睡着的不掉，到点醒来回满(不管现在是不是被操控)。
-	if (hasLastTickTime) {
+	// 瞌睡值：**只处理玩家正在操控的那个市民(controlled)**，不遍历全体市民。lastTickTime不存档，读档后第一帧只记时间不算。
+	//   换了操控对象：新的那个先按"没被操控期间慢慢恢复"补算到现在(Citizen::RecoverSleepiness，惰性结算)。
+	//   之后每个Tick：睡着的到点醒来回满；醒着的按时段的速度往下掉(Citizen::SleepinessDrop)，掉到0就地强制睡下并记进forcedSleepers。
+	//   放手的市民结算时间停在最后一次被操控的Tick，以后再被操控时从那里开始恢复。
+	//   服务需求(饱食度等)不在这里，见Society::TickPlayerServices。
+	// controlled就是本Populace持有的市民(钩子里只是按const传)，这里要改它的瞌睡值。
+	Citizen* current = const_cast<Citizen*>(controlled);
+	if (current != sleepTicked) {
+		if (current) current->RecoverSleepiness(currentTime);
+		sleepTicked = current;
+	}
+	else if (current && hasLastTickTime) {
 		const double seconds = lastTickTime.DifferenceInSeconds(currentTime);
-		const double days = seconds / 86400.0;
-		if (days > 0) {
-			const double sleepDrop = Citizen::SleepinessDrop(lastTickTime, seconds);
-			for (Citizen* citizen : citizens) {
-				if (!citizen->IsStatsActive()) continue;
-				citizen->DecaySatiety(days);
-				if (citizen->IsSleeping()) {
-					if (currentTime >= citizen->GetSleepUntil()) citizen->WakeUp();
-					continue;
-				}
-				if (citizen != controlled) continue; // 没被操控的市民不扣瞌睡值
-				citizen->DropSleepiness(sleepDrop);
-				if (citizen->GetSleepiness() <= 0.f) {
-					citizen->BeginSleep(currentTime, Citizen::kForcedSleepHours);
-					forcedSleepers.push_back(citizen);
+		if (seconds > 0) {
+			if (current->IsSleeping()) {
+				if (currentTime >= current->GetSleepUntil()) current->WakeUp();
+			}
+			else {
+				current->DropSleepiness(Citizen::SleepinessDrop(lastTickTime, seconds));
+				if (current->GetSleepiness() <= 0.f) {
+					current->BeginSleep(currentTime, Citizen::kForcedSleepHours);
+					forcedSleepers.push_back(current);
 				}
 			}
 		}
+		current->SettleSleepiness(currentTime);
 	}
 	lastTickTime = currentTime;
 	hasLastTickTime = true;
@@ -1033,11 +1034,16 @@ void PopulaceSaveCodec::Save(const Populace& populace, const Map& map, const Soc
 		// 头像。
 		w.Str(c->avatar);
 		w.I32(c->avatarIndex);
-		w.U8(c->statsActive ? 1 : 0);
-		w.F32(c->satiety);
 		w.F32(c->sleepiness);
 		w.U8(c->sleeping ? 1 : 0);
 		SaveRefs::WriteTime(c->sleepUntil, w);
+		SaveRefs::WriteTime(c->sleepinessTime, w);
+		// 服务需求：大类 -> 需求值，std::map按键排序写。
+		w.U32(static_cast<uint32_t>(c->serviceDemand.size()));
+		for (const auto& [category, demand] : c->serviceDemand) {
+			w.Str(category);
+			w.F32(demand);
+		}
 		w.U8(c->departed ? 1 : 0);
 		// 即时行进状态和"是否已实例化"(追加在记录最后，按项目约定没升段版本)：路径首点是当前位置，
 		// 读档后沿同一条路继续走；wasSpawned让UE侧读档后先把这些市民生成出来，见citizen.md。
@@ -1247,11 +1253,15 @@ Populace* PopulaceSaveCodec::Load(const SaveArchive& archive, Map& map,
 			// 头像。
 			c->avatar = r.Str();
 			c->avatarIndex = r.I32();
-			c->statsActive = r.U8() != 0;
-			c->satiety = r.F32();
 			c->sleepiness = r.F32();
 			c->sleeping = r.U8() != 0;
 			c->sleepUntil = SaveRefs::ReadTime(r);
+			c->sleepinessTime = SaveRefs::ReadTime(r);
+			const uint32_t demandCount = r.U32();
+			for (uint32_t k = 0; k < demandCount; k++) {
+				string category = r.Str();
+				c->serviceDemand[category] = r.F32();
+			}
 			c->departed = r.U8() != 0;
 			c->wasSpawned = r.U8() != 0;
 			// 行进目的地可能是房间或绿化区(绿化区的在记录最后读到，所以BeginWalk推迟到下面)。

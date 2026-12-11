@@ -7,7 +7,8 @@
 - Core看不到UE，所以UE特有的部分通过`WorldStepHooks`注入：脚本Change的应用(`onCitizenChanges/onOrganizationChanges`)、离城/迁入市民的Actor处理、交通停站事件的转发(`onTrafficTicked`，夹在Traffic::Tick和Story::Tick之间，顺序与原StepWorld一致)、党代会开始/结束通知的转发(`onPoliticsTicked`，紧跟在`Polit::Step`之后；UE层用`Polit::ConsumeMeetingNotices`取走并发给党员脚本)。`WorldDomains::polit`为空(没有政治域)时整段跳过。测试程序不注入就等于忽略Change。
 - 调用方负责先把`Player`时钟推进到本步时间并算好`crossedDay`；`Step`自己同步人口的当前年份。
 - **人口推进**(2026-11-27)：跨天段里`Economy::Daily`(及`onDeparted`)之后、`Immigration::Daily`之前调`Demography::Daily`(自然死亡/出生/怀孕/配对结婚同居/成年搬出，见`populace/demography.md`)，整份报告交给`hooks.onDemography`；`Step`的可选参数`demographyOut`把报告带回给调用方(UE写日汇总日志、测试统计)。
-- **两个"玩家的人"**：`controlledCitizen`=Pawn就是他时的市民，只用于扣瞌睡值；`protectedCitizen`=玩家所扮演的市民(开车/坐公交时也算，UE用`GetPlayerCitizen`)，离城判定和人口推进都跳过他，空时取`controlledCitizen`。
+- **两个"玩家的人"**：`controlledCitizen`=Pawn就是他时的市民，只用于扣瞌睡值；`protectedCitizen`=玩家所扮演的市民(开车/坐公交时也算，UE用`GetPlayerCitizen`)，离城判定、人口推进、每天的服务需求都跳过他，空时取`controlledCitizen`。
+- **玩家的服务状态**(2026-12-11)：每步在`TickSociety`之后调`Society::TickPlayerServices(protectedCitizen, now)`，按经过的游戏秒数扣他各服务大类的百分数并写回需求值，见`society/service.md`。跳时间走同一条路径。
 - 经济链只在`crossedDay`且产业/社会/地图/人口都在时才跑。账本总和校验留给调用方(UE打日志，测试做断言)。
 - `TickPopulace/TickSociety`单独暴露，跳时间"同一时刻反复Tick排空到期计时器"要用，批数上限`kTimeSkipMaxDrainRounds`(256)。
 - **跳时间的步法**(2026-11-29)：`NextTimeSkipStop(now, target)`给出下一站=`kTimeSkipMaxStepHours`(1)小时后、下一个0点、target里最早的(0点单独成站，保证每天的每日体恰好跑一次；单步要短于任何循环计时器的间隔)。UE的`AForeverFrameworkActor::RunTimeSkipBudget`、CoreTest econ套件前3天的按小时步进、perform套件的`skip15`都调它，改步长只改这一处。

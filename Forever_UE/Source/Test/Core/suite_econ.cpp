@@ -191,14 +191,11 @@ void EconSuiteBody(TestWorld& world, const TestOptions& options) {
 				departedTotal += static_cast<long long>(report.departed.size());
 				if (reporter) {
 					reporter->AccumulateIndustryDay();
-					if (report.services.count("food")) {
-						const ServiceStat& stat = report.services.at("food");
-						totals.demand += stat.demand; totals.sold += stat.sold; totals.unmet += stat.unmet; totals.revenue += stat.revenue;
-						for (const auto& [quality, sold] : stat.soldByQuality) totals.soldByQuality[quality] += sold;
-					}
-					if (report.services.count("video")) {
-						const ServiceStat& stat = report.services.at("video");
-						totals.videoDemand += stat.demand; totals.videoSold += stat.sold; totals.videoUnmet += stat.unmet; totals.videoRevenue += stat.revenue;
+					for (const auto& [category, stat] : report.services) {
+						Reporter::ServiceTotals::Service& total = totals.services[category];
+						total.demand += stat.demand; total.sold += stat.sold; total.unmet += stat.unmet; total.revenue += stat.revenue;
+						for (const auto& [quality, sold] : stat.soldByQuality) total.soldByQuality[quality] += sold;
+						total.exported += stat.exported; total.exportRevenue += stat.exportRevenue;
 					}
 					finance.turnover += report.stock.turnover; finance.volume += report.stock.volume;
 					finance.bondIssued += report.bondIssued; finance.bondRepaid += report.bondRepaid; finance.printed += report.moneyPrinted;

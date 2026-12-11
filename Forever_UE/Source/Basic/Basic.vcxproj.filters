@@ -241,6 +241,12 @@
     <ClCompile Include="society\organization_video_company.cpp">
       <Filter>society</Filter>
     </ClCompile>
+    <ClCompile Include="society\service_food.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_video.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
     <ClCompile Include="story\script_basic.cpp">
       <Filter>story</Filter>
     </ClCompile>
@@ -664,6 +670,12 @@
       <Filter>society</Filter>
     </ClInclude>
     <ClInclude Include="society\organization_video_company.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_food.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_video.h">
       <Filter>society</Filter>
     </ClInclude>
     <ClInclude Include="story\script_basic.h">

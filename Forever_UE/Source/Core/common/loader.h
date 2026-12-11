@@ -7,7 +7,7 @@
 #include <unordered_map>
 
 
-// 23个concept的导出符号表(GetModConceptDescriptors/kModDependenciesSymbol)在Dependence的common/mod.h。
+// 24个concept的导出符号表(GetModConceptDescriptors/kModDependenciesSymbol)在Dependence的common/mod.h。
 // 不include windows.h避免和UE宏冲突，句柄一律存成void*。mod参数不经过ModLoader，见loader.md
 class ModLoader {
 public:

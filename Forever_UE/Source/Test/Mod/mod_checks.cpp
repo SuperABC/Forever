@@ -17,6 +17,7 @@
 #include "society/job_factory.h"
 #include "society/organization_factory.h"
 #include "polit/party_factory.h"
+#include "society/service_factory.h"
 #include "story/script_factory.h"
 #include "industry/product_factory.h"
 #include "industry/storage_factory.h"
@@ -42,7 +43,7 @@
 using namespace std;
 
 namespace {
-	// 23个Factory，和游戏里Registry持有的是同一批类，这里是ModTest自己的实例。检查一个mod时会用到别的concept的
+	// 24个Factory，和游戏里Registry持有的是同一批类，这里是ModTest自己的实例。检查一个mod时会用到别的concept的
 	// Factory(比如组织要问"加载进来的房间类型有哪些")，所以整包传给检查函数。
 	struct AllFactories {
 		TerrainFactory terrain;
@@ -68,6 +69,7 @@ namespace {
 		AppFactory app;
 		WeaponFactory weapon;
 		PartyFactory party;
+		ServiceFactory service;
 	};
 
 	// ---- 引用收集 ----
@@ -524,6 +526,71 @@ namespace {
 		if (mod->modelScale <= 0) problems.push_back("weapon modelScale must be positive");
 	}
 
+	// 服务需求(2026-12-11)：大类和显示名不为空、权重在[0,1]；用一组财富×年龄取每天需求的样本(都要有限且不为负)，
+	// 对每个样本daily检查换算函数：端点(需求0=100%、100%=需求0、需求上限有限)、单调、需求值->百分数->需求值不变、
+	// 需求值->百分数->扣减一天(86400秒)->需求值 = 需求值+daily(超过上限按上限)。Budget只调一遍看不抛异常。见service_mod.md。
+	void ValidateConcept(AllFactories& all, ServiceMod* mod, const ModCheckContext& context, ModOutcome& outcome) {
+		vector<string>& problems = outcome.problems;
+		if (all.service.GetCategory(context.modId).empty()) problems.push_back("service declares no category (static GetCategory)");
+		if (mod->statusName.empty()) problems.push_back("service has an empty statusName");
+		CheckWeight(outcome, "service GetPower", all.service.GetPower(context.modId));
+
+		RandomScope scope(RandomRegistry::GetInstanceStream(mod));
+		const int64_t wealths[] = { -100000, 0, 100000, 200000, 500000, 1000000, 100000000 };
+		const int ages[] = { 0, 5, 10, 15, 18, 40, 80 };
+		set<float> dailies;
+		for (int64_t wealth : wealths) {
+			for (int age : ages) {
+				const float daily = mod->DailyDemand(wealth, age);
+				if (!isfinite(daily) || daily < 0.f) {
+					problems.push_back("service DailyDemand(" + to_string(wealth) + ", " + to_string(age) + ") is not a finite non-negative number");
+					continue;
+				}
+				dailies.insert(daily);
+			}
+		}
+		for (int64_t wealth : wealths) (void)mod->Budget(wealth);
+
+		auto near = [](float a, float b) { return fabs(a - b) <= 1e-3f * max(1.f, max(fabs(a), fabs(b))); };
+		auto num = [](double value) { char text[32]; snprintf(text, sizeof(text), "%g", value); return string(text); };
+		const int kSteps = 20;
+		for (float daily : dailies) {
+			const string at = " (dailyDemand " + num(daily) + ")";
+			if (!near(mod->DemandToPercent(0.f, daily), 100.f)) problems.push_back("service DemandToPercent(0) is not 100" + at);
+			if (!near(mod->PercentToDemand(100.f, daily), 0.f)) problems.push_back("service PercentToDemand(100) is not 0" + at);
+			const float maxDemand = mod->PercentToDemand(0.f, daily);
+			if (!isfinite(maxDemand) || maxDemand < 0.f) {
+				problems.push_back("service demand cap PercentToDemand(0) is not a finite non-negative number" + at);
+				continue;
+			}
+			if (daily > 0.f && maxDemand <= 0.f) problems.push_back("service demand cap PercentToDemand(0) is 0 although dailyDemand > 0" + at);
+			bool monotone = true, roundTrip = true, oneDay = true;
+			float lastPercent = 101.f, lastDemand = -1.f;
+			for (int k = 0; k <= kSteps; k++) {
+				const float demand = maxDemand * k / kSteps;
+				const float percent = mod->DemandToPercent(demand, daily);
+				if (percent > lastPercent + 1e-3f) monotone = false;
+				lastPercent = percent;
+				const float back = mod->PercentToDemand(percent, daily);
+				if (roundTrip && !near(back, demand)) {
+					roundTrip = false;
+					problems.push_back("service demand -> percent -> demand changes " + num(demand) + " into " + num(back) + at);
+				}
+				const float afterDay = mod->PercentToDemand(mod->DecayPercent(percent, 86400.0, daily), daily);
+				const float expected = min(demand + daily, maxDemand);
+				if (oneDay && !near(afterDay, expected)) {
+					oneDay = false;
+					problems.push_back("service percent decayed for one day gives demand " + num(afterDay) + " but demand " + num(demand) +
+						" plus one day is " + num(expected) + at);
+				}
+				const float demandAt = mod->PercentToDemand(100.f * (kSteps - k) / kSteps, daily);
+				if (demandAt < lastDemand - 1e-3f) monotone = false;
+				lastDemand = demandAt;
+			}
+			if (!monotone) problems.push_back("service DemandToPercent/PercentToDemand are not monotone" + at);
+		}
+	}
+
 	// 引用核对：被引用的id必须有dll提供。同一个id只报一次。
 	void CheckReferences(const ModCheckContext& context, ModOutcome& outcome) {
 		vector<string> seen;
@@ -623,6 +690,7 @@ ModTestHost::ModTestHost() : factories(new Factories()) {
 	ops.push_back(MakeOps("Apps", f, f.app, &AppFactory::CreateApp, &AppFactory::DestroyApp));
 	ops.push_back(MakeOps("Weapons", f, f.weapon, &WeaponFactory::CreateWeapon, &WeaponFactory::DestroyWeapon));
 	ops.push_back(MakeOps("Parties", f, f.party, &PartyFactory::CreateParty, &PartyFactory::DestroyParty));
+	ops.push_back(MakeOps("Services", f, f.service, &ServiceFactory::CreateService, &ServiceFactory::DestroyService));
 }
 
 ModTestHost::~ModTestHost() {

@@ -21,6 +21,7 @@
 #include "polit/polit.h"
 #include "populace/populace.h"
 #include "society/society.h"
+#include "society/service.h"
 #include "story/event.h"
 #include "story/expression.h"
 #include "story/script.h"
@@ -555,8 +556,18 @@ namespace {
 		const bool appEnabled = apps.CheckRegistered("app_empty");
 		const bool routeEnabled = Registry::Get().GetRouteFactory().CheckRegistered("route_empty");
 		const bool stationEnabled = Registry::Get().GetStationFactory().CheckRegistered("station_empty");
-		run.Check(appEnabled && routeEnabled && stationEnabled, "the placeholder app/route/station mods are enabled in this child's config",
-			string("app=") + (appEnabled ? "1" : "0") + " route=" + (routeEnabled ? "1" : "0") + " station=" + (stationEnabled ? "1" : "0"));
+		const bool serviceEnabled = Registry::Get().GetServiceFactory().CheckRegistered("service_empty");
+		run.Check(appEnabled && routeEnabled && stationEnabled && serviceEnabled, "the placeholder app/route/station/service mods are enabled in this child's config",
+			string("app=") + (appEnabled ? "1" : "0") + " route=" + (routeEnabled ? "1" : "0") + " station=" + (stationEnabled ? "1" : "0") +
+			" service=" + (serviceEnabled ? "1" : "0"));
+		// 权重为0的服务不分配给任何市民，它的大类不出现(不产生需求、暂停页不显示)。
+		bool placeholderCategory = false;
+		if (world.society) {
+			for (const Society::ServiceCategory& category : world.society->GetServiceCategories()) {
+				for (const Service* service : category.services) if (service->GetId() == "service_empty") placeholderCategory = true;
+			}
+		}
+		run.Check(!placeholderCategory, "a service with weight 0 is assigned to no citizen");
 
 		Phone phone;
 		phone.Init(360, 640);
@@ -684,8 +695,8 @@ void RunFaultSuite(const TestOptions& options) {
 				if (raw.substr(0, raw.find(' ')) != "script_empty") kept.append(JsonValue(raw));
 			}
 			root["script_mods"] = kept;
-			// 再把占位的应用/线路/站点mod启用上：它们不起作用要靠自己，不靠Core认名字(CheckPlaceholderMods)。
-			for (const char* key : { "app_mods", "route_mods", "station_mods" }) {
+			// 再把占位的应用/线路/站点/服务mod启用上：它们不起作用要靠自己，不靠Core认名字(CheckPlaceholderMods)。
+			for (const char* key : { "app_mods", "route_mods", "station_mods", "service_mods" }) {
 				JsonValue list(DATA_ARRAY);
 				if (root[key].IsArray()) for (const auto& entry : root[key]) list.append(JsonValue(entry.AsString()));
 				const string conceptName = string(key).substr(0, string(key).find('_'));

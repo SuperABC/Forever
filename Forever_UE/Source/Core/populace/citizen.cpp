@@ -300,18 +300,14 @@ void Citizen::SetPosition(float x, float y, float z) {
 
 void Citizen::ClearPosition() { hasPosition = false; }
 
-bool Citizen::IsStatsActive() const { return statsActive; }
-void Citizen::ActivateStats() {
-	CORE_RANDOM_SCOPE("core.populace");
-	if (statsActive) return;
-	statsActive = true;
-	satiety = 0.5f + GetRandom(1001) / 2000.f; // [0.5, 1]
-	sleepiness = 1.f; // 刚被操控时当作刚睡醒(不抽随机数)
-	sleeping = false;
+bool Citizen::FindServiceDemand(const string& category, float& demand) const {
+	auto it = serviceDemand.find(category);
+	if (it == serviceDemand.end()) return false;
+	demand = it->second;
+	return true;
 }
-float Citizen::GetSatiety() const { return std::round(satiety * 100.f) / 100.f; }
-void Citizen::AddSatiety(float delta) { satiety = std::min(1.f, std::max(0.f, satiety + delta)); }
-void Citizen::DecaySatiety(double days) { if (days > 0) satiety *= static_cast<float>(std::pow(0.5, days)); }
+void Citizen::SetServiceDemand(const string& category, float demand) { serviceDemand[category] = std::max(0.f, demand); }
+const std::map<string, float>& Citizen::GetServiceDemands() const { return serviceDemand; }
 
 double Citizen::SleepinessDrop(const Time& from, double seconds) {
 	if (seconds <= 0.0) return 0.0;
@@ -338,7 +334,18 @@ double Citizen::SleepHoursFor(float sleepiness) {
 
 float Citizen::GetSleepiness() const { return sleepiness; }
 void Citizen::DropSleepiness(double amount) { if (amount > 0) sleepiness = std::max(0.f, sleepiness - static_cast<float>(amount)); }
-double Citizen::GetSleepHoursNeeded() const { return statsActive ? SleepHoursFor(sleepiness) : 0.0; }
+double Citizen::GetSleepHoursNeeded() const { return SleepHoursFor(sleepiness); }
+
+void Citizen::RecoverSleepiness(const Time& now) {
+	if (sleeping && now >= sleepUntil) WakeUp();
+	if (!sleeping && sleepinessTime < now) {
+		const double hours = sleepinessTime.DifferenceInSeconds(now) / 3600.0;
+		sleepiness = static_cast<float>(std::min(1.0, sleepiness + hours * kSleepRecoverPerHour));
+	}
+	sleepinessTime = now;
+}
+
+void Citizen::SettleSleepiness(const Time& now) { sleepinessTime = now; }
 bool Citizen::IsSleeping() const { return sleeping; }
 const Time& Citizen::GetSleepUntil() const { return sleepUntil; }
 

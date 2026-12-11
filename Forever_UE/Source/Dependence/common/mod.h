@@ -130,7 +130,7 @@ struct ModConceptDescriptor {
 	const char* finishModSymbol;   // void FinishModTerrains(TerrainFactory*)
 };
 
-// 全部23个concept，顺序即配置界面Mod screen按钮的显示顺序(人为分组，不是字母序)。
+// 全部24个concept，顺序即配置界面Mod screen按钮的显示顺序(人为分组，不是字母序)。
 const std::vector<ModConceptDescriptor>& GetModConceptDescriptors();
 // 按conceptKey("Terrains")找，没有返回nullptr。
 const ModConceptDescriptor* FindModConceptDescriptor(const std::string& conceptKey);
@@ -158,7 +158,7 @@ inline ModHostBinding CurrentModHostBinding() { return { GetRandomHost(), GetDeb
 // Dependence的二进制接口版本。**Dependence有任何改动(头文件、mod.h、实现)都把它+1**：mod dll静态链接了编译那一刻的
 // Dependence，宿主只加载版本和自己一致的dll，不一致说明mod是拿旧(或新)的Dependence编的，虚表/结构体布局可能对不上，
 // 跨dll调用会读越界或崩溃。版本号编进mod dll(FOREVER_MOD_BIND_HOST导出GetDependenceVersion)，见mod.md"Dependence版本"。
-#define FOREVER_DEPENDENCE_VERSION 14
+#define FOREVER_DEPENDENCE_VERSION 16
 
 // mod dll导出的int GetDependenceVersion()：返回编这个dll时的FOREVER_DEPENDENCE_VERSION。没导出(这个机制之前编的dll)按0算。
 inline constexpr const char* kDependenceVersionSymbol = "GetDependenceVersion";

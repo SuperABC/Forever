@@ -120,6 +120,7 @@
    "route_mods" : [ "route_air --skip", "route_train --skip", "route_bus --skip" ],
    "scheduler_mods" : [ "scheduler_basic" ],
    "script_mods" : [ "script_empty", "script_test" ],
+   "service_mods" : [ "service_food", "service_video" ],
    "station_mods" : [ "station_air", "station_train", "station_bus" ],
    "storage_mods" : [
       "storage_solid",

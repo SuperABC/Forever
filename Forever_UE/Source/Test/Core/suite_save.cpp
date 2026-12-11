@@ -324,7 +324,8 @@ namespace {
 		if (outdoor) world.player->DestroyAsset(world.player->RemoveWorldAsset(outdoor->GetName()));
 	}
 
-	// 瞌睡值(暂定逻辑，只有玩家正在操控的市民扣)：分时段下降、睡眠时长公式、掉到0强制睡16小时、睡着不掉、醒来回满、放手后不扣。
+	// 瞌睡值(暂定逻辑，全体市民都有，只有玩家正在操控的市民扣)：分时段下降、睡眠时长公式、掉到0强制睡16小时、睡着不掉、醒来回满、
+	// 放手后不扣而是按每小时kSleepRecoverPerHour惰性恢复(重新操控时一次补算)、马上切回来不变。
 	// 会把世界往前推几十个小时，放在套件最后跑。
 	void CheckSleepiness(TestWorld& world) {
 		TestRun& run = TestRun::Get();
@@ -346,9 +347,8 @@ namespace {
 		Citizen* citizen = nullptr;
 		for (Citizen* candidate : world.populace->GetCitizens()) if (candidate && candidate->IsActive()) { citizen = candidate; break; }
 		if (!citizen) return;
-		run.Check(citizen->GetSleepHoursNeeded() == 0.0, "a citizen without dynamic stats never needs sleep");
-		citizen->ActivateStats();
-		run.Check(close(citizen->GetSleepiness(), 1.0) && !citizen->IsSleeping(), "activating dynamic stats starts fully awake");
+		run.Check(close(citizen->GetSleepiness(), 1.0) && !citizen->IsSleeping() && citizen->GetSleepHoursNeeded() == 0.0,
+			"every citizen starts fully awake and does not need sleep");
 
 		WorldDomains domains;
 		domains.map = world.map; domains.populace = world.populace; domains.society = world.society; domains.industry = world.industry;
@@ -372,6 +372,9 @@ namespace {
 			WorldStep::TickPopulace(domains, false, request, hooks);
 		};
 
+		// 刚开始操控的那一步只把瞌睡值结算到现在(补算没被操控期间的恢复)，不扣。
+		stepOneHour();
+		run.Check(close(citizen->GetSleepiness(), 1.0), "the first step after taking control only settles sleepiness");
 		// 醒着：只降不升，降到0被强制睡下，Core给玩家操控的市民发一条带16小时的player_sleep。
 		int hoursAwake = 0;
 		bool monotonic = true;
@@ -400,16 +403,37 @@ namespace {
 		stepOneHour();
 		run.Check(!citizen->IsSleeping() && citizen->GetSleepiness() >= 0.96f, "after the sleep ends the citizen wakes up fully rested", to_string(citizen->GetSleepiness()));
 
-		// 没在操控的市民(操控过又放手的)不扣瞌睡值：停在原处，不会被强制睡觉，也不发player_sleep。
-		hooks.controlledCitizen = nullptr;
+		// 再醒着操控10小时，让瞌睡值离满有一段距离。
+		for (int hour = 0; hour < 10; hour++) stepOneHour();
 		const float released = citizen->GetSleepiness();
-		for (int hour = 0; hour < 60; hour++) stepOneHour();
+
+		// 马上切到别人再切回来(同一时刻，A->B->A)：瞌睡值不变。
+		Citizen* other = nullptr;
+		for (Citizen* candidate : world.populace->GetCitizens()) if (candidate && candidate->IsActive() && candidate != citizen) { other = candidate; break; }
+		if (other) {
+			hooks.controlledCitizen = other;
+			WorldStep::TickPopulace(domains, false, request, hooks);
+			hooks.controlledCitizen = citizen;
+			WorldStep::TickPopulace(domains, false, request, hooks);
+			run.Check(close(citizen->GetSleepiness(), released), "switching away and straight back does not change sleepiness",
+				to_string(released) + " -> " + to_string(citizen->GetSleepiness()));
+		}
+
+		// 放手的市民不扣瞌睡值，也不会被强制睡觉；恢复是惰性的，放手期间数值停在原处。
+		hooks.controlledCitizen = nullptr;
+		for (int hour = 0; hour < 3; hour++) stepOneHour();
 		run.Check(citizen->GetSleepiness() == released && !citizen->IsSleeping() && forcedForControlled == 1,
-			"a citizen who is not being controlled keeps their sleepiness and is never forced to sleep", to_string(citizen->GetSleepiness()));
-		// 重新操控之后接着往下掉。
+			"a citizen who is not being controlled loses no sleepiness and is never forced to sleep", to_string(citizen->GetSleepiness()));
+		// 重新操控：一次补算放手以来(3小时+这一步1小时)的恢复。
 		hooks.controlledCitizen = citizen;
 		stepOneHour();
-		run.Check(citizen->GetSleepiness() < released, "sleepiness goes down again once the citizen is controlled again");
+		const double recovered = min(1.0, released + 4 * Citizen::kSleepRecoverPerHour);
+		run.Check(fabs(citizen->GetSleepiness() - recovered) < 1e-4, "taking control again recovers sleepiness for the hours spent uncontrolled",
+			to_string(released) + " -> " + to_string(citizen->GetSleepiness()) + ", expected " + to_string(recovered));
+		// 之后接着往下掉。
+		const float retaken = citizen->GetSleepiness();
+		stepOneHour();
+		run.Check(citizen->GetSleepiness() < retaken, "sleepiness goes down again once the citizen is controlled again");
 	}
 
 	// 房间局部系的约定自洽：局部yaw 0度朝向 = 局部+v方向在世界里的方向(家具"正面朝向+v")。

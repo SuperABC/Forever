@@ -56,7 +56,7 @@ namespace {
 		"spawn_actor",
 		"destroy_asset",
 		"single_damage",
-		"add_satiety",
+		"satisfy_service",
 		"area_damage",
 		"citizen_flee",
 		"send_sms",
@@ -1736,34 +1736,42 @@ const std::string& AreaDamageChange::GetWeapon() const {
 	return weapon;
 }
 
-AddSatietyChange::AddSatietyChange() :
-	Change(Kind), target(), amount() {
+SatisfyServiceChange::SatisfyServiceChange() :
+	Change(Kind), target(), category(), count() {
 
 }
 
-AddSatietyChange::AddSatietyChange(std::string target, std::string amount) :
-	Change(Kind), target(move(target)), amount(move(amount)) {
+SatisfyServiceChange::SatisfyServiceChange(std::string target, std::string category, std::string count) :
+	Change(Kind), target(move(target)), category(move(category)), count(move(count)) {
 
 }
 
-AddSatietyChange::~AddSatietyChange() {
+SatisfyServiceChange::~SatisfyServiceChange() {
 
 }
 
-void AddSatietyChange::SetTarget(std::string target) {
+void SatisfyServiceChange::SetTarget(std::string target) {
 	this->target = move(target);
 }
 
-const std::string& AddSatietyChange::GetTarget() const {
+const std::string& SatisfyServiceChange::GetTarget() const {
 	return target;
 }
 
-void AddSatietyChange::SetAmount(std::string amount) {
-	this->amount = move(amount);
+void SatisfyServiceChange::SetCategory(std::string category) {
+	this->category = move(category);
 }
 
-const std::string& AddSatietyChange::GetAmount() const {
-	return amount;
+const std::string& SatisfyServiceChange::GetCategory() const {
+	return category;
+}
+
+void SatisfyServiceChange::SetCount(std::string count) {
+	this->count = move(count);
+}
+
+const std::string& SatisfyServiceChange::GetCount() const {
+	return count;
 }
 
 CitizenFleeChange::CitizenFleeChange() :

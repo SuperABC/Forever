@@ -4,6 +4,7 @@
 
 #include "society/organization.h"
 #include "society/job.h"
+#include "society/service.h"
 #include "story/script.h"
 #include "map/component.h"
 #include "map/room.h"
@@ -13,6 +14,7 @@
 #include "common/registry.h"
 
 #include <algorithm>
+#include <map>
 #include <unordered_map>
 #include "common/error.h"
 #include "populace/populace.h"
@@ -37,18 +39,152 @@ namespace {
 		citizen->SetAcquaintanceValue(otherName, RELATION_COMPETING, clamp(GetRandomNormal(0.5f, 0.2f), 0.0f, 1.0f));
 		citizen->SetAcquaintanceValue(otherName, RELATION_RELIABILITY, clamp(GetRandomNormal(0.5f, 0.2f), 0.0f, 1.0f));
 	}
+
+	// 服务分配和需求初始值用的稳定哈希(64位FNV-1a)：只看字符串，不用随机数、不用存档，同一个市民永远得到同一个值。
+	double StableFraction(const string& text) {
+		uint64_t hash = 1469598103934665603ULL;
+		for (unsigned char ch : text) {
+			hash ^= ch;
+			hash *= 1099511628211ULL;
+		}
+		return static_cast<double>(hash >> 11) / 9007199254740992.0; // 高53位 -> [0,1)
+	}
+
+	int DayKey(const Time& time) {
+		return time.GetYear() * 512 + time.GetMonth() * 32 + time.GetDay();
+	}
 }
 
 Society::Society() :
 	organizationFactory(Registry::Get().GetOrganizationFactory()),
 	jobFactory(Registry::Get().GetJobFactory()),
-	scriptFactory(Registry::Get().GetScriptFactory()) {
+	scriptFactory(Registry::Get().GetScriptFactory()),
+	serviceFactory(Registry::Get().GetServiceFactory()) {
+	InitServices();
 }
 
 Society::~Society() {
 	for (Organization* organization : organizations) {
 		delete organization;
 	}
+	for (Service* service : services) {
+		delete service;
+	}
+}
+
+void Society::InitServices() {
+	// mod的构造函数/SetProperty里如果抽随机数，走一个专用的域流，不影响其它域。
+	CORE_RANDOM_SCOPE("core.service");
+	for (const string& id : serviceFactory.GetRegisteredIds()) {
+		ServiceMod* mod = serviceFactory.CreateService(id);
+		if (!mod) {
+			debugf(DebugLevel::Warning, "Service mod %s could not create an instance, skipped.\n", id.c_str());
+			continue;
+		}
+		services.push_back(new Service(&serviceFactory, mod, id, serviceFactory.GetCategory(id),
+			ClampModWeight(serviceFactory.GetPower(id), "service", id)));
+	}
+	// 按大类分组(大类id排序)。services已按id排序，所以每个大类里也按id排序；显示名取第一个声明的，后面不同的舍弃并警告。
+	map<string, ServiceCategory> grouped;
+	for (Service* service : services) {
+		if (service->GetCategory().empty() || service->GetPower() <= 0.f) continue;
+		ServiceCategory& category = grouped[service->GetCategory()];
+		category.id = service->GetCategory();
+		const string statusName = service->GetStatusName();
+		if (category.services.empty()) category.statusName = statusName;
+		else if (statusName != category.statusName) {
+			debugf(DebugLevel::Warning, "Service mod %s names category '%s' as \"%s\" but \"%s\" is already used, ignored.\n",
+				service->GetId().c_str(), category.id.c_str(), statusName.c_str(), category.statusName.c_str());
+		}
+		category.services.push_back(service);
+		category.totalPower += service->GetPower();
+	}
+	for (auto& [id, category] : grouped) serviceCategories.push_back(std::move(category));
+}
+
+int Society::FindServiceCategory(const string& category) const {
+	for (size_t i = 0; i < serviceCategories.size(); i++) {
+		if (serviceCategories[i].id == category) return static_cast<int>(i);
+	}
+	return -1;
+}
+
+Service* Society::AssignedService(const Citizen* citizen, size_t index) const {
+	if (!citizen || index >= serviceCategories.size()) return nullptr;
+	const ServiceCategory& category = serviceCategories[index];
+	double pick = StableFraction(citizen->GetName() + "|" + category.id) * category.totalPower;
+	for (Service* service : category.services) {
+		pick -= service->GetPower();
+		if (pick < 0.0) return service;
+	}
+	return category.services.back();
+}
+
+float Society::GetServiceDemand(const Citizen* citizen, size_t index) const {
+	if (!citizen || index >= serviceCategories.size()) return 0.f;
+	float demand = 0.f;
+	if (citizen->FindServiceDemand(serviceCategories[index].id, demand)) return demand;
+	return static_cast<float>(StableFraction(citizen->GetName() + "#" + serviceCategories[index].id));
+}
+
+int64_t Society::WealthOf(const Citizen* citizen) const {
+	return ledger.Balance(Holder::Of(citizen)) + treasury.DepositOf(citizen) + treasury.BondsOf(citizen);
+}
+
+void Society::TickPlayerServices(Citizen* player, const Time& now) {
+	PlayerServiceState& state = playerServices;
+	if (!player) {
+		state.citizen = nullptr;
+		state.hasLastTime = false;
+		return;
+	}
+	const size_t count = serviceCategories.size();
+	const int dayKey = DayKey(now);
+	if (player != state.citizen || dayKey != state.dayKey) {
+		// 换了人：从需求值算出百分数，不扣这一步；跨天：百分数不变，按新的每天需求换回需求值。
+		const bool samePlayer = player == state.citizen;
+		state.daily.resize(count);
+		state.percent.resize(count);
+		for (size_t i = 0; i < count; i++) {
+			Service* service = AssignedService(player, i);
+			state.daily[i] = service->DailyDemand(WealthOf(player), player->GetAge(now));
+			if (samePlayer) player->SetServiceDemand(serviceCategories[i].id, service->PercentToDemand(state.percent[i], state.daily[i]));
+			else state.percent[i] = service->DemandToPercent(GetServiceDemand(player, i), state.daily[i]);
+		}
+		if (!samePlayer) state.hasLastTime = false;
+		state.citizen = player;
+		state.dayKey = dayKey;
+	}
+	if (state.hasLastTime) {
+		const double seconds = state.lastTime.DifferenceInSeconds(now);
+		if (seconds > 0.0) {
+			for (size_t i = 0; i < count; i++) {
+				Service* service = AssignedService(player, i);
+				state.percent[i] = service->DecayPercent(state.percent[i], seconds, state.daily[i]);
+				player->SetServiceDemand(serviceCategories[i].id, service->PercentToDemand(state.percent[i], state.daily[i]));
+			}
+		}
+	}
+	state.lastTime = now;
+	state.hasLastTime = true;
+}
+
+bool Society::GetPlayerServicePercent(const Citizen* player, size_t index, float& percent) const {
+	if (!player || player != playerServices.citizen || index >= playerServices.percent.size()) return false;
+	percent = playerServices.percent[index];
+	return true;
+}
+
+bool Society::SatisfyService(Citizen* citizen, const string& category, float count) {
+	const int index = FindServiceCategory(category);
+	if (!citizen || index < 0) return false;
+	Service* service = AssignedService(citizen, static_cast<size_t>(index));
+	const float demand = max(0.f, GetServiceDemand(citizen, static_cast<size_t>(index)) - count);
+	citizen->SetServiceDemand(category, demand);
+	if (citizen == playerServices.citizen && static_cast<size_t>(index) < playerServices.percent.size()) {
+		playerServices.percent[index] = service->DemandToPercent(demand, playerServices.daily[index]);
+	}
+	return true;
 }
 
 double Society::GovernmentNetRatio() const {

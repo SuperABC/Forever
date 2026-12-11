@@ -14,7 +14,7 @@ const char* ShopStorage::GetName() {
 
 void ShopStorage::SetProperty() {
 	categories = { "food" };
-	capacity = 30.f; // 单个仓库房间的容量;一栋商店有很多仓库房间,全城总容量要覆盖日需求(每人1份)
+	capacity = 1000.f; // 单个超市仓库房间的容量(2026-12-11从30调到1000：一座城只有几间超市仓库，30份远不够最低档的日需求)
 	canTake = false; // 商店仓库的货只能被市民买走，物流不能搬出去
 	canPut = true;
 	serviceTypeDemand = { { "food", 1.f } };

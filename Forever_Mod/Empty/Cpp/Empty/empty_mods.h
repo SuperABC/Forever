@@ -9,6 +9,7 @@
 #include "map/zone_mod.h"
 #include "map/green_mod.h"
 #include "polit/party_mod.h"
+#include "society/service_mod.h"
 #include "map/building_mod.h"
 #include "map/component_mod.h"
 #include "map/room_mod.h"
@@ -124,6 +125,29 @@ public:
 	virtual const char* GetType() const override { return "party_empty"; }
 	virtual const char* GetName() override { return lastName.c_str(); }
 	// memberCount保持0：没有党员、没有提议、没有党代会、没有会议室。
+
+private:
+	std::string lastName;
+public:
+	// 存档保存/恢复命名计数器count，见Source/Dependence/common/mod.md。
+	virtual int GetInstanceCounter() const override { return count; }
+	virtual void SetInstanceCounter(int value) override { count = value; }
+private:
+	static int count;
+};
+
+class EmptyService : public ServiceMod {
+public:
+	FOREVER_MOD_GENERIC_UNIT_TEST("service")
+	EmptyService() { lastName = std::string("empty") + std::to_string(count++); }
+
+	static const char* GetId() { return "service_empty"; }
+	// 占位大类，权重0：Core不按它给任何市民分配，不产生需求，暂停面板也不显示。
+	static const char* GetCategory() { return "empty"; }
+	static float GetPower() { return 0.f; }
+	virtual const char* GetType() const override { return "service_empty"; }
+	virtual const char* GetName() override { return lastName.c_str(); }
+	virtual void SetProperty() override { statusName = "empty"; }
 
 private:
 	std::string lastName;

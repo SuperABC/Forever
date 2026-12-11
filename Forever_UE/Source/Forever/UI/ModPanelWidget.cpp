@@ -19,7 +19,7 @@ void UModPanelWidget::NativeConstruct() {
 		AddDllPathButton->OnClicked.AddDynamic(this, &UModPanelWidget::HandleAddDllPathClicked);
 	}
 
-	// 中列的21个concept按钮按GetModConceptDescriptors()的固定顺序生成一次——这张表的内容
+	// 中列的24个concept按钮按GetModConceptDescriptors()的固定顺序生成一次——这张表的内容
 	// 运行期不会变，不需要跟着RefreshDllList/RefreshModList重新生成。
 	if (ConceptList && ConceptButtonClass) {
 		ConceptList->ClearChildren();

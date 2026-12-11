@@ -157,6 +157,9 @@
 #include "polit/party_factory.h"
 #include "polit/party_republican.h"
 #include "polit/party_democratic.h"
+#include "society/service_factory.h"
+#include "society/service_food.h"
+#include "society/service_video.h"
 
 #pragma comment(lib, "Dependence.lib")
 
@@ -358,6 +361,23 @@ extern "C" __declspec(dllexport) void RegisterModParties(PartyFactory* factory) 
 		[](PartyMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModParties(PartyFactory* factory) {
+}
+
+extern "C" __declspec(dllexport) void* GetModServices() {
+	static vector<string> mods = { FoodService::GetId(), VideoService::GetId() };
+	return (void*)&mods;
+}
+extern "C" __declspec(dllexport) void RegisterModServices(ServiceFactory* factory) {
+	factory->RegisterService(FoodService::GetId(),
+		[](const std::string&) -> ServiceMod* { return new FoodService(); },
+		[](ServiceMod* m) { delete m; },
+		&FoodService::GetCategory, &FoodService::GetPower);
+	factory->RegisterService(VideoService::GetId(),
+		[](const std::string&) -> ServiceMod* { return new VideoService(); },
+		[](ServiceMod* m) { delete m; },
+		&VideoService::GetCategory, &VideoService::GetPower);
+}
+extern "C" __declspec(dllexport) void FinishModServices(ServiceFactory* factory) {
 }
 
 extern "C" __declspec(dllexport) void* GetModBuildings() {

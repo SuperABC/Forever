@@ -181,7 +181,7 @@ Player相关的C++类(`ForeverCharacter`/`ForeverPlayerController`/`ForeverPlaye
 
 ### 兜底和怎么发现问题
 
-- `UnloadMods`卸载前会数23个Factory里还活着的mod实例。还有活实例的dll**不卸载**(连同它的注册项一起留下),其余照常卸载,并在`Forever.log`里打一条`LogForeverCore: Warning: Registry::UnloadMods: ... still alive after the game ended (leak)`,写明是哪个mod id、几个实例、留下了哪个dll。**看到这条就是有东西没跟着一局结束销毁,要去修,不是正常现象。**
+- `UnloadMods`卸载前会数24个Factory里还活着的mod实例。还有活实例的dll**不卸载**(连同它的注册项一起留下),其余照常卸载,并在`Forever.log`里打一条`LogForeverCore: Warning: Registry::UnloadMods: ... still alive after the game ended (leak)`,写明是哪个mod id、几个实例、留下了哪个dll。**看到这条就是有东西没跟着一局结束销毁,要去修,不是正常现象。**
 - 这个兜底只看得见mod实例。别处存下的函数指针、字符串指针它发现不了——所以上面几条规则要靠写代码时自己守。
 - Core这一侧由CoreTest的`unload`套件查:销毁世界后没有活着的`Script`和mod实例、dll确实离开进程、内存不逐轮上涨、卸载重载后同种子的世界和第一次一致。UE这一侧没有自动化测试,靠"进游戏→退回菜单→再进游戏"多试几轮,并留意上面那条警告。
 

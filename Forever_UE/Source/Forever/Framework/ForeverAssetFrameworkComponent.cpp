@@ -13,6 +13,7 @@
 #include "Framework/ForeverPopulaceFrameworkComponent.h"
 #include "populace/populace.h"
 #include "populace/citizen.h"
+#include "society/society.h"
 
 #include "player/player.h"
 #include "player/asset.h"
@@ -819,11 +820,11 @@ void UForeverAssetFrameworkComponent::FlushPendingDestroy() {
 	}
 }
 
-void UForeverAssetFrameworkComponent::ApplyAddSatiety(const AddSatietyChange* change, const ScriptContext& context) {
+void UForeverAssetFrameworkComponent::ApplySatisfyService(const SatisfyServiceChange* change, const ScriptContext& context) {
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
-	if (!framework) return;
+	if (!framework || !framework->GetSociety()) return;
 
-	// target留空=玩家当前操控的市民；写了姓名就按姓名找(不要求已实例化，饱食度是Core数据)。
+	// target留空=玩家当前操控的市民；写了姓名就按姓名找(不要求已实例化，服务需求是Core数据)。
 	Citizen* citizen = nullptr;
 	const std::string targetName = change->GetTarget().empty() ? std::string() : ToString(EvaluateExpression(change->GetTarget(), context));
 	if (targetName.empty()) {
@@ -832,10 +833,12 @@ void UForeverAssetFrameworkComponent::ApplyAddSatiety(const AddSatietyChange* ch
 		citizen = framework->GetPopulace()->FindCitizenByName(targetName);
 	}
 	if (!citizen) {
-		UE_LOG(LogTemp, Warning, TEXT("add_satiety: no target citizen (\"%s\"), skipped."), UTF8_TO_TCHAR(targetName.c_str()));
+		UE_LOG(LogTemp, Warning, TEXT("satisfy_service: no target citizen (\"%s\"), skipped."), UTF8_TO_TCHAR(targetName.c_str()));
 		return;
 	}
-	const float amount = static_cast<float>(ToDouble(EvaluateExpression(change->GetAmount(), context)));
-	citizen->ActivateStats(); // 未实例化动态属性则先实例化
-	citizen->AddSatiety(amount);
+	const std::string category = ToString(EvaluateExpression(change->GetCategory(), context));
+	const float count = static_cast<float>(ToDouble(EvaluateExpression(change->GetCount(), context)));
+	if (!framework->GetSociety()->SatisfyService(citizen, category, count)) {
+		UE_LOG(LogTemp, Warning, TEXT("satisfy_service: no enabled service in category \"%s\", skipped."), UTF8_TO_TCHAR(category.c_str()));
+	}
 }

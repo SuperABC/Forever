@@ -6,6 +6,7 @@
 #include "map/zone_factory.h"
 #include "map/green_factory.h"
 #include "polit/party_factory.h"
+#include "society/service_factory.h"
 #include "map/building_factory.h"
 #include "map/component_factory.h"
 #include "map/room_factory.h"
@@ -29,6 +30,7 @@
 int EmptyZone::count = 0;
 int EmptyGreen::count = 0;
 int EmptyParty::count = 0;
+int EmptyService::count = 0;
 int EmptyBuilding::count = 0;
 int EmptyRoom::count = 0;
 
@@ -43,6 +45,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ "zone_empty", {} },
 		{ "green_empty", {} },
 		{ "party_empty", {} },
+		{ "service_empty", {} },
 		{ "building_empty", {} },
 		{ "component_empty", {} },
 		{ "room_empty", { "component_empty" } }, // 自带component(GetComponent)
@@ -124,6 +127,19 @@ extern "C" __declspec(dllexport) void RegisterModParties(PartyFactory* factory) 
 		[](PartyMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModParties(PartyFactory* factory) {
+}
+
+extern "C" __declspec(dllexport) void* GetModServices() {
+	static std::vector<std::string> mods = { "service_empty" };
+	return (void*)&mods;
+}
+extern "C" __declspec(dllexport) void RegisterModServices(ServiceFactory* factory) {
+	factory->RegisterService(EmptyService::GetId(),
+		[](const std::string&) -> ServiceMod* { return new EmptyService(); },
+		[](ServiceMod* m) { delete m; },
+		&EmptyService::GetCategory, &EmptyService::GetPower);
+}
+extern "C" __declspec(dllexport) void FinishModServices(ServiceFactory* factory) {
 }
 
 extern "C" __declspec(dllexport) void* GetModBuildings() {

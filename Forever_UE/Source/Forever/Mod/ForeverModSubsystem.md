@@ -13,7 +13,7 @@
   - 为什么必须是Plugin而不是普通文件夹：UE资产只能通过已注册的挂载点访问，原始文件夹不是合法的挂载对象。详见`Source/Core/common/config.md`"GetPlugins/GetPakFiles"一节。
 - **`Initialize()`和`MountModContent()`拆成两阶段**：前者只读取/回退扫描，给配置界面(Story/Mod/Resource三screen)立刻有数据可展示；后者才有副作用，推迟到用户在配置界面点"开始游戏"、`ValidateAndStartGame`的依赖校验全部通过之后才执行，校验失败不会触碰任何真实状态。
 - **用`UGameInstanceSubsystem`而不是塞进`AForeverPlayerGameMode::BeginPlay`**：参照`UForeverKeyBindingSubsystem`的既定模式，生命周期覆盖菜单关卡→`OpenLevel`切到`World.World`的整个过程，不受关卡切换影响。
-- **这里不创建任何Factory、不创建mod实例**：mod能不能注册、参数能不能传到，由ModTest(`Source/Test/Mod`，枚举全部23个concept的mod、逐个创建实例跑`UnitTest`)和CoreTest的mods套件(Core的`Registry`认不认得)覆盖。在UE里重复做一遍只会让每个mod的命名计数器多走一格。
+- **这里不创建任何Factory、不创建mod实例**：mod能不能注册、参数能不能传到，由ModTest(`Source/Test/Mod`，枚举全部24个concept的mod、逐个创建实例跑`UnitTest`)和CoreTest的mods套件(Core的`Registry`认不认得)覆盖。在UE里重复做一遍只会让每个mod的命名计数器多走一格。
 
 ## 蓝图接口版本(2026-12-10)
 

@@ -871,9 +871,9 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			change = new PlayerSleepChange(obj["hour"].AsString());
 			break;
 		}
-		case ChangeKind::AddSatiety: {
+		case ChangeKind::SatisfyService: {
 			// target省略=玩家当前操控的市民。
-			change = new AddSatietyChange(obj["target"].AsString(), obj["amount"].AsString());
+			change = new SatisfyServiceChange(obj["target"].AsString(), obj["category"].AsString(), obj["count"].AsString());
 			break;
 		}
 		case ChangeKind::AreaDamage: {

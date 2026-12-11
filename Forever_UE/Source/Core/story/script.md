@@ -144,9 +144,9 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 `BuildEvent`新增`weapon_fire`(`weapon_type`可省略)(当时还有弹射物专用的`projectile_hit`，2026-12-10换成通用的`actor_event`)；`BuildChanges`新增`single_damage`(`target`/`damage`/`source`/`weapon`/`part`)、`area_damage`(`position`/`radius`/`damage`/`occlusion`/`power`/`source`/`weapon`)，
 `spawn_effect`多读`position`/`normal`。`ScriptOwnerKind`新增`Weapon`：`Weapon::EnsureScript`创建的武器脚本(稳定键`weapon:<武器id>`，不进存档)。详见`Dependence/story/event.md`/`change.md`。
 
-## use_asset / add_satiety（2026-11-18）
+## use_asset / satisfy_service（2026-11-18，2026-12-11 add_satiety换成satisfy_service）
 
-`BuildEvent`新增`use_asset`(无过滤字段)，`BuildChanges`新增`add_satiety`(`target`省略=玩家当前操控的市民，`amount`)。详见`Dependence/story/event.md`、`change.md`。
+`BuildEvent`新增`use_asset`(无过滤字段)，`BuildChanges`新增`satisfy_service`(`target`省略=玩家当前操控的市民，`category`，`count`)。详见`Dependence/story/event.md`、`change.md`。
 
 `BuildEvent`新增`citizen_injured`/`flee_start`/`flee_end`，`BuildChanges`新增`citizen_flee`(缺name/from抛异常)。
 2026-11-27：`BuildEvent`新增`player_decease`/`player_revive`(只有`name`过滤字段，可省略)，见`Dependence/story/event.md`。

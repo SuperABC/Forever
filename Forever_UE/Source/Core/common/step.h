@@ -38,7 +38,8 @@ struct WorldStepHooks {
 	std::function<void(Organization*, const std::vector<Change*>&)> onOrganizationChanges;
 	// 玩家当前控制的市民(Pawn就是他时)：只有他扣瞌睡值，见Populace::Tick。
 	const Citizen* controlledCitizen = nullptr;
-	// 玩家所扮演的市民(开车/坐公交时也算)：他所在的户不会被判离城，他不会自然死亡、不配对、不搬家。空=取controlledCitizen。
+	// 玩家所扮演的市民(开车/坐公交时也算)：他所在的户不会被判离城，他不会自然死亡、不配对、不搬家；他的服务需求不按天涨、
+	// 不自动购买，而是按百分数实时扣(Society::TickPlayerServices)。空=取controlledCitizen。
 	const Citizen* protectedCitizen = nullptr;
 	// 本月整户离城的市民(Economy::Daily产出)。
 	std::function<void(Citizen*)> onDeparted;
