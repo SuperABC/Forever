@@ -16,7 +16,8 @@
 	// 章节：0-5(开场、基础操作、对话、物品、手机、出门)，6-10(地图导航、商店、打工、开车停车、战斗)，
 	// 11-16(公交、火车、飞机、船与游泳、睡觉与天气、结束)。
 	// 第6-10章的全局变量：tut_shop(商店房间)、tut_shop_room(打开商店界面时所在的房间)、tut_garage(上车时的车库)、tut_parking(开车的目的地停车场)。
-	// 第12-14章：tut_station/tut_airport/tut_port是楼地址，导航终点接" 00000"(1楼第一间：门牌号是楼层号+4位序号，1楼是第0层、序号从0开始)。
+	// 第12-14章：tut_station/tut_airport/tut_port是楼地址(火车站、机场取离玩家最近的：record_object policy nearest)，导航终点接门牌号(楼层号+4位序号，1楼是第0层、序号从0开始)：
+	// 火车站" 20000"=3楼候车室，机场" 10000"=2楼候机厅，港口" 00000"=1楼第一间。
 	"names": [ "陈安", "林夏", "周强", "吴明" ],
 	"global_settings": { "time_flow_ratio": 2 },
 	"milestones": [
@@ -92,11 +93,14 @@
 			"goal": "",
 			"changes": [
 				{ "type": "set_value", "variable": "tut_guard_cd", "value": "1" },
+				// 被拉回的次数：后台对话只在第一次说(changes先于dialogs执行，第一次这里变成1)，免得反复拉回时后台对话堆起来。
+				{ "type": "set_value", "variable": "tut_guard_times", "value": "$$tut_guard_times + 1" },
 				{ "type": "teleport_player", "destination": "$$tut_home" },
 				{ "type": "create_timer", "name": "\"tut_guard_cd\"", "time": "\"00:00:05\"", "mode": "\"real\"" }
 			],
 			"dialogs": [
 				{
+					"condition": "$$tut_guard_times == 1",
 					"list": [
 						{ "speaker": "\"林夏\"", "content": "\"你要听话！我还没说可以出门呢。\"", "label": "", "voice": "\"tutorial_cb80fe8976f2.mp3\"", "background": 3, "interrupt": true }
 					]
@@ -126,10 +130,13 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "grant_asset", "asset_type": "\"asset_burger\"", "count": "1" }
+				{ "type": "grant_asset", "asset_type": "\"asset_burger\"", "count": "1" },
+				// 要汉堡的次数：后台对话只在第一次说(同tut_stay_guard)。
+				{ "type": "set_value", "variable": "tut_burger_times", "value": "$$tut_burger_times + 1" }
 			],
 			"dialogs": [
 				{
+					"condition": "$$tut_burger_times == 1",
 					"list": [
 						{ "speaker": "\"林夏\"", "content": "\"给你。吃完了随时再来找我要。\"", "label": "", "voice": "\"tutorial_3b031de1dae4.mp3\"", "background": 3 }
 					]
@@ -1273,7 +1280,7 @@
 
 		// ---------------- 12 火车 ----------------
 		{
-			// 火车站楼的1楼第一间(门牌号"<楼层><4位序号>"，1楼是第0层、序号从0开始，所以是00000)当导航终点。
+			// 离玩家最近的火车站(record_object policy nearest)，3楼候车室当导航终点(门牌号"<楼层><4位序号>"，1楼是第0层、序号从0开始，3楼第一间是20000)。
 			"milestone": "tut_train_intro",
 			"triggers": [ { "type": "speaking_finish", "label": "\"tut_bus_done\"" } ],
 			"visible": false,
@@ -1281,8 +1288,8 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "record_object", "object": "\"building\"", "kind": "\"building_train_station\"", "policy": "\"first\"", "variable": "tut_station" },
-				{ "type": "visualize_navigation", "address": "$$tut_station + \" 00000\"" },
+				{ "type": "record_object", "object": "\"building\"", "kind": "\"building_train_station\"", "policy": "\"nearest\"", "variable": "tut_station" },
+				{ "type": "visualize_navigation", "address": "$$tut_station + \" 20000\"" },
 				{ "type": "create_timer", "name": "\"tut_train_intro_hint_to\"", "time": "\"00:00:20\"", "mode": "\"real\"" }
 			],
 			"dialogs": [
@@ -1405,6 +1412,7 @@
 
 		// ---------------- 13 飞机(只教坐，不教开) ----------------
 		{
+			// 离玩家最近的机场，2楼候机厅(2楼第一间，门牌号10000)当导航终点。
 			"milestone": "tut_plane_intro",
 			"triggers": [ { "type": "speaking_finish", "label": "\"tut_train_done\"" } ],
 			"visible": false,
@@ -1412,8 +1420,8 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "record_object", "object": "\"building\"", "kind": "\"building_airport\"", "policy": "\"first\"", "variable": "tut_airport" },
-				{ "type": "visualize_navigation", "address": "$$tut_airport + \" 00000\"" },
+				{ "type": "record_object", "object": "\"building\"", "kind": "\"building_airport\"", "policy": "\"nearest\"", "variable": "tut_airport" },
+				{ "type": "visualize_navigation", "address": "$$tut_airport + \" 10000\"" },
 				{ "type": "create_timer", "name": "\"tut_plane_intro_hint_to\"", "time": "\"00:00:20\"", "mode": "\"real\"" }
 			],
 			"dialogs": [

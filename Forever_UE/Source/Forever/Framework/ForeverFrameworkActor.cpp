@@ -1297,8 +1297,9 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 		APawn* playerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 		if (const AVehicleElement* vehicleElement = Cast<AVehicleElement>(playerPawn)) currentVehicle = vehicleElement->GetVehicle();
 		else if (const ATransitVehicleElement* transitElement = Cast<ATransitVehicleElement>(playerPawn)) currentVehicle = transitElement->GetVehicle();
+		const FVector pawnLocation = playerPawn ? playerPawn->GetActorLocation() : FVector::ZeroVector;
 		storyFramework->UpdatePlayerLocation(currentRoom ? currentRoom->GetAddress() : std::string(),
-			currentVehicle ? currentVehicle->GetName() : std::string());
+			currentVehicle ? currentVehicle->GetName() : std::string(), playerPawn ? &pawnLocation : nullptr);
 	}
 
 	// 固定key(不是-1)让每帧原地刷新同一行;显示1秒避免偶尔跳帧闪烁。

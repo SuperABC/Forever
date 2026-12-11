@@ -95,7 +95,9 @@ public:
 	// 玩家所在房间的地址(Player::GetCurrentRoom()->GetAddress()，不在房间里为空)和所在载具名(驾驶或搭乘，步行为空)：
 	// AForeverFrameworkActor::Tick每帧调，第一次和变化时写系统变量system.player.address/system.player.vehicle。
 	// 和system.player.room(房间名，不唯一)不同，address可以直接和record_object拿到的地址比较，脚本用real计时器轮询判断"到没到"。
-	void UpdatePlayerLocation(const std::string& address, const std::string& vehicle);
+	// position是玩家当前操控的Pawn的世界坐标(UE厘米)，写成system.player.position="(x, y, z)"+.x/.y/.z(同其它vec3)，
+	// 挪动超过10厘米才重写；record_object的policy "nearest"按它找最近的。没有Pawn时传nullptr，保持上次的值。
+	void UpdatePlayerLocation(const std::string& address, const std::string& vehicle, const FVector* position = nullptr);
 
 	// 所有脚本(主线在最前)里active里程碑的goal/description，拼成"目标：…\n详细内容：…"多行文字(Script::GetTask)，没有就返回空串。
 	// Tab暂停页打开时调一次(要遍历全部脚本，别每帧调)。
@@ -393,6 +395,8 @@ private:
 	std::string playerAddressWritten;
 	std::string playerVehicleWritten;
 	bool playerLocationWritten = false;
+	FVector playerPositionWritten = FVector::ZeroVector;
+	bool playerPositionWrittenOnce = false;
 
 	// 全局设置字典同步进system.setting.*的进度(UpdateSystemTime里，字典的变更计数变了才重写)。
 	bool settingsSynced = false;

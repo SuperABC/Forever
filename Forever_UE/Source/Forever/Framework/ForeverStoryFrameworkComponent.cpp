@@ -140,7 +140,7 @@ void UForeverStoryFrameworkComponent::UpdatePlayerName(const string& name) {
 	CORE_GUARD_END
 }
 
-void UForeverStoryFrameworkComponent::UpdatePlayerLocation(const string& address, const string& vehicle) {
+void UForeverStoryFrameworkComponent::UpdatePlayerLocation(const string& address, const string& vehicle, const FVector* position) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::UpdatePlayerLocation")
 	if (!story || !story->GetSystemScript()) return;
 	Script* systemScript = story->GetSystemScript();
@@ -153,6 +153,16 @@ void UForeverStoryFrameworkComponent::UpdatePlayerLocation(const string& address
 		systemScript->SetValue("player.vehicle", ValueType(vehicle));
 	}
 	playerLocationWritten = true;
+	if (position && (!playerPositionWrittenOnce || FVector::DistSquared(*position, playerPositionWritten) > 100.f)) {
+		playerPositionWritten = *position;
+		playerPositionWrittenOnce = true;
+		char text[128];
+		snprintf(text, sizeof(text), "(%g, %g, %g)", position->X, position->Y, position->Z);
+		systemScript->SetValue("player.position", ValueType(string(text)));
+		systemScript->SetValue("player.position.x", ValueType(static_cast<double>(position->X)));
+		systemScript->SetValue("player.position.y", ValueType(static_cast<double>(position->Y)));
+		systemScript->SetValue("player.position.z", ValueType(static_cast<double>(position->Z)));
+	}
 	CORE_GUARD_END
 }
 

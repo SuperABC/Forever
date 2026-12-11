@@ -17,6 +17,7 @@
    ],
    "building_mods" : [
       "building_residence_high",
+      "building_residence_middle",
       "building_burger_factory",
       "building_farm",
       "building_ranch",

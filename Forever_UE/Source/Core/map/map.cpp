@@ -4234,14 +4234,21 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 		string policy = ToString(EvaluateExpression(record->GetPolicy(), context));
 		vector<string> candidates;
 		unordered_map<string, const Room*> candidateRooms; // object为room时：地址 -> 房间，选中后展平它的字段
+		unordered_map<string, pair<float, float>> candidatePositions; // 地址 -> 世界平面坐标(地图单位)，policy nearest用
 		if (object == "zone") {
 			for (const auto& [name, zone] : zones) {
-				if (zone && (kind.empty() || zone->GetType() == kind)) candidates.push_back(zone->GetAddress());
+				if (zone && (kind.empty() || zone->GetType() == kind)) {
+					candidates.push_back(zone->GetAddress());
+					candidatePositions[zone->GetAddress()] = { zone->GetPosX(), zone->GetPosY() };
+				}
 			}
 		}
 		else if (object == "building") {
 			for (const auto& [name, building] : buildings) {
-				if (building && (kind.empty() || building->GetType() == kind)) candidates.push_back(building->GetAddress());
+				if (building && (kind.empty() || building->GetType() == kind)) {
+					candidates.push_back(building->GetAddress());
+					candidatePositions[building->GetAddress()] = { building->GetPosX(), building->GetPosY() };
+				}
 			}
 		}
 		else if (object == "room") {
@@ -4251,6 +4258,7 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 					if (room && (kind.empty() || room->GetType() == kind)) {
 						candidates.push_back(room->GetAddress());
 						candidateRooms[room->GetAddress()] = room;
+						candidatePositions[room->GetAddress()] = building->LocalToWorld(room->GetPosX(), room->GetPosY());
 					}
 				}
 			}
@@ -4263,6 +4271,24 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 		if (!candidates.empty()) {
 			sort(candidates.begin(), candidates.end());
 			address = policy == "random" ? candidates[GetRandom(static_cast<int>(candidates.size()))] : candidates.front();
+			if (policy == "nearest") {
+				// 离玩家最近(平面直线距离，同距离取排序靠前的)：玩家坐标是UE层每帧同步的system.player.position(UE厘米)，
+				// 地图单位1=10米=1000厘米。还没同步过(没有玩家Pawn)就退化成first并打警告。
+				const ValueType* px = context.system ? context.system->FindValue("player.position.x") : nullptr;
+				const ValueType* py = context.system ? context.system->FindValue("player.position.y") : nullptr;
+				if (px && py) {
+					const float x = static_cast<float>(ToDouble(*px)) / 1000.f, y = static_cast<float>(ToDouble(*py)) / 1000.f;
+					float best = numeric_limits<float>::max();
+					for (const string& candidate : candidates) {
+						const pair<float, float>& at = candidatePositions[candidate];
+						const float d = (at.first - x) * (at.first - x) + (at.second - y) * (at.second - y);
+						if (d < best) { best = d; address = candidate; }
+					}
+				}
+				else {
+					debugf(DebugLevel::Warning, "record_object: policy \"nearest\" but system.player.position is not set, using the first one.\n");
+				}
+			}
 		}
 		else {
 			debugf(DebugLevel::Warning, "record_object: no %s of kind \"%s\" found.\n", object.c_str(), kind.c_str());

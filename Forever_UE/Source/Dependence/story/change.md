@@ -107,7 +107,7 @@ Core在瞌睡值掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 
 `{"type":"record_object","object":"\"building\"","kind":"\"building_wxdj\"","policy":"\"first\"","variable":"wxdj_home"}`
 ——脚本里拿园区/建筑/房间地址的唯一途径，不用C++ mod发`Get "building list"`。`object`(表达式)是类别，目前
-`zone`/`building`/`room`，以后可扩展；`kind`是mod type(留空不限)；`policy`是`first`(默认，候选地址排序后取第一个)或`random`；
+`zone`/`building`/`room`，以后可扩展；`kind`是mod type(留空不限)；`policy`是`first`(默认，候选地址排序后取第一个)、`random`或`nearest`(2026-12-11：离玩家最近的，按平面直线距离；玩家坐标取UE每帧同步的`system.player.position`，还没同步过就退化成`first`并打警告；园区/建筑按中心、房间按房间中心算)；
 `variable`是结果变量(规则同`set_value`)，值为`GetAddress()`，找不到写空串并打警告。执行在`Map::ApplyChange`。
 房间地址用隐式拼接：`$$wxdj_home + " 00001"`。
 - **结果展平**(2026-11-29，规则同`request_get`)：写之前先把`variable`整棵清掉(`RemoveValue(recursive)`)，`variable`本身是地址，附加字段挂在它下面，不同`object`字段不同。目前只有`room`有附加字段：
