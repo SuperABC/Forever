@@ -95,6 +95,14 @@
 `Populace::InitNames()`)问`Config::GetUniqueConceptMod`；`Config`层面另有
 `NormalizeUniqueConcepts()`保证这两个`"<concept>_mods"`数组里至多一项，见`config.md`。
 
+## 权重上限：`ClampModWeight`(2026-12-11)
+
+mod自定义的抽签权重一律限制在[0,1]，防止mod作者写很大的权重让自己的东西出现得多。范围包括：建筑`GetPower(area)`、绿化`GetPowerFree`/`GetPowerLinked`、日程`GetPower`、组织`GetPower`、房间tag权重(`GetTags`)。
+
+- **游戏运行时**：Core里所有用这些权重的地方(`Map::PickRandomBuildingId`、建筑候选登记`AddCandidate`、绿化区选mod、`Populace::AssignSchedulers`、`Society`选组织、`Building::PickTaggedRoom`)都先过`ClampModWeight(weight, kind, id, detail)`：超出[0,1]夹紧(NaN按0)并`debugf`一条Warning。同一(kind, id, detail, 原值)只警告一次(进程内静态表，带原值是因为mod dll每局重新加载，改了值还会再提示)。Dependence的Factory照旧返回mod的原值，ModTest要看原值。
+- **测试**：ModTest的`ValidateConcept`(`Test/Mod/mod_checks.cpp`的`CheckWeight`)对每个建筑(除`AREA_PLACEHOLDER`外每个分区)、绿化、日程、组织、房间tag检查原值在[0,1]，超出算失败。
+- 概率类字段(`stateOwnedChance`)不算权重，本来就要求在[0,1]，不在这条规则里。
+
 ## 依赖关系
 
 - 依赖：`common/loader.h`(`ModLoader`)、`common/config.h`(`Config::GetMods`/`GetConceptMods`)、21个

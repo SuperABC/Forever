@@ -14,7 +14,7 @@
   - `RandomPoint(x,y)`：多边形内均匀随机一点，首次调用耳切三角化并缓存，之后O(log t)、无拒绝采样。
   - `GetPolygonArea()`、`AddCircle/AddDecoration/AddTreeSingle/Line/Area`。
   - 内部随机统一用`GetRandom`，Core在mod实例的`RandomScope(GetInstanceStream(mod))`里调`Layout`，所以同种子重现。
-- **子类还要提供两个static查询**(基类不声明，经`RegisterGreen`登记成函数指针)：`static float GetPowerFree()`、`static float GetPowerLinked()`，权重0=这类绿化区不选它。
+- **子类还要提供两个static查询**(基类不声明，经`RegisterGreen`登记成函数指针)：`static float GetPowerFree()`、`static float GetPowerLinked()`，权重0=这类绿化区不选它。**权重必须在[0,1]**(2026-12-11)：ModTest检查，游戏运行时Core用`ClampModWeight`夹紧到[0,1]并警告(见`Core/common/registry.md`"权重上限")。
 - **命名**：`GetName`=类型+静态计数(无空格，地址按空白切)；`GetInstanceCounter/SetInstanceCounter`随存档保存。读档时mod是空实例，Core从存档恢复圆/装饰物快照，**不重跑Layout**。
 
 ## 依赖关系

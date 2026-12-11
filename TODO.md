@@ -12,6 +12,7 @@
 - [ ] **仓库要有收入**：仓储公司(`organization_storage`)现在只有工资和库房房租支出，没有收入；货物进出库时按批发价同价买卖，不赚钱，亏损只能靠增发股票补。要给仓库设计收入，比如按存放量/天向货主收仓储费，或进出库差价（`Basic/society/organization_storage.md`、`Basic/industry/storage_solid.md`、`Core/society/settlement.cpp`）。
 
 - [ ] **市民需求可定制化**：每日需求的服务类型现在写死在 Core 里（`kMealServiceType="food"`、`kVideoServiceType="video"`，视频需求的财富阈值 `kVideoWealthLow/High` 是 2000 元/5000 元，位置 [economy.cpp:34-38](Forever_UE/Source/Core/society/economy.cpp:34)、284、311-313）。"市民需要什么服务、需要多少"应该由餐厅、视频公司这类 mod 声明，比如让 `SchedulerMod` 或一个新的需求声明接口返回"(服务类型, 份数, 预算规则)"列表，Core 只做撮合；现在换一套组织 mod 后仍然只会产生这两种需求。
+- [ ] **日程(scheduler)支持固定数量分配**：现在 `Populace::AssignSchedulers` 只按各 scheduler mod 的 `GetPower` 权重(已限制在[0,1]，见 `Core/common/registry.md`"权重上限")对全体市民按 CDF 抽签。要支持"全城固定 N 个人分配这个 scheduler"(比如只有 1 个人)：先按数量分出这 N 个人，权重再置 0 表示之后不会再有人被分配成它(包括运行时出生/迁入的新市民)。接口形式(新的 static 函数还是数量字段)、挑哪 N 个人、存档里怎么记已分配的人数都还没定。
 - [ ] **载具分配可定制化**：`AssignVehicles` 写死成年市民 20% 概率分一辆 `"car"`、组织随机 1-5 次分 `"truck"`（[traffic.cpp:567-568](Forever_UE/Source/Core/traffic/traffic.cpp:567)、587-588），这是 Core 里仅剩的两个载具种类名。应该由 mod 声明"谁拥有哪类车、概率多少"（比如 `OrganizationMod`/`SchedulerMod` 上的字段，或车辆 mod 注册时带"适用所有者"），Core 只负责找车位和建资产。顺带：这里的成年年龄用的是自己的 `kAdultAge = 18`（35 行），经济和选举用的是可调政策 `GovernmentPolicy::adultAge`，两处会不一致。
 - [ ] **动态属性应用到所有市民**（`Core/populace/citizen.md`）
   - 现在只有被玩家操控过的市民才有饱食度、瞌睡值；瞌睡值更窄，只有正在操控的那个才扣。别的市民不会饿、不会困。

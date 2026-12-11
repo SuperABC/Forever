@@ -151,7 +151,7 @@ void Society::Init(const vector<Component*>& components) {
 			}
 			if (satisfied) {
 				candidates.push_back(id);
-				weights.push_back(organizationFactory.GetPower(id));
+				weights.push_back(ClampModWeight(organizationFactory.GetPower(id), "organization", id));
 			}
 		}
 		if (candidates.empty()) break;

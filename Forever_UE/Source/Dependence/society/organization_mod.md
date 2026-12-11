@@ -7,7 +7,7 @@
 ## 关键设计
 
 - **Dependence层看不到`Job`/`Component`/`Room`/`Citizen`这些Core类**(Core依赖Dependence，反过来不行)，所以接口只用字符串/int/`Time`/`Change*`表达"要什么""配什么"，真正的`Component`/`Room`遍历和`new Job(...)`全部在Core侧的`Organization`类里做，见`Core/society/organization.md`。
-- **`GetPower()`**是static，通过`OrganizationFactory::RegisterOrganization`的`PowerFunc`登记，不是mod实例方法：`Society::Init`要对着每个`Component`实例x每种已注册组织类型做加权判断，不能为每个组合构造实例。
+- **`GetPower()`**是static，通过`OrganizationFactory::RegisterOrganization`的`PowerFunc`登记，不是mod实例方法：`Society::Init`要对着每个`Component`实例x每种已注册组织类型做加权判断，不能为每个组合构造实例。**权重必须在[0,1]**(2026-12-11)：ModTest检查，游戏运行时Core用`ClampModWeight`夹紧到[0,1]并警告(见`Core/common/registry.md`"权重上限")。
 - **`static GetRequirements()`**：返回`Component`类型 -> [min, max]数量范围的const引用(函数内static变量)，可以列多种类型，也可以对同一种类型要多个。随`RegisterOrganization`的最后一个参数注册，和`GetPower`同一个模式，`Society::Init`通过`OrganizationFactory::GetRequirements(id)`读取，不需要构造mod实例。
 - **`vacancies`（岗位计划）**：`std::vector<Vacancy>`，`Vacancy{room, type}`=房间名+岗位类型，同一个(房间, 类型)出现几次就计划几个岗位。由mod持有并就地修改，Core只读（里面的`string`在mod堆上分配，Core侧释放会跨DLL堆崩溃）；Core按它创建/重开/关闭`Job`，每个房间的计划总数最多取容量的2倍。
 - **`DesignJobsForRoom(..., bool reset)`**：Core侧`Organization`遍历已认领`Component`的每个workspace房间，每个房间调一次，把这个房间的完整上下文(组合类型/名字、房间类型、`roomTag`、房间名字、工位数`workspaceCapacity`)喂给mod；`roomTag`(2026-12-09)=建筑按tag分配这个房间时用的tag(`Room::GetTag`，写死id分配的为空)，组织可以按tag认一类房间(比如office)，不用知道有哪些具体的房间mod；mod往`vacancies`追加这个房间的`{房间名, job类型}`(可以混着配)。`reset`为true时mod先自己`vacancies.clear()`再追加——只有倒闭重启时对第一个房间传true，其余调用（包括构造）都是false。不需要配Job就不追加。

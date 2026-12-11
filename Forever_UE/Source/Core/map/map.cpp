@@ -627,7 +627,7 @@ string Map::PickRandomBuildingId(AREA_TYPE area) {
 	vector<float> weights;
 	float total = 0.f;
 	for (const string& id : ids) {
-		weights.push_back(max(0.f, buildingFactory.GetPower(id, area)));
+		weights.push_back(ClampModWeight(buildingFactory.GetPower(id, area), "building", id, "area " + to_string(area)));
 		total += weights.back();
 	}
 	if (total <= 0.f) return "";
@@ -734,7 +734,7 @@ void Map::InitBuildings() {
 	for (auto& id : buildingFactory.GetRegisteredIds()) {
 		for (Lot* lot : GetLots()) {
 			if (lot->GetArea() == AREA_PLACEHOLDER) continue;   // 占位分区不按权重填充
-			float weight = buildingFactory.GetPower(id, lot->GetArea());
+			float weight = ClampModWeight(buildingFactory.GetPower(id, lot->GetArea()), "building", id, "area " + to_string(lot->GetArea()));
 			if (weight > 0.f) lot->AddCandidate(id, weight);
 		}
 	}
@@ -857,7 +857,7 @@ void Map::InitGreens() {
 			float total = 0.f;
 			for (const string& id : ids) {
 				float w = linked ? greenFactory.GetPowerLinked(id) : greenFactory.GetPowerFree(id);
-				weights.push_back(max(0.f, w));
+				weights.push_back(ClampModWeight(w, "green", id, linked ? "linked" : "free"));
 				total += weights.back();
 			}
 			if (total <= 0.f) { skipped++; continue; }

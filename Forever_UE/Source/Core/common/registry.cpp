@@ -6,7 +6,10 @@
 #include "common/utility.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <map>
+#include <mutex>
+#include <set>
 
 
 using namespace std;
@@ -166,4 +169,20 @@ void Registry::CheckConceptList() {
 	if (!problem.empty()) {
 		THROW_EXCEPTION(InternalException, "Registry::ForEachConcept does not match the concept table in Dependence/common/mod.h:" + problem + "\n");
 	}
+}
+
+float ClampModWeight(float weight, const char* kind, const string& id, const string& detail) {
+	if (weight >= 0.f && weight <= 1.f) return weight;
+	const float clamped = weight > 1.f ? 1.f : 0.f; // 负数和NaN都按0
+	char value[32];
+	snprintf(value, sizeof(value), "%g", weight);
+	static mutex warnedMutex;
+	static set<string> warned; // 带上原值：mod每局重新加载，改了值还会再警告
+	{
+		lock_guard<mutex> lock(warnedMutex);
+		if (!warned.insert(string(kind) + "|" + id + "|" + detail + "|" + value).second) return clamped;
+	}
+	const string where = detail.empty() ? string() : " (" + detail + ")";
+	debugf(DebugLevel::Warning, "%s '%s'%s weight %s is outside [0,1], clamped to %g.\n", kind, id.c_str(), where.c_str(), value, clamped);
+	return clamped;
 }

@@ -313,7 +313,7 @@ string Populace::PickSchedulerId() const {
 	vector<float> weights;
 	float total = 0.f;
 	for (const string& id : ids) {
-		float w = schedulerFactory.GetPower(id);
+		float w = ClampModWeight(schedulerFactory.GetPower(id), "scheduler", id);
 		weights.push_back(w);
 		total += w;
 	}

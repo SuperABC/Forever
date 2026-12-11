@@ -4,6 +4,7 @@
 #include "common/error.h"
 #include "common/json.h"
 #include "common/utility.h"
+#include "common/registry.h"
 
 #include "map/room.h"
 #include "map/component.h"
@@ -1284,7 +1285,10 @@ string Building::PickTaggedRoom(const string& tag, const string& fallbackRoom, c
 	// 同Map::PickRandomBuildingId的加权随机：候选已按id排序，同一随机流下结果可复现。
 	vector<pair<string, float>> candidates = roomFactory.GetTagCandidates(tag);
 	float total = 0.f;
-	for (const auto& [id, weight] : candidates) total += weight;
+	for (auto& [id, weight] : candidates) {
+		weight = ClampModWeight(weight, "room", id, "tag " + tag);
+		total += weight;
+	}
 	if (candidates.empty() || total <= 0.f) {
 		if (!roomFactory.CheckRegistered(fallbackRoom)) {
 			THROW_EXCEPTION(ModException, "No enabled room has tag '" + tag + "' and the fallback room '" + fallbackRoom +

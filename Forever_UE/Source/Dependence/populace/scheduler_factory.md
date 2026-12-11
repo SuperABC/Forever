@@ -13,7 +13,7 @@
 - **`GetRegisteredIds()`按id排序返回**(2026-12-08)：`registries`是无序表，遍历顺序随桶数/插入历史变，卸载重载mod之后会和第一局不同；Core按这个顺序加权随机、依次占位，所以必须稳定(CoreTest unload套件"重建的世界和第一次一致"就是因为这个挂过)。
 - **参数传递**：调用方在`RegisterConcept`之前调用`SetModArgs`，把`config.json`数组解析出的(id, 参数字符串)表交给Factory，一直保留在`configuredArgs`里；`CreateScheduler`直接按id查出参数字符串传给`creator`，由mod自己的`creator`决定怎么用，Factory不替mod调用任何"创建后初始化"钩子。
 - **`GetLiveInstances()`**：返回当前存活实例和它们的注册id，存档收集各mod的命名计数器/状态版本用，见`Source/Dependence/common/mod.md`。
-- `RegisterScheduler`多一个`PowerFunc power`(static、无捕获、返回float，裸函数指针)，`GetPower(id)`转发调用，id未注册返回0.f：`Populace::AssignSchedulers`按CDF加权给市民随机分配调度器类型，不能为查权重去构造实例，和`OrganizationFactory::GetPower`同一个模式。
+- `RegisterScheduler`多一个`PowerFunc power`(static、无捕获、返回float，裸函数指针)，`GetPower(id)`转发调用，id未注册返回0.f：`Populace::AssignSchedulers`按CDF加权给市民随机分配调度器类型，不能为查权重去构造实例，和`OrganizationFactory::GetPower`同一个模式。**权重必须在[0,1]**(2026-12-11)：ModTest检查，游戏运行时Core用`ClampModWeight`夹紧到[0,1]并警告(见`Core/common/registry.md`"权重上限")。
 
 ## 依赖关系
 

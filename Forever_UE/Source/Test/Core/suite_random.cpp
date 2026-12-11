@@ -6,6 +6,7 @@
 #include "common/config.h"
 #include "common/mod.h"
 #include "common/random.h"
+#include "common/registry.h"
 #include "map/building.h"
 #include "map/room_factory.h"
 
@@ -164,8 +165,8 @@ namespace {
 	}
 
 	// 房间按tag加权随机(RoomFactory::GetTagCandidates + Building::PickTaggedRoom)：用测试里注册的假房间，不依赖任何具体mod。
-	const unordered_map<string, float>& FakeTagsA() { static const unordered_map<string, float> t = { { "shop", 1.f }, { "food", 2.f } }; return t; }
-	const unordered_map<string, float>& FakeTagsB() { static const unordered_map<string, float> t = { { "shop", 3.f } }; return t; }
+	const unordered_map<string, float>& FakeTagsA() { static const unordered_map<string, float> t = { { "shop", 0.25f }, { "food", 0.5f } }; return t; }
+	const unordered_map<string, float>& FakeTagsB() { static const unordered_map<string, float> t = { { "shop", 0.75f } }; return t; }
 	const unordered_map<string, float>& FakeTagsZero() { static const unordered_map<string, float> t = { { "shop", 0.f } }; return t; }
 	const char* FakeComponent() { return "component_fake"; }
 
@@ -183,7 +184,7 @@ namespace {
 
 		const vector<pair<string, float>> shop = factory.GetTagCandidates("shop");
 		run.Check(shop.size() == 2 && shop[0].first == "room_fake_a" && shop[1].first == "room_fake_b" &&
-			shop[0].second == 1.f && shop[1].second == 3.f,
+			shop[0].second == 0.25f && shop[1].second == 0.75f,
 			"room tags: candidates are enabled rooms with a positive weight, sorted by id");
 		run.Check(factory.GetTagCandidates("none").empty(), "room tags: unknown tag has no candidates");
 		run.Check(factory.GetComponent("room_fake_a") == "component_fake" && factory.GetComponent("room_fake_fallback").empty() &&
@@ -212,6 +213,12 @@ namespace {
 			picked = Building::PickTaggedRoom("none", "room_fake_fallback", factory);
 		}
 		run.Check(picked == "room_fake_fallback", "room tags: no candidate falls back to the given room", picked);
+
+		// mod自定义权重上限(ClampModWeight，见Core/common/registry.md"权重上限")：[0,1]内原样返回，超出夹紧，负数和NaN按0。
+		run.Check(ClampModWeight(0.5f, "test", "weight_fake") == 0.5f && ClampModWeight(1.f, "test", "weight_fake") == 1.f &&
+			ClampModWeight(0.f, "test", "weight_fake") == 0.f, "mod weights: values within [0,1] are kept");
+		run.Check(ClampModWeight(5.f, "test", "weight_fake") == 1.f && ClampModWeight(-2.f, "test", "weight_fake") == 0.f &&
+			ClampModWeight(nanf(""), "test", "weight_fake") == 0.f, "mod weights: values outside [0,1] are clamped (NaN counts as 0)");
 
 		bool threw = false;
 		try {

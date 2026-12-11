@@ -79,7 +79,8 @@ ModTest --config Source\Test\config.json --out Saved\TestReports\<时间>\mod
   - 产品：价格满足 零售 > 进口 > 出口 > 0、批量为正、原料/副产品有类型和正数量。
   - 建筑：国有概率在[0,1]、电梯楼层范围不颠倒。园区：内部建筑要有类型。
   - 站点：声明了端口就必须有`stationType`。
-  - 房间：容量/房租不为负、住宅有床位、工位房有工位；tag非空且权重不为负；家具布局见下。
+  - 房间：容量/房租不为负、住宅有床位、工位房有工位；tag非空且权重在[0,1]；家具布局见下。
+  - 权重(2026-12-11)：建筑`GetPower(area)`(除占位分区外每个分区)、绿化`GetPowerFree`/`GetPowerLinked`、日程/组织`GetPower`、房间tag权重都必须在[0,1]，防止写很大的权重让自己的东西出现得多；游戏运行时Core同样夹紧并警告(`ClampModWeight`，见`Core/common/registry.md`"权重上限")。
   - 建筑的按tag分配(`AssignRoomTag`/`ArrangeRowTag`)：tag非空、必须给退化房间。
   - 仓库：容量不为负、至少能取或能放。工坊：目标有产品类型和正的批数。地形：`SetupTexture`后有地图颜色。武器：弹匣/射程/缩放为正
     (弹匣和射程都是0的视为不开火的工具，不查)。

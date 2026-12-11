@@ -163,9 +163,21 @@ namespace {
 		}
 	}
 
+	// mod自定义的权重必须在[0,1]：防止为了让自己的东西出现得多写很大的权重(2026-12-11)。游戏运行时Core会夹紧并警告(ClampModWeight)。
+	void CheckWeight(ModOutcome& outcome, const string& what, float weight) {
+		if (weight >= 0.f && weight <= 1.f) return;
+		char value[32];
+		snprintf(value, sizeof(value), "%g", weight);
+		outcome.problems.push_back(what + " weight " + value + " must be within [0,1]");
+	}
+
 	void ValidateConcept(AllFactories& all, BuildingMod* first, const ModCheckContext& context, ModOutcome& outcome) {
 		vector<string>& problems = outcome.problems;
 		if (first->stateOwnedChance < 0.f || first->stateOwnedChance > 1.f) problems.push_back("building stateOwnedChance must be within [0,1]");
+		for (int area = AREA_NONE; area < AREA_END; area++) {
+			if (area == AREA_PLACEHOLDER) continue; // 占位分区Core不问权重(BuildingFactory::GetPower直接返回0)
+			CheckWeight(outcome, "building GetPower(area " + to_string(area) + ")", all.building.GetPower(context.modId, static_cast<AREA_TYPE>(area)));
+		}
 		const float acreageMin = all.building.GetAcreageMin(context.modId), acreageMax = all.building.GetAcreageMax(context.modId);
 		const unordered_map<int, Road*> noRoads;
 		for (int round = 0; round < kLayoutRounds; round++) {
@@ -231,6 +243,7 @@ namespace {
 
 	void ValidateConcept(AllFactories& all, OrganizationMod* mod, const ModCheckContext& context, ModOutcome& outcome) {
 		ReferMakeScript(outcome, "organization scriptModName", mod);
+		CheckWeight(outcome, "organization GetPower", all.organization.GetPower(context.modId));
 		// 岗位类型是DesignJobsForRoom按(组件类型, 房间类型)现填的：拿这个组织要求的组件 × 加载进来的全部房间类型各问一遍，
 		// 把它排出来的岗位类型(job的id)都算引用。它认哪些房间是写在判断条件里的，这里看不到。
 		const vector<string> roomIds = all.room.GetRegisteredIds();
@@ -442,20 +455,26 @@ namespace {
 		}
 		ReferScript(outcome, "room scriptModName", mod->scriptModName, !mod->milestoneNames.empty());
 		for (const auto& [tag, door] : mod->doorSpecs) ReferDoor(outcome, "room door '" + tag + "'", door);
-		// 按tag分配：tag非空、权重不为负(0=不参与抽签，只当建筑的退化房间用)。自带component可以不声明(那样建筑按tag抽它时必须给component，否则Core抛异常)。
+		// 按tag分配：tag非空、权重在[0,1](0=不参与抽签，只当建筑的退化房间用)。自带component可以不声明(那样建筑按tag抽它时必须给component，否则Core抛异常)。
 		// 自带component算引用，要写进这个房间的存在依赖。
 		const string component = all.room.GetComponent(context.modId);
 		Refer(outcome, "room component", component);
 		for (const auto& [tag, weight] : all.room.GetTags(context.modId)) {
 			if (tag.empty()) problems.push_back("room declares an empty tag");
-			if (!(weight >= 0.f)) problems.push_back("room tag '" + tag + "' has a negative weight");
+			CheckWeight(outcome, "room tag '" + tag + "'", weight);
 		}
 		CheckRoomLayouts(all.room, context.modId, outcome);
 	}
 
-	void ValidateConcept(AllFactories&, SchedulerMod* mod, const ModCheckContext&, ModOutcome& outcome) {
+	void ValidateConcept(AllFactories& all, SchedulerMod* mod, const ModCheckContext& context, ModOutcome& outcome) {
 		mod->SetProperty();
 		ReferMakeScript(outcome, "scheduler scriptModName", mod);
+		CheckWeight(outcome, "scheduler GetPower", all.scheduler.GetPower(context.modId));
+	}
+
+	void ValidateConcept(AllFactories& all, GreenMod*, const ModCheckContext& context, ModOutcome& outcome) {
+		CheckWeight(outcome, "green GetPowerFree", all.green.GetPowerFree(context.modId));
+		CheckWeight(outcome, "green GetPowerLinked", all.green.GetPowerLinked(context.modId));
 	}
 
 	void ValidateConcept(AllFactories&, AssetMod* mod, const ModCheckContext&, ModOutcome& outcome) {

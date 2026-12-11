@@ -181,3 +181,8 @@ private:
 	PartyFactory partyFactory;
 
 };
+
+// mod自定义的权重(建筑GetPower(area)、绿化GetPowerFree/GetPowerLinked、日程/组织GetPower、房间tag权重)一律限制在[0,1]，
+// 防止mod作者写很大的权重让自己的东西出现得多(2026-12-11)。超出范围时夹紧(NaN按0)并打一条警告；同一(kind, id, detail, 原值)
+// 只警告一次，这些权重每局要查很多次。Core里所有用到这些权重的地方都先过这个函数；ModTest对每个mod查同一条规则。见registry.md"权重上限"。
+float ClampModWeight(float weight, const char* kind, const std::string& id, const std::string& detail = std::string());
