@@ -395,12 +395,12 @@ vector<Citizen*> Populace::ConsumeForcedSleepers() {
 void Populace::Tick(const Time& currentTime, bool crossedDay,
 	const function<void(Citizen*, const vector<Change*>&)>& onActions, RequestHandle* request,
 	const Citizen* controlled) {
-	// 瞌睡值：**只处理玩家正在操控的那个市民(controlled)**，不遍历全体市民。lastTickTime不存档，读档后第一帧只记时间不算。
+	// 清醒度：**只处理玩家正在操控的那个市民(controlled)**，不遍历全体市民。lastTickTime不存档，读档后第一帧只记时间不算。
 	//   换了操控对象：新的那个先按"没被操控期间慢慢恢复"补算到现在(Citizen::RecoverSleepiness，惰性结算)。
 	//   之后每个Tick：睡着的到点醒来回满；醒着的按时段的速度往下掉(Citizen::SleepinessDrop)，掉到0就地强制睡下并记进forcedSleepers。
 	//   放手的市民结算时间停在最后一次被操控的Tick，以后再被操控时从那里开始恢复。
 	//   服务需求(饱食度等)不在这里，见Society::TickPlayerServices。
-	// controlled就是本Populace持有的市民(钩子里只是按const传)，这里要改它的瞌睡值。
+	// controlled就是本Populace持有的市民(钩子里只是按const传)，这里要改它的清醒度。
 	Citizen* current = const_cast<Citizen*>(controlled);
 	if (current != sleepTicked) {
 		if (current) current->RecoverSleepiness(currentTime);

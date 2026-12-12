@@ -15,7 +15,10 @@
       "asset_sniper",
       "asset_grenade",
       "asset_smoke_grenade",
-      "asset_empty --test true"
+      "asset_empty --test true",
+      "asset_book",
+      "asset_clothes_cheap",
+      "asset_clothes_luxury"
    ],
    "building_mods" : [
       "building_wxdj",
@@ -49,7 +52,16 @@
       "component_train_station",
       "component_airport",
       "component_empty --test true",
-      "component_stall"
+      "component_stall",
+      "component_market",
+      "component_barber",
+      "component_beauty",
+      "component_photo",
+      "component_phone",
+      "component_massage",
+      "component_bookstore",
+      "component_clothing_cheap",
+      "component_clothing_luxury"
    ],
    "dll_paths" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Wxdj/Cpp/x64/Release",
@@ -58,7 +70,7 @@
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Yuanshen/Cpp/x64/Release",
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Empty/Cpp/x64/Release"
    ],
-   "job_mods" : [ "job_shop_saler", "job_empty --test true", "job_stall_keeper" ],
+   "job_mods" : [ "job_shop_saler", "job_empty --test true", "job_stall_keeper", "job_market_saler", "job_barber", "job_beautician", "job_photographer", "job_phone_repairer", "job_masseur", "job_bookseller", "job_clothing_cheap_saler", "job_clothing_luxury_saler" ],
    "main_story" : "script_empty",
    "manufacture_mods" : [
       "manufacture_farm",
@@ -67,12 +79,15 @@
       "manufacture_empty --test true"
    ],
    "name_mods" : [ "name_chinese" ],
-   "organization_mods" : [ "organization_shop", "organization_empty --test true", "organization_stall" ],
+   "organization_mods" : [ "organization_shop", "organization_empty --test true", "organization_stall", "organization_market", "organization_barber", "organization_beauty", "organization_photo", "organization_phone", "organization_massage", "organization_bookstore", "organization_clothing_cheap", "organization_clothing_luxury" ],
    "product_mods" : [
       "product_wheat",
       "product_beef",
       "product_burger",
-      "product_empty --test true"
+      "product_empty --test true",
+      "product_book",
+      "product_clothes_cheap",
+      "product_clothes_luxury"
    ],
    "puzzle_mods" : [ "puzzle_tetris", "puzzle_empty --test true" ],
    "resource_paths" : [
@@ -98,7 +113,15 @@
       "room_airport",
       "room_empty --test true",
       "room_market",
-      "room_stall"
+      "room_stall",
+      "room_barber",
+      "room_beauty",
+      "room_photo",
+      "room_phone",
+      "room_massage",
+      "room_bookstore",
+      "room_clothing_cheap",
+      "room_clothing_luxury"
    ],
    "route_mods" : [ "route_bus", "route_train", "route_air", "route_empty --test true" ],
    "scheduler_mods" : [ "scheduler_basic", "scheduler_empty --test true" ],
@@ -108,7 +131,7 @@
       "script_basic",
       "script_empty --test true"
    ],
-   "service_mods" : [ "service_food", "service_video" ],
+   "service_mods" : [ "service_food", "service_video", "service_haircut", "service_beauty", "service_photo", "service_phone", "service_massage", "service_book", "service_clothing" ],
    "station_mods" : [
       "station_bus",
       "station_train",

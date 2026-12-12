@@ -10,7 +10,7 @@ using namespace std;
 #define FOOD_ADULT_AGE 15
 // 多少天没吃到饭百分数掉到0(需求上限=这么多天的每天需求)。
 #define FOOD_EMPTY_DAYS 2.f
-// 预算=整户余额摊到多少天。
+// 预算=整户财富(全体成员余额+存款+国债)摊到多少天。
 #define FOOD_BUDGET_DAYS 30
 
 int FoodService::count = 0;
@@ -35,8 +35,8 @@ float FoodService::DailyDemand(int64_t wealth, int age) const {
 	return FOOD_DAILY_NEWBORN + (FOOD_DAILY_ADULT - FOOD_DAILY_NEWBORN) * ratio;
 }
 
-int64_t FoodService::Budget(int64_t balance) const {
-	return balance / FOOD_BUDGET_DAYS;
+int64_t FoodService::Budget(int64_t wealth) const {
+	return wealth / FOOD_BUDGET_DAYS;
 }
 
 // 线性：需求0=100%，需求达到FOOD_EMPTY_DAYS天的量=0%。

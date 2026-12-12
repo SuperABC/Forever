@@ -9,9 +9,9 @@
 using namespace std;
 
 namespace {
-	constexpr int64_t kVideoPrice = 1000;     // 每份视频10元(分)
+	constexpr int64_t kVideoPrice = 1500;     // 每份视频15元(分)，2026-12-12从10元调高(试过20元，出口收入太多、城里钱膨胀太快)
 	constexpr float kVideoQuality = 0.1f;
-	constexpr int kVideosPerWorkerPerDay = 40; // 每个在岗视频制作员每天能做的份数(2026-12-11从20调到40：20份×10元只有200元，扣完税付不起150元日薪)
+	constexpr int kVideosPerWorkerPerDay = 100; // 每个在岗视频制作员每天能做的份数(2026-12-11从20调到40，2026-12-12调到100：内销需求固定，多出的产能按Core公式出口，40份时人均产出约73元付不起150元日薪)
 }
 
 int VideoCompanyOrganization::count = 0;
@@ -19,11 +19,11 @@ int VideoCompanyOrganization::count = 0;
 VideoCompanyOrganization::VideoCompanyOrganization() : id(count++) {
 	milestoneNames = { "organization_video_company" };
 
-	initialFunds = 20000000;         // 20万元
+	initialFunds = 10000000;         // 10万元(2026-12-12从20万降下来：重启要10个股东各出1/10，2万元门槛全城只有约10人够)
 	shareholders = vector<float>(10, 0.1f); // 10个股东各占10%
 	dividendPayoutRatio = 0.5f;             // 税后利润分一半，其余留在企业账户
-	exportServices = true;                  // 视频可以卖到城外：市内卖不完的产能按Core的公式出口(半价)
-	wage = 15000;                    // 每个员工每日150元
+	exportServices = true;                  // 视频可以卖到城外：市内卖不完的产能按Core的公式出口(单价同市内)
+	wage = 25000;                    // 每个员工每日250元(2026-12-12用户定)
 }
 
 const char* VideoCompanyOrganization::GetName() {
@@ -47,10 +47,10 @@ void VideoCompanyOrganization::DesignJobsForRoom(const std::string& componentTyp
 
 void VideoCompanyOrganization::MonthlySettle(const OrganizationMonthlyState& state) {
 	issueShares = DistressIssue(state);
-	// 视频制作员跟着利润扩缩（每个房间满编到2倍之间，裁到一半为止）。
+	// 视频制作员跟着利润扩缩（每个房间满编的20%~2倍之间：亏钱时一个月一个月缩编，尽量不走到倒闭一次裁光）。
 	int makers = PlannedCount(vacancies, "job_video_maker");
 	int delta = HeadcountDelta(state, makers, wage);
-	if (delta != 0) AdjustPlan(vacancies, state, "job_video_maker", delta, 50, 200);
+	if (delta != 0) AdjustPlan(vacancies, state, "job_video_maker", delta, 20, 200);
 }
 
 void VideoCompanyOrganization::CollectServices(Container* script, const vector<string>&, RequestHandle*) {

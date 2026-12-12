@@ -2,7 +2,7 @@
 
 ## 职责
 
-`SolidStorageRoom`(`room_storage_solid`)：固体仓库的库房(2026-12-08)。`storageType="storage_solid"`，Industry开局按它生成一个固体仓库(名字=房间名)；是工作场所，容纳量1，房租2000。
+`SolidStorageRoom`(`room_storage_solid`)：固体仓库的库房(2026-12-08)。`storageType="storage_solid"`，Industry开局按它生成一个固体仓库(名字=房间名)；是工作场所，容纳量1，房租1000(每日10元，2026-12-11从20元改)。
 
 ## 关键设计
 

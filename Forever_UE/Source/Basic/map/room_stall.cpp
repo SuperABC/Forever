@@ -15,7 +15,7 @@ const char* StallRoom::GetName() {
 void StallRoom::SetProperty() {
 	isWorkspace = true;
 	workspaceCapacity = 1; // 每个摊位一个摊主(2026-12-09用户定)
-	rent = 2000;
+	rent = 1500; // 每日房租15元(2026-12-11从20元改)
 	isStorage = true;
 	storageType = "storage_stall"; // 一点food库存，向汉堡厂拉货，摊主按零售价卖
 

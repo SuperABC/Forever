@@ -14,7 +14,7 @@ public:
 
 	static const char* GetId() { return "room_shop"; }
 	// 按tag分配(BuildingMod::AssignRoomTag/ArrangeRowTag)用的tag->权重和自带component，注册时交给RoomFactory，见room_factory.md。
-	static const std::unordered_map<std::string, float>& GetTags() { static const std::unordered_map<std::string, float> tags = { { "shop", 1.f } }; return tags; }
+	static const std::unordered_map<std::string, float>& GetTags() { static const std::unordered_map<std::string, float> tags = { { "shop", 0.f } }; return tags; }
 	static const char* GetComponent() { return "component_shop"; }
 	virtual const char* GetType() const override { return "room_shop"; }
 	virtual const char* GetName() override;

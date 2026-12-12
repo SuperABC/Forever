@@ -4,7 +4,7 @@
 
 `Citizen`：市民数据类。存姓名/性别/生日、头像、所在lot/园区/建筑/房间（家）、当前所在房间、3D坐标、
 配偶/子女链接、所属户、职业(`job`)、行为调度器(`scheduler`)、性格(`Personality`)、人际关系
-(`acquaintances`+`experiences`)、生命值与死亡状态、瞌睡值、服务需求值、对话选项。资产列表（`assets`）只存不动产和载具，不拥有所有权、不存档，见下"资产"。
+(`acquaintances`+`experiences`)、生命值与死亡状态、清醒度、服务需求值、对话选项。资产列表（`assets`）只存不动产和载具，不拥有所有权、不存档，见下"资产"。
 同文件还有`Personality`（13项性格）和`Relation`（6项关系强度）两个小结构。
 
 ## 关键设计
@@ -43,19 +43,19 @@
 - **服务需求值（2026-12-11，取代原来只给被操控过的市民的饱食度）**：`serviceDemand`是"大类 -> 需求值(份)"，全体市民都有，
   只存写过的大类，没写过的由`Society::GetServiceDemand`按"姓名#大类"的哈希给[0,1)的初始值。未被操控的市民每天在
   `Economy::RunServices`里涨、按整数部分买；玩家由`Society::TickPlayerServices`按百分数实时扣再写回。随人口段存档。见`Core/society/service.md`。
-- **瞌睡值（2026-11-26，2026-12-11改成全体市民都有，暂定逻辑）**：`sleepiness`，1=完全清醒，开局都是1。
-  **只有玩家正在操控的那个市民扣瞌睡值**(`Populace::Tick`的`controlled`参数)；没在操控的市民不扣、不会被强制睡觉，
+- **清醒度（2026-11-26，2026-12-11改成全体市民都有，暂定逻辑）**：`sleepiness`，1=完全清醒，开局都是1。
+  **只有玩家正在操控的那个市民扣清醒度**(`Populace::Tick`的`controlled`参数)；没在操控的市民不扣、不会被强制睡觉，
   而是按`kSleepRecoverPerHour`(0.04，从0回满25个游戏小时)慢慢恢复。恢复是**惰性结算**：`sleepinessTime`记结算到的时间，
   被操控期间每个Tick`SettleSleepiness(now)`推到现在，换成操控他时`RecoverSleepiness(now)`一次补算放手以来的恢复(睡着且已到点的先醒来)。
-  所以A->B->A马上切回来瞌睡值不变，在B身上过一段时间再切回A，A的瞌睡值才回升；不需要每帧遍历全体市民。
+  所以A->B->A马上切回来清醒度不变，在B身上过一段时间再切回A，A的清醒度才回升；不需要每帧遍历全体市民。
   - **下降**：醒着时每个Tick按经过的游戏时间扣，速度分时段——6点到24点每小时2%(`kSleepDropDay`)、0点到6点每小时3%(`kSleepDropNight`)；
     `SleepinessDrop(from, seconds)`把一段时间按0点/6点切开分段累加。
-  - **要睡多久**：`SleepHoursFor(sleepiness) = 20 - 1/(0.0025x)`小时，x=离100%差的百分点，夹在[0,16]。瞌睡值在80%及以上时是0=还不困、不能睡；
+  - **要睡多久**：`SleepHoursFor(sleepiness) = 20 - 1/(0.0025x)`小时，x=离100%差的百分点，夹在[0,16]。清醒度在80%及以上时是0=还不困、不能睡；
     清醒16小时(68%)约睡7.5小时；0%睡16小时。
-  - **睡觉**：`BeginSleep(now, hours)`记下`sleepUntil`；睡着期间不掉瞌睡值，到点`Populace::Tick`调`WakeUp()`回满。`Citizen`不管"跳过这段时间"。
-  - **强制睡觉**：瞌睡值掉到0时`Populace::Tick`就地`BeginSleep(now, kForcedSleepHours=16)`并把他记进`forcedSleepers`。这一步写在Core里，不走脚本；
+  - **睡觉**：`BeginSleep(now, hours)`记下`sleepUntil`；睡着期间不掉清醒度，到点`Populace::Tick`调`WakeUp()`回满。`Citizen`不管"跳过这段时间"。
+  - **强制睡觉**：清醒度掉到0时`Populace::Tick`就地`BeginSleep(now, kForcedSleepHours=16)`并把他记进`forcedSleepers`。这一步写在Core里，不走脚本；
     世界要跟着跳时间，由`WorldStep::TickPopulace`发一条`player_sleep`(见`common/step.md`)。能掉到0的只有玩家正在操控的市民。
-  - 玩家主动睡觉走脚本指令`player_sleep`(床的脚本`Resource/Story/fixture_bed.script`)，UE层执行。瞌睡值、是否在睡、`sleepUntil`随人口段存档。
+  - 玩家主动睡觉走脚本指令`player_sleep`(床的脚本`Resource/Story/fixture_bed.script`)，UE层执行。清醒度、是否在睡、`sleepUntil`随人口段存档。
 - **`IsInEconomy`**：false的市民不分配住处、不产生每日需求、不参与招聘/交税/补助（钱包照开）。开局市民默认true，
   `spawn_npc`的`economy`字段可置false。**不存档**：读档时开局市民都是true，spawn出来的false市民存档里本来
   就没有住处/岗位。

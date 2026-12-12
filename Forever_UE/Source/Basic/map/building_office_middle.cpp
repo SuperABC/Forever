@@ -13,7 +13,7 @@ namespace {
 	constexpr const char* kOfficeRoom = "room_office"; // office tag的退化房间
 	constexpr const char* kOfficeTag = "office";
 	constexpr const char* kParkingRoom = "room_parking";
-	constexpr float kOfficeAcreage = 200.f;        // 联排办公室一间的面积(同高密度办公)
+	constexpr float kOfficeAcreage = 300.f;        // 联排办公室一间的面积(同高密度办公，2026-12-11从200改成300)
 	constexpr float kParkingSpacing = 0.4f;
 	constexpr float kSideGap = 0.2f;               // 楼体四周和地块边线之间的空隙
 	constexpr int kMinLayers = 4, kMaxLayers = 7;  // 地上4~7层

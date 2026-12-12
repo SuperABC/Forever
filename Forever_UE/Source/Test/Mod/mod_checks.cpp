@@ -246,6 +246,12 @@ namespace {
 	void ValidateConcept(AllFactories& all, OrganizationMod* mod, const ModCheckContext& context, ModOutcome& outcome) {
 		ReferMakeScript(outcome, "organization scriptModName", mod);
 		CheckWeight(outcome, "organization GetPower", all.organization.GetPower(context.modId));
+		// 重启概率：几组典型的(营业, 倒闭)家数各问一遍，都必须在[0,1]。
+		const pair<int, int> restartSamples[] = { { 0, 1 }, { 1, 1 }, { 10, 1 }, { 1, 10 }, { 100, 50 }, { 0, 200 } };
+		for (const auto& [running, bankrupt] : restartSamples) {
+			CheckWeight(outcome, "organization RestartChance(" + to_string(running) + "," + to_string(bankrupt) + ")",
+				mod->RestartChance(running, bankrupt));
+		}
 		// 岗位类型是DesignJobsForRoom按(组件类型, 房间类型)现填的：拿这个组织要求的组件 × 加载进来的全部房间类型各问一遍，
 		// 把它排出来的岗位类型(job的id)都算引用。它认哪些房间是写在判断条件里的，这里看不到。
 		const vector<string> roomIds = all.room.GetRegisteredIds();

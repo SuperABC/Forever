@@ -17,7 +17,10 @@
       "asset_grenade",
       "asset_smoke_grenade",
       "asset_beef",
-      "asset_wheat"
+      "asset_wheat",
+      "asset_book",
+      "asset_clothes_cheap",
+      "asset_clothes_luxury"
    ],
    "building_mods" : [
       "building_residence_high",
@@ -52,7 +55,16 @@
       "component_meeting",
       "component_port",
       "component_empty",
-      "component_stall"
+      "component_stall",
+      "component_market",
+      "component_barber",
+      "component_beauty",
+      "component_photo",
+      "component_phone",
+      "component_massage",
+      "component_bookstore",
+      "component_clothing_cheap",
+      "component_clothing_luxury"
    ],
    "dll_paths" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_UE/x64/Release",
@@ -68,7 +80,16 @@
       "job_ranch_worker",
       "job_burger_worker",
       "job_video_maker",
-      "job_stall_keeper"
+      "job_stall_keeper",
+      "job_market_saler",
+      "job_barber",
+      "job_beautician",
+      "job_photographer",
+      "job_phone_repairer",
+      "job_masseur",
+      "job_bookseller",
+      "job_clothing_cheap_saler",
+      "job_clothing_luxury_saler"
    ],
    "main_story" : "script_test",
    "manufacture_mods" : [ "manufacture_farm", "manufacture_ranch", "manufacture_burger" ],
@@ -82,10 +103,19 @@
       "organization_burger_factory",
       "organization_storage",
       "organization_video_company",
-      "organization_stall"
+      "organization_stall",
+      "organization_market",
+      "organization_barber",
+      "organization_beauty",
+      "organization_photo",
+      "organization_phone",
+      "organization_massage",
+      "organization_bookstore",
+      "organization_clothing_cheap",
+      "organization_clothing_luxury"
    ],
    "party_mods" : [ "party_republican", "party_democratic" ],
-   "product_mods" : [ "product_wheat", "product_beef", "product_burger" ],
+   "product_mods" : [ "product_wheat", "product_beef", "product_burger", "product_book", "product_clothes_cheap", "product_clothes_luxury" ],
    "puzzle_mods" : [],
    "resource_paths" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Layouts",
@@ -113,14 +143,22 @@
       "room_balcony",
       "room_villa",
       "room_market",
-      "room_stall"
+      "room_stall",
+      "room_barber",
+      "room_beauty",
+      "room_photo",
+      "room_phone",
+      "room_massage",
+      "room_bookstore",
+      "room_clothing_cheap",
+      "room_clothing_luxury"
    ],
    "route_mods" : [ "route_air", "route_train", "route_bus" ],
    "scheduler_mods" : [ "scheduler_basic" ],
    "script_mods" : [ "script_empty", "script_test" ],
-   "service_mods" : [ "service_food", "service_video" ],
+   "service_mods" : [ "service_food", "service_video", "service_haircut", "service_beauty", "service_photo", "service_phone", "service_massage", "service_book", "service_clothing" ],
    "station_mods" : [ "station_air", "station_train", "station_bus" ],
-   "storage_mods" : [ "storage_solid", "storage_shop", "storage_restaurant", "storage_stall" ],
+   "storage_mods" : [ "storage_solid", "storage_shop", "storage_restaurant", "storage_stall", "storage_bookstore", "storage_clothing_cheap", "storage_clothing_luxury" ],
    "story_scripts" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Test/Resource/test.script"
    ],

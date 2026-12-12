@@ -107,7 +107,7 @@ ForeverFrameworkActor.md`"统一的Change消费入口：`ApplyChange`"一节。
 ## 服务需求(2026-12-11)
 
 `Society`构造时按启用的service mod各建一个`Service`实例并按大类分组(`GetServiceCategories`)，持有到析构；按姓名稳定分配(`AssignedService`)、
-需求初始值(`GetServiceDemand`)、财富(`WealthOf`)、玩家的服务状态推进(`TickPlayerServices`/`GetPlayerServicePercent`)和`SatisfyService`都在这里，
+需求初始值(`GetServiceDemand`)、财富(`WealthOf`)、按财富等比例分摊一户开销(`SplitByWealth`)、玩家的服务状态推进(`TickPlayerServices`/`GetPlayerServicePercent`)和`SatisfyService`都在这里，
 每天的需求累积和购买在`Economy::RunServices`。设计见`service.md`。
 
 ## 政府资产列表

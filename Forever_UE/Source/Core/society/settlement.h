@@ -29,8 +29,8 @@ struct RentReport {
 // 把"钱"和Industry的货物流水对上：Industry只记录货物流向，付款收款在这里完成。详见settlement.md。
 class Settlement {
 public:
-	// 新开局注资：城市外账户给每个市民N(5000元,2000元)（不小于0），给每个组织mod指定的初始资金。
-	static void InitFunds(Society& society, const std::vector<Citizen*>& citizens);
+	// 新开局注资：城市外账户给每个成年市民N(1万元,3000元)（不小于0，未成年人不给，2026-12-12起），给每个组织mod指定的初始资金。
+	static void InitFunds(Society& society, const std::vector<Citizen*>& citizens, const Time& now);
 
 	// 给开局之后新生成的市民(spawn_npc)单独开钱包注资：amountCents<0按开局同一个正态分布随机，
 	// 否则用指定金额(分)。resetBaseline=true(默认)同样计入开局注资基准，避免三重负反馈的基准偏小；

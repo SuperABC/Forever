@@ -48,9 +48,9 @@
 
 `music`(2026-11-27实现，替换了从没实现过的`play_bgm`/`stop_bgm`)：按轨道名控制音乐，`{ "type": "music", "track": "\"bgm\"", "op": "\"play\"", "asset": "\"冰心月光.mp3\"", "loop": "true" }`。字段都是表达式：`track`轨道名、`op`是play/pause/resume/stop/seek、`asset`(只有play要)以`/`开头是UE声音资产，否则是resource_paths里的音频文件名(wav/ogg/mp3)、`loop`求值为true/1才循环、`position`(只有seek要)秒。由`Player::ApplyChange`改Core的`MusicTracks`，UE的`UForeverMusicFrameworkComponent`每帧对照着播，见`Core/player/music.md`。和post handle的`music`是同一套操作。
 
-`player_sleep`(2026-11-26实现)：玩家操控的市民睡觉，`{ "type": "player_sleep" }`。`hour`(表达式，游戏小时)可选：省略=按瞌睡值算要睡多久
-(`Citizen::SleepHoursFor`；瞌睡值还在80%以上时不困、不睡，只提示一句)，给了就睡那么久。UE层执行：`Citizen::BeginSleep`后跳时间，醒来瞌睡值回满。
-Core在瞌睡值掉到0时自己构造一条`hour=16`的发给UE(`Core/common/step.md`)。
+`player_sleep`(2026-11-26实现)：玩家操控的市民睡觉，`{ "type": "player_sleep" }`。`hour`(表达式，游戏小时)可选：省略=按清醒度算要睡多久
+(`Citizen::SleepHoursFor`；清醒度还在80%以上时不困、不睡，只提示一句)，给了就睡那么久。UE层执行：`Citizen::BeginSleep`后跳时间，醒来清醒度回满。
+Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/step.md`)。
 
 ## 字段类型是`std::string`（DSL源码），不是`Expression`
 

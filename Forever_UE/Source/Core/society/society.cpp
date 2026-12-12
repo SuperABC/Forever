@@ -14,6 +14,7 @@
 #include "common/registry.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <unordered_map>
 #include "common/error.h"
@@ -129,6 +130,32 @@ float Society::GetServiceDemand(const Citizen* citizen, size_t index) const {
 
 int64_t Society::WealthOf(const Citizen* citizen) const {
 	return ledger.Balance(Holder::Of(citizen)) + treasury.DepositOf(citizen) + treasury.BondsOf(citizen);
+}
+
+vector<int64_t> Society::SplitByWealth(int64_t amount, const vector<Citizen*>& payers) const {
+	vector<int64_t> shares(payers.size(), 0);
+	if (payers.empty()) return shares;
+	vector<int64_t> weights(payers.size(), 0);
+	int64_t total = 0;
+	for (size_t i = 0; i < payers.size(); i++) {
+		weights[i] = payers[i] ? max<int64_t>(0, WealthOf(payers[i])) : 0;
+		total += weights[i];
+	}
+	if (total <= 0) {
+		// 全家都没钱：退回均摊。
+		for (size_t i = 0; i < payers.size(); i++) weights[i] = 1;
+		total = static_cast<int64_t>(payers.size());
+	}
+	int64_t assigned = 0;
+	for (size_t i = 0; i < payers.size(); i++) {
+		shares[i] = static_cast<int64_t>(floor(static_cast<long double>(amount) * weights[i] / total));
+		assigned += shares[i];
+	}
+	vector<size_t> order(payers.size());
+	for (size_t i = 0; i < order.size(); i++) order[i] = i;
+	stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return weights[a] > weights[b]; });
+	for (size_t k = 0; assigned < amount; k = (k + 1) % order.size(), assigned++) shares[order[k]]++;
+	return shares;
 }
 
 void Society::TickPlayerServices(Citizen* player, const Time& now) {

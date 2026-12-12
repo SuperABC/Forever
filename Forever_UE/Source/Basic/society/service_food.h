@@ -19,7 +19,7 @@ public:
 	virtual void SetProperty() override;
 
 	virtual float DailyDemand(int64_t wealth, int age) const override;
-	virtual int64_t Budget(int64_t balance) const override;
+	virtual int64_t Budget(int64_t wealth) const override;
 	virtual float DemandToPercent(float demand, float dailyDemand) const override;
 	virtual float PercentToDemand(float percent, float dailyDemand) const override;
 	virtual float DecayPercent(float percent, double seconds, float dailyDemand) const override;

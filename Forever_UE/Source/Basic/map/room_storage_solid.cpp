@@ -18,5 +18,5 @@ void SolidStorageRoom::SetProperty() {
 	// 每个库房1名仓管员(仓储组织按这个容纳量定员，见organization_storage.cpp)。
 	isWorkspace = true;
 	workspaceCapacity = 1;
-	rent = 2000;
+	rent = 1000; // 每日房租10元(仓库，2026-12-11从20元改)
 }

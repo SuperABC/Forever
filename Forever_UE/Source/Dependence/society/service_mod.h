@@ -34,9 +34,9 @@ public:
 	// Core每人每天只调一次(玩家跨天或换操控时调一次)，结果必须有限且不为负。
 	virtual float DailyDemand(int64_t wealth, int age) const { (void)wealth; (void)age; return 0.f; }
 
-	// 预算=f(整户余额)，单位分，余额可以为负。Core用"预算÷整户今天这个大类要买的份数"当单位预算挑质量档，
-	// 见Core/society/economy.md。
-	virtual int64_t Budget(int64_t balance) const { return balance; }
+	// 预算=f(整户财富)，单位分。wealth是整户全体成员的账户余额+存款+国债本金之和(同DailyDemand的财富口径，2026-12-12起；
+	// 之前只看活期余额)，可以为负。Core用"预算÷整户今天这个大类要买的份数"当单位预算挑质量档，见Core/society/economy.md。
+	virtual int64_t Budget(int64_t wealth) const { return wealth; }
 
 	// 需求值(份)和状态百分数([0,100])互相换算，以及玩家的百分数按游戏秒数扣减。dailyDemand是这个市民当前的每天需求。
 	// 约定：DemandToPercent(0, daily)=100；PercentToDemand(0, daily)是需求上限(有限，daily为0时可以为0)；

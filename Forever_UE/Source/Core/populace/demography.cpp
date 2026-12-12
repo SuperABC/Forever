@@ -50,6 +50,30 @@ namespace {
 		return false;
 	}
 
+	// 成年搬出时家里的成年人给一笔安家钱(2026-12-12)：每个成年人(不含搬出的人)给 本人财富(余额+存款+国债)的一半 ÷ (户里未成年人数+1，
+	// +1是搬出的这个刚成年的孩子)。从活期付，不够先取存款，国债不动，所以最多给到活期+存款；财富<=0的不给。之后孩子自己结算收支。
+	void GiveMoveOutFunds(Society& society, Citizen* leaver, const Time& now, int adultAge) {
+		Household* household = leaver->GetHousehold();
+		if (!household) return;
+		vector<Citizen*> adults;
+		int minors = 1;
+		for (Citizen* member : household->GetMembers()) {
+			if (!member || member == leaver || !member->IsActive()) continue;
+			if (member->GetAge(now) < adultAge) minors++;
+			else adults.push_back(member);
+		}
+		Ledger& ledger = society.GetLedger();
+		Treasury& treasury = society.GetTreasury();
+		for (Citizen* adult : adults) {
+			int64_t amount = society.WealthOf(adult) / 2 / minors;
+			const int64_t cash = max<int64_t>(0, ledger.Balance(Holder::Of(adult)));
+			amount = min(amount, cash + treasury.DepositOf(adult));
+			if (amount <= 0) continue;
+			if (cash < amount) treasury.Withdraw(ledger, adult, amount - cash);
+			ledger.Transfer(Holder::Of(adult), Holder::Of(leaver), amount, Flow::MOVE_OUT_FUNDS);
+		}
+	}
+
 	// 把资产从死者的列表挪到继承人的列表(heir为空=只从死者那里摘掉)。
 	void MoveAsset(Citizen* from, Citizen* heir, Asset* asset) {
 		from->RemoveAsset(asset);
@@ -288,6 +312,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 			continue;
 		}
 		Room* from = citizen->GetRoom();
+		GiveMoveOutFunds(society, citizen, now, config.adultAge); // 搬走前，户还是原来那户
 		map.MoveCitizen(citizen, vacant);
 		citizen->SetPendingMoveOut(false);
 		report.moves.push_back({ citizen, from, vacant, DemographyReport::MoveReason::MoveOut });

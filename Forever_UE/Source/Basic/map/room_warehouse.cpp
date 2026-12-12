@@ -18,7 +18,7 @@ void WarehouseRoom::SetProperty() {
 	// 仓库也有管理员：容纳量1，Organization按容纳量满编定员。
 	isWorkspace = true;
 	workspaceCapacity = 1;
-	rent = 2000;
+	rent = 1000; // 每日房租10元(仓库，2026-12-11从20元改)
 }
 
 void WarehouseRoom::Layout(const RoomLayoutInfo& info) {

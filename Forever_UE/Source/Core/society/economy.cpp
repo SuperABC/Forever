@@ -3,6 +3,7 @@
 #include "common/error.h"
 
 #include "common/random.h"
+#include "common/registry.h"
 
 #include "society/society.h"
 #include "society/organization.h"
@@ -32,6 +33,14 @@
 using namespace std;
 
 namespace {
+	// 出口负反馈系数 f = 0.5·e^(−k·(r−1))，r=注资比(城里全部的钱/开局注资，开局为1)，商品出口和服务出口共用。
+	// 开局f=0.5；城里的钱每多开局的1倍，出口乘e^(−k)。没有硬上限：出口一路降到和进口+离城带走的钱相当时自然平衡。
+	// 2026-12-12从1/(1+r)换成指数(1/(1+r)衰减太慢，平衡点要到r≈21)。
+	constexpr double kExportDecay = 0.5;
+	double ExportFactor(double injectionRatio) {
+		return 0.5 * exp(-kExportDecay * (injectionRatio - 1.0));
+	}
+
 	// 增发：总股本最多涨到初始发行量的4倍（是否增发、增发多少由mod在MonthlySettle里决定）。
 	constexpr int64_t kMaxShareMultiple = 4;
 
@@ -274,10 +283,10 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 		if (!room || !room->IsResidence()) continue;
 		for (Household* household : room->GetHouseholds()) {
 			vector<Citizen*> members;
-			int64_t balance = 0; // 整户余额：全体成员账户余额之和
+			int64_t wealth = 0; // 整户财富：全体成员的余额+存款+国债本金(同DailyDemand的财富口径；只看活期时投资逻辑把钱都转走了，高档服务没人买得起)
 			for (Citizen* member : household->GetMembers()) {
 				if (!member || !member->IsActive()) continue;
-				balance += ledger.Balance(Holder::Of(member));
+				wealth += society.WealthOf(member);
 				if (member != protectedCitizen) members.push_back(member);
 			}
 			for (size_t c = 0; c < categories.size(); c++) {
@@ -296,7 +305,7 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 					householdQuantity += quantity;
 				}
 				for (const auto& [member, quantity] : buys) {
-					const int64_t unitBudget = society.AssignedService(member, c)->Budget(balance) / householdQuantity;
+					const int64_t unitBudget = society.AssignedService(member, c)->Budget(wealth) / householdQuantity;
 					float tier = tierPrices[c].begin()->first;
 					for (const auto& [quality, price] : tierPrices[c]) {
 						if (price <= unitBudget) tier = quality;
@@ -347,7 +356,7 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 				group[remainders[k].second]->quota++;
 			}
 
-			// 五、各条需求依次从本组配额里买：所在户的成年成员均摊付款。
+			// 五、各条需求依次从本组配额里买：所在户的成年成员按各自财富(同选档预算的口径)等比例付款(2026-12-12起，之前均摊)。
 			for (Need* need : order) {
 				if (need->tier < quality || need->remaining <= 0) continue;
 				vector<Citizen*> payers = need->household->GetAdults(now);
@@ -362,7 +371,7 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 					if (take <= 0) continue;
 
 					int64_t cost = provider->offer.unitPrice * take;
-					vector<int64_t> shares = SplitEvenly(cost, payers.size());
+					vector<int64_t> shares = society.SplitByWealth(cost, payers);
 					for (size_t k = 0; k < payers.size(); k++) {
 						ledger.Transfer(Holder::Of(payers[k]), Holder::Of(provider->organization), shares[k], Flow::SERVICE_PURCHASE);
 					}
@@ -387,11 +396,11 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 	}
 
 	// 六、服务出口(组织mod开了exportServices)：卖给市内之后，剩下的产能按
-	//   出口份数 = 产能 × ln(2−x) × 1/(1+注资比)
+	//   出口份数 = 产能 × ln(2−x) × f，f=ExportFactor(注资比)
 	// 卖到城外。x=当天卖给市内的份数/产能，市内卖得越多出口越少，卖光就不出口；ln(2−x)=ln(1+(1−x))≤1−x，所以不会超过剩下的产能。
-	// 1/(1+注资比)和商品出口同一个总量负反馈(SyncIndustry里出口阈值=1−1/(x+1))：城里的钱越多，出口越少。
-	// 单价=市内单价的一半，城市外付钱，不缴消费税。出口的份数也算用掉的，下面一并交给ApplyServiceUsage。
-	const double exportFeedback = 1.0 / (ledger.InjectionRatio() + 1.0);
+	// f和商品出口同一个总量负反馈(SyncIndustry里出口阈值=1−f)：城里的钱越多，出口越少。
+	// 单价=市内单价(2026-12-12从一半改成相等：份数已经被上面的公式限制，不在单价上再打折)，城市外付钱，不缴消费税。出口的份数也算用掉的，下面一并交给ApplyServiceUsage。
+	const double exportFeedback = ExportFactor(ledger.InjectionRatio());
 	for (auto& [type, typeProviders] : providers) {
 		ServiceStat& stat = report.services[type];
 		for (Provider& provider : typeProviders) {
@@ -400,7 +409,7 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 			int exported = static_cast<int>(floor(provider.offer.capacity * log(2.0 - domestic) * exportFeedback));
 			exported = min(exported, provider.offer.capacity - provider.sold);
 			if (exported <= 0) continue;
-			const int64_t revenue = provider.offer.unitPrice / 2 * exported;
+			const int64_t revenue = provider.offer.unitPrice * exported;
 			ledger.Transfer(Holder::Outside(), Holder::Of(provider.organization), revenue, Flow::SERVICE_EXPORT);
 			provider.exported = exported;
 			stat.exported += exported;
@@ -733,12 +742,12 @@ void Economy::SyncIndustry(Society& society, Industry& industry) {
 	industry.SetStaffingRatios(staffing);
 
 	// 三重负反馈，都以开局外部注资为基准：
-	// 1) 出口阈值 = 1-1/(x+1)，x=当前全部注资/开局注资：城里的钱越多，工坊产出仓留得越多，出口越少；
+	// 1) 出口阈值 = 1-f，f=ExportFactor(x)，x=当前全部注资/开局注资：城里的钱越多，工坊产出仓留得越多，出口越少；
 	// 2) 税率系数 = 1-atan(g)*2/pi，g=政府净头寸/开局注资（净头寸=政府账户−存款−国债本金，借款不抬高它，印钞会）：盈余降税(最低0)、负债加税(最高2倍)；
 	// 3) 补助系数 = exp(g)：盈余多发、负债少发。
 	const Ledger& ledger = society.GetLedger();
 	double x = ledger.InjectionRatio();
-	industry.SetExportKeepRatio(static_cast<float>(1.0 - 1.0 / (x + 1.0)));
+	industry.SetExportKeepRatio(static_cast<float>(1.0 - ExportFactor(x)));
 	double g = society.GovernmentNetRatio();
 	GovernmentPolicy& policy = society.GetPolicy();
 	policy.taxFactor = 1.0 - atan(g) / 3.14159265358979323846 * 2.0;
@@ -769,10 +778,24 @@ void Economy::UpdateBankruptcies(Society& society, const vector<Citizen*>& citiz
 		}
 	}
 
+	// 同类型组织今天营业中/倒闭中的家数(第一步判完倒闭之后数)，交给mod的RestartChance。
+	unordered_map<string, pair<int, int>> typeCounts; // 类型 -> (营业, 倒闭)
+	for (const Organization* organization : society.GetOrganizations()) {
+		if (!organization->GetMod()) continue;
+		auto& counts = typeCounts[organization->GetType()];
+		if (organization->IsBankrupt()) counts.second++;
+		else counts.first++;
+	}
+
 	for (Organization* organization : society.GetOrganizations()) {
 		OrganizationMod* mod = organization->GetMod();
 		if (!organization->IsBankrupt() || !mod) continue;
 		if (mod->shareholders.empty()) continue;
+		// 先按mod给的重启概率掷骰，掷不中今天就不试(2026-12-12起；之前凑得齐股东就当天重启)。
+		const pair<int, int>& counts = typeCounts[organization->GetType()];
+		const float chance = ClampModWeight(MOD_CALL(mod, mod->RestartChance(counts.first, counts.second)), "organization",
+			organization->GetType(), "RestartChance");
+		if (static_cast<float>(GetRandom(10000)) / 10000.f >= chance) continue;
 
 		// 股东位按mod声明的占股比例（归一化），旧股东的持股作废。
 		float weightSum = 0.f;

@@ -307,28 +307,28 @@ public:
 	void SetServiceDemand(const std::string& category, float demand);
 	const std::map<std::string, float>& GetServiceDemands() const;
 
-	// 瞌睡值(暂定逻辑，全体市民都有，2026-12-11)：1=完全清醒。只有玩家正在操控的市民醒着时往下掉，掉到0强制睡觉。
+	// 清醒度(暂定逻辑，全体市民都有，2026-12-11)：1=完全清醒。只有玩家正在操控的市民醒着时往下掉，掉到0强制睡觉。
 	// 下降速度分时段(每游戏小时的量，实际每个Tick按经过的时间扣)：6点到24点kSleepDropDay，0点到6点kSleepDropNight。
 	// 没被操控的市民不掉，按kSleepRecoverPerHour慢慢恢复：惰性结算，重新被操控时RecoverSleepiness一次补算，不每帧遍历。
-	// 这样A->B->A马上切回来瞌睡值不变，在B身上过一段时间再切回A，A的瞌睡值才回升。
+	// 这样A->B->A马上切回来清醒度不变，在B身上过一段时间再切回A，A的清醒度才回升。
 	static constexpr double kSleepDropDay = 0.02;
 	static constexpr double kSleepDropNight = 0.03;
 	static constexpr double kSleepRecoverPerHour = 0.04; // 从0回满要25个游戏小时
-	static constexpr int kForcedSleepHours = 16; // 瞌睡值掉到0时强制睡这么久
-	// 从from起经过seconds游戏秒，瞌睡值一共该掉多少(跨过0点/6点时按各时段的速度分段累加)。
+	static constexpr int kForcedSleepHours = 16; // 清醒度掉到0时强制睡这么久
+	// 从from起经过seconds游戏秒，清醒度一共该掉多少(跨过0点/6点时按各时段的速度分段累加)。
 	static double SleepinessDrop(const Time& from, double seconds);
-	// 瞌睡值为sleepiness时去睡要睡多久(游戏小时)：x=离100%差的百分点，20-1/(0.0025x)，夹在[0,16]。
-	// 瞌睡值在80%及以上时是0=还不困，不能睡；清醒16小时(68%)约睡7.5小时；0%睡16小时。
+	// 清醒度为sleepiness时去睡要睡多久(游戏小时)：x=离100%差的百分点，20-1/(0.0025x)，夹在[0,16]。
+	// 清醒度在80%及以上时是0=还不困，不能睡；清醒16小时(68%)约睡7.5小时；0%睡16小时。
 	static double SleepHoursFor(float sleepiness);
 	float GetSleepiness() const;              // 精确值[0,1]
 	void DropSleepiness(double amount);       // 往下扣，截断到0
-	double GetSleepHoursNeeded() const;       // = SleepHoursFor(当前瞌睡值)
+	double GetSleepHoursNeeded() const;       // = SleepHoursFor(当前清醒度)
 	// 没被操控期间的恢复：从上次结算时间到now按kSleepRecoverPerHour往上加(截断到1)；睡着且已到醒来时间的先醒来。
 	// 结算时间推到now。开始操控一个市民时调一次。
 	void RecoverSleepiness(const Time& now);
 	// 被操控期间每个Tick把结算时间推到now(这段时间按扣减算过了，以后的恢复从这里开始)。
 	void SettleSleepiness(const Time& now);
-	// 睡觉：到GetSleepUntil()之前不掉瞌睡值，到点由Populace::Tick调WakeUp()回满。谁来"跳过"这段时间不归这里管。
+	// 睡觉：到GetSleepUntil()之前不掉清醒度，到点由Populace::Tick调WakeUp()回满。谁来"跳过"这段时间不归这里管。
 	bool IsSleeping() const;
 	const Time& GetSleepUntil() const;
 	void BeginSleep(const Time& now, double hours);
@@ -409,7 +409,7 @@ private:
 	float sleepiness = 1.f; // 1=完全清醒
 	bool sleeping = false;
 	Time sleepUntil;
-	Time sleepinessTime; // 瞌睡值结算到的时间(无效时间=从没结算过，恢复会直接回满)
+	Time sleepinessTime; // 清醒度结算到的时间(无效时间=从没结算过，恢复会直接回满)
 	std::map<std::string, float> serviceDemand; // 大类 -> 需求值(份)
 	bool inEconomy = true;
 

@@ -17,5 +17,5 @@ void BurgerFactoryRoom::SetProperty() {
 	manufactureTypes = { "manufacture_burger" };
 	isWorkspace = true;
 	workspaceCapacity = 10;
-	rent = 2000;
+	rent = 5000; // 每日房租50元(工厂，2026-12-11从20元改)
 }

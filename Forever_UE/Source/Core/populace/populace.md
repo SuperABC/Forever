@@ -15,7 +15,7 @@ map->Checkin(*populace);
 
 负责的事：年表模拟生成citizen人口、姓名生成（`Name`/`NameFactory`）、住处+房产归属
 对接（`Map::Checkin`的数据来源）、Job调度驱动（`Populace::Tick`）、Scheduler加权
-分配、四类人际关系生成（亲属/同学/情感三类，同事关系见`society.md`）、被操控市民的瞌睡值、运行时新增市民
+分配、四类人际关系生成（亲属/同学/情感三类，同事关系见`society.md`）、被操控市民的清醒度、运行时新增市民
 （`SpawnCitizen`）。
 
 ## 关键设计
@@ -167,12 +167,12 @@ Factory一样不可见、创建不出来。`Populace`的析构函数`delete name
   - `Forever/Framework/ForeverFrameworkActor.cpp`（`EnsurePopulaceGenerated`）；
   - `Forever/Mod/ForeverSaveSubsystem.cpp`（`Forever.SaveRoundTrip`）。
 
-## Tick：瞌睡值 + 驱动Job/Scheduler的调度
+## Tick：清醒度 + 驱动Job/Scheduler的调度
 
-每次`Tick`先算瞌睡值，**只处理玩家正在操控的那一个市民**(`Tick`的`controlled`参数)，不遍历全体市民：换了操控对象时新的那个先
+每次`Tick`先算清醒度，**只处理玩家正在操控的那一个市民**(`Tick`的`controlled`参数)，不遍历全体市民：换了操控对象时新的那个先
 `RecoverSleepiness(now)`补算没被操控期间的恢复；之后每个Tick睡着的到点`WakeUp()`、不掉，醒着的按`Citizen::SleepinessDrop(上次Tick的时刻, 经过的秒数)`往下扣，
 掉到0就地`BeginSleep(now, 16)`并记进`forcedSleepers`(`ConsumeForcedSleepers()`取走，`WorldStep`据此发`player_sleep`)，再`SettleSleepiness(now)`。
-`sleepTicked`记上一个Tick处理的市民，不存档。细节见`citizen.md`"瞌睡值"。服务需求(饱食度等)不在这里，见`Core/society/service.md`。
+`sleepTicked`记上一个Tick处理的市民，不存档。细节见`citizen.md`"清醒度"。服务需求(饱食度等)不在这里，见`Core/society/service.md`。
 `lastTickTime`不存档，读档后第一帧只记时间不算。随后是两套调度。
 
 `Populace::Tick(currentTime, crossedDay, onActions, request)`——`Job`的timer放在
@@ -370,8 +370,8 @@ Organization类型已经在用同一套CDF算法，见`society.md`），详见`s
 
 `pregnancyDue`（预产期，无效=没怀孕）、`lastBirth`（运行时上次生育日期）、`pendingMoveOut`（成年时没找到空房、待重试）追加在每个市民记录的最后（在绿化区字段之后），按项目约定没升段版本，见`demography.md`。
 
-### 瞌睡值与服务需求
-每个市民记录(avatarIndex之后)：`F32 sleepiness`+`U8 sleeping`+`Time sleepUntil`+`Time sleepinessTime`(瞌睡值结算到的时间)
+### 清醒度与服务需求
+每个市民记录(avatarIndex之后)：`F32 sleepiness`+`U8 sleeping`+`Time sleepUntil`+`Time sleepinessTime`(清醒度结算到的时间)
 +`U32 n`+n×(`Str 大类`+`F32 需求值`)(服务需求，`std::map`按键排序写)+`U8 departed`，读写严格对称。2026-12-11去掉了`statsActive`和`satiety`，按约定没升段版本。
 人口段头部`currentYear`之后是`I32 initialPopulation`（开局市民总数，迁入机制的基准）。
 

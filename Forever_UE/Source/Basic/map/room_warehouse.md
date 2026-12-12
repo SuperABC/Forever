@@ -2,7 +2,7 @@
 
 ## 职责
 
-`WarehouseRoom`(`room_warehouse`)：Shop布局里过道/地下室用的仓储room，只有ShopBuilding用到。
+`WarehouseRoom`(`room_warehouse`)：Shop布局里过道/地下室用的仓储room，只有ShopBuilding用到。现在是超市(`building_commerce_low`)后排的仓库，和超市大厅一起属于`component_market`，`organization_market`给它配仓库管理员(2026-12-11之前归`organization_shop`)。
 
 Room域的默认实现。`SetProperty()`里按类型声明房间的功能属性(`isResidence`/`isWorkspace`/`isStorage`/`isManufacture`及对应容量、房租、门规格)，没声明的属性保持`RoomMod`基类默认值。
 

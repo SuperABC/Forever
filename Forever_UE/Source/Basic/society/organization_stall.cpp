@@ -18,7 +18,7 @@ StallOrganization::StallOrganization() : id(count++) {
 	initialFunds = 2000000;          // 2万元
 	shareholders = { 1.f };          // 1个股东占100%
 	dividendPayoutRatio = 0.5f;             // 税后利润分一半，其余留在企业账户
-	wage = 10000;                    // 每个员工每日100元
+	wage = 12000;                    // 每个员工每日120元(2026-12-12用户定)
 }
 
 const char* StallOrganization::GetName() {

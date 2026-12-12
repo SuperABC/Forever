@@ -326,7 +326,7 @@ double Citizen::SleepinessDrop(const Time& from, double seconds) {
 }
 
 double Citizen::SleepHoursFor(float sleepiness) {
-	// x=离100%差的百分点。20-1/(0.0025x)：x<=20(瞌睡值>=80%)时不到0小时=还不困；x=100时正好16小时。
+	// x=离100%差的百分点。20-1/(0.0025x)：x<=20(清醒度>=80%)时不到0小时=还不困；x=100时正好16小时。
 	const double x = (1.0 - static_cast<double>(sleepiness)) * 100.0;
 	if (x <= 20.0) return 0.0;
 	return std::min(static_cast<double>(kForcedSleepHours), std::max(0.0, 20.0 - 1.0 / (0.0025 * x)));

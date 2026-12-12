@@ -733,9 +733,9 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 		return;
 	}
 	case ChangeKind::PlayerSleep: {
-		// 玩家操控的市民睡觉。hour留空=按瞌睡值算要睡多久(Citizen::GetSleepHoursNeeded；瞌睡值还在80%以上时是0=不困，
-		// 不睡，只提示一句)；给了hour就睡那么久(Core在瞌睡值掉到0时强制睡觉发的就是带hour的这一条，见WorldStep::TickPopulace)。
-		// 睡的方式是跳时间；睡着期间瞌睡值不掉，醒来回满(Citizen::BeginSleep/WakeUp)。
+		// 玩家操控的市民睡觉。hour留空=按清醒度算要睡多久(Citizen::GetSleepHoursNeeded；清醒度还在80%以上时是0=不困，
+		// 不睡，只提示一句)；给了hour就睡那么久(Core在清醒度掉到0时强制睡觉发的就是带hour的这一条，见WorldStep::TickPopulace)。
+		// 睡的方式是跳时间；睡着期间清醒度不掉，醒来回满(Citizen::BeginSleep/WakeUp)。
 		auto* playerSleep = static_cast<const PlayerSleepChange*>(change);
 		Citizen* sleeper = GetControlledCitizen();
 		if (!sleeper || !player || bTimeSkipping) return;
@@ -744,7 +744,7 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 			: ToDouble(EvaluateExpression(playerSleep->GetHour(), context));
 		if (hours <= 0.0) {
 			if (GEngine) {
-				GEngine->AddOnScreenDebugMessage(-1, 4.f, FColor::Yellow, FString::Printf(TEXT("现在还不困(瞌睡值%d%%，降到80%%以下才能睡)"),
+				GEngine->AddOnScreenDebugMessage(-1, 4.f, FColor::Yellow, FString::Printf(TEXT("现在还不困(清醒度%d%%，降到80%%以下才能睡)"),
 					FMath::RoundToInt(sleeper->GetSleepiness() * 100.f)));
 			}
 			return;
@@ -1926,7 +1926,7 @@ void AForeverFrameworkActor::EnsureSocietyGenerated()
 
 	// 新开局:选股东并由城市外账户注资，见Core/society/settlement.md。
 	society->AssignShareholders(populace->GetCitizens(), startTime);
-	Settlement::InitFunds(*society, populace->GetCitizens());
+	Settlement::InitFunds(*society, populace->GetCitizens(), startTime);
 }
 
 void AForeverFrameworkActor::EnsurePolitGenerated()

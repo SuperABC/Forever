@@ -13,5 +13,5 @@ const char* FarmManufacture::GetName() {
 }
 
 void FarmManufacture::SetTargets() {
-	targets["product_wheat"] = 20; // 每天20批(每批10份)=200份小麦，无原料
+	targets["product_wheat"] = 40; // 每天40批(每批10份)=400份小麦，无原料(2026-12-11从20翻倍：城里从进口变成出口)
 }

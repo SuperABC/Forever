@@ -15,6 +15,7 @@
 #include "populace/populace.h"
 #include "populace/citizen.h"
 #include "populace/household.h"
+#include "populace/experience.h"
 #include "society/job.h"
 #include "story/script.h"
 
@@ -1599,6 +1600,34 @@ void Map::Checkin(const Populace& populace) {
 			}
 		}
 
+		pool[index] = pool.back();
+		pool.pop_back();
+	}
+
+	// 没有父母带着住进来的未成年人(父母在人口生成时没物化成市民)：兄弟姐妹(RELATIVE_SIBLING亲属经历)一组，
+	// 每组抽一个名额合住一间，自成一户(Household::IsRelatedTo认兄弟姐妹)。没有兄弟姐妹的一个人住一间。2026-12-12。
+	vector<Citizen*> homeless;
+	for (Citizen* citizen : populace.GetCitizens()) {
+		if (citizen && !citizen->GetRoom() && citizen->GetAge(currentYear) < kAdultAge) homeless.push_back(citizen);
+	}
+	for (Citizen* orphan : homeless) {
+		if (orphan->GetRoom()) continue; // 已经跟着兄弟姐妹住进去了
+		if (pool.empty()) break;
+		int index = GetRandom(static_cast<int>(pool.size()));
+		Room* room = pool[index];
+		vector<Citizen*> group = { orphan };
+		moveIn(orphan, room);
+		for (size_t k = 0; k < group.size(); k++) {
+			for (const Experience* experience : group[k]->GetExperiences()) {
+				if (experience->GetCategory() != RELATIONSHIP_KINSHIP) continue;
+				const KinshipExperience* kin = static_cast<const KinshipExperience*>(experience);
+				Citizen* sibling = kin->GetOther();
+				if (kin->GetRelativeType() != RELATIVE_SIBLING || !sibling || sibling->GetRoom() ||
+					sibling->GetAge(currentYear) >= kAdultAge) continue;
+				moveIn(sibling, room);
+				group.push_back(sibling);
+			}
+		}
 		pool[index] = pool.back();
 		pool.pop_back();
 	}

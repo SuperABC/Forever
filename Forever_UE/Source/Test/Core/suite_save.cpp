@@ -324,7 +324,7 @@ namespace {
 		if (outdoor) world.player->DestroyAsset(world.player->RemoveWorldAsset(outdoor->GetName()));
 	}
 
-	// 瞌睡值(暂定逻辑，全体市民都有，只有玩家正在操控的市民扣)：分时段下降、睡眠时长公式、掉到0强制睡16小时、睡着不掉、醒来回满、
+	// 清醒度(暂定逻辑，全体市民都有，只有玩家正在操控的市民扣)：分时段下降、睡眠时长公式、掉到0强制睡16小时、睡着不掉、醒来回满、
 	// 放手后不扣而是按每小时kSleepRecoverPerHour惰性恢复(重新操控时一次补算)、马上切回来不变。
 	// 会把世界往前推几十个小时，放在套件最后跑。
 	void CheckSleepiness(TestWorld& world) {
@@ -372,7 +372,7 @@ namespace {
 			WorldStep::TickPopulace(domains, false, request, hooks);
 		};
 
-		// 刚开始操控的那一步只把瞌睡值结算到现在(补算没被操控期间的恢复)，不扣。
+		// 刚开始操控的那一步只把清醒度结算到现在(补算没被操控期间的恢复)，不扣。
 		stepOneHour();
 		run.Check(close(citizen->GetSleepiness(), 1.0), "the first step after taking control only settles sleepiness");
 		// 醒着：只降不升，降到0被强制睡下，Core给玩家操控的市民发一条带16小时的player_sleep。
@@ -392,7 +392,7 @@ namespace {
 		run.Check(forcedForControlled == 1 && forcedHour == to_string(Citizen::kForcedSleepHours), "Core sends the controlled citizen one player_sleep of 16 hours",
 			to_string(forcedForControlled) + " sent, hour=" + forcedHour);
 
-		// 睡着：不掉瞌睡值、不重复强制；睡满16小时醒来回满。
+		// 睡着：不掉清醒度、不重复强制；睡满16小时醒来回满。
 		bool stayedAsleep = true;
 		for (int hour = 0; hour < 15; hour++) {
 			stepOneHour();
@@ -403,11 +403,11 @@ namespace {
 		stepOneHour();
 		run.Check(!citizen->IsSleeping() && citizen->GetSleepiness() >= 0.96f, "after the sleep ends the citizen wakes up fully rested", to_string(citizen->GetSleepiness()));
 
-		// 再醒着操控10小时，让瞌睡值离满有一段距离。
+		// 再醒着操控10小时，让清醒度离满有一段距离。
 		for (int hour = 0; hour < 10; hour++) stepOneHour();
 		const float released = citizen->GetSleepiness();
 
-		// 马上切到别人再切回来(同一时刻，A->B->A)：瞌睡值不变。
+		// 马上切到别人再切回来(同一时刻，A->B->A)：清醒度不变。
 		Citizen* other = nullptr;
 		for (Citizen* candidate : world.populace->GetCitizens()) if (candidate && candidate->IsActive() && candidate != citizen) { other = candidate; break; }
 		if (other) {
@@ -419,7 +419,7 @@ namespace {
 				to_string(released) + " -> " + to_string(citizen->GetSleepiness()));
 		}
 
-		// 放手的市民不扣瞌睡值，也不会被强制睡觉；恢复是惰性的，放手期间数值停在原处。
+		// 放手的市民不扣清醒度，也不会被强制睡觉；恢复是惰性的，放手期间数值停在原处。
 		hooks.controlledCitizen = nullptr;
 		for (int hour = 0; hour < 3; hour++) stepOneHour();
 		run.Check(citizen->GetSleepiness() == released && !citizen->IsSleeping() && forcedForControlled == 1,

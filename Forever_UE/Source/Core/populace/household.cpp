@@ -1,6 +1,7 @@
 #include "populace/household.h"
 
 #include "populace/citizen.h"
+#include "populace/experience.h"
 
 #include <algorithm>
 
@@ -16,6 +17,12 @@ namespace {
 		}
 		for (const Citizen* child : b->GetChildren()) {
 			if (child == a) return true;
+		}
+		// 兄弟姐妹(开局生成写的RELATIVE_SIBLING亲属经历)：没有父母的孤儿兄弟姐妹合住一间时要算一户(2026-12-12)。
+		for (const Experience* experience : a->GetExperiences()) {
+			if (experience->GetCategory() != RELATIONSHIP_KINSHIP) continue;
+			const KinshipExperience* kin = static_cast<const KinshipExperience*>(experience);
+			if (kin->GetOther() == b && kin->GetRelativeType() == RELATIVE_SIBLING) return true;
 		}
 		return false;
 	}

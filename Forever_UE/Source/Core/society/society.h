@@ -120,6 +120,9 @@ public:
 	float GetServiceDemand(const Citizen* citizen, size_t index) const;
 	// 本人财富=账户余额+存款+国债本金(分)，ServiceMod::DailyDemand的wealth参数。
 	int64_t WealthOf(const Citizen* citizen) const;
+	// 一户的开销按各付款人的WealthOf(负数按0)等比例分摊：钱多的多出、钱少的少出，和选档预算用同一个财富口径；
+	// 所有人都<=0时均摊。每份向下取整到分，余数从财富最多的人开始逐分补，总额不变。
+	std::vector<int64_t> SplitByWealth(int64_t amount, const std::vector<Citizen*>& payers) const;
 	// 玩家扮演的市民(开车坐车也算)的服务状态，每个世界步推进一次(WorldStep::Step)：百分数按经过的游戏秒数扣减，
 	// 写回需求值。换了人或跨天时重算每天需求。player为空=没有玩家(死亡、测试)。
 	void TickPlayerServices(Citizen* player, const Time& now);

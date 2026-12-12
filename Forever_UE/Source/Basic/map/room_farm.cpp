@@ -17,5 +17,5 @@ void FarmRoom::SetProperty() {
 	manufactureTypes = { "manufacture_farm" };
 	isWorkspace = true;
 	workspaceCapacity = 10;
-	rent = 2000;
+	rent = 1000; // 每日房租10元(2026-12-11从20元改)
 }

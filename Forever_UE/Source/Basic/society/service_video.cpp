@@ -1,16 +1,21 @@
 #include "service_video.h"
 
+#include "service_common.h"
+
 #include <algorithm>
 
 using namespace std;
 
-// 每天需求：不满18岁0份；18岁及以上按本人财富(分)：不到2000元0份，2000~5000元1份，超过5000元2份。
+// 每天需求：不满18岁0份；18岁及以上按本人财富(分)走S形饱和曲线(见service_common.h，2026-12-12取代原来0/1/2份三档)：
+// 2000元约0.04份，1万元2.5份，2万元约4.4份，上限5份。
 #define VIDEO_ADULT_AGE 18
-#define VIDEO_WEALTH_LOW 200000
-#define VIDEO_WEALTH_HIGH 500000
+#define VIDEO_DAILY_LOW 0.f        // 没钱时的需求
+#define VIDEO_DAILY_HIGH 5.f       // 上限，钱再多也只会接近它
+#define VIDEO_WEALTH_MID 1000000   // 1万元时需求正好在两者中间
+#define VIDEO_EXPONENT 3           // 比其他服务(2)陡：2000元压到0.1份以下，2万元到4份以上
 // 多少天没看到视频百分数掉到0(需求上限=这么多天的每天需求)。
 #define VIDEO_EMPTY_DAYS 4.f
-// 预算=整户余额的千分之二再加10元(分)。
+// 预算=整户财富(全体成员余额+存款+国债)的千分之二再加10元(分)。
 #define VIDEO_BUDGET_RATIO 0.002
 #define VIDEO_BUDGET_BASE 1000
 
@@ -31,12 +36,11 @@ void VideoService::SetProperty() {
 
 float VideoService::DailyDemand(int64_t wealth, int age) const {
 	if (age < VIDEO_ADULT_AGE) return 0.f;
-	if (wealth > VIDEO_WEALTH_HIGH) return 2.f;
-	return wealth >= VIDEO_WEALTH_LOW ? 1.f : 0.f;
+	return SaturatingDemand(wealth, VIDEO_DAILY_LOW, VIDEO_DAILY_HIGH, VIDEO_WEALTH_MID, VIDEO_EXPONENT);
 }
 
-int64_t VideoService::Budget(int64_t balance) const {
-	return static_cast<int64_t>(static_cast<double>(balance) * VIDEO_BUDGET_RATIO) + VIDEO_BUDGET_BASE;
+int64_t VideoService::Budget(int64_t wealth) const {
+	return static_cast<int64_t>(static_cast<double>(wealth) * VIDEO_BUDGET_RATIO) + VIDEO_BUDGET_BASE;
 }
 
 // 线性：需求0=100%，需求达到VIDEO_EMPTY_DAYS天的量=0%。

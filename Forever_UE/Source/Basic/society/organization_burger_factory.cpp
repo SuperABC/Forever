@@ -17,7 +17,7 @@ BurgerFactoryOrganization::BurgerFactoryOrganization() : id(count++) {
 	initialFunds = 20000000;                // 20万元
 	shareholders = vector<float>(10, 0.1f); // 10个股东各占10%
 	dividendPayoutRatio = 0.5f;             // 税后利润分一半，其余留在企业账户
-	wage = 10000;                           // 每个员工每日100元
+	wage = 12000;                           // 每个员工每日120元(2026-12-12用户定)
 }
 
 const char* BurgerFactoryOrganization::GetName() {

@@ -8,9 +8,9 @@
 // 政府财政参数：补助额（分/天）和各税种税率（百分比）。政策值是状态：由政治域(Polit)持有，党派选举后调整，随polit段存档
 // (见polit.md)；没有启用任何党派时就一直是下面的默认值。年龄分界、金融参数目前不可调。
 struct GovernmentPolicy {
-	int64_t pension = 5000;           // 养老金 50元/天
-	int64_t unemploymentBenefit = 5000; // 失业补助 50元/天
-	int64_t minorAllowance = 2000;    // 未成年补助 20元/天
+	int64_t pension = 10000;          // 养老金 100元/天(2026-12-12从50元调高)
+	int64_t unemploymentBenefit = 8000; // 失业补助 80元/天(2026-12-12从50元调高)
+	int64_t minorAllowance = 5000;    // 未成年补助 50元/天(2026-12-12从20元调高)
 
 	double corporateTaxPercent = 25;  // 企业税（月结）
 	double incomeTaxPercent = 20;     // 所得税

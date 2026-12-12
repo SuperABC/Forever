@@ -7,12 +7,14 @@
 #include "map/zone.h"
 #include "populace/citizen.h"
 #include "populace/populace.h"
+#include "populace/household.h"
 #include "society/job.h"
 #include "society/organization.h"
 #include "society/society.h"
 #include "society/market.h"
 #include "society/treasury.h"
 #include "industry/industry.h"
+#include "polit/policy.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -73,6 +75,8 @@ namespace {
 
 	const int64_t kInf = INT64_MAX;
 	const int64_t kNegInf = INT64_MIN;
+	const int64_t kPoorLine = 300000;  // 穷人线：净资产不到3000元(分)，2026-12-12从2500元调高
+	const int64_t kRichLine = 2000000; // 富人线：净资产2万元及以上(分)，2026-12-12从1万元调高
 }
 
 Reporter::Reporter(Map& city, Populace& populace, Society& society, Industry& industry, const string& filePath) :
@@ -291,12 +295,15 @@ void Reporter::PrintCitizens(const Snapshot& begin, const Snapshot& end) {
 	PrintFlows(begin, end, Holder::CITIZEN);
 	Out("  期末存款合计 %s\n", Yuan(end.citizens).c_str());
 
-	// 净资产分布：活期余额+存款+国债本金。
+	// 净资产分布：活期余额+存款+国债本金。只算成年人(2026-12-12)：未成年人开局不分钱、开销由户里的成年人付，算进来会把穷人数撑大。
 	const Ledger& ledger = society.GetLedger();
 	const Treasury& treasury = society.GetTreasury();
+	const int year = populace.GetCurrentYear();
+	const int adultAge = society.GetPolicy().adultAge;
 	vector<int64_t> balances;
 	for (Citizen* citizen : populace.GetCitizens()) {
-		if (citizen->IsActive()) balances.push_back(ledger.Balance(Holder::Of(citizen)) + treasury.DepositOf(citizen) + treasury.BondsOf(citizen));
+		if (!citizen->IsActive() || citizen->GetAge(year) < adultAge) continue;
+		balances.push_back(ledger.Balance(Holder::Of(citizen)) + treasury.DepositOf(citizen) + treasury.BondsOf(citizen));
 	}
 	if (balances.empty()) return;
 	sort(balances.begin(), balances.end());
@@ -315,46 +322,85 @@ void Reporter::PrintCitizens(const Snapshot& begin, const Snapshot& end) {
 		{ "2万 - 5万元", 20000 * y, 50000 * y }, { "5万元以上", 50000 * y, kInf } };
 	vector<int> counts = Histogram(balances, buckets);
 	int maxCount = *max_element(counts.begin(), counts.end());
-	Out("  净资产分布(人数):\n");
+	Out("  净资产分布(成年人数):\n");
 	for (size_t i = 0; i < buckets.size(); i++) {
 		Out("    %-14s %6d (%5.1f%%) %s\n", buckets[i].label.c_str(), counts[i], 100.0 * counts[i] / balances.size(),
 			Bar(counts[i], maxCount).c_str());
 	}
 
-	// 穷/中/富：以开局人均5000元为参照，不足一半(2500元)算穷人，超过两倍(1万元)算富人。
+	// 穷/中/富按净资产(余额+存款+国债)，只算成年人：不到3000元算穷人(2026-12-12从2500元调高)，2万元及以上算富人(2026-12-12从1万元调高)。
 	int poor = 0, rich = 0;
 	for (int64_t balance : balances) {
-		if (balance < 2500 * y) poor++;
-		else if (balance >= 10000 * y) rich++;
+		if (balance < kPoorLine) poor++;
+		else if (balance >= kRichLine) rich++;
 	}
 	int64_t topShare = 0;
 	for (size_t i = balances.size() - balances.size() / 10; i < balances.size(); i++) topShare += balances[i];
-	Out("  穷人(<2500元) %d 人 (%.1f%%) | 中等 %zu 人 | 富人(>=1万元) %d 人 (%.1f%%) | 最富10%%的人持有净资产的 %.1f%%\n", poor,
+	Out("  成年人里 穷人(<3000元) %d 人 (%.1f%%) | 中等 %zu 人 | 富人(>=2万元) %d 人 (%.1f%%) | 最富10%%的人持有净资产的 %.1f%%\n", poor,
 		100.0 * poor / balances.size(), balances.size() - poor - rich, rich, 100.0 * rich / balances.size(),
 		sum > 0 ? 100.0 * topShare / sum : 0.0);
 
-	// 穷人构成：按年龄段/有无工作拆开，并对比"只看活期余额"和"余额+存款"两种口径。
-	struct Group { const char* name; int count = 0, poorCash = 0, poorWorth = 0; int64_t cash = 0, worth = 0; };
+	// 穷人构成：按年龄段/有无工作拆开，和上面一样按净资产(余额+存款+国债)算穷人；人均余额单列，看钱有多少压在存款/国债里。
+	// 未成年那一行只给人数和人均钱数，不计贫富。
+	struct Group { const char* name; int count = 0, poor = 0; int64_t cash = 0, worth = 0; };
 	Group groups[4] = { { "未成年" }, { "成年有工作" }, { "成年无工作" }, { "老年" } };
-	int year = populace.GetCurrentYear();
 	for (Citizen* citizen : populace.GetCitizens()) {
 		if (!citizen->IsActive()) continue;
 		int age = citizen->GetAge(year);
-		int g = age < society.GetPolicy().adultAge ? 0 : age >= 60 ? 3 : citizen->GetJob() ? 1 : 2;
+		int g = age < adultAge ? 0 : age >= 60 ? 3 : citizen->GetJob() ? 1 : 2;
 		int64_t cash = ledger.Balance(Holder::Of(citizen));
 		int64_t worth = cash + treasury.DepositOf(citizen) + treasury.BondsOf(citizen);
 		groups[g].count++;
 		groups[g].cash += cash;
 		groups[g].worth += worth;
-		if (cash < 2500 * y) groups[g].poorCash++;
-		if (worth < 2500 * y) groups[g].poorWorth++;
+		if (worth < kPoorLine) groups[g].poor++;
 	}
-	Out("  穷人构成(穷=活期余额<2500元 / 括号内=净资产(余额+存款+国债)<2500元):\n");
+	Out("  穷人构成(穷=净资产(余额+存款+国债)<3000元):\n");
 	for (const Group& group : groups) {
 		if (group.count == 0) continue;
-		Out("    %-8s %6d 人, 穷人 %5d (%4.1f%%) / (%4.1f%%), 人均余额 %s, 人均净资产 %s\n", group.name, group.count, group.poorCash,
-			100.0 * group.poorCash / group.count, 100.0 * group.poorWorth / group.count,
-			Yuan(group.cash / group.count).c_str(), Yuan(group.worth / group.count).c_str());
+		if (&group == &groups[0]) {
+			Out("    %-8s %6d 人(不计贫富), 人均余额 %s, 人均净资产 %s\n", group.name, group.count,
+				Yuan(group.cash / group.count).c_str(), Yuan(group.worth / group.count).c_str());
+			continue;
+		}
+		Out("    %-8s %6d 人, 穷人 %5d (%4.1f%%), 人均余额 %s, 人均净资产 %s\n", group.name, group.count, group.poor,
+			100.0 * group.poor / group.count, Yuan(group.cash / group.count).c_str(), Yuan(group.worth / group.count).c_str());
+	}
+
+	// 没有在世父母的未成年人(2026-12-12)：父母都死了/离城、或者开局生成时父母就没物化成市民。
+	// 父母被打死(没走Demography::Kill)、户里也没有在世成年人时，吃饭和房租由孩子自己付，见TODO"被打死的人要进行结算"。
+	unordered_set<const Citizen*> hasParent;
+	for (Citizen* parent : populace.GetCitizens()) {
+		if (!parent->IsActive()) continue;
+		for (const Citizen* child : parent->GetChildren()) hasParent.insert(child);
+	}
+	int orphans = 0, alone = 0, negative = 0;
+	int64_t orphanCash = 0, orphanWorth = 0, minWorth = 0;
+	for (Citizen* citizen : populace.GetCitizens()) {
+		if (!citizen->IsActive() || citizen->GetAge(year) >= adultAge || hasParent.count(citizen)) continue;
+		orphans++;
+		int64_t cash = ledger.Balance(Holder::Of(citizen));
+		int64_t worth = cash + treasury.DepositOf(citizen) + treasury.BondsOf(citizen);
+		orphanCash += cash;
+		orphanWorth += worth;
+		if (worth < 0) negative++;
+		if (orphans == 1 || worth < minWorth) minWorth = worth;
+		bool adultAtHome = false;
+		if (const Room* home = citizen->GetRoom()) {
+			for (const Household* household : home->GetHouseholds()) {
+				for (const Citizen* member : household->GetMembers()) {
+					if (member && member->IsActive() && member->GetAge(year) >= adultAge) adultAtHome = true;
+				}
+			}
+		}
+		if (!adultAtHome) alone++;
+	}
+	if (orphans > 0) {
+		Out("  没有在世父母的未成年人 %d 人(其中家里也没有在世成年人 %d 人), 人均余额 %s, 人均净资产 %s, 负资产 %d 人, 最少 %s\n",
+			orphans, alone, Yuan(orphanCash / orphans).c_str(), Yuan(orphanWorth / orphans).c_str(), negative, Yuan(minWorth).c_str());
+	}
+	else {
+		Out("  没有在世父母的未成年人 0 人\n");
 	}
 }
 
@@ -525,6 +571,18 @@ void Reporter::PrintFinance(const string& title, const string& label, const Fina
 	Out("  政府账户 %s, 净头寸 %s(账户−存款−国债); 城市外账户 %s; 税率系数 %.3f, 补助系数 %.3f\n",
 		Yuan(ledger.Balance(Holder::Government())).c_str(), Yuan(treasury.NetPosition(ledger)).c_str(),
 		Yuan(ledger.Balance(Holder::Outside())).c_str(), society.GetPolicy().taxFactor, society.GetPolicy().allowanceFactor);
+	// 当前政策基数(党派调整后的值，括号里是默认值)；补助的实际发放额=基数×补助系数，税率=基数×税率系数(关税除外)。
+	string policyLine;
+	for (const PolicyDef& def : PolicyCatalog::All()) {
+		double value = def.get(society.GetPolicy());
+		char buffer[128];
+		if (def.kind == PolicyDef::BENEFIT) snprintf(buffer, sizeof(buffer), "%s %.2f元/天(默认%.2f)", def.name.c_str(), value / 100.0, def.defaultValue / 100.0);
+		else if (def.kind == PolicyDef::TAX) snprintf(buffer, sizeof(buffer), "%s %.1f%%(默认%.1f%%)", def.name.c_str(), value, def.defaultValue);
+		else snprintf(buffer, sizeof(buffer), "%s %.2f(默认%.2f)", def.name.c_str(), value, def.defaultValue);
+		if (!policyLine.empty()) policyLine += "; ";
+		policyLine += buffer;
+	}
+	Out("  政策基数: %s\n", policyLine.c_str());
 
 	FinanceRow row;
 	row.label = label;
@@ -565,10 +623,10 @@ void Reporter::RecordSummaryRow(const string& label) {
 	row.citizens = ledger.CitizensTotal() + treasury.TotalDeposits() + treasury.TotalBonds();
 	row.organizations = ledger.OrganizationsTotal();
 	for (Citizen* citizen : populace.GetCitizens()) {
-		if (!citizen->IsActive()) continue;
+		if (!citizen->IsActive() || citizen->GetAge(populace.GetCurrentYear()) < society.GetPolicy().adultAge) continue; // 贫富只算成年人
 		int64_t balance = ledger.Balance(Holder::Of(citizen)) + society.GetTreasury().DepositOf(citizen) + society.GetTreasury().BondsOf(citizen);
-		if (balance < 2500 * 100) row.poor++;
-		else if (balance >= 10000 * 100) row.rich++;
+		if (balance < kPoorLine) row.poor++;
+		else if (balance >= kRichLine) row.rich++;
 	}
 	for (Organization* organization : society.GetOrganizations()) {
 		if (organization->IsBankrupt()) row.bankrupt++;

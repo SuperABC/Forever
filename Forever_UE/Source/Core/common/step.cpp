@@ -64,7 +64,7 @@ void WorldStep::TickPopulace(const WorldDomains& domains, bool crossedDay, Reque
 	domains.populace->Tick(*domains.player->GetTime(), crossedDay,
 		hooks.onCitizenChanges ? hooks.onCitizenChanges : function<void(Citizen*, const vector<Change*>&)>(noop), &request, hooks.controlledCitizen);
 
-	// 瞌睡值掉到0的市民已经被Populace强制睡下(只有玩家正在操控的市民会扣瞌睡值，所以最多就他一个)。
+	// 清醒度掉到0的市民已经被Populace强制睡下(只有玩家正在操控的市民会扣清醒度，所以最多就他一个)。
 	// 世界要跟着跳过这段时间：交给调用方执行一条player_sleep(UE层据此跳时间)。
 	for (Citizen* sleeper : domains.populace->ConsumeForcedSleepers()) {
 		if (sleeper != hooks.controlledCitizen || !hooks.onCitizenChanges) continue;

@@ -91,7 +91,7 @@ void OfficeLowBuilding::Layout(int& direction, const Quad& quad,
 
 	constexpr const char* kComponent = "component_office";
 	constexpr int kComponentId = 0;
-	constexpr float size = 120.f; // 联排房间面积
+	constexpr float size = 300.f; // 联排房间面积(2026-12-11从120改成300：间数少了，房租也少)
 
 	AssignFloor(-1, "preset_office_circle_pg+", direction);
 	AssignRoom(-1, 0, "room_parking", kComponent, kComponentId);

@@ -13,5 +13,5 @@ const char* RanchManufacture::GetName() {
 }
 
 void RanchManufacture::SetTargets() {
-	targets["product_beef"] = 20; // 每天20批(每批10份)=200份牛肉，无原料
+	targets["product_beef"] = 40; // 每天40批(每批10份)=400份牛肉，无原料(2026-12-11从20翻倍：城里从进口变成出口)
 }

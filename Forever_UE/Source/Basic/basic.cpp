@@ -160,6 +160,57 @@
 #include "society/service_factory.h"
 #include "society/service_food.h"
 #include "society/service_video.h"
+#include "map/component_market.h"
+#include "society/organization_market.h"
+#include "society/job_market_saler.h"
+#include "map/room_barber.h"
+#include "map/component_barber.h"
+#include "society/organization_barber.h"
+#include "society/job_barber.h"
+#include "society/service_haircut.h"
+#include "map/room_beauty.h"
+#include "map/component_beauty.h"
+#include "society/organization_beauty.h"
+#include "society/job_beautician.h"
+#include "society/service_beauty.h"
+#include "map/room_photo.h"
+#include "map/component_photo.h"
+#include "society/organization_photo.h"
+#include "society/job_photographer.h"
+#include "society/service_photo.h"
+#include "map/room_phone.h"
+#include "map/component_phone.h"
+#include "society/organization_phone.h"
+#include "society/job_phone_repairer.h"
+#include "society/service_phone.h"
+#include "map/room_massage.h"
+#include "map/component_massage.h"
+#include "society/organization_massage.h"
+#include "society/job_masseur.h"
+#include "society/service_massage.h"
+#include "map/room_bookstore.h"
+#include "map/component_bookstore.h"
+#include "society/organization_bookstore.h"
+#include "society/job_bookseller.h"
+#include "society/service_book.h"
+#include "map/room_clothing_cheap.h"
+#include "map/room_clothing_luxury.h"
+#include "map/component_clothing_cheap.h"
+#include "map/component_clothing_luxury.h"
+#include "society/organization_clothing_cheap.h"
+#include "society/organization_clothing_luxury.h"
+#include "society/job_clothing_cheap_saler.h"
+#include "society/job_clothing_luxury_saler.h"
+#include "society/service_clothing.h"
+#include "industry/product_book.h"
+#include "industry/storage_bookstore.h"
+#include "player/asset_book.h"
+#include "industry/product_clothes_cheap.h"
+#include "industry/product_clothes_luxury.h"
+#include "industry/storage_clothing_cheap.h"
+#include "industry/storage_clothing_luxury.h"
+#include "player/asset_clothes_cheap.h"
+#include "player/asset_clothes_luxury.h"
 
 #pragma comment(lib, "Dependence.lib")
 
@@ -186,7 +237,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), VillaRoom::GetId(), kRoomEmpty } }, // 八套别墅选一套，客厅是room_villa(住人)，其余房间(含车库)是空房
 		{ CommerceHighBuilding::GetId(), { ShopRoom::GetId(), RestaurantRoom::GetId(), ParkingRoom::GetId(), kComponentEmpty } }, // 商场(shop/restaurant tag，B1餐厅；地下停车挂占位component)；放不下商场时的双内街小楼也只用商店和餐厅
 		{ CommerceMiddleBuilding::GetId(), { ShopRoom::GetId(), RestaurantRoom::GetId() } }, // 双内街/退台/错位叠盒(shop/restaurant tag)，顶层餐厅
-		{ CommerceLowBuilding::GetId(), { ShopComponent::GetId(), MarketRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId(), StallRoom::GetId() } }, // 超市(room_market+仓库+地下停车，整栋一个component_shop)/路边摊(stall tag)
+		{ CommerceLowBuilding::GetId(), { MarketComponent::GetId(), MarketRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId(), StallRoom::GetId() } }, // 超市(room_market+仓库+地下停车，整栋一个component_shop)/路边摊(stall tag)
 		{ FarmBuilding::GetId(), { FarmComponent::GetId(), FarmRoom::GetId() } },
 		{ RanchBuilding::GetId(), { RanchComponent::GetId(), RanchRoom::GetId() } },
 		{ StorageSolidBuilding::GetId(), { StorageComponent::GetId(), SolidStorageRoom::GetId(), kRoomEmpty } }, // 固体仓库：一排库房+装卸场货车车位挂在没墙的空房上(2026-12-08)
@@ -201,11 +252,28 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 
 		// 带tag的房间：被建筑按tag抽中、建筑又没给component时，用房间自己声明的component，缺了就建不出来。
 		{ ShopRoom::GetId(), { ShopComponent::GetId() } },
+		{ BarberRoom::GetId(), { BarberComponent::GetId() } }, // shop tag(2026-12-11)
+		{ BeautyRoom::GetId(), { BeautyComponent::GetId() } }, // shop tag(2026-12-11)
+		{ PhotoRoom::GetId(), { PhotoComponent::GetId() } }, // shop tag(2026-12-11)
+		{ PhoneRoom::GetId(), { PhoneComponent::GetId() } }, // shop tag(2026-12-11)
+		{ MassageRoom::GetId(), { MassageComponent::GetId() } }, // shop tag(2026-12-11)
+		{ BookstoreRoom::GetId(), { BookstoreComponent::GetId() } }, // shop tag(2026-12-11)
+		{ CheapClothingRoom::GetId(), { CheapClothingComponent::GetId() } }, // shop tag(2026-12-11)
+		{ LuxuryClothingRoom::GetId(), { LuxuryClothingComponent::GetId() } }, // shop tag(2026-12-12)
 		{ RestaurantRoom::GetId(), { RestaurantComponent::GetId() } },
 		{ StallRoom::GetId(), { StallComponent::GetId() } },
 
 		// 组织按岗位id生成岗位，缺了岗位就是一个没人上班的空壳组织。
-		{ ShopOrganization::GetId(), { ShopSalerJob::GetId(), WarehouseKeeperJob::GetId() } },
+		{ ShopOrganization::GetId(), { ShopSalerJob::GetId() } },
+		{ MarketOrganization::GetId(), { MarketSalerJob::GetId(), WarehouseKeeperJob::GetId() } },
+		{ BarberOrganization::GetId(), { BarberJob::GetId() } },
+		{ BeautyOrganization::GetId(), { BeauticianJob::GetId() } },
+		{ PhotoOrganization::GetId(), { PhotographerJob::GetId() } },
+		{ PhoneOrganization::GetId(), { PhoneRepairerJob::GetId() } },
+		{ MassageOrganization::GetId(), { MasseurJob::GetId() } },
+		{ BookstoreOrganization::GetId(), { BooksellerJob::GetId() } },
+		{ CheapClothingOrganization::GetId(), { CheapClothingSalerJob::GetId() } },
+		{ LuxuryClothingOrganization::GetId(), { LuxuryClothingSalerJob::GetId() } },
 		{ RestaurantOrganization::GetId(), { RestaurantWaiterJob::GetId() } },
 		{ StallOrganization::GetId(), { StallKeeperJob::GetId() } },
 		{ VideoCompanyOrganization::GetId(), { VideoMakerJob::GetId() } },
@@ -243,7 +311,16 @@ extern "C" __declspec(dllexport) void* GetModConsumptions() {
 		{ RiverTerrain::GetId(), { MountainTerrain::GetId() } }, // 河只从山体格子流出来，没有山就没有河
 
 		// 组织只挑"要求的组件都有"的楼来成立，组件/房间缺了这个组织就不会出现。
-		{ ShopOrganization::GetId(), { ShopComponent::GetId(), ShopRoom::GetId(), MarketRoom::GetId(), WarehouseRoom::GetId() } },
+		{ ShopOrganization::GetId(), { ShopComponent::GetId(), ShopRoom::GetId() } },
+		{ MarketOrganization::GetId(), { MarketComponent::GetId(), MarketRoom::GetId(), WarehouseRoom::GetId() } },
+		{ BarberOrganization::GetId(), { BarberComponent::GetId(), BarberRoom::GetId() } },
+		{ BeautyOrganization::GetId(), { BeautyComponent::GetId(), BeautyRoom::GetId() } },
+		{ PhotoOrganization::GetId(), { PhotoComponent::GetId(), PhotoRoom::GetId() } },
+		{ PhoneOrganization::GetId(), { PhoneComponent::GetId(), PhoneRoom::GetId() } },
+		{ MassageOrganization::GetId(), { MassageComponent::GetId(), MassageRoom::GetId() } },
+		{ BookstoreOrganization::GetId(), { BookstoreComponent::GetId(), BookstoreRoom::GetId() } },
+		{ CheapClothingOrganization::GetId(), { CheapClothingComponent::GetId(), CheapClothingRoom::GetId() } },
+		{ LuxuryClothingOrganization::GetId(), { LuxuryClothingComponent::GetId(), LuxuryClothingRoom::GetId() } },
 		{ RestaurantOrganization::GetId(), { RestaurantComponent::GetId(), RestaurantRoom::GetId() } },
 		{ StallOrganization::GetId(), { StallComponent::GetId(), StallRoom::GetId() } },
 		{ VideoCompanyOrganization::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId() } },
@@ -260,6 +337,9 @@ extern "C" __declspec(dllexport) void* GetModConsumptions() {
 		{ ShopStorage::GetId(), { WarehouseRoom::GetId() } }, // storageType="storage_shop"
 		{ RestaurantStorage::GetId(), { RestaurantRoom::GetId() } }, // storageType="storage_restaurant"
 		{ StallStorage::GetId(), { StallRoom::GetId() } }, // storageType="storage_stall"
+		{ BookstoreStorage::GetId(), { BookstoreRoom::GetId() } }, // storageType="storage_bookstore"
+		{ CheapClothingStorage::GetId(), { CheapClothingRoom::GetId() } }, // storageType="storage_clothing_cheap"
+		{ LuxuryClothingStorage::GetId(), { LuxuryClothingRoom::GetId() } }, // storageType="storage_clothing_luxury"
 		{ SolidStorage::GetId(), { SolidStorageRoom::GetId() } }, // storageType="storage_solid"
 
 		// 配方原料：缺了照样生产汉堡，原料按缺口外购。
@@ -276,6 +356,9 @@ extern "C" __declspec(dllexport) void* GetModConsumptions() {
 		{ AirStation::GetId(), { AirportBuilding::GetId() } },
 
 		{ BurgerAsset::GetId(), { BurgerProduct::GetId() } }, // productType：商店零售价，缺了商店里就不卖它
+		{ BookAsset::GetId(), { BookProduct::GetId() } }, // productType：商店零售价，缺了商店里就不卖它
+		{ CheapClothesAsset::GetId(), { CheapClothesProduct::GetId() } }, // productType：商店零售价，缺了商店里就不卖它
+		{ LuxuryClothesAsset::GetId(), { LuxuryClothesProduct::GetId() } }, // productType：商店零售价，缺了商店里就不卖它
 	};
 	return (void*)&consumptions;
 }
@@ -364,7 +447,7 @@ extern "C" __declspec(dllexport) void FinishModParties(PartyFactory* factory) {
 }
 
 extern "C" __declspec(dllexport) void* GetModServices() {
-	static vector<string> mods = { FoodService::GetId(), VideoService::GetId() };
+	static vector<string> mods = { FoodService::GetId(), VideoService::GetId(), HaircutService::GetId(), BeautyService::GetId(), PhotoService::GetId(), PhoneService::GetId(), MassageService::GetId(), BookService::GetId(), ClothingService::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModServices(ServiceFactory* factory) {
@@ -376,6 +459,34 @@ extern "C" __declspec(dllexport) void RegisterModServices(ServiceFactory* factor
 		[](const std::string&) -> ServiceMod* { return new VideoService(); },
 		[](ServiceMod* m) { delete m; },
 		&VideoService::GetCategory, &VideoService::GetPower);
+	factory->RegisterService(HaircutService::GetId(),
+		[](const std::string&) -> ServiceMod* { return new HaircutService(); },
+		[](ServiceMod* m) { delete m; },
+		&HaircutService::GetCategory, &HaircutService::GetPower);
+	factory->RegisterService(BeautyService::GetId(),
+		[](const std::string&) -> ServiceMod* { return new BeautyService(); },
+		[](ServiceMod* m) { delete m; },
+		&BeautyService::GetCategory, &BeautyService::GetPower);
+	factory->RegisterService(PhotoService::GetId(),
+		[](const std::string&) -> ServiceMod* { return new PhotoService(); },
+		[](ServiceMod* m) { delete m; },
+		&PhotoService::GetCategory, &PhotoService::GetPower);
+	factory->RegisterService(PhoneService::GetId(),
+		[](const std::string&) -> ServiceMod* { return new PhoneService(); },
+		[](ServiceMod* m) { delete m; },
+		&PhoneService::GetCategory, &PhoneService::GetPower);
+	factory->RegisterService(MassageService::GetId(),
+		[](const std::string&) -> ServiceMod* { return new MassageService(); },
+		[](ServiceMod* m) { delete m; },
+		&MassageService::GetCategory, &MassageService::GetPower);
+	factory->RegisterService(BookService::GetId(),
+		[](const std::string&) -> ServiceMod* { return new BookService(); },
+		[](ServiceMod* m) { delete m; },
+		&BookService::GetCategory, &BookService::GetPower);
+	factory->RegisterService(ClothingService::GetId(),
+		[](const std::string&) -> ServiceMod* { return new ClothingService(); },
+		[](ServiceMod* m) { delete m; },
+		&ClothingService::GetCategory, &ClothingService::GetPower);
 }
 extern "C" __declspec(dllexport) void FinishModServices(ServiceFactory* factory) {
 }
@@ -476,7 +587,7 @@ extern "C" __declspec(dllexport) void FinishModBuildings(BuildingFactory* factor
 
 extern "C" __declspec(dllexport) void* GetModComponents() {
 	static vector<string> mods = { ResidenceComponent::GetId(), ShopComponent::GetId(), RestaurantComponent::GetId(), FarmComponent::GetId(), RanchComponent::GetId(), BurgerFactoryComponent::GetId(), StorageComponent::GetId(), OfficeComponent::GetId(),
-		TrainStationComponent::GetId(), AirportComponent::GetId(), PortComponent::GetId(), MeetingComponent::GetId(), StallComponent::GetId() };
+		TrainStationComponent::GetId(), AirportComponent::GetId(), PortComponent::GetId(), MeetingComponent::GetId(), StallComponent::GetId(), MarketComponent::GetId(), BarberComponent::GetId(), BeautyComponent::GetId(), PhotoComponent::GetId(), PhoneComponent::GetId(), MassageComponent::GetId(), BookstoreComponent::GetId(), CheapClothingComponent::GetId(), LuxuryClothingComponent::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModComponents(ComponentFactory* factory) {
@@ -519,6 +630,33 @@ extern "C" __declspec(dllexport) void RegisterModComponents(ComponentFactory* fa
 	factory->RegisterComponent(StallComponent::GetId(),
 		[](const std::string&) -> ComponentMod* { return new StallComponent(); },
 		[](ComponentMod* m) { delete m; });
+	factory->RegisterComponent(MarketComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new MarketComponent(); },
+		[](ComponentMod* m) { delete m; });
+	factory->RegisterComponent(BarberComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new BarberComponent(); },
+		[](ComponentMod* m) { delete m; });
+	factory->RegisterComponent(BeautyComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new BeautyComponent(); },
+		[](ComponentMod* m) { delete m; });
+	factory->RegisterComponent(PhotoComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new PhotoComponent(); },
+		[](ComponentMod* m) { delete m; });
+	factory->RegisterComponent(PhoneComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new PhoneComponent(); },
+		[](ComponentMod* m) { delete m; });
+	factory->RegisterComponent(MassageComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new MassageComponent(); },
+		[](ComponentMod* m) { delete m; });
+	factory->RegisterComponent(BookstoreComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new BookstoreComponent(); },
+		[](ComponentMod* m) { delete m; });
+	factory->RegisterComponent(CheapClothingComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new CheapClothingComponent(); },
+		[](ComponentMod* m) { delete m; });
+	factory->RegisterComponent(LuxuryClothingComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new LuxuryClothingComponent(); },
+		[](ComponentMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModComponents(ComponentFactory* factory) {
 }
@@ -527,8 +665,7 @@ extern "C" __declspec(dllexport) void* GetModRooms() {
 	static vector<string> mods = {
 		FlatRoom::GetId(), OfficeRoom::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), WarehouseRoom::GetId(), SolidStorageRoom::GetId(), ParkingRoom::GetId(),
 		FarmRoom::GetId(), RanchRoom::GetId(), BurgerFactoryRoom::GetId(),
-		TrainStationRoom::GetId(), AirportRoom::GetId(), MeetingRoom::GetId(), BalconyRoom::GetId(), VillaRoom::GetId(), MarketRoom::GetId(), StallRoom::GetId()
-	};
+		TrainStationRoom::GetId(), AirportRoom::GetId(), MeetingRoom::GetId(), BalconyRoom::GetId(), VillaRoom::GetId(), MarketRoom::GetId(), StallRoom::GetId(), BarberRoom::GetId(), BeautyRoom::GetId(), PhotoRoom::GetId(), PhoneRoom::GetId(), MassageRoom::GetId(), BookstoreRoom::GetId(), CheapClothingRoom::GetId(), LuxuryClothingRoom::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModRooms(RoomFactory* factory) {
@@ -588,6 +725,38 @@ extern "C" __declspec(dllexport) void RegisterModRooms(RoomFactory* factory) {
 		[](const std::string&) -> RoomMod* { return new StallRoom(); },
 		[](RoomMod* m) { delete m; },
 		&StallRoom::GetTags, &StallRoom::GetComponent);
+	factory->RegisterRoom(BarberRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new BarberRoom(); },
+		[](RoomMod* m) { delete m; },
+		&BarberRoom::GetTags, &BarberRoom::GetComponent);
+	factory->RegisterRoom(BeautyRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new BeautyRoom(); },
+		[](RoomMod* m) { delete m; },
+		&BeautyRoom::GetTags, &BeautyRoom::GetComponent);
+	factory->RegisterRoom(PhotoRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new PhotoRoom(); },
+		[](RoomMod* m) { delete m; },
+		&PhotoRoom::GetTags, &PhotoRoom::GetComponent);
+	factory->RegisterRoom(PhoneRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new PhoneRoom(); },
+		[](RoomMod* m) { delete m; },
+		&PhoneRoom::GetTags, &PhoneRoom::GetComponent);
+	factory->RegisterRoom(MassageRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new MassageRoom(); },
+		[](RoomMod* m) { delete m; },
+		&MassageRoom::GetTags, &MassageRoom::GetComponent);
+	factory->RegisterRoom(BookstoreRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new BookstoreRoom(); },
+		[](RoomMod* m) { delete m; },
+		&BookstoreRoom::GetTags, &BookstoreRoom::GetComponent);
+	factory->RegisterRoom(CheapClothingRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new CheapClothingRoom(); },
+		[](RoomMod* m) { delete m; },
+		&CheapClothingRoom::GetTags, &CheapClothingRoom::GetComponent);
+	factory->RegisterRoom(LuxuryClothingRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new LuxuryClothingRoom(); },
+		[](RoomMod* m) { delete m; },
+		&LuxuryClothingRoom::GetTags, &LuxuryClothingRoom::GetComponent);
 }
 extern "C" __declspec(dllexport) void FinishModRooms(RoomFactory* factory) {
 }
@@ -618,7 +787,7 @@ extern "C" __declspec(dllexport) void FinishModSchedulers(SchedulerFactory* fact
 }
 
 extern "C" __declspec(dllexport) void* GetModJobs() {
-	static vector<string> mods = { ShopSalerJob::GetId(), RestaurantWaiterJob::GetId(), StallKeeperJob::GetId(), WarehouseKeeperJob::GetId(), FarmWorkerJob::GetId(), RanchWorkerJob::GetId(), BurgerWorkerJob::GetId(), VideoMakerJob::GetId() };
+	static vector<string> mods = { ShopSalerJob::GetId(), RestaurantWaiterJob::GetId(), StallKeeperJob::GetId(), WarehouseKeeperJob::GetId(), FarmWorkerJob::GetId(), RanchWorkerJob::GetId(), BurgerWorkerJob::GetId(), VideoMakerJob::GetId(), MarketSalerJob::GetId(), BarberJob::GetId(), BeauticianJob::GetId(), PhotographerJob::GetId(), PhoneRepairerJob::GetId(), MasseurJob::GetId(), BooksellerJob::GetId(), CheapClothingSalerJob::GetId(), LuxuryClothingSalerJob::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModJobs(JobFactory* factory) {
@@ -646,12 +815,39 @@ extern "C" __declspec(dllexport) void RegisterModJobs(JobFactory* factory) {
 	factory->RegisterJob(VideoMakerJob::GetId(),
 		[](const std::string&) -> JobMod* { return new VideoMakerJob(); },
 		[](JobMod* m) { delete m; });
+	factory->RegisterJob(MarketSalerJob::GetId(),
+		[](const std::string&) -> JobMod* { return new MarketSalerJob(); },
+		[](JobMod* m) { delete m; });
+	factory->RegisterJob(BarberJob::GetId(),
+		[](const std::string&) -> JobMod* { return new BarberJob(); },
+		[](JobMod* m) { delete m; });
+	factory->RegisterJob(BeauticianJob::GetId(),
+		[](const std::string&) -> JobMod* { return new BeauticianJob(); },
+		[](JobMod* m) { delete m; });
+	factory->RegisterJob(PhotographerJob::GetId(),
+		[](const std::string&) -> JobMod* { return new PhotographerJob(); },
+		[](JobMod* m) { delete m; });
+	factory->RegisterJob(PhoneRepairerJob::GetId(),
+		[](const std::string&) -> JobMod* { return new PhoneRepairerJob(); },
+		[](JobMod* m) { delete m; });
+	factory->RegisterJob(MasseurJob::GetId(),
+		[](const std::string&) -> JobMod* { return new MasseurJob(); },
+		[](JobMod* m) { delete m; });
+	factory->RegisterJob(BooksellerJob::GetId(),
+		[](const std::string&) -> JobMod* { return new BooksellerJob(); },
+		[](JobMod* m) { delete m; });
+	factory->RegisterJob(CheapClothingSalerJob::GetId(),
+		[](const std::string&) -> JobMod* { return new CheapClothingSalerJob(); },
+		[](JobMod* m) { delete m; });
+	factory->RegisterJob(LuxuryClothingSalerJob::GetId(),
+		[](const std::string&) -> JobMod* { return new LuxuryClothingSalerJob(); },
+		[](JobMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModJobs(JobFactory* factory) {
 }
 
 extern "C" __declspec(dllexport) void* GetModOrganizations() {
-	static vector<string> mods = { ShopOrganization::GetId(), RestaurantOrganization::GetId(), StallOrganization::GetId(), FarmOrganization::GetId(), RanchOrganization::GetId(), BurgerFactoryOrganization::GetId(), StorageOrganization::GetId(), VideoCompanyOrganization::GetId() };
+	static vector<string> mods = { ShopOrganization::GetId(), RestaurantOrganization::GetId(), StallOrganization::GetId(), FarmOrganization::GetId(), RanchOrganization::GetId(), BurgerFactoryOrganization::GetId(), StorageOrganization::GetId(), VideoCompanyOrganization::GetId(), MarketOrganization::GetId(), BarberOrganization::GetId(), BeautyOrganization::GetId(), PhotoOrganization::GetId(), PhoneOrganization::GetId(), MassageOrganization::GetId(), BookstoreOrganization::GetId(), CheapClothingOrganization::GetId(), LuxuryClothingOrganization::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModOrganizations(OrganizationFactory* factory) {
@@ -687,6 +883,42 @@ extern "C" __declspec(dllexport) void RegisterModOrganizations(OrganizationFacto
 		[](const std::string&) -> OrganizationMod* { return new VideoCompanyOrganization(); },
 		[](OrganizationMod* m) { delete m; },
 		&VideoCompanyOrganization::GetPower, &VideoCompanyOrganization::GetRequirements);
+	factory->RegisterOrganization(MarketOrganization::GetId(),
+		[](const std::string&) -> OrganizationMod* { return new MarketOrganization(); },
+		[](OrganizationMod* m) { delete m; },
+		&MarketOrganization::GetPower, &MarketOrganization::GetRequirements);
+	factory->RegisterOrganization(BarberOrganization::GetId(),
+		[](const std::string&) -> OrganizationMod* { return new BarberOrganization(); },
+		[](OrganizationMod* m) { delete m; },
+		&BarberOrganization::GetPower, &BarberOrganization::GetRequirements);
+	factory->RegisterOrganization(BeautyOrganization::GetId(),
+		[](const std::string&) -> OrganizationMod* { return new BeautyOrganization(); },
+		[](OrganizationMod* m) { delete m; },
+		&BeautyOrganization::GetPower, &BeautyOrganization::GetRequirements);
+	factory->RegisterOrganization(PhotoOrganization::GetId(),
+		[](const std::string&) -> OrganizationMod* { return new PhotoOrganization(); },
+		[](OrganizationMod* m) { delete m; },
+		&PhotoOrganization::GetPower, &PhotoOrganization::GetRequirements);
+	factory->RegisterOrganization(PhoneOrganization::GetId(),
+		[](const std::string&) -> OrganizationMod* { return new PhoneOrganization(); },
+		[](OrganizationMod* m) { delete m; },
+		&PhoneOrganization::GetPower, &PhoneOrganization::GetRequirements);
+	factory->RegisterOrganization(MassageOrganization::GetId(),
+		[](const std::string&) -> OrganizationMod* { return new MassageOrganization(); },
+		[](OrganizationMod* m) { delete m; },
+		&MassageOrganization::GetPower, &MassageOrganization::GetRequirements);
+	factory->RegisterOrganization(BookstoreOrganization::GetId(),
+		[](const std::string&) -> OrganizationMod* { return new BookstoreOrganization(); },
+		[](OrganizationMod* m) { delete m; },
+		&BookstoreOrganization::GetPower, &BookstoreOrganization::GetRequirements);
+	factory->RegisterOrganization(CheapClothingOrganization::GetId(),
+		[](const std::string&) -> OrganizationMod* { return new CheapClothingOrganization(); },
+		[](OrganizationMod* m) { delete m; },
+		&CheapClothingOrganization::GetPower, &CheapClothingOrganization::GetRequirements);
+	factory->RegisterOrganization(LuxuryClothingOrganization::GetId(),
+		[](const std::string&) -> OrganizationMod* { return new LuxuryClothingOrganization(); },
+		[](OrganizationMod* m) { delete m; },
+		&LuxuryClothingOrganization::GetPower, &LuxuryClothingOrganization::GetRequirements);
 }
 extern "C" __declspec(dllexport) void FinishModOrganizations(OrganizationFactory* factory) {
 }
@@ -704,7 +936,7 @@ extern "C" __declspec(dllexport) void FinishModScripts(ScriptFactory* factory) {
 }
 
 extern "C" __declspec(dllexport) void* GetModProducts() {
-	static vector<string> mods = { WheatProduct::GetId(), BeefProduct::GetId(), BurgerProduct::GetId() };
+	static vector<string> mods = { WheatProduct::GetId(), BeefProduct::GetId(), BurgerProduct::GetId(), BookProduct::GetId(), CheapClothesProduct::GetId(), LuxuryClothesProduct::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModProducts(ProductFactory* factory) {
@@ -717,12 +949,21 @@ extern "C" __declspec(dllexport) void RegisterModProducts(ProductFactory* factor
 	factory->RegisterProduct(BurgerProduct::GetId(),
 		[](const std::string&) -> ProductMod* { return new BurgerProduct(); },
 		[](ProductMod* m) { delete m; });
+	factory->RegisterProduct(BookProduct::GetId(),
+		[](const std::string&) -> ProductMod* { return new BookProduct(); },
+		[](ProductMod* m) { delete m; });
+	factory->RegisterProduct(CheapClothesProduct::GetId(),
+		[](const std::string&) -> ProductMod* { return new CheapClothesProduct(); },
+		[](ProductMod* m) { delete m; });
+	factory->RegisterProduct(LuxuryClothesProduct::GetId(),
+		[](const std::string&) -> ProductMod* { return new LuxuryClothesProduct(); },
+		[](ProductMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModProducts(ProductFactory* factory) {
 }
 
 extern "C" __declspec(dllexport) void* GetModStorages() {
-	static vector<string> mods = { SolidStorage::GetId(), ShopStorage::GetId(), RestaurantStorage::GetId(), StallStorage::GetId() };
+	static vector<string> mods = { SolidStorage::GetId(), ShopStorage::GetId(), RestaurantStorage::GetId(), StallStorage::GetId(), BookstoreStorage::GetId(), CheapClothingStorage::GetId(), LuxuryClothingStorage::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModStorages(StorageFactory* factory) {
@@ -737,6 +978,15 @@ extern "C" __declspec(dllexport) void RegisterModStorages(StorageFactory* factor
 		[](StorageMod* m) { delete m; });
 	factory->RegisterStorage(StallStorage::GetId(),
 		[](const std::string&) -> StorageMod* { return new StallStorage(); },
+		[](StorageMod* m) { delete m; });
+	factory->RegisterStorage(BookstoreStorage::GetId(),
+		[](const std::string&) -> StorageMod* { return new BookstoreStorage(); },
+		[](StorageMod* m) { delete m; });
+	factory->RegisterStorage(CheapClothingStorage::GetId(),
+		[](const std::string&) -> StorageMod* { return new CheapClothingStorage(); },
+		[](StorageMod* m) { delete m; });
+	factory->RegisterStorage(LuxuryClothingStorage::GetId(),
+		[](const std::string&) -> StorageMod* { return new LuxuryClothingStorage(); },
 		[](StorageMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModStorages(StorageFactory* factory) {
@@ -833,7 +1083,7 @@ extern "C" __declspec(dllexport) void* GetModAssets() {
 		ShotgunAmmoAsset::GetId(), SniperAmmoAsset::GetId(),
 		PistolWeaponAsset::GetId(), RifleWeaponAsset::GetId(),
 		ShotgunWeaponAsset::GetId(), SniperWeaponAsset::GetId(), CameraWeaponAsset::GetId(),
-		GrenadeAsset::GetId(), SmokeGrenadeAsset::GetId() };
+		GrenadeAsset::GetId(), SmokeGrenadeAsset::GetId(), BookAsset::GetId(), CheapClothesAsset::GetId(), LuxuryClothesAsset::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModAssets(AssetFactory* factory) {
@@ -881,6 +1131,15 @@ extern "C" __declspec(dllexport) void RegisterModAssets(AssetFactory* factory) {
 		[](AssetMod* m) { delete m; });
 	factory->RegisterAsset(SmokeGrenadeAsset::GetId(),
 		[](const std::string&) -> AssetMod* { return new SmokeGrenadeAsset(); },
+		[](AssetMod* m) { delete m; });
+	factory->RegisterAsset(BookAsset::GetId(),
+		[](const std::string& args) -> AssetMod* { return new BookAsset(args); },
+		[](AssetMod* m) { delete m; });
+	factory->RegisterAsset(CheapClothesAsset::GetId(),
+		[](const std::string& args) -> AssetMod* { return new CheapClothesAsset(args); },
+		[](AssetMod* m) { delete m; });
+	factory->RegisterAsset(LuxuryClothesAsset::GetId(),
+		[](const std::string& args) -> AssetMod* { return new LuxuryClothesAsset(args); },
 		[](AssetMod* m) { delete m; });
 }
 extern "C" __declspec(dllexport) void FinishModAssets(AssetFactory* factory) {

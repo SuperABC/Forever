@@ -150,7 +150,7 @@ populace/society的Tick回调、`UForeverStoryFrameworkComponent::BroadcastGameS
 - `npc_navigate`：目的地先按房间地址找，找不到再`Map::LocateGreen`(没写圆序号=第0个圆)，转发`RequestWalkToGreen`。`visualize_navigation`同样有绿化地址分支(导航线终点取圆内随机点)。
 - `DescribeLocation`：落在绿化多边形内时，在某个活动圆里返回圆地址，否则返回绿化区地址(没连路的绿化区返回绿化名)。
 
-- **`player_sleep`**(2026-11-26)：`ApplyChange`里直接处理。取玩家操控的市民，`hour`留空就用`Citizen::GetSleepHoursNeeded()`(瞌睡值还在80%以上时是0，只在左上角提示"还不困")，给了就睡那么久；然后`Citizen::BeginSleep(现在, 小时数)` + `BeginTimeSkip(现在+小时数)`，再发`player_sleep`事件给所有脚本(name、hour、wake，2026-11-28)。跳时间进行中再来的忽略。Core在瞌睡值掉到0时经`hooks.onCitizenChanges`发来的强制睡觉也是这一条(`hour=16`)，见`Core/common/step.md`。
+- **`player_sleep`**(2026-11-26)：`ApplyChange`里直接处理。取玩家操控的市民，`hour`留空就用`Citizen::GetSleepHoursNeeded()`(清醒度还在80%以上时是0，只在左上角提示"还不困")，给了就睡那么久；然后`Citizen::BeginSleep(现在, 小时数)` + `BeginTimeSkip(现在+小时数)`，再发`player_sleep`事件给所有脚本(name、hour、wake，2026-11-28)。跳时间进行中再来的忽略。Core在清醒度掉到0时经`hooks.onCitizenChanges`发来的强制睡觉也是这一条(`hour=16`)，见`Core/common/step.md`。
 
 ## 短信与党首事件(2026-11-28)
 - `ApplyChangeUnguarded`的`ChangeKind::SendSms`转`UForeverStoryFrameworkComponent::ApplySendSms`(要算脚本键，只能在UE层)。

@@ -176,9 +176,9 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 - 示例：`Forever_Mod/Test/Resource/test.script`的`test_leader_elected`(新党首给玩家发带"恭喜/无所谓"的短信)、`test_leader_ended`(被换下的党首发不带选项的短信)、`test_sms_reply`(收到玩家回复后后台对话)。
 
 ## player_sleep(2026-11-28)
-玩家操控的市民睡下时发给**所有脚本(含主线)**，范围同`weather_change`。`player_sleep` Change执行(床的"睡觉"选项、瞌睡值掉到0的强制睡觉)、
+玩家操控的市民睡下时发给**所有脚本(含主线)**，范围同`weather_change`。`player_sleep` Change执行(床的"睡觉"选项、清醒度掉到0的强制睡觉)、
 `Citizen::BeginSleep`并开始跳时间之后由`AForeverFrameworkActor`发出——这时脚本里再`jump_time`/`player_sleep`会被正在进行的跳时间拒掉。
-不困(瞌睡值80%以上)没睡成的不发。过滤字段`name`可省略。`$$local`：`name`(睡觉的市民)、`hour`(要睡的游戏小时数，浮点)、`wake`(醒来时刻`YYYY-MM-DD HH:mm:ss`)。
+不困(清醒度80%以上)没睡成的不发。过滤字段`name`可省略。`$$local`：`name`(睡觉的市民)、`hour`(要睡的游戏小时数，浮点)、`wake`(醒来时刻`YYYY-MM-DD HH:mm:ss`)。
 
 ## 离城和被移除的市民不再响应事件(2026-11-28)
 `Script::MatchEvent`入口：脚本的所有者是市民(`ScriptOwnerKind::Citizen`，即市民的日程脚本)且这个市民已离城或被`remove_npc`移除时，

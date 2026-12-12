@@ -17,7 +17,7 @@ namespace {
 	constexpr const char* kOfficeRoom = "room_office"; // office tag的退化房间
 	constexpr const char* kOfficeTag = "office";
 	constexpr const char* kParkingRoom = "room_parking";
-	constexpr float kOfficeAcreage = 200.f;        // 联排小办公室一间的面积(2026-12-08用户从100改)
+	constexpr float kOfficeAcreage = 300.f;        // 联排小办公室一间的面积(2026-12-08用户从100改成200，2026-12-11改成300：间数少了，房租也少)
 	constexpr float kSideGap = 0.2f;               // 楼体四周和地块边线之间的空隙
 	// L型两翼是固定宽度(外侧3m+联排10m+走廊4m+联排10m=27m，楼梯电梯也在这27m里)，北翼东头让出16m、西翼南头让出10m；
 	// 院子里的车库坡道(8m宽)是固定距离：东侧在离南边24~48m、南侧在离东边24~48m(东南角留给车掉头、进停车位)。

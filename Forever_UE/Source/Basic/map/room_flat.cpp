@@ -24,7 +24,7 @@ const char* FlatRoom::GetName() {
 void FlatRoom::SetProperty() {
 	isResidence = true;
 	residenceCapacity = 1;
-	rent = 2000; // 每日房租20元
+	rent = 1000; // 每日房租10元(2026-12-11从20元改)
 	// 挂示例脚本entity_event(进出事件只发给这个实体自己的Script)，见Resource/Story/entity_event.script。
 	milestoneNames = { "entity_event" };
 	// 住宅房间的门：四种高密度住宅layout里single/row的门洞标签统一是"home"，用和其他房间一样的读卡器门。

@@ -35,12 +35,10 @@ void ShopOrganization::DesignJobsForRoom(const std::string& componentType, const
 	if (reset) vacancies.clear(); // 必须由mod自己清空，见organization_mod.h
 	// 按房间容纳量满编定员。
 	if (componentType != "component_shop") return;
-	// 售货员：按tag分到的商店(shop tag)，或者按id分的商店/超市大厅。摊位(stall)是component_stall，不归商店组织。
-	if (roomTag == "shop" || roomType == "room_shop" || roomType == "room_market") {
+	// 售货员：只管兜底的room_shop(按shop tag抽到或按id分到)。超市2026-12-11拆成organization_market(component_market)，
+	// 摊位是component_stall，其它shop tag的店各有自己的组件和组织。
+	if (roomTag == "shop" || roomType == "room_shop") {
 		for (int i = 0; i < workspaceCapacity; i++) vacancies.push_back({ roomName, "job_shop_saler" });
-	}
-	else if (roomType == "room_warehouse") {
-		for (int i = 0; i < workspaceCapacity; i++) vacancies.push_back({ roomName, "job_warehouse_keeper" });
 	}
 }
 
@@ -50,9 +48,6 @@ void ShopOrganization::MonthlySettle(const OrganizationMonthlyState& state) {
 	int salers = PlannedCount(vacancies, "job_shop_saler");
 	int delta = HeadcountDelta(state, salers, wage);
 	if (delta != 0) AdjustPlan(vacancies, state, "job_shop_saler", delta, 50, 200);
-	// 仓库管理员单独处理：平时保持满编，吃紧的月份缩到一半。
-	if (Distress(state)) AdjustPlan(vacancies, state, "job_warehouse_keeper", -1000, 50, 100);
-	else AdjustPlan(vacancies, state, "job_warehouse_keeper", 1000, 50, 100);
 }
 
 void ShopOrganization::CollectServices(Container* script, const vector<string>& stockTypes, RequestHandle* request) {

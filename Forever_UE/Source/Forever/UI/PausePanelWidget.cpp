@@ -62,7 +62,7 @@ void UPausePanelWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime)
 
 void UPausePanelWidget::RefreshStatus() {
 	if (!StatusText) return;
-	// 一行一项：金钱、瞌睡值(特例，不和service挂钩)，然后每个服务大类一行"<显示名>：百分数"(按大类id排序)。
+	// 一行一项：金钱、清醒度(特例，不和service挂钩)，然后每个服务大类一行"<显示名>：百分数"(按大类id排序)。
 	// 都取玩家扮演的市民(开车坐车时也算)；取不到的显示"--"。
 	FString money = TEXT("--");
 	FString sleepiness = TEXT("--");
@@ -86,7 +86,7 @@ void UPausePanelWidget::RefreshStatus() {
 			}
 		}
 	}
-	StatusText->SetText(FText::FromString(FString::Printf(TEXT("金钱：%s\n瞌睡值：%s%s"), *money, *sleepiness, *services)));
+	StatusText->SetText(FText::FromString(FString::Printf(TEXT("金钱：%s\n清醒度：%s%s"), *money, *sleepiness, *services)));
 }
 
 void UPausePanelWidget::RefreshGoals() {

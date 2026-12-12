@@ -14,7 +14,7 @@ namespace {
 	//   路边摊 preset_commerce_stalls_<n>：单层前后两排各n间摊位(single 0~n-1前排、n~2n-1后排)，n=2~12。
 	enum CommercePlan { PLAN_MARKET, PLAN_STALLS };
 
-	constexpr const char* kComponent = "component_shop";
+	constexpr const char* kComponent = "component_market"; // 超市整栋一个(2026-12-11从component_shop独立出来，organization_market认领)
 	constexpr float kSideGap = 0.2f;              // 楼体四周和地块边线之间的空隙
 	// 选布局(楼体开间/进深，地图单位)：超市要开间>=50m、进深>=40m(坡道/停车场/仓库排是固定尺寸，检查脚本验到这里)；
 	// 路边摊要开间>=30m、进深>=22m(摊位块17m深，前后还要有广场)。都能用就随机，都不能用退回路边摊。

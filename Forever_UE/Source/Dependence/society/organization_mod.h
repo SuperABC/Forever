@@ -75,6 +75,11 @@ public:
 	// Core每月在调用前把issueShares置0,调用后据vacancies对账岗位、按dividendPayoutRatio分红、按issueShares增发。
 	virtual void MonthlySettle(const OrganizationMonthlyState& state) {}
 
+	// 重启概率(2026-12-12)：倒闭中的组织每天先按这个概率决定今天要不要尝试重启，掷中了还要凑齐出得起钱的股东才真正重启。
+	// running/bankrupt是同类型(同mod id)组织当天还在营业的/倒闭中的家数(bankrupt含自己)。返回[0,1]，超出由Core夹紧并警告，ModTest检查。
+	// 默认0.1(平均倒闭10天后重启)；想让自己行业收缩/扩张得快慢不同的mod重写它。
+	virtual float RestartChance(int running, int bankrupt) const { (void)running; (void)bankrupt; return 0.1f; }
+
 	// 存档:把岗位计划写成/读成一个字符串数组[room,type,room,type,...]。必须是虚函数,实现在头文件里:
 	// 虚调用落到mod DLL里编译的那份,vacancies的string始终在mod堆上分配释放,Core不碰它的内存。
 	virtual void SaveVacancies(StateWriter& writer) const {
@@ -118,7 +123,7 @@ public:
 	std::vector<float> shareholders;
 	int64_t wage = 0;
 	float dividendPayoutRatio = 1.f; // 分红率[0,1]：月度可分配利润(税后)里发给股东的比例，其余留在企业账户
-	// 服务出口开关(2026-12-11)：true时每天卖给市内之后，剩下的服务产能按Core的公式卖一部分到城外(价格为市内单价的一半)。
+	// 服务出口开关(2026-12-11)：true时每天卖给市内之后，剩下的服务产能按Core的公式卖一部分到城外(价格等于市内单价)。
 	// 语义是否合理(比如理发能不能出口)由mod自己保证，Core不拦，见organization_mod.md。
 	bool exportServices = false;
 	std::unordered_map<std::string, Time> plans;

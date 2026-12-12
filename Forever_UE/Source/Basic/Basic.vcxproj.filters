@@ -217,6 +217,9 @@
     <ClCompile Include="society\organization_common.cpp">
       <Filter>society</Filter>
     </ClCompile>
+    <ClCompile Include="society\service_common.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
     <ClCompile Include="society\organization_farm.cpp">
       <Filter>society</Filter>
     </ClCompile>
@@ -246,6 +249,159 @@
     </ClCompile>
     <ClCompile Include="society\service_video.cpp">
       <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_market.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_barber.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_beauty.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_photo.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_phone.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_massage.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_bookstore.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_clothing_cheap.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_clothing_luxury.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_barber.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_beauty.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_photo.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_phone.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_massage.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_bookstore.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_clothing_cheap.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_clothing_luxury.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_market.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_market_saler.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_barber.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_beauty.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_photo.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_phone.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_massage.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_bookstore.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_clothing_cheap.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_clothing_luxury.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_barber.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_beautician.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_photographer.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_phone_repairer.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_masseur.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_bookseller.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_clothing_cheap_saler.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_clothing_luxury_saler.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_haircut.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_beauty.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_photo.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_phone.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_massage.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_book.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_clothing.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\product_book.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\product_clothes_cheap.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\product_clothes_luxury.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_bookstore.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_clothing_cheap.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_clothing_luxury.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_book.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_clothes_cheap.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_clothes_luxury.cpp">
+      <Filter>player</Filter>
     </ClCompile>
     <ClCompile Include="story\script_basic.cpp">
       <Filter>story</Filter>
@@ -648,6 +804,9 @@
     <ClInclude Include="society\organization_common.h">
       <Filter>society</Filter>
     </ClInclude>
+    <ClInclude Include="society\service_common.h">
+      <Filter>society</Filter>
+    </ClInclude>
     <ClInclude Include="society\organization_farm.h">
       <Filter>society</Filter>
     </ClInclude>
@@ -677,6 +836,159 @@
     </ClInclude>
     <ClInclude Include="society\service_video.h">
       <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_market.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_barber.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_beauty.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_photo.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_phone.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_massage.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_bookstore.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_clothing_cheap.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_clothing_luxury.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_barber.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_beauty.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_photo.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_phone.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_massage.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_bookstore.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_clothing_cheap.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_clothing_luxury.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_market.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_market_saler.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_barber.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_beauty.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_photo.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_phone.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_massage.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_bookstore.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_clothing_cheap.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_clothing_luxury.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_barber.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_beautician.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_photographer.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_phone_repairer.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_masseur.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_bookseller.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_clothing_cheap_saler.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_clothing_luxury_saler.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_haircut.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_beauty.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_photo.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_phone.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_massage.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_book.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_clothing.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\product_book.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\product_clothes_cheap.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\product_clothes_luxury.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_bookstore.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_clothing_cheap.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_clothing_luxury.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_book.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_clothes_cheap.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_clothes_luxury.h">
+      <Filter>player</Filter>
     </ClInclude>
     <ClInclude Include="story\script_basic.h">
       <Filter>story</Filter>

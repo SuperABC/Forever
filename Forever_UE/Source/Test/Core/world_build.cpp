@@ -179,7 +179,7 @@ bool BuildWorld(TestWorld& world, int mapSize, string& error) {
 		world.society->RecruitCitizens(world.populace->GetCitizens(), startTime);
 		world.society->GenerateEmploymentHistory(world.populace->GetCitizens(), world.populace->GetCurrentYear());
 		world.society->AssignShareholders(world.populace->GetCitizens(), startTime);
-		Settlement::InitFunds(*world.society, world.populace->GetCitizens());
+		Settlement::InitFunds(*world.society, world.populace->GetCitizens(), startTime);
 	})) return false;
 	if (!stage("player", [&] {
 		world.player = new Player();

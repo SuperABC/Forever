@@ -209,7 +209,7 @@
 				{
 					"list": [
 						{ "speaker": "\"林夏\"", "content": "\"不错，已经走得很稳了。\"", "label": "", "voice": "\"tutorial_e6d45c1f6c20.mp3\"" },
-						{ "speaker": "\"林夏\"", "content": "\"随时按Tab可以暂停。暂停页里能看到饱食度、瞌睡值、金钱和当前目标，也能存档和读档。\"", "label": "", "voice": "\"tutorial_777124eff643.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"随时按Tab可以暂停。暂停页里能看到金钱、清醒度、饱食度这些状态和当前目标，也能存档和读档。\"", "label": "", "voice": "\"tutorial_a05cade6208a.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"现在按Tab看一眼，再按Tab回来。\"", "label": "\"tut_pause_said\"", "voice": "\"tutorial_3193ea71586f.mp3\"" }
 					]
 				}
@@ -1739,7 +1739,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"瞌睡值越低越困，掉到0会直接睡着；饱食度太低会饿。\"", "label": "", "voice": "\"tutorial_9bccda4cf274.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"清醒度越低越困，掉到0会直接睡着；饱食度太低会饿。\"", "label": "", "voice": "\"tutorial_f83c9cd1ac3a.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"这两个数都在Tab暂停页里，记得常看看、按时吃饭睡觉。\"", "label": "\"tut_sleep_said\"", "voice": "\"tutorial_53fcb4e2e03b.mp3\"" }
 					]
 				}

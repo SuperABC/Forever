@@ -14,7 +14,7 @@
 - **大类**(`Society::ServiceCategory`)：按大类id排序；只收权重>0的service，一个大类全部权重都是0就不出现(不产生需求、暂停面板不显示)。显示名取按id排序第一个service的`statusName`，后面不同的舍弃并打Warning。
 - **按姓名稳定分配**(`Society::AssignedService`)：64位FNV-1a哈希"姓名|大类"映射到[0,1)，在大类的service(按id排序)上按权重累积分布挑。不用随机数、不存档，新出生/迁入的人也自动有归属，同一个人永远落到同一个service。
 - **需求值**存在`Citizen::serviceDemand`(大类 -> 份)，随人口段存档；没记录的大类由`Society::GetServiceDemand`用"姓名#大类"的哈希小数[0,1)当初始值，大家不会在同一天集体去买，也不用随机数。
-- **未被操控的市民**(`Economy::RunServices`每天一次)：大类今天有供给者时先涨`DailyDemand(本人财富, 年龄)`(不超过上限`PercentToDemand(0, daily)`)，再按整数部分买，买到几份减几份，没买到的留着下次买；没有供给者的大类不涨。选档用`Budget(整户余额)÷整户这个大类今天要买的总份数`。见`economy.md`"每日顺序"。
+- **未被操控的市民**(`Economy::RunServices`每天一次)：大类今天有供给者时先涨`DailyDemand(本人财富, 年龄)`(不超过上限`PercentToDemand(0, daily)`)，再按整数部分买，买到几份减几份，没买到的留着下次买；没有供给者的大类不涨。选档用`Budget(整户财富)÷整户这个大类今天要买的总份数`，整户财富=全体成员的余额+存款+国债本金(2026-12-12起，之前只看活期余额)。见`economy.md`"每日顺序"。
 - **玩家**(`Society::TickPlayerServices`，`WorldStep::Step`每步调一次，玩家=`protectedCitizen`，开车坐车也算)：
   - 换了人：按当前需求值和每天需求算出各大类的百分数(这一步不扣)；跨天：每天需求重算，百分数不变，按新的每天需求换回需求值。
   - 之后每步`percent = DecayPercent(percent, 经过的游戏秒数, daily)`，再`PercentToDemand`写回需求值。百分数缓存在Society里(避免每帧来回换算产生误差)，不存档，读档后第一步从需求值重新算。
@@ -22,7 +22,7 @@
   - 跳时间走同一条路径。玩家不在`RunServices`里涨需求也不自动购买(同户其他人照常)，所以从A早上切到B晚上切回A，A这段时间的需求不变(用户认可的简化)。
 - **满足需求**：`Society::SatisfyService(citizen, category, count)`让需求值减少count份(不低于0)，是正在推进的玩家时百分数跟着更新；脚本的`satisfy_service` Change(汉堡=1份food)走这里。
 - **暂停面板**：`GetServiceCategories()`(显示名)+`GetPlayerServicePercent(player, index, percent)`，见`Forever/UI/PausePanelWidget.md`。
-- **状态值低没有惩罚**：现在服务百分数到0%不会怎样，只有瞌睡值到0会强制睡觉，见根目录`TODO.md`。
+- **状态值低没有惩罚**：现在服务百分数到0%不会怎样，只有清醒度到0会强制睡觉，见根目录`TODO.md`。
 - **出行**：`ServiceMod::online`现在只存着；以后线下服务会让市民实际出门去买。
 
 ## 依赖关系

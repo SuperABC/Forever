@@ -24,16 +24,18 @@ namespace {
 		return shares;
 	}
 
-	constexpr float kCitizenFundsMean = 500000.f;   // 5000元
-	constexpr float kCitizenFundsStddev = 200000.f; // 2000元
+	constexpr float kCitizenFundsMean = 1000000.f;  // 1万元(2026-12-12从5000元调高)
+	constexpr float kCitizenFundsStddev = 300000.f; // 3000元(2026-12-12从2000元调高)
 }
 
-void Settlement::InitFunds(Society& society, const vector<Citizen*>& citizens) {
+void Settlement::InitFunds(Society& society, const vector<Citizen*>& citizens, const Time& now) {
 	CORE_RANDOM_SCOPE("core.society");
 	Ledger& ledger = society.GetLedger();
 
 	for (Citizen* citizen : citizens) {
 		if (!citizen) continue;
+		// 未成年人没有花钱的地方(吃饭、服务、房租都由户里的成年人付)，开局不分钱；成年搬出时由家里的成年人给一笔，见populace/demography.md。
+		if (citizen->GetAge(now) < society.GetPolicy().adultAge) continue;
 		float funds = max(0.f, GetRandomNormal(kCitizenFundsMean, kCitizenFundsStddev));
 		ledger.Transfer(Holder::Outside(), Holder::Of(citizen), static_cast<int64_t>(llround(funds)), Flow::INJECTION);
 	}
@@ -115,7 +117,7 @@ RentReport Settlement::PayRents(Society& society, const vector<Room*>& rooms, co
 
 			vector<int64_t> householdShares = SplitEvenly(rent, households.size());
 			for (size_t i = 0; i < households.size(); i++) {
-				// 户里的成年人均摊；没有成年人（理论上不会发生）时由全体成员均摊。
+				// 户里的成年人按各自财富等比例分摊(同服务付款，2026-12-12起，之前均摊)；没有成年人（理论上不会发生）时由全体成员分摊。
 				vector<Citizen*> payers = households[i]->GetAdults(now);
 				if (payers.empty()) {
 					for (Citizen* member : households[i]->GetMembers()) {
@@ -123,7 +125,7 @@ RentReport Settlement::PayRents(Society& society, const vector<Room*>& rooms, co
 					}
 				}
 				if (payers.empty()) continue; // 全家离城或去世的户不付房租
-				vector<int64_t> shares = SplitEvenly(householdShares[i], payers.size());
+				vector<int64_t> shares = society.SplitByWealth(householdShares[i], payers);
 				for (size_t k = 0; k < payers.size(); k++) ledger.Transfer(Holder::Of(payers[k]), landlord, shares[k], Flow::RENT);
 			}
 		}

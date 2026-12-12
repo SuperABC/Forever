@@ -7,10 +7,10 @@
 ## 关键设计
 
 - 属性照`room_shop`(工位2、房租2000、读卡器门)，门名字"超市大门"，同样挂`door_shop_entrance`脚本。
-- **不带tag、不自带component**：超市楼(`building_commerce_low`)按id分配它，和仓库、地下停车场一起整栋一个`component_shop`。
-- 商店组织(`organization_shop`)按房间类型认它，给它配售货员。
+- **不带tag、不自带component**：超市楼(`building_commerce_low`)按id分配它，和仓库、地下停车场一起整栋一个`component_market`(2026-12-11从`component_shop`独立出来)。
+- 超市组织(`organization_market`)按房间类型认它，给它配收银员(`job_market_saler`)。
 
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/room_mod.h`(`RoomMod`基类)。
-- 被谁依赖：`Source/Basic/basic.cpp`(注册)、`building_commerce_low.cpp`(超市)、`organization_shop.cpp`(排岗)。
+- 被谁依赖：`Source/Basic/basic.cpp`(注册)、`building_commerce_low.cpp`(超市)、`organization_market.cpp`(排岗)。
