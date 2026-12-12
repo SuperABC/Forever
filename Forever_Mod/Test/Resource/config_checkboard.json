@@ -169,7 +169,9 @@
       "vehicle_bus",
       "vehicle_truck",
       "vehicle_tank",
-      "vehicle_sedan",
+      "vehicle_sedan_arcade",
+      "vehicle_sedan_cicada",
+      "vehicle_sedan_generic",
       "vehicle_boat"
    ],
    "weapon_mods" : [

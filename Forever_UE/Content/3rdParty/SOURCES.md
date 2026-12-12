@@ -15,9 +15,11 @@ mod 自己带的第三方资产不记在这里，记在那个 mod 的插件内�
 |---|---|---|---|---|
 | BURGER_lowpoly | [BURGER lowpoly](https://www.fab.com/listings/e4579c6c-2e83-460e-8295-621c843852d5) | Salvia Design | CC-BY | 可以，需署名 |
 | Cars_for_Arcade_Demolition_Racing_Games | [Cars for Arcade Demolition Racing Games](https://www.fab.com/listings/e0b94dfb-455d-4ca2-8317-c120d35c960c) | Store InvoGames | Fab 标准（个人） | 可以 |
+| Cicada_-_Retro_Cartoon_Car | [Cicada - Retro Cartoon Car](https://www.fab.com/listings/b511b6c7-1495-4f53-8432-ed04cb8ff750) | RCC Design | CC-BY（2026-12-12 按商品页记，库记录待核对） | 可以，需署名 |
 | Digital_Camera_3D_Model_–_Low_Poly_DSLR | [Digital Camera 3D Model – Low Poly DSLR](https://www.fab.com/listings/0e4925cf-ef57-4bd6-bea7-ab006c8ade06) | PabloStudio1 | Fab 标准（个人） | 可以 |
 | Door_with_cardreader | [Door with Cardreader](https://www.fab.com/listings/472c1dfc-ed79-4717-83ba-d8e2873e2efc) | Surkee | CC-BY | 可以，需署名 |
 | European_Spindle_wk1ncbxja | European Spindle（Megascans ID wk1ncbxja，Fab 链接待补；2026-12-08 农场灌木用，网格已原地减面+开Nanite） | Quixel Megascans | Fab 标准（个人，待核对） | 可以 |
+| Generic_Sedan_Car | [Generic Sedan Car](https://www.fab.com/listings/427e19dd-ca86-47cd-b1b2-0b0fd01d8853)（按材质/贴图和商品描述对应，Fab 上还有一个同名的 Leon Media Store 商品） | MMCWorks | CC-BY（2026-12-12 按商品页记，库记录待核对） | 可以，需署名 |
 | Historic_Medieval_Church_Ruin_Gate_Metal_Fence_01_xjurfet | [Historic Medieval Church Ruin Gate Metal Fence 01](https://www.fab.com/listings/7fbe46b7-0501-4932-9621-155d1bcb629c) | Quixel Megascans | Fab 标准（个人） | 可以 |
 | Individual_First_Aid_Kit__IFAK_Black_color_ | [Individual First Aid Kit (IFAK,Black color)](https://www.fab.com/listings/6870c563-f3c8-4f19-805b-f4ba9b536559) | Barnus Model's | CC-BY | 可以，需署名 |
 | Low-poly_Airplane | [Low-poly Airplane](https://www.fab.com/listings/8ee27feb-43c9-4885-b12d-c32a37b76d72) | Max3d | Fab 标准（个人） | 可以 |
@@ -54,7 +56,9 @@ mod 自己带的第三方资产不记在这里，记在那个 mod 的插件内�
 发行时放进制作人员名单 / 致谢。格式：作品名 by 作者（来源），CC BY 4.0；用了改过的版本就加"（已修改）"。
 
 - "BURGER lowpoly" by Salvia Design, https://www.fab.com/listings/e4579c6c-2e83-460e-8295-621c843852d5 , CC BY 4.0
+- "Cicada - Retro Cartoon Car" by RCC Design, https://www.fab.com/listings/b511b6c7-1495-4f53-8432-ed04cb8ff750 , CC BY 4.0（已修改：重做骨架、去掉地面阴影片）
 - "Door with Cardreader" by Surkee, https://www.fab.com/listings/472c1dfc-ed79-4717-83ba-d8e2873e2efc , CC BY 4.0
+- "Generic Sedan Car" by MMCWorks, https://www.fab.com/listings/427e19dd-ca86-47cd-b1b2-0b0fd01d8853 , CC BY 4.0（已修改：前轮回正、重做骨架、调低材质反射）
 - "Individual First Aid Kit (IFAK,Black color)" by Barnus Model's, https://www.fab.com/listings/6870c563-f3c8-4f19-805b-f4ba9b536559 , CC BY 4.0
 - "Mossy Tree" by Ryoto Rio, https://www.fab.com/listings/a0036f6b-139f-4d75-adb1-c814d28d4c5e , CC BY 4.0
 - "PAZ-652" by Romunql, https://www.fab.com/listings/aef21118-043a-4221-a954-06c598337d4e , CC BY 4.0

@@ -15,7 +15,7 @@ const char* BusVehicle::GetName() {
 void BusVehicle::SetProperty() {
 	sizeX = 786.f; sizeY = 312.f; sizeZ = 347.f; // UE单位，PAZ_652模型的实际包围盒
 
-	// 路线公交(transitMeshPath)和停车场公交(blueprintPath)共用同一个骨骼网格，见vehicle_sedan.md。
+	// 路线公交(transitMeshPath)和停车场公交(blueprintPath)共用同一个骨骼网格，见vehicle_bus.md。
 	transitMeshPath = "/Game/3rdParty/PAZ_652/StaticMeshes/SKM_paz_652.SKM_paz_652";
 	blueprintPath = "/Game/3rdParty/PAZ_652/Actor/BP_BusElement.BP_BusElement_C";
 

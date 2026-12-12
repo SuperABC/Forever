@@ -1,0 +1,25 @@
+# vehicle_sedan_arcade.h / vehicle_sedan_arcade.cpp
+
+## 职责
+
+`SedanArcadeVehicle`(`vehicle_sedan_arcade`)：vehicle域的默认实现之一。私家车(种类`car`)有三款，各是一个mod：本款、`SedanCicadaVehicle`(`vehicle_sedan_cicada.md`)、`SedanGenericVehicle`(`vehicle_sedan_generic.md`)，除了蓝图(外观)和`size*`，代码完全一样；分配私家车时Core在已启用的`car`车型里等概率随机挑一款(`Traffic::CreateOwnedVehicle`)。
+
+## 关键设计
+
+- **两类车型**：停车场里的可驾驶车(`blueprintPath`，继承`AVehicleElement`的蓝图，Chaos物理，骨骼网格/轮骨`Phys_Wheel_FL/FR/BL/BR`在蓝图里设，这里只存资源路径，见`Forever/Element/VehicleElement.md`)和线路车辆(`transitMeshPath`，`ATransitVehicleElement`运动学显示)。公交、飞机两种都有，同一个车型两种用法；火车只有线路版本。`sizeX/Y/Z`是模型包围盒(UE单位)。
+- **脚本**：不指定`scriptModName`(脚本没有ScriptMod)，"靠近弹出上车/驾驶"完全靠`milestoneNames`触发：小汽车和货车用`vehicle_basic`，公交`vehicle_bus`、火车`vehicle_train`(照抄公交去掉"驾驶")、飞机`vehicle_plane`，均在`Resource/Story/`下。
+- **载具种类**：每个类有`static GetCategory()`(`car`/`bus`/`truck`/`train`/`plane`)，`basic.cpp`注册时传给`VehicleFactory::RegisterVehicle`，停车位按种类过滤(`room_*.cpp`的停车位种类含`car`/`bus`/`truck`)。
+- **`exitOffset*`**是车身局部坐标(车头+X)的下车点，全部是估计值，进游戏看着不对再调。
+- `GetName()`必须全局唯一：static计数器+id+现拼，计数器存档见`Dependence/common/mod.md`。
+
+### SedanArcadeVehicle
+
+`blueprintPath`=`/Game/3rdParty/Cars_for_Arcade_Demolition_Racing_Games/Actor/BP_VehicleElement.BP_VehicleElement_C`，`milestoneNames={"vehicle_basic"}`，`drivable=true`。
+
+## 参数
+- `--script a,b`：额外挂的剧情脚本(文件名不带扩展名，按`resource_paths`查找)，构造时用`ModArgs::GetList("script")`读进`extraScripts`，`SetProperty()`里追加到`milestoneNames`后面(原有脚本不变)。约定见`Source/Dependence/common/mod.md`"约定参数"。例：新手教学`config_tutorial.json`给它挂中继脚本，把只发给本实体脚本的事件用`global_message`转给主线。
+
+## 依赖关系
+
+- 依赖：`traffic/vehicle_mod.h`。
+- 被谁依赖：`basic.cpp`注册；`BusRoute`/`TrainRoute`/`AirRoute`按`vehicleType`引用；`Forever`层`AVehicleElement`/`ATransitVehicleElement`/`APlaneElement`读取字段。

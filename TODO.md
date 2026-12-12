@@ -47,6 +47,12 @@
 - [ ] **资源打包**：脚本、mod 图片、对话语音和音乐这些从 `resource_paths` 读的原始文件，现在靠 `pak.bat` 把 `Resource/` 做成 junction 指回开发目录才能读到，正式分发时要 stage 进包（`config.md`、`ForeverVoiceSubsystem.md`）。
 - [ ] **夜晚天空**：没有月光和星空（`ForeverSkyFrameworkComponent.md`）。
 - [ ] **夜间室内灯光**：建筑和房间里现在没有任何灯，天黑后室内全靠自动曝光拉亮；街上只有路灯(`ALampElement`)。要让夜里房间开灯：室内用灯光照明，从外面看窗户是亮的；开关按时间走，也可以按房间里有没有人。灯多了很费，实时光源只给玩家附近、已加载楼层的房间(跟楼层近 LOD 一起加载卸载)，远处的楼只用窗户自发光材质（`ForeverSkyFrameworkComponent.md` 的夜间曝光、`ForeverBuildingFrameworkComponent.md`、`Core/map/room.md`、`LampElement.md`）。
+- [ ] **车灯**：载具现在没有灯。2026-12-12 讨论定的方案如下。
+  - **灯罩自发光(所有车)**：前大灯、尾灯、刹车灯、转向灯都用自发光材质，由动态材质参数控制亮灭。尾灯、刹车灯、转向灯只用自发光。
+  - **前大灯真实光源(所有行进中的车)**：行进中的车 Actor 有上限(`maxMovingVehicles` 默认 16)，最多约 32 盏聚光灯。做法照搬路灯：在载具蓝图的 Class Defaults 里填参数数组(参考 `FLampLightSettings`)，C++ 现场创建和销毁光源组件，不在蓝图里预放。只有玩家车投影，其他车不投影；衰减半径控制在 30~40m，配 IES 或 Light Function 做出车灯光型。
+  - **先不按距离分档**：做完后在夜景里用 `stat gpu` 实测帧数，并看漏光(不投影的光会穿过隧道和地下车库的墙、楼板，也会穿过前车)。帧数不够或漏光明显时，再改成只给最近 N 辆挂光源，或在隧道和车库里关掉光源，远处可以用地面光斑 Decal 代替。
+  - 开灯时机：跟着昼夜走，停在车位里的车不开灯。
+  - 相关文档：`VehicleElement.md`、`LampElement.md`、`ForeverTrafficFrameworkComponent.md`。
 - [ ] **天气音效**：雨雪音效、雷声没做，闪电也没有（`ForeverWeatherFrameworkComponent.md`）。
 - [ ] **对话历史记录**：说过的对话没有地方回看（`SectionSpeakingWidget.md`）。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。

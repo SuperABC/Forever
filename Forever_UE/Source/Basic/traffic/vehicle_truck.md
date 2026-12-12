@@ -13,7 +13,7 @@
 
 ### TruckVehicle
 
-ZIL-130货车，只有停车场版本(和`SedanVehicle`同一条路线)。`blueprintPath`=`/Game/3rdParty/ZIL_130__body____Lowpoly/Actor/BP_TruckElement.BP_TruckElement_C`，`milestoneNames={"vehicle_basic"}`，`size`=(556,229,199)，`exitOffset`=(150,-220,100)(左侧驾驶室车门)，`drivable=true`。轮子半径/重心在`BP_TruckElement`里填(`wheelRadius`=42)。
+ZIL-130货车，只有停车场版本(和`SedanArcadeVehicle`等私家车同一条路线)。`blueprintPath`=`/Game/3rdParty/ZIL_130__body____Lowpoly/Actor/BP_TruckElement.BP_TruckElement_C`，`milestoneNames={"vehicle_basic"}`，`size`=(556,229,199)，`exitOffset`=(150,-220,100)(左侧驾驶室车门)，`drivable=true`。轮子半径/重心在`BP_TruckElement`里填(`wheelRadius`=42)。
 
 ## 依赖关系
 

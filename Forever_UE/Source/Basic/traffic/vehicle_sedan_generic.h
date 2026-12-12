@@ -6,15 +6,15 @@
 #include <vector>
 
 
-class SedanVehicle : public VehicleMod {
+class SedanGenericVehicle : public VehicleMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("vehicle")
 	// args：config.json里这个mod条目的参数串，支持--script(见本mod的.md)。
-	explicit SedanVehicle(const std::string& args = "");
+	explicit SedanGenericVehicle(const std::string& args = "");
 
-	static const char* GetId() { return "vehicle_sedan"; }
+	static const char* GetId() { return "vehicle_sedan_generic"; }
 	static const char* GetCategory() { return "car"; }
-	virtual const char* GetType() const override { return "vehicle_sedan"; }
+	virtual const char* GetType() const override { return "vehicle_sedan_generic"; }
 	virtual const char* GetName() override;
 	virtual void SetProperty() override;
 

@@ -1,6 +1,7 @@
 # 载具制作流程（静态网格 → 可驾驶 Chaos 载具）
 
-把一个**静态网格**载具模型（轮子和车身在同一个网格里）做成能被操控、轮子会转的载具。公交（PAZ_652）、货车（ZIL-130）、轿车（Cars_for_Arcade_Demolition_Racing_Games）都是这么做的，以后新载具照这个流程。
+把一个**静态网格**载具模型（轮子和车身在同一个网格里）做成能被操控、轮子会转的载具。公交（PAZ_652）、货车（ZIL-130）、三款私家车（Cars_for_Arcade_Demolition_Racing_Games、Cicada、Generic_Sedan_Car）都是这么做的，以后新载具照这个流程。
+自带骨骼但骨架不符合约定(`root` + `Phys_Wheel_FL/FR/BL/BR`)的模型(比如 Sketchfab 导出的整棵节点树)也走这个流程：导出骨骼网格体的 FBX，用 `--wheel-bones` 按蒙皮认轮子，重做骨架。
 
 ## 总览
 
@@ -40,6 +41,10 @@ python Tools/Internal/VehicleRig/make_vehicle_glb.py <export.fbx> <out.glb> --me
 | `--drop-in-wheel` | 落进轮子圆柱范围内的这些材质的面**直接删除**（比如轮拱内衬片被误当成轮子时用） |
 | `--forward` | 默认 `auto`；自动判断错了才手填（UE 坐标下车头方向） |
 | `--no-recenter` | 不重新定原点/朝向，保持 UE 里的坐标 |
+| `--wheel-bones` | 源模型是**骨骼网格体**时用：4 个轮子骨骼名(逗号分隔，顺序无关)，蒙皮到该骨骼或其子骨骼的面就是这个轮子；给了就不再按 `--hub-mat`/`--tire-mat` 认轮子(轮胎和车身同材质时只能这样) |
+| `--drop-mats` | 这些材质的面全部删除(比如模型自带的地面阴影片)，包围盒/原点也不算它们 |
+| `--straighten-front` | 模型里前轮是打方向的状态：按轮胎最窄的投影方向算出转角，把前轮里的面(轮胎、轮毂、刹车盘等，按顶点连通块整块取舍)绕轮心竖直轴转回正向 |
+| `--whole-parts` | 挂轮子还是车身按顶点连通块整块决定(块里过半的面在轮子里才整块挂上)，免得弹簧、轮拱这类零件被拆成两半、一半跟着轮子转。新车都建议带上 |
 | `--body-lift` | 抬高底盘：车身（root 上的面）相对轮子整体上移，单位是**轮子直径的倍数**（前后轮直径取平均），如 `0.25`。轮子和轮骨不动。物理资产的 Box 要跟着上移同样的高度（脚本会打印厘米数），`Tools/Internal/VehicleRig/reimport_vehicle.py` 会一起改 |
 
 脚本做的事：
@@ -61,6 +66,21 @@ python Tools/Internal/VehicleRig/make_vehicle_glb.py <export.fbx> <out.glb> --me
 - 脚本打印的轮子相关小块清单里，没有明显不是轮子的东西被归进去（否则用 `--drop-in-wheel` 删或调整）。
 
 坐标约定：UE 里 (x, y, z) 写进 GLB 时为 `(x, z, y)/100`，导入 UE 后还原。骨骼 Z = 轮子半径，原点在车身中心的地面。
+
+## 三~五一次做完：`create_vehicle.py`（不用开编辑器）
+
+下面三、四、五节的手工步骤可以用 `create_vehicle.py` 一次做完：导入 GLB、骨架改名、材质槽按槽名指回原材质目录里的同名材质、复制模板车(默认轿车 `BP_VehicleElement`)的物理资产并按新车尺寸改 Box、复制模板蓝图只换骨骼网格体和 `Wheel Radius`。复制出来的蓝图父类仍是 `VehicleElement`，质量、扭矩、重心偏移、相机、轮子类全部和模板一样(要"除了外观都一样"就用这个)。用法和环境变量见脚本头部；关掉编辑器后：
+
+```powershell
+$env:VEHICLE_GLB = "C:/Users/13630/generic_sedan_skinned.glb"
+$env:VEHICLE_SKM = "/Game/3rdParty/Generic_Sedan_Car/generic_sedan_car/SkeletalMeshes/SKM_GenericSedan"
+$env:VEHICLE_MATERIAL_DIR = "/Game/3rdParty/Generic_Sedan_Car/generic_sedan_car/Materials"
+$env:VEHICLE_BP = "/Game/3rdParty/Generic_Sedan_Car/Actor/BP_GenericSedanElement"
+$env:VEHICLE_WHEEL_RADIUS = "34.4"
+& "C:\Workspace\UE5\Engine\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "C:\Workspace\UE5\Projects\Forever\Forever_UE\Forever.uproject" -ExecutePythonScript="C:/Workspace/UE5/Projects/Forever/Forever_UE/Tools/Internal/VehicleRig/create_vehicle.py" -unattended -stdout -FullStdOutLogOutput -nosplash
+```
+
+日志里搜 `VEHICLECREATE`，最后一行 `done ok` 才算成功；目标资产已存在会直接失败(不覆盖)。物理 Box 默认按模板车的比例换算(底面高度按轮子半径、顶面按车顶留空)，要别的值设 `VEHICLE_BOX_BOTTOM_Z`/`VEHICLE_BOX_TOP_Z`。模型自带的用不上的资产(原骨骼网格体、动画、阴影片材质)确认没被引用后手动删掉。
 
 ## 三、导入 GLB 为骨骼网格体（UE 里）
 
@@ -99,9 +119,9 @@ python Tools/Internal/VehicleRig/make_vehicle_glb.py <export.fbx> <out.glb> --me
 
 ## 六、在 Basic 里注册车型（C++）
 
-照 `Source/Basic/traffic/vehicle_basic.{h,cpp}` 里 `SedanVehicle`/`BusVehicle`/`TruckVehicle` 的写法：
+照 `Source/Basic/traffic/` 里 `SedanArcadeVehicle`(`vehicle_sedan_arcade.*`)/`BusVehicle`/`TruckVehicle` 的写法：
 
-1. 在 `Source/Basic/traffic/` 新建 `vehicle_xxx.h/.cpp/.md`(每个 mod 一组以 id 命名的文件，照 `vehicle_sedan.*` 写，记得加进 `Basic.vcxproj` 和 `.filters`)，里面是 `XxxVehicle : VehicleMod`：
+1. 在 `Source/Basic/traffic/` 新建 `vehicle_xxx.h/.cpp/.md`(每个 mod 一组以 id 命名的文件，照 `vehicle_sedan_arcade.*` 写，记得加进 `Basic.vcxproj` 和 `.filters`)，里面是 `XxxVehicle : VehicleMod`：
    - `GetId()`（如 `vehicle_xxx`；id 可以是任意字符串，`<concept>_<name>` 只是习惯写法）、`GetCategory()`（种类，停车位按种类挑车型）、`GetType()`、`GetName()`（static 计数器 + id）。
    - `SetProperty()` 里填：`blueprintPath`（`/Game/.../BP_XxxElement.BP_XxxElement_C`）、`sizeX/Y/Z`（包围盒）、`milestoneNames`(`scriptModName` 不用填)（可驾驶的车复用 `vehicle_basic`，即靠近弹出"上车"）、`exitOffsetX/Y/Z`（下车点，车身局部坐标，Z 默认 100，站不下人会拒绝下车）、`drivable=true`。
 2. `basic.cpp` 三处：依赖表里加 `{ XxxVehicle::GetId(), { kScriptEmpty } }`；`GetModVehicles` 的列表；`RegisterModVehicles` 里 `factory->RegisterVehicle(...)`。
@@ -120,8 +140,11 @@ python Tools/Internal/VehicleRig/make_vehicle_glb.py <export.fbx> <out.glb> --me
 
 1. 重新生成 GLB，**覆盖原来导入用的那个文件**（骨骼网格体记着这个来源路径）。各车型当初的参数：
    - 轿车：`python make_vehicle_glb.py C:/Users/13630/car_export.fbx C:/Users/13630/car_skinned.glb --mesh Car --hub-mat Wheels --tire-mat Tyre --front-mats Grill,Light --drop-in-wheel Screens --body-lift 0.125`（不带 `--body-lift` 时和 2026-11-02 导入的原文件几何完全一致；2026-12-06 起抬高 0.125 倍轮径 = 9.1cm，免得坡道头尾拖底；试过 0.25 倍，太高）
+   - Cicada(2026-12-12，源是原 Sketchfab 骨骼网格体导出的 FBX，那个骨骼网格体已删)：`python make_vehicle_glb.py C:/Users/13630/cicada_export.fbx C:/Users/13630/cicada_skinned.glb --mesh cicada_retro_cartoon_car --wheel-bones left_front_wheel,right_front_wheel,left_rear_wheel,right_rear_wheel --drop-mats CICADA_SHADOW --forward=-X --whole-parts --body-lift 0.1`（车头是 -X，车灯前后都有不能自动判断；抬高 0.1 倍轮径 = 5.8cm，车身离地和轿车差不多；轮子半径 28.9）
+   - Generic(2026-12-12)：`python make_vehicle_glb.py C:/Users/13630/generic_sedan_export.fbx C:/Users/13630/generic_sedan_skinned.glb --mesh generic_sedan_car --hub-mat tire-low --tire-mat tire-low --forward=+Y --straighten-front --whole-parts`（前轮原来打了 26.5°；轮毂靠"落在轮子圆柱里"挂上，所以 `--hub-mat` 也填轮胎材质；`Headlight_Metal` 不在车头，自动判断会反，要手填 `--forward=+Y`；轮子半径 34.4）
+   - `--forward` 的值以 `-` 开头时要写成 `--forward=-X`，否则 argparse 把它当成另一个选项。
 2. 关掉编辑器，设环境变量后跑：
-   - `VEHICLE_SKM`=骨骼网格体资产路径（轿车 `/Game/3rdParty/Cars_for_Arcade_Demolition_Racing_Games/StaticMeshes/SKM_Car`）
+   - `VEHICLE_SKM`=骨骼网格体资产路径（轿车 `/Game/3rdParty/Cars_for_Arcade_Demolition_Racing_Games/StaticMeshes/SKM_Car`，Cicada `/Game/3rdParty/Cicada_-_Retro_Cartoon_Car/cicada_retro_cartoon_car/SkeletalMeshes/SKM_Cicada`，Generic `/Game/3rdParty/Generic_Sedan_Car/generic_sedan_car/SkeletalMeshes/SKM_GenericSedan`）
    - `VEHICLE_GLB`=新 GLB 的路径（不设 = 不重新导入网格，只改 Box）
    - `VEHICLE_BOX_CENTER_Z`=物理资产 root 上 Box 的中心 Z（绝对值，厘米；可选）。抬高底盘时 = 原中心 Z + 脚本打印的抬高厘米数（轿车 80 → 89.1）
    - `VEHICLE_BOX_SIZE_Z`=这个 Box 的 Z 向总高度（绝对值，厘米；可选）。只把底面收高 d、顶面不动 = 高度减 d、中心加 d/2（轿车 2026-12-06 在抬高底盘之后又把底面收高 5cm：中心 91.6、高度 115，底面离地 34.1）

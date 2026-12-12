@@ -109,7 +109,9 @@
 #include "traffic/station_air.h"
 #include "traffic/station_bus.h"
 #include "traffic/station_train.h"
-#include "traffic/vehicle_sedan.h"
+#include "traffic/vehicle_sedan_arcade.h"
+#include "traffic/vehicle_sedan_cicada.h"
+#include "traffic/vehicle_sedan_generic.h"
 #include "traffic/vehicle_bus.h"
 #include "traffic/vehicle_plane.h"
 #include "traffic/vehicle_boat.h"
@@ -1051,13 +1053,19 @@ extern "C" __declspec(dllexport) void FinishModStations(StationFactory* factory)
 }
 
 extern "C" __declspec(dllexport) void* GetModVehicles() {
-	static vector<string> mods = { SedanVehicle::GetId(), BusVehicle::GetId(), TruckVehicle::GetId(), TrainVehicle::GetId(), PlaneVehicle::GetId(), BoatVehicle::GetId() };
+	static vector<string> mods = { SedanArcadeVehicle::GetId(), SedanCicadaVehicle::GetId(), SedanGenericVehicle::GetId(), BusVehicle::GetId(), TruckVehicle::GetId(), TrainVehicle::GetId(), PlaneVehicle::GetId(), BoatVehicle::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModVehicles(VehicleFactory* factory) {
-	factory->RegisterVehicle(SedanVehicle::GetId(),
-		[](const std::string& args) -> VehicleMod* { return new SedanVehicle(args); },
-		[](VehicleMod* m) { delete m; }, &SedanVehicle::GetCategory);
+	factory->RegisterVehicle(SedanArcadeVehicle::GetId(),
+		[](const std::string& args) -> VehicleMod* { return new SedanArcadeVehicle(args); },
+		[](VehicleMod* m) { delete m; }, &SedanArcadeVehicle::GetCategory);
+	factory->RegisterVehicle(SedanCicadaVehicle::GetId(),
+		[](const std::string& args) -> VehicleMod* { return new SedanCicadaVehicle(args); },
+		[](VehicleMod* m) { delete m; }, &SedanCicadaVehicle::GetCategory);
+	factory->RegisterVehicle(SedanGenericVehicle::GetId(),
+		[](const std::string& args) -> VehicleMod* { return new SedanGenericVehicle(args); },
+		[](VehicleMod* m) { delete m; }, &SedanGenericVehicle::GetCategory);
 	factory->RegisterVehicle(BusVehicle::GetId(),
 		[](const std::string& args) -> VehicleMod* { return new BusVehicle(args); },
 		[](VehicleMod* m) { delete m; }, &BusVehicle::GetCategory);

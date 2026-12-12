@@ -215,7 +215,7 @@
       "vehicle_train --script tut_train",
       "vehicle_bus --script tut_bus",
       "vehicle_truck",
-      "vehicle_sedan --script tut_car"
+      "vehicle_sedan_arcade --script tut_car"
    ],
    "weapon_mods": [
       "weapon_pistol --script tut_weapon",

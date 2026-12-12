@@ -1,19 +1,19 @@
-#include "vehicle_sedan.h"
+#include "vehicle_sedan_arcade.h"
 
 using namespace std;
 
-int SedanVehicle::count = 0;
+int SedanArcadeVehicle::count = 0;
 
-SedanVehicle::SedanVehicle(const std::string& args) : id(count++), extraScripts(ModArgs(args).GetList("script")) {
+SedanArcadeVehicle::SedanArcadeVehicle(const std::string& args) : id(count++), extraScripts(ModArgs(args).GetList("script")) {
 }
 
-const char* SedanVehicle::GetName() {
-	name = "SedanVehicle" + to_string(id);
+const char* SedanArcadeVehicle::GetName() {
+	name = "SedanArcadeVehicle" + to_string(id);
 	return name.data();
 }
 
-void SedanVehicle::SetProperty() {
-	// 外观：继承AVehicleElement的蓝图类，骨骼网格/轮骨在蓝图里设，这里只存资源路径，见vehicle_sedan.md。
+void SedanArcadeVehicle::SetProperty() {
+	// 外观：继承AVehicleElement的蓝图类，骨骼网格/轮骨在蓝图里设，这里只存资源路径，见vehicle_sedan_arcade.md。
 	blueprintPath = "/Game/3rdParty/Cars_for_Arcade_Demolition_Racing_Games/Actor/BP_VehicleElement.BP_VehicleElement_C";
 
 	// 没有ScriptMod，"靠近弹出上车选项"完全靠milestone触发，见Resource/Story/vehicle_basic.script。

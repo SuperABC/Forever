@@ -469,7 +469,13 @@
     <ClCompile Include="traffic\vehicle_boat.cpp">
       <Filter>traffic</Filter>
     </ClCompile>
-    <ClCompile Include="traffic\vehicle_sedan.cpp">
+    <ClCompile Include="traffic\vehicle_sedan_arcade.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_sedan_cicada.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_sedan_generic.cpp">
       <Filter>traffic</Filter>
     </ClCompile>
     <ClCompile Include="traffic\vehicle_train.cpp">
@@ -1059,7 +1065,13 @@
     <ClInclude Include="traffic\vehicle_boat.h">
       <Filter>traffic</Filter>
     </ClInclude>
-    <ClInclude Include="traffic\vehicle_sedan.h">
+    <ClInclude Include="traffic\vehicle_sedan_arcade.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_sedan_cicada.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_sedan_generic.h">
       <Filter>traffic</Filter>
     </ClInclude>
     <ClInclude Include="traffic\vehicle_train.h">

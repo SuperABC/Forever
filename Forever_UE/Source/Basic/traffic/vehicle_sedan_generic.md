@@ -1,8 +1,8 @@
-# vehicle_sedan.h / vehicle_sedan.cpp
+# vehicle_sedan_generic.h / vehicle_sedan_generic.cpp
 
 ## 职责
 
-`SedanVehicle`(`vehicle_sedan`)：vehicle域的默认实现之一。
+`SedanGenericVehicle`(`vehicle_sedan_generic`)：私家车(种类`car`)三款之一，除了外观(蓝图)和`size*`，和`SedanArcadeVehicle`完全一样，见`vehicle_sedan_arcade.md`。
 
 ## 关键设计
 
@@ -12,12 +12,12 @@
 - **`exitOffset*`**是车身局部坐标(车头+X)的下车点，全部是估计值，进游戏看着不对再调。
 - `GetName()`必须全局唯一：static计数器+id+现拼，计数器存档见`Dependence/common/mod.md`。
 
-### SedanVehicle
+### SedanGenericVehicle
 
-`blueprintPath`=`/Game/3rdParty/Cars_for_Arcade_Demolition_Racing_Games/Actor/BP_VehicleElement.BP_VehicleElement_C`，`milestoneNames={"vehicle_basic"}`，`drivable=true`。
+普通轿车(Fab: Generic Sedan Car)。原模型是静态网格，前轮是打方向的状态，2026-12-12用`make_vehicle_glb.py --straighten-front`回正后绑骨；车漆/轮胎/轮毂/镀铬件的反射调弱过(材质实例的`MetallicFactor`/`RoughnessFactor`)。`blueprintPath`=`/Game/3rdParty/Generic_Sedan_Car/Actor/BP_GenericSedanElement.BP_GenericSedanElement_C`，`milestoneNames={"vehicle_basic"}`，`size`=(499,212,150)(骨骼网格体包围盒)，`drivable=true`，下车点用默认值。蓝图是复制`BP_VehicleElement`(轿车)后只换了骨骼网格体和`wheelRadius`，质量/扭矩/重心/相机等都和`SedanArcadeVehicle`一样，制作命令见`Tools/Internal/VehicleRig/README.md`。
 
 ## 参数
-- `--script a,b`：额外挂的剧情脚本(文件名不带扩展名，按`resource_paths`查找)，构造时用`ModArgs::GetList("script")`读进`extraScripts`，`SetProperty()`里追加到`milestoneNames`后面(原有脚本不变)。约定见`Source/Dependence/common/mod.md`"约定参数"。例：新手教学`config_tutorial.json`给它挂中继脚本，把只发给本实体脚本的事件用`global_message`转给主线。
+- `--script a,b`：额外挂的剧情脚本(文件名不带扩展名，按`resource_paths`查找)，构造时用`ModArgs::GetList("script")`读进`extraScripts`，`SetProperty()`里追加到`milestoneNames`后面(原有脚本不变)。约定见`Source/Dependence/common/mod.md`"约定参数"。
 
 ## 依赖关系
 

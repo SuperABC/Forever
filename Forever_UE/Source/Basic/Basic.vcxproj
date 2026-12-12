@@ -236,7 +236,9 @@
     <ClCompile Include="traffic\vehicle_bus.cpp" />
     <ClCompile Include="traffic\vehicle_plane.cpp" />
     <ClCompile Include="traffic\vehicle_boat.cpp" />
-    <ClCompile Include="traffic\vehicle_sedan.cpp" />
+    <ClCompile Include="traffic\vehicle_sedan_arcade.cpp" />
+    <ClCompile Include="traffic\vehicle_sedan_cicada.cpp" />
+    <ClCompile Include="traffic\vehicle_sedan_generic.cpp" />
     <ClCompile Include="traffic\vehicle_train.cpp" />
     <ClCompile Include="traffic\vehicle_truck.cpp" />
     <ClCompile Include="player\app_bounce.cpp" />
@@ -434,7 +436,9 @@
     <ClInclude Include="traffic\vehicle_bus.h" />
     <ClInclude Include="traffic\vehicle_plane.h" />
     <ClInclude Include="traffic\vehicle_boat.h" />
-    <ClInclude Include="traffic\vehicle_sedan.h" />
+    <ClInclude Include="traffic\vehicle_sedan_arcade.h" />
+    <ClInclude Include="traffic\vehicle_sedan_cicada.h" />
+    <ClInclude Include="traffic\vehicle_sedan_generic.h" />
     <ClInclude Include="traffic\vehicle_train.h" />
     <ClInclude Include="traffic\vehicle_truck.h" />
     <ClInclude Include="player\app_bounce.h" />

@@ -150,7 +150,9 @@
       "terrain_mountain"
    ],
    "vehicle_mods" : [
-      "vehicle_sedan",
+      "vehicle_sedan_arcade",
+      "vehicle_sedan_cicada",
+      "vehicle_sedan_generic",
       "vehicle_bus",
       "vehicle_train",
       "vehicle_plane",
