@@ -1,7 +1,8 @@
 {
 	// BarberJob的Script：上下班由计时器驱动。Core在Job::SetOccupant里给脚本写$$self.occupant(上班的人，空串=空岗)/
 	// home/workplace(房间地址)。game_start建两个当天的计时器，到时npc_navigate，再建次日的同名计时器。
-	// 9点出门去理发店，18点回家；要改成8点半就把time改成"08:30:00"。
+	// 14点出门去理发店，22点回家(2026-12-12用户定)。
+	// 上下班时刻每天随机(2026-12-12)：出门13:30~14:30，回家21:30~22:30(基准前后各30/30分钟)。随机数是$$system.random，先存进self.commute_home/commute_work再拼成"时:分:00"。
 	"milestones": [
 		{
 			"milestone": "game_start",
@@ -11,8 +12,10 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "create_timer", "name": "leave_home", "time": "09:00:00", "mode": "next" },
-				{ "type": "create_timer", "name": "leave_work", "time": "18:00:00", "mode": "next" }
+				{ "type": "set_value", "variable": "self.commute_home", "value": "(810 + $$system.random % 61) % 1440" },
+				{ "type": "create_timer", "name": "leave_home", "time": "$$self.commute_home / 60 + \":\" + $$self.commute_home % 60 + \":00\"", "mode": "next" },
+				{ "type": "set_value", "variable": "self.commute_work", "value": "(1290 + $$system.random % 61) % 1440" },
+				{ "type": "create_timer", "name": "leave_work", "time": "$$self.commute_work / 60 + \":\" + $$self.commute_work % 60 + \":00\"", "mode": "next" }
 			],
 			"dialogs": [],
 			"subsequences": []
@@ -26,7 +29,8 @@
 			"goal": "",
 			"changes": [
 				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.workplace", "condition": "$$self.occupant != \"\"" },
-				{ "type": "create_timer", "name": "leave_home", "time": "09:00:00", "mode": "next" }
+				{ "type": "set_value", "variable": "self.commute_home", "value": "(810 + $$system.random % 61) % 1440" },
+				{ "type": "create_timer", "name": "leave_home", "time": "$$self.commute_home / 60 + \":\" + $$self.commute_home % 60 + \":00\"", "mode": "next" }
 			],
 			"dialogs": [],
 			"subsequences": []
@@ -40,7 +44,8 @@
 			"goal": "",
 			"changes": [
 				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.home", "condition": "$$self.occupant != \"\"" },
-				{ "type": "create_timer", "name": "leave_work", "time": "18:00:00", "mode": "next" }
+				{ "type": "set_value", "variable": "self.commute_work", "value": "(1290 + $$system.random % 61) % 1440" },
+				{ "type": "create_timer", "name": "leave_work", "time": "$$self.commute_work / 60 + \":\" + $$self.commute_work % 60 + \":00\"", "mode": "next" }
 			],
 			"dialogs": [],
 			"subsequences": []

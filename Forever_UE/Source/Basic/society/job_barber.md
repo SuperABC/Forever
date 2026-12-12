@@ -2,7 +2,7 @@
 
 ## 职责
 
-`BarberJob`(`job_barber`)：理发师(2026-12-11)，`organization_barber`给`room_barber`配的岗位。脚本`Resource/Story/job_barber.script`：9点上班、18点下班，没有玩家交互选项。
+`BarberJob`(`job_barber`)：理发师(2026-12-11)，`organization_barber`给`room_barber`配的岗位。脚本`Resource/Story/job_barber.script`：14点上班、22点下班(2026-12-12用户定)，没有玩家交互选项。
 
 ## 关键设计
 

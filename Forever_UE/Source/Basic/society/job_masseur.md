@@ -2,7 +2,7 @@
 
 ## 职责
 
-`MasseurJob`(`job_masseur`)：按摩师(2026-12-11)，`organization_massage`给`room_massage`配的岗位。脚本`Resource/Story/job_masseur.script`：9点上班、18点下班，没有玩家交互选项。
+`MasseurJob`(`job_masseur`)：按摩师(2026-12-11)，`organization_massage`给`room_massage`配的岗位。脚本`Resource/Story/job_masseur.script`：10点上班、19点下班(2026-12-12用户定)，没有玩家交互选项。
 
 ## 关键设计
 

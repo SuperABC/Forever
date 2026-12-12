@@ -1,6 +1,7 @@
 #include "society/job.h"
 
 #include "common/error.h"
+#include "common/random.h"
 
 #include "story/script.h"
 #include "story/script_factory.h"
@@ -56,7 +57,9 @@ bool Job::IsOpen() const { return !closed; }
 void Job::SetClosed(bool value) { closed = value; }
 
 void Job::DailyPlan(const Time& currentTime, RequestHandle* request) {
-	if (mod) MOD_CALL(mod, mod->DailyPlan(currentTime, request));
+	if (!mod) return;
+	RandomScope scope(RandomRegistry::GetInstanceStream(mod)); // mod排计划时可以用GetRandom(比如上下班时刻随机)，走这个实例的种子流
+	MOD_CALL(mod, mod->DailyPlan(currentTime, request));
 }
 
 const unordered_map<string, Time>& Job::GetPlans() const {

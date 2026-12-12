@@ -2,7 +2,7 @@
 
 ## 职责
 
-`PhotographerJob`(`job_photographer`)：摄影师(2026-12-11)，`organization_photo`给`room_photo`配的岗位。脚本`Resource/Story/job_photographer.script`：9点上班、18点下班，没有玩家交互选项。
+`PhotographerJob`(`job_photographer`)：摄影师(2026-12-11)，`organization_photo`给`room_photo`配的岗位。脚本`Resource/Story/job_photographer.script`：8点上班、15点下班(2026-12-12用户定)，没有玩家交互选项。
 
 ## 关键设计
 

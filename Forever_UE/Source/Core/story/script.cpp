@@ -4,6 +4,8 @@
 #include "story/dialog.h"
 #include "story/change.h"
 #include "common/error.h"
+#include "common/random.h"
+#include "common/utility.h"
 #include "common/json.h"
 #include "common/config.h"
 #include "player/settings.h"
@@ -132,6 +134,11 @@ ScriptMod* Script::GetMod() const {
 }
 
 const ValueType* Script::FindValue(const string& name) const {
+	if (randomSource && name == "random") {
+		CORE_RANDOM_SCOPE("core.story");
+		randomValue = ValueType(GetRandom(1 << 30));
+		return &randomValue;
+	}
 	auto it = variables.find(name);
 	return it != variables.end() ? &it->second : nullptr;
 }

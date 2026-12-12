@@ -1,6 +1,7 @@
 #include "job_warehouse_keeper.h"
 
 #include "common/json.h"
+#include "common/utility.h"
 
 using namespace std;
 
@@ -27,8 +28,11 @@ const char* WarehouseKeeperJob::GetName() {
 
 void WarehouseKeeperJob::DailyPlan(const Time& currentTime, RequestHandle*) {
 	plans.clear();
-	plans["leave_home"] = Time(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 9, 0);
-	plans["leave_work"] = Time(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 18, 0);
+	// 9点出门、18点回家，各在前后半小时内随机(2026-12-12)，和脚本职业一样每天重新随机。
+	plans["leave_home"] = Time(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 8, 30);
+	plans["leave_home"].AddMinutes(GetRandom(61));
+	plans["leave_work"] = Time(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 17, 30);
+	plans["leave_work"].AddMinutes(GetRandom(61));
 }
 
 void WarehouseKeeperJob::ExecNode(const string& node, RequestHandle* request) {

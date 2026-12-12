@@ -2,7 +2,7 @@
 
 ## 职责
 
-`LuxuryClothingSalerJob`(`job_clothing_luxury_saler`)：高档服装店员(2026-12-12)，`organization_clothing_luxury`给`room_clothing_luxury`配的岗位。脚本`Resource/Story/job_clothing_luxury_saler.script`：9点上班、18点下班，到岗后给员工加"购物"选项，玩家点它`open_shop`买店里的高档服装。
+`LuxuryClothingSalerJob`(`job_clothing_luxury_saler`)：高档服装店员(2026-12-12)，`organization_clothing_luxury`给`room_clothing_luxury`配的岗位。脚本`Resource/Story/job_clothing_luxury_saler.script`：10点上班、16点下班(2026-12-12用户定)，到岗后给员工加"购物"选项，玩家点它`open_shop`买店里的高档服装。
 
 ## 关键设计
 

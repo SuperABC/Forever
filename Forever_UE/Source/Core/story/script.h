@@ -53,6 +53,9 @@ public:
 	void SetStableKey(std::string key) const;
 
 	const ValueType* FindValue(const std::string& name) const override;
+	// 只给Story的系统变量池(system.)打开：之后读system.random每次返回一个新的非负整数[0, 2^30)，
+	// 从core.story种子流取(CoreTest同种子可复现，UE里事件顺序有扰动不保证一致)。2026-12-12。
+	void SetRandomSource(bool value) { randomSource = value; }
 
 	void SetValue(const std::string& name, const ValueType& value) override;
 
@@ -131,6 +134,8 @@ private:
 	void* owner = nullptr;
 	void* ownerParent = nullptr;
 	mutable std::string stableKey;
+	bool randomSource = false;          // 见SetRandomSource
+	mutable ValueType randomValue;      // system.random最近一次取到的值(FindValue返回它的地址)
 
 };
 

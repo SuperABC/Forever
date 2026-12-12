@@ -16,6 +16,7 @@
   `Resource/Story/test.script`读取。
 - `Script* systemScript`：`system.`前缀路由的目标（见`Dependence/story/expression.md`"ScriptContext"一节），
   脚本只读、只由C++写；不加载任何milestone，纯粹当`Container`变量池用。
+  **`$$system.random`**(2026-12-12)：每读一次返回一个新的非负整数[0, 2^30)，从`core.story`种子流取(`Script::SetRandomSource`，只对systemScript打开)。CoreTest同种子可复现；UE里事件先后有扰动，不保证逐次一致。表达式没有取整/补零函数，脚本里用`%`取范围，要两处用同一个随机值就先`set_value`存进`self.`变量。例：上下班随机时刻见`Resource/Story/job_*.script`。
 - `Script* globalScript`：全局变量池，没有前缀的变量(`$$x`、`set_value`的`variable`)路由到这里，脚本可读可写。
 - 计时器：`gameTimers`/`timerIndex`/`realTimers`，见下"计时器"。
 

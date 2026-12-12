@@ -36,6 +36,7 @@ void Story::Init() {
 	}
 
 	systemScript = new Script(&scriptFactory, scriptModName);
+	systemScript->SetRandomSource(true); // $$system.random，见Script::SetRandomSource
 	globalScript = new Script(&scriptFactory, scriptModName);
 
 	mainScript = new Script(&scriptFactory, scriptModName);

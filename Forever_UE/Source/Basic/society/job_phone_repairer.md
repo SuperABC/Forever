@@ -2,7 +2,7 @@
 
 ## 职责
 
-`PhoneRepairerJob`(`job_phone_repairer`)：手机维修工(2026-12-11)，`organization_phone`给`room_phone`配的岗位。脚本`Resource/Story/job_phone_repairer.script`：9点上班、18点下班，没有玩家交互选项。
+`PhoneRepairerJob`(`job_phone_repairer`)：手机维修工(2026-12-11)，`organization_phone`给`room_phone`配的岗位。脚本`Resource/Story/job_phone_repairer.script`：13点上班、21点下班(2026-12-12用户定)，没有玩家交互选项。
 
 ## 关键设计
 

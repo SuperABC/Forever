@@ -2,7 +2,7 @@
 
 ## 职责
 
-`BeauticianJob`(`job_beautician`)：美容师(2026-12-11)，`organization_beauty`给`room_beauty`配的岗位。脚本`Resource/Story/job_beautician.script`：9点上班、18点下班，没有玩家交互选项。
+`BeauticianJob`(`job_beautician`)：美容师(2026-12-11)，`organization_beauty`给`room_beauty`配的岗位。脚本`Resource/Story/job_beautician.script`：10点上班、17点下班(2026-12-12用户定)，没有玩家交互选项。
 
 ## 关键设计
 
