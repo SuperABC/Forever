@@ -86,6 +86,10 @@ public:
 	// 还有Script实例活着时(它们引用着缓存里的Milestone)什么都不做并返回false。
 	static bool ClearCache();
 
+	// 顶层Dialog(milestone的dialogs里那几段，不含选项分支里嵌套的)属于哪个Milestone；不是脚本文件里的(mod注入的)返回nullptr。
+	// UE层按它把同一个milestone一次触发的对话归成一组记进对话历史，见dialog_history.md。ClearCache时清空。
+	static const Milestone* FindDialogMilestone(const Dialog* dialog);
+
 	void ReadMilestones(const std::string& path);
 
 	// 以下三个静态查询(内部先ReadScript)不需要任何Script实例，字段缺失/文件不存在返回空，见script.md。

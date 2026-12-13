@@ -13,7 +13,6 @@
 
 - [ ] **日程(scheduler)支持固定数量分配**：现在 `Populace::AssignSchedulers` 只按各 scheduler mod 的 `GetPower` 权重(已限制在[0,1]，见 `Core/common/registry.md`"权重上限")对全体市民按 CDF 抽签。要支持"全城固定 N 个人分配这个 scheduler"(比如只有 1 个人)：先按数量分出这 N 个人，权重再置 0 表示之后不会再有人被分配成它(包括运行时出生/迁入的新市民)。接口形式(新的 static 函数还是数量字段)、挑哪 N 个人、存档里怎么记已分配的人数都还没定。
 - [ ] **各状态值低的时候加惩罚**：现在只有清醒度掉到 0 会强制睡觉；服务状态(饱食度、短视频等，由 service mod 声明，见 `Forever_UE/Source/Core/society/service.md`)掉到 0% 没有任何后果。要给各状态值低的时候加上惩罚。
-- [ ] **跳时间的时候清掉所有前景和背景对话**：现在跳时间(睡觉、jump_time、清醒度到 0 强制睡觉、死亡复活)不碰对话队列，黑屏期间前景对话还开着、背景对话的计时器照走，跳完以后旧对话还会接着播。跳时间开始时要清掉所有前景和背景对话。
 - [ ] **市民房间内行为**：市民在房间里没有任何活动，没有工作或日程的市民就站在分配到的房间里不动；做的时候房间内寻路要感知家具(现在不感知，靠布局器保证房间中央和门前留空)，房间分区之间也没有隔墙（`citizen.md`、`populace.md`、`CitizenElement.md`、`room.md`）。
 - [ ] **市民同行**：现在每个市民都单独寻路、单独走（`RequestWalk` 一人一条路线），没有几个人一起走的情况(一家人出门、同事结伴、跟着玩家走)。要支持多个市民同行：共用一条路线、按队形并排或前后跟随、互相等待(过横道、上下车)，以及对应的 change（`ForeverPopulaceFrameworkComponent.md`、`Controller/CitizenController.md`、`citizen.md`）。
 - [ ] **被打死的人要进行结算**：现在武器致死（`FForeverDamage::DamageCitizen` → `Citizen::TakeDamage` → `Die()`）不结算遗产、不释放工作、不腾房，死者还在领利息/分红/房租；只有自然死亡走 `Demography::Kill`。具体后果(2026-12-12查)：死者的钱冻在账户里，子女拿不到；死者的岗位一直挂着死人，`Society::MatchUnemployed`只往没人占的岗位上分人，所以这个岗位永远补不上(工资倒是不发，`PayWages`查`IsActive`)。**一户的成年人全被打死时**：服务和住宅房租按兜底改由户里的未成年人自己付，未成年补助也直接发给孩子(约50元/天，付不起吃饭+房租)；开局起未成年人不分钱(2026-12-12)，所以孩子从0开始欠债；满18岁搬出时户里没有活着的成年人，安家钱是0(`GiveMoveOutFunds`)。孤儿的生活费怎么办要一起定(欠着等成年工作再还 / 政府加补助 / 别的)。要单独设计（要考虑 `npc_revive` 复活后怎么办），不能直接套自然死亡那套。另外要有死亡动画与尸体清理：现在市民一死 Actor 就被直接 Destroy（`UForeverPopulaceFrameworkComponent::HandleCitizenDeath`），没有倒地，也不留尸体(只有玩家自己死时 `AForeverCharacter` 有布娃娃)；要让死者倒地(死亡动画或布娃娃)、尸体留在原地一段时间，再按时间、离玩家的距离和数量上限清理，读档时尸体怎么处理也要定（`Core/populace/demography.md`、`ForeverDamage.md`、`ForeverPopulaceFrameworkComponent.md`）。
@@ -48,7 +47,6 @@
 - [ ] **夜晚天空**：没有月光和星空（`ForeverSkyFrameworkComponent.md`）。
 - [ ] **夜间室内灯光**：建筑和房间里现在没有任何灯，天黑后室内全靠自动曝光拉亮；街上只有路灯(`ALampElement`)。要让夜里房间开灯：室内用灯光照明，从外面看窗户是亮的；开关按时间走，也可以按房间里有没有人。灯多了很费，实时光源只给玩家附近、已加载楼层的房间(跟楼层近 LOD 一起加载卸载)，远处的楼只用窗户自发光材质（`ForeverSkyFrameworkComponent.md` 的夜间曝光、`ForeverBuildingFrameworkComponent.md`、`Core/map/room.md`、`LampElement.md`）。
 - [ ] **天气音效**：雨雪音效、雷声没做，闪电也没有（`ForeverWeatherFrameworkComponent.md`）。
-- [ ] **对话历史记录**：说过的对话没有地方回看（`SectionSpeakingWidget.md`）。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。
 - [ ] **改进导航**：现在只有 `visualize_navigation` 一个 change 能发起导航，而且终点只能是房间。①终点扩展到建筑和园区：以它的任一行人出入口为终点。②交互式导航：在地图界面点任意建筑就导航过去；手机上加一个导航 app，按园区/建筑/房间分类列出，选中具体对象后开始导航（`Dependence/story/change.md`、`ForeverTrafficFrameworkComponent.md`、`MapWidget.md`）。
 

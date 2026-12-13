@@ -17,6 +17,7 @@
 #include "UI/MapWidget.h"
 #include "UI/PausePanelWidget.h"
 #include "UI/ThrowListWidget.h"
+#include "UI/DialogHistoryWidget.h"
 #include "UI/FadeSubsystem.h"
 #include "UI/FadeWidget.h"
 #include "UI/DeathWidget.h"
@@ -201,6 +202,13 @@ void AForeverPlayerController::InitializeOnce() {
 		throwListWidget->AddToViewport(5);
 	}
 
+	if (dialogHistoryWidgetClass == nullptr) {
+		UE_LOG(LogTemp, Warning, TEXT("AForeverPlayerController: dialogHistoryWidgetClass未设置,跳过DialogHistory创建(H键不会打开对话历史)。"));
+	}
+	else if ((dialogHistoryWidget = CreateWidget<UDialogHistoryWidget>(this, dialogHistoryWidgetClass)) != nullptr) {
+		dialogHistoryWidget->AddToViewport();
+	}
+
 	// 菜单按下开始/加载时已经变黑并盖到这里；这里登记类并保证黑着(编辑器直接PIE时补一个)。
 	if (UGameInstance* gameInstance = GetGameInstance()) {
 		if (UFadeSubsystem* fade = gameInstance->GetSubsystem<UFadeSubsystem>()) {
@@ -224,6 +232,7 @@ void AForeverPlayerController::SetupInputComponent() {
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("ToggleMap")), ETriggerEvent::Started, this, &AForeverPlayerController::ToggleMap);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("CloseMap")), ETriggerEvent::Started, this, &AForeverPlayerController::HandleCloseMap);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("TogglePause")), ETriggerEvent::Started, this, &AForeverPlayerController::TogglePause);
+				enhancedInput->BindAction(keyBindings->GetAction(TEXT("ToggleDialogHistory")), ETriggerEvent::Started, this, &AForeverPlayerController::ToggleDialogHistory);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("TestNavigate")), ETriggerEvent::Started, this, &AForeverPlayerController::TestNavigate);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("Identify")), ETriggerEvent::Started, this, &AForeverPlayerController::EnterIdentify);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("Identify")), ETriggerEvent::Completed, this, &AForeverPlayerController::ExitIdentify);
@@ -244,6 +253,8 @@ void AForeverPlayerController::CloseGameplayPanels() {
 	if (inventoryWidget && inventoryWidget->IsVisible()) inventoryWidget->TogglePanel();
 	if (mapWidget && mapWidget->IsVisible()) mapWidget->CloseMap();
 	if (throwListWidget && throwListWidget->IsOpen()) throwListWidget->Close();
+	// 对话历史打开时把世界时间缩放置0，同商店，必须在死亡慢镜头设时间缩放之前关。
+	if (dialogHistoryWidget && dialogHistoryWidget->IsOpen()) dialogHistoryWidget->ClosePanel();
 	if (identifyComponent && identifyComponent->IsActive()) identifyComponent->Exit();
 	// 商店和小游戏打开时把世界时间缩放置0，关掉时还原成打开前的值——必须在死亡慢镜头设时间缩放之前关。
 	// 小游戏是取消(不发puzzle_result)，不是正常结束。
@@ -277,6 +288,16 @@ void AForeverPlayerController::ToggleMap() {
 	if (mapWidget) mapWidget->ToggleMap();
 }
 
+void AForeverPlayerController::ToggleDialogHistory() {
+	if (!dialogHistoryWidget || IsPlayerDead()) return;
+	if (dialogHistoryWidget->IsOpen()) {
+		dialogHistoryWidget->ClosePanel();
+		return;
+	}
+	if (IsPanelShown() || HasModalModWidget()) return;
+	dialogHistoryWidget->OpenPanel();
+}
+
 void AForeverPlayerController::HandleCloseMap() {
 	if (mapWidget) mapWidget->CloseMap();
 }
@@ -295,7 +316,7 @@ void AForeverPlayerController::TogglePause() {
 bool AForeverPlayerController::IsPanelShown() const {
 	auto isShown = [](const UUserWidget* widget) { return widget && widget->IsVisible(); };
 	return isShown(mapWidget) || isShown(phoneWidget) || isShown(inventoryWidget) || isShown(puzzleWidget) || isShown(shopWidget)
-		|| isShown(sectionSpeakingWidget) || isShown(sectionOptionWidget) || isShown(throwListWidget)
+		|| isShown(sectionSpeakingWidget) || isShown(sectionOptionWidget) || isShown(throwListWidget) || isShown(dialogHistoryWidget)
 		|| (pauseWidget && pauseWidget->IsOpen());
 }
 

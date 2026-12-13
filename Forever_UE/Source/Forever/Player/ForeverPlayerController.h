@@ -15,6 +15,7 @@ class UInventoryWidget;
 class UMapWidget;
 class UPausePanelWidget;
 class UThrowListWidget;
+class UDialogHistoryWidget;
 class UFadeWidget;
 class UDeathWidget;
 class UModWidget;
@@ -143,6 +144,16 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UThrowListWidget> throwListWidget;
 
+	// 对话历史面板：H键(ToggleDialogHistory)开关。WBP_DialogHistory在BP_ForeverPlayerController的类默认值里指定。
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UDialogHistoryWidget> dialogHistoryWidgetClass;
+
+	UPROPERTY()
+	TObjectPtr<UDialogHistoryWidget> dialogHistoryWidget;
+
+	// 死亡时、或已经有别的面板开着时不开(它们各自占着UI Only输入)。
+	void ToggleDialogHistory();
+
 	// 开局黑屏的类：只登记给UFadeSubsystem(控件由它持有、跨关卡存活)。WBP_Fade在BP_ForeverPlayerController的类默认值里指定。
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UFadeWidget> fadeWidgetClass;
@@ -172,6 +183,7 @@ public:
 	FORCEINLINE UMapWidget* GetMapWidget() const { return mapWidget; }
 	FORCEINLINE UPausePanelWidget* GetPauseWidget() const { return pauseWidget; }
 	FORCEINLINE UThrowListWidget* GetThrowListWidget() const { return throwListWidget; }
+	FORCEINLINE UDialogHistoryWidget* GetDialogHistoryWidget() const { return dialogHistoryWidget; }
 	FORCEINLINE UDeathWidget* GetDeathWidget() const { return deathWidget; }
 
 	// ---- mod插件里的界面蓝图(UModWidget，见UI/ModWidget.md) ----

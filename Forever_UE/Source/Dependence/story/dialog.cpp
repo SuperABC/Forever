@@ -4,8 +4,8 @@
 using namespace std;
 
 Option::Option(std::string condition, std::string option,
-	vector<Dialog*> dialogs, vector<const Change*> changes) :
-	condition(move(condition)), option(move(option)), dialogs(move(dialogs)), changes(move(changes)) {
+	vector<Dialog*> dialogs, vector<const Change*> changes, bool record) :
+	condition(move(condition)), option(move(option)), dialogs(move(dialogs)), changes(move(changes)), record(record) {
 
 }
 
@@ -29,12 +29,17 @@ vector<const Change*> Option::GetChanges() const {
 	return changes;
 }
 
-Section::Section(std::string speaker, std::string content, std::string label, std::string voice, float background, bool interrupt) :
+bool Option::GetRecord() const {
+	return record;
+}
+
+Section::Section(std::string speaker, std::string content, std::string label, std::string voice, float background, bool interrupt, bool record) :
 	branch(false),
 	speakerExpr(move(speaker)), contentExpr(move(content)), labelExpr(move(label)), voiceExpr(move(voice)),
 	speaking(),
 	background(background),
 	interrupt(interrupt),
+	record(record),
 	ownerScript(nullptr) {
 
 }
@@ -81,6 +86,10 @@ bool Section::GetInterrupt() const {
 	return interrupt;
 }
 
+bool Section::GetRecord() const {
+	return record;
+}
+
 void Section::SetOwnerScript(Script* script) {
 	ownerScript = script;
 }
@@ -105,8 +114,8 @@ Dialog::~Dialog() {
 	}
 }
 
-void Dialog::AddDialog(std::string speaker, std::string content, std::string label, std::string voice, float background, bool interrupt) {
-	list.emplace_back(move(speaker), move(content), move(label), move(voice), background, interrupt);
+void Dialog::AddDialog(std::string speaker, std::string content, std::string label, std::string voice, float background, bool interrupt, bool record) {
+	list.emplace_back(move(speaker), move(content), move(label), move(voice), background, interrupt, record);
 }
 
 void Dialog::AddDialog(vector<Option> options) {
@@ -123,4 +132,12 @@ void Dialog::SetCondition(std::string condition) {
 
 const std::string& Dialog::GetCondition() const {
 	return condition;
+}
+
+void Dialog::SetRecord(bool record) {
+	this->record = record;
+}
+
+bool Dialog::GetRecord() const {
+	return record;
 }

@@ -25,6 +25,8 @@ public:
 
 	const std::string& GetName() const;
 	std::string GetType() const; // mod->GetType()，mod为空返回空字符串
+	// 给玩家看的名字(VehicleMod::GetDisplay())；mod没重写、没有mod时退回GetName()。对话历史标题用。
+	std::string GetDisplayName() const;
 	const std::string& GetBlueprintPath() const; // mod->blueprintPath，mod为空返回空字符串
 	const std::string& GetTransitMeshPath() const; // mod->transitMeshPath，mod为空返回空字符串
 	float GetMeshScale() const; // mod->meshTransform.scale，mod为空返回1.f

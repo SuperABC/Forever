@@ -56,7 +56,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "$$local.name", "content": "\"这是我第\" + $$self.death_count + \"次死亡\"", "label": "", "voice": "", "background": 4 }
+						{ "speaker": "$$local.name", "content": "\"这是我第\" + $$self.death_count + \"次死亡\"", "background": 4 }
 					]
 				}
 			],
@@ -109,7 +109,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "$$local.to", "content": "\"收到你的回复「\" + $$local.content + \"」\"", "label": "", "voice": "", "background": 4 }
+						{ "speaker": "$$local.to", "content": "\"收到你的回复「\" + $$local.content + \"」\"", "background": 4 }
 					]
 				}
 			],

@@ -1,7 +1,7 @@
 # ForeverPlayerController
 
 ## 职责
-游玩关卡的PlayerController。常驻创建全部游玩期UI Widget(MeetOption对话选项/SectionSpeaking/SectionOption/BackgroundSpeaking剧情对话/Puzzle/Shop/Phone/Inventory/Map/PausePanel/ThrowList),承载不跟随被占有Pawn变化的全局热键(`P`开手机、`B`开背包、`M`开地图、`Esc`关地图、`Tab`开暂停界面、鼠标中键识别模式),并登记开局黑屏。
+游玩关卡的PlayerController。常驻创建全部游玩期UI Widget(MeetOption对话选项/SectionSpeaking/SectionOption/BackgroundSpeaking剧情对话/Puzzle/Shop/Phone/Inventory/Map/PausePanel/ThrowList/DialogHistory),承载不跟随被占有Pawn变化的全局热键(`P`开手机、`B`开背包、`M`开地图、`Esc`关地图、`Tab`开暂停界面、`H`开对话历史、鼠标中键识别模式),并登记开局黑屏。
 
 ## 关键设计
 - **初始化时机(`InitializeOnce`)**:输入模式重置、Mapping Context、全部常驻Widget的创建、黑屏登记都在幂等的`InitializeOnce()`里。打包版里`AForeverFrameworkActor::BeginPlay`(含game_start广播)先于Controller的`BeginPlay`,所以FrameworkActor在生成世界之前先调一次,`BeginPlay`里再调一次(已初始化就跳过)——否则game_start里的`start_puzzle`/对话拿到的Widget是空的被静默跳过,迟到的"输入重置成Game Only"还会盖掉谜题设的UI Only。
@@ -11,7 +11,8 @@
 - `TogglePhone`/`ToggleInventory`/`ToggleMap`/`HandleCloseMap`只是到对应Widget方法的一行转发。
 - `TestNavigate`(T键，测试):在所有有活动圆的绿化区(不看是哪个绿化mod)里随机取一个，再随机一个圆、圆内随机一点(UE层用`FMath`，不走Core确定性随机)，`UForeverTrafficFrameworkComponent::StartGuideToGreen`显示导航线；没有这样的绿化区就跳过(只打一条警告日志)。走到终点附近(`guideArriveDistance`)导航线消失。`OnPossess`覆写：换人/上下车后调`RefreshGuide`刷新导航线(没有活动导航时无操作)，再调`ABuildingElement::SyncElevatorOptionsForPlayer`按新Pawn重判电梯触发盒选项(下车后留在电梯里的车弹的选项要收起)。
 - **mod界面**(`modWidgets`，2026-12-10)：mod插件里的界面蓝图(`UModWidget`，`UI/ModWidget.md`)不是常驻的，按需创建。`ShowModWidget(owner, 类, bModal, scriptKey)`按"所有者+类"查重后`CreateWidget`+`AddToViewport`(不独占的ZOrder -20、独占的-10，都压在主程序自己的界面下面)，记进`modWidgets`；独占的同时显示鼠标、切`FInputModeGameAndUI`、把焦点给界面的`initialFocus`控件。关闭有四个入口：`HideModWidget(owner, 类)`、`HideModWidgetsOfClass(类)`(`close_widget`)、`HideModWidgetsOwnedBy(owner)`(载具在玩家下车时调)、`CloseModWidget(widget)`(界面自己`CloseSelf`)，都走`RemoveModWidgets`：关掉了独占的且已经没有独占的了，就隐藏鼠标、切回`GameOnly`、焦点还给游戏视口——但主程序自己的面板开着时(`IsPanelShown`)不动输入，归它们管。`Tick`里把所有者Actor已经销毁的界面关掉；`CloseGameplayPanels`(玩家死亡)关掉独占的。
-- `TogglePause`:有独占的mod界面时也不打开；地图/手机/背包/谜题/商店/剧情对话/投掷物列表任何一个可见时不打开暂停界面(它们各自占着UI Only输入和键盘焦点);暂停界面打开后的关闭由`UPausePanelWidget`自己的`NativeOnKeyDown`处理,见`UI/PausePanelWidget.md`。
+- **对话历史**(`dialogHistoryWidget`,`dialogHistoryWidgetClass`=WBP_DialogHistory,2026-12-13):`H`(`ToggleDialogHistory`)开关。死亡时、有别的面板(`IsPanelShown()`)或独占mod界面开着时不打开;打开后的关闭(Esc/H)由`UDialogHistoryWidget`自己的`NativeOnKeyDown`处理。算进`IsPanelShown()`,`CloseGameplayPanels()`会关掉它(它也暂停世界)。见`UI/DialogHistoryWidget.md`。
+- `TogglePause`:有独占的mod界面时也不打开；地图/手机/背包/谜题/商店/剧情对话/投掷物列表/对话历史任何一个可见时不打开暂停界面(它们各自占着UI Only输入和键盘焦点);暂停界面打开后的关闭由`UPausePanelWidget`自己的`NativeOnKeyDown`处理,见`UI/PausePanelWidget.md`。
 - **投掷物选择列表**(`throwListWidget`,长按3):由`AForeverCharacter`在长按时`Open`,见`UI/ThrowListWidget.md`。
 - **开局黑屏**:控件由`UFadeSubsystem`持有(跨关卡),Controller只在`InitializeOnce`最后把`fadeWidgetClass`(`WBP_Fade`)登记给它并`EnsureBlack()`;没指定会警告。见`UI/FadeWidget.md`。
 - **死亡界面**(`deathWidget`,`deathWidgetClass`=WBP_Death,ZOrder 9):由`UForeverDeathFrameworkComponent`驱动,见`UI/DeathWidget.md`。玩家死亡流程中(`IsPlayerDead()`)手机/背包/地图/暂停/识别热键都不响应;

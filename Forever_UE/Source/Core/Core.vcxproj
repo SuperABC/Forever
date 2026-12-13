@@ -142,6 +142,7 @@
     <ClCompile Include="populace\scheduler.cpp" />
     <ClCompile Include="populace\experience.cpp" />
     <ClCompile Include="populace\school.cpp" />
+    <ClCompile Include="story\dialog_history.cpp" />
     <ClCompile Include="story\milestone.cpp" />
     <ClCompile Include="story\script.cpp" />
     <ClCompile Include="story\story.cpp" />
@@ -212,6 +213,7 @@
     <ClInclude Include="populace\experience.h" />
     <ClInclude Include="populace\school.h" />
     <ClInclude Include="populace\populace.h" />
+    <ClInclude Include="story\dialog_history.h" />
     <ClInclude Include="story\milestone.h" />
     <ClInclude Include="story\script.h" />
     <ClInclude Include="story\story.h" />

@@ -216,6 +216,9 @@
     <ClCompile Include="populace\school.cpp">
       <Filter>populace</Filter>
     </ClCompile>
+    <ClCompile Include="story\dialog_history.cpp">
+      <Filter>story</Filter>
+    </ClCompile>
     <ClCompile Include="story\milestone.cpp">
       <Filter>story</Filter>
     </ClCompile>
@@ -421,6 +424,9 @@
     </ClInclude>
     <ClInclude Include="populace\school.h">
       <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="story\dialog_history.h">
+      <Filter>story</Filter>
     </ClInclude>
     <ClInclude Include="story\milestone.h">
       <Filter>story</Filter>

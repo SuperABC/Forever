@@ -101,6 +101,7 @@
     <ClCompile Include="process_util.cpp" />
     <ClCompile Include="child_world.cpp" />
     <ClCompile Include="suite_random.cpp" />
+    <ClCompile Include="suite_dialog.cpp" />
     <ClCompile Include="suite_mods.cpp" />
     <ClCompile Include="suite_world.cpp" />
     <ClCompile Include="suite_econ.cpp" />

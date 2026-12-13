@@ -12,6 +12,7 @@
 主要字段：
 
 - `name`：`Traffic`按这个索引，也是UE侧`Traffic::DestroyVehicle(name)`的key。
+- `GetDisplayName()`(2026-12-13)：给玩家看的名字，取`VehicleMod::GetDisplay()`(写法同`Asset::GetDisplayName`)，mod没重写或没有mod时退回`name`。对话历史里option_dialog分组的标题用，见`Core/story/dialog_history.md`。
 - `mod`：转发`GetType()`/`GetCategory()`/`IsDrivable()`/`IsBoardable()`/`GetCapacity()`/
   `GetSize()`/`GetBlueprintPath()`/`GetTransitMeshPath()`/网格变换/下车偏移等只读属性
   （`mod`为空时返回空/默认值，见下"创建失败"）。种类`GetCategory()`在构造时向工厂按modId查一次

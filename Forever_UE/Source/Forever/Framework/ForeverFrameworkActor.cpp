@@ -1530,6 +1530,10 @@ bool AForeverFrameworkActor::BeginTimeSkip(const Time& target, TFunction<void()>
 	skipDoneSeconds = 0.0;
 	bTimeSkipping = true;
 
+	// 跳时间开始时清掉所有前景/背景对话(睡觉、jump_time、强制睡觉、死亡复活都走这里)：内容在对话历史里能查到。
+	// 跳的过程中新触发的对话照常排队，跳完播。见ForeverStoryFrameworkComponent.md"跳时间清空对话"。
+	if (storyFramework) storyFramework->ClearDialogsForTimeSkip();
+
 	// 在途的行走/开车转成虚拟时钟上的"腿"，按游戏时间推算位置并触发到达；跳期间新的导航也一样。
 	if (trafficFramework) trafficFramework->BeginTimeSkip();
 	if (populaceFramework) populaceFramework->BeginTimeSkip();

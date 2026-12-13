@@ -3,6 +3,7 @@
 #include "story/script_factory.h"
 
 #include "story/script.h"
+#include "story/dialog_history.h"
 
 #include <vector>
 #include <map>
@@ -81,6 +82,10 @@ public:
 	void ClearTimers();
 	void RestoreTimer(const StoryTimer& timer);
 
+	// 一局的对话历史(UE层排队对话时写入，随world.scripts存档)，见dialog_history.md。
+	DialogHistory& GetDialogHistory() { return dialogHistory; }
+	const DialogHistory& GetDialogHistory() const { return dialogHistory; }
+
 private:
 	// 引用Registry里的全局ScriptFactory，构造函数初始化列表里绑定。
 	ScriptFactory& scriptFactory;
@@ -91,5 +96,7 @@ private:
 	// 全局变量池（持有所有权）
 	Script* systemScript = nullptr; // 系统变量(system.)：脚本只读，只由C++写
 	Script* globalScript = nullptr; // 全局变量(没有前缀)：脚本可读可写
+
+	DialogHistory dialogHistory;
 
 };

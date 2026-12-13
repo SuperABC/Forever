@@ -11,6 +11,7 @@
     <ClCompile Include="process_util.cpp"><Filter>framework</Filter></ClCompile>
     <ClCompile Include="child_world.cpp"><Filter>framework</Filter></ClCompile>
     <ClCompile Include="suite_random.cpp"><Filter>suites</Filter></ClCompile>
+    <ClCompile Include="suite_dialog.cpp"><Filter>suites</Filter></ClCompile>
     <ClCompile Include="suite_mods.cpp"><Filter>suites</Filter></ClCompile>
     <ClCompile Include="suite_world.cpp"><Filter>suites</Filter></ClCompile>
     <ClCompile Include="suite_econ.cpp"><Filter>suites</Filter></ClCompile>

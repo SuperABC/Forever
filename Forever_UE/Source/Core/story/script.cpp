@@ -54,6 +54,9 @@ namespace {
 	// 每组只警告一次。ClearCache时清空(下一局重新读盘，改过的脚本重新检查)。
 	unordered_set<string> warnedDuplicateMilestones;
 
+	// 顶层Dialog -> 所属Milestone(本体都在caches里)，ReadScript登记、ClearCache清空，见Script::FindDialogMilestone。
+	unordered_map<const Dialog*, const Milestone*> dialogMilestones;
+
 	// 分支段的选项列表在交给Dialog之前同样托管：每个选项嵌套的dialogs/changes本体。
 	struct OptionsGuard {
 		vector<Option>& owned;
@@ -128,7 +131,13 @@ bool Script::ClearCache() {
 	}
 	caches.clear();
 	warnedDuplicateMilestones.clear();
+	dialogMilestones.clear();
 	return true;
+}
+
+const Milestone* Script::FindDialogMilestone(const Dialog* dialog) {
+	auto it = dialogMilestones.find(dialog);
+	return it != dialogMilestones.end() ? it->second : nullptr;
 }
 
 string Script::GetType() const {
@@ -274,6 +283,9 @@ void Script::ReadScript(const string& path) {
 				// 同名里程碑只保留第一个(原来的行为)，后面的本体没人持有，直接释放。
 				debugf(DebugLevel::Warning, "Duplicate milestone '%s' in %s, ignored.\n", content->GetName().c_str(), path.c_str());
 				delete content;
+			}
+			else {
+				for (Dialog* dialog : content->GetDialogs()) dialogMilestones[dialog] = content;
 			}
 		}
 		// name_reserve/global_settings/mod_dependences三个新增顶层字段——都是纯JSON
@@ -1218,6 +1230,8 @@ vector<Dialog*> Script::BuildDialogs(const JsonValue& root) {
 		dialogs.push_back(dialog);
 
 		dialog->SetCondition(obj["condition"].AsString());
+		// record(可选，JSON字面量true/false，默认true)：进不进对话历史，和外层逐层取"与"，见Dependence/story/dialog.md"历史记录"。
+		dialog->SetRecord(obj["record"].IsNull() ? true : obj["record"].AsBool());
 
 		for (auto section : obj["list"]) {
 			if (section.IsObject()) {
@@ -1225,8 +1239,10 @@ vector<Dialog*> Script::BuildDialogs(const JsonValue& root) {
 				float background = section["background"].IsNull() ? 0.f : section["background"].AsFloat();
 				// interrupt(可选，JSON字面量true/false)：打断排队直接显示，见Dependence/story/dialog.md。
 				bool interrupt = section["interrupt"].IsNull() ? false : section["interrupt"].AsBool();
+				bool record = section["record"].IsNull() ? true : section["record"].AsBool();
+				// label/voice可选，不写=空(没有标签/语音)。
 				dialog->AddDialog(section["speaker"].AsString(), section["content"].AsString(),
-					section["label"].AsString(), section["voice"].AsString(), background, interrupt);
+					section["label"].AsString(), section["voice"].AsString(), background, interrupt, record);
 			}
 			else if (section.IsArray()) {
 				vector<Option> options;
@@ -1240,7 +1256,8 @@ vector<Dialog*> Script::BuildDialogs(const JsonValue& root) {
 					vector<Dialog*> nestedDialogs = BuildDialogs(item["dialogs"]);
 					DeleteOnThrow<Dialog> dialogsGuard{ nestedDialogs };
 					options.emplace_back(item["condition"].AsString(), item["option"].AsString(),
-						nestedDialogs, vector<const Change*>(nestedChanges.begin(), nestedChanges.end()));
+						nestedDialogs, vector<const Change*>(nestedChanges.begin(), nestedChanges.end()),
+						item["record"].IsNull() ? true : item["record"].AsBool());
 					changesGuard.released = dialogsGuard.released = true;
 				}
 				dialog->AddDialog(options);
@@ -1436,6 +1453,10 @@ void ScriptSaveCodec::Save(const SaveWorld& world, SaveArchive& archive) {
 		}
 	}
 
+	// 对话历史(Story::dialogHistory)，见dialog_history.md。没有Story时写一份空的，读档格式不变。
+	if (story) story->GetDialogHistory().Save(w);
+	else DialogHistory().Save(w);
+
 	archive.SetBinary(SAVE_SECTION_SCRIPTS, VersionOf(SAVE_SECTION_SCRIPTS), w.Take());
 }
 
@@ -1515,6 +1536,11 @@ bool ScriptSaveCodec::Load(const SaveArchive& archive, Map* map, Populace* popul
 			timer.target = Time(year, month, day, hour, minute, second, millisecond);
 			story->RestoreTimer(timer);
 		}
+	}
+
+	if (!r.Failed()) {
+		if (story) story->GetDialogHistory().Load(r);
+		else DialogHistory().Load(r);
 	}
 
 	if (r.Failed()) {

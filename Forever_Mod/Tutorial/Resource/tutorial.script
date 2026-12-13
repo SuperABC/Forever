@@ -60,8 +60,8 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"你醒啦？我是林夏，这几天由我带你熟悉这座城市。\"", "label": "", "voice": "\"tutorial_6c2ef52d3eb2.mp3\"" },
-						{ "speaker": "\"林夏\"", "content": "\"我说话的时候，按空格或者点一下鼠标就能听下一句。\"", "label": "", "voice": "\"tutorial_8024e182689e.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"你醒啦？我是林夏，这几天由我带你熟悉这座城市。\"", "voice": "\"tutorial_6c2ef52d3eb2.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"我说话的时候，按空格或者点一下鼠标就能听下一句。\"", "voice": "\"tutorial_8024e182689e.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"先在屋里活动活动吧。\"", "label": "\"tut_intro\"", "voice": "\"tutorial_76a992e3d499.mp3\"" }
 					]
 				}
@@ -102,7 +102,7 @@
 				{
 					"condition": "$$tut_guard_times == 1",
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"你要听话！我还没说可以出门呢。\"", "label": "", "voice": "\"tutorial_cb80fe8976f2.mp3\"", "background": 3, "interrupt": true }
+						{ "speaker": "\"林夏\"", "content": "\"你要听话！我还没说可以出门呢。\"", "voice": "\"tutorial_cb80fe8976f2.mp3\"", "background": 3, "interrupt": true }
 					]
 				}
 			],
@@ -138,7 +138,7 @@
 				{
 					"condition": "$$tut_burger_times == 1",
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"给你。吃完了随时再来找我要。\"", "label": "", "voice": "\"tutorial_3b031de1dae4.mp3\"", "background": 3 }
+						{ "speaker": "\"林夏\"", "content": "\"给你。吃完了随时再来找我要。\"", "voice": "\"tutorial_3b031de1dae4.mp3\"", "background": 3 }
 					]
 				}
 			],
@@ -173,7 +173,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"移动鼠标转动视角，按V在第一人称和第三人称之间切换。\"", "label": "", "voice": "\"tutorial_74a5336e0eef.mp3\"", "background": 5 },
+						{ "speaker": "\"林夏\"", "content": "\"移动鼠标转动视角，按V在第一人称和第三人称之间切换。\"", "voice": "\"tutorial_74a5336e0eef.mp3\"", "background": 5 },
 						{ "speaker": "\"林夏\"", "content": "\"用WASD在屋里走动，按住Shift冲刺，按空格跳一下。\"", "label": "\"tut_basic_hint\"", "voice": "\"tutorial_6ff03ed18e2b.mp3\"", "background": 5 }
 					]
 				}
@@ -208,8 +208,8 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"不错，已经走得很稳了。\"", "label": "", "voice": "\"tutorial_e6d45c1f6c20.mp3\"" },
-						{ "speaker": "\"林夏\"", "content": "\"随时按Tab可以暂停。暂停页里能看到金钱、清醒度、饱食度这些状态和当前目标，也能存档和读档。\"", "label": "", "voice": "\"tutorial_a05cade6208a.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"不错，已经走得很稳了。\"", "voice": "\"tutorial_e6d45c1f6c20.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"随时按Tab可以暂停。暂停页里能看到金钱、清醒度、饱食度这些状态和当前目标，也能存档和读档。\"", "voice": "\"tutorial_a05cade6208a.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"现在按Tab看一眼，再按Tab回来。\"", "label": "\"tut_pause_said\"", "voice": "\"tutorial_3193ea71586f.mp3\"" }
 					]
 				}
@@ -231,7 +231,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"按住鼠标中键，可以看到附近每个人的名字。\"", "label": "", "voice": "\"tutorial_f12c47beff56.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"按住鼠标中键，可以看到附近每个人的名字。\"", "voice": "\"tutorial_f12c47beff56.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"走到我旁边，用滚轮选中「聊聊」，再按F。\"", "label": "\"tut_identify_hint\"", "voice": "\"tutorial_4e88459ae9aa.mp3\"", "background": 4 }
 					]
 				}
@@ -268,13 +268,13 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"对话里出现选项的时候，用鼠标点一个。\"", "label": "", "voice": "\"tutorial_2f83a1939411.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"对话里出现选项的时候，用鼠标点一个。\"", "voice": "\"tutorial_2f83a1939411.mp3\"" },
 						[
 							{
 								"condition": "",
 								"option": "城市里能做些什么？",
 								"dialogs": [ { "list": [
-									{ "speaker": "\"林夏\"", "content": "\"上班、购物、开车、坐火车……慢慢来，我都会教你。\"", "label": "", "voice": "\"tutorial_5a5a24fe52be.mp3\"" },
+									{ "speaker": "\"林夏\"", "content": "\"上班、购物、开车、坐火车……慢慢来，我都会教你。\"", "voice": "\"tutorial_5a5a24fe52be.mp3\"" },
 									{ "speaker": "\"林夏\"", "content": "\"先从背包开始，我给你两个汉堡。\"", "label": "\"tut_talk_done\"", "voice": "\"tutorial_b55fc6d40e36.mp3\"" }
 								] } ],
 								"changes": []
@@ -309,7 +309,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"按B打开背包，背包只用鼠标操作。\"", "label": "", "voice": "\"tutorial_e5a85d9cd131.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"按B打开背包，背包只用鼠标操作。\"", "voice": "\"tutorial_e5a85d9cd131.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"把一个汉堡拖到手上，再点「使用」吃掉它。\"", "label": "\"tut_items_hint\"", "voice": "\"tutorial_b890f02f1c05.mp3\"", "background": 4 }
 					]
 				}
@@ -344,9 +344,9 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"吃饱了！饱食度在Tab暂停页里能看到。\"", "label": "", "voice": "\"tutorial_b1df603e2dea.mp3\"", "background": 3 },
-						{ "speaker": "\"林夏\"", "content": "\"再打开背包，把另一个汉堡拖到地面那一栏，放到地上。\"", "label": "", "voice": "\"tutorial_a770bc281bff.mp3\"", "background": 4 },
-						{ "speaker": "\"林夏\"", "content": "\"汉堡都吃完了也没关系，找我选「要个汉堡」就行。\"", "label": "", "voice": "\"tutorial_c0a74ede5121.mp3\"", "background": 4 }
+						{ "speaker": "\"林夏\"", "content": "\"吃饱了！饱食度在Tab暂停页里能看到。\"", "voice": "\"tutorial_b1df603e2dea.mp3\"", "background": 3 },
+						{ "speaker": "\"林夏\"", "content": "\"再打开背包，把另一个汉堡拖到地面那一栏，放到地上。\"", "voice": "\"tutorial_a770bc281bff.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"汉堡都吃完了也没关系，找我选「要个汉堡」就行。\"", "voice": "\"tutorial_c0a74ede5121.mp3\"", "background": 4 }
 					]
 				}
 			],
@@ -365,7 +365,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"关掉背包，走到汉堡旁边，选「捡起」把它拿回来。\"", "label": "", "voice": "\"tutorial_1ba6e56cbcf5.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"关掉背包，走到汉堡旁边，选「捡起」把它拿回来。\"", "voice": "\"tutorial_1ba6e56cbcf5.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"也可以在背包的附近物品栏里，直接把它拖回身上。\"", "label": "\"tut_drop_hint\"", "voice": "\"tutorial_683c49c40586.mp3\"", "background": 4 }
 					]
 				}
@@ -413,7 +413,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"很好，东西就是这样拿、用、扔、捡的。\"", "label": "", "voice": "\"tutorial_f453057de6ad.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"很好，东西就是这样拿、用、扔、捡的。\"", "voice": "\"tutorial_f453057de6ad.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"接下来看看手机，我给你发条短信。\"", "label": "\"tut_items_done\"", "voice": "\"tutorial_3745a41f4697.mp3\"" }
 					]
 				}
@@ -435,7 +435,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"按P打开手机，用方向键加回车或者鼠标打开应用。\"", "label": "", "voice": "\"tutorial_9b13eca0344a.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"按P打开手机，用方向键加回车或者鼠标打开应用。\"", "voice": "\"tutorial_9b13eca0344a.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"在应用里按Esc回到主屏，在主屏按Esc关掉手机。\"", "label": "\"tut_phone_hint\"", "voice": "\"tutorial_eb84570c99b5.mp3\"", "background": 4 }
 					]
 				}
@@ -476,7 +476,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"收到啦。「新手教程」随时都能翻，忘了按键就去看看。\"", "label": "", "voice": "\"tutorial_d7a7e4cda3e9.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"收到啦。「新手教程」随时都能翻，忘了按键就去看看。\"", "voice": "\"tutorial_d7a7e4cda3e9.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"该出门了。坐电梯到1楼，走出大楼。\"", "label": "\"tut_phone_done\"", "voice": "\"tutorial_9104679a679b.mp3\"" }
 					]
 				}
@@ -498,7 +498,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"我们家在\" + $$tut_home_floor + \"楼。走到电梯门口，先选「来到本层」，把电梯叫到这一层。\"", "label": "", "voice": "", "background": 5 },
+						{ "speaker": "\"林夏\"", "content": "\"我们家在\" + $$tut_home_floor + \"楼。走到电梯门口，先选「来到本层」，把电梯叫到这一层。\"", "background": 5 },
 						{ "speaker": "\"林夏\"", "content": "\"等电梯到了走进去，再选「前往1层」。\"", "label": "\"tut_go_out_hint\"", "voice": "\"tutorial_de99589f1814.mp3\"", "background": 4 }
 					]
 				}
@@ -517,7 +517,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"电梯来了就走进去，然后选「前往1层」。\"", "label": "", "voice": "\"tutorial_add454f564c3.mp3\"", "background": 4 }
+						{ "speaker": "\"林夏\"", "content": "\"电梯来了就走进去，然后选「前往1层」。\"", "voice": "\"tutorial_add454f564c3.mp3\"", "background": 4 }
 					]
 				}
 			],
@@ -535,7 +535,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"电梯动了。到1楼停稳后再走出去。\"", "label": "", "voice": "\"tutorial_77efd401562f.mp3\"", "background": 3 }
+						{ "speaker": "\"林夏\"", "content": "\"电梯动了。到1楼停稳后再走出去。\"", "voice": "\"tutorial_77efd401562f.mp3\"", "background": 3 }
 					]
 				}
 			],
@@ -579,7 +579,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"出来了！外面的世界很大，先学会认路。\"", "label": "", "voice": "\"tutorial_91c1de89fff8.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"出来了！外面的世界很大，先学会认路。\"", "voice": "\"tutorial_91c1de89fff8.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"我们去商店买点东西，我先过去等你。\"", "label": "\"tut_part1_done\"", "voice": "\"tutorial_ba1c2f4070f6.mp3\"" }
 					]
 				}
@@ -616,8 +616,8 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"按M打开地图，滚轮缩放，按住左键拖动。\"", "label": "", "voice": "\"tutorial_340bd4771523.mp3\"", "background": 4 },
-						{ "speaker": "\"林夏\"", "content": "\"地上那条线通往商店，跟着它走。\"", "label": "", "voice": "\"tutorial_c30fdf7b73d9.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"按M打开地图，滚轮缩放，按住左键拖动。\"", "voice": "\"tutorial_340bd4771523.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"地上那条线通往商店，跟着它走。\"", "voice": "\"tutorial_c30fdf7b73d9.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"到了商店门口，可以先选「敲门」。\"", "label": "\"tut_map_hint\"", "voice": "\"tutorial_114bf4e0cc37.mp3\"", "background": 4 }
 					]
 				}
@@ -636,7 +636,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"很有礼貌。门对你一直是开着的，直接进来吧。\"", "label": "", "voice": "\"tutorial_f4a6f5e58b7b.mp3\"", "background": 4 }
+						{ "speaker": "\"林夏\"", "content": "\"很有礼貌。门对你一直是开着的，直接进来吧。\"", "voice": "\"tutorial_f4a6f5e58b7b.mp3\"", "background": 4 }
 					]
 				}
 			],
@@ -692,7 +692,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"到了。走到店员跟前，选「购买汉堡」。\"", "label": "", "voice": "\"tutorial_86c020672916.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"到了。走到店员跟前，选「购买汉堡」。\"", "voice": "\"tutorial_86c020672916.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"在商店界面里选好数量，点「购买」，钱会从你的账户里扣。\"", "label": "\"tut_at_shop\"", "voice": "\"tutorial_e7699ed1709c.mp3\"" }
 					]
 				}
@@ -762,7 +762,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"买东西就是这样。还剩多少钱，Tab暂停页里能看到。\"", "label": "", "voice": "\"tutorial_02d402901e27.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"买东西就是这样。还剩多少钱，Tab暂停页里能看到。\"", "voice": "\"tutorial_02d402901e27.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"钱是工作赚来的。你也来试试做汉堡吧！\"", "label": "\"tut_shop_done\"", "voice": "\"tutorial_e0205f9b4cbd.mp3\"" }
 					]
 				}
@@ -795,8 +795,8 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"你拿了\" + $$local.score + \"分！\"", "label": "", "voice": "" },
-						{ "speaker": "\"林夏\"", "content": "\"在城里找到工作以后，上班时间到工位上就能这样干活赚钱。\"", "label": "", "voice": "\"tutorial_dafb0838f849.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"你拿了\" + $$local.score + \"分！\"" },
+						{ "speaker": "\"林夏\"", "content": "\"在城里找到工作以后，上班时间到工位上就能这样干活赚钱。\"", "voice": "\"tutorial_dafb0838f849.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"接下来学开车。我带你回家，车库在地下一层。\"", "label": "\"tut_work_said\"", "voice": "\"tutorial_bca86a0a7341.mp3\"" }
 					]
 				}
@@ -820,8 +820,8 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"到家了。去电梯门口叫电梯，进去以后选「前往B1层」到地下车库。\"", "label": "", "voice": "\"tutorial_11e0f02a29c0.mp3\"", "background": 5 },
-						{ "speaker": "\"林夏\"", "content": "\"车库里挑一辆车，走近选「上车」。\"", "label": "", "voice": "\"tutorial_71eccc848d7d.mp3\"", "background": 4 }
+						{ "speaker": "\"林夏\"", "content": "\"到家了。去电梯门口叫电梯，进去以后选「前往B1层」到地下车库。\"", "voice": "\"tutorial_11e0f02a29c0.mp3\"", "background": 5 },
+						{ "speaker": "\"林夏\"", "content": "\"车库里挑一辆车，走近选「上车」。\"", "voice": "\"tutorial_71eccc848d7d.mp3\"", "background": 4 }
 					]
 				}
 			],
@@ -854,7 +854,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"W油门，S刹车，停住后再按S倒车；A和D转向，空格手刹。\"", "label": "", "voice": "\"tutorial_1706454f88d0.mp3\"", "background": 5 },
+						{ "speaker": "\"林夏\"", "content": "\"W油门，S刹车，停住后再按S倒车；A和D转向，空格手刹。\"", "voice": "\"tutorial_1706454f88d0.mp3\"", "background": 5 },
 						{ "speaker": "\"林夏\"", "content": "\"跟着导航线开到另一个停车场，把车开进去。\"", "label": "\"tut_enter_car_hint\"", "voice": "\"tutorial_495bebd31bfc.mp3\"", "background": 4 }
 					]
 				}
@@ -987,8 +987,8 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"停得不错。接下来练练枪。\"", "label": "", "voice": "\"tutorial_0ecbda383575.mp3\"" },
-						{ "speaker": "\"林夏\"", "content": "\"周强和吴明是来陪练的，打倒了过一会儿会自己站起来。\"", "label": "", "voice": "\"tutorial_0bb91934f072.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"停得不错。接下来练练枪。\"", "voice": "\"tutorial_0ecbda383575.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"周强和吴明是来陪练的，打倒了过一会儿会自己站起来。\"", "voice": "\"tutorial_0bb91934f072.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"手枪挂在你左肩上。按1拿出来，按住右键瞄准，瞄准的时候按左键开火。\"", "label": "\"tut_combat_intro\"", "voice": "\"tutorial_0e16258fc599.mp3\"" }
 					]
 				}
@@ -1010,7 +1010,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"子弹和手雷都给你补上了。\"", "label": "", "voice": "\"tutorial_56410621feab.mp3\"", "background": 3 }
+						{ "speaker": "\"林夏\"", "content": "\"子弹和手雷都给你补上了。\"", "voice": "\"tutorial_56410621feab.mp3\"", "background": 3 }
 					]
 				}
 			],
@@ -1031,7 +1031,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"打中陪练试试，把一个人打倒。\"", "label": "", "voice": "\"tutorial_576c5d97e12c.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"打中陪练试试，把一个人打倒。\"", "voice": "\"tutorial_576c5d97e12c.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"弹匣空了按R装弹；没子弹了找我选「要点子弹」。\"", "label": "\"tut_fire_hint\"", "voice": "\"tutorial_100464e997e9.mp3\"", "background": 4 }
 					]
 				}
@@ -1081,8 +1081,8 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"好枪法！\"", "label": "", "voice": "\"tutorial_d203c38c0614.mp3\"" },
-						{ "speaker": "\"林夏\"", "content": "\"再试试手雷。轻按3切换投掷物，按住3能打开投掷物列表。\"", "label": "", "voice": "\"tutorial_54ff62024110.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"好枪法！\"", "voice": "\"tutorial_d203c38c0614.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"再试试手雷。轻按3切换投掷物，按住3能打开投掷物列表。\"", "voice": "\"tutorial_54ff62024110.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"拿着手雷按住右键瞄准，按左键扔出去。扔远一点，三秒后就炸。\"", "label": "\"tut_kill_done\"", "voice": "\"tutorial_c970fea5656b.mp3\"" }
 					]
 				}
@@ -1102,7 +1102,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"快躲开！\"", "label": "", "voice": "\"tutorial_c116c9de22a4.mp3\"", "background": 3 }
+						{ "speaker": "\"林夏\"", "content": "\"快躲开！\"", "voice": "\"tutorial_c116c9de22a4.mp3\"", "background": 3 }
 					]
 				}
 			],
@@ -1120,7 +1120,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"最后一样：右肩上挂着一台相机。\"", "label": "", "voice": "\"tutorial_9ff4f47762fd.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"最后一样：右肩上挂着一台相机。\"", "voice": "\"tutorial_9ff4f47762fd.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"按2拿出来，按住右键取景，按左键拍照。照片存在游戏目录的Saved/Photos里。\"", "label": "\"tut_camera_said\"", "voice": "\"tutorial_59d67d11185e.mp3\"" }
 					]
 				}
@@ -1138,8 +1138,8 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"拍得不错！\"", "label": "", "voice": "\"tutorial_fe81c3730db9.mp3\"" },
-						{ "speaker": "\"林夏\"", "content": "\"记住：伤得太重是会死的。死了可以选继续，过15天会在某个路口醒来。\"", "label": "", "voice": "\"tutorial_db1e4f8b8ad5.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"拍得不错！\"", "voice": "\"tutorial_fe81c3730db9.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"记住：伤得太重是会死的。死了可以选继续，过15天会在某个路口醒来。\"", "voice": "\"tutorial_db1e4f8b8ad5.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"接下来学坐公共交通，先从公交车开始。\"", "label": "\"tut_part2_done\"", "voice": "\"tutorial_c1ee7c83584a.mp3\"" }
 					]
 				}
@@ -1163,7 +1163,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"按M打开地图，小圆点是公交站，彩色细线是公交线路。\"", "label": "", "voice": "\"tutorial_6b82834cd873.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"按M打开地图，小圆点是公交站，彩色细线是公交线路。\"", "voice": "\"tutorial_6b82834cd873.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"走到路边的公交站等车，车停稳后靠近选「上车」。\"", "label": "\"tut_bus_intro_hint\"", "voice": "\"tutorial_ad6a1d9fe34b.mp3\"", "background": 4 }
 					]
 				}
@@ -1250,7 +1250,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"很好，公交就是这样坐的。\"", "label": "", "voice": "\"tutorial_4a28606c973e.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"很好，公交就是这样坐的。\"", "voice": "\"tutorial_4a28606c973e.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"接下来坐火车，我给你画条去火车站的路。\"", "label": "\"tut_bus_done\"", "voice": "\"tutorial_c94fd8b1e429.mp3\"" }
 					]
 				}
@@ -1295,7 +1295,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"跟着导航线去火车站，地图上的大圆点就是车站。\"", "label": "", "voice": "\"tutorial_4ee09c2fed1b.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"跟着导航线去火车站，地图上的大圆点就是车站。\"", "voice": "\"tutorial_4ee09c2fed1b.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"进站后坐电梯到3层站台，火车停稳后靠近选「上车」。\"", "label": "\"tut_train_intro_hint\"", "voice": "\"tutorial_f5910e6746e5.mp3\"", "background": 4 }
 					]
 				}
@@ -1382,7 +1382,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"到站了！火车比公交快多了吧。\"", "label": "", "voice": "\"tutorial_f8235d8cfedd.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"到站了！火车比公交快多了吧。\"", "voice": "\"tutorial_f8235d8cfedd.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"下一个是飞机，我给你画条去机场的路。\"", "label": "\"tut_train_done\"", "voice": "\"tutorial_a1a838719297.mp3\"" }
 					]
 				}
@@ -1427,7 +1427,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"跟着导航线去机场，在登机的地方等飞机。\"", "label": "", "voice": "\"tutorial_46df5f9f0912.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"跟着导航线去机场，在登机的地方等飞机。\"", "voice": "\"tutorial_46df5f9f0912.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"航线上的飞机停稳后靠近选「上车」。停机坪上的飞机能「驾驶」，想开以后自己去玩，这里先不教。\"", "label": "\"tut_plane_intro_hint\"", "voice": "\"tutorial_56e12552a037.mp3\"", "background": 5 }
 					]
 				}
@@ -1514,7 +1514,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"欢迎落地！\"", "label": "", "voice": "\"tutorial_0343f73fe412.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"欢迎落地！\"", "voice": "\"tutorial_0343f73fe412.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"最后去港口开船，我给你画条路。\"", "label": "\"tut_plane_done\"", "voice": "\"tutorial_129366b07e55.mp3\"" }
 					]
 				}
@@ -1558,7 +1558,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"跟着导航线去港口，水上停着船。\"", "label": "", "voice": "\"tutorial_7ad36fea4e59.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"跟着导航线去港口，水上停着船。\"", "voice": "\"tutorial_7ad36fea4e59.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"走近一艘船，选「驾驶」。\"", "label": "\"tut_boat_intro_hint\"", "voice": "\"tutorial_d6e6d78862ff.mp3\"", "background": 4 }
 					]
 				}
@@ -1599,7 +1599,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"W和S前进后退，A和D转向，船停着的时候转不了弯。\"", "label": "", "voice": "\"tutorial_cfc106631ffc.mp3\"", "background": 4 },
+						{ "speaker": "\"林夏\"", "content": "\"W和S前进后退，A和D转向，船停着的时候转不了弯。\"", "voice": "\"tutorial_cfc106631ffc.mp3\"", "background": 4 },
 						{ "speaker": "\"林夏\"", "content": "\"在水上开一圈，再按Q下船。\"", "label": "\"tut_boat_drive_hint\"", "voice": "\"tutorial_fa01ce58163c.mp3\"", "background": 4 }
 					]
 				}
@@ -1646,8 +1646,8 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"开得不错！掉进水里也不用怕：\"", "label": "", "voice": "\"tutorial_6510471d3cef.mp3\"" },
-						{ "speaker": "\"林夏\"", "content": "\"走进水里就会游泳。按住Shift游得快，低头再按Shift往下潜，空格往上浮，只能从平缓的岸边走上来。\"", "label": "", "voice": "\"tutorial_5f60cc35a617.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"开得不错！掉进水里也不用怕：\"", "voice": "\"tutorial_6510471d3cef.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"走进水里就会游泳。按住Shift游得快，低头再按Shift往下潜，空格往上浮，只能从平缓的岸边走上来。\"", "voice": "\"tutorial_5f60cc35a617.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"玩够了我就带你回家。\"", "label": "\"tut_boat_done\"", "voice": "\"tutorial_37b68e11905f.mp3\"" }
 					]
 				}
@@ -1668,7 +1668,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"船以后再开。顺便说一句：走进水里就会游泳，按住Shift游得快，低头再按Shift下潜，空格上浮。\"", "label": "", "voice": "\"tutorial_5e4141f89a8e.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"船以后再开。顺便说一句：走进水里就会游泳，按住Shift游得快，低头再按Shift下潜，空格上浮。\"", "voice": "\"tutorial_5e4141f89a8e.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"我带你回家。\"", "label": "\"tut_boat_done\"", "voice": "\"tutorial_ed134181ba9b.mp3\"" }
 					]
 				}
@@ -1693,7 +1693,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"到家了。累了就去床边选「睡觉」，睡觉会让时间快进。\"", "label": "", "voice": "\"tutorial_7b97a68ad543.mp3\"", "background": 5 },
+						{ "speaker": "\"林夏\"", "content": "\"到家了。累了就去床边选「睡觉」，睡觉会让时间快进。\"", "voice": "\"tutorial_7b97a68ad543.mp3\"", "background": 5 },
 						{ "speaker": "\"林夏\"", "content": "\"不困的时候睡不着，会提示「还不困」。\"", "label": "\"tut_life_intro_hint\"", "voice": "\"tutorial_f77429c134aa.mp3\"", "background": 4 }
 					]
 				}
@@ -1739,7 +1739,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"清醒度越低越困，掉到0会直接睡着；饱食度太低会饿。\"", "label": "", "voice": "\"tutorial_f83c9cd1ac3a.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"清醒度越低越困，掉到0会直接睡着；饱食度太低会饿。\"", "voice": "\"tutorial_f83c9cd1ac3a.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"这两个数都在Tab暂停页里，记得常看看、按时吃饭睡觉。\"", "label": "\"tut_sleep_said\"", "voice": "\"tutorial_53fcb4e2e03b.mp3\"" }
 					]
 				}
@@ -1796,8 +1796,8 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "\"林夏\"", "content": "\"教学到这里就全部结束了！\"", "label": "", "voice": "\"tutorial_edefe2f0f80c.mp3\"" },
-						{ "speaker": "\"林夏\"", "content": "\"记得按Tab存档。按键忘了就打开手机里的「新手教程」看看。\"", "label": "", "voice": "\"tutorial_d3ed6cc4e0b9.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"教学到这里就全部结束了！\"", "voice": "\"tutorial_edefe2f0f80c.mp3\"" },
+						{ "speaker": "\"林夏\"", "content": "\"记得按Tab存档。按键忘了就打开手机里的「新手教程」看看。\"", "voice": "\"tutorial_d3ed6cc4e0b9.mp3\"" },
 						{ "speaker": "\"林夏\"", "content": "\"这座城市就交给你了，想干什么都行。汉堡吃完了还可以来找我要。\"", "label": "\"tut_end_said\"", "voice": "\"tutorial_b97b41e49238.mp3\"" }
 					]
 				}

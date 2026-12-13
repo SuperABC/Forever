@@ -42,6 +42,23 @@
 
 按句生效：没标的句子照常排队。分支选项段没有这个字段，恒为false，但可以被打断。展示规则见`ForeverStoryFrameworkComponent.md`"打断"。
 
+## 历史记录(`record`，2026-12-13)
+
+`Dialog`、台词`Section`和每个`Option`都有一个`record`(bool，默认true)，由`Script::BuildDialogs`从JSON的`"record"`读入。和`background`/`interrupt`一样是JSON字面量，不是表达式：
+- Dialog：`{ "condition": ..., "record": false, "list": [...] }`
+- 台词：`{ "speaker": ..., "content": ..., "record": false }`
+- 选项：`{ "condition": ..., "option": ..., "record": false, "dialogs": [...], "changes": [...] }`
+
+实际记不记进对话历史，是自己和外面每一层的`record`取"与"：Dialog为false时里面什么都不记；台词为false时这一行不记；选项为false时这个选项本身不出现在历史的选项列表里，它下面dialogs里的一切也都不记；再往下嵌套照此类推。分支在JSON里是数组，挂不了字段，所以分支段本身没有这个开关，由各个选项自己决定。记录规则见`Core/story/dialog_history.md`和`ForeverStoryFrameworkComponent.md`"对话历史"。
+
+## `label`/`voice`可以不写
+
+台词的`label`和`voice`可选，不写就是空(没有标签、没有语音)：JSON缺字段时`AsString()`返回空串，空表达式求值为空串、不报警告。`speaker`、`content`照常要写。2026-12-13起仓库里的脚本已经删掉了只写了空值的`"label": ""`/`"voice": ""`。
+
+## 跳时间会清掉对话(写脚本时注意)
+
+开始跳时间(睡觉、jump_time、强制睡觉、死亡复活)时，UE层清掉所有正在排队的前景和背景对话，不广播speaking_finish(被清掉的标签当没说完)。清掉的内容在对话历史(H键)里查得到。所以带选项的对话这样设计：**只在玩家选了选项之后、或者speaking_finish之后，再把这次对话的option清掉**(remove_option)。这样对话进行到一半被跳时间打断，玩家回去重新点一次就能从头开始。见`ForeverStoryFrameworkComponent.md`"跳时间清空对话"。
+
 ## 分支选项
 
 `Section::IsBranch()`区分普通台词段/分支选项段。选中逻辑不在`Dialog`/`Section`/`Option`身上（保持职责单一），由调用方

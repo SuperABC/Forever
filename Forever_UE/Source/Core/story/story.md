@@ -3,7 +3,7 @@
 ## 职责
 
 `Story`是Script->Milestone->Event/Dialog/Change架构的聚合入口，负责GameStart广播、
-`SetValueChange`执行和计时器。不包含对话历史、全局消息队列等功能（见"待办"）。
+`SetValueChange`执行、计时器和对话历史。不包含全局消息队列等功能（见"待办"）。
 
 ## 持有的内容
 
@@ -19,6 +19,7 @@
   **`$$system.random`**(2026-12-12)：每读一次返回一个新的非负整数[0, 2^30)，从`core.story`种子流取(`Script::SetRandomSource`，只对systemScript打开)。CoreTest同种子可复现；UE里事件先后有扰动，不保证逐次一致。表达式没有取整/补零函数，脚本里用`%`取范围，要两处用同一个随机值就先`set_value`存进`self.`变量。例：上下班随机时刻见`Resource/Story/job_*.script`。
 - `Script* globalScript`：全局变量池，没有前缀的变量(`$$x`、`set_value`的`variable`)路由到这里，脚本可读可写。
 - 计时器：`gameTimers`/`timerIndex`/`realTimers`，见下"计时器"。
+- `DialogHistory dialogHistory`(2026-12-13)：一局的对话历史，UE层排队对话时写入，随`world.scripts`存档，见`dialog_history.md`。
 
 ## `ScriptModName`从`config.json`的`"main_story"`字段读
 

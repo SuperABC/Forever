@@ -22,6 +22,7 @@ void RunTerrainSuite(const TestOptions& options);
 void RunUnloadSuite(const TestOptions& options);
 void RunFaultSuite(const TestOptions& options);
 void RunDemographySuite(const TestOptions& options);
+void RunDialogSuite(const TestOptions& options);
 
 // 子进程里的套件主体(世界已生成)。
 void WorldSuiteBody(TestWorld& world, const TestOptions& options);

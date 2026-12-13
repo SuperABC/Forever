@@ -316,7 +316,17 @@ public:
 	// 入队的context会清掉local，详见.md"Dialog展示"一节。
 	// @dialog: 待展示的对话（引用，不持有所有权，本体挂在触发它的Milestone上）
 	// @context: 变量路由上下文，只在这次调用同步使用
-	void ShowDialog(const Dialog* dialog, const ScriptContext& context);
+	// @historyGroup: 对话历史里的组，同一个milestone一次触发的几段对话传同一个(ProcessScriptActions做)；空=这段自己一组
+	// 对话历史里的一组(见Core/story/dialog_history.md)：group=-1表示还没建，第一条要记的前景内容出现时才建；
+	// 来源(option_dialog点的对象)在第一次ShowDialog时从context.local解析，之后同组沿用。
+	struct FDialogHistoryGroupRef {
+		int32 group = -1;
+		bool bSourceResolved = false;
+		std::string sourceKind;
+		std::string sourceName;
+		std::string option;
+	};
+	void ShowDialog(const Dialog* dialog, const ScriptContext& context, FDialogHistoryGroupRef* historyGroup = nullptr);
 
 	// SectionSpeaking点击/空格后调用：关闭当前台词(带label则广播speaking_finish)，推进到下一项。队列为空时no-op。
 	void AdvanceDialog();
@@ -329,6 +339,9 @@ public:
 	// 玩家死了(UForeverDeathFrameworkComponent::HandlePlayerDeath)：中止正在播的前台/后台对话(剩下的台词和分支都丢掉，
 	// 不广播speaking_finish)，收起对话控件、停掉语音，前台对话抢过去的输入还给游戏。见.md"玩家死亡期间"。
 	void AbortDialogsForDeath();
+	// 开始跳时间(AForeverFrameworkActor::BeginTimeSkip)：清掉所有前景/背景对话(同AbortDialogsForDeath，不广播speaking_finish)，
+	// 前景对话收起的MeetOption重新露出来。清掉的内容在对话历史里能查到。见.md"跳时间清空对话"。
+	void ClearDialogsForTimeSkip();
 	// 复活之后(UForeverDeathFrameworkComponent::Revive)：显示死亡期间压着没播的前台对话。
 	void ResumeDialogsAfterRevive();
 
@@ -439,9 +452,14 @@ private:
 		// 入队时分配的编号：ShowCurrentItem会对同一项重复调用(无副作用)，语音只在显示的那一项换了时才重新播。
 		uint64 id = 0;
 
-		// bBranch为true时有效，两个数组下标一一对应
+		// bBranch为true时有效，三个数组下标一一对应；optionHistory是这个选项在对话历史选项列表里的下标，-1=不记
 		TArray<FString> optionTexts;
 		TArray<Option> options;
+		TArray<int32> optionHistory;
+
+		// 对话历史里的组(选中选项后嵌套对话沿用)和行(分支=选项那一行，-1=没记，选中时标出)。
+		FDialogHistoryGroupRef history;
+		int32 historyLine = -1;
 
 		// 求值/执行这一项时用的上下文——self/system取自ShowDialog传入的context，local强制清空。
 		ScriptContext context;
@@ -452,7 +470,11 @@ private:
 	// @insertIndex: 0表示插到队头（SelectDialogOption的嵌套对话用），
 	// pendingQueue.Num()表示追加到队尾（ShowDialog用）
 	// @return 是否有台词插到了队头(调用方要ShowCurrentItem刷新显示/转走后台台词)
-	bool EnqueueDialog(const Dialog* dialog, const ScriptContext& context, int32 insertIndex);
+	// @history: 对话历史的组(按需建组)；@bParentRecord: 外层的record(逐层取"与"，顶层true)
+	bool EnqueueDialog(const Dialog* dialog, const ScriptContext& context, int32 insertIndex,
+		FDialogHistoryGroupRef& history, bool bParentRecord);
+	// context.local是option_dialog时，解析点的对象的种类和显示名(市民/载具/门/电梯/物品)，查不到留空。
+	void ResolveHistorySource(const ScriptContext& context, FDialogHistoryGroupRef& history) const;
 
 	// 显示pendingQueue最前面那一项（不弹出，弹出由AdvanceDialog/SelectDialogOption做）；
 	// 队列为空时：前台对话刚结束才隐藏两个Widget并把焦点还给对话前的状态(只有后台台词时什么都不碰)。

@@ -30,7 +30,7 @@
 | `world.society` | 组织、岗位、组织定时器 | `Source/Core/society/society.md` |
 | `world.polit` | 政策值、各党成员/党首/会议室/执政期数/党代会进度/权力 | `Source/Core/polit/polit.md` |
 | `world.traffic` | 站点、线路、车辆 | `Source/Core/traffic/traffic.md` |
-| `world.scripts` | 全部 Script 的状态 | `Source/Core/story/script.md` |
+| `world.scripts` | 全部 Script 的状态，末尾是 Story 计时器和对话历史 | `Source/Core/story/script.md`、`Source/Core/story/dialog_history.md` |
 | `world.player` | 时钟、生命值、物品、房间里的物品 | `Source/Core/player/player.md` |
 | `ue`（JSON） | 操控的市民/车辆、位置朝向、视角、激活的武器、弹匣余量 | `Source/Forever/Mod/ForeverSaveSubsystem.md` |
 

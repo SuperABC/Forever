@@ -49,6 +49,15 @@ string Vehicle::GetType() const {
 	return mod ? mod->GetType() : string();
 }
 
+string Vehicle::GetDisplayName() const {
+	if (!mod) return name;
+	// 先拷走：mod的GetDisplay默认返回GetName()，两者可能是同一块mod内部缓冲(同Asset::GetDisplayName)。
+	const char* display = mod->GetDisplay();
+	const string text = display ? string(display) : string();
+	if (text.empty() || text == mod->GetName()) return name;
+	return text;
+}
+
 const string& Vehicle::GetBlueprintPath() const {
 	static const string empty;
 	return mod ? mod->blueprintPath : empty;

@@ -18,8 +18,9 @@
 - 依赖:`Forever_UE/Resource/Config/KeyBindings.ini`(找不到该文件时全部用硬编码默认值,不报错)。
 - 被谁依赖:
   - `AForeverCharacter::SetupPlayerInputComponent`(`Jump`/`ToggleView`/`Sprint`/`MeetOptionUp`/`MeetOptionDown`/`MeetOptionSelect`/`FireWeapon`/`ReloadWeapon`/`SwitchWeapon1`/`SwitchWeapon2`/`AimWeapon`/`ThrowItem`)。
-  - `AForeverPlayerController::BeginPlay`/`SetupInputComponent`(整份`GetBindingContext()`常驻加入Enhanced Input子系统;`TogglePhone`/`ToggleInventory`/`ToggleMap`/`CloseMap`/`TogglePause`绑定,见`Player/ForeverPlayerController.md`)。
+  - `AForeverPlayerController::BeginPlay`/`SetupInputComponent`(整份`GetBindingContext()`常驻加入Enhanced Input子系统;`TogglePhone`/`ToggleInventory`/`ToggleMap`/`CloseMap`/`TogglePause`/`ToggleDialogHistory`(H，2026-12-13)绑定,见`Player/ForeverPlayerController.md`)。
   - `UPausePanelWidget::NativeOnKeyDown`(用`GetKey("TogglePause")`取配置后的实际按键——UI Only模式下Enhanced Input不触发,只能自己比对按键)。
+  - `UDialogHistoryWidget::NativeOnKeyDown`(同上用`GetKey("ToggleDialogHistory")`；搜索框有焦点时不算，免得输入h关掉面板)。
   - `AVehicleElement::SetupPlayerInputComponent`(`Handbrake`/`ExitVehicle`/`VehiclePrimary`/`VehicleSecondary`/`ThrottleUp`/`ThrottleDown`/`FreeLook`/`MeetOption*`)：所有载具的按键只在这里绑一次，转成 `ControlXxx` 事件，见 `Element/VehicleElement.md`"统一操控"。车/船/飞机/mod 蓝图都不再自己绑键。
 - Mod可扩展点:"可绑定动作"注册表(`GetBindingDefinitions()`)是硬编码在本类里的静态列表,新增数字按键动作时在这里加一条`{名字, 默认键}`即可,不需要改配置文件解析逻辑。
 

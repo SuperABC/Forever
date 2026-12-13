@@ -25,18 +25,18 @@
             "dialogs": [
                 {
                     "list": [
-                        { "speaker": "$$self.name", "content": "你确定要测试吗？", "label": "", "voice": "" },
+                        { "speaker": "$$self.name", "content": "你确定要测试吗？" },
                         [
                             {
                                 "condition": "",
                                 "option": "确定",
-                                "dialogs": [ { "list": [ { "speaker": "$$self.name", "content": "成功", "label": "", "voice": "" } ] } ],
+                                "dialogs": [ { "list": [ { "speaker": "$$self.name", "content": "成功" } ] } ],
                                 "changes": []
                             },
                             {
                                 "condition": "",
                                 "option": "取消",
-                                "dialogs": [ { "list": [ { "speaker": "$$self.name", "content": "已取消", "label": "", "voice": "" } ] } ],
+                                "dialogs": [ { "list": [ { "speaker": "$$self.name", "content": "已取消" } ] } ],
                                 "changes": []
                             }
                         ]
@@ -71,7 +71,7 @@
             "dialogs": [
                 {
                     "list": [
-                        { "speaker": "$$self.name", "content": "\"我\" + $$self.name + \"不会放过你的！\"", "label": "", "voice": "", "background": 4 }
+                        { "speaker": "$$self.name", "content": "\"我\" + $$self.name + \"不会放过你的！\"", "background": 4 }
                     ]
                 }
             ],

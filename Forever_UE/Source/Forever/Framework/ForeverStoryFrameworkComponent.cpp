@@ -76,15 +76,24 @@ namespace {
 	// ScriptAction是std::variant，没法前置声明，进头文件要多#include一个story/script_mod.h。
 	void ProcessScriptActions(AForeverFrameworkActor* framework, const vector<ScriptAction>& actions,
 		const ScriptContext& context) {
+		// 对话历史分组：同一批动作里同一个milestone的连续几段对话算一组；换了milestone、或者不是脚本文件里的对话
+		// (mod注入的，查不到milestone)就另开一组。见Core/story/dialog_history.md。
+		UForeverStoryFrameworkComponent::FDialogHistoryGroupRef historyGroup;
+		const Milestone* lastMilestone = nullptr;
+		bool bHasLast = false;
 		for (const auto& action : actions) {
 			if (auto dialogPtr = get_if<const Dialog*>(&action)) {
+				const Milestone* milestone = Script::FindDialogMilestone(*dialogPtr);
+				if (!bHasLast || !milestone || milestone != lastMilestone) historyGroup = UForeverStoryFrameworkComponent::FDialogHistoryGroupRef();
+				lastMilestone = milestone;
+				bHasLast = true;
 				// 交给ShowDialog统一展示/排队。
 				// 一段对话也是一个可以整体跳过的操作：对话里的数据错误(表达式写错)只丢掉这一段。
 				if (framework && framework->GetStoryFramework()) {
 					ErrorReport report;
 					if (!GuardData([&]() {
 						ErrorScope dialogScope(kErrorScopeScript, "dialog");
-						framework->GetStoryFramework()->ShowDialog(*dialogPtr, context);
+						framework->GetStoryFramework()->ShowDialog(*dialogPtr, context, &historyGroup);
 					}, report)) {
 						UE_LOG(LogTemp, Warning, TEXT("一段对话无法显示，已跳过：%s"), UTF8_TO_TCHAR(report.ToLine().c_str()));
 					}
@@ -1458,7 +1467,8 @@ void UForeverStoryFrameworkComponent::BroadcastToVehicle(Event& event, Vehicle* 
 	CORE_GUARD_END
 }
 
-bool UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const ScriptContext& context, int32 insertIndex) {
+bool UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const ScriptContext& context, int32 insertIndex,
+	FDialogHistoryGroupRef& history, bool bParentRecord) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::EnqueueDialog")
 	if (!dialog) return false;
 
@@ -1471,6 +1481,18 @@ bool UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const 
 	ScriptContext deferredContext = context;
 	deferredContext.local = nullptr;
 
+	// 对话历史：入队(求值)的这一刻就记，没播完/被跳时间清掉的也在。record逐层取"与"：Dialog的、台词的、选项的，
+	// 选项为false时它下面嵌套的一切都不记(SelectDialogOption把选项的结果当bParentRecord传下去)。见Core/story/dialog_history.md。
+	const bool bDialogRecord = bParentRecord && dialog->GetRecord();
+	AForeverFrameworkActor* historyFramework = Cast<AForeverFrameworkActor>(GetOwner());
+	Player* historyPlayer = historyFramework ? historyFramework->GetPlayer() : nullptr;
+	DialogHistory* historyStore = story ? &story->GetDialogHistory() : nullptr;
+	const Time historyTime = historyPlayer && historyPlayer->GetTime() ? *historyPlayer->GetTime() : Time();
+	auto ensureGroup = [&]() {
+		if (history.group < 0) history.group = historyStore->BeginGroup(historyTime, history.sourceKind, history.sourceName, history.option);
+		return history.group;
+	};
+
 	TArray<FPendingItem> items;
 	for (Section section : dialog->GetDialogs()) {
 		FPendingItem item;
@@ -1478,13 +1500,18 @@ bool UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const 
 
 		if (section.IsBranch()) {
 			item.bBranch = true;
+			vector<string> recordedTexts;
 			for (const Option& option : section.GetOptions()) {
 				// 分支选项的condition：求值为假的选项不出现。
 				if (!option.GetCondition().empty() && !EvaluateExpressionBool(option.GetCondition(), context)) continue;
-				FString text = UTF8_TO_TCHAR(ToString(EvaluateExpression(option.GetOption(), context)).data());
-				item.optionTexts.Add(text);
+				string textUtf8 = ToString(EvaluateExpression(option.GetOption(), context));
+				const bool bRecord = historyStore && bDialogRecord && option.GetRecord();
+				item.optionHistory.Add(bRecord ? static_cast<int32>(recordedTexts.size()) : -1);
+				if (bRecord) recordedTexts.push_back(textUtf8);
+				item.optionTexts.Add(UTF8_TO_TCHAR(textUtf8.data()));
 				item.options.Add(option);
 			}
+			if (item.options.Num() > 0 && !recordedTexts.empty()) item.historyLine = historyStore->AddOptions(ensureGroup(), recordedTexts);
 		}
 		else {
 			section.EvaluateText(context);
@@ -1497,7 +1524,12 @@ bool UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const 
 			item.bInterrupt = section.GetInterrupt();
 			// 玩家死了：后台台词(路人闲聊)没人听，直接丢；前台的照常入队，压到复活以后再播。
 			if (item.background > 0.f && IsPlayerDead()) continue;
+			if (historyStore && bDialogRecord && section.GetRecord()) {
+				if (item.background > 0.f) historyStore->AddBackground(historyTime, speaker, content);
+				else historyStore->AddLine(ensureGroup(), speaker, content);
+			}
 		}
+		item.history = history;
 		item.id = ++nextItemId;
 
 		// 分支的选项全被condition过滤掉了：没有可点的选项，整个分支跳过，免得界面卡在空选项上。
@@ -1525,15 +1557,50 @@ bool UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const 
 	return false;
 }
 
-void UForeverStoryFrameworkComponent::ShowDialog(const Dialog* dialog, const ScriptContext& context) {
+void UForeverStoryFrameworkComponent::ShowDialog(const Dialog* dialog, const ScriptContext& context, FDialogHistoryGroupRef* historyGroup) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ShowDialog")
+	FDialogHistoryGroupRef ownGroup;
+	FDialogHistoryGroupRef& history = historyGroup ? *historyGroup : ownGroup;
+	if (!history.bSourceResolved) {
+		ResolveHistorySource(context, history);
+		history.bSourceResolved = true;
+	}
 	bool wasEmpty = pendingQueue.Num() == 0;
-	const bool interrupted = EnqueueDialog(dialog, context, pendingQueue.Num());
+	const bool interrupted = EnqueueDialog(dialog, context, pendingQueue.Num(), history, true);
 	// 开头有打断的台词插到了队头：重新显示(前台换句；后台的由ShowCurrentItem转走去打断后台)，重复显示同一项没有副作用。
 	if (wasEmpty || interrupted) {
 		ShowCurrentItem();
 	}
 	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::ResolveHistorySource(const ScriptContext& context, FDialogHistoryGroupRef& history) const {
+	// 只有option_dialog特殊处理：点的是谁(按OptionDialog同样的顺序查)、点的哪个选项；查不到/没有显示名的留空，界面上算"其他"。
+	if (!context.local || context.local->GetType() != "option_dialog") return;
+	const OptionDialogEvent* event = static_cast<const OptionDialogEvent*>(context.local);
+	const string& name = event->GetName();
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	if (!framework) return;
+	auto set = [&](const char* kind, const string& display) {
+		if (display.empty()) return false;
+		history.sourceKind = kind;
+		history.sourceName = display;
+		history.option = event->GetOption();
+		return true;
+	};
+	Populace* populace = framework->GetPopulace();
+	if (Citizen* citizen = populace ? populace->FindCitizenByName(name) : nullptr) { if (set("citizen", citizen->GetName())) return; }
+	Traffic* traffic = framework->GetTraffic();
+	if (Vehicle* vehicle = traffic ? traffic->FindVehicleByName(name) : nullptr) { if (set("vehicle", vehicle->GetDisplayName())) return; }
+	Map* map = framework->GetMap();
+	if (Door* door = map ? map->FindDoorByName(name) : nullptr) { if (set("door", door->GetInteractName())) return; }
+	if (UForeverAssetFrameworkComponent* assetFramework = framework->GetAssetFramework()) {
+		if (AAssetElement* element = assetFramework->FindElementByName(UTF8_TO_TCHAR(name.c_str()))) {
+			if (Asset* asset = element->GetAsset()) { if (set("asset", asset->GetDisplayName())) return; }
+		}
+	}
+	if (ElevatorCabin* cabin = map ? map->FindElevatorCabinByName(name) : nullptr) { if (set("elevator_cabin", cabin->GetInteractName())) return; }
+	if (ElevatorFront* front = map ? map->FindElevatorFrontByName(name) : nullptr) { set("elevator_front", front->GetInteractName()); }
 }
 
 void UForeverStoryFrameworkComponent::AdvanceDialog() {
@@ -2186,6 +2253,12 @@ void UForeverStoryFrameworkComponent::SelectDialogOption(int32 index) {
 	pendingQueue.RemoveAt(0);
 
 	const Option& selected = current.options[index];
+	// 对话历史：标出选中的选项；这个选项记不记决定它下面嵌套的对话记不记(record逐层取"与")。
+	const int32 historyOptionIndex = current.optionHistory.IsValidIndex(index) ? current.optionHistory[index] : -1;
+	if (story && current.historyLine >= 0 && historyOptionIndex >= 0) {
+		story->GetDialogHistory().ChooseOption(current.history.group, current.historyLine, historyOptionIndex);
+	}
+	FDialogHistoryGroupRef nestedHistory = current.history;
 
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	if (framework) {
@@ -2199,7 +2272,7 @@ void UForeverStoryFrameworkComponent::SelectDialogOption(int32 index) {
 	int32 insertCursor = 0;
 	for (Dialog* nested : selected.GetDialogs()) {
 		int32 before = pendingQueue.Num();
-		EnqueueDialog(nested, current.context, insertCursor);
+		EnqueueDialog(nested, current.context, insertCursor, nestedHistory, historyOptionIndex >= 0);
 		insertCursor += pendingQueue.Num() - before;
 	}
 
@@ -2240,6 +2313,22 @@ void UForeverStoryFrameworkComponent::AbortDialogsForDeath() {
 		playerController->bShowMouseCursor = false;
 		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
 		UWidgetBlueprintLibrary::SetFocusToGameViewport();
+	}
+	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::ClearDialogsForTimeSkip() {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ClearDialogsForTimeSkip")
+	// 和死亡同一套清法(两条队列、背景计时器、语音、三个对话控件、前景对话占的输入)，不广播speaking_finish：
+	// 被清掉的标签就当没说完，带选项的对话由脚本设计成回去重新对话即可，内容在对话历史里能查到。
+	const bool bHadForeground = bForegroundDialogActive;
+	AbortDialogsForDeath();
+	// 前景对话开始时收起了MeetOption，这里露出来(死亡复活的跳时间由死亡流程自己管MeetOption，不碰)。
+	if (bHadForeground && !IsPlayerDead()) {
+		AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0));
+		if (UMeetOptionWidget* meetOption = playerController ? playerController->GetMeetOptionWidget() : nullptr) {
+			meetOption->SetVisibility(ESlateVisibility::Visible);
+		}
 	}
 	CORE_GUARD_END
 }

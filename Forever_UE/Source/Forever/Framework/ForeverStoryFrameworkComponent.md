@@ -87,6 +87,18 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
   对话展示期间`MeetOptionWidget`临时`Collapsed`，前台对话播完恢复`Visible`。
 - `IsDialogActive()`（队列非空）为真时不允许存档，对话队列的中间状态不进存档。
 
+### 对话历史(2026-12-13)
+
+对话进队列(`EnqueueDialog`求值)的那一刻就写进Core的`Story::GetDialogHistory()`，没播完、被跳时间清掉的也在。数据结构和搜索见`Core/story/dialog_history.md`，面板见`UI/DialogHistoryWidget.md`。
+- **分组**：`ProcessScriptActions`按`Script::FindDialogMilestone`把同一批动作里同一个milestone的连续几段对话交给同一个`FDialogHistoryGroupRef`(`ShowDialog`的第三个参数)；换了milestone、或者查不到milestone(mod注入的)就另开一组。每次`MatchEvent`各是一批，所以同一个milestone再触发一次就是新组。直接调`ShowDialog`不传组时，这段对话自己一组。组在第一条要记的前景内容出现时才建(`BeginGroup`)。
+- **来源**：`ShowDialog`第一次处理这一组时`ResolveHistorySource`：`context.local`是`option_dialog`时按`OptionDialog`同样的顺序查点的对象，取显示名——市民(名字)、载具(`Vehicle::GetDisplayName`)、门/电梯轿厢/电梯门口(`GetInteractName`)、物品(`Asset::GetDisplayName`)，连同点的选项记进组里；查不到就留空(界面上算"其他"，标题显示第一句)。
+- **记录**：`EnqueueDialog`的`bParentRecord`(顶层true)和`Dialog`/台词/选项的`record`逐层取"与"(规则见`Dependence/story/dialog.md`"历史记录")。台词：背景的`AddBackground`，前景的`AddLine`；死亡期间被丢掉的后台台词不记。分支：只把要记的选项交给`AddOptions`，`FPendingItem::optionHistory`记每个选项在历史选项里的下标(-1=不记)、`historyLine`记这一行。
+- **选中**：`SelectDialogOption`在选中的选项记过时`ChooseOption`标出；嵌套对话沿用这一组(`FPendingItem::history`)，`bParentRecord`传选中选项记没记。
+
+### 跳时间清空对话(2026-12-13)
+
+`ClearDialogsForTimeSkip()`：`AForeverFrameworkActor::BeginTimeSkip`一开始调用(睡觉、jump_time、强制睡觉、死亡复活都走它)。做的事和`AbortDialogsForDeath`一样(两条队列、背景计时器、两路语音、三个对话控件、前景对话占的输入和焦点)，不广播`speaking_finish`；前景对话收起过MeetOption的再把它露出来(玩家死着时不碰，由死亡流程管)。死亡期间攒下、等复活再播的前景对话也一起清掉。跳的过程中新触发的对话照常排队，跳完播。被清掉的内容在对话历史里查得到；带选项的对话由脚本设计成选了选项或speaking_finish之后才清option，打断了回去重新对话即可(见`Dependence/story/dialog.md`)。
+
 ### 玩家死亡期间(2026-11-28)
 
 `IsPlayerDead()`(问`UForeverDeathFrameworkComponent`，慢镜头/结算界面/跳时间复活都算)为真时：

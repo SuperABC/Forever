@@ -197,6 +197,7 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 
 ### 补充说明
 - 对话队列进行中、谜题进行中时拒绝保存（P6），因为这些中间状态不存。
+- 段末尾在 Story 计时器之后是对话历史（`DialogHistory::Save/Load`，2026-12-13），见 `dialog_history.md`"存档"。
 
 ## request_get / request_post 的解析(2026-11-28)
 `BuildChanges`读`request`(必填，载入时对照`RequestImplement::GetTypes`/`PostTypes`检查类型和方法)、`params`(可选，必须是对象，字符串叶子逐个检查表达式语法，`WriteCompact`存成源码)、`variable`(可选)。`remove_value`多读一个可选的`recursive`(布尔表达式)。
@@ -231,3 +232,8 @@ CoreTest `save`套件`CheckScriptLoadFailureCleanup`把一份在第二个选项�
   逐个`PopPendingStart`、发`GameStartEvent`给它自己(`BroadcastToScript`)；补发时新建的脚本排到队尾、同一次接着补发(上限10万个防死循环)。
   物品脚本跳过(物品有自己存档的`scriptStarted`，`StartAssetScript`补发)；武器脚本跳过(开局也不发)。
 - CoreTest：`CheckScriptStartQueue`(suite_save)测登记顺序、析构摘除、关闭清空。测试世界不打开队列(没有运行时补发)。
+
+## 对话的record解析和Dialog→Milestone对照表(2026-12-13)
+
+- `BuildDialogs`读三处`"record"`(Dialog、台词、选项，JSON字面量，缺省true)，含义见`Dependence/story/dialog.md`"历史记录"。台词的`label`/`voice`可以不写(缺字段=空)。
+- `FindDialogMilestone(const Dialog*)`(静态)：顶层Dialog(milestone的dialogs里那几段，不含选项分支里嵌套的)属于哪个Milestone，不是脚本文件里的(mod注入的)返回nullptr。`ReadScript`登记每个成功加入缓存的milestone的顶层Dialog，`ClearCache`清空。UE层`ProcessScriptActions`按它把同一个milestone一次触发的几段对话归成对话历史里的一组，见`dialog_history.md`。

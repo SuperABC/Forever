@@ -15,6 +15,7 @@
 
 ## 关键设计
 
+- **显示名**：`GetDisplay()`返回"坦克"，给玩家看(对话历史里option_dialog分组的标题，经`Vehicle::GetDisplayName`)。
 - **种类是 `truck`**(`GetCategory`)：出现在卡车车位里，组织的送货卡车也会随机抽到它，这时由主程序的 AI 驾驶。
 - **mod 类不含操控逻辑**：`SetProperty` 只写 `blueprintPath`、包围盒尺寸、下车点(车体左侧)、`milestoneNames = { "vehicle_basic", "vehicle_tank" }`(前者是主程序自带的"上车"等选项，后者是本 mod 的开炮脚本)。怎么开是蓝图决定的。
 - **坦克蓝图 `BP_TankElement`**(父类主程序的 `AVehicleElement`，事件图 240 个节点，全部由脚本生成)：

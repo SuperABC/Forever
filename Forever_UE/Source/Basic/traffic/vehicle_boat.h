@@ -16,6 +16,7 @@ public:
 	static const char* GetCategory() { return "boat"; }
 	virtual const char* GetType() const override { return "vehicle_boat"; }
 	virtual const char* GetName() override;
+	virtual const char* GetDisplay() override { return "船"; } // 给玩家看的名字(对话历史标题等)
 	virtual void SetProperty() override;
 
 public:

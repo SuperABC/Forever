@@ -119,6 +119,7 @@ populace/society的Tick回调、`UForeverStoryFrameworkComponent::BroadcastGameS
 
 ## 跳时间(jump_time)
 `ApplyChange`的`JumpTimeChange`分支 → `BeginTimeSkip(target)`。流程：
+0. 开始时先`storyFramework->ClearDialogsForTimeSkip()`清掉所有前景/背景对话(2026-12-13，内容在对话历史里，见`ForeverStoryFrameworkComponent.md`"跳时间清空对话")；跳的过程中新来的对话照常排队。
 1. `Begin`：`populaceFramework->BeginTimeSkip()`(在途行走全部冲刷到目的地，之后`RequestWalk`同步瞬移+`npc_arrive`)、
    `SetCinematicMode`锁移动/视角、`UFadeSubsystem::BeginHoldBlack()`渐黑；黑屏保持住之后才开始推进(没显示黑屏则直接开始)。
 2. 每帧`Tick`在跳期间整体让位给`RunTimeSkipBudget`(预算约8ms墙钟)：小步推进，步长=min(1游戏小时, 下一个0点, 目标)；
