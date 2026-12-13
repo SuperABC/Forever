@@ -245,6 +245,56 @@ namespace {
 		RecordMemory("route: pedestrian cache after purge");
 	}
 
+	// 从任意位置出发的行人路线(走在半路上重新规划、玩家导航线)接到最近的行人边上(map.md"PlanPedestrianRouteFromNode")：
+	// 站在一条室外行人边的中点出发，路线第一个点就是这个中点(垂足)，第一段沿边走，不会先跳到别处的节点
+	// (以前接最近的节点，人行道中段常接到墙后房间的节点、直线穿墙)。
+	void MeasureMidEdgeStarts(TestWorld& world, const TestOptions& options, unsigned long long seed) {
+		TestRun& run = TestRun::Get();
+		vector<Connection*> outdoor;
+		for (const auto& [fromId, edges] : world.map->GetPedestrianNavGraph()) {
+			for (const auto& [toId, connection] : edges) {
+				if (!connection || fromId > toId || !connection->GetControls().empty()) continue;
+				const Node s = connection->GetStart(), e = connection->GetEnd();
+				if (s.GetCategory() == "building" || e.GetCategory() == "building") continue;
+				if (connection->CalcDistance() < 0.2f) continue;
+				outdoor.push_back(connection);
+			}
+		}
+		vector<Room*> rooms;
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			for (Room* room : building->GetRooms()) if (room->GetNavigationNode()) rooms.push_back(room);
+		}
+		run.Check(!outdoor.empty() && !rooms.empty(), "world has outdoor pedestrian edges and rooms for mid-edge starts");
+		if (outdoor.empty() || rooms.empty()) return;
+		const int samples = options.quick ? 100 : 500;
+		Pick pick(seed ^ 0x165667b19e3779f9ULL);
+		int ok = 0, offEdge = 0, broken = 0;
+		vector<double> ms;
+		for (int i = 0; i < samples; i++) {
+			Connection* edge = outdoor[pick.Next(outdoor.size())];
+			Room* to = rooms[pick.Next(rooms.size())];
+			const Node mid = edge->GetPoint(0.5f);
+			const auto begin = chrono::steady_clock::now();
+			const Map::VehicleRoutePlan plan = world.map->PlanPedestrianRoute(nullptr, mid.GetX(), mid.GetY(), to, mid.GetZ());
+			ms.push_back(chrono::duration<double, milli>(chrono::steady_clock::now() - begin).count());
+			if (plan.status != Map::VehicleRoutePlan::OK || plan.points.empty()) continue;
+			ok++;
+			const auto& first = plan.points.front();
+			const float dx = first.x - mid.GetX(), dy = first.y - mid.GetY(), dz = first.z - mid.GetZ();
+			if (dx * dx + dy * dy + dz * dz > 1e-6f) {
+				offEdge++;
+				if (offEdge <= 5) run.Note("mid-edge start not snapped onto an edge: start (" + to_string(mid.GetX()) + ", " + to_string(mid.GetY()) + ") first point ("
+					+ to_string(first.x) + ", " + to_string(first.y) + ") -> " + to->GetAddress());
+			}
+			if (!EdgesContiguous(plan) || plan.edges.empty() || plan.edges.front().firstPoint != 0) broken++;
+		}
+		ReportDistribution("pedestrian route from mid-edge", ms);
+		run.Check(ok * 20 >= samples * 19, "at most 5% of mid-edge pedestrian routes fail", to_string(samples - ok) + "/" + to_string(samples));
+		run.Check(offEdge == 0, "route from a point on a pedestrian edge starts at that point (snapped onto the nearest edge, not a node)",
+			to_string(offEdge) + "/" + to_string(ok));
+		run.Check(broken == 0, "route from a mid-edge start has contiguous edges beginning at the start point", to_string(broken) + " broken");
+	}
+
 	void MeasureVehicles(TestWorld& world, const TestOptions& options, unsigned long long seed) {
 		TestRun& run = TestRun::Get();
 		// 只在接公路的车位之间抽样；offRoad车位(船位/机位这类)本来就不在车行图里，单独核对。
@@ -317,6 +367,7 @@ namespace {
 void RouteSuiteBody(TestWorld& world, const TestOptions& options) {
 	const unsigned long long seed = options.childSeed ? options.childSeed : 1;
 	MeasurePedestrians(world, options, seed);
+	MeasureMidEdgeStarts(world, options, seed);
 	MeasureVehicles(world, options, seed);
 }
 

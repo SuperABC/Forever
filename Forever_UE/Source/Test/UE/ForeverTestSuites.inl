@@ -490,6 +490,9 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 		if (!bOnBoard) { RideIndex++; return; }
 		Metric(TEXT("ride.") + Category + TEXT(".available"), 1);
 		RideFrames.Reset();
+		RideCamera.Reset();
+		RideWorldDt.Reset();
+		RideStaleFrames = RideFollowFrames = 0;
 		BeginUnits();
 		RideStart = FPlatformTime::Seconds();
 		Phase = EPhase::RideRun;
@@ -497,8 +500,41 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 	}
 	// RideRun
 	RideFrames.Add(DeltaTime);
+	// 测试用的是引擎核心Ticker，在整个世界Tick(含物理和相机更新)之后跑：这时运动学载具应该正好摆在Core这一帧的时刻表位置上。
+	// 对不上说明它的刚体还在模拟(摆好后又被重力/地面挤动)，或者比推进时刻表的Framework先Tick读到了上一帧的位置，镜头都会抖。
+	if (const AVehicleElement* Riding = Cast<AVehicleElement>(Controller->GetPawn())) {
+		const Vehicle* Core = Riding->GetVehicle();
+		if (Core && Core->GetRoute() && !Core->IsPhysicsDriven()) {
+			float X, Y, Z, Yaw;
+			Core->GetTransform(X, Y, Z, Yaw);
+			RideFollowFrames++;
+			if (FVector::Dist(Riding->GetActorLocation(), FVector(X, Y, Z) * 1000.f) > 1.f) RideStaleFrames++;
+		}
+	}
+	if (Controller->PlayerCameraManager) {
+		RideCamera.Add(Controller->PlayerCameraManager->GetCameraLocation());
+		RideWorldDt.Add(World->GetDeltaSeconds());
+	}
 	if (FPlatformTime::Seconds() - RideStart < PerfSeconds) return;
 	const FString Category = RideCategories[RideIndex];
+	// 相机世界速度相邻两帧相差超过30%(且不是几乎停着)记一次跳变：载具在平稳走时刻表时应该接近0。
+	int32 CameraJumps = 0, CameraMoving = 0;
+	for (int32 i = 2; i < RideCamera.Num(); i++) {
+		const float Dt0 = RideWorldDt[i - 1], Dt1 = RideWorldDt[i];
+		if (Dt0 <= 0.f || Dt1 <= 0.f) continue;
+		const float V0 = FVector::Dist(RideCamera[i - 1], RideCamera[i - 2]) / Dt0;
+		const float V1 = FVector::Dist(RideCamera[i], RideCamera[i - 1]) / Dt1;
+		const float VMax = FMath::Max(V0, V1);
+		if (VMax < 100.f) continue;
+		CameraMoving++;
+		if (FMath::Abs(V1 - V0) > 0.3f * VMax) CameraJumps++;
+	}
+	Metric(TEXT("ride.") + Category + TEXT(".follow_frames"), RideFollowFrames);
+	Metric(TEXT("ride.") + Category + TEXT(".stale_frames"), RideStaleFrames);
+	Metric(TEXT("ride.") + Category + TEXT(".camera_moving_frames"), CameraMoving);
+	Metric(TEXT("ride.") + Category + TEXT(".camera_jumps"), CameraJumps);
+	Check(RideStaleFrames == 0, TEXT("ride: the ridden ") + Category + TEXT(" sits on this frame's schedule pose every frame"),
+		FString::Printf(TEXT("%d of %d frames stale"), RideStaleFrames, RideFollowFrames));
 	TArray<float> Sorted = RideFrames;
 	Sorted.Sort();
 	double Sum = 0;

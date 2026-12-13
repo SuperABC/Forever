@@ -70,6 +70,8 @@ namespace {
 
 unordered_map<string, Script::FileCache> Script::caches = {};
 int Script::liveCount = 0;
+bool Script::startQueueEnabled = false;
+deque<Script*> Script::pendingStarts;
 
 Script::Script(ScriptFactory* factory, const string& id) :
 	mod(nullptr),
@@ -88,11 +90,32 @@ Script::Script(ScriptFactory* factory, const string& id) :
 		name = mod->GetName();
 	}
 	liveCount++;
+	if (startQueueEnabled) pendingStarts.push_back(this);
 }
 
 Script::~Script() {
 	if (mod) factory->DestroyScript(mod);
 	liveCount--;
+	if (!pendingStarts.empty()) {
+		auto it = find(pendingStarts.begin(), pendingStarts.end(), this);
+		if (it != pendingStarts.end()) pendingStarts.erase(it);
+	}
+}
+
+void Script::SetStartQueueEnabled(bool enabled) {
+	startQueueEnabled = enabled;
+	if (!enabled) pendingStarts.clear();
+}
+
+bool Script::IsStartQueueEnabled() {
+	return startQueueEnabled;
+}
+
+Script* Script::PopPendingStart() {
+	if (pendingStarts.empty()) return nullptr;
+	Script* script = pendingStarts.front();
+	pendingStarts.pop_front();
+	return script;
 }
 
 bool Script::ClearCache() {
@@ -847,6 +870,13 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 				THROW_EXCEPTION(DataException, "Missing widget for close_widget change.\n");
 			}
 			change = new CloseWidgetChange(obj["widget"].AsString());
+			break;
+		}
+		case ChangeKind::GrantVehicle: {
+			if (obj["category"].IsNull()) {
+				THROW_EXCEPTION(DataException, "Missing category for grant_vehicle change.\n");
+			}
+			change = new GrantVehicleChange(obj["category"].AsString());
 			break;
 		}
 		case ChangeKind::SoundEffect: {

@@ -31,21 +31,22 @@ Possess切换逻辑在那边）不是一回事——`Traffic`不知道UE Actor/C
    (`ParkingSlotSpec::stocked` -> `ParkingSlot::stocked`)，开局每个这样的车位停一辆（不挂资产）：从车位自己的`categories`随机选一个种类，再用
    `VehicleFactory::GetIdsByCategory(种类)`随机选车型，`BindSlot`停进车位。Core不写死任何具体种类。**只在新开局的`Init`里跑一次**，
    读档(`TrafficSaveCodec::Load`)不再调`Init`，所以不会补车：玩家开走的船读档后还是1艘、在存档时的位置。**普通停车位的车不在`Init`里生成**，由
-   `AssignVehicles`按人分配（见下）。
+   脚本的`grant_vehicle`按人分配（见下"载具分配"）。
 5. `InitTransitVehicles`：按线路名排序后对每条`Route`（车辆编号`Transit<N>`因此与哈希顺序无关）的每条line按`GetLineVehicleCount(lineIdx)`(mod为每条线路单独指定，缺省1辆)创建车辆、
    `SetRouteBinding`、`AddVehicleToLine`。
 
-### AssignVehicles：按人分配载具（`Traffic::AssignVehicles`）
+### 载具分配：`GrantVehicle`（grant_vehicle change，2026-12-13）
 
-不在`Init`里：`Init`在人口/社会之前，分配要用人。框架在"构建社会与产业"最后（`Map::BuildEstateAssets`之后）调用一次
-（`ForeverFrameworkActor::EnsureAssetsGenerated`），**读档不调用**（载具和所有者随存档恢复，见`traffic.md`）。
-- **市民**：每个成年(≥18)市民20%概率尝试；在`citizen->GetBuilding()`（家所在建筑）里找**任何带停车位的房间**（和是不是
-  `room_parking`无关）的空闲、`Accepts("car")`的车位（多个时随机一个）；没有就不分配。成功：`VehicleFactory::GetIdsByCategory("car")`
-  随机车型，`CreateVehicle`+`BindSlot`，建`VehicleAsset`挂到市民资产列表。
-- **组织**：遍历组织所有`Component`的所有房间，收集带停车位的房间；随机1-5次尝试，每次找空闲`Accepts("truck")`车位，
-  没有空位就停止；成功则生成truck和`VehicleAsset`挂到组织资产列表。
-- 车位的类别标记（`ParkingSlot::categories`）起检查作用：找不到包含要生成的载具类别的空闲车位就当没有空位（目前住宅车位都是
-  car、工厂车位都是truck，不会出现类别拒绝）。
+Core不再写死"谁有车、几辆、什么种类"(原来的`AssignVehicles`：成年人20%一辆car、组织1-5辆truck，已删)，改由脚本发`grant_vehicle`
+(`Dependence/story/change.md`"grant_vehicle")，一次一辆。现在都在game_start里发：开局广播一次，之后新建的市民/组织脚本由运行时补发收到game_start
+(`Core/story/script.md`)，所以迁入/出生的市民也会分到车；读档不重发(载具和所有者随存档恢复)。
+- `GrantVehicle(category, citizen, organization)`(两个主人二选一)：候选建筑=市民家所在的建筑(`citizen->GetBuilding()`)，或组织所有`Component`的
+  房间所在的建筑(按遇到的顺序去重)；这些建筑里**任何带停车位的房间**(和是不是`room_parking`无关)都算，随机挑一个空闲且`Accepts(category)`的车位，
+  没有就返回`nullptr`。成功：`VehicleFactory::GetIdsByCategory(category)`随机车型，`CreateVehicle`+`BindSlot`，建`VehicleAsset`挂到主人资产列表。
+- `ApplyGrantVehicle(change, context)`：主人取`context.self`这个脚本的主人(`ScriptOwnerKind::Citizen`/`Organization`)，别的抛`DataException`；
+  `ApplyChange`走它，UE层也直接调它(要拿到新车登记流式生成)。
+- 现在的脚本：成年市民50%概率一辆`car`(脚本按`$$self.age >= 18 && $$system.random % 2 == 0`判断；车位停满为止)，汉堡厂和仓储公司各3~6辆`truck`(超市以前也会分到truck，现在不分)。
+- 车位的类别标记（`ParkingSlot::categories`）起检查作用：找不到接受这个种类的空闲车位就当没有空位。
 - `VehicleAsset`归`Traffic`（`vehicleAssets`），销毁车时同步删除并从所有者列表摘除，见`player/asset.md`。
 
 ### 停车位坐标

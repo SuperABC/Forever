@@ -15,7 +15,23 @@
 	//   - meeting_start：有会议室($$local.address非空)就把党派记到$$self.meeting_party并导航过去；地址为空是线上召开(这个党没有会议室)，
 //     什么都不做——不导航、不记录，党首由Core照常选(全体在城党员都算到场)。
 	//   - meeting_end：散会，$$self.meeting_party非空(即之前真的去开会了)就导航回家$$local.home，然后清掉记录。
+	//
+	// 开局分配私家车：game_start时成年(self.age>=18，self.age是Core写的周岁)市民有50%概率($$system.random % 2 == 0)grant_vehicle一辆car，
+	// 在家所在的建筑里找空闲car车位，按市民顺序先到先得，车位停满为止；未成年人不分。运行时新建的市民(迁入/出生)补发game_start时同样判断。
 	"milestones": [
+		{
+			"milestone": "common_grant_car",
+			"triggers": [ { "type": "game_start" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "grant_vehicle", "category": "\"car\"", "condition": "$$self.age >= 18 && $$system.random % 2 == 0" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
 		{
 			"milestone": "common_injured",
 			"triggers": [ { "type": "citizen_injured", "name": "$$self.name" } ],

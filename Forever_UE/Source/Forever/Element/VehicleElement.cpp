@@ -542,6 +542,16 @@ void AVehicleElement::SetKinematicMode(bool bKinematic)
 		ApplyHandbrake(false);
 		bKinematicMode = true;
 		carMesh->SetSimulatePhysics(false);
+		// SetSimulatePhysics(false)只关物理资产里类型为Default的碰撞体，类型是Simulated的(飞机的Root就是)照样在模拟：
+		// 每帧被摆到时刻表位置后又被重力和地面挤动，搭乘时镜头一直抖。这里把还在模拟的逐个关掉，记下来ResumePhysics时再开。
+		kinematicStoppedBodies.Reset();
+		for (int32 i = 0; i < carMesh->Bodies.Num(); i++) {
+			FBodyInstance* body = carMesh->Bodies[i];
+			if (body && body->IsInstanceSimulatingPhysics()) {
+				body->SetInstanceSimulatePhysics(false);
+				kinematicStoppedBodies.Add(i);
+			}
+		}
 		// 运动学时 Chaos 载具没事可做(远处几十辆线路车都是这样)：关掉它的 Tick，ResumePhysics 时再打开。
 		// 原来就关着的(船)不碰，免得 ResumePhysics 把它打开。
 		if (vehicleMovement && vehicleMovement->IsComponentTickEnabled()) {
@@ -582,6 +592,10 @@ void AVehicleElement::ResumePhysics(const FVector& velocity)
 		bMovementTickPaused = false;
 	}
 	carMesh->SetSimulatePhysics(true);
+	for (int32 index : kinematicStoppedBodies) {
+		if (carMesh->Bodies.IsValidIndex(index) && carMesh->Bodies[index]) carMesh->Bodies[index]->SetInstanceSimulatePhysics(true);
+	}
+	kinematicStoppedBodies.Reset();
 	DisableWheelBodies();
 	carMesh->SetPhysicsLinearVelocity(velocity);
 	carMesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
@@ -952,6 +966,9 @@ void AVehicleElement::Tick(float DeltaTime)
 		vehicle->GetTransform(x, y, z, yaw);
 		SetActorLocationAndRotation(FVector(x, y, z) * 1000.f, FRotator(vehicle->GetPitch(), yaw, 0.f),
 			false, nullptr, ETeleportType::TeleportPhysics);
+		// 人物胶囊对载具是重叠不是阻挡，挡人全靠PushNearbyCharacters。远处几十辆线路车每帧都做一次重叠查询太贵，
+		// 只在玩家步行的人物靠近时推(不推的话停站的飞机/火车人能直接穿过去)。
+		if (IsPlayerCharacterNear()) PushNearbyCharacters();
 		return;
 	}
 
@@ -963,6 +980,15 @@ void AVehicleElement::Tick(float DeltaTime)
 	const float scale = vehicle->GetRoute() ? 0.001f : 1.f;
 	vehicle->SetTransform(location.X * scale, location.Y * scale, location.Z * scale, GetActorRotation().Yaw);
 	CORE_GUARD_END
+}
+
+bool AVehicleElement::IsPlayerCharacterNear() const
+{
+	const ACharacter* character = Cast<ACharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
+	if (!character || !carMesh) return false;
+	// 车身包围盒外扩一个余量：人贴上来之前就开始推，推的时候顺带把附近的市民也挪出车身。
+	constexpr float kNearMargin = 500.f;
+	return carMesh->Bounds.GetBox().ExpandBy(kNearMargin).IsInsideOrOn(character->GetActorLocation());
 }
 
 bool AVehicleElement::IsFollowingRoute() const

@@ -148,7 +148,12 @@
 - **`PlanVehicleRouteToNode(startRoom,x,y,destNodeId,...)`**：终点是`vehicleNavGraph`节点id或已登记的辅助节点（公交站）id，不要求是房间；`destNodeId`既不在图里也不是辅助节点->`NO_PATH_TO_DESTINATION`且points为空。**`PlanVehicleLeg(fromNodeId,toNodeId)`**：节点到节点（任一端可为辅助节点），公交循环里站到站用；from==to只给一个点（辅助节点坐标）。
 - **`GetLaneSegmentAt(road,x,y,dirX,dirY,out)`**：纯只读查询，不修改任何共享状态。用`ProjectPointOntoRoad`求t，用(dirX,dirY)与road在t处切线的点积判断同向侧，经`ResolveAccessLane`+`throughLines`（与`BreakThroughLine`同一套私有机制）找到覆盖t的那一段，返回段两端锚点与车道上的垂足世界坐标。road为空、没有车行道、或t不在任何已知段内返回false。
 - **辅助导航节点`AuxNavNode`**（`RegisterAuxNavNode`/`UnregisterAuxNavNode`/`FindAuxNavNode`）：公交站的`stationNode`不在`vehicleNavGraph`里（`Station`自己拥有这些对象，导航图参与存档读写和析构释放，不能塞进去），在Map里单独登记（运行时、不存档、不拥有）。站作终点=路径到`laneFrom`再走`inEdge`；站作起点=先走`outEdge`再从`laneTo`出发；同一段车道上起点在上游的两个站=两个stationNode直线弦（`AppendLegPoints`）；室外起点恰在站所在车道段、位于站上游=垂足直接开到站（`direct`）。`Station::EnsureRoadLink`登记、`~Station`注销，见`traffic/route.md`"公交接入路网"/"同车道特例"。
-- **`PlanPedestrianRoute(startRoom,x,y,destRoom)`**：市民导航测试用。`startRoom`有行人导航节点->从该房间节点出发；否则从(x,y)最近（水平距离）的6个有出边的行人图节点里挑第一个能走到目的节点的。OK：points是各导航节点坐标（含起点和目的房间节点），起点==终点时只有一个点；`NO_PATH_TO_DESTINATION`：找到了起点节点但图不连通，points只含起点节点；`NO_ROAD_CONNECTION`：行人图里没有任何可用起点节点（或目的房间没有导航节点），points为空。
+- **`PlanPedestrianRoute(startRoom,x,y,destRoom,z)`**：`startRoom`有行人导航节点->从该房间节点出发；否则(走在半路上重新规划、玩家导航线)**接到离(x,y,z)最近的行人边上**(2026-12-13)：
+  遍历行人图的边，按弦求垂足距离留最近8条(带控制点的曲线边再按采样折线重算)，从最近的一条开始，垂足沿边走到起点端或终点端再接图上的路线，两头取总长短的；两头都不通换下一条。
+  points第一个点是垂足，edges第一段是这条边的一部分。`z`=脚底高度(地图单位)，给了按3D距离比(楼里上下层同一位置的走廊不会接错层)，NaN=只比水平距离。
+  **为什么不接最近的节点**(以前的做法：最近的6个节点逐个试)：人行道贯通线只在路口和建筑接入点有节点，人走在人行道中段时最近的节点常常是墙后房间/楼内的节点，
+  路线就直线穿墙进房间、再从房间绕出楼(UE里表现为市民朝楼走、被外墙挡住)。图里一条边都没有时才退回按最近节点。
+  OK：points是完整折线，起点==终点时只有一个点；`NO_PATH_TO_DESTINATION`：找到了接入点但图不连通，points只含接入点(垂足或起点节点)；`NO_ROAD_CONNECTION`：行人图里没有任何可用起点节点（或目的房间没有导航节点），points为空。
 
 ### Registry引用成员
 
@@ -201,7 +206,7 @@
 `FindPath`(行人/车行共用)改走"编译图"`SearchGraph`：邻接表一次性转成下标数组，边权`CalcDistance`只算一次(原来每次松弛都采样17个曲线点)，节点坐标做A*启发(车行图以前没传坐标，等于整图Dijkstra)，启发缩放`heuristicScale`按边校验保证不高估；
 每线程复用`thread_local`缓冲区(代数戳)，不再每次分配map/set；`FindPath`本身不再缓存(车辆路线因停车位每次不同、占内存大，不缓存)。图是否变了只看`NavGraph::Revision()`(O(1))：`vehicleNavGraph`/`pedestrianNavGraph`都是`NavGraph`类型。`NavGraph`**不继承unordered_map、也不暴露内部容器的非const引用**，所以没有办法绕过revision去改图：读接口(`begin/end/find/count/size/empty/at/SortedIds`，全是const)和unordered_map一致，修改只能走`AddEdge(from,to,conn)`、`EdgesOf(from)`(取/建出边表，读档用)、`RemoveEdges(from,to)`、`RemoveEdgesIf(pred)`、`EraseNode(id)`，每个都让revision+1，`SearchGraph`据此重建。以前用遍历所有边的校验和，每次寻路约0.5ms，比命中缓存本身还贵。车辆和行人用同一个接口，区别只是行人路线有缓存、车辆没有。外部(UE/测试/工具)按`const NavGraph&`取`GetVehicleNavGraph()`/`GetPedestrianNavGraph()`，别再用`const unordered_map<...>&`接。
 
-**行人路线缓存**(`PlanPedestrianRouteFromNode`，`Plan*Green`系列经它也走缓存；从坐标出发/在路上的起点按最近节点候选逐个查，也命中)：
+**行人路线缓存**(`PlanPedestrianRouteFromNode`，`Plan*Green`系列经它也走缓存；从坐标出发/在路上的起点接最近的行人边，两个端点到终点的那两段也走缓存)：
 - 缓存完整折线(points+edges)，放在行人`SearchGraph`里(图重建=整体作废)，键=(min(起点id,终点id),max(...))。**A→B与B→A共用一条**(行人边双向)：按min→max方向存，反向命中时`ReversePedestrianPlan`把点序倒过来、edges倒序并镜像点下标。不连通(`NO_PATH_TO_DESTINATION`)也缓存。
 - 过期：条目带`lastHit`(游戏秒)，命中时刷新；`Map::Tick`每游戏小时扫一遍，`now-lastHit>25h`(`kPedestrianRouteCacheLifetime`)的删除，时钟倒退(读更早的存档)时把lastHit拉回now。暂不设数量/内存上限。
 - 线程安全：缓存自己的`cacheMutex`，命中时拷贝一份返回；`GetPedestrianRouteCacheStats()`给条目数/估算字节/命中/未命中/已清理数，`ClearPedestrianRouteCache()`给测试用。

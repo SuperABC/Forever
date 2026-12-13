@@ -284,6 +284,11 @@ public:
 	// GameStartEvent给它自己的脚本(脚本里一般在这时add_option)，并置scriptStarted。含容器内容。
 	void StartAssetScript(Asset* asset);
 
+	// 运行时新建的脚本(开局广播/读档恢复之后才建的：迁入/出生的市民、扩招的岗位、新分配的载具……)补发game_start，
+	// 队列在Core(Script::PopPendingStart)。AForeverFrameworkActor每帧和跳时间的每一步在StepWorld之后调。
+	// 物品脚本不走这里(StartAssetScript有自己的scriptStarted)；武器脚本开局也不发game_start，这里同样跳过。
+	void StartPendingScripts();
+
 	// get_asset/lose_asset事件分发：对root及其递归容器内的每一件资产各发一次(根资产是容器时容器本身和里面
 	// 所有的都要发)。sender非空(来自pick/grant/deduct/drop这些Change)=发给执行Change的那个脚本；sender为空
 	// (背包界面里的移动)=发给该资产自己的脚本(没有脚本则不发)。同时在屏幕左上角显示“获取/失去 xxx”。

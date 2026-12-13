@@ -13,6 +13,8 @@ StorageOrganization::StorageOrganization() : id(count++) {
 	shareholders = vector<float>(10, 0.1f); // 10个股东各占10%
 	dividendPayoutRatio = 0.5f;             // 税后利润分一半，其余留在企业账户
 	wage = 10000;                           // 每个员工每日100元
+	// 开局分配3~6辆货车(organization_trucks.script)。有了Script也会被Economy当成卖家，但这个组织不提供服务，不卖任何东西。
+	milestoneNames = { "organization_trucks" };
 }
 
 const char* StorageOrganization::GetName() {

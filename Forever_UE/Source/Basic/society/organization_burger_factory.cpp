@@ -13,7 +13,8 @@ int BurgerFactoryOrganization::count = 0;
 
 BurgerFactoryOrganization::BurgerFactoryOrganization() : id(count++) {
 	// 有Script才会被Economy::RunServices写入每日变量(self.delivery.*)，脚本里每天上午指挥员工送货，见organization_burger_factory.script。
-	milestoneNames = { "organization_burger_factory" };
+	// organization_trucks：开局分配3~6辆货车。
+	milestoneNames = { "organization_burger_factory", "organization_trucks" };
 	initialFunds = 20000000;                // 20万元
 	shareholders = vector<float>(10, 0.1f); // 10个股东各占10%
 	dividendPayoutRatio = 0.5f;             // 税后利润分一半，其余留在企业账户

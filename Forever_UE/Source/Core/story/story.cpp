@@ -19,6 +19,8 @@ Story::Story() :
 }
 
 Story::~Story() {
+	// 一局结束：运行时补发game_start的队列关掉清空(之后析构的脚本不会再登记，静态状态不留到下一局)。
+	Script::SetStartQueueEnabled(false);
 	delete mainScript;
 	mainScript = nullptr;
 	delete systemScript;

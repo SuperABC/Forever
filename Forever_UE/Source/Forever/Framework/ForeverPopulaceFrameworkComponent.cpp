@@ -544,7 +544,7 @@ void UForeverPopulaceFrameworkComponent::RequestWalkInternal(Citizen* citizen, R
 			else {
 				plan = mapPtr->PlanPedestrianRouteToGreen(bInTransit ? nullptr : current,
 					static_cast<float>(transitFeet.X / POPULACE_WORLD_SCALE), static_cast<float>(transitFeet.Y / POPULACE_WORLD_SCALE),
-					greenDest, greenCircle, endX, endY);
+					greenDest, greenCircle, endX, endY, static_cast<float>(transitFeet.Z / POPULACE_WORLD_SCALE));
 			}
 			if (plan.status == Map::VehicleRoutePlan::OK && !plan.points.empty()) {
 				if (bHaveStart) waypoints.Add(startFeet); // 从当前位置先走到圆心(或最近的图节点)
@@ -555,7 +555,8 @@ void UForeverPopulaceFrameworkComponent::RequestWalkInternal(Citizen* citizen, R
 			// 在路上：起点是当前位置，接到离它最近的行人图节点（PlanPedestrianRoute内部逐个试最近的几个），
 			// 路径第一个点就是当前位置，这样Core推算/Actor都从原地接着走，不会跳回节点。
 			Map::VehicleRoutePlan plan = mapPtr->PlanPedestrianRoute(nullptr,
-				static_cast<float>(transitFeet.X / POPULACE_WORLD_SCALE), static_cast<float>(transitFeet.Y / POPULACE_WORLD_SCALE), destination);
+				static_cast<float>(transitFeet.X / POPULACE_WORLD_SCALE), static_cast<float>(transitFeet.Y / POPULACE_WORLD_SCALE), destination,
+				static_cast<float>(transitFeet.Z / POPULACE_WORLD_SCALE));
 			if (plan.status == Map::VehicleRoutePlan::OK && !plan.points.empty()) {
 				waypoints.Add(transitFeet);
 				appendPlan(plan);
@@ -847,8 +848,9 @@ void UForeverPopulaceFrameworkComponent::StartSkipWalk(Citizen* citizen, Room* d
 		const FVector here = PointAlongPath(old->waypoints, fraction, nextIndex);
 		origin = old->origin;
 		const float hereX = static_cast<float>(here.X / POPULACE_WORLD_SCALE), hereY = static_cast<float>(here.Y / POPULACE_WORLD_SCALE);
-		Map::VehicleRoutePlan plan = greenDest ? map->PlanPedestrianRouteToGreen(nullptr, hereX, hereY, greenDest, greenCircle, endX, endY)
-			: map->PlanPedestrianRoute(nullptr, hereX, hereY, destination);
+		const float hereZ = static_cast<float>(here.Z / POPULACE_WORLD_SCALE);
+		Map::VehicleRoutePlan plan = greenDest ? map->PlanPedestrianRouteToGreen(nullptr, hereX, hereY, greenDest, greenCircle, endX, endY, hereZ)
+			: map->PlanPedestrianRoute(nullptr, hereX, hereY, destination, hereZ);
 		if (plan.status == Map::VehicleRoutePlan::OK && !plan.points.empty()) {
 			waypoints.Add(here);
 			appendPlan(waypoints, plan);
@@ -1033,7 +1035,7 @@ bool UForeverPopulaceFrameworkComponent::PlanWalkPath(Citizen* citizen, Room* de
 	TArray<FVector>& outWaypoints) const {
 	if (!map || !citizen || !destination) return false;
 	Map::VehicleRoutePlan plan = map->PlanPedestrianRoute(citizen->GetCurrentRoom(),
-		from.X / POPULACE_WORLD_SCALE, from.Y / POPULACE_WORLD_SCALE, destination);
+		from.X / POPULACE_WORLD_SCALE, from.Y / POPULACE_WORLD_SCALE, destination, from.Z / POPULACE_WORLD_SCALE);
 	if (plan.status != Map::VehicleRoutePlan::OK) return false;
 	outWaypoints.Reset();
 	for (const Map::NavPoint& p : plan.points) {

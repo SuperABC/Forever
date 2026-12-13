@@ -1248,6 +1248,34 @@ namespace {
 			"puzzle_result: arrays flatten with their length");
 	}
 
+	// 运行时新建脚本的game_start补发队列(Core/story/script.md)：关闭时新建的不登记；打开后新建的按顺序登记，析构自动摘掉；关闭清空。
+	void CheckScriptStartQueue() {
+		TestRun& run = TestRun::Get();
+		ScriptFactory* factory = &Registry::Get().GetScriptFactory();
+		const bool wasEnabled = Script::IsStartQueueEnabled();
+		Script::SetStartQueueEnabled(false);
+		{
+			Script before(factory, "");
+			Script::SetStartQueueEnabled(true);
+			Script* first = new Script(factory, "");
+			Script* removed = new Script(factory, "");
+			Script* last = new Script(factory, "");
+			delete removed;
+			Script* popped1 = Script::PopPendingStart();
+			Script* popped2 = Script::PopPendingStart();
+			Script* popped3 = Script::PopPendingStart();
+			run.Check(popped1 == first && popped2 == last && popped3 == nullptr,
+				"start queue: scripts created after enabling are queued in order, a deleted one is removed, one created before is not");
+			Script* leftover = new Script(factory, "");
+			Script::SetStartQueueEnabled(false);
+			run.Check(Script::PopPendingStart() == nullptr, "start queue: disabling clears the queue");
+			delete first;
+			delete last;
+			delete leftover;
+		}
+		Script::SetStartQueueEnabled(wasEnabled);
+	}
+
 	// 请求路由表(Core/common/implement.md)：每种type都是两个小写英文词；未知类型404、方法不对405、缺域503、缺参数400。
 	void CheckRequestRoutes(TestWorld& world) {
 		TestRun& run = TestRun::Get();
@@ -1445,6 +1473,7 @@ void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckSms(world);
 	CheckGlobalSettings(world);
 	CheckRequestRoutes(world);
+	CheckScriptStartQueue();
 	CheckScriptChangesAndRemoval(world, options);
 	CheckScriptRequests(world, options);
 	CheckScriptLoadFailureCleanup(options);

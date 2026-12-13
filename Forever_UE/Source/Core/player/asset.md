@@ -129,7 +129,7 @@ mod的概念，指向的是已经存在的`Zone`/`Building`/`Room`，本身不�
 ### 持有与挂接
 
 - **`Traffic`持有**（`Traffic::vehicleAssets`，`DestroyVehicle`/`CreateVehicle`覆盖同名车时同步删除并从所有者列表摘除）。
-- 分配规则：市民可有`car`，组织只有`truck`，见`traffic.md`"AssignVehicles"。机场的飞机不挂资产（没有机场组织，等有了再改）。
+- 分配：脚本发`grant_vehicle`(市民/组织脚本，种类任意)，现在市民开局各一辆`car`、汉堡厂和仓储公司各3~6辆`truck`，见`traffic.md`"载具分配"。机场的飞机不挂资产（没有机场组织，等有了再改）。
 - 存档：随traffic段，见`traffic.md`。
 
 ## 显示名(`GetDisplayName`，2026-11-29)

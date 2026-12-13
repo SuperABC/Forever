@@ -295,6 +295,15 @@ Organization类型已经在用同一套CDF算法，见`society.md`），详见`s
 `Scheduler`（`schedulerId`为空按权重随机，同`AssignSchedulers`的`PickSchedulerId`），追加到`citizens`末尾；
 不分配住处、不登记人际关系；空名或重名返回nullptr。`avatar`非空则设为头像名。
 
+## 脚本里的self.age(2026-12-13)
+
+市民Scheduler脚本的`$$self.age`=周岁(`Citizen::GetAge(now)`，按生日，和选举、人口推进同一个算法)，由Populace写，脚本只读：
+- `RefreshScriptAges(now)`：全体刷新。`Tick`每次跨天调一次(过生日的加一岁；读档后第一帧也算跨天，旧存档没有`self.age`的在这里补上)；
+  开局广播game_start之前框架(`AForeverFrameworkActor::StartOpeningStory`、CoreTest测试世界)按开局时刻再调一次。
+- `WriteScriptAge(citizen)`：新建市民当场写一次(`AssignSchedulers`、`SpawnCitizen`，迁入/出生/spawn_npc都走后者)；Tick过就按最近一次Tick的时刻，
+  否则按`currentYear - 出生年`(只有开局之前，开局广播前会刷新)。
+- 用处：`citizen_common.script`开局只给`$$self.age >= 18`的市民分车(再按50%概率)。成年线写在脚本里，不读政策的`adultAge`(脚本读不到政策)。
+
 ## `ApplyChange`/`FindCitizenByName`
 
 `Populace::ApplyChange(const Change*, const ScriptContext&)`——处理市民的`add_option`/`remove_option`，

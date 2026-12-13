@@ -215,3 +215,19 @@ CoreTest `save`套件`CheckScriptLoadFailureCleanup`把一份在第二个选项�
 `BuildEvent`新增`actor_event`(`name`可省略)→`ActorEvent`，说明见`Dependence/story/event.md`；`projectile_hit`删除。`spawn_actor`多读两个可选字段`speed`/`lifetime`。
 
 `Script::ParseChanges(root)`(public static)：把一个JSON数组(条目写法同"changes")解析成`Change`，返回的对象归调用方。给不经过脚本文件、直接执行Change的调用方用(UE层`UForeverChangeLibrary::ApplyChange`)。内部就是`BuildChanges`，未知type/缺字段照样抛`DataException`。
+
+## 运行时补发game_start(2026-12-13)
+
+- **为什么**：game_start只在开局广播一次(读档不广播)，之后运行时新建的带脚本对象——迁入/出生/`spawn_npc`的市民(Scheduler脚本)、
+  组织扩招新建的岗位(Job脚本)、`grant_vehicle`新分配的载具(Vehicle脚本)——原来永远收不到game_start，脚本里game_start做的事
+  (加交互选项、建上下班计时器、分配私家车……)都不会发生。
+- **队列在Core**：`Script`的静态`startQueueEnabled`+`pendingStarts`(deque)。`SetStartQueueEnabled(true)`之后**构造**的每个Script都登记进队尾，
+  析构时自动摘掉(所以队列里永远没有悬空指针)；`SetStartQueueEnabled(false)`清空。`PopPendingStart()`逐个取出最早的一个。
+  不管是哪种对象的脚本都登记，跳不跳过由取的一方决定；队列不存档(登记到补发之间最多隔一帧)。
+- **开关时机**：UE开局`UForeverStoryFrameworkComponent::BroadcastGameStart`广播完全部脚本后打开；读档成功恢复脚本状态(`ScriptSaveCodec::Load`)后打开
+  (存档里的脚本都收过game_start)；`Story::~Story`关掉(一局结束，静态状态不留到下一局)。开局广播之前建的脚本(地图、组织、市民、开局分配的车)不登记，
+  它们由开局广播覆盖——开局广播里`grant_vehicle`新建的车也是：载具排在组织/市民之后遍历，那时已经在表里了。
+- **补发**：`UForeverStoryFrameworkComponent::StartPendingScripts`，`AForeverFrameworkActor::Tick`和跳时间的每一步都在`StepWorld`之后调。
+  逐个`PopPendingStart`、发`GameStartEvent`给它自己(`BroadcastToScript`)；补发时新建的脚本排到队尾、同一次接着补发(上限10万个防死循环)。
+  物品脚本跳过(物品有自己存档的`scriptStarted`，`StartAssetScript`补发)；武器脚本跳过(开局也不发)。
+- CoreTest：`CheckScriptStartQueue`(suite_save)测登记顺序、析构摘除、关闭清空。测试世界不打开队列(没有运行时补发)。

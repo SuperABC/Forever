@@ -765,6 +765,13 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 		if (assetFramework) assetFramework->ApplySatisfyService(satisfyService, context);
 		return;
 	}
+	case ChangeKind::GrantVehicle: {
+		// Core生成车辆和资产；开局game_start在GenerateVehicles之后广播，新车要补登记进流式生成列表，否则永远不会出现。
+		if (!traffic) return;
+		VehicleAsset* granted = traffic->ApplyGrantVehicle(*static_cast<const GrantVehicleChange*>(change), context);
+		if (granted && trafficFramework) trafficFramework->RegisterParkedVehicle(granted->GetVehicle());
+		return;
+	}
 	case ChangeKind::AreaDamage: {
 		auto* areaDamage = static_cast<const AreaDamageChange*>(change);
 		if (assetFramework) assetFramework->ApplyAreaDamage(areaDamage, context);
@@ -1326,6 +1333,8 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 	bIsFirstTick = false;
 
 	StepWorld(crossedDay);
+	// 这一帧新建的脚本(迁入/出生的市民、扩招的岗位、新分配的载具……)补发game_start。
+	if (storyFramework) storyFramework->StartPendingScripts();
 
 	// 到时的计时器给各自的归属脚本发time_up。
 	if (storyFramework) storyFramework->FireExpiredTimers(DeltaTime);
@@ -1571,6 +1580,8 @@ void AForeverFrameworkActor::RunTimeSkipBudget()
 
 		double phaseBegin = FPlatformTime::Seconds();
 		StepWorld(crossedDay);
+		// 这一步新建的脚本补发game_start(跳时间期间也要，否则新岗位的上下班计时器要等跳完才建)。
+		if (storyFramework) storyFramework->StartPendingScripts();
 		double phaseEnd = FPlatformTime::Seconds();
 		skipStepWorldSeconds += phaseEnd - phaseBegin;
 
@@ -1983,10 +1994,7 @@ void AForeverFrameworkActor::EnsureAssetsGenerated()
 			for (const std::string& line : traffic->CommuteReport(*populace)) UE_LOG(LogTemp, Log, TEXT("%s"), UTF8_TO_TCHAR(line.c_str()));
 		}
 	}
-	else {
-		traffic->AssignVehicles(*populace, *society);
-		for (const std::string& line : traffic->CommuteReport(*populace)) UE_LOG(LogTemp, Log, TEXT("%s"), UTF8_TO_TCHAR(line.c_str()));
-	}
+	// 新游戏：私家车/货车由各市民、组织脚本game_start里的grant_vehicle分配，通勤统计在StartOpeningStory里打。
 }
 
 void AForeverFrameworkActor::EnsurePlayerGenerated()
@@ -2090,6 +2098,8 @@ void AForeverFrameworkActor::EnsureStoryGenerated()
 		if (bScriptsRestored) {
 			UE_LOG(LogTemp, Log, TEXT("AForeverFrameworkActor: script states restored from the save, game_start not broadcast."));
 			bGameStartPending = false;
+			// 存档里的脚本都收过game_start了；之后新建的脚本登记进补发队列(StartPendingScripts)。
+			Script::SetStartQueueEnabled(true);
 			return;
 		}
 		if (!error.empty()) {
@@ -2104,7 +2114,14 @@ void AForeverFrameworkActor::EnsureStoryGenerated()
 void AForeverFrameworkActor::StartOpeningStory()
 {
 	if (!bGameStartPending || !storyFramework) return;
+	// 市民脚本的self.age按开局时刻(生日)刷新一次，game_start里按年龄判断(只给成年人分车)要用。
+	if (populace && player) populace->RefreshScriptAges(*player->GetTime());
 	storyFramework->BroadcastGameStart();
+	// game_start里的grant_vehicle刚分配了私家车/货车(已登记进流式生成列表)：预热它们的蓝图，打一次通勤统计。
+	if (trafficFramework) trafficFramework->WarmVehicleClasses();
+	if (traffic && populace) {
+		for (const std::string& line : traffic->CommuteReport(*populace)) UE_LOG(LogTemp, Log, TEXT("%s"), UTF8_TO_TCHAR(line.c_str()));
+	}
 }
 
 void AForeverFrameworkActor::RestoreControlledPawn(const FForeverPendingLoad& load)

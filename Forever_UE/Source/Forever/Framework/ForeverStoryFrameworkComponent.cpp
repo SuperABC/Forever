@@ -194,6 +194,33 @@ void UForeverStoryFrameworkComponent::BroadcastGameStart() {
 	// 各自脚本里的game_start milestone(加交互选项等)永远不会被触发。
 	GameStartEvent event;
 	BroadcastToAllScripts(event, requestImplement, /*includeMain=*/false);
+	// 开局广播完：之后新建的脚本登记进补发队列，由StartPendingScripts补发game_start。
+	Script::SetStartQueueEnabled(true);
+	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::StartPendingScripts() {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::StartPendingScripts")
+	if (!story || !Script::IsStartQueueEnabled()) return;
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	RequestImplement requestImplement(
+		framework ? framework->GetMap() : nullptr,
+		framework ? framework->GetPopulace() : nullptr,
+		framework ? framework->GetSociety() : nullptr,
+		story,
+		framework ? framework->GetIndustry() : nullptr,
+		framework ? framework->GetTraffic() : nullptr,
+		framework ? framework->GetPlayer() : nullptr);
+	// 补发的game_start里还可能新建带脚本的对象(比如新市民的grant_vehicle新建载具)，它们排在队尾，同一轮接着补发；上限防死循环。
+	constexpr int kMaxStartsPerCall = 100000;
+	for (int i = 0; i < kMaxStartsPerCall; i++) {
+		Script* script = Script::PopPendingStart();
+		if (!script) break;
+		const ScriptOwnerKind kind = script->GetOwnerKind();
+		if (kind == ScriptOwnerKind::Asset || kind == ScriptOwnerKind::Weapon) continue;
+		GameStartEvent event;
+		BroadcastToScript(event, script, requestImplement);
+	}
 	CORE_GUARD_END
 }
 

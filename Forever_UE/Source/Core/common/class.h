@@ -44,6 +44,7 @@ class Organization;
 class Event;
 class Dialog;
 class Change;
+class GrantVehicleChange;
 class Story;
 class Script;
 class ScriptFactory;

@@ -30,10 +30,6 @@
 using namespace std;
 
 namespace {
-	// 每个成年市民开局尝试分配一辆car的概率(百分比)。
-	constexpr int kCitizenVehicleChance = 20;
-	// 每个组织开局尝试分配truck的次数范围[1, 5]。
-	constexpr int kOrganizationMaxVehicleAttempts = 5;
 	constexpr int kAdultAge = 18;
 
 	// 在这些房间里挑一个空闲且接受category的车位(随机)，没有返回false。
@@ -509,7 +505,7 @@ void Traffic::InitRoutes(Map* map) {
 void Traffic::InitStockedVehicles(Map* map) {
 	CORE_RANDOM_SCOPE("core.traffic");
 	// 没有"主人"、开局就该停在车位上的载具：建筑mod把车位声明成stocked(ParkingSlotSpec::stocked)，开局每个这样的车位停一辆(不挂资产)。
-	// 种类和车型都由车位自己的categories+VehicleFactory决定，这里不认识具体种类；普通停车位的车由AssignVehicles按人分配。
+	// 种类和车型都由车位自己的categories+VehicleFactory决定，这里不认识具体种类；普通停车位的车由脚本的grant_vehicle按人分配(GrantVehicle)。
 	int parkedCount = 0;
 	for (auto& [buildingName, building] : map->GetBuildings()) {
 		if (!building) continue;
@@ -553,45 +549,47 @@ VehicleAsset* Traffic::CreateOwnedVehicle(const string& category, Room* room, in
 	return asset;
 }
 
-void Traffic::AssignVehicles(const Populace& populace, const Society& society) {
-	CORE_RANDOM_SCOPE("core.traffic");
-	// 市民：每个成年人20%概率尝试在自己家所在的建筑里找一个空闲car车位(建筑里任何带车位的房间，
-	// 不看房间类型)，没有就不分配。
-	int citizenVehicles = 0;
-	int currentYear = populace.GetCurrentYear();
-	for (Citizen* citizen : populace.GetCitizens()) {
-		if (!citizen || citizen->GetAge(currentYear) < kAdultAge) continue;
-		if (GetRandom(100) >= kCitizenVehicleChance) continue;
-		Building* building = citizen->GetBuilding();
-		if (!building) continue;
-		Room* room = nullptr;
-		int slotIndex = -1;
-		if (!PickFreeSlot(building->GetRooms(), "car", room, slotIndex)) continue;
-		if (CreateOwnedVehicle("car", room, slotIndex, citizen, nullptr)) citizenVehicles++;
+VehicleAsset* Traffic::GrantVehicle(const string& category, Citizen* citizen, Organization* organization) {
+	if (category.empty() || (!citizen && !organization)) return nullptr;
+	// 候选建筑：市民=家所在的建筑；组织=它所有组合的房间所在的建筑(按遇到的顺序去重)。建筑里任何带车位的房间都算，不看房间类型。
+	vector<Building*> buildings;
+	if (citizen) {
+		if (citizen->IsActive() && citizen->GetBuilding()) buildings.push_back(citizen->GetBuilding());
 	}
-
-	// 组织：在它所有组合(Component)的房间里找带车位的房间，随机1-5次尝试分配truck，找不到空位就停。
-	int organizationVehicles = 0;
-	for (Organization* organization : society.GetOrganizations()) {
-		if (!organization) continue;
-		vector<Room*> parkingRooms;
+	else {
 		for (Component* component : organization->GetComponents()) {
 			if (!component) continue;
 			for (Room* room : component->GetRooms()) {
-				if (room && !room->GetParkingSlots().empty()) parkingRooms.push_back(room);
+				Building* building = room ? room->GetParentBuilding() : nullptr;
+				if (building && find(buildings.begin(), buildings.end(), building) == buildings.end()) buildings.push_back(building);
 			}
 		}
-		if (parkingRooms.empty()) continue;
-		int attempts = 1 + GetRandom(kOrganizationMaxVehicleAttempts);
-		for (int i = 0; i < attempts; i++) {
-			Room* room = nullptr;
-			int slotIndex = -1;
-			if (!PickFreeSlot(parkingRooms, "truck", room, slotIndex)) break;
-			if (CreateOwnedVehicle("truck", room, slotIndex, nullptr, organization)) organizationVehicles++;
+	}
+	vector<Room*> rooms;
+	for (Building* building : buildings) {
+		for (Room* room : building->GetRooms()) {
+			if (room && !room->GetParkingSlots().empty()) rooms.push_back(room);
 		}
 	}
+	Room* room = nullptr;
+	int slotIndex = -1;
+	if (!PickFreeSlot(rooms, category, room, slotIndex)) return nullptr;
+	return CreateOwnedVehicle(category, room, slotIndex, citizen, organization);
+}
 
-	debugf(DebugLevel::Log, "Traffic::AssignVehicles: %d citizen vehicle(s), %d organization vehicle(s).\n", citizenVehicles, organizationVehicles);
+VehicleAsset* Traffic::ApplyGrantVehicle(const GrantVehicleChange& change, const ScriptContext& context) {
+	// 主人就是发出这条Change的脚本的主人：市民的Scheduler脚本或组织脚本，别的脚本发的不认。
+	const Script* script = dynamic_cast<const Script*>(context.self);
+	Citizen* citizen = nullptr;
+	Organization* organization = nullptr;
+	if (script && script->GetOwner()) {
+		if (script->GetOwnerKind() == ScriptOwnerKind::Citizen) citizen = static_cast<Citizen*>(script->GetOwner());
+		else if (script->GetOwnerKind() == ScriptOwnerKind::Organization) organization = static_cast<Organization*>(script->GetOwner());
+	}
+	if (!citizen && !organization) {
+		THROW_EXCEPTION(DataException, "grant_vehicle can only be issued by a citizen (scheduler) or organization script.\n");
+	}
+	return GrantVehicle(ToString(EvaluateExpression(change.GetCategory(), context)), citizen, organization);
 }
 
 void Traffic::InitTransitVehicles() {
@@ -727,6 +725,10 @@ bool Traffic::ApplyChange(const Change* change, const ScriptContext& context) {
 		if (!removeOption->GetCategory().empty() && removeOption->GetCategory() != "vehicle") return false; // 指定了别的类别：不是这个域的
 		Vehicle* target = FindVehicleByName(ToString(EvaluateExpression(removeOption->GetName(), context)));
 		if (target) target->RemoveOption(ToString(EvaluateExpression(removeOption->GetOption(), context)));
+		return true;
+	}
+	case ChangeKind::GrantVehicle: {
+		ApplyGrantVehicle(*static_cast<const GrantVehicleChange*>(change), context);
 		return true;
 	}
 	default:

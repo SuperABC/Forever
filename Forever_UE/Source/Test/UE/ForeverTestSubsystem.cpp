@@ -20,6 +20,7 @@
 #include "Engine/Engine.h"
 #include "UnrealClient.h"
 #include "Camera/CameraActor.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Framework/ForeverLampFrameworkComponent.h"
 #include "map/geometry.h"
 #include "traffic/junction.h"

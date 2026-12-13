@@ -128,6 +128,10 @@ private:
 	int32 RideIndex = 0;
 	double RideStart = 0.0;
 	TArray<float> RideFrames;
+	// 搭乘平稳度：每帧(世界Tick和相机都更新完之后)的相机世界位置、世界帧间隔，和"载具Actor不在Core这一帧的时刻表位置上"的帧数。
+	TArray<FVector> RideCamera;
+	TArray<float> RideWorldDt;
+	int32 RideStaleFrames = 0, RideFollowFrames = 0;
 	// skip：跳SkipDays天(-ForeverTestSkipDays=，默认15，同死亡复活)，记录总耗时和跳时间的分段耗时(AForeverFrameworkActor::GetLastTimeSkipMetrics)。
 	int32 SkipDays = 15;
 	double SkipStart = 0.0;

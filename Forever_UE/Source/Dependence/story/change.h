@@ -23,7 +23,7 @@ enum class ChangeKind : int {
 	PlayerSleep, ChangeWeather, ChangeControl, PickAsset, GrantAsset, DeductAsset,
 	DropAsset, SpawnEffect, SoundEffect, SpawnActor, DestroyAsset, SingleDamage,
 	SatisfyService, AreaDamage, CitizenFlee, SendSms, RequestGet, RequestPost,
-	OpenWidget, CloseWidget,
+	OpenWidget, CloseWidget, GrantVehicle,
 };
 
 // 种类 <-> 脚本里的类型名("set_value"这种)，全工程只有这一张表(change.cpp)。名字不认识返回false。
@@ -1621,4 +1621,23 @@ public:
 
 private:
 	std::string widget;
+};
+
+// 给发出这条Change的脚本的主人(市民的Scheduler脚本=这个市民，组织脚本=这个组织)分配一辆category种类的载具：
+// 市民在家所在的建筑、组织在它的组合(Component)所在的建筑里找一个空闲且接受这个种类的车位，生成车辆(车型在这个种类已启用的
+// 车型里随机)停进去，载具资产挂到主人名下。没有空车位或这个种类没有已启用车型就什么都不做。category是表达式(如"\"car\"")。
+// 在Core的Traffic::ApplyChange执行，见change.md"grant_vehicle"。
+class GrantVehicleChange : public Change {
+public:
+	GrantVehicleChange();
+	GrantVehicleChange(std::string category);
+	virtual ~GrantVehicleChange();
+
+	static constexpr ChangeKind Kind = ChangeKind::GrantVehicle;
+
+	void SetCategory(std::string category);
+	const std::string& GetCategory() const;
+
+private:
+	std::string category;
 };

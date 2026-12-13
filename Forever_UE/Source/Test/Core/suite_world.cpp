@@ -61,7 +61,7 @@ namespace {
 	}
 
 	// 所有stocked车位(机场飞机/港口船，ParkingSlotSpec::stocked)开局都停了车(Traffic::InitStockedVehicles)。
-	// 由人/组织拥有的车才走AssignVehicles，所以这里只验stocked那一侧。机位/船位各有几个是mod的常量(building_airport/building_port)，不在这里复测。
+	// 由人/组织拥有的车走脚本的grant_vehicle，所以这里只验stocked那一侧。机位/船位各有几个是mod的常量(building_airport/building_port)，不在这里复测。
 	void CheckStockedSlots(TestWorld& world) {
 		TestRun& run = TestRun::Get();
 		int airports = 0, ports = 0, stockedSlots = 0, stockedUnparked = 0;

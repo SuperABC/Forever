@@ -189,6 +189,41 @@ UForeverTrafficFrameworkComponent::UForeverTrafficFrameworkComponent() {
 	}
 }
 
+void UForeverTrafficFrameworkComponent::AddCarEntry(Vehicle* vehicle) {
+	if (!vehicle) return;
+	Room* room = vehicle->GetRoom();
+	Building* building = room ? room->GetParentBuilding() : nullptr;
+	if (!room || !building) return; // 不是预置在停车位里的车辆(防御性写法)
+
+	FVector parkedLocation;
+	float worldYaw;
+	GetParkedPose(vehicle, parkedLocation, worldYaw);
+	float worldX = parkedLocation.X, worldY = parkedLocation.Y, worldZ = parkedLocation.Z;
+
+	// 车辆Actor每帧把自己的位置写回Vehicle::SetTransform(UE单位)。读档时这份记录非零就说明
+	// 车被开动过(或至少生成过一次)，按记录的位置生成，不再放回车位。
+	float savedX, savedY, savedZ, savedYaw;
+	vehicle->GetTransform(savedX, savedY, savedZ, savedYaw);
+	if (savedX != 0.f || savedY != 0.f || savedZ != 0.f || savedYaw != 0.f) {
+		worldX = savedX; worldY = savedY; worldZ = savedZ; worldYaw = savedYaw;
+	}
+
+	// 只登记，不生成：TickComponent按玩家距离流式生成/销毁。
+	FCarEntry entry;
+	entry.vehicle = vehicle;
+	entry.name = UTF8_TO_TCHAR(vehicle->GetName().c_str());
+	entry.blueprintPath = UTF8_TO_TCHAR(vehicle->GetBlueprintPath().data());
+	entry.location = FVector(worldX, worldY, worldZ);
+	entry.yaw = worldYaw;
+	carEntries.Add(entry);
+}
+
+void UForeverTrafficFrameworkComponent::RegisterParkedVehicle(Vehicle* vehicle) {
+	// 刚新建的车不可能已经登记过(不查重：开局几千辆，逐个FindCarEntry是平方级)。
+	if (!trafficRef || !vehicle || vehicle->GetRoute()) return;
+	AddCarEntry(vehicle);
+}
+
 void UForeverTrafficFrameworkComponent::GenerateVehicles(Map* map, Traffic* traffic) {
 	if (!map || !traffic) return;
 	mapRef = map;
@@ -245,31 +280,7 @@ void UForeverTrafficFrameworkComponent::GenerateVehicles(Map* map, Traffic* traf
 			continue;
 		}
 
-		Room* room = vehicle->GetRoom();
-		Building* building = room ? room->GetParentBuilding() : nullptr;
-		if (!room || !building) continue; // 不是预置在停车位里的车辆(防御性写法)
-
-		FVector parkedLocation;
-		float worldYaw;
-		GetParkedPose(vehicle, parkedLocation, worldYaw);
-		float worldX = parkedLocation.X, worldY = parkedLocation.Y, worldZ = parkedLocation.Z;
-
-		// 车辆Actor每帧把自己的位置写回Vehicle::SetTransform(UE单位)。读档时这份记录非零就说明
-		// 车被开动过(或至少生成过一次)，按记录的位置生成，不再放回车位。
-		float savedX, savedY, savedZ, savedYaw;
-		vehicle->GetTransform(savedX, savedY, savedZ, savedYaw);
-		if (savedX != 0.f || savedY != 0.f || savedZ != 0.f || savedYaw != 0.f) {
-			worldX = savedX; worldY = savedY; worldZ = savedZ; worldYaw = savedYaw;
-		}
-
-		// 只登记，不生成：TickComponent按玩家距离流式生成/销毁。
-		FCarEntry entry;
-		entry.vehicle = vehicle;
-		entry.name = UTF8_TO_TCHAR(vehicle->GetName().c_str());
-		entry.blueprintPath = UTF8_TO_TCHAR(vehicle->GetBlueprintPath().data());
-		entry.location = FVector(worldX, worldY, worldZ);
-		entry.yaw = worldYaw;
-		carEntries.Add(entry);
+		AddCarEntry(vehicle);
 	}
 
 	// 读档恢复行程状态：存档时正在行驶的车(快照在Vehicle上)接着开，存档时有Actor的车强制生成回来(TickComponent限量处理)。
@@ -1183,11 +1194,11 @@ void UForeverTrafficFrameworkComponent::RefreshGuide() {
 		if (guide.green) {
 			plan = map->PlanPedestrianRouteToGreen(corePlayer ? corePlayer->GetCurrentRoom() : nullptr,
 				feet.X / TRAFFIC_WORLD_SCALE, feet.Y / TRAFFIC_WORLD_SCALE, guide.green, guide.greenCircle,
-				guide.greenEndX, guide.greenEndY);
+				guide.greenEndX, guide.greenEndY, feet.Z / TRAFFIC_WORLD_SCALE);
 		}
 		else {
 			plan = map->PlanPedestrianRoute(corePlayer ? corePlayer->GetCurrentRoom() : nullptr,
-				feet.X / TRAFFIC_WORLD_SCALE, feet.Y / TRAFFIC_WORLD_SCALE, guide.target);
+				feet.X / TRAFFIC_WORLD_SCALE, feet.Y / TRAFFIC_WORLD_SCALE, guide.target, feet.Z / TRAFFIC_WORLD_SCALE);
 		}
 	}
 	else if (const AVehicleElement* vehicle = Cast<AVehicleElement>(pawn)) {
@@ -1560,7 +1571,7 @@ void UForeverTrafficFrameworkComponent::WarmVehicleClasses() {
 		if (entry.blueprintPath.IsEmpty() || donePaths.Contains(entry.blueprintPath)) continue;
 		donePaths.Add(entry.blueprintPath);
 		UClass* vehicleClass = LoadClass<AVehicleElement>(nullptr, *entry.blueprintPath);
-		if (!vehicleClass) continue; // 加载失败的警告留给真正SpawnCar时报
+		if (!vehicleClass || warmedVehicleClasses.Contains(vehicleClass)) continue; // 加载失败的警告留给真正SpawnCar时报；预热过的不再生成
 		warmedVehicleClasses.Add(vehicleClass);
 
 		// 临时生成一辆再销毁：把组件注册/物理体创建(骨骼网格物理资产、Chaos载具)的一次性开销摊到加载界面。

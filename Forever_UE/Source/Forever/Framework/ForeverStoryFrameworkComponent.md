@@ -40,6 +40,8 @@ Story域的UE层接线点。`Core/story`的`Script`/`Story`只做纯C++的匹配
 - **`BroadcastPlayerLocation(event, kind, name, entering, target)`**：玩家进出园区/建筑/房间的Trigger盒回调里调用。先更新系统变量`system.player.zone/building/room`（进入写名字；离开时只有当前值还是这个名字才清空，
   避免"先进B后离开A"的回调顺序把刚写进去的B清掉），再把事件**只发给`target`**（被进出的那个实体自己的Script，为空=没挂脚本）。
 - **`NotifyPuzzleFinished(event)`**：小游戏结束时由`UPuzzleWidget`调用，给`ApplyStartPuzzle`记下的启动脚本（`puzzleOwnerKey`）发`puzzle_result`，事件里是已展平的结果字段，脚本用`$$local.<展平名>`读。
+- **运行时新建脚本补发game_start**(2026-12-13)：`BroadcastGameStart`广播完调`Script::SetStartQueueEnabled(true)`；之后新建的市民/岗位/载具脚本登记进Core的队列，
+  `StartPendingScripts()`(框架每帧和跳时间每一步在`StepWorld`之后调)逐个取出补发，物品和武器脚本跳过，见`Core/story/script.md`"运行时补发game_start"。
 - **资产事件**：`StartAssetScript(asset)`给新资产（含容器内容）补发`game_start`；`NotifyAssetEvent(root, bGet, result, sender)`对root及递归容器内每件资产各发`get_asset`/`lose_asset`
   （先摊平成快照再发，事件处理里的Change可能改动容器；`sender`非空发给执行Change的脚本，为空发给资产自己的脚本；屏幕左上角显示"获取/失去 xxx"，嵌套深度`assetEventDepth`上限8）；
   `NotifyAssetResult`用于没有具体资产实例的失败（只按类型发给`sender`）。

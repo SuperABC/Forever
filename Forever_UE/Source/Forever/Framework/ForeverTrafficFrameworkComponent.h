@@ -41,6 +41,9 @@ public:
 	// AVehicleElement(SpawnRouteVehicle，存进routeVehicles，一直在场景里)；普通小汽车只登记停放位置(carEntries)，
 	// 由TickComponent按玩家距离流式生成/销毁AVehicleElement(全城一次性生成物理车辆负担太重)。
 	void GenerateVehicles(Map* map, Traffic* traffic);
+	// GenerateVehicles之后才新建的停车位车辆(开局game_start里的grant_vehicle，game_start在GenerateVehicles之后广播)：
+	// 登记进carEntries，之后同样按玩家距离流式生成。还没GenerateVehicles就什么都不做(到时候会一并登记)。
+	void RegisterParkedVehicle(Vehicle* vehicle);
 
 	// EnterVehicleChange的真正执行：按名字找(不在场景则强制生成)AVehicleElement，隐藏+despawn-exempt当前pawn、
 	// 记进vehicleElement的previousPawn，Possess过去。找不到车辆/当前没有pawn时打Warning。
@@ -160,6 +163,7 @@ public:
 	JunctionTraffic* GetJunctionTraffic();
 	// 预热停车位车辆(carEntries)的蓝图：每种蓝图提前同步加载(骨骼网格/物理资产/材质/贴图)并临时生成销毁一次(建好物理/组件)，
 	// 免得玩家第一次走近时SpawnCar里现加载卡几秒(大模型如拖网渔船实测2-3秒)。要在GenerateVehicles之后、加载界面里调。
+	// 可以多次调用：已经预热过的蓝图跳过(开局game_start分配完私家车/货车后再调一次)。
 	void WarmVehicleClasses();
 	// 交通时钟（秒）：只在游戏未暂停时累加（暂停=time dilation 0，DeltaTime为0），单帧增量夹到0.25s；
 	// 路口请求的0.1s间隔和1s租约都按它计，不随游戏内时间加速。
@@ -337,6 +341,8 @@ private:
 		double respawnBlockedUntil = 0.0; // 脱困后到这个世界时间前不在原地重新生成
 	};
 	TArray<FCarEntry> carEntries;
+	// 把一辆停车位车辆登记进carEntries(按车位位姿，或读档时记录的位姿)，GenerateVehicles/RegisterParkedVehicle共用。
+	void AddCarEntry(Vehicle* vehicle);
 	// 读档后要强制生成回来的车(存档时有Actor的非线路车)：TickComponent每帧限量处理，不看距离。
 	TArray<FString> pendingRestoreVehicleSpawns;
 	// 没有Actor的车在Core里推算行驶时的移交：进入生成距离后生成Actor交给Controller / 走远后把剩余路径交还Core并销毁Actor。

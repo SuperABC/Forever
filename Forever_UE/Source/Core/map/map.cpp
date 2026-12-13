@@ -3194,6 +3194,7 @@ std::shared_ptr<Map::SearchGraph> Map::AcquireSearchGraph(const NavGraph& graph,
 	vector<char> hasCoord(count, 0);
 	struct EdgeGeom { int from, to; float weight; };
 	vector<EdgeGeom> geoms;
+	std::unordered_set<const Connection*> segmentSeen;
 	for (const auto& [id, edges] : graph) {
 		const int from = built->index[id];
 		for (const auto& [neighborId, connection] : edges) {
@@ -3205,6 +3206,10 @@ std::shared_ptr<Map::SearchGraph> Map::AcquireSearchGraph(const NavGraph& graph,
 			// 坐标：Connection的两端点里id匹配的那个(邻接表里的边可能反向存放)。
 			const Node startNode = connection->GetStart();
 			const Node endNode = connection->GetEnd();
+			if (segmentSeen.insert(connection).second) {
+				built->segments.push_back({ connection, startNode.GetX(), startNode.GetY(), startNode.GetZ(),
+					endNode.GetX(), endNode.GetY(), endNode.GetZ(), !connection->GetControls().empty() });
+			}
 			auto assign = [&](int nodeIdx, int nodeId) {
 				if (hasCoord[nodeIdx]) return;
 				if (startNode.GetId() == nodeId) { built->x[nodeIdx] = startNode.GetX(); built->y[nodeIdx] = startNode.GetY(); hasCoord[nodeIdx] = 1; }
@@ -3476,18 +3481,18 @@ namespace {
 	uint64_t RouteKey(int a, int b);
 }
 
-Map::VehicleRoutePlan Map::PlanPedestrianRoute(Room* startRoom, float x, float y, Room* destRoom) const {
+Map::VehicleRoutePlan Map::PlanPedestrianRoute(Room* startRoom, float x, float y, Room* destRoom, float z) const {
 	return PlanPedestrianRouteFromNode(startRoom ? startRoom->GetNavigationNode() : nullptr, x, y,
-		destRoom ? destRoom->GetNavigationNode() : nullptr);
+		destRoom ? destRoom->GetNavigationNode() : nullptr, z);
 }
 
 Map::VehicleRoutePlan Map::PlanPedestrianRouteToGreen(Room* startRoom, float x, float y, const Green* green, int circleIndex,
-	float targetX, float targetY) const {
+	float targetX, float targetY, float z) const {
 	VehicleRoutePlan plan;
 	if (!green || circleIndex < 0 || circleIndex >= static_cast<int>(green->GetCircles().size())) return plan;
 	const Node* center = green->GetCircles()[circleIndex].centerNode;
 	if (!center) return plan;
-	plan = PlanPedestrianRouteFromNode(startRoom ? startRoom->GetNavigationNode() : nullptr, x, y, center);
+	plan = PlanPedestrianRouteFromNode(startRoom ? startRoom->GetNavigationNode() : nullptr, x, y, center, z);
 	if (plan.status == VehicleRoutePlan::OK) {
 		// 最后一段：圆心 -> 圆内随机点
 		plan.points.push_back(NavPoint{ targetX, targetY, center->GetZ() });
@@ -3504,38 +3509,20 @@ Map::VehicleRoutePlan Map::PlanPedestrianRouteFromGreen(const Green* green, int 
 	return PlanPedestrianRouteFromNode(center, center->GetX(), center->GetY(), destRoom ? destRoom->GetNavigationNode() : nullptr);
 }
 
-Map::VehicleRoutePlan Map::PlanPedestrianRouteFromNode(const Node* startNode, float x, float y, const Node* destNode) const {
+Map::VehicleRoutePlan Map::PlanPedestrianRouteFromNode(const Node* startNode, float x, float y, const Node* destNode, float z) const {
 	VehicleRoutePlan plan;
 	if (!destNode) return plan;
 
-	// 起点候选：给定节点优先；否则按水平距离排序的行人图节点（有出边的才算），逐个试。
-	vector<const Node*> candidates;
-	if (startNode && pedestrianNavGraph.count(startNode->GetId())) {
-		candidates.push_back(startNode);
-	}
-	else {
-		vector<pair<float, const Node*>> nearest;
-		auto consider = [&](const Node* node) {
-			if (!node || !pedestrianNavGraph.count(node->GetId())) return;
-			float dx = node->GetX() - x, dy = node->GetY() - y;
-			nearest.push_back({ dx * dx + dy * dy, node });
-		};
-		for (const Node* node : navAnchorNodes) consider(node);
-		for (const Node* node : GetExterns()) consider(node);
-		sort(nearest.begin(), nearest.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-		for (size_t i = 0; i < nearest.size() && i < 6; i++) candidates.push_back(nearest[i].second);
-	}
-	if (candidates.empty()) return plan;
-
 	auto toPoint = [](const Node* node) { return NavPoint{ node->GetX(), node->GetY(), node->GetZ() }; };
 	std::shared_ptr<SearchGraph> search = AcquireSearchGraph(pedestrianNavGraph, pedestrianSearchGraph);
-	for (const Node* candidate : candidates) {
+	// 从图上一个节点到destNode：带缓存(A->B与B->A同一条，按min->max方向存；命中后按需倒过来；不连通也缓存)。
+	auto planFromNode = [&](const Node* candidate) {
+		VehicleRoutePlan result;
 		if (candidate->GetId() == destNode->GetId()) {
-			plan.status = VehicleRoutePlan::OK;
-			plan.points = { toPoint(candidate) };
-			return plan;
+			result.status = VehicleRoutePlan::OK;
+			result.points = { toPoint(candidate) };
+			return result;
 		}
-		// 缓存：A->B与B->A同一条，按min->max方向存；命中后按需倒过来；不连通也缓存。
 		const int fromId = candidate->GetId(), toId = destNode->GetId();
 		const uint64_t routeKey = RouteKey(fromId, toId);
 		const bool forward = fromId < toId;
@@ -3545,42 +3532,162 @@ Map::VehicleRoutePlan Map::PlanPedestrianRouteFromNode(const Node* startNode, fl
 			if (cached != search->routes.end()) {
 				cached->second.lastHit = routeClock.load();
 				routeHits++;
-				if (cached->second.plan.status != VehicleRoutePlan::OK) continue;
+				if (cached->second.plan.status != VehicleRoutePlan::OK) return cached->second.plan;
 				return forward ? cached->second.plan : ReversePedestrianPlan(cached->second.plan);
 			}
 		}
 		routeMisses++;
-		auto store = [&](const VehicleRoutePlan& result) {
+		auto store = [&](const VehicleRoutePlan& stored) {
 			std::lock_guard<std::mutex> lock(search->cacheMutex);
 			SearchGraph::RouteEntry& entry = search->routes[routeKey];
-			entry.plan = forward ? result : ReversePedestrianPlan(result);
+			entry.plan = forward ? stored : ReversePedestrianPlan(stored);
 			entry.lastHit = routeClock.load();
 		};
 		vector<const Node*> path = FindPedestrianPath(fromId, toId);
 		if (path.empty()) {
-			VehicleRoutePlan none;
-			none.status = VehicleRoutePlan::NO_PATH_TO_DESTINATION;
-			store(none);
-			continue;
+			result.status = VehicleRoutePlan::NO_PATH_TO_DESTINATION;
+			store(result);
+			return result;
 		}
-		plan.status = VehicleRoutePlan::OK;
+		result.status = VehicleRoutePlan::OK;
 		// 沿每条边的曲线采样(曲线路上的行人车道边带控制点，只连节点会切弦)；边双向，起点不是Start就倒着走。
-		plan.points.push_back(toPoint(path.front()));
+		result.points.push_back(toPoint(path.front()));
 		for (size_t i = 0; i + 1 < path.size(); i++) {
 			Connection* edge = FindPedestrianEdge(path[i]->GetId(), path[i + 1]->GetId());
 			if (!edge) {
-				plan.points.push_back(toPoint(path[i + 1]));
-				plan.edges.push_back({ nullptr, static_cast<int>(plan.points.size()) - 2, static_cast<int>(plan.points.size()) - 1 });
+				result.points.push_back(toPoint(path[i + 1]));
+				result.edges.push_back({ nullptr, static_cast<int>(result.points.size()) - 2, static_cast<int>(result.points.size()) - 1 });
 				continue;
 			}
-			AppendConnectionPoints(plan.points, edge, &plan.edges, edge->GetStart().GetId() != path[i]->GetId());
+			AppendConnectionPoints(result.points, edge, &result.edges, edge->GetStart().GetId() != path[i]->GetId());
 		}
-		store(plan);
+		store(result);
+		return result;
+	};
+
+	// 给定起点节点：直接从它出发。
+	if (startNode && pedestrianNavGraph.count(startNode->GetId())) {
+		VehicleRoutePlan result = planFromNode(startNode);
+		if (result.status != VehicleRoutePlan::OK) result.points = { toPoint(startNode) };
+		return result;
+	}
+
+	// 起点是任意位置(走在半路上重新规划、玩家的导航线)：接到离它最近的行人边上(2026-12-13)，不再接"最近的节点"——
+	// 人走在人行道中段时，最近的节点常常是墙后房间的节点(人行道贯通线只在路口和建筑接入点才有节点)，按节点接会直线穿墙进楼、
+	// 再从房间绕出来。给了z(脚底高度，地图单位)就按3D距离比，楼里上下层同一位置的走廊不会接错层。
+	const bool useZ = !std::isnan(z);
+	struct EdgeHit {
+		Connection* edge = nullptr;
+		float t = 0.f;     // 垂足在边上的参数[0,1]
+		NavPoint foot;
+		float distSq = FLT_MAX;
+	};
+	auto distSqTo = [&](float px, float py, float pz) {
+		const float dx = px - x, dy = py - y, dz = useZ ? pz - z : 0.f;
+		return dx * dx + dy * dy + dz * dz;
+	};
+	// 点到线段ab(带高度)的垂足：参数u按水平投影算。
+	auto footOnSegment = [&](const NavPoint& a, const NavPoint& b, float& u, NavPoint& foot) {
+		const float abx = b.x - a.x, aby = b.y - a.y;
+		const float lenSq = abx * abx + aby * aby;
+		u = lenSq > 1e-8f ? std::clamp(((x - a.x) * abx + (y - a.y) * aby) / lenSq, 0.f, 1.f) : 0.f;
+		foot = NavPoint{ a.x + abx * u, a.y + aby * u, a.z + (b.z - a.z) * u };
+		return distSqTo(foot.x, foot.y, foot.z);
+	};
+	// 第一遍：按弦(两端点连线)找最近的kEdgeCandidates条边(扫编译图里的segments，每条Connection一项；只留一个按距离排好的小数组)。
+	constexpr size_t kEdgeCandidates = 8;
+	vector<EdgeHit> hits;
+	hits.reserve(kEdgeCandidates + 1);
+	for (const SearchGraph::Segment& segment : search->segments) {
+		EdgeHit hit;
+		hit.edge = segment.edge;
+		hit.distSq = footOnSegment(NavPoint{ segment.ax, segment.ay, segment.az }, NavPoint{ segment.bx, segment.by, segment.bz }, hit.t, hit.foot);
+		if (hits.size() == kEdgeCandidates && hit.distSq >= hits.back().distSq) continue;
+		auto at = std::upper_bound(hits.begin(), hits.end(), hit.distSq, [](float d, const EdgeHit& h) { return d < h.distSq; });
+		hits.insert(at, hit);
+		if (hits.size() > kEdgeCandidates) hits.pop_back();
+	}
+	if (!hits.empty()) {
+		// 第二遍：带控制点的曲线边按采样折线重算垂足(弦会偏离曲线)。
+		for (EdgeHit& hit : hits) {
+			if (hit.edge->GetControls().empty()) continue; // 只有少数曲线边走这里
+			const int steps = std::clamp(static_cast<int>(ceilf(hit.edge->CalcDistance() / 0.5f)), 2, 64);
+			Node prev = hit.edge->GetPoint(0.f);
+			hit.distSq = FLT_MAX;
+			for (int i = 1; i <= steps; i++) {
+				const Node cur = hit.edge->GetPoint(static_cast<float>(i) / steps);
+				float u;
+				NavPoint foot;
+				const float d = footOnSegment(NavPoint{ prev.GetX(), prev.GetY(), prev.GetZ() }, NavPoint{ cur.GetX(), cur.GetY(), cur.GetZ() }, u, foot);
+				if (d < hit.distSq) {
+					hit.distSq = d;
+					hit.foot = foot;
+					hit.t = (static_cast<float>(i - 1) + u) / steps;
+				}
+				prev = cur;
+			}
+		}
+		std::sort(hits.begin(), hits.end(), [](const EdgeHit& a, const EdgeHit& b) { return a.distSq < b.distSq; });
+
+		auto planLength = [](const vector<NavPoint>& points) {
+			float length = 0.f;
+			for (size_t i = 1; i < points.size(); i++) {
+				const float dx = points[i].x - points[i - 1].x, dy = points[i].y - points[i - 1].y, dz = points[i].z - points[i - 1].z;
+				length += sqrtf(dx * dx + dy * dy + dz * dz);
+			}
+			return length;
+		};
+		// 从最近的边开始：垂足沿边走到起点端或终点端，再接图上的路线，两头取总长短的；两头都到不了就换下一条边。
+		for (const EdgeHit& hit : hits) {
+			VehicleRoutePlan best;
+			float bestCost = FLT_MAX;
+			for (int side = 0; side < 2; side++) {
+				const bool toEnd = side == 1;
+				const Node endpoint = toEnd ? hit.edge->GetEnd() : hit.edge->GetStart();
+				VehicleRoutePlan rest = planFromNode(&endpoint);
+				if (rest.status != VehicleRoutePlan::OK || rest.points.empty()) continue;
+				VehicleRoutePlan candidate;
+				candidate.status = VehicleRoutePlan::OK;
+				candidate.points.push_back(hit.foot);
+				const float t1 = toEnd ? 1.f : 0.f;
+				const int steps = std::clamp(static_cast<int>(ceilf(fabsf(t1 - hit.t) * hit.edge->CalcDistance() / 0.5f)), 1, 64);
+				for (int i = 1; i <= steps; i++) {
+					const Node p = hit.edge->GetPoint(hit.t + (t1 - hit.t) * static_cast<float>(i) / steps);
+					candidate.points.push_back({ p.GetX(), p.GetY(), p.GetZ() });
+				}
+				const int offset = static_cast<int>(candidate.points.size()) - 1; // 端点在合并后的下标(rest.points[0]就是它)
+				candidate.edges.push_back({ hit.edge, 0, offset });
+				for (size_t i = 1; i < rest.points.size(); i++) candidate.points.push_back(rest.points[i]);
+				for (const NavEdge& edge : rest.edges) candidate.edges.push_back({ edge.edge, edge.firstPoint + offset, edge.lastPoint + offset });
+				const float cost = planLength(candidate.points);
+				if (cost < bestCost) {
+					bestCost = cost;
+					best = std::move(candidate);
+				}
+			}
+			if (best.status == VehicleRoutePlan::OK) return best;
+		}
+		plan.status = VehicleRoutePlan::NO_PATH_TO_DESTINATION;
+		plan.points = { hits.front().foot };
 		return plan;
 	}
 
+	// 图里一条边都没有：退回按最近的节点接(有出边的才算)。
+	vector<pair<float, const Node*>> nearest;
+	auto consider = [&](const Node* node) {
+		if (!node || !pedestrianNavGraph.count(node->GetId())) return;
+		nearest.push_back({ distSqTo(node->GetX(), node->GetY(), node->GetZ()), node });
+	};
+	for (const Node* node : navAnchorNodes) consider(node);
+	for (const Node* node : GetExterns()) consider(node);
+	if (nearest.empty()) return plan;
+	sort(nearest.begin(), nearest.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+	for (size_t i = 0; i < nearest.size() && i < 6; i++) {
+		VehicleRoutePlan result = planFromNode(nearest[i].second);
+		if (result.status == VehicleRoutePlan::OK) return result;
+	}
 	plan.status = VehicleRoutePlan::NO_PATH_TO_DESTINATION;
-	plan.points = { toPoint(candidates.front()) };
+	plan.points = { toPoint(nearest.front().second) };
 	return plan;
 }
 

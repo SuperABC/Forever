@@ -12,7 +12,6 @@
 - [ ] **仓库要有收入**：仓储公司(`organization_storage`)现在只有工资和库房房租支出，没有收入；货物进出库时按批发价同价买卖，不赚钱，亏损只能靠增发股票补。要给仓库设计收入，比如按存放量/天向货主收仓储费，或进出库差价（`Basic/society/organization_storage.md`、`Basic/industry/storage_solid.md`、`Core/society/settlement.cpp`）。
 
 - [ ] **日程(scheduler)支持固定数量分配**：现在 `Populace::AssignSchedulers` 只按各 scheduler mod 的 `GetPower` 权重(已限制在[0,1]，见 `Core/common/registry.md`"权重上限")对全体市民按 CDF 抽签。要支持"全城固定 N 个人分配这个 scheduler"(比如只有 1 个人)：先按数量分出这 N 个人，权重再置 0 表示之后不会再有人被分配成它(包括运行时出生/迁入的新市民)。接口形式(新的 static 函数还是数量字段)、挑哪 N 个人、存档里怎么记已分配的人数都还没定。
-- [ ] **载具分配可定制化**：`AssignVehicles` 写死成年市民 20% 概率分一辆 `"car"`、组织随机 1-5 次分 `"truck"`（[traffic.cpp:567-568](Forever_UE/Source/Core/traffic/traffic.cpp:567)、587-588），这是 Core 里仅剩的两个载具种类名。应该由 mod 声明"谁拥有哪类车、概率多少"（比如 `OrganizationMod`/`SchedulerMod` 上的字段，或车辆 mod 注册时带"适用所有者"），Core 只负责找车位和建资产。顺带：这里的成年年龄用的是自己的 `kAdultAge = 18`（35 行），经济和选举用的是可调政策 `GovernmentPolicy::adultAge`，两处会不一致。
 - [ ] **各状态值低的时候加惩罚**：现在只有清醒度掉到 0 会强制睡觉；服务状态(饱食度、短视频等，由 service mod 声明，见 `Forever_UE/Source/Core/society/service.md`)掉到 0% 没有任何后果。要给各状态值低的时候加上惩罚。
 - [ ] **跳时间的时候清掉所有前景和背景对话**：现在跳时间(睡觉、jump_time、清醒度到 0 强制睡觉、死亡复活)不碰对话队列，黑屏期间前景对话还开着、背景对话的计时器照走，跳完以后旧对话还会接着播。跳时间开始时要清掉所有前景和背景对话。
 - [ ] **市民房间内行为**：市民在房间里没有任何活动，没有工作或日程的市民就站在分配到的房间里不动；做的时候房间内寻路要感知家具(现在不感知，靠布局器保证房间中央和门前留空)，房间分区之间也没有隔墙（`citizen.md`、`populace.md`、`CitizenElement.md`、`room.md`）。
@@ -27,7 +26,9 @@
 - [ ] **房屋与车辆的交易**：买卖、过户名下的房产和车辆，以及对应的 event 和 change（原来没实现的 `give_estate`/`remove_estate`/`give_vehicle`/`remove_vehicle` 已删）（`Core/player/asset.md`、`change.md`）。
 - [ ] **转账**：个人、组织、政府之间互相转账的 event 和 change（原来没实现的 `bank_transaction` change 和 `transaction_result` 事件已删）（`Core/society/ledger.md`、`event.md`、`change.md`）。
 - [ ] **截屏路径和默认存档路径可配置**：相机拍照现在存在临时目录 `<项目>/Saved/Photos/`（UE 层 `UForeverWeaponComponent::FireCustom` 注入的截屏回调里写死，打包版在用户本地应用数据目录下，玩家不好找、清缓存可能被删）；存档只有保存/读取时弹的文件对话框，默认文件名 `save.fsav`，没有默认目录。要在 config.json 里能指定游戏截屏目录和默认存档目录（不配时给一个合理的默认，比如"我的文档"下的游戏目录），截屏回调和存档对话框都读它（`ForeverWeaponComponent.md`、`Mod/ForeverSaveSubsystem.md`、`Core/common/config.md`）。
-- [ ] **mod 界面蓝图的后续**（入口 2026-12-10 已做：`UModWidget`、`ShowWidget`/`HideWidget`、`open_widget`/`close_widget`、载具 `hudWidgetClass`，见 `Forever/UI/ModWidget.md`）：界面读不到脚本变量、脚本也不能往已经打开的界面里送数据（原设想的 `widget_message` 事件没做）；界面不进存档；独占界面开着时再开关主程序的面板(手机等)，鼠标会被收走；独占界面不屏蔽游戏输入也不暂停。
+- [ ] **蓝图读数据**：mod 界面蓝图(`UModWidget`)读不到脚本变量（`Forever/UI/ModWidget.md`）。
+- [ ] **Alt 呼出鼠标**：任何情况下按 Alt 都能把鼠标呼出来，防止鼠标被吞(比如独占界面开着时再开关主程序的面板，鼠标会被收走)（`ForeverPlayerController.md`、`Forever/UI/ModWidget.md`）。
+- [ ] **公交车牌**：公交车上没有显示线路的车牌（`Core/traffic/route.md`、`VehicleElement.md`）。
 - [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorComponent.md`）。
 - [ ] **窗户 mesh**：窗户资产有问题已经去掉显示，现在门窗只是墙上的几何缺口（`building.md`、`ForeverBuildingFrameworkComponent.md`）。
 - [ ] **园区内部道路**：园区里的道路没有模型（`ForeverZoneFrameworkComponent.md`）。
@@ -85,6 +86,7 @@
 - [ ] **游戏内地图绘制效果有问题**：M 键打开的地图(`UMapWidget`，用软件光栅 `Canvas` 把地形、大路、园区、建筑、火车线路一次画进一张贴图)现在的绘制效果不对，具体表现待补充（`Forever/UI/MapWidget.md`）。
 - [ ] **斜坡上的桥墩穿模**：公路桥和火车桥的桥墩放在斜坡上时会穿模。现在墩底只在墩中心取一次 `Map::SampleHeight`、墩顶是链上该点的 `topZ`，圆柱整体是竖直的平头平底，所以地形倾斜时上坡一侧会插进地形、下坡一侧会悬空，桥面有坡度时墩顶也会和桥面互相穿插。可以考虑墩底取墩半径范围内的最低地形高度并往下埋一段、墩顶往桥面下方收一点（`Forever/Framework/ForeverRoadnetFrameworkComponent.md`、`ForeverTrafficFrameworkComponent.md` 的 `BuildPiers`，`Core/map/pier.md`）。
 - [ ] **上车后操控的角色被还给 Core**：玩家上车后，原来正在操控的角色不应再交还 Core 托管，否则这个角色在 Core 里死亡或离城后，下车时就没有人可以恢复，玩家下不了车。上车期间应保持该角色仍处于"被玩家操控"状态，直到下车（`ForeverTrafficFrameworkComponent.md`"上车/搭乘/下车"、`CitizenElement.md`）。
+- [ ] **玩家开走通勤中的私家车**：组织任务的车被玩家开走有 `OnTaskVehicleTaken` 处理，市民开车通勤没有对应处理，`ApplyEnterVehicle` 只清了车的导航指令（`ForeverTrafficFrameworkComponent.cpp` 的 `ApplyEnterVehicle`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"）。要改成：①主人已在车里(`CommutePhase::Driving`)：现在通勤行程不结束、也没有导航完成回调，主人永久卡在"在途无位置"、从地图消失。改成在载具的下车点(`VehicleMod` 的 `exitOffset`)把他放下来、结束行程，再给 scheduler 发一个"被抢车" event，由 scheduler 脚本决定他步行去公司、抢车还是别的行为。②主人还在走向车(`CommutePhase::WalkToCar`)：现在行程不取消，玩家下车把车丢在别处后，主人到原停车房"上车"，车会从玩家丢下的位置自己开去目的地(相当于瞬移进远处的车)。改成取消这次开车、直接改成走路去目的地，再给 scheduler 发一个"丢车" event。
 
 ## 安全
 

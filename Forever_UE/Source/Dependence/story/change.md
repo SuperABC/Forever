@@ -4,7 +4,7 @@
 
 `Change`是纯数据类——没有`Apply`之类的虚方法，执行逻辑在调用方按**种类**(`GetKind()`)分派。基类有
 `kind`（`ChangeKind`，构造时由子类传入、之后不变）+ `condition`（控制条件，`std::string`，`GetCondition`/`SetCondition`）。
-目前共56个具体子类(另有`request_get`/`request_post`共用的中间基类`RequestChange`)，每个子类只有字段 + getter/setter + 一个静态常量`Kind`。`GetType()`返回的snake_case字符串就是JSON里的`type`，
+目前共57个具体子类(另有`request_get`/`request_post`共用的中间基类`RequestChange`)，每个子类只有字段 + getter/setter + 一个静态常量`Kind`。`GetType()`返回的snake_case字符串就是JSON里的`type`，
 由种类查表得到。
 
 ## 种类(`ChangeKind`，2026-11-25)
@@ -41,7 +41,7 @@
 
 ## JSON分发
 
-`Core/story/script.h`的`Script::BuildChanges`认全部54种`type`，不认识的`type`直接`THROW_EXCEPTION`（剧情写错应尽早报错）；
+`Core/story/script.h`的`Script::BuildChanges`认全部57种`type`，不认识的`type`直接`THROW_EXCEPTION`（剧情写错应尽早报错）；
 `ApplyChange`链上没人认识的Change则只是不生效（运行时每次匹配后都会走，比解析阶段宽松）。
 2026-11-28删掉了从没实现过的13种(`game_end`/`play_video`/`bank_transaction`/`give_estate`/`remove_estate`/`give_vehicle`/`remove_vehicle`/
 `player_injured`/`player_cured`/`player_ill`/`player_recover`/`change_time`/`change_wanted`)，实现了`remove_value`/`deactivate_milestone`/`remove_npc`/`teleport_player`。
@@ -130,6 +130,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
   UE层`UForeverTrafficFrameworkComponent::NavigateVehicle`执行：请求入队、每帧按`maxVehicleSpawnsPerFrame`处理，必要时生成车辆Actor。
 - `visualize_navigation`(address)：给玩家显示到某个房间(目前只支持房间地址，表达式)的导航线。玩家步行按人行道画，开车按车道画（车到不了的房间画到该建筑1楼外部连接点附近的车道），其它Pawn（公交乘客等）不画；切换操控自动刷新，玩家进入目标房间后消失。UE层`UForeverTrafficFrameworkComponent::StartGuide`执行。
 - 以上全部只能在UE层执行，`AForeverFrameworkActor::ApplyChange`里按种类`switch`转发给对应Component。
+- `grant_vehicle`(category，表达式，如`"\"car\""`)：给发出它的脚本的主人分配一辆这个种类的载具，见下"grant_vehicle"。
 - **注意**：同名的`enter_vehicle`/`leave_vehicle`也是事件类型（见`event.md`），事件是"发生了"的通知，Change是"去做"的指令，
   `BuildEvent`/`BuildChanges`各自识别，互不冲突。
 
@@ -320,6 +321,20 @@ UE层`AForeverFrameworkActor::ApplyTeleportPlayer`执行。
   失败时响应体是`{"error": ...}`，所以原因在`self.t.error`。脚本判断成功写`$$self.t == 200`，按下标读写`$$self.t.addresses[$$($$self.i)]`。
 - **同一个里程碑里按顺序执行**：后面的change执行时才求值，能读到前面请求刚写进去的结果(上面第二行用了第一行的`self.t.name`)。
 - 执行：UE层`AForeverFrameworkActor::ApplyChangeUnguarded`现场构造`RequestImplement`(七个域，不注入截屏回调，所以脚本发`screen capture`拿到503)，交给`Story::ApplyRequest`(Core，只认`RequestHandle`接口，CoreTest直接测)。
+
+## grant_vehicle（2026-12-13，取代Core写死的AssignVehicles）
+
+- 字段只有`category`(表达式，载具种类，如`"\"car\""`、`"\"truck\""`)。主人是**发出这条Change的脚本的主人**：市民的Scheduler脚本=这个市民，
+  组织脚本=这个组织；别的脚本(岗位、载具、门……)发的抛`DataException`(UE里只跳过这一条并警告)。
+- 找车位：市民在家所在的建筑(`Citizen::GetBuilding()`)、组织在它所有组合(`Component`)的房间所在的建筑里，任何带车位的房间都算，
+  随机挑一个空闲且`Accepts(category)`的车位；车型在这个种类已启用的车型里随机(`VehicleFactory::GetIdsByCategory`)。没有空位或没有已启用车型就什么都不做。
+  生成的车停进车位，`VehicleAsset`挂到主人资产列表(`Traffic::GrantVehicle`)。
+- 执行：Core的`Traffic::ApplyChange`→`ApplyGrantVehicle`。UE层`AForeverFrameworkActor::ApplyChangeUnguarded`拦下来直接调`ApplyGrantVehicle`，
+  拿到新车后`UForeverTrafficFrameworkComponent::RegisterParkedVehicle`登记进流式生成列表——开局game_start在`GenerateVehicles`之后才广播，不补登记新车永远不会出现。
+- 现在的用法(都在game_start里)：`citizen_common.script`的`common_grant_car`按`$$self.age >= 18`(Core写的周岁，见`Core/populace/populace.md`"脚本里的self.age")只给成年人、且再按50%概率(`$$system.random % 2 == 0`)给一辆`car`(按市民顺序先到先得，车位停满为止)；
+  `organization_trucks.script`的`trucks_grant`用`for_range`给3~6辆`truck`(`3 + $$system.random % 4`)，汉堡厂和仓储公司的`milestoneNames`带它。
+- 开局之后发也行：新车的脚本由运行时补发收到game_start(载具脚本的"上车"选项是game_start里加的)，见`Core/story/script.md`"运行时补发game_start"。
+  迁入/出生的市民同样会补发到`common_grant_car`，家所在建筑有空车位就分到一辆。
 
 ## open_widget / close_widget（2026-12-10）
 

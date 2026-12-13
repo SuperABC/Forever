@@ -8,6 +8,7 @@
 
 #include "story/milestone.h"
 
+#include <deque>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -56,6 +57,14 @@ public:
 	// 只给Story的系统变量池(system.)打开：之后读system.random每次返回一个新的非负整数[0, 2^30)，
 	// 从core.story种子流取(CoreTest同种子可复现，UE里事件顺序有扰动不保证一致)。2026-12-12。
 	void SetRandomSource(bool value) { randomSource = value; }
+
+	// ---- 运行时新建脚本的game_start补发(script.md"运行时补发game_start"，2026-12-13) ----
+	// 开局广播完game_start(或读档恢复完脚本)后打开：之后构造的每个Script都登记进待补发队列，析构时自动摘掉；
+	// UE层每帧用PopPendingStart逐个取出补发game_start(迁入/出生的市民、扩招的岗位、新分配的载具……)。关闭时清空队列。
+	static void SetStartQueueEnabled(bool enabled);
+	static bool IsStartQueueEnabled();
+	// 取出最早登记的一个，没有返回nullptr。逐个取(而不是一次取走整批)：补发时脚本里的Change可能删掉队列里后面的脚本，析构会把它摘掉。
+	static Script* PopPendingStart();
 
 	void SetValue(const std::string& name, const ValueType& value) override;
 
@@ -125,6 +134,9 @@ private:
 	static std::unordered_map<std::string, FileCache> caches;
 	// 当前存活的Script实例数，ClearCache据此判断能不能安全释放Milestone。
 	static int liveCount;
+	// 运行时新建脚本的game_start补发队列，见SetStartQueueEnabled。
+	static bool startQueueEnabled;
+	static std::deque<Script*> pendingStarts;
 
 	std::unordered_map<std::string, MilestoneNode> milestones; // Milestone*引用缓存，不持有所有权
 	std::vector<MilestoneNode*> actives; // 活动里程碑

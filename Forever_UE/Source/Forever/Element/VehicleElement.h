@@ -350,6 +350,8 @@ private:
 	void UpdateLights();
 	// 线路车运动学、没被控制器接管：位姿跟着Core时刻表走(见SetKinematicMode)。
 	bool IsFollowingRoute() const;
+	// 玩家正操控的是步行人物，并且在车身包围盒附近(跟时刻表走的线路车只在这时推人)。
+	bool IsPlayerCharacterNear() const;
 
 	// 通用水体受力：每帧在Tick里调(bApplyWaterPhysics、在模拟物理时)，按采样点算浮力/水阻/角阻尼。
 	void ApplyWaterForces();
@@ -374,6 +376,8 @@ private:
 	bool bKinematicMode = false;
 	// SetKinematicMode 关掉了载具移动组件的 Tick(ResumePhysics 时打开)。
 	bool bMovementTickPaused = false;
+	// SetKinematicMode 逐个关掉的碰撞体下标(物理资产里类型是 Simulated 的，SetSimulatePhysics(false) 关不掉)，ResumePhysics 时打开。
+	TArray<int32> kinematicStoppedBodies;
 	// 线路车运动学期间关了车身重叠事件、动画只在可见时更新(见 SetKinematicMode)，LeaveRouteLiteMode 恢复。
 	bool bRouteLiteMode = false;
 	uint8 savedAnimTickOption = 0; // EVisibilityBasedAnimTickOption(头文件里不引 SkinnedMeshComponent.h)

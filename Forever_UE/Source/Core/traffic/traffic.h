@@ -34,15 +34,18 @@ public:
 
 	void Init(Map* map);
 
-	// 给市民和组织分配载具(开局一次，读档不调用——载具和归属随存档恢复)：成年市民各20%概率在自己家所在
-	// 建筑里找空闲car车位，组织在自己组合的带车位房间里随机1-5次找空闲truck车位；生成车辆和VehicleAsset
-	// (Traffic持有)，挂到所有者资产列表。必须在人口和社会生成之后调用，详见traffic.md。
-	void AssignVehicles(const Populace& populace, const Society& society);
+	// 给一个市民或一个组织(二选一)分配一辆category种类的载具(grant_vehicle change)：市民在家所在的建筑里、组织在它的
+	// 组合(Component)所在的建筑里找一个空闲且接受这个种类的车位(随机)，生成车辆(车型在这个种类已启用的车型里随机)停进去，
+	// VehicleAsset(Traffic持有)挂到所有者资产列表。没有空车位或这个种类没有已启用车型返回nullptr。详见traffic.md"载具分配"。
+	VehicleAsset* GrantVehicle(const std::string& category, Citizen* citizen, Organization* organization);
+	// 执行grant_vehicle change：主人=发出它的脚本的主人(市民的Scheduler脚本/组织脚本，别的脚本发的抛DataException)，
+	// category按表达式求值后调GrantVehicle。ApplyChange走这里；UE层直接调它拿到新车，好登记进流式生成列表。
+	VehicleAsset* ApplyGrantVehicle(const GrantVehicleChange& change, const ScriptContext& context);
 
 	// 读档用：存档里的载具资产所有者(市民/组织下标)在交通读档时人口/社会还没恢复，先记下，
 	// 人口和社会恢复之后调用这个，按下标把VehicleAsset建出来并挂回所有者；下标越界的丢弃。
 	void ResolveVehicleAssets(const Populace& populace, const Society& society);
-	// 这个Traffic是不是从存档恢复的(读档后不再AssignVehicles)。
+	// 这个Traffic是不是从存档恢复的。
 	bool WasRestoredFromSave() const { return restoredFromSave; }
 
 	// ---- 开车通勤（详见traffic.md"通勤"）----

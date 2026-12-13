@@ -20,6 +20,11 @@
 #include "traffic/traffic.h"
 #include "story/story.h"
 #include "story/script.h"
+#include "story/change.h"
+#include "story/event.h"
+#include "story/expression.h"
+#include "populace/citizen.h"
+#include "populace/scheduler.h"
 #include "polit/polit.h"
 #include "common/implement.h"
 #include "player/player.h"
@@ -149,6 +154,84 @@ namespace {
 		}
 		return to_string(ids.size()) + ":" + HexString(h);
 	}
+
+	// for_range循环体里的local：循环变量优先，其余转给外层local(同AForeverFrameworkActor里的同名类)。
+	class ForRangeLocalEvent : public Event {
+	public:
+		ForRangeLocalEvent(const Event* outer, string name, int value) : outer(outer), name(move(name)), value(value) {}
+		virtual const string& GetType() const override {
+			static const string type = "for_range";
+			return type;
+		}
+		virtual bool GetLocalValue(const string& key, const ValueReceiver& receive) const override {
+			if (key == name) { receive(ValueType(value)); return true; }
+			return outer ? outer->GetLocalValue(key, receive) : false;
+		}
+	private:
+		const Event* outer;
+		string name;
+		int value;
+	};
+
+	// 测试世界里执行脚本Change：先求condition、展开for_range(同UE的AForeverFrameworkActor::ApplyChange)，其余交给Core各域，
+	// 谁认识谁处理；只有UE能做的(create_timer、npc_navigate……)没人认识，直接跳过。
+	void ApplyCoreChange(TestWorld& world, const Change* change, const ScriptContext& context) {
+		if (!change) return;
+		if (!change->GetCondition().empty() && !EvaluateExpressionBool(change->GetCondition(), context)) return;
+		if (auto* forRange = ChangeCast<ForRangeChange>(change)) {
+			string key = forRange->GetVar();
+			const bool selfVar = key.rfind("self.", 0) == 0;
+			if (selfVar) key = key.substr(5);
+			else if (key.rfind("local.", 0) == 0) key = key.substr(6);
+			const int from = ToInt(EvaluateExpression(forRange->GetFrom(), context));
+			const int to = ToInt(EvaluateExpression(forRange->GetTo(), context));
+			int step = forRange->GetStep().empty() ? 1 : ToInt(EvaluateExpression(forRange->GetStep(), context));
+			if (step == 0) step = 1;
+			int iterations = 0;
+			for (int value = from; step > 0 ? value <= to : value >= to; value += step) {
+				if (++iterations > 1000) break;
+				ScriptContext childContext = context;
+				ForRangeLocalEvent loopLocal(context.local, key, value);
+				if (selfVar) { if (context.self) context.self->SetValue(key, ValueType(value)); }
+				else childContext.local = &loopLocal;
+				if (!forRange->GetUntil().empty() && EvaluateExpressionBool(forRange->GetUntil(), childContext)) break;
+				for (const Change* child : forRange->GetChanges()) ApplyCoreChange(world, child, childContext);
+			}
+			return;
+		}
+		if (world.map) world.map->ApplyChange(change, context);
+		if (world.populace) world.populace->ApplyChange(change, context);
+		if (world.society) world.society->ApplyChange(change, context);
+		if (world.industry) world.industry->ApplyChange(change, context);
+		if (world.traffic) world.traffic->ApplyChange(change, context);
+		if (world.story) world.story->ApplyChange(change, context);
+		if (world.player) world.player->ApplyChange(change, context);
+	}
+
+	// 开局game_start只发给组织脚本和市民的Scheduler脚本(UE里全部脚本都发；这里只要这两类，私家车/货车由它们的grant_vehicle分配)。
+	// 顺序同UE的ForEachScript：先组织，后市民。
+	void BroadcastGameStart(TestWorld& world) {
+		world.populace->RefreshScriptAges(*world.player->GetTime()); // 同UE：开局广播前按开局时刻刷新self.age
+		RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+		auto run = [&](Script* script) {
+			if (!script) return;
+			GameStartEvent event;
+			ScriptContext context;
+			context.self = script;
+			context.system = world.story->GetSystemScript();
+			context.global = world.story->GetGlobalScript();
+			context.local = &event;
+			for (const ScriptAction& action : script->MatchEvent(&event, context, &request)) {
+				if (const Change* const* change = get_if<const Change*>(&action)) ApplyCoreChange(world, *change, context);
+			}
+		};
+		for (Organization* organization : world.society->GetOrganizations()) {
+			if (organization) run(organization->GetScript());
+		}
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (citizen && citizen->GetScheduler()) run(citizen->GetScheduler()->GetScript());
+		}
+	}
 }
 
 bool BuildWorld(TestWorld& world, int mapSize, string& error) {
@@ -194,12 +277,13 @@ bool BuildWorld(TestWorld& world, int mapSize, string& error) {
 	if (!stage("assets", [&] {
 		world.map->BuildEstateAssets();
 		world.society->SetGovernmentAssets(world.map->GetStatedEstateAssets());
-		world.traffic->AssignVehicles(*world.populace, *world.society);
 	})) return false;
 	if (!stage("story", [&] {
 		world.story = new Story();
 		world.story->Init();
 	})) return false;
+	// 组织/市民脚本的game_start：私家车和货车在这里由grant_vehicle分配(同游戏开局)。
+	if (!stage("game_start", [&] { BroadcastGameStart(world); })) return false;
 	// 政治域放最后：党派随机流独立，不影响前面各阶段的签名。没启用任何党派时只是绑定默认政策。
 	if (!stage("polit", [&] {
 		RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);

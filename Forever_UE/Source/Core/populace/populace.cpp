@@ -336,6 +336,7 @@ void Populace::AssignSchedulers() {
 		string selected = PickSchedulerId();
 		if (selected.empty()) return;
 		citizen->SetScheduler(new Scheduler(&schedulerFactory, &scriptFactory, selected, citizen));
+		WriteScriptAge(citizen);
 	}
 }
 
@@ -346,6 +347,7 @@ Citizen* Populace::SpawnCitizen(const string& name, GENDER_TYPE gender, int birt
 	if (!avatar.empty()) citizen->SetAvatar(avatar);
 	string selected = schedulerId.empty() ? PickSchedulerId() : schedulerId;
 	citizen->SetScheduler(new Scheduler(&schedulerFactory, &scriptFactory, selected, citizen));
+	WriteScriptAge(citizen);
 	citizens.push_back(citizen);
 	return citizen;
 }
@@ -380,6 +382,19 @@ Citizen* Populace::SpawnNewborn(const Citizen* surnameFrom, const Time& birthday
 const vector<Citizen*>& Populace::GetCitizens() const { return citizens; }
 int Populace::GetCurrentYear() const { return currentYear; }
 void Populace::SetCurrentYear(int year) { currentYear = year; }
+
+void Populace::RefreshScriptAges(const Time& now) {
+	for (Citizen* citizen : citizens) {
+		Script* script = citizen && citizen->GetScheduler() ? citizen->GetScheduler()->GetScript() : nullptr;
+		if (script) script->SetValue("age", ValueType(citizen->GetAge(now)));
+	}
+}
+
+void Populace::WriteScriptAge(Citizen* citizen) const {
+	Script* script = citizen && citizen->GetScheduler() ? citizen->GetScheduler()->GetScript() : nullptr;
+	if (!script) return;
+	script->SetValue("age", ValueType(hasLastTickTime ? citizen->GetAge(lastTickTime) : citizen->GetAge(currentYear)));
+}
 
 bool Populace::HasDueTimers(const Time& currentTime) const {
 	return (!jobTimerSet.empty() && std::get<0>(*jobTimerSet.begin()) <= currentTime)
@@ -424,6 +439,9 @@ void Populace::Tick(const Time& currentTime, bool crossedDay,
 	}
 	lastTickTime = currentTime;
 	hasLastTickTime = true;
+
+	// 跨天刷新脚本里的self.age(过生日的人加一岁；读档后第一帧也是跨天，旧存档没有self.age的在这里补上)。
+	if (crossedDay) RefreshScriptAges(currentTime);
 
 	if (crossedDay) {
 		// 死亡/离城的人(IsActive为false)不再排工作和日程的计划，到点的旧计时器也不执行。

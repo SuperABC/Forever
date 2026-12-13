@@ -94,7 +94,7 @@
 
 `AddAsset/RemoveAsset/GetAssets`：列表里只能放`mobility`为`Estate`/`Vehicle`的`Asset*`（`EstateAsset`归`Map`、
 `VehicleAsset`归`Traffic`，市民不拥有）。市民可以有不动产（`Map::BuildEstateAssets`按归属挂上，只记最高层）和`car`
-载具（`Traffic::AssignVehicles`给成年人20%概率分配）。不存档：不动产由owner推导，载具随traffic段存所有者下标。
+载具（市民脚本开局发`grant_vehicle`，在家所在建筑里找空车位，见`traffic.md`"载具分配"）。不存档：不动产由owner推导，载具随traffic段存所有者下标。
 
 ## 走路速度倍率（2026-11-19）
 `GetWalkSpeedFactor()=walkSpeedScale×walkSpeedJitter`：`walkSpeedScale`是脚本给的`speed`(npc_navigate/assign_task每次执行都重设，省略=1.0，下限0无上限)，

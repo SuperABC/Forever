@@ -58,7 +58,7 @@ Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从
 - 先`++latestWalkRequest[citizen]`得到请求序号；`DrainPathResults`丢弃序号过期的异步结果，
   避免旧导航的结果晚到把新路线盖掉。`TeleportCitizen`也递增序号来作废在途结果。
 - **起点**：在路上（`GetTransitPosition`：Actor控制器有指令，或Core在推算）从**当前位置**起算，
-  后台用`Map::PlanPedestrianRoute(nullptr, x, y, dest)`接到最近的行人图节点，路径第一个点补上当前位置；
+  后台用`Map::PlanPedestrianRoute(nullptr, x, y, dest, z)`接到最近的行人边(垂足，沿边走到端点再按图走；2026-12-13以前接最近的节点，会穿墙进楼)，路径第一个点补上当前位置；
   不在路上用`currentRoom`的`GetNavigationNode()`，已经在目的地房间直接返回。
   新路线取代旧路线（`ACitizenElement::WalkTo`先`ClearCommands`），中途目标从未"到达"过，不会误发`npc_arrive`。
 - **没有可用导航节点**：没有Dijkstra可算，同步`ApplyWalkResult(..., 空路径)`。

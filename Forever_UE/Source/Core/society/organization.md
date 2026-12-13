@@ -142,8 +142,8 @@ Change，是为将来"组织级调度"（比如发工资）预留的接口，不
 ## 资产
 
 `AddAsset/RemoveAsset/GetAssets`：只存`mobility`为`Estate`/`Vehicle`的`Asset*`，不拥有所有权（`VehicleAsset`归`Traffic`），不存档。
-组织不能拥有不动产（房产`owner`只能是市民，`stated`=政府），实际只会有`truck`载具：`Traffic::AssignVehicles`在组织所有组合
-(`Component`)的带车位房间里随机1-5次找空闲truck车位分配，见`traffic.md`。
+组织不能拥有不动产（房产`owner`只能是市民，`stated`=政府），载具由组织脚本发`grant_vehicle`分配：在组织所有组合
+(`Component`)所在的建筑里找空闲车位，现在是汉堡厂和仓储公司开局各3~6辆truck(`organization_trucks.script`)，见`traffic.md`"载具分配"。
 
 ## 依赖关系
 

@@ -9,7 +9,7 @@
 - 开局资金20万元、10个股东各10%、分红比例0.5、日薪100元，同其它组织。
 - 定员：每间`room_storage_solid`固定1个`job_warehouse_keeper`(不按房间容纳量、不随利润扩缩)。
 - **目前只花钱没有收入**(用户2026-12-08定)：支出是工资和库房房租；货物进出库时Society按批发价自动付款/收款，同价买进卖出不赚钱。亏损时照通用规则`DistressIssue`增发股票补钱。仓储收入(仓储费之类)见TODO.md。
-- 没有Script(`milestoneNames`为空)。
+- Script只有`milestoneNames={"organization_trucks"}`(2026-12-13)：开局`grant_vehicle`分配3~6辆truck，停在固体仓库的货车车位。有了Script会被Economy当成卖家，但不提供任何服务，不卖东西。
 
 ## 依赖关系
 

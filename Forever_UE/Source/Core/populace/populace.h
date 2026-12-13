@@ -71,6 +71,10 @@ public:
 	int GetCurrentYear() const;
 	// 跳时间跨年时由框架同步(年龄=currentYear-出生年)，随人口段存档。
 	void SetCurrentYear(int year);
+
+	// 把每个市民的周岁(Citizen::GetAge(now)，按生日)写进他Scheduler脚本的self.age，脚本按年龄判断用(如只给成年人分车)。
+	// Tick每次跨天自己刷新；新建的市民(SpawnCitizen/开局分配Scheduler)当场写一次；开局广播game_start之前由框架再按开局时刻刷新一次。
+	void RefreshScriptAges(const Time& now);
 	// 开局（Init跑完）时的市民总数，迁入机制以它为基准。状态，随人口段存档。
 	int GetInitialPopulation() const { return initialPopulation; }
 
@@ -91,6 +95,8 @@ private:
 	void AssignSchedulers();
 	// 按SchedulerFactory::GetPower加权随机选一个Scheduler类型，没有注册任何类型时返回空串。
 	std::string PickSchedulerId() const;
+	// 写一个市民的self.age：有Tick过的时刻按它(按生日)，否则按currentYear-出生年(开局之前，开局广播前会再刷新)。
+	void WriteScriptAge(Citizen* citizen) const;
 
 	// 引用Registry里的全局Factory(见common/registry.md)，构造函数初始化列表里绑定。
 	NameFactory& nameFactory;

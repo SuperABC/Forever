@@ -64,9 +64,10 @@ namespace {
 		"request_post",
 		"open_widget",
 		"close_widget",
+		"grant_vehicle",
 	};
 	constexpr int kChangeKindCount = static_cast<int>(sizeof(kChangeKindNames) / sizeof(kChangeKindNames[0]));
-	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::CloseWidget) + 1, "kChangeKindNames must list every ChangeKind");
+	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::GrantVehicle) + 1, "kChangeKindNames must list every ChangeKind");
 }
 
 const string& ChangeKindName(ChangeKind kind) {
@@ -1925,4 +1926,26 @@ void CloseWidgetChange::SetWidget(std::string widget) {
 
 const std::string& CloseWidgetChange::GetWidget() const {
 	return widget;
+}
+
+GrantVehicleChange::GrantVehicleChange() :
+	Change(Kind), category() {
+
+}
+
+GrantVehicleChange::GrantVehicleChange(std::string category) :
+	Change(Kind), category(move(category)) {
+
+}
+
+GrantVehicleChange::~GrantVehicleChange() {
+
+}
+
+void GrantVehicleChange::SetCategory(std::string category) {
+	this->category = move(category);
+}
+
+const std::string& GrantVehicleChange::GetCategory() const {
+	return category;
 }

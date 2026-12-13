@@ -68,7 +68,7 @@ struct ParkingSlotSpec {
 	float spacing = 0.f;
 	std::vector<std::string> categories;
 	// true=开局由Traffic::InitStockedVehicles在每个切出的车位里预置一辆车(从categories里随机选种类再选车型，不挂资产)，
-	// 用于没有"主人"的载具(机场的飞机、港口的船)；false=车位留给Traffic::AssignVehicles按市民/组织所有权分配。
+	// 用于没有"主人"的载具(机场的飞机、港口的船)；false=车位留给脚本的grant_vehicle(Traffic::GrantVehicle)按市民/组织所有权分配。
 	bool stocked = false;
 	// true=这个车位不接公路(船位、机位这类):layout里不给它画车行连接,车位节点不进车行导航图,公路上的车开不进来也开不出去。
 	// false(默认)=普通停车位,必须经layout的车行连接接进车行图。Core只认这个标记,不认识具体载具种类。

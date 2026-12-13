@@ -20,6 +20,7 @@
 
 #include "common/handle.h"
 
+#include <limits>
 #include <string>
 #include <vector>
 #include <utility>
@@ -435,15 +436,18 @@ public:
 	VehicleRoutePlan PlanVehicleLeg(int fromNodeId, int toNodeId) const;
 
 	// 市民导航测试用：从任意起点规划一条到destRoom的行人折线（地图单位）。startRoom非空且有
-	// 行人导航节点 -> 从该房间节点出发；否则从(x,y)最近的几个行人图节点里挑第一个能走到
-	// 目的地的。points是各导航节点坐标（含起点节点和目的房间节点），起点==终点时只有一个点。
+	// 行人导航节点 -> 从该房间节点出发；否则(x,y[,z])接到离它最近的行人边上：points第一个点是垂足，沿这条边走到
+	// 它的一个端点(两头取总长短的)再接图上的路线(2026-12-13，以前是接最近的节点，人行道中段会接到墙后的房间节点)。
+	// z=脚底高度(地图单位)，NaN=不知道(只按水平距离比)。起点==终点时只有一个点。
 	//   OK：points是完整折线。
 	//   NO_PATH_TO_DESTINATION：找到了起点节点但图不连通，points只含这个起点节点。
 	//   NO_ROAD_CONNECTION：行人图里没有任何可用起点节点，points为空。
-	VehicleRoutePlan PlanPedestrianRoute(Room* startRoom, float x, float y, Room* destRoom) const;
+	VehicleRoutePlan PlanPedestrianRoute(Room* startRoom, float x, float y, Room* destRoom,
+		float z = std::numeric_limits<float>::quiet_NaN()) const;
 
-	// 同PlanPedestrianRoute，但起点/终点直接给节点：startNode非空且有出边就从它出发，否则按(x,y)找最近的行人节点；destNode必须非空。
-	VehicleRoutePlan PlanPedestrianRouteFromNode(const Node* startNode, float x, float y, const Node* destNode) const;
+	// 同PlanPedestrianRoute，但起点/终点直接给节点：startNode非空且有出边就从它出发，否则按(x,y,z)接最近的行人边；destNode必须非空。
+	VehicleRoutePlan PlanPedestrianRouteFromNode(const Node* startNode, float x, float y, const Node* destNode,
+		float z = std::numeric_limits<float>::quiet_NaN()) const;
 
 	// 行人路线缓存(只缓存行人，车辆因为车位每次不同不缓存)：按(起点节点,终点节点)存完整折线，A->B和B->A共用一条(行人边都是双向的，
 	// 反向命中时把点序和edges倒过来)，不连通的结果也缓存。25游戏小时(kPedestrianRouteCacheLifetime)内没被命中的条目由Tick清掉，
@@ -462,7 +466,7 @@ public:
 	// 到绿化区第circleIndex个圆：图上走到圆心，再追加最后一段圆心->(targetX,targetY)(圆内随机点，调用方用
 	// Green::RandomPointInCircle取)。startRoom/(x,y)含义同PlanPedestrianRoute。绿化区没连路/圆没有导航节点返回NO_ROAD_CONNECTION。
 	VehicleRoutePlan PlanPedestrianRouteToGreen(Room* startRoom, float x, float y, const Green* green, int circleIndex,
-		float targetX, float targetY) const;
+		float targetX, float targetY, float z = std::numeric_limits<float>::quiet_NaN()) const;
 
 	// 从绿化区第circleIndex个圆出发(离开绿化区：先到圆心再按导航图走)，终点是room。
 	VehicleRoutePlan PlanPedestrianRouteFromGreen(const Green* green, int circleIndex, Room* destRoom) const;
@@ -675,6 +679,9 @@ private:
 		std::vector<float> x, y;                 // 节点坐标(启发值用)
 		std::vector<std::vector<Arc>> adjacency;
 		float heuristicScale = 0.f;              // 启发值=scale*水平直线距离；0=不用启发(缺坐标)，scale<=1保证不高估
+		// 每条Connection一项(双向登记的只算一次)：端点坐标+是否带控制点。从任意位置接最近的行人边时线性扫它，不用每次拷贝Node。
+		struct Segment { Connection* edge; float ax, ay, az, bx, by, bz; bool curved; };
+		std::vector<Segment> segments;
 		uint64_t revision = 0;                   // 编译时NavGraph::revision，和当前不同就重建
 		// 行人完整路线缓存(只行人图用)：key=(min(a,b),max(a,b))，plan按min->max方向存；status!=OK表示不连通(也缓存)。lastHit=游戏秒。
 		struct RouteEntry { VehicleRoutePlan plan; double lastHit = 0; };
