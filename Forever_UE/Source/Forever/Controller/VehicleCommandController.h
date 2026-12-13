@@ -207,6 +207,13 @@ public:
 	// 恢复前进后至少开出这么远（或3秒）才重新检测，免得刚倒完还没开回导航线又触发。
 	UPROPERTY(EditAnywhere, Category = "Recover")
 	float recoverGraceDistance = 300.f;
+	// 卡住脱困：想往前开、没被前车/路口/障碍要求停，却几乎不动持续这么久(秒)，就按偏离修正同样的方式倒车再走
+	// (撞上树/墙/路边的东西)。车翻了倒不出来，等远离玩家切回运动学。
+	UPROPERTY(EditAnywhere, Category = "Recover")
+	float blockedRecoverSeconds = 4.f;
+	// 卡住脱困时至少倒这么远再看车头对没对准(车头本来就对着路，不倒一段就会原地再撞上去)。
+	UPROPERTY(EditAnywhere, Category = "Recover")
+	float blockedReverseDistance = 300.f;
 
 	// 到达循环里的节点后停靠多久（真实秒），给外面拼指令用；具体多久由子类的GetDwellSeconds决定。
 	float GetStopDwellSeconds(int32 nodeId) const { return GetDwellSeconds(nodeId); }
@@ -304,6 +311,7 @@ private:
 	// 物理行驶时的偏离检测+倒车修正。返回true=本帧输入已经由修正发出，调用方直接返回。
 	bool TickDeviationRecovery(AVehicleElement* vehicle, float deltaTime, float speed, bool bTrafficStopping);
 	void ResetDeviationRecovery();
+	void BeginRecovery(bool bBlocked);
 	void HoldStill(AVehicleElement* vehicle);
 	void UpdateExecMode(AVehicleElement* vehicle);
 	void SwitchToKinematic(AVehicleElement* vehicle);
@@ -349,6 +357,8 @@ private:
 	float recoverReversed = 0.f;     // 本次修正已倒的距离
 	float recoverStuckSeconds = 0.f;
 	FVector recoverAnchor = FVector::ZeroVector; // 宽限期的起点
+	bool bRecoverFromBlocked = false; // 这次倒车是卡住脱困触发的(不是偏离)
+	float blockedSeconds = 0.f;       // 想开却不动累计了多久
 
 	bool bKinematic = false;
 	float kinSpeed = 0.f;

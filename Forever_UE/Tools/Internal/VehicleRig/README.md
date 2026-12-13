@@ -111,11 +111,37 @@ $env:VEHICLE_WHEEL_RADIUS = "34.4"
 | Class Defaults → Wheels → **Wheel Radius** | 轮子半径，取脚本输出的半径（前后不同取平均）；0 = 沿用默认 35 |
 | Class Defaults → Mass → **Center Of Mass Offset** | 重心偏移（车身局部）；高车 Z 取负下移防侧翻，公交 `(0,0,-60)`；全 0 = 不动 |
 | Class Defaults → Line → **Line Controller Class** | 这种车跑线路时用的控制器，每种载具选自己的；公交选 `BusController`。留空 = 线路上的这种车不切物理、也不能"按线路运行"（轿车、货车留空） |
+| 组件 Lamps / SpotLight + 事件 SetLightBrightness | 车灯：不手搭，用下面的车灯流程生成；规则见 `Source/Forever/Element/VehicleElement.md`"车灯" |
 | CameraBoom | Z 偏移按车高调（轿车 100、货车 130）、Target Arm Length（货车 800） |
 
 `Wheel Radius` 和 `Center Of Mass Offset` 在基类 `BeginPlay` 里应用（用 `SetWheelRadius` 按轮位覆盖，不用为每种车型建轮子蓝图子类）。基类里没有任何车型特判。
 
 父类要**直接**选 `VehicleElement`，不要从别的载具蓝图派生：子蓝图会继承父蓝图上填的所有值（轮骨名、`Line Controller Class` 等），以后在父蓝图上调任何值都会连带影响它。
+
+### 车灯（不用开编辑器，2026-12-13）
+
+主程序只在亮度变化时调载具蓝图的 `SetLightBrightness(Brightness, Kinematic)` 事件(夜里且车在用 = 1，否则 0；远处的线路车 Kinematic = true)，灯怎么亮全在蓝图里，和路灯一样。现有载具蓝图里的灯由下面的流程生成：
+
+- 组件 `Lamps`：灯罩静态网格，挂 `CarMesh`，无碰撞、不投影。网格是**从原模型里拆出来的灯罩面**(复制一份沿法线外推 0.5cm)，按用途分槽，材质 `/Game/Asset/Vehicle/MI_VehicleLamp_<Head|Tail|Red|Green>`，自发光 = 颜色 × 强度 × 自定义图元数据第 0 位。
+- 组件 `SpotLight`(前大灯/着陆灯/探照灯)：挂 `CarMesh`，默认隐藏、不投影。
+- 事件图：`SetLightBrightness` → `Lamps.SetCustomPrimitiveDataFloat(0, Brightness)` → 每个 SpotLight `SetVisibility(Brightness > 0 且 不是 Kinematic)`。没有刹车灯。
+- 只给网格的线路车(火车，mod 没给蓝图，主程序拼车，不调事件)：灯罩面直接并进那个网格，用常亮的 `MI_VehicleLamp_<槽>Always`，白天环境亮看不出来，晚上显出来。
+
+每种车挑哪些面、真实光源放哪写在 `vehicle_lamps.py` 的 `VEHICLES` 表里(规则说明在那里和 `make_lamp_mesh.py` 的 `select`)。流程(第 1、3、4 步在 UE 里无界面跑，先关掉编辑器；日志前缀和 "done ok" 见各脚本开头)：
+
+1. **车灯材质**(全项目一份，改了才重跑)：`make_lamp_material.py`。
+2. **导出网格**：`export_vehicle_meshes.py` 把各车在 UE 里的网格导出成 `Saved/VehicleLamps/<key>.fbx`(顶点就是车身本地坐标)，表里 `textures` 的贴图也导出(火车的自发光贴图)。
+3. **挑灯罩面**(普通 Python，依赖 Pillow)：`python make_lamp_mesh.py --explore <key> [--box=xmin,xmax,ymin,ymax,zmin,zmax]` 列材质和盒子里的零件，找灯在哪；写好规则后 `python make_lamp_mesh.py [key ...]` 生成 `Saved/VehicleLamps/<key>_lamps.json`。
+4. **建网格、配蓝图**：`set_vehicle_lights.py`。蓝图的事件图整张清空重建(原来只有蓝图自带的三个占位事件；有别的节点会停下不覆盖)，可重复跑。只给网格的车把灯罩并进网格：已经并过(网格里有 `Lamp` 开头的槽)会停下，要重做先 `git checkout --` 恢复那个网格资产。
+5. **坦克**(Test mod)：第 4 步只建灯罩网格 `/Test/T-34-85/Models/SM_T34_Lamps`，组件和事件在 `Forever_Mod/Test/UE/Test/Scripts/make_tank_blueprints.py` 里(它整张生成坦克的事件图)，接着在主工程里跑它；打包版要再跑 Test 迷你工程的 `pak.bat`。
+
+```powershell
+& "C:\Workspace\UE5\Engine\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "C:\Workspace\UE5\Projects\Forever\Forever_UE\Forever.uproject" -ExecutePythonScript="C:/Workspace/UE5/Projects/Forever/Forever_UE/Tools/Internal/VehicleRig/set_vehicle_lights.py" -unattended -stdout -FullStdOutLogOutput -nosplash
+```
+
+环境变量 `VEHICLE_LIGHTS_ONLY=key1,key2` 只处理这几种车(第 2、4 步都认)。
+
+2026-12-13 各车挑的面：轿车/Cicada/Generic 按原灯罩材质(前后同一个材质的按 x 正负分)；货车前灯按材质，**模型没有尾灯**，在货箱后板下角各加了一块 18x10cm 的双面矩形(2026-12-12 用户同意过"没有的就在合适位置加上面片")；公交前灯按材质、尾灯是车尾两侧的灯具零件；飞机左翼尖红、右翼尖绿、垂尾后缘白，两盏着陆灯；船桅杆左右的灯板红/绿、桅顶白，一盏探照灯；坦克前装甲两个大灯朝前的那面，两盏前大灯；火车两端车头下方左右两条灯条(约 35x8cm，按模型自发光贴图挑)+上方左右各上下两个小方灯的镜片面(约 8x10cm，按朝向+块大小挑；2026-12-13 之前只按贴图挑，只挑到小方灯上一两个三角形，几乎看不见)，+X 端白、-X 端红。尾灯材质不带绿、强度从 80 降下来(带一点绿、亮度高时被色调映射成橙色)，具体强度用户在调。
 
 ## 六、在 Basic 里注册车型（C++）
 

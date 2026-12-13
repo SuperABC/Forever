@@ -10,7 +10,6 @@
 
 class APlayerController;
 class AVehicleElement;
-class ATransitVehicleElement;
 class Station;
 class Green;
 class Route;
@@ -38,8 +37,8 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
 
-	// 由AForeverFrameworkActor在traffic->Init(map)之后调用一次。GetRoute()非空的公共交通车辆立刻生成
-	// ATransitVehicleElement(存进activeTransitVehicles)；普通小汽车只登记停放位置(carEntries)，
+	// 由AForeverFrameworkActor在traffic->Init(map)之后调用一次。GetRoute()非空的线路车立刻生成
+	// AVehicleElement(SpawnRouteVehicle，存进routeVehicles，一直在场景里)；普通小汽车只登记停放位置(carEntries)，
 	// 由TickComponent按玩家距离流式生成/销毁AVehicleElement(全城一次性生成物理车辆负担太重)。
 	void GenerateVehicles(Map* map, Traffic* traffic);
 
@@ -49,7 +48,7 @@ public:
 	// 恢复，再发一次事件会让script重复处理)。
 	void ApplyEnterVehicle(const FString& vehicleName, APlayerController* controller, bool bSilent = false);
 
-	// board_vehicle Change的真正执行：搭乘线路上的车(ATransitVehicleElement)。和ApplyEnterVehicle
+	// board_vehicle Change的真正执行：搭乘线路上的车(搭乘模式的AVehicleElement)。和ApplyEnterVehicle
 	// 同一套(隐藏原pawn、记previousPawn、Possess)，区别是搭乘者只有鼠标视角、车自己跑。bSilent同上。
 	void ApplyBoardVehicle(const FString& vehicleName, APlayerController* controller, bool bSilent = false);
 
@@ -57,12 +56,12 @@ public:
 	// 所在的任何载具，非空=只在玩家正在这辆里才执行。bForce=true(force_leave)时驾驶者也不做遮挡判定。
 	void ApplyLeaveVehicle(const FString& vehicleName, APlayerController* controller, bool bForce);
 
-	// 线路车的运动学Actor(按Vehicle::GetName()查)，找不到返回nullptr。
-	ATransitVehicleElement* FindTransitElement(const FString& vehicleName) const;
+	// 线路车的Actor(按Vehicle::GetName()查，运动学和物理段是同一个)，找不到返回nullptr。
+	AVehicleElement* FindRouteElement(const FString& vehicleName) const;
 
 	// ---- 线路车的远近切换（见 ForeverTrafficFrameworkComponent.md） ----
-	// 载具蓝图指定了线路控制器(AVehicleElement::lineControllerClass)的线路车：远处（地形 linePhysicsLodLevel 级 LOD
-	// 范围外）是运动学的 ATransitVehicleElement（Core 时刻表），范围内换成物理 AVehicleElement + 那个控制器按站序循环；
+	// 线路车一直是同一个 AVehicleElement：远处（地形 linePhysicsLodLevel 级 LOD 范围外）运动学地按 Core 时刻表走；
+	// 载具蓝图指定了线路控制器(AVehicleElement::lineControllerClass)的，范围内打开物理、交给那个控制器按站序循环；
 	// 停着的这种车由"测试运行"交给同一种控制器。没指定控制器的线路车一直是运动学的。本组件不认识任何具体的控制器类。
 
 	// 线路控制器的进站/出站（物理段由 Controller 判定，运动学段由 Core 时刻表发，同一时刻只有一个发出方）。
@@ -76,11 +75,9 @@ public:
 	void StartVehicleLineRun(const FString& vehicleName);
 	void StopVehicleLineRun(const FString& vehicleName);
 
-	// 线路车处于物理段时的物理 Actor，没有返回 nullptr。
-	AVehicleElement* FindLinePhysicsElement(const FString& vehicleName) const;
-	// 线路车是否当前是物理段 Actor；搭乘需要。不在物理段时强制切换（不看距离），失败返回 nullptr。
+	// 线路车切到物理段（搭乘需要）：还在时刻表上就强制切换（不看距离），失败返回 nullptr。
 	AVehicleElement* EnsureLinePhysicsElement(const FString& vehicleName);
-	// 这辆车是不是线路车（有物理类、能做远近切换）。
+	// 这辆车是不是能做远近切换的线路车（载具蓝图指定了线路控制器）。
 	bool IsSwitchableRouteVehicle(const FString& vehicleName) const;
 
 	// 线路车在这个地形 LOD 级别内用物理（默认 4：LOD4 范围外 Chaos 地形碰撞太粗糙，物理不可靠）。
@@ -104,7 +101,7 @@ public:
 
 	// AVehicleElement::ExitVehicle按Q调用：按车身transform+VehicleMod的exitOffset算下车点，ECC_Pawn胶囊体
 	// sweep检测遮挡(坑见.cpp)，被挡住就打印拒绝提示、不下车；否则恢复previousPawn，车辆本身不销毁。
-	// 搭乘者(ATransitVehicleElement/搭乘模式的物理线路车)也走这条流程但不做遮挡判定；bForce=true(长按Q/force_leave)时
+	// 搭乘者(搭乘模式的线路车)也走这条流程但不做遮挡判定；bForce=true(长按Q/force_leave)时
 	// 驾驶者也不做，改用FindForceExitLocation在车周围找一个站得下人的空位。
 	void ExitVehicle(APlayerController* controller, bool bForce = false);
 
@@ -246,23 +243,20 @@ private:
 		FString name;
 		bool bRouteVehicle = false;             // 有 Core 时刻表的线路车
 		bool bDetached = false;                 // 线路车已退出时刻表（停止运行/测试运行过），由 Controller 持有
-		bool bNoPhysics = false;                // 没有物理类/没有站序，永远运动学
-		UClass* physicsClass = nullptr;         // AVehicleElement 蓝图子类，线路车的物理表示
-		TWeakObjectPtr<ATransitVehicleElement> kinematic;
-		TWeakObjectPtr<AVehicleElement> element;
+		bool bNoPhysics = false;                // 站点没接上路网等原因切不了物理，永远运动学
+		TWeakObjectPtr<AVehicleElement> element; // 线路车一直是这一个 Actor（运动学/物理切换不换）
+
 		TWeakObjectPtr<AVehicleCommandController> controller; // 这辆车的蓝图指定的线路控制器
 	};
 	TMap<FString, FLineVehicleState> lineVehicleStates;
-	// FLineVehicleState::physicsClass 是裸指针，LoadClass 出来的蓝图类没有别的引用，GC 后会悬空（SpawnActor 时崩溃），
-	// 所以另存一份 UPROPERTY 让 GC 看得见。
-	UPROPERTY()
-	TSet<TObjectPtr<UClass>> linePhysicsClasses;
 	// WarmVehicleClasses加载出来的停车位车辆蓝图类，另存UPROPERTY防止GC回收(回收了第一次生成又要重新加载)。
 	UPROPERTY()
 	TSet<TObjectPtr<UClass>> warmedVehicleClasses;
 	TMap<int32, Station*> stationByNodeId; // 辅助导航节点 id -> 车站，FireStopEvent 用
 
 	void UpdatePhysicsHandoff();
+	// 生成线路车的 Actor（运动学，按时刻表走）：有载具蓝图用蓝图，没有就用 AVehicleElement 本身 + SetupMeshOnly。
+	AVehicleElement* SpawnRouteVehicle(Vehicle* vehicle);
 	// 脱困：线路车卡住时，把Core时刻表进度推到当前这一腿的终点(下一站)并收回物理Actor，之后按时刻表位置重新切物理。
 	// 停靠中/脱离时刻表/玩家在开的不处理，返回false。
 	bool TeleportLineVehicleToNextStop(const FString& vehicleName);
@@ -384,14 +378,13 @@ private:
 	// bCheckSpace：生成点被别的车占着就不生成（返回nullptr，下次再试），流式生成用；脚本/上车等强制生成不检查。
 	AVehicleElement* SpawnCar(FCarEntry& entry, bool bCheckSpace = false);
 
-	// Vehicle::GetName()→当前活着的AVehicleElement(含物理段的线路车)，上车按名字反查用。
+	// Vehicle::GetName()→当前活着的AVehicleElement(含物理段的线路车；运动学的线路车在routeVehicles里)，上车按名字反查用。
 	UPROPERTY()
 	TMap<FString, TObjectPtr<AVehicleElement>> activeVehicles;
 
-	// Vehicle::GetName()→对应的ATransitVehicleElement(线路上的运动学公共交通车辆)，持有引用防止被GC，
-	// FindTransitElement按名字查。
+	// Vehicle::GetName()→线路车的AVehicleElement(运动学和物理段同一个)，持有引用防止被GC，FindRouteElement按名字查。
 	UPROPERTY()
-	TMap<FString, TObjectPtr<ATransitVehicleElement>> activeTransitVehicles;
+	TMap<FString, TObjectPtr<AVehicleElement>> routeVehicles;
 
 	// mesh路径→轨道ISM(每种mesh一个，RF_Transient，不进存档，每次开局/读档重新铺)。
 	UPROPERTY()

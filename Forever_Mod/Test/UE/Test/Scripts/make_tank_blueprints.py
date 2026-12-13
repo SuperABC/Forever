@@ -10,6 +10,8 @@
 #                                           右键瞄准(镜头移到炮塔顶，屏幕中心出准星)、C 键自由环视(炮塔不跟镜头)、排气烟
 #   UI/WBP_TankHud                          HUD(父类主程序的 ModWidget)：右上角显示车速。填在坦克蓝图的 hudWidgetClass 里，玩家上车自动显示
 #   UI/WBP_TankCrosshair                    准星：屏幕正中心，右键瞄准时坦克蓝图显示/关掉它
+#   (车灯)                                  坦克蓝图里的 Lamps 灯罩组件 + 两盏 SpotLight + SetLightBrightness 事件；灯罩网格 Models/SM_T34_Lamps
+#                                           由主工程的 Tools/Internal/VehicleRig/set_vehicle_lights.py 建，要先跑它
 # 节点图和界面蓝图靠主工程的编辑器模块 ForeverTools 的 unreal.ForeverBlueprintTools / ForeverWidgetTools 生成(见 Forever_UE/Source/ForeverTools/ForeverTools.md)。
 # 设计、可调参数、已知限制见 Forever_Mod/Test/Cpp/Test/vehicle_tank.md；骨骼和轮子位置来自 Saved/TankRig/rig.json(make_tank_glb.py 写的)。
 #
@@ -87,6 +89,14 @@ EXPLOSION_ATTENUATION = ('(bAttenuate=True,bSpatialize=True,DistanceAlgorithm=Na
 TRACK_LINK_PITCH = 17.2    # 履带板节距，厘米(72 块一圈)
 WHEEL_RADIUS = 48.0        # 负重轮的物理半径：轮心离地高度(模型轮子半径 43.9 + 履带板厚度)，这样履带底面正好贴地
 SHELL_SPEED = 8000.0       # 炮弹蓝图自己的默认初速度(脚本里 spawn_actor 的 speed 会覆盖)
+# 车灯(主程序在夜里、车在用时调 SetLightBrightness，见 Forever_UE/Source/Forever/Element/VehicleElement.md "车灯")：
+# 灯罩网格是从坦克模型里拆出来的车头大灯玻璃，由主工程的 Forever_UE/Tools/Internal/VehicleRig/set_vehicle_lights.py 建(要先跑它)；
+# 真实光源两盏，放在两个大灯玻璃前面一点，朝前稍微往下照；远处运动学(bKinematic)时不开。
+LAMP_MESH = ROOT + '/Models/SM_T34_Lamps'
+HEADLIGHTS = (('HeadLightL', (200.0, -51.0, 102.0)), ('HeadLightR', (200.0, 67.0, 103.0)))   # 车体坐标，厘米(车头 +X、右 +Y)
+HEADLIGHT_PITCH = -6.0
+HEADLIGHT_INTENSITY = 3000.0   # 坎德拉
+HEADLIGHT_RADIUS = 3000.0      # 衰减半径，厘米
 
 # 炮弹命中后直接执行的 Change(写法同 .script 的 "changes")：特效和音效都是 Test 自己的资产。
 SHELL_HIT_CHANGES = (
@@ -552,6 +562,25 @@ def make_tank(rig, wheel_class, exhaust_system, widgets):
         exhaust.set_editor_property('auto_activate', False)
         exhaust.set_editor_property('relative_scale3d', unreal.Vector(1.0, 1.0, 1.0))
 
+    # ---- 车灯：灯罩(静态网格，自发光读自定义图元数据第 0 位)和一盏前大灯(默认隐藏、不投影) ----
+    lamps = need(tools.add_component(bp, unreal.StaticMeshComponent, 'Lamps', 'CarMesh', 'None'), 'Lamps component')
+    lamps.set_editor_property('static_mesh', need(unreal.EditorAssetLibrary.load_asset(LAMP_MESH), LAMP_MESH + ' (run set_vehicle_lights.py in the main project first)'))
+    lamps.set_editor_property('cast_shadow', False)
+    lamps.set_collision_profile_name('NoCollision')
+    lamps.set_editor_property('can_ever_affect_navigation', False)
+    for name, location in HEADLIGHTS:
+        headlight = need(tools.add_component(bp, unreal.SpotLightComponent, name, 'CarMesh', 'None'), name + ' component')
+        headlight.set_editor_property('relative_location', unreal.Vector(*location))
+        headlight.set_editor_property('relative_rotation', unreal.Rotator(roll=0.0, pitch=HEADLIGHT_PITCH, yaw=0.0))
+        headlight.set_editor_property('intensity_units', unreal.LightUnits.CANDELAS)
+        headlight.set_editor_property('intensity', HEADLIGHT_INTENSITY)
+        headlight.set_editor_property('attenuation_radius', HEADLIGHT_RADIUS)
+        headlight.set_editor_property('inner_cone_angle', 15.0)
+        headlight.set_editor_property('outer_cone_angle', 35.0)
+        headlight.set_editor_property('light_color', unreal.Color(255, 240, 215, 255))
+        headlight.set_editor_property('cast_shadows', False)
+        headlight.set_editor_property('visible', False)
+
     # ---- 变量 ----
     def variable(name, kind, default):
         need(tools.add_variable(bp, name, kind, default), 'variable ' + name)
@@ -777,6 +806,14 @@ def make_tank(rig, wheel_class, exhaust_system, widgets):
         'bSweep': 'false', 'bTeleport': 'false'})
     g.chain((steps, 'then_5'), set_alpha, set_arm, set_boom)
 
+    # ---- 车灯：灯罩亮度 = Brightness；前大灯在亮着且不是运动学(远处)时显示 ----
+    lights = g.event('SetLightBrightness')
+    set_lamps = g.call(unreal.PrimitiveComponent, 'SetCustomPrimitiveDataFloat', {'self': g.get('Lamps'), 'DataIndex': '0', 'Value': (lights, 'brightness')})
+    show = g.value(M, 'BooleanAND', {
+        'A': g.value(M, 'Greater_DoubleDouble', {'A': (lights, 'brightness'), 'B': '0.0'}),
+        'B': g.value(M, 'Not_PreBool', {'A': (lights, 'bKinematic')})})
+    g.chain(lights, set_lamps, *[g.call(unreal.SceneComponent, 'SetVisibility', {'self': g.get(name), 'bNewVisibility': show}) for name, _ in HEADLIGHTS])
+
     return g.finish(), left, right
 
 
@@ -809,7 +846,7 @@ def main():
         need(expected in tank_dump, 'tank graph has %r' % expected)
     need(tank.get_editor_property('hud_widget_class') == widgets['hud'], 'hud_widget_class default')
     need(abs(tank.get_editor_property('water_buoyancy_ratio') - WATER_BUOYANCY) < 1e-3, 'water_buoyancy_ratio default')
-    for expected in ('ControlFreeLook', 'bFreeLook', 'ShowWidget', 'HideWidget', 'WBP_TankCrosshair', 'AccelTorque', 'BrakeTorque', 'SlopeTorque', 'GetWaterImmersion', 'WaterThrustGain', 'in  bAccelChange = true'):
+    for expected in ('SetLightBrightness', 'in  DataIndex = 0', 'Get HeadLightL', 'Get HeadLightR', 'bNewVisibility', 'ControlFreeLook', 'bFreeLook', 'ShowWidget', 'HideWidget', 'WBP_TankCrosshair', 'AccelTorque', 'BrakeTorque', 'SlopeTorque', 'GetWaterImmersion', 'WaterThrustGain', 'in  bAccelChange = true'):
         need(expected in tank_dump, 'tank graph has %r' % expected)
     for expected in ('GetOwnerActor', 'in  B = 0.036', 'Get SpeedText', 'in  InText <-'):   # 引擎自带函数的节点标题是本地化的，只比对引脚
         need(expected in hud_dump, 'hud graph has %r' % expected)

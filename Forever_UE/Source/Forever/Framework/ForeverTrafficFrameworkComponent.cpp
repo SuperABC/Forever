@@ -5,7 +5,6 @@
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Element/VehicleElement.h"
-#include "Element/TransitVehicleElement.h"
 #include "Element/CitizenElement.h"
 #include "Controller/VehicleCommandController.h"
 #include "traffic/junction.h"
@@ -223,46 +222,25 @@ void UForeverTrafficFrameworkComponent::GenerateVehicles(Map* map, Traffic* traf
 		if (!vehicle) continue;
 
 		if (vehicle->GetRoute()) {
-			// 公共交通车辆：不需要换算世界坐标，Tick里直接读vehicle->GetTransform()驱动，生成时原点占位。
-			UClass* transitClass = ATransitVehicleElement::StaticClass();
-			const string& blueprintPath = vehicle->GetBlueprintPath();
-			UClass* loaded = nullptr; // 蓝图只加载这一次，transit类与物理表示的判断共用
-			if (!blueprintPath.empty()) {
-				FString path = UTF8_TO_TCHAR(blueprintPath.data());
-				// 线路车的mod可以同时带可驾驶的BP(继承AVehicleElement，停车位驾驶和近处物理段用)：加载出来不是
-				// ATransitVehicleElement的子类就忽略，路线车仍用默认的ATransitVehicleElement。
-				loaded = LoadClass<APawn>(nullptr, *path);
-				if (loaded && loaded->IsChildOf(ATransitVehicleElement::StaticClass())) {
-					transitClass = loaded;
-				}
-			}
+			// 线路车：一直在场景里，远处运动学地按Core时刻表走(AVehicleElement::Tick自己读位姿)。
+			AVehicleElement* element = SpawnRouteVehicle(vehicle);
+			if (!element) continue;
+			const FString routeVehicleName = UTF8_TO_TCHAR(vehicle->GetName().c_str());
 
-			ATransitVehicleElement* transitElement = GetWorld()->SpawnActor<ATransitVehicleElement>(
-				transitClass, FVector::ZeroVector, FRotator::ZeroRotator);
-			if (!transitElement) continue;
-
-			transitElement->Init(vehicle);
-			FString transitName = UTF8_TO_TCHAR(vehicle->GetName().c_str());
-			activeTransitVehicles.Add(transitName, transitElement);
-
-			// 线路车在玩家附近（地形 LOD 范围内）换不换成物理表示，由它的载具蓝图自己声明：蓝图是 AVehicleElement 子类、
-			// 并且指定了线路控制器(lineControllerClass)才换，换过去之后由那个控制器开。这里不看线路/站点/载具是什么
-			// 种类，也不看线路走不走路网。
-			UClass* physicsClass = (loaded && loaded->IsChildOf(AVehicleElement::StaticClass())) ? loaded : nullptr;
-			if (physicsClass && GetDefault<AVehicleElement>(physicsClass)->lineControllerClass.Get()) {
-				linePhysicsClasses.Add(physicsClass); // 控制器类被这个蓝图的默认对象引用着，跟着它一起不被GC
+			// 线路车在玩家附近（地形 LOD 范围内）切不切物理，由它的载具蓝图自己声明：指定了线路控制器(lineControllerClass)才切，
+			// 切过去之后由那个控制器开。这里不看线路/站点/载具是什么种类，也不看线路走不走路网。
+			if (element->lineControllerClass.Get()) {
 				FLineVehicleState state;
 				state.vehicle = vehicle;
-				state.name = transitName;
+				state.name = routeVehicleName;
 				state.bRouteVehicle = true;
-				state.physicsClass = physicsClass;
-				state.kinematic = transitElement;
-				lineVehicleStates.Add(transitName, state);
+				state.element = element;
+				lineVehicleStates.Add(routeVehicleName, state);
 			}
-			else if (physicsClass && !reportedNoLineController.Contains(physicsClass)) {
-				reportedNoLineController.Add(physicsClass);
+			else if (!element->IsMeshOnly() && !reportedNoLineController.Contains(element->GetClass())) {
+				reportedNoLineController.Add(element->GetClass());
 				UE_LOG(LogTemp, Log, TEXT("UForeverTrafficFrameworkComponent::GenerateVehicles: 载具蓝图 %s 没有指定线路控制器(Line Controller Class)，用它的线路车一直是运动学的，不切物理。"),
-					*physicsClass->GetPathName());
+					*element->GetClass()->GetPathName());
 			}
 			continue;
 		}
@@ -714,52 +692,64 @@ void UForeverTrafficFrameworkComponent::ApplyEnterVehicle(const FString& vehicle
 	}
 }
 
-ATransitVehicleElement* UForeverTrafficFrameworkComponent::FindTransitElement(const FString& vehicleName) const {
-	const TObjectPtr<ATransitVehicleElement>* found = activeTransitVehicles.Find(vehicleName);
+AVehicleElement* UForeverTrafficFrameworkComponent::FindRouteElement(const FString& vehicleName) const {
+	const TObjectPtr<AVehicleElement>* found = routeVehicles.Find(vehicleName);
 	return found ? found->Get() : nullptr;
+}
+
+AVehicleElement* UForeverTrafficFrameworkComponent::SpawnRouteVehicle(Vehicle* vehicle) {
+	if (!vehicle || !GetWorld()) return nullptr;
+	FActorSpawnParameters params;
+	params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	// mod给了载具蓝图就用它(和停车位里的这种车同一个蓝图)；没给(或加载失败)就用AVehicleElement本身，
+	// 在组件注册之前由SetupMeshOnly挂上transitMeshPath的网格(没有网格就是立方体)。
+	UClass* vehicleClass = nullptr;
+	const string& blueprintPath = vehicle->GetBlueprintPath();
+	if (!blueprintPath.empty()) {
+		vehicleClass = LoadClass<AVehicleElement>(nullptr, UTF8_TO_TCHAR(blueprintPath.c_str()));
+		if (!vehicleClass) {
+			UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::SpawnRouteVehicle: 线路车 %s 的载具蓝图加载失败(%s)，改用transitMeshPath的网格"),
+				UTF8_TO_TCHAR(vehicle->GetName().c_str()), UTF8_TO_TCHAR(blueprintPath.c_str()));
+		}
+	}
+	if (!vehicleClass) {
+		vehicleClass = AVehicleElement::StaticClass();
+		params.CustomPreSpawnInitalization = [vehicle](AActor* actor) { CastChecked<AVehicleElement>(actor)->SetupMeshOnly(vehicle); };
+	}
+
+	float x, y, z, yaw;
+	vehicle->GetTransform(x, y, z, yaw);
+	AVehicleElement* element = GetWorld()->SpawnActor<AVehicleElement>(vehicleClass,
+		FVector(x, y, z) * TRAFFIC_WORLD_SCALE, FRotator(vehicle->GetPitch(), yaw, 0.f), params);
+	if (!element) return nullptr;
+	element->Init(vehicle, nullptr);
+	element->SetKinematicMode(true);
+	routeVehicles.Add(UTF8_TO_TCHAR(vehicle->GetName().c_str()), element);
+	return element;
 }
 
 void UForeverTrafficFrameworkComponent::ApplyBoardVehicle(const FString& vehicleName, APlayerController* controller, bool bSilent) {
 	if (!controller) return;
 
-	// 能切物理的线路车：搭乘的是物理车（玩家一定在地形 LOD 范围内），线路控制器继续按引用开。
-	if (IsSwitchableRouteVehicle(vehicleName)) {
-		AVehicleElement* lineElement = EnsureLinePhysicsElement(vehicleName);
-		APawn* riderPawn = controller->GetPawn();
-		if (!lineElement || !riderPawn || riderPawn == lineElement) {
-			UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::ApplyBoardVehicle: 线路车的物理表示不可用 %s"), *vehicleName);
-			return;
-		}
-		if (ACitizenElement* citizenElement = Cast<ACitizenElement>(riderPawn)) {
-			citizenElement->SetDespawnExempt(true);
-		}
-		riderPawn->SetActorHiddenInGame(true);
-		riderPawn->SetActorEnableCollision(false);
-		lineElement->SetPreviousPawn(riderPawn);
-		lineElement->SetRideMode(true);
-		controller->Possess(lineElement);
-		if (!bSilent) FireVehicleEvent(lineElement->GetVehicle(), true, "ride");
+	// 能切物理的线路车先切到物理（玩家一定在地形 LOD 范围内），线路控制器继续按引用开；其余的在运动学状态下搭乘。
+	AVehicleElement* lineElement = IsSwitchableRouteVehicle(vehicleName) ? EnsureLinePhysicsElement(vehicleName) : FindRouteElement(vehicleName);
+	Vehicle* lineVehicle = lineElement ? lineElement->GetVehicle() : nullptr;
+	APawn* riderPawn = controller->GetPawn();
+	if (!lineVehicle || !lineVehicle->IsBoardable() || !riderPawn || riderPawn == lineElement) {
+		UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::ApplyBoardVehicle: 找不到可搭乘的线路车 %s"), *vehicleName);
 		return;
 	}
-
-	ATransitVehicleElement* transitElement = FindTransitElement(vehicleName);
-	if (!transitElement || !transitElement->CanBoard()) {
-		UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::ApplyBoardVehicle: 找不到可搭乘的载具 %s"), *vehicleName);
-		return;
-	}
-
-	APawn* currentPawn = controller->GetPawn();
-	if (!currentPawn || currentPawn == transitElement) return;
-
 	// 和ApplyEnterVehicle同一套：隐藏原pawn、解除距离销毁豁免要在下车时配对做。
-	if (ACitizenElement* citizenElement = Cast<ACitizenElement>(currentPawn)) {
+	if (ACitizenElement* citizenElement = Cast<ACitizenElement>(riderPawn)) {
 		citizenElement->SetDespawnExempt(true);
 	}
-	currentPawn->SetActorHiddenInGame(true);
-	currentPawn->SetActorEnableCollision(false);
-	transitElement->SetPreviousPawn(currentPawn);
-	controller->Possess(transitElement);
-	if (!bSilent) FireVehicleEvent(transitElement->GetVehicle(), true, "ride");
+	riderPawn->SetActorHiddenInGame(true);
+	riderPawn->SetActorEnableCollision(false);
+	lineElement->SetPreviousPawn(riderPawn);
+	lineElement->SetRideMode(true);
+	controller->Possess(lineElement);
+	if (!bSilent) FireVehicleEvent(lineVehicle, true, "ride");
 }
 
 void UForeverTrafficFrameworkComponent::ApplyLeaveVehicle(const FString& vehicleName, APlayerController* controller, bool bForce) {
@@ -768,7 +758,6 @@ void UForeverTrafficFrameworkComponent::ApplyLeaveVehicle(const FString& vehicle
 	// 脚本指定了载具名时，只在玩家真的在这辆车里才下车(比如公交收班不能把坐在别的车里的玩家踢下来)。
 	Vehicle* current = nullptr;
 	if (AVehicleElement* vehicleElement = Cast<AVehicleElement>(controller->GetPawn())) current = vehicleElement->GetVehicle();
-	else if (ATransitVehicleElement* transitElement = Cast<ATransitVehicleElement>(controller->GetPawn())) current = transitElement->GetVehicle();
 	if (!current) return;
 	if (!vehicleName.IsEmpty() && vehicleName != UTF8_TO_TCHAR(current->GetName().c_str())) return;
 
@@ -778,7 +767,7 @@ void UForeverTrafficFrameworkComponent::ApplyLeaveVehicle(const FString& vehicle
 void UForeverTrafficFrameworkComponent::ExitVehicle(APlayerController* controller, bool bForce) {
 	if (!controller) return;
 
-	// 驾驶(AVehicleElement)和搭乘(ATransitVehicleElement)共用这条下车流程：搭乘者不做遮挡判定(公交
+	// 驾驶和搭乘(搭乘模式的线路车)共用这条下车流程：搭乘者不做遮挡判定(公交
 	// 的下车点是估计值、车在站里停着)；驾驶者除非强制下车，否则要过遮挡判定。
 	APawn* vehicleElement = controller->GetPawn();
 	Vehicle* vehicle = nullptr;
@@ -787,12 +776,7 @@ void UForeverTrafficFrameworkComponent::ExitVehicle(APlayerController* controlle
 	if (AVehicleElement* driven = Cast<AVehicleElement>(vehicleElement)) {
 		vehicle = driven->GetVehicle();
 		previousPawn = driven->GetPreviousPawn().Get();
-		bRide = driven->IsRideMode(); // 搭乘物理线路车：和ATransitVehicleElement搭乘一样不做遮挡判定
-	}
-	else if (ATransitVehicleElement* ridden = Cast<ATransitVehicleElement>(vehicleElement)) {
-		vehicle = ridden->GetVehicle();
-		previousPawn = ridden->GetPreviousPawn().Get();
-		bRide = true;
+		bRide = driven->IsRideMode(); // 搭乘线路车：不做遮挡判定
 	}
 	if (!vehicle) return;
 
@@ -1392,6 +1376,8 @@ UInstancedStaticMeshComponent* UForeverTrafficFrameworkComponent::GetOrCreateTra
 
 	UInstancedStaticMeshComponent* ism = NewObject<UInstancedStaticMeshComponent>(owner, NAME_None, RF_Transient);
 	ism->SetStaticMesh(mesh);
+	// 静态场景不产生重叠事件(同Lamp/Green/Building的ISM)：否则载具/市民的触发盒扫过一个个实例时每帧都在开始/结束重叠。
+	ism->SetGenerateOverlapEvents(false);
 	ism->SetupAttachment(owner->GetRootComponent());
 	ism->RegisterComponent();
 	owner->AddInstanceComponent(ism);
@@ -1546,11 +1532,6 @@ const AVehicleCommandController* UForeverTrafficFrameworkComponent::FindActiveDr
 	return controller && controller->HasCommands() ? controller : nullptr;
 }
 
-AVehicleElement* UForeverTrafficFrameworkComponent::FindLinePhysicsElement(const FString& vehicleName) const {
-	const FLineVehicleState* state = lineVehicleStates.Find(vehicleName);
-	return state ? state->element.Get() : nullptr;
-}
-
 bool UForeverTrafficFrameworkComponent::IsSwitchableRouteVehicle(const FString& vehicleName) const {
 	const FLineVehicleState* state = lineVehicleStates.Find(vehicleName);
 	return state && state->bRouteVehicle && !state->bNoPhysics;
@@ -1559,9 +1540,12 @@ bool UForeverTrafficFrameworkComponent::IsSwitchableRouteVehicle(const FString& 
 AVehicleElement* UForeverTrafficFrameworkComponent::EnsureLinePhysicsElement(const FString& vehicleName) {
 	FLineVehicleState* state = lineVehicleStates.Find(vehicleName);
 	if (!state) return nullptr;
-	if (AVehicleElement* element = state->element.Get()) return element;
-	if (state->bRouteVehicle && !state->bNoPhysics && HandoffToPhysics(*state)) return state->element.Get();
-	return nullptr;
+	AVehicleElement* element = state->element.Get();
+	// 线路车还在时刻表上、没切物理：现在切(不看距离)。其余(物理段、已脱离时刻表、停着的车跑过线路)直接用现有的Actor。
+	if (state->bRouteVehicle && !state->bDetached && state->vehicle && !state->vehicle->IsPhysicsDriven()) {
+		return !state->bNoPhysics && HandoffToPhysics(*state) ? state->element.Get() : nullptr;
+	}
+	return element;
 }
 
 void UForeverTrafficFrameworkComponent::RegisterDriver(AVehicleCommandController* driver) {
@@ -1664,23 +1648,25 @@ void UForeverTrafficFrameworkComponent::UpdatePhysicsHandoff() {
 		if (!state.bRouteVehicle || state.bDetached || state.bNoPhysics || !state.vehicle) continue;
 
 		AVehicleElement* element = state.element.Get();
-		const bool bPhysics = element != nullptr;
-		if (!bPhysics && state.vehicle->IsPhysicsDriven()) {
-			// 物理 Actor 被意外销毁：交回时刻表。
+		if (!element) {
+			// Actor 被意外销毁（比如物理段掉出世界）：交回时刻表，按运动学重新生成一辆。
+			if (AVehicleCommandController* controller = state.controller.Get()) controller->Destroy();
+			state.controller = nullptr;
+			activeVehicles.Remove(state.name);
 			state.vehicle->SetPhysicsDriven(false);
 			if (Route* route = state.vehicle->GetRoute()) route->ResetStopState(state.vehicle);
-			if (ATransitVehicleElement* kinematic = state.kinematic.Get()) kinematic->SetSuspended(false);
+			element = SpawnRouteVehicle(state.vehicle);
+			state.element = element;
+			if (!element) {
+				UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::UpdatePhysicsHandoff: 线路车 %s 重新生成失败，不再切物理"), *state.name);
+				state.bNoPhysics = true;
+			}
+			return;
 		}
 
-		FVector position;
-		if (element) {
-			position = element->GetActorLocation();
-		}
-		else {
-			float x, y, z, yaw;
-			state.vehicle->GetTransform(x, y, z, yaw);
-			position = FVector(x, y, z) * TRAFFIC_WORLD_SCALE;
-		}
+		// 物理段 = 交给了线路控制器(Vehicle::IsPhysicsDriven)。控制器自己在范围外也会把车切成运动学，所以不看车是不是运动学。
+		const bool bPhysics = state.vehicle->IsPhysicsDriven();
+		const FVector position = element->GetActorLocation();
 		const bool bInside = terrain->IsInsideLodLevel(position, linePhysicsLodLevel, bPhysics ? 1.f : linePhysicsEnterScale);
 		if (bInside && !bPhysics) {
 			if (HandoffToPhysics(state)) return;
@@ -1696,7 +1682,8 @@ void UForeverTrafficFrameworkComponent::UpdatePhysicsHandoff() {
 bool UForeverTrafficFrameworkComponent::HandoffToPhysics(FLineVehicleState& state) {
 	Vehicle* vehicle = state.vehicle;
 	Route* route = vehicle ? vehicle->GetRoute() : nullptr;
-	if (!route || !state.physicsClass || !GetWorld()) {
+	AVehicleElement* element = state.element.Get();
+	if (!route || !element || !GetWorld()) {
 		state.bNoPhysics = true;
 		return false;
 	}
@@ -1720,23 +1707,12 @@ bool UForeverTrafficFrameworkComponent::HandoffToPhysics(FLineVehicleState& stat
 	vehicle->GetTransform(x, y, z, yaw);
 	const FVector location(x * TRAFFIC_WORLD_SCALE, y * TRAFFIC_WORLD_SCALE, z * TRAFFIC_WORLD_SCALE + TRAFFIC_HEIGHT_EPSILON);
 
-	// 先挂起运动学那辆（撤掉它名下的选项），再生成物理的：新车的触发盒注册时会补出选项。
-	if (ATransitVehicleElement* kinematic = state.kinematic.Get()) kinematic->SetSuspended(true);
-
-	FActorSpawnParameters params;
-	params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AVehicleElement* element = GetWorld()->SpawnActor<AVehicleElement>(
-		state.physicsClass, location, FRotator(vehicle->GetPitch(), yaw, 0.f), params); // 俯仰角沿用运动学那辆的(线路坡度)，平着生成在坡上会卡进路面
-	if (!element) {
-		if (ATransitVehicleElement* kinematic = state.kinematic.Get()) kinematic->SetSuspended(false);
-		return false;
-	}
+	// 同一个Actor：摆到时刻表位置(稍微抬高)再打开物理。俯仰角沿用线路坡度，平着摆在坡上会卡进路面。
+	element->SetActorLocationAndRotation(location, FRotator(vehicle->GetPitch(), yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
 	vehicle->SetPhysicsDriven(true);
-	element->Init(vehicle, nullptr);
 	const FVector forward = FRotator(vehicle->GetPitch(), yaw, 0.f).Vector();
 	element->ResumePhysics(forward * schedule.speedMapPerRealSecond * TRAFFIC_WORLD_SCALE);
 
-	state.element = element;
 	activeVehicles.Add(state.name, element);
 	AVehicleCommandController* controller = SpawnLineController(element);
 	state.controller = controller;
@@ -1779,18 +1755,17 @@ void UForeverTrafficFrameworkComponent::HandoffToKinematic(FLineVehicleState& st
 		controller->ClearCommands(); // 停站中会补发 leave_stop
 		controller->Destroy();
 	}
+	state.controller = nullptr;
+	// 同一个Actor关掉物理；SetPhysicsDriven(false)之后它的Tick就按时刻表摆放自己。
 	if (element) {
 		activeVehicles.Remove(state.name);
-		element->Destroy();
+		element->SetKinematicMode(true);
 	}
-	state.element = nullptr;
-	state.controller = nullptr;
 
 	if (state.vehicle) {
 		state.vehicle->SetPhysicsDriven(false);
 		if (Route* route = state.vehicle->GetRoute()) route->ResetStopState(state.vehicle);
 	}
-	if (ATransitVehicleElement* kinematic = state.kinematic.Get()) kinematic->SetSuspended(false);
 }
 
 bool UForeverTrafficFrameworkComponent::TeleportLineVehicleToNextStop(const FString& vehicleName) {
@@ -1814,7 +1789,7 @@ bool UForeverTrafficFrameworkComponent::TeleportLineVehicleToNextStop(const FStr
 void UForeverTrafficFrameworkComponent::ResyncLineVehiclesAfterTimeSkip() {
 	for (TPair<FString, FLineVehicleState>& pair : lineVehicleStates) {
 		FLineVehicleState& state = pair.Value;
-		if (!state.bRouteVehicle || state.bDetached || !state.element.IsValid()) continue;
+		if (!state.bRouteVehicle || state.bDetached || !state.element.IsValid() || !state.vehicle || !state.vehicle->IsPhysicsDriven()) continue;
 		if (state.element->IsPlayerControlled()) continue; // 玩家在开/搭乘：不动
 		HandoffToKinematic(state, false); // 之后UpdatePhysicsHandoff会按时刻表位置重新决定要不要切物理
 	}

@@ -147,6 +147,8 @@ int32 UForeverVegetationFrameworkComponent::GetOrCreateMesh(const FString& meshP
 	ism->SetStaticMesh(mesh);
 	ism->SetMobility(EComponentMobility::Static);
 	ism->SetRemoveSwap();
+	// 静态场景不产生重叠事件(同Lamp/Green/Building的ISM)：否则载具/市民的触发盒扫过一个个实例时每帧都在开始/结束重叠。
+	ism->SetGenerateOverlapEvents(false);
 	// 自定义数据0=树根的世界Z(cm)：材质里摇摆权重要用"顶点高度-树根高度"，Object Position在ISM上是整个组件包围盒的
 	// 中心而不是每棵树的根，用它算会让高海拔处(比如贴合路面抬高的地形)的树根也跟着摇。
 	ism->NumCustomDataFloats = 1;

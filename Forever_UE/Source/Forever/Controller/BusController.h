@@ -7,7 +7,7 @@
 
 // 公交Controller：在AVehicleCommandController上加"到站停靠+进出站事件"。
 // 物理段（以及Controller自己的运动学段）的enter_stop/leave_stop由这里判定并发给公交自己的script
-// （见UForeverTrafficFrameworkComponent::FireStopEvent）；远处走Core时刻表的运动学公交（ATransitVehicleElement）
+// （见UForeverTrafficFrameworkComponent::FireStopEvent）；远处走Core时刻表的运动学公交（同一个AVehicleElement，没交给控制器）
 // 不经过这个Controller，事件由Core时刻表发，所以任何时刻事件只有一个发出方。
 UCLASS()
 class FOREVER_API ABusController : public AVehicleCommandController

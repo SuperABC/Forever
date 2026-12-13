@@ -40,8 +40,8 @@ public:
 	void GetSize(float& outX, float& outY, float& outZ) const; // 立方体占位尺寸(UE单位)
 
 	// 这辆车是哪条线路的第几条line上的车——公共交通车辆(category!=car)由Traffic::InitRoutes()
-	// 创建后设置一次，供UE层GenerateVehicles()判断该生成AVehicleElement还是
-	// ATransitVehicleElement用；普通小汽车不调这个，route恒为nullptr。
+	// 创建后设置一次，UE层GenerateVehicles()据此把它当线路车生成(一直在场景里、远处按时刻表走)；
+	// 普通小汽车不调这个，route恒为nullptr。
 	void SetRouteBinding(Route* route, int line);
 	Route* GetRoute() const;
 	int GetRouteLine() const;

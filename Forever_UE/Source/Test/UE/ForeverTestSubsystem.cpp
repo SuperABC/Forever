@@ -18,6 +18,9 @@
 #include "ForeverPerfRecorder.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
+#include "UnrealClient.h"
+#include "Camera/CameraActor.h"
+#include "Framework/ForeverLampFrameworkComponent.h"
 #include "map/geometry.h"
 #include "traffic/junction.h"
 #include "Element/CitizenElement.h"
@@ -31,7 +34,7 @@
 #include "Framework/ForeverBuildingFrameworkComponent.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
 #include "Element/VehicleElement.h"
-#include "Element/TransitVehicleElement.h"
+#include "ProfilingDebugging/MiscTrace.h"
 #include "traffic/vehicle.h"
 #include "populace/scheduler.h"
 #include <memory>
@@ -183,6 +186,13 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 	case EPhase::SkipRun:
 		TickSkip();
 		break;
+	case EPhase::LightsNightSkip:
+	case EPhase::LightsNightRun:
+	case EPhase::LightsShowcase:
+	case EPhase::LightsDaySkip:
+	case EPhase::LightsDayCheck:
+		TickLights(DeltaTime);
+		break;
 	case EPhase::SaveLoadSave:
 		RunSaveLoadSave();
 		break;
@@ -228,7 +238,11 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 
 void UForeverTestSubsystem::BeginTimedSuites()
 {
-	if (WantSuite(TEXT("skip"))) {
+	// lights跑完会把bLightsDone置true再回到这里，接着跑下面选了的套件。
+	if (WantSuite(TEXT("lights")) && !bLightsDone) {
+		BeginLights();
+	}
+	else if (WantSuite(TEXT("skip"))) {
 		BeginSkip();
 	}
 	else if (WantSuite(TEXT("perform"))) {

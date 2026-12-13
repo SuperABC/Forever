@@ -8,6 +8,7 @@
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
+#include "Framework/ForeverLampFrameworkComponent.h"
 #include "Player/ForeverPlayerController.h"
 #include "Player/ForeverCharacter.h"
 #include "UI/MeetOptionWidget.h"
@@ -26,7 +27,10 @@
 #include "Engine/OverlapResult.h"
 #include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
@@ -138,6 +142,61 @@ void AVehicleElement::Init(Vehicle* inVehicle, APawn* inPreviousPawn)
 	SetParked(true);
 }
 
+void AVehicleElement::SetupMeshOnly(Vehicle* inVehicle)
+{
+	if (!inVehicle || !carMesh || !vehicleMovement || meshOnlyBody) return;
+
+	// 组件注册之前调用(生成参数的CustomPreSpawnInitalization)：载具移动组件不注册就不会建Chaos载具(没有骨骼网格
+	// 也没有轮子骨骼，建了只会报错)，也不Tick；车身(没有网格)不模拟物理。
+	vehicleMovement->WheelSetups.Reset();
+	vehicleMovement->bAutoRegister = false;
+	carMesh->BodyInstance.bSimulatePhysics = false;
+	bApplyWaterPhysics = false;
+
+	// 先按任意资产加载再判断骨骼/静态网格(直接LoadObject<T>类型不符会刷警告)。缩放和朝向修正加在子组件上，
+	// 根组件保持1倍、朝向就是行驶方向，触发盒和相机不受影响。
+	const std::string& meshPath = inVehicle->GetTransitMeshPath();
+	UObject* asset = meshPath.empty() ? nullptr : StaticLoadObject(UObject::StaticClass(), nullptr, UTF8_TO_TCHAR(meshPath.c_str()));
+	FVector scale(inVehicle->GetMeshScale());
+	float yawOffset = inVehicle->GetMeshYawOffsetDegrees();
+	UPrimitiveComponent* body = nullptr;
+	if (USkeletalMesh* skeletal = Cast<USkeletalMesh>(asset)) {
+		USkeletalMeshComponent* component = NewObject<USkeletalMeshComponent>(this, TEXT("MeshOnlyBody"));
+		component->SetSkeletalMesh(skeletal);
+		body = component;
+	}
+	else if (UStaticMesh* mesh = Cast<UStaticMesh>(asset)) {
+		UStaticMeshComponent* component = NewObject<UStaticMeshComponent>(this, TEXT("MeshOnlyBody"));
+		component->SetStaticMesh(mesh);
+		body = component;
+	}
+	else {
+		if (!meshPath.empty()) {
+			UE_LOG(LogTemp, Warning, TEXT("AVehicleElement::SetupMeshOnly: 加载transitMeshPath失败: %s，用立方体占位"), UTF8_TO_TCHAR(meshPath.c_str()));
+		}
+		// Cube.Cube边长100cm，缩放系数=目标尺寸/100。
+		UStaticMeshComponent* component = NewObject<UStaticMeshComponent>(this, TEXT("MeshOnlyBody"));
+		component->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		float sizeX, sizeY, sizeZ;
+		inVehicle->GetSize(sizeX, sizeY, sizeZ);
+		scale = FVector(sizeX, sizeY, sizeZ) / 100.f;
+		yawOffset = 0.f;
+		body = component;
+	}
+	// 只显示，不参与碰撞查询(同原来的运动学线路车)；可搭乘的车由Init里的触发盒负责靠近检测。
+	body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	body->SetCanEverAffectNavigation(false);
+	body->SetupAttachment(carMesh);
+	body->SetRelativeRotation(FRotator(0.f, yawOffset, 0.f));
+	body->SetRelativeScale3D(scale);
+	meshOnlyBody = body;
+
+	// 搭乘视角：绕模型顶面中心转，臂长按模型大小。
+	const FBoxSphereBounds bounds = body->CalcBounds(body->GetRelativeTransform());
+	cameraBoom->SetRelativeLocation(bounds.Origin + FVector(0.f, 0.f, bounds.BoxExtent.Z));
+	cameraBoom->TargetArmLength = FMath::Max(600.f, bounds.BoxExtent.Size2D());
+}
+
 void AVehicleElement::SetParked(bool bParked)
 {
 	// 驻车靠Chaos自己的刹车：轮子的扭矩覆盖(DriveWheelsAtSpeed/BrakeWheels)还在的话会盖掉它，所以先取消。
@@ -241,15 +300,21 @@ void AVehicleElement::BuildProximityBox()
 	UBoxComponent* box = NewObject<UBoxComponent>(this, NAME_None, RF_Transient);
 	FVector boxExtent(250.f, 250.f, 120.f);
 	FVector boxCenter = FVector::ZeroVector;
-	if (carMesh) {
+	if (meshOnlyBody || carMesh) {
 		// 触发盒取车身自己的局部包围盒再外扩一圈，刚好比模型大一点；不按载具种类区分。没有网格才用上面的固定尺寸。
-		const FBoxSphereBounds localBounds = carMesh->CalcBounds(FTransform::Identity);
+		// 只给网格的车(SetupMeshOnly)车身没有网格，取显示网格子组件在车身坐标系里的包围盒。
+		const FBoxSphereBounds localBounds = meshOnlyBody ? meshOnlyBody->CalcBounds(meshOnlyBody->GetRelativeTransform())
+			: carMesh->CalcBounds(FTransform::Identity);
 		boxExtent = localBounds.BoxExtent + FVector(150.f, 150.f, 50.f);
 		boxCenter = localBounds.Origin;
 	}
 	box->SetBoxExtent(boxExtent);
 	box->SetRelativeLocation(boxCenter);
+	// 只和Pawn通道(人物胶囊)重叠：回调只认玩家操控的人物。Trigger预设对所有通道都是Overlap，车一边开，盒子一边扫过
+	// 路面/轨道ISM的一个个实例、其他车的盒子，每帧几十上百次开始/结束重叠(2026-12-13 traffic 实测约130次/帧)。
 	box->SetCollisionProfileName(TEXT("Trigger"));
+	box->SetCollisionResponseToAllChannels(ECR_Ignore);
+	box->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	box->SetupAttachment(RootComponent);
 	box->OnComponentBeginOverlap.AddDynamic(this, &AVehicleElement::OnOverlapBegin);
 	box->OnComponentEndOverlap.AddDynamic(this, &AVehicleElement::OnOverlapEnd);
@@ -477,16 +542,45 @@ void AVehicleElement::SetKinematicMode(bool bKinematic)
 		ApplyHandbrake(false);
 		bKinematicMode = true;
 		carMesh->SetSimulatePhysics(false);
+		// 运动学时 Chaos 载具没事可做(远处几十辆线路车都是这样)：关掉它的 Tick，ResumePhysics 时再打开。
+		// 原来就关着的(船)不碰，免得 ResumePhysics 把它打开。
+		if (vehicleMovement && vehicleMovement->IsComponentTickEnabled()) {
+			vehicleMovement->SetComponentTickEnabled(false);
+			bMovementTickPaused = true;
+		}
+		// 线路车(远处跟时刻表走)每帧都在挪：车身的重叠每挪一次都要跟着更新、轮子动画没人看也照算。
+		// 运动学期间关掉重叠事件、动画只在被看到时更新，打开物理时恢复。
+		// 不要切车身碰撞开关(NoCollision<->原值)：试过，物理公交会满油门原地不动，见.md。
+		if (vehicle && vehicle->GetRoute() && !bRouteLiteMode) {
+			carMesh->SetGenerateOverlapEvents(false);
+			savedAnimTickOption = static_cast<uint8>(carMesh->VisibilityBasedAnimTickOption);
+			carMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+			bRouteLiteMode = true;
+		}
 	}
 	else {
 		bKinematicMode = false;
+		LeaveRouteLiteMode();
 	}
+}
+
+void AVehicleElement::LeaveRouteLiteMode()
+{
+	if (!bRouteLiteMode || !carMesh) return;
+	bRouteLiteMode = false;
+	carMesh->SetGenerateOverlapEvents(true); // 构造函数里就是开着的
+	carMesh->VisibilityBasedAnimTickOption = static_cast<EVisibilityBasedAnimTickOption>(savedAnimTickOption);
 }
 
 void AVehicleElement::ResumePhysics(const FVector& velocity)
 {
-	if (!carMesh) return;
+	if (!carMesh || meshOnlyBody) return; // 只给网格的车没有物理
 	bKinematicMode = false;
+	LeaveRouteLiteMode(); // 先恢复碰撞再开物理
+	if (bMovementTickPaused) {
+		vehicleMovement->SetComponentTickEnabled(true);
+		bMovementTickPaused = false;
+	}
 	carMesh->SetSimulatePhysics(true);
 	DisableWheelBodies();
 	carMesh->SetPhysicsLinearVelocity(velocity);
@@ -848,8 +942,18 @@ void AVehicleElement::Tick(float DeltaTime)
 		}
 	}
 	UpdateExitHold();
+	UpdateLights();
 
 	if (!vehicle) return;
+
+	if (IsFollowingRoute()) {
+		// 远处的线路车：Route::Update用地图单位写transform，这里乘1000换成UE单位(同交通组件的TRAFFIC_WORLD_SCALE)。
+		float x, y, z, yaw;
+		vehicle->GetTransform(x, y, z, yaw);
+		SetActorLocationAndRotation(FVector(x, y, z) * 1000.f, FRotator(vehicle->GetPitch(), yaw, 0.f),
+			false, nullptr, ETeleportType::TeleportPhysics);
+		return;
+	}
 
 	PushNearbyCharacters();
 
@@ -859,6 +963,35 @@ void AVehicleElement::Tick(float DeltaTime)
 	const float scale = vehicle->GetRoute() ? 0.001f : 1.f;
 	vehicle->SetTransform(location.X * scale, location.Y * scale, location.Z * scale, GetActorRotation().Yaw);
 	CORE_GUARD_END
+}
+
+bool AVehicleElement::IsFollowingRoute() const
+{
+	return bKinematicMode && vehicle && vehicle->GetRoute() && !vehicle->IsPhysicsDriven();
+}
+
+bool AVehicleElement::IsInUse() const
+{
+	if (IsPlayerControlled()) return true;
+	if (vehicle && vehicle->GetRoute()) return true;
+	if (!GetController()) return false;
+	return !vehicle || vehicle->GetParkState() != Vehicle::ParkState::Parked; // 关卡里直接摆的车(没有Core车)有控制器就算在用
+}
+
+void AVehicleElement::UpdateLights()
+{
+	AForeverFrameworkActor* framework = cachedFramework.Get();
+	if (!framework) {
+		framework = Cast<AForeverFrameworkActor>(UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
+		cachedFramework = framework;
+	}
+	UForeverLampFrameworkComponent* lamps = framework ? framework->GetLampFramework() : nullptr;
+	const float night = lamps ? lamps->GetBrightness() : 0.f; // 和路灯同一个时间段
+	const float brightness = IsInUse() ? night : 0.f;
+	if (brightness == lightBrightness && bKinematicMode == bLightKinematic) return;
+	lightBrightness = brightness;
+	bLightKinematic = bKinematicMode;
+	SetLightBrightness(brightness, bKinematicMode);
 }
 
 void AVehicleElement::EnsureOptionsForPlayer(APawn* player) {
@@ -884,7 +1017,7 @@ void AVehicleElement::RefreshOptions() {
 	if (bNewBox) BuildProximityBox(); // 之前没有脚本/选项没建盒，现在有选项了
 	if (bRideMode) {
 		// 搭乘中：ReplaceOptions 在名下没有按钮时是空操作（上车被撤掉后列表为空，再加"下车"就丢了），
-		// 所以直接先清再加，同 ATransitVehicleElement::RefreshOptions。
+		// 所以直接先清再加。
 		ShowOptions();
 		return;
 	}

@@ -36,6 +36,8 @@ namespace {
 	constexpr float kRecoverMaxSeconds = 8.f;   // 一次倒车修正最长时间
 	constexpr float kRecoverStuckSeconds = 1.f; // 倒车时退不动多久就放弃这次修正
 	constexpr float kRecoverGraceSeconds = 3.f; // 恢复前进后最长宽限时间
+	constexpr float kBlockedMaxSpeed = 30.f;      // 卡住脱困：比这慢算"不动"
+	constexpr float kBlockedMinTargetSpeed = 150.f; // 卡住脱困：目标速度比这高才算"想开"(排队蠕行、站前减速不算)
 
 	// 把pos投影到折线points的线段[first,last]上，返回线段下标，outT是线段内的比例，outDistSq是水平距离平方。
 	int32 FindPathProjection(const TArray<FVector>& points, const FVector& pos, int32 first, int32 last, float& outT, float& outDistSq)
@@ -1148,6 +1150,18 @@ void AVehicleCommandController::TickDrivingPhysics(AVehicleElement* vehicle, flo
 		vehicle->SetHandbrake(true);
 		return;
 	}
+	// 卡住脱困：想往前开、没人要求停，却几乎不动(撞上树/墙/路边的东西)，过一阵就倒车再走。终点附近交给到站判定。
+	if (bEnableDeviationRecovery && !bRecovering && targetSpeed > kBlockedMinTargetSpeed && FMath::Abs(speed) < kBlockedMaxSpeed &&
+		remain > 2.f * GetHalfLength(vehicle)) {
+		blockedSeconds += deltaTime;
+		if (blockedSeconds >= blockedRecoverSeconds) {
+			UE_LOG(LogTemp, Log, TEXT("AVehicleCommandController: %s 想开却 %.0f 秒没动，倒车脱困"), *vehicle->GetName(), blockedSeconds);
+			BeginRecovery(true);
+		}
+	}
+	else {
+		blockedSeconds = 0.f;
+	}
 	const float error = targetSpeed - speed;
 	float throttle = 0.f, brake = 0.f;
 	if (error > 0.f) {
@@ -1172,6 +1186,19 @@ void AVehicleCommandController::ResetDeviationRecovery()
 	recoverSeconds = 0.f;
 	recoverReversed = 0.f;
 	recoverStuckSeconds = 0.f;
+	bRecoverFromBlocked = false;
+	blockedSeconds = 0.f;
+}
+
+void AVehicleCommandController::BeginRecovery(bool bBlocked)
+{
+	bRecovering = true;
+	bRecoverGrace = false;
+	bRecoverFromBlocked = bBlocked;
+	recoverSeconds = 0.f;
+	recoverReversed = 0.f;
+	recoverStuckSeconds = 0.f;
+	blockedSeconds = 0.f;
 }
 
 void AVehicleCommandController::MeasureDeviation(AVehicleElement* vehicle, float& outDistance, float& outAngle, float& outAimError) const
@@ -1217,10 +1244,7 @@ bool AVehicleCommandController::TickDeviationRecovery(AVehicleElement* vehicle, 
 		float distance, angle, aimError;
 		MeasureDeviation(vehicle, distance, angle, aimError);
 		if (distance <= deviationMaxDistance && angle <= deviationMaxAngle) return false;
-		bRecovering = true;
-		recoverSeconds = 0.f;
-		recoverReversed = 0.f;
-		recoverStuckSeconds = 0.f;
+		BeginRecovery(false);
 	}
 
 	recoverSeconds += deltaTime;
@@ -1229,7 +1253,10 @@ bool AVehicleCommandController::TickDeviationRecovery(AVehicleElement* vehicle, 
 	MeasureDeviation(vehicle, distance, angle, aimError);
 
 	// 结束条件：车头已经对准瞄点 / 倒够了 / 超时 / 退不动(撞到后面的东西)。还偏的话宽限期后会再触发一次。
-	bool bDone = FMath::Abs(aimError) <= recoverResumeAngle || recoverReversed >= recoverMaxDistance || recoverSeconds >= kRecoverMaxSeconds;
+	// 卡住脱困触发的：车头本来就对着路，先至少倒 blockedReverseDistance 再看对没对准。
+	const bool bReversedEnough = !bRecoverFromBlocked || recoverReversed >= blockedReverseDistance;
+	const float maxReverse = bRecoverFromBlocked ? FMath::Max(recoverMaxDistance, blockedReverseDistance) : recoverMaxDistance;
+	bool bDone = (bReversedEnough && FMath::Abs(aimError) <= recoverResumeAngle) || recoverReversed >= maxReverse || recoverSeconds >= kRecoverMaxSeconds;
 	if (!bDone && FMath::Abs(speed) < 20.f && recoverReversed > 20.f) {
 		recoverStuckSeconds += deltaTime;
 		bDone = recoverStuckSeconds >= kRecoverStuckSeconds;
@@ -1239,6 +1266,7 @@ bool AVehicleCommandController::TickDeviationRecovery(AVehicleElement* vehicle, 
 	}
 	if (bDone) {
 		bRecovering = false;
+		bRecoverFromBlocked = false;
 		bRecoverGrace = true;
 		recoverSeconds = 0.f;
 		recoverAnchor = vehicle->GetActorLocation();

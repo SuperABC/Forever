@@ -358,6 +358,8 @@ UInstancedStaticMeshComponent* UForeverRoadnetFrameworkComponent::GetOrCreateRoa
 	ism->SetStaticMesh(mesh);
 	// 每个实例带2个自定义数据：沿路方向的水平单位向量(cos,sin)，供材质把世界UV转到顺着路的坐标系，见.md。
 	ism->NumCustomDataFloats = 6; // 0/1=沿路水平方向(cos,sin)，2=扭转系数s*kappa，3/4=本节中心世界XY(cm)，5=偏航曲率kappa(1/cm)(2~5给材质WPO用，见BuildRoadInstances)
+	// 静态场景不产生重叠事件(同Lamp/Green/Building的ISM)：否则载具/市民的触发盒扫过一个个实例时每帧都在开始/结束重叠。
+	ism->SetGenerateOverlapEvents(false);
 	ism->SetupAttachment(owner->GetRootComponent());
 	ism->RegisterComponent();
 	owner->AddInstanceComponent(ism);

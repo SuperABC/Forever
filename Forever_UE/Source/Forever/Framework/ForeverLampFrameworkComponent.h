@@ -34,6 +34,9 @@ public:
 	// 另外每updateInterval秒按玩家相机距离给灯切换近/远(SwitchNear/SwitchFar)。
 	void UpdateLamps(const Time& gameTime, float deltaTime);
 
+	// 当前昼夜亮度(0=白天灭灯，1=夜里亮灯)，还没推过时返回0。载具车灯(AVehicleElement)按它开关，和路灯同一个时间段。
+	float GetBrightness() const { return FMath::Max(currentBrightness, 0.f); }
+
 private:
 	// 返回蓝图类，已加载过的直接取缓存，加载失败返回nullptr(只打一次Warning)。
 	UClass* GetOrLoadClass(const FString& blueprintPath);

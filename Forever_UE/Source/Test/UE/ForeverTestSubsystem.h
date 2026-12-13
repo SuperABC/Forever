@@ -24,7 +24,7 @@ private:
 	struct FCheck { FString Name; bool bPassed; FString Detail; };
 	struct FMetric { FString Name; double Value; FString Unit; };
 
-	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideBoard, RideRun, SkipRun, Finish };
+	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, Finish };
 
 	bool Tick(float DeltaTime);
 	void Check(bool bPassed, const FString& Name, const FString& Detail = FString());
@@ -41,6 +41,18 @@ private:
 	void BeginCommute();
 	void BeginSkip();
 	void TickSkip();
+	// lights：跳到晚上，玩家被传到行驶中的车前方，检查每辆载具Actor的车灯状态=夜里&&在用、真实光源数和蓝图配置一致，截一张夜景图；
+	// 再跳到白天，检查所有车灯都灭。跑完接着BeginTimedSuites里的其它套件。
+	void BeginLights();
+	void TickLights(float DeltaTime);
+	// lights的展示环节：每种配了前大灯的载具蓝图各生成一辆停在路上，拍车头/车尾/刹车灯，见ForeverTestSuites.inl。
+	void BeginLightsShowcase();
+	void TickLightsShowcase();
+	// 检查当前所有AVehicleElement的车灯状态是否符合预期(夜里取检查那一刻路灯组件的亮度)，返回亮着前大灯的车数；对不上的车(Actor名->说明)放进outBad。
+	// 车灯在载具自己的Tick里更新，状态刚变的那一帧可能还没跟上，所以调用方隔一帧再查一次，两次都对不上才算错。
+	int32 CheckVehicleLights(TMap<FString, FString>& outBad);
+	// 用上一帧的可疑名单复查，两次都对不上的计入LightsMismatches并打日志。
+	void ConfirmLightMismatches(const FString& Stage);
 	void TickCommute(float DeltaTime);
 	// junction：早高峰出门潮之后，挑经过人行横道的步行者最多的路口，把玩家放到横道一端，采样市民过马路时的帧。
 	void BeginJunction();
@@ -119,4 +131,20 @@ private:
 	// skip：跳SkipDays天(-ForeverTestSkipDays=，默认15，同死亡复活)，记录总耗时和跳时间的分段耗时(AForeverFrameworkActor::GetLastTimeSkipMetrics)。
 	int32 SkipDays = 15;
 	double SkipStart = 0.0;
+	// lights：是否已经跑过(跑完再进BeginTimedSuites接其它套件)、阶段开始时刻、上次传送时刻、传送次数、见过的亮前大灯车数峰值、截图是否已拍。
+	bool bLightsDone = false;
+	double LightsPhaseStart = 0.0, LightsLastHop = 0.0;
+	int32 LightsHops = 0, LightsPeakLit = 0, LightsMismatches = 0;
+	// 展示环节：路上的一个点(传送时记下的行驶中车辆位置/朝向)、要展示的载具类、进度、当前生成的车、已拍张数。
+	FVector LightsShowSpot = FVector::ZeroVector;
+	float LightsShowYaw = 0.f;
+	bool bLightsShowSpot = false;
+	TArray<TObjectPtr<UClass>> LightsShowClasses;
+	int32 LightsShowIndex = 0, LightsShowStep = 0, LightsShots = 0;
+	double LightsShowAt = 0.0;
+	TWeakObjectPtr<class AVehicleElement> LightsShowActor;
+	TWeakObjectPtr<class AVehicleElement> LightsShowMeshOnly; // 展示环节最后拍的那辆拼出来的线路车
+	TWeakObjectPtr<class ACameraActor> LightsShowCamera;
+	TMap<FString, FString> LightsSuspects; // 上一次检查对不上、等下一帧复查的车
+	bool bLightsRecheck = false;
 };

@@ -474,8 +474,7 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 		for (const auto& [Name, Vehicle] : Actor->GetTraffic()->GetVehicles()) {
 			if (!Vehicle || FString(UTF8_TO_TCHAR(Vehicle->GetCategory().c_str())) != Category) continue;
 			const FString VehicleName = UTF8_TO_TCHAR(Name.c_str());
-			ATransitVehicleElement* Element = Actor->GetTrafficFramework()->FindTransitElement(VehicleName);
-			if (Element && Element->CanBoard()) { Found = VehicleName; break; }
+			if (Vehicle->IsBoardable() && Actor->GetTrafficFramework()->FindRouteElement(VehicleName)) { Found = VehicleName; break; }
 		}
 		if (Found.IsEmpty()) {
 			// 搭乘火车/飞机是要覆盖的场景之一：config里没有可搭乘的这类载具就判失败，不悄悄跳过。
@@ -485,7 +484,8 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 			return;
 		}
 		Actor->GetTrafficFramework()->ApplyBoardVehicle(Found, Controller);
-		const bool bOnBoard = Cast<ATransitVehicleElement>(Controller->GetPawn()) != nullptr;
+		const AVehicleElement* Ridden = Cast<AVehicleElement>(Controller->GetPawn());
+		const bool bOnBoard = Ridden && Ridden->IsRideMode();
 		Check(bOnBoard, TEXT("ride: boarded a ") + Category, Found);
 		if (!bOnBoard) { RideIndex++; return; }
 		Metric(TEXT("ride.") + Category + TEXT(".available"), 1);
@@ -510,9 +510,10 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 		Check(Sorted.Last() < 1.0f, TEXT("ride: no frame over 1s while riding a ") + Category, FString::Printf(TEXT("max %.0fms"), Sorted.Last() * 1000.0));
 	}
 	ReportUnits(TEXT("ride.") + Category);
-	Check(Cast<ATransitVehicleElement>(Controller->GetPawn()) != nullptr, TEXT("ride: still aboard the ") + Category + TEXT(" after the sample"));
+	const AVehicleElement* Ridden = Cast<AVehicleElement>(Controller->GetPawn());
+	Check(Ridden && Ridden->IsRideMode(), TEXT("ride: still aboard the ") + Category + TEXT(" after the sample"));
 	Actor->GetTrafficFramework()->ApplyLeaveVehicle(FString(), Controller, true);
-	Check(Cast<ATransitVehicleElement>(Controller->GetPawn()) == nullptr, TEXT("ride: left the ") + Category);
+	Check(Cast<AVehicleElement>(Controller->GetPawn()) == nullptr, TEXT("ride: left the ") + Category);
 	RideIndex++;
 	Phase = EPhase::RideBoard;
 }
@@ -714,6 +715,7 @@ void UForeverTestSubsystem::BeginTraffic()
 	TrafficHops = TrafficPeakVehicles = TrafficCursor = 0;
 	TrafficFrames.Reset();
 	BeginUnits();
+	TRACE_BEGIN_REGION(TEXT("ForeverTest traffic")); // 用 -trace=cpu 跑时，Insights 里按这段区域看耗时(TimingInsights.ExportTimerStatistics -region=)
 	Phase = EPhase::TrafficRun;
 }
 
@@ -749,6 +751,7 @@ void UForeverTestSubsystem::TickTraffic(float DeltaTime)
 		UE_LOG(LogTemp, Display, TEXT("ForeverTest traffic: %.0fs, %d driving cars, %d vehicle actors, %d hops"), Now - TrafficStart, Driving.Num(), Spawned, TrafficHops);
 	}
 	if (Now - TrafficStart < TrafficSeconds) return;
+	TRACE_END_REGION(TEXT("ForeverTest traffic"));
 	TArray<float> Sorted = TrafficFrames;
 	Sorted.Sort();
 	Metric(TEXT("traffic.hops"), TrafficHops);
@@ -806,4 +809,359 @@ void UForeverTestSubsystem::TickSkip()
 	Check(Actor->GetLastTimeSkipMetrics().Num() > 0, TEXT("skip: time skip reported its stats"));
 	WriteReport(TEXT("skip"));
 	Phase = EPhase::Finish;
+}
+
+// lights：车灯(VehicleElement.md"车灯")。跳到晚上，时间流速1(现实1秒=游戏1分钟，车流照常按现实时间开；别用traffic的30倍，几十秒就天亮了)，
+// 玩家每隔几秒被放到一辆行驶中的车前方面朝它，检查每辆载具Actor传给SetLightBrightness的亮度 = 路灯组件那一刻的亮度 × 在用(玩家在开、
+// 有司机且没停在车位里、或者是线路车)；然后展示环节(BeginLightsShowcase)给每种实现了SetLightBrightness的载具蓝图拍车头/车尾两张图，
+// 再拍一辆主程序拼出来的线路车(只给网格，灯罩常亮)。再跳到白天，检查亮度都是0。只测通用行为，不认具体车型。
+namespace
+{
+	constexpr int32 kLightsNightHour = 20;
+	constexpr int32 kLightsDayHour = 10;
+	constexpr double kLightsHopSeconds = 6.0;
+	constexpr double kLightsCheckDelay = 2.0;   // 传送后等载具Actor生成、车灯Tick过再查
+	constexpr float kLightsViewDistance = 1500.f; // 传送时玩家站在车前方多远(UE单位)
+	constexpr float kLightsShotDistance = 650.f;  // 展示截图相机离车身中心多远(沿车头/车尾方向)
+}
+
+void UForeverTestSubsystem::BeginLights()
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	if (!Actor || !Actor->GetPlayer() || !Actor->GetLampFramework()) {
+		Check(false, TEXT("lights: framework, player and lamp framework available"));
+		WriteReport(TEXT("lights"));
+		bLightsDone = true;
+		BeginTimedSuites();
+		return;
+	}
+	PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+	Time Target = *Actor->GetPlayer()->GetTime();
+	Target.SetTime(kLightsNightHour, 0, 0, 0);
+	if (!(*Actor->GetPlayer()->GetTime() < Target)) Target.AddDays(1);
+	Check(Actor->BeginTimeSkip(Target), TEXT("lights: time skip to night started"));
+	LightsPhaseStart = FPlatformTime::Seconds();
+	LightsHops = LightsPeakLit = LightsMismatches = 0;
+	LightsShots = 0;
+	bLightsShowSpot = false;
+	LightsShowMeshOnly = nullptr;
+	bLightsRecheck = false;
+	LightsSuspects.Reset();
+	Phase = EPhase::LightsNightSkip;
+}
+
+int32 UForeverTestSubsystem::CheckVehicleLights(TMap<FString, FString>& outBad)
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	if (!World || !Actor->GetLampFramework()) return 0;
+	const float Night = Actor->GetLampFramework()->GetBrightness();
+	int32 Lit = 0;
+	for (TActorIterator<AVehicleElement> It(World); It; ++It) {
+		AVehicleElement* Element = *It;
+		if (!Element || Element->IsHidden() || Element->IsActorBeingDestroyed()) continue; // 正在拆的车(隐藏着等销毁)
+		const float Expect = Element->IsInUse() ? Night : 0.f;
+		if (Element->GetLightBrightness() != Expect) {
+			AController* Owner = Element->GetController();
+			outBad.Add(Element->GetName(), FString::Printf(TEXT("%s(brightness %.2f expect %.2f; kinematic %d begun %d tick %d core %d controller %s)"), *Element->GetClass()->GetName(),
+				Element->GetLightBrightness(), Expect, Element->IsKinematicMode() ? 1 : 0,
+				Element->HasActorBegunPlay() ? 1 : 0, Element->IsActorTickEnabled() ? 1 : 0, Element->GetVehicle() ? 1 : 0,
+				Owner ? *Owner->GetClass()->GetName() : TEXT("none")));
+		}
+		if (Element->GetLightBrightness() > 0.f) Lit++;
+	}
+	return Lit;
+}
+
+void UForeverTestSubsystem::ConfirmLightMismatches(const FString& Stage)
+{
+	bLightsRecheck = false;
+	if (LightsSuspects.Num() == 0) return;
+	TMap<FString, FString> Now;
+	CheckVehicleLights(Now);
+	TArray<FString> Confirmed;
+	for (const TPair<FString, FString>& Pair : Now) {
+		if (LightsSuspects.Contains(Pair.Key)) Confirmed.Add(Pair.Value);
+	}
+	LightsSuspects.Reset();
+	if (Confirmed.Num() == 0) return;
+	LightsMismatches += Confirmed.Num();
+	UE_LOG(LogTemp, Warning, TEXT("ForeverTest lights %s: %d vehicle(s) with wrong light state: %s"), *Stage, Confirmed.Num(), *FString::Join(Confirmed, TEXT(", ")));
+}
+
+void UForeverTestSubsystem::TickLights(float DeltaTime)
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	if (!Actor || !Controller || !Controller->GetPawn() || !Actor->GetTraffic() || !Actor->GetLampFramework()) {
+		Check(false, TEXT("lights: framework, player controller and pawn available"));
+		WriteReport(TEXT("lights"));
+		bLightsDone = true;
+		BeginTimedSuites();
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	switch (Phase) {
+	case EPhase::LightsNightSkip:
+	case EPhase::LightsDaySkip:
+		if (Actor->IsTimeSkipping()) {
+			if (Now - LightsPhaseStart > 900.0) {
+				Check(false, TEXT("lights: time skip finishes within 900s"));
+				WriteReport(TEXT("lights"));
+				bLightsDone = true;
+				BeginTimedSuites();
+			}
+			return;
+		}
+		LightsPhaseStart = Now;
+		if (Phase == EPhase::LightsNightSkip) {
+			SetTimeFlow(1.0); // 现实1秒=游戏1分钟：车流照常按现实时间开，跑完整段都还是夜里
+			LightsLastHop = 0.0;
+			Phase = EPhase::LightsNightRun;
+		}
+		else {
+			Phase = EPhase::LightsDayCheck;
+		}
+		return;
+	case EPhase::LightsNightRun: {
+		if (bLightsRecheck) ConfirmLightMismatches(TEXT("night"));
+		double RunSeconds = 90.0;
+		FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestLightsSeconds="), RunSeconds);
+		if (LightsLastHop <= 0.0 || Now - LightsLastHop >= kLightsHopSeconds) {
+			LightsLastHop = Now;
+			TArray<Vehicle*> Driving;
+			for (const auto& [Name, V] : Actor->GetTraffic()->GetVehicles()) {
+				if (V && V->IsDriving()) Driving.Add(V);
+			}
+			if (Driving.Num() > 0) {
+				Vehicle* Target = Driving[LightsHops++ % Driving.Num()];
+				float X, Y, Z, Yaw;
+				Target->GetTransform(X, Y, Z, Yaw);
+				LightsShowSpot = FVector(X, Y, Z);   // 行驶中的车所在处一定是路面，后面展示环节把车摆在这里
+				LightsShowYaw = Yaw;
+				bLightsShowSpot = true;
+				const FVector Forward = FRotator(0.f, Yaw, 0.f).Vector();
+				Controller->GetPawn()->SetActorLocation(FVector(X, Y, Z) + Forward * kLightsViewDistance + FVector(0.f, 0.f, 150.f), false, nullptr, ETeleportType::TeleportPhysics);
+				Controller->SetControlRotation(FRotator(-8.f, Yaw + 180.f, 0.f));
+			}
+			return;
+		}
+		if (Now - LightsLastHop < kLightsCheckDelay) return;
+		if (Now - LightsLastHop < kLightsCheckDelay + DeltaTime + 0.001) {
+			LightsSuspects.Reset();
+			const int32 Lit = CheckVehicleLights(LightsSuspects);
+			bLightsRecheck = LightsSuspects.Num() > 0;
+			LightsPeakLit = FMath::Max(LightsPeakLit, Lit);
+		}
+		if (Now - LightsPhaseStart < RunSeconds) return;
+		Metric(TEXT("lights.hops"), LightsHops);
+		Metric(TEXT("lights.peak_lit_vehicles"), LightsPeakLit);
+		Check(Actor->GetLampFramework()->GetBrightness() > 0.f, TEXT("lights: still night at the end of the night stage"), UTF8_TO_TCHAR(Actor->GetPlayer()->GetTime()->ToString(true, true).c_str()));
+		Check(LightsHops > 0, TEXT("lights: found driving vehicles at night"), FString::Printf(TEXT("%d hops"), LightsHops));
+		Check(LightsPeakLit > 0, TEXT("lights: some vehicle has its lights on at night"), FString::Printf(TEXT("peak %d"), LightsPeakLit));
+		BeginLightsShowcase();
+		return;
+	}
+	case EPhase::LightsShowcase:
+		TickLightsShowcase();
+		return;
+	case EPhase::LightsDayCheck: {
+		if (Now - LightsPhaseStart < kLightsCheckDelay) return;
+		if (!bLightsRecheck) {
+			// 第一帧：记下可疑的车，下一帧复查后再出结论。
+			LightsSuspects.Reset();
+			CheckVehicleLights(LightsSuspects);
+			bLightsRecheck = true;
+			return;
+		}
+		ConfirmLightMismatches(TEXT("day"));
+		TMap<FString, FString> Ignored;
+		const int32 Lit = CheckVehicleLights(Ignored);
+		Check(Actor->GetLampFramework()->GetBrightness() == 0.f, TEXT("lights: day brightness is off"));
+		Check(Lit == 0, TEXT("lights: no vehicle lights during the day"), FString::Printf(TEXT("%d lit"), Lit));
+		Metric(TEXT("lights.mismatches"), LightsMismatches);
+		Check(LightsMismatches == 0, TEXT("lights: every vehicle's light brightness matches night x in use"), FString::Printf(TEXT("%d mismatches, see log"), LightsMismatches));
+		SetTimeFlow(PerfSavedFlow);
+		WriteReport(TEXT("lights"));
+		bLightsDone = true;
+		BeginTimedSuites();
+		return;
+	}
+	default:
+		return;
+	}
+}
+
+// lights的展示环节：夜里在路上(传送时记下的行驶中车辆位置)把每种实现了SetLightBrightness的载具蓝图各生成一辆，给它一个默认AI控制器
+// (没有Core车+有控制器=在用)，隐藏玩家，用专用相机(ACameraActor，拍完切回玩家)对着它拍两张：车头、车尾，截图名 lights_<类名>_front/rear.png。
+// 生成后先查亮度，再拍。最后对准一辆主程序拼出来的线路车(只给网格，灯罩在网格里常亮)拍一张 lights_meshonly_<载具名>.png。
+// 只认"实现了SetLightBrightness的AVehicleElement蓝图"和IsMeshOnly，不认具体车型。
+void UForeverTestSubsystem::BeginLightsShowcase()
+{
+	LightsShowClasses.Reset();
+	static const FName LightEvent(TEXT("SetLightBrightness"));
+	for (TObjectIterator<UClass> It; It; ++It) {
+		UClass* Class = *It;
+		if (!Class->IsChildOf(AVehicleElement::StaticClass()) || Class->HasAnyClassFlags(CLASS_Abstract | CLASS_NewerVersionExists | CLASS_Deprecated)) continue;
+		if (Class->GetName().StartsWith(TEXT("SKEL_")) || Class->GetName().StartsWith(TEXT("REINST_"))) continue;
+		if (Class->IsFunctionImplementedInScript(LightEvent)) LightsShowClasses.Add(Class);
+	}
+	LightsShowClasses.Sort([](const UClass& A, const UClass& B) { return A.GetName() < B.GetName(); });
+	Metric(TEXT("lights.showcase_classes"), LightsShowClasses.Num());
+	LightsShowIndex = 0;
+	LightsShowStep = 0;
+	LightsShowAt = FPlatformTime::Seconds();
+	Phase = EPhase::LightsShowcase;
+	if (!bLightsShowSpot || LightsShowClasses.Num() == 0) {
+		Check(false, TEXT("lights: showcase has a road spot and vehicle classes that implement SetLightBrightness"), FString::Printf(TEXT("spot %d, classes %d"), bLightsShowSpot ? 1 : 0, LightsShowClasses.Num()));
+		LightsShowIndex = LightsShowClasses.Num();
+	}
+}
+
+void UForeverTestSubsystem::TickLightsShowcase()
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
+	const double Now = FPlatformTime::Seconds();
+	if (Now < LightsShowAt) return;
+
+	// 专用相机(玩家相机有弹簧臂，会被墙/树挡得缩回去，构图不确定)：放在目标车头/车尾斜前方，对准车身中心。
+	auto Aim = [&](const AActor* Target, bool bFront, float Distance) {
+		// 大的载具(船、飞机)按包围盒拉远，整车都进画面。
+		if (Target) {
+			FVector Origin, Extent;
+			Target->GetActorBounds(true, Origin, Extent);
+			Distance = FMath::Max(Distance, Extent.Size2D() * 1.4f);
+		}
+		const FVector CarForward = Target ? Target->GetActorForwardVector().GetSafeNormal2D() : FRotator(0.f, LightsShowYaw, 0.f).Vector();
+		const FVector CarRight(-CarForward.Y, CarForward.X, 0.f);
+		const FVector Center = (Target ? Target->GetActorLocation() : LightsShowSpot) + FVector(0.f, 0.f, 80.f);
+		const FVector Eye = Center + CarForward * (bFront ? Distance : -Distance) + CarRight * (Distance * 0.4f) + FVector(0.f, 0.f, 60.f + Distance * 0.1f);
+		if (!LightsShowCamera.IsValid()) {
+			FActorSpawnParameters CameraParams;
+			CameraParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			LightsShowCamera = World->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Eye, FRotator::ZeroRotator, CameraParams);
+		}
+		if (ACameraActor* Camera = LightsShowCamera.Get()) {
+			Camera->SetActorLocationAndRotation(Eye, (Center - Eye).Rotation());
+			Controller->SetViewTarget(Camera);
+		}
+	};
+	auto Shot = [&](const FString& Name) {
+		FScreenshotRequest::RequestScreenshot(OutDir / FString::Printf(TEXT("lights_%s.png"), *Name), /*bInShowUI=*/false, /*bAddFilenameSuffix=*/false);
+		LightsShots++;
+	};
+
+	if (World && Pawn && LightsShowIndex >= LightsShowClasses.Num() && LightsShowStep < 100) LightsShowStep = 100; // 蓝图拍完：拍拼出来的线路车
+	if (!World || !Pawn || LightsShowStep >= 200) {
+		Check(LightsShowClasses.Num() > 0 && LightsShots == LightsShowClasses.Num() * 2 + (LightsShowMeshOnly.IsValid() ? 1 : 0), TEXT("lights: showcase screenshots taken (front and rear per vehicle class, one mesh-only route vehicle)"),
+			FString::Printf(TEXT("%d shots for %d classes in %s"), LightsShots, LightsShowClasses.Num(), *OutDir));
+		if (Pawn) Pawn->SetActorHiddenInGame(false);
+		if (Controller && Pawn) Controller->SetViewTarget(Pawn);
+		if (LightsShowCamera.IsValid()) LightsShowCamera->Destroy();
+		if (LightsShowActor.IsValid()) LightsShowActor->Destroy();
+		Time Target = *Actor->GetPlayer()->GetTime();
+		Target.SetTime(kLightsDayHour, 0, 0, 0);
+		if (!(*Actor->GetPlayer()->GetTime() < Target)) Target.AddDays(1);
+		Check(Actor->BeginTimeSkip(Target), TEXT("lights: time skip to day started"));
+		LightsSuspects.Reset();
+		bLightsRecheck = false;
+		LightsPhaseStart = Now;
+		Phase = EPhase::LightsDaySkip;
+		return;
+	}
+
+	if (LightsShowStep >= 100) {
+		// 主程序拼出来的线路车(只给网格)：在开着，对准它此刻的位置，隔一帧再对一次就拍。
+		AVehicleElement* MeshOnly = LightsShowMeshOnly.Get();
+		if (LightsShowStep == 100) {
+			for (TActorIterator<AVehicleElement> It(World); It; ++It) {
+				if (It->IsMeshOnly() && It->GetVehicle()) { MeshOnly = *It; break; }
+			}
+			LightsShowMeshOnly = MeshOnly;
+			Metric(TEXT("lights.mesh_only_found"), MeshOnly ? 1 : 0);
+			if (!MeshOnly) { LightsShowStep = 200; return; }
+			Pawn->SetActorHiddenInGame(true);
+			Aim(MeshOnly, true, 2200.f);
+			LightsShowAt = Now + 1.5; // 等远处的地形/网格加载
+			LightsShowStep = 101;
+			return;
+		}
+		if (LightsShowStep == 101) {
+			Aim(MeshOnly, true, 2200.f);
+			LightsShowAt = Now + 0.1;
+			LightsShowStep = 102;
+			return;
+		}
+		Aim(MeshOnly, true, 2200.f);
+		Shot(TEXT("meshonly_") + (MeshOnly && MeshOnly->GetVehicle() ? FString(UTF8_TO_TCHAR(MeshOnly->GetVehicle()->GetName().c_str())) : FString(TEXT("gone"))));
+		LightsShowAt = Now + 0.3;
+		LightsShowStep = 200;
+		return;
+	}
+
+	UClass* Class = LightsShowClasses[LightsShowIndex];
+	const FString ClassName = Class->GetName();
+	const FVector Forward = FRotator(0.f, LightsShowYaw, 0.f).Vector();
+	switch (LightsShowStep) {
+	case 0: { // 生成，空挡停着(不能踩刹车：bReverseAsBrake下低速踩刹车是倒挡，车会倒着开走)
+		Pawn->SetActorHiddenInGame(true);
+		// 沿路往前找一个8米内没有别的车的位置(路上的车会把它撞开)。
+		FVector Place = LightsShowSpot;
+		for (int32 Try = 0; Try < 8; Try++) {
+			const FVector Candidate = LightsShowSpot + Forward * (Try * 1500.f);
+			bool bClear = true;
+			for (TActorIterator<AVehicleElement> It(World); It; ++It) {
+				if (FVector::Dist2D(It->GetActorLocation(), Candidate) < 800.f) { bClear = false; break; }
+			}
+			if (bClear) { Place = Candidate; break; }
+		}
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AVehicleElement* Element = World->SpawnActor<AVehicleElement>(Class, Place + FVector(0.f, 0.f, 50.f), FRotator(0.f, LightsShowYaw, 0.f), Params);
+		LightsShowActor = Element;
+		if (Element) {
+			Element->SpawnDefaultController();
+			Element->ApplyDriveInput(0.f, 0.f, 0.f);
+		}
+		LightsShowAt = Now + 1.0;
+		break;
+	}
+	case 1: // 车落地停稳后对准车头(按车的实际位置算)
+		Aim(LightsShowActor.Get(), true, kLightsShotDistance);
+		LightsShowAt = Now + 1.2;
+		break;
+	case 2: { // 查亮度，再对一次，下一步拍车头
+		AVehicleElement* Element = LightsShowActor.Get();
+		Check(Element && Element->GetLightBrightness() == 1.f, FString::Printf(TEXT("lights: showcase %s has light brightness 1 at night"), *ClassName),
+			Element ? FString::Printf(TEXT("brightness %.2f"), Element->GetLightBrightness()) : TEXT("spawn failed"));
+		Aim(Element, true, kLightsShotDistance);
+		LightsShowAt = Now + 0.2;
+		break;
+	}
+	case 3:
+		Shot(ClassName + TEXT("_front"));
+		LightsShowAt = Now + 0.2;
+		break;
+	case 4: // 转到车尾
+		Aim(LightsShowActor.Get(), false, kLightsShotDistance);
+		LightsShowAt = Now + 1.2;
+		break;
+	case 5:
+		Aim(LightsShowActor.Get(), false, kLightsShotDistance);
+		Shot(ClassName + TEXT("_rear"));
+		LightsShowAt = Now + 0.3;
+		break;
+	default: // 删掉这辆车，下一种
+		if (LightsShowActor.IsValid()) LightsShowActor->Destroy();
+		LightsShowActor = nullptr;
+		LightsShowIndex++;
+		LightsShowStep = -1;
+		LightsShowAt = Now + 0.2;
+		break;
+	}
+	LightsShowStep++;
 }

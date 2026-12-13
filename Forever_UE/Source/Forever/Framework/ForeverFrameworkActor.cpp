@@ -39,7 +39,6 @@
 #include "common/json.h"
 #include "Element/CitizenElement.h"
 #include "Element/VehicleElement.h"
-#include "Element/TransitVehicleElement.h"
 #include "Element/AssetElement.h"
 #include "Element/DoorComponent.h"
 #include "Framework/ForeverWeatherFrameworkComponent.h"
@@ -992,7 +991,7 @@ void AForeverFrameworkActor::ApplyTeleportPlayer(const TeleportPlayerChange* cha
 	APlayerController* controller = UGameplayStatics::GetPlayerController(this, 0);
 	if (!controller) return;
 	// 开车/坐车中：先强制下车(不做遮挡判定，同force_leave)，再瞬移下车后的市民。
-	if (trafficFramework && (Cast<AVehicleElement>(controller->GetPawn()) || Cast<ATransitVehicleElement>(controller->GetPawn()))) {
+	if (trafficFramework && Cast<AVehicleElement>(controller->GetPawn())) {
 		trafficFramework->ApplyLeaveVehicle(FString(), controller, /*bForce=*/true);
 	}
 	ACitizenElement* element = Cast<ACitizenElement>(controller->GetPawn());
@@ -1013,7 +1012,6 @@ Citizen* AForeverFrameworkActor::GetControlledCitizen() const {
 Citizen* AForeverFrameworkActor::GetPlayerCitizen() const {
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (AVehicleElement* vehicle = Cast<AVehicleElement>(pawn)) pawn = vehicle->GetPreviousPawn().Get();
-	else if (ATransitVehicleElement* transit = Cast<ATransitVehicleElement>(pawn)) pawn = transit->GetPreviousPawn().Get();
 	const ACitizenElement* element = Cast<ACitizenElement>(pawn);
 	if (element) return element->GetCitizen();
 	// 死亡后继续游戏的跳时间期间尸体已经撤掉、还没复活(没有Pawn)：仍然是玩家的人，照样受保护。
@@ -1191,8 +1189,10 @@ bool AForeverFrameworkActor::ApplySelfOption(const std::string& nameExpression, 
 		if (add) vehicle->AddOption(option); else vehicle->RemoveOption(option);
 		if (trafficFramework) {
 			const FString vehicleName = UTF8_TO_TCHAR(vehicle->GetName().c_str());
-			if (AVehicleElement* element = trafficFramework->FindVehicleElement(vehicleName)) element->RefreshOptions();
-			if (ATransitVehicleElement* element = trafficFramework->FindTransitElement(vehicleName)) element->RefreshOptions();
+			// 物理段的线路车两张表里都有，只刷一次。
+			AVehicleElement* element = trafficFramework->FindVehicleElement(vehicleName);
+			if (!element) element = trafficFramework->FindRouteElement(vehicleName);
+			if (element) element->RefreshOptions();
 		}
 		return true;
 	}
@@ -1237,8 +1237,9 @@ void AForeverFrameworkActor::RefreshInteractOptions(const std::string& name, con
 		}
 	}
 	if ((all || category == "vehicle") && trafficFramework) {
-		if (AVehicleElement* element = trafficFramework->FindVehicleElement(UTF8_TO_TCHAR(name.c_str()))) element->RefreshOptions();
-		if (ATransitVehicleElement* element = trafficFramework->FindTransitElement(UTF8_TO_TCHAR(name.c_str()))) element->RefreshOptions();
+		AVehicleElement* element = trafficFramework->FindVehicleElement(UTF8_TO_TCHAR(name.c_str()));
+		if (!element) element = trafficFramework->FindRouteElement(UTF8_TO_TCHAR(name.c_str()));
+		if (element) element->RefreshOptions();
 	}
 	if ((all || category == "asset") && assetFramework) {
 		if (AAssetElement* element = assetFramework->FindElementByName(UTF8_TO_TCHAR(name.c_str()))) element->RefreshOptions();
@@ -1296,7 +1297,6 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 		const Vehicle* currentVehicle = nullptr;
 		APawn* playerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 		if (const AVehicleElement* vehicleElement = Cast<AVehicleElement>(playerPawn)) currentVehicle = vehicleElement->GetVehicle();
-		else if (const ATransitVehicleElement* transitElement = Cast<ATransitVehicleElement>(playerPawn)) currentVehicle = transitElement->GetVehicle();
 		const FVector pawnLocation = playerPawn ? playerPawn->GetActorLocation() : FVector::ZeroVector;
 		storyFramework->UpdatePlayerLocation(currentRoom ? currentRoom->GetAddress() : std::string(),
 			currentVehicle ? currentVehicle->GetName() : std::string(), playerPawn ? &pawnLocation : nullptr);
@@ -2152,7 +2152,7 @@ void AForeverFrameworkActor::RestoreControlledPawn(const FForeverPendingLoad& lo
 	if (!vehicleName.IsEmpty() && trafficFramework) {
 		// 读档恢复不发enter_vehicle事件(script变量/选项已随存档恢复)。线路车(搭乘)的位置由Core
 		// 的Route算，不能用存档里的位姿覆盖。
-		if (trafficFramework->FindTransitElement(vehicleName) || trafficFramework->IsSwitchableRouteVehicle(vehicleName)) {
+		if (trafficFramework->FindRouteElement(vehicleName)) {
 			trafficFramework->ApplyBoardVehicle(vehicleName, playerController, /*bSilent=*/true);
 		}
 		else {

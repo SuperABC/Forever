@@ -372,6 +372,7 @@ public:
 	FORCEINLINE UForeverMusicFrameworkComponent* GetMusicFramework() const { return musicFramework; }
 	FORCEINLINE UForeverDeathFrameworkComponent* GetDeathFramework() const { return deathFramework; }
 	FORCEINLINE UForeverTerrainFrameworkComponent* GetTerrainFramework() const { return terrainFramework; }
+	FORCEINLINE UForeverLampFrameworkComponent* GetLampFramework() const { return lampFramework; }
 	FORCEINLINE UForeverTrafficFrameworkComponent* GetTrafficFramework() const { return trafficFramework; }
 	FORCEINLINE UForeverTrafficLightFrameworkComponent* GetTrafficLightFramework() const { return trafficLightFramework; }
 	FORCEINLINE UForeverZoneFrameworkComponent* GetZoneFramework() const { return zoneFramework; }

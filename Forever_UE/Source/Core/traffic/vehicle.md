@@ -22,7 +22,7 @@
   milestone）和交互选项列表（照抄`Citizen`），驱动"靠近弹出上车选项"。
 - `room`+`parkingSlotIndex`+`parkState`+停车位局部偏移/旋转：车停在哪个房间的哪个车位，见下"车位"。
 - `route`/`routeLine`：线路公交由`Traffic::InitTransitVehicles`调`SetRouteBinding`设置，
-  普通小汽车恒为`nullptr`；UE层据此决定生成`AVehicleElement`还是`ATransitVehicleElement`。
+  普通小汽车恒为`nullptr`；UE层据此把它当线路车生成(常驻、远处按时刻表走)。
 
 **不存`driver`字段**："谁在开这辆车"这份信息由UE侧`AVehicleElement::previousPawn`自己保留（上车前被占有的pawn，
 下车时要恢复谁），不需要`Vehicle`重复记一份。**`Vehicle`也不存`owner`**：车归谁由`VehicleAsset`（`Traffic`持有，

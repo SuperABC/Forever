@@ -2,7 +2,7 @@
 
 ## 职责
 
-可驾驶飞机：停在机场停机位里、玩家走近选"驾驶"就能开的那架。路线上的飞机是运动学的`ATransitVehicleElement`，和它无关（两者共用`PlaneVehicle`这个车型，靠`vehicle_plane.script`的`on_route`区分谁提供"驾驶"选项）。
+可驾驶飞机：停在机场停机位里、玩家走近选"驾驶"就能开的那架。线路上的飞机也是这个蓝图生成的，蓝图没有线路控制器，所以一直是运动学的、按 Core 时刻表走(见`VehicleElement.md`"线路车跟时刻表")；`Tick`在不模拟物理时不加飞行力，运动学时也不报"没有在模拟物理"的警告(玩家可能正搭乘)。两者共用`PlaneVehicle`这个车型，靠`vehicle_plane.script`的`on_route`区分谁提供"驾驶"选项。
 
 ## 关键设计
 

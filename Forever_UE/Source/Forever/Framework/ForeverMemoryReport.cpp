@@ -3,7 +3,7 @@
 #include "Element/CitizenElement.h"
 #include "Element/BuildingElement.h"
 #include "Element/VehicleElement.h"
-#include "Element/TransitVehicleElement.h"
+#include "traffic/vehicle.h"
 #include "Element/AssetElement.h"
 
 #include "EngineUtils.h"
@@ -27,13 +27,15 @@ namespace ForeverMemoryReport
 				AActor* actor = *it;
 				if (actor->IsA<ACitizenElement>()) citizens++;
 				else if (actor->IsA<ABuildingElement>()) buildings++;
-				else if (actor->IsA<AVehicleElement>()) vehicles++;
-				else if (actor->IsA<ATransitVehicleElement>()) transits++;
+				else if (const AVehicleElement* vehicleElement = Cast<AVehicleElement>(actor)) {
+					vehicles++;
+					if (vehicleElement->GetVehicle() && vehicleElement->GetVehicle()->GetRoute()) transits++; // 线路车(也算在vehicles里)
+				}
 				else if (actor->IsA<AAssetElement>()) assets++;
 			}
 		}
 
-		UE_LOG(LogTemp, Log, TEXT("ForeverMemory[%s]: used physical %.1f MB (peak %.1f), used virtual %.1f MB, UObjects %d, actors %d (citizens %d, buildings %d, vehicles %d, transit %d, assets %d)."),
+		UE_LOG(LogTemp, Log, TEXT("ForeverMemory[%s]: used physical %.1f MB (peak %.1f), used virtual %.1f MB, UObjects %d, actors %d (citizens %d, buildings %d, vehicles %d (route %d), assets %d)."),
 			tag, stats.UsedPhysical * mb, stats.PeakUsedPhysical * mb, stats.UsedVirtual * mb,
 			objects, actors, citizens, buildings, vehicles, transits, assets);
 	}

@@ -46,6 +46,7 @@
 - **音效**：`tank_fire`(开炮)、`tank_explosion`(炮弹爆炸)是 Test 自己合成的(`UE/Test/Scripts/make_tank_sounds.py`，numpy)，在 `vehicle_tank.script` 和炮弹蓝图的 `ApplyChange` 里用 `sound_effect` 播。一开始借用的是主程序的 `rocket_launch`/`rocket_explosion`，用户反映听不到：引擎确实播了，但 `rocket_explosion` 约 97% 的能量在 120Hz 以下，小音箱放不出来，`rocket_launch` 是一段气流声。新的两个把能量放在 150Hz~3kHz。
   - **爆炸声是 3D 的，开炮声是 2D 的**：脚本的 `sound_effect` 只是"在某个位置播放"，音效资产带了衰减设置(`USoundAttenuation`)引擎才按听者(相机)到声源的距离衰减并做左右声道定位，不带就是 2D、多远都一样响(主程序现有的枪声、手雷声都没带，所以都是 2D)。`tank_explosion` 配了 `/Test/T-34-85/Sound/SA_TankExplosion`：离爆心 20 米内原音量，之后按"自然声音"模型衰减到 400 米处 -50 分贝；实跑时引擎算出的音量倍率是 50 米 0.65、100 米 0.32、200 米 0.07、400 米 0.004。数值在 `make_tank_blueprints.py` 的 `EXPLOSION_ATTENUATION`。要让别的音效变 3D，同样给那个资产配衰减设置即可，不用改脚本和主程序。借用的主程序/引擎内容只剩引擎的默认粒子材质和基本球体。
 - **可调参数**都在 `make_tank_blueprints.py` 顶部，生成成蓝图变量的默认值：质量、最高/倒车速度、转向量、驱动增益和扭矩上限、炮塔/炮管角速度和俯仰范围、开炮间隔、后坐力大小和持续时间、平时和瞄准时的相机位置等。在编辑器里直接改蓝图变量也行，但重新跑脚本会改回脚本里的值。
+- **车灯**(2026-12-13)：坦克蓝图里有灯罩组件 `Lamps`(前装甲两个大灯玻璃，`/Test/T-34-85/Models/SM_T34_Lamps`，由主工程 `Forever_UE/Tools/Internal/VehicleRig/set_vehicle_lights.py` 从模型里拆出来建)和两盏 SpotLight `HeadLightL/R`(默认隐藏、不投影)；`SetLightBrightness` 事件里写灯罩亮度、亮着且不是运动学时开 SpotLight，同主工程其它载具(`VehicleElement.md`"车灯")。位置和光强在 `make_tank_blueprints.py` 顶部。
 
 ## 验证(2026-12-10)
 

@@ -5,7 +5,7 @@
 
 #include "PlaneElement.generated.h"
 
-// 可驾驶飞机：停在机场停机位里、玩家可以上去开的那架(路线上的飞机是运动学的ATransitVehicleElement)。
+// 可驾驶飞机：停在机场停机位里、玩家可以上去开的那架(线路上的飞机也用同一个蓝图，远处是运动学的，见ForeverTrafficFrameworkComponent.md)。
 // 继承AVehicleElement复用Chaos轮子/骨骼网格/选项/上下机链路，飞行力学每帧手写，详见PlaneElement.md。
 // 操控：滚轮=动力(-50~100)，W机头向下，S机头抬升，A/D地面转向+空中滚转，鼠标环视，C自由环视，Q下机，Space手刹。
 UCLASS(Blueprintable)

@@ -5,8 +5,8 @@
 - **小汽车**：开局只登记停车位（`carEntries`），`TickComponent`按玩家距离流式生成/销毁`AVehicleElement`；
   玩家走近用MeetOption选"上车"（`UForeverStoryFrameworkComponent::ApplyEnterVehicle`→`ApplyEnterVehicle`），
   驾驶时按Q下车（`AVehicleElement::ExitVehicle`→`ExitVehicle`，带下车点碰撞检测）。
-- **公共交通（公交/火车/飞机）**：`GenerateVehicles`给`GetRoute()`非空的`Vehicle`生成`ATransitVehicleElement`
-  （运动学立方体占位，由Core时刻表驱动，全部常驻）；载具蓝图指定了线路控制器的线路车(目前只有公交)在玩家附近换成物理`AVehicleElement`+那个控制器；
+- **线路车（公交/火车/飞机）**：`GenerateVehicles`给`GetRoute()`非空的`Vehicle`生成`AVehicleElement`（`SpawnRouteVehicle`，全部常驻，
+  远处运动学、按Core时刻表走）；载具蓝图指定了线路控制器的线路车(目前只有公交)在玩家附近打开物理(同一个Actor)并交给那个控制器；
   `BuildRouteDebugMesh`/`BuildTracks`是线路调试画线/铺轨道。
 - 搭乘、事件、导航测试、测试运行等入口见下。
 
@@ -15,9 +15,10 @@
 ### 生成与流式
 
 - `GenerateVehicles`按`vehicle->GetRoute()`是否为空分两条路径：
-  - 非空（公共交通）：`SpawnActor`在原点占位（`blueprintPath`加载出来不是`ATransitVehicleElement`子类——公交带的是停车场驾驶用的BP——就忽略，仍用`ATransitVehicleElement`），
-    `Init`后存进`activeTransitVehicles`；之后`Tick`直接读`vehicle->GetTransform()`驱动，第一帧就跳到`Route`算出的位置。
-    蓝图能加载成`AVehicleElement`子类、并且蓝图指定了线路控制器(`AVehicleElement::lineControllerClass`)的，另登记`FLineVehicleState`（见下）；不看线路/站点/载具的种类名，也不看线路走不走路网。蓝图是`AVehicleElement`子类但没指定控制器的不登记，每个蓝图打一条日志。
+  - 非空（线路车，2026-12-13 起只用`AVehicleElement`，原来的`ATransitVehicleElement`删了）：`SpawnRouteVehicle`在Core位姿生成——
+    mod给了`blueprintPath`就用这个载具蓝图(和停车位里的这种车同一个)；没给(或加载失败)就用`AVehicleElement`本身，在生成参数的`CustomPreSpawnInitalization`里`SetupMeshOnly`挂上`transitMeshPath`的网格(没有网格就是立方体，见`VehicleElement.md`"只给网格的线路车")。
+    然后`Init`、`SetKinematicMode(true)`，存进`routeVehicles`(`FindRouteElement`按名字查)；之后`AVehicleElement::Tick`自己读`vehicle->GetTransform()`摆放(`IsFollowingRoute`)。
+    蓝图指定了线路控制器(`AVehicleElement::lineControllerClass`)的，另登记`FLineVehicleState`（见下）；不看线路/站点/载具的种类名，也不看线路走不走路网。蓝图没指定控制器的不登记，每个蓝图打一条日志(拼出来的车不打)。
   - 为空（小汽车）：用`TrafficComputeWorldPosition`（同`BuildingElement.cpp`的room-local→世界公式）把停车位局部坐标换成世界坐标，
     读档后`Vehicle::GetTransform`记录非零（`AVehicleElement::Tick`每帧写回）就按记录位置，否则放车位（新开局记录全为0）。只登记`FCarEntry`，不生成。
 - **按距离流式**：`vehicleSpawnDistance`=4.0 / `vehicleDespawnDistance`=8.0（地图单位，是市民的两倍），Z差放大5倍（`TRAFFIC_VERTICAL_DISTANCE_WEIGHT`，和市民同一个度量），
@@ -26,16 +27,16 @@
   - 正被玩家操控（`IsPlayerControlled()`）或被线路控制器持续驱动（`IsDrivenByController`，有指令在跑）的车不销毁。
   - `SpawnCar`用`ESpawnActorCollisionHandlingMethod::AlwaysSpawn`：车身有真实碰撞，停车位离墙/地板很近，默认碰撞检测会因"生成点被占用"拒绝生成；
     生成高度加`TRAFFIC_HEIGHT_EPSILON`(50)，让刚体靠重力落地——刚体生成时哪怕嵌进地板1个单位，Chaos也会用很大的冲量把车弹飞。加载蓝图失败的登记项标`bBroken`，不再重试。
-    行进中(Core推算)的车生成朝向取剩余路径第一段有长度的线段：yaw对准它(倒车段+180)，pitch取它的坡度(倒车段取反)，占位重叠检测的盒子同样带pitch；平着生成在坡上会让车头/车尾插进路面卡住(2026-11-27)。停着的车仍水平。线路车`HandoffToPhysics`生成物理车时pitch沿用Core `Vehicle::GetPitch()`(运动学那辆也用它)，初速度方向同样带pitch。
+    行进中(Core推算)的车生成朝向取剩余路径第一段有长度的线段：yaw对准它(倒车段+180)，pitch取它的坡度(倒车段取反)，占位重叠检测的盒子同样带pitch；平着生成在坡上会让车头/车尾插进路面卡住(2026-11-27)。停着的车仍水平。线路车`HandoffToPhysics`打开物理前摆的位姿pitch沿用Core `Vehicle::GetPitch()`，初速度方向同样带pitch。
   - `FindOrSpawnVehicle`：按名字找活着的Actor，没有就不看距离强制生成（剧情`enter_vehicle`/读档恢复"正在开的车"指定的车不一定在附近）；`FindVehicleElement`只返回活着的。
-- 公共交通车辆（`ATransitVehicleElement`）不受流式影响，常驻。
+- 线路车不受流式影响，常驻(不在`carEntries`里)。`activeVehicles`只在物理段收录线路车(上车按名字反查用)，运动学的在`routeVehicles`里。
 
 ### 上车/搭乘/下车
 
 - `ApplyEnterVehicle(name, controller, bSilent)`（驾驶）：隐藏原pawn并关碰撞，若是`ACitizenElement`标`SetDespawnExempt(true)`，`SetPreviousPawn`，`Possess`；`Vehicle::SetCurrentRoom(nullptr)`（不再算停在房间里）。
   线路车若有线路控制器先`ForcePhysicsMode`（运动学段车没有物理，先切回物理才能开）。
   **必须标despawn-exempt**：隐藏的pawn留在原地，玩家开车远离后会被Populace的距离流式销毁，`previousPawn`悬空，下车时人出不来；下车时对称解除。
-- `ApplyBoardVehicle`（搭乘）：线路车用物理车`SetRideMode(true)`后Possess（`EnsureLinePhysicsElement`不看距离强制切换物理）；其余用`ATransitVehicleElement`（`CanBoard()`）。搭乘者只有鼠标视角，车自己跑。
+- `ApplyBoardVehicle`（搭乘）：线路车的`AVehicleElement`(`Vehicle::IsBoardable()`才行)`SetRideMode(true)`后Possess；能切物理的先切(`EnsureLinePhysicsElement`不看距离强制切换)，其余(飞机、火车)在运动学状态下搭。搭乘者只有鼠标视角，车自己跑。
 - `ApplyLeaveVehicle(name, controller, bForce)`（leave_vehicle / force_leave）：`name`非空时只在玩家正在这辆里才执行（公交收班不能把坐在别的车里的玩家踢下来）。
 - `ExitVehicle(controller, bForce)`：驾驶/搭乘共用，搭乘者不做遮挡判定，驾驶者除非`bForce`才判定。下车点 = `VehicleMod`的`exitOffsetX/Y/Z`经车身完整transform变换。
   - `bForce`(长按Q / `force_leave`，2026-11-27)的驾驶者改用`FindForceExitLocation`：原下车点翻车时会滚到地下/车顶、贴墙时在墙里。只取车身yaw，在车身局部包围盒(X/Y半长)外扩胶囊半径+30cm取8个候选点(下车点那侧、另一侧、车尾、车头、四角)，中心/高度用世界包围盒；每点向下LineTrace(ECC_Visibility，600cm内)贴地，胶囊`OverlapBlockingTestByChannel(ECC_Pawn)`要空(不忽略车本身)。第一轮还要求从车身中心扫过去不被挡(`IsExitPathBlocked`，不隔墙)，第二轮只要空着，再不行站到车顶(世界包围盒顶上)；都不行退回原下车点并打警告。搭乘者不变。
@@ -53,20 +54,21 @@
 ### 线路车的 Controller 驱动与远近切换
 
 这套机制不限于公交(目前只有公交的蓝图指定了线路控制器)：
-- **换不换物理只看载具蓝图**：蓝图(`VehicleMod::blueprintPath`)是`AVehicleElement`子类、并且它的`lineControllerClass`(蓝图里的`Line Controller Class`)非空，线路上的这种车才会在玩家附近换成物理表示，换过去之后由那个控制器开。每种载具用自己的控制器(公交的`BP_BusElement`选`ABusController`)；本组件不认识任何具体的控制器类，也不认识`"bus"`之类的种类名。
+- **切不切物理只看载具蓝图**：载具蓝图(`VehicleMod::blueprintPath`)的`lineControllerClass`(蓝图里的`Line Controller Class`)非空，线路上的这种车才会在玩家附近打开物理，之后由那个控制器开。每种载具用自己的控制器(公交的`BP_BusElement`选`ABusController`)；本组件不认识任何具体的控制器类，也不认识`"bus"`之类的种类名。
 - **目前的限制**：时刻表交给控制器的内容是"一圈站点的路网节点id+当前第几腿"(`Route::GetLineStopNodeIds`+`FVehicleCommand::MakeLoop`)，站点没接上路网的线路给不出来，这样的线路车即使蓝图指定了控制器也保持运动学(`HandoffToPhysics`里打一条警告)。要支持不走路网的物理线路车，需要把"怎么从时刻表接手"挪到控制器自己的虚函数里，等第一个这样的载具真要做时再抽。
 
 线路车（`FLineVehicleState::bRouteVehicle`）和跑过"测试运行"的停着的车共用`lineVehicleStates`（按车名）。
-- **远近切换**（`UpdatePhysicsHandoff`，每帧最多切一辆）：地形`linePhysicsLodLevel`（默认4，LOD4范围外Chaos地形碰撞太粗糙，物理不可靠）级LOD范围外 = 运动学`ATransitVehicleElement` + Core时刻表；
-  范围内 = 物理`AVehicleElement`（蓝图`GetBlueprintPath()`）+蓝图指定的线路控制器按站序循环。范围判定`UForeverTerrainFrameworkComponent::IsInsideLodLevel`，进入用`linePhysicsEnterScale`(0.9)缩小的范围、离开用完整范围（滞回）。
-  - 运动学→物理（`HandoffToPhysics`）：`Route::QueryVehicleState`(传入当前实际的游戏秒/真实秒倍率)取线路/腿/是否停靠/剩余停靠，先挂起运动学Actor（`SetSuspended`，撤掉它名下的选项），在Core位姿spawn物理车并给初速度（`ResumePhysics`），
-    `Vehicle::SetPhysicsDriven(true)`（`Route::Update`跳过它），下发`MakeLoop`指令（停靠中带`bStartAtStop/startDwellSeconds/bStopAlreadyEntered`）。
-  - 物理→运动学（`HandoffToKinematic`）：先用控制器的`QueryLoopProgress`+`Route::SyncVehicleProgress`把时刻表进度对齐到实车位置（物理车比名义速度慢，不对齐会"瞬移"），再`ClearCommands`（停站补`leave_stop`）、销毁物理车+Controller、`SetPhysicsDriven(false)`、`Route::ResetStopState`（下一次`Update`当第一次观察，正好停着就补发`enter_stop`）、恢复运动学Actor。玩家驾驶/搭乘中不收回。
+- **远近切换**（`UpdatePhysicsHandoff`，每帧最多切一辆，2026-12-13 起不换Actor）：地形`linePhysicsLodLevel`（默认4，LOD4范围外Chaos地形碰撞太粗糙，物理不可靠）级LOD范围外 = 运动学 + Core时刻表；
+  范围内 = 物理 + 蓝图指定的线路控制器按站序循环。范围判定`UForeverTerrainFrameworkComponent::IsInsideLodLevel`，进入用`linePhysicsEnterScale`(0.9)缩小的范围、离开用完整范围（滞回）。
+  "现在是物理段"看`Vehicle::IsPhysicsDriven()`(交给了控制器)，不看车是不是运动学：控制器自己在范围外也会把车切成运动学。
+  - 运动学→物理（`HandoffToPhysics`）：`Route::QueryVehicleState`(传入当前实际的游戏秒/真实秒倍率)取线路/腿/是否停靠/剩余停靠，把同一个Actor摆到Core位姿(抬高`TRAFFIC_HEIGHT_EPSILON`，`TeleportPhysics`)，
+    `Vehicle::SetPhysicsDriven(true)`（`Route::Update`跳过它，Actor也不再跟时刻表），`ResumePhysics(初速度)`，加进`activeVehicles`，生成控制器并下发`MakeLoop`指令（停靠中带`bStartAtStop/startDwellSeconds/bStopAlreadyEntered`）。
+  - 物理→运动学（`HandoffToKinematic`）：先用控制器的`QueryLoopProgress`+`Route::SyncVehicleProgress`把时刻表进度对齐到实车位置（物理车比名义速度慢，不对齐会"瞬移"），再`ClearCommands`（停站补`leave_stop`）、销毁Controller、移出`activeVehicles`、`SetKinematicMode(true)`、`SetPhysicsDriven(false)`、`Route::ResetStopState`（下一次`Update`当第一次观察，正好停着就补发`enter_stop`）。玩家驾驶/搭乘中不收回。
+  - Actor被意外销毁(比如物理段掉出世界)：交回时刻表，`SpawnRouteVehicle`重新生成一辆运动学的；生成失败就标`bNoPhysics`不再切。
   - `enter_stop/leave_stop`任何时刻只有一个发出方：运动学段 = Core时刻表（`AForeverFrameworkActor`转发），物理段 = 线路控制器（公交是`ABusController`，`FireStopEvent`，用`stationByNodeId`把辅助导航节点id反查回车站）。
-  - `linePhysicsClasses`（UPROPERTY的`TSet`）保存`LoadClass`出来的蓝图类：`FLineVehicleState::physicsClass`是裸指针，GC后会悬空，`SpawnActor`时崩溃。
 - **测试运行 / 停止运行**（`StartVehicleLineRun/StopVehicleLineRun`，`vehicle_command` Change触发）：`run` = 在使用这种载具的线路里(`CollectLineLoops`按`Route::GetVehicleType()`等于这辆车的mod id筛，站点没接路网的线路给不出环线)随机一条环线的随机站，先`NavigateToNode`，到站后接`LoopNodes`；`stop` = `StopNow`。
-  线路车被点过后`bDetached`（退出时刻表，`physicsDriven`锁定，之后由Controller持有，LOD外靠Controller自带的运动学模式）。停着的车第一次被驱动时`FindOrAddLineVehicleState`登记状态（没有时刻表、没有运动学表示）。控制器一律按这辆车蓝图的`lineControllerClass`生成(`SpawnLineController`)，蓝图没指定的车`run`会被拒绝并打警告；停靠时长问控制器(`GetStopDwellSeconds`)。
-- 下车后Controller下一帧自动收回；读档`controlledVehicle`是线路车走`ApplyBoardVehicle`（物理车不在就强制切换）。
+  线路车被点过后`bDetached`（退出时刻表，`physicsDriven`锁定，之后由Controller持有，LOD外靠Controller自带的运动学模式）。停着的车第一次被驱动时`FindOrAddLineVehicleState`登记状态（没有时刻表）。控制器一律按这辆车蓝图的`lineControllerClass`生成(`SpawnLineController`)，蓝图没指定的车`run`会被拒绝并打警告；停靠时长问控制器(`GetStopDwellSeconds`)。
+- 下车后Controller下一帧自动收回；读档`controlledVehicle`是线路车(`FindRouteElement`找得到)走`ApplyBoardVehicle`。
 - 不保存：测试运行状态不进存档，读档后车回到停车位/默认状态（脚本变量`running`会随脚本存档，读档后可能与实际不一致）。
 
 ### 导航测试折线
@@ -84,8 +86,8 @@
   路径中点画箭头指示方向，站点的inlet/outlet/stop画小方块。`bShowRouteDebug`（默认false）为false时`ClearMeshSection`而不是跳过，避免旧可视化残留。`stationByNodeId`遍历`RouteLine::runs`。
 - **`BuildPiers(Map*, Traffic*)`**：画 `Route::GetPiers()`(Core 选好的桥墩)。mesh 空串=`/Game/Asset/Common/Mesh/Cylinder`，用 `GetOrCreateTrackISM` 同一套 ISM 缓存，所以必须在 `BuildTracks`(开头统一清实例)之后调。墩底=`Map::SampleHeight(x,y)`(水面不管，取到的就是水底)，墩顶=`topZ`；缩放读 mesh `GetBounds()`(不假设资产原尺寸和轴心)：水平直径=2×radius，竖直撑满墩高，包围盒中心对齐墩中心。
 - **`BuildTracks`**：对`ShouldInstantiate()`的线路（火车），遍历`route->GetTrackPaths()`（站内连线+站间连线，已去重），**每段用自己的`mesh`/`meshUnit`**（空mesh的段不铺），每个`Connection`段按`BuildRoadInstances`同样的平铺（块数夹在`[0.75,1.5]*unit`，`scaleAlong`拉伸，
-  `GetOrCreateTrackISM`每种mesh一个`RF_Transient`的ISM，重铺前先`ClearInstances`）。区别：轨道mesh轴心在中心（沿+X延伸），所以每块摆在自己的**中点**，朝向取起点→终点的3D方向（含坡度）。隧道没有专用标志，由mod直接把段的`mesh`换成隧道资产。读档时同样重铺（几何从存档来）。
-- `GenerateVehicles`每个组件实例只调用一次：新开局/读档都经`LoadMap`重建`AForeverFrameworkActor`及其组件，所以不需要清`carEntries`/`activeVehicles`/`activeTransitVehicles`；同一蓝图路径在公交分支只`LoadClass`一次，transit类与物理表示类共用结果。
+  `GetOrCreateTrackISM`每种mesh一个`RF_Transient`的ISM，重铺前先`ClearInstances`；不产生重叠事件，同路面ISM）。区别：轨道mesh轴心在中心（沿+X延伸），所以每块摆在自己的**中点**，朝向取起点→终点的3D方向（含坡度）。隧道没有专用标志，由mod直接把段的`mesh`换成隧道资产。读档时同样重铺（几何从存档来）。
+- `GenerateVehicles`每个组件实例只调用一次：新开局/读档都经`LoadMap`重建`AForeverFrameworkActor`及其组件，所以不需要清`carEntries`/`activeVehicles`/`routeVehicles`。
 
 ## 脚本驱动的车辆导航（vehicle_navigate / vehicle_arrive）
 
@@ -104,7 +106,7 @@
 
 - 依赖：`ForeverFrameworkActor`（`GetOwner()`拿`GetStoryFramework()`/`GetTerrainFramework()`）、`ForeverTerrainFrameworkComponent`（`IsInsideLodLevel`）、`ForeverStoryFrameworkComponent`（`BroadcastToVehicle`）、
   `Source/Core`的`traffic/traffic.h`/`vehicle.h`/`route.h`/`station.h`、`map/map.h`/`building.h`/`room.h`（停车位世界坐标）、
-  `Element/VehicleElement.h`、`Element/TransitVehicleElement.h`、`Controller/VehicleCommandController.h`、`Element/CitizenElement.h`（despawn豁免）。
+  `Element/VehicleElement.h`、`Controller/VehicleCommandController.h`、`Element/CitizenElement.h`（despawn豁免）。
 - 被依赖：`AForeverFrameworkActor::BeginPlay()`在`EnsureTrafficGenerated()`→`EnsureStoryGenerated()`之后依次调用`GenerateVehicles`/`BuildRouteDebugMesh`/`BuildTracks`
   （必须排在`EnsureStoryGenerated()`之后——车辆script的`game_start`要先广播完，生成`AVehicleElement`时建触发盒烘焙的选项快照才不会是空的）；
   `UForeverStoryFrameworkComponent`调用`ApplyEnterVehicle`/`ApplyBoardVehicle`/`ApplyLeaveVehicle`；`AForeverFrameworkActor`调用`StartVehicleLineRun`/`StopVehicleLineRun`（以及读档恢复时的`ApplyBoardVehicle`）；

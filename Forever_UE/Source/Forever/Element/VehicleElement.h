@@ -17,6 +17,7 @@ class UChaosWheeledVehicleMovementComponent;
 class USpringArmComponent;
 class UCameraComponent;
 class UBoxComponent;
+class UPrimitiveComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
@@ -36,6 +37,12 @@ public:
 	// 由UForeverTrafficFrameworkComponent生成车辆时调用一次：绑定对应的Vehicle，预置车辆没人上车时
 	// inPreviousPawn传nullptr。外观由蓝图子类决定，与这里无关。会建好proximity box(靠近弹"上车"选项)。
 	void Init(Vehicle* inVehicle, APawn* inPreviousPawn);
+
+	// mod 没给载具蓝图、只给了 transitMeshPath(或什么都没给)的线路车：交通组件用本类本身生成，在生成参数的
+	// CustomPreSpawnInitalization 里(组件注册之前)调这个。不要轮子和 Chaos(载具移动组件不注册)、车身不模拟物理，
+	// 按 transitMeshPath/meshTransform 挂一个只显示的网格子组件(没有网格就是按 sizeX/Y/Z 缩放的立方体)。之后一直是运动学。
+	void SetupMeshOnly(Vehicle* inVehicle);
+	bool IsMeshOnly() const { return meshOnlyBody != nullptr; }
 
 	// 由UForeverTrafficFrameworkComponent::ApplyEnterVehicle在真正上车那一刻调用：记住
 	// 上车前被占有的pawn，下车时(ExitVehicle)要恢复谁。
@@ -146,6 +153,7 @@ public:
 
 	// 运动学/物理切换(见Controller/VehicleCommandController)：运动学时关掉物理模拟，位姿由Controller
 	// 直接写；切回物理时重新开启并恢复轮子刚体状态，velocity是世界坐标线速度(UE单位/秒)。
+	// 线路车(Vehicle有Route)运动学时、又没被线路控制器接管(Vehicle::IsPhysicsDriven为false)，Tick按Core时刻表的位姿摆放自己。
 	void SetKinematicMode(bool bKinematic);
 	bool IsKinematicMode() const { return bKinematicMode; }
 	void ResumePhysics(const FVector& velocity);
@@ -166,6 +174,17 @@ public:
 	// (下车瞬间的重叠事件时序不可靠，飞机实测过)，就补一次选项；已经显示的会先移除再加，不会重复。
 	void EnsureOptionsForPlayer(APawn* player);
 	TWeakObjectPtr<APawn> GetPreviousPawn() const { return previousPawn; }
+
+	// ---- 车灯(同路灯ALampElement::SetBrightness：主程序只调这个事件，灯怎么亮全在载具蓝图里) ----
+	// brightness：0=关，1=开(夜里并且车在用：有人开、有司机在开、或者是线路车)。bKinematic：这辆车现在是运动学的
+	// (远处的线路车)，蓝图一般只亮灯罩、不开真实光源。两者有变化时(包括第一次)才调。
+	UFUNCTION(BlueprintImplementableEvent, Category = "Vehicle|Lights")
+	void SetLightBrightness(float brightness, bool bKinematic);
+	// 最近一次传给SetLightBrightness的亮度，还没调过返回0。
+	UFUNCTION(BlueprintPure, Category = "Vehicle|Lights")
+	float GetLightBrightness() const { return FMath::Max(lightBrightness, 0.f); }
+	// 车在不在用：玩家在开/搭乘、有控制器且没停在车位里、或者是线路车。
+	bool IsInUse() const;
 
 	// 重心相对物理资产自带重心的偏移(车身本地坐标，UE单位)，在蓝图里按车型填；全0=不动。
 	// Z取负=重心下移，防侧翻(公交又高又宽，要下移)。BeginPlay时应用。
@@ -253,7 +272,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	float forceExitHoldSeconds = 1.0f;
 
-	// 搭乘模式下选项列表的上下/确认(键位同市民对话选项)，同ATransitVehicleElement。
+	// 搭乘模式下选项列表的上下/确认(键位同市民对话选项)。
 	void MeetOptionFocusUp();
 	void MeetOptionFocusDown();
 	void MeetOptionSelect();
@@ -327,6 +346,11 @@ private:
 	bool bExitKeyHeld = false;
 	double exitKeyPressTime = 0.0;
 
+	// 每帧在Tick里调：算这一帧的车灯亮度，有变化才调SetLightBrightness。
+	void UpdateLights();
+	// 线路车运动学、没被控制器接管：位姿跟着Core时刻表走(见SetKinematicMode)。
+	bool IsFollowingRoute() const;
+
 	// 通用水体受力：每帧在Tick里调(bApplyWaterPhysics、在模拟物理时)，按采样点算浮力/水阻/角阻尼。
 	void ApplyWaterForces();
 
@@ -348,6 +372,20 @@ private:
 	TWeakObjectPtr<APawn> previousPawn;
 	bool bRideMode = false;
 	bool bKinematicMode = false;
+	// SetKinematicMode 关掉了载具移动组件的 Tick(ResumePhysics 时打开)。
+	bool bMovementTickPaused = false;
+	// 线路车运动学期间关了车身重叠事件、动画只在可见时更新(见 SetKinematicMode)，LeaveRouteLiteMode 恢复。
+	bool bRouteLiteMode = false;
+	uint8 savedAnimTickOption = 0; // EVisibilityBasedAnimTickOption(头文件里不引 SkinnedMeshComponent.h)
+	void LeaveRouteLiteMode();
+
+	// SetupMeshOnly挂的显示网格(静态或骨骼网格)，正常的载具蓝图为空。
+	UPROPERTY()
+	TObjectPtr<UPrimitiveComponent> meshOnlyBody;
+
+	// 上次传给SetLightBrightness的值；-1=还没调过。
+	float lightBrightness = -1.f;
+	bool bLightKinematic = false;
 
 	UPROPERTY()
 	TObjectPtr<UBoxComponent> proximityBox;

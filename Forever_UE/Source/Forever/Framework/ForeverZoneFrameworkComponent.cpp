@@ -269,6 +269,8 @@ UInstancedStaticMeshComponent* UForeverZoneFrameworkComponent::GetOrCreateWallIS
 	ism->SetStaticMesh(mesh);
 	ism->SetupAttachment(owner->GetRootComponent());
 	ism->SetMobility(EComponentMobility::Static); // 与Building一致：Mobility显式Static且在RegisterComponent前
+	// 静态场景不产生重叠事件(同Lamp/Green/Building的ISM)：否则载具/市民的触发盒扫过一个个实例时每帧都在开始/结束重叠。
+	ism->SetGenerateOverlapEvents(false);
 	ism->RegisterComponent();
 	owner->AddInstanceComponent(ism);
 

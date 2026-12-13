@@ -1,7 +1,7 @@
 # ForeverMemoryReport — 内存泄漏怎么查
 
 ## 职责
-内存泄漏排查工具：一行日志快照 + 控制台命令，没有运行时逻辑。实现是 `ForeverMemoryReport.h/.cpp`（命名空间函数 `Log` 加一个 `FAutoConsoleCommandWithWorld`）。统计的 Actor 类别：`ACitizenElement`/`ABuildingElement`/`AVehicleElement`/`ATransitVehicleElement`/`AAssetElement`。
+内存泄漏排查工具：一行日志快照 + 控制台命令，没有运行时逻辑。实现是 `ForeverMemoryReport.h/.cpp`（命名空间函数 `Log` 加一个 `FAutoConsoleCommandWithWorld`）。统计的 Actor 类别：`ACitizenElement`/`ABuildingElement`/`AVehicleElement`(其中有 `Route` 的线路车另计一个 route 数，也算在 vehicles 里)/`AAssetElement`。
 
 ## 内置的快照
 `ForeverMemoryReport::Log(world, tag)` 往 `Saved/Logs/Forever.log` 打一行：

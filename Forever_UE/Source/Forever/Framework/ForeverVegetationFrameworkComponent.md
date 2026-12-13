@@ -4,7 +4,7 @@
 
 全图植被的统一渲染。Core的`Map::GetVegetation()`里存着已经展开好的每一棵树（见
 `Source/Core/map/vegetation.md`），这个组件把它们按mesh分组，每个StaticMesh一个
-`UInstancedStaticMeshComponent`，所有树都是ISM的实例。
+`UInstancedStaticMeshComponent`，所有树都是ISM的实例。ISM不产生重叠事件(同路面ISM，见`ForeverRoadnetFrameworkComponent.md`)。
 
 ## 关键设计
 

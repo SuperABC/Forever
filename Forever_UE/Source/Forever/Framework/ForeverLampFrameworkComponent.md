@@ -14,7 +14,7 @@
 - **每种灯的ISM参数来自基类**：建ISM时读灯Actor的`ALampElement::meshSettings`(`FLampMeshSettings`，见`LampElement.md`)：灯头发光槽/参数名/亮灭值、逐实例剔除距离、是否投影、是否有碰撞。组件自己不再有这些全局参数，同一种灯的所有实例共用。
 - **灯头发光**：原先在灯蓝图BeginPlay里对StaticMesh建动态材质、SetBrightness事件里把`EmissiveStrength`设成亮度×100。ISM里实例共用材质，所以改由框架做：每个ISM的灯头槽(`emissiveMaterialSlot`)建一个共享动态材质，昼夜变化时`ApplyEmissive`把参数写成`Lerp(off, on, 亮度)`。蓝图里那两处现在是多余的(不影响结果)，可以删。
   灯材质要支持ISM：`Content/3rdParty/Stylized_street_light/Materials/M_StreetLight`是新建的简单材质(`Used with Instanced Static Meshes`+Nanite)，两个灯材质实例`M_Street_Light_Emission/Pole`改继承它(原来继承引擎glTF插件里的`MI_Default_Opaque_DS`，那个材质不能改、没开ISM)。参数名沿用glTF那套(BaseColorTexture/MetallicRoughnessTexture/NormalTexture/EmissiveTexture/EmissiveFactor/EmissiveStrength/RoughnessFactor/SpecularFactor)。
-- **开关灯规则**：游戏时间`hour >= onHour(17) || hour < offHour(7)`为亮(1)，否则灭(0)，两个小时数是`EditAnywhere`。
+- **开关灯规则**：游戏时间`hour >= onHour(17) || hour < offHour(7)`为亮(1)，否则灭(0)，两个小时数是`EditAnywhere`。`GetBrightness()`对外给出当前亮度(还没推过时是0)，载具车灯(`AVehicleElement::UpdateLights`，经`AForeverFrameworkActor::GetLampFramework()`)按它开关，和路灯同一个时间段。
   只在目标亮度变化时遍历推送(`ApplyBrightness`)；`GenerateLamps`后`currentBrightness`重置为-1，保证新生成的灯下一帧同步。
   运行中新增的灯(`AddLamp`)立即同步当前亮度。
 - **灯杆距离剔除**：灯杆ISM用逐实例剔除(`SetCullDistances(0, meshSettings.cullDistance)`，≤0不剔除)，**默认0=不剔除**：灯杆网格开Nanite(2026-11-18用户决定)，Nanite不认最大绘制距离，也不产生传统绘制调用。网格若改回非Nanite，才需要把它设成正数(如100000cm=1km)。背景：按场景图元统计(临时调试命令，已删)实测改ISM前灯杆是21290个独立组件、4.2万个材质段，是空中Draws过万的主要来源。

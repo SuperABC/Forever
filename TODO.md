@@ -34,28 +34,22 @@
 - [ ] **树和灯避开园区建筑行人出入口**：行道树、路灯摆放时不避开园区里建筑的行人出入口（`ForeverVegetationFrameworkComponent.md`、`lamp.md`）。
 - [ ] **地形资产**：地形现在只显示纹理(`TerrainMod::SetMaterial`)，地形上没有任何摆放物。要让地形 mod 也能声明自己地形上的物件：森林地形带树、山体地形带石头等，按地形覆盖范围撒、避开路网和地块，远处走 HISM/LOD。现在只有建筑和绿化 mod 能摆树(`AddTreeLine`/`AddTreeArea` → Core Vegetation)，地形 mod 没有这类接口（`terrain_mod.md`、`Core/map/vegetation.md`、`ForeverTerrainFrameworkComponent.md`）。
 - [ ] **原材料分配**：`StartProduce()` 的 `overallRatio` 按整个工坊统一限制，多条产线争同一种紧缺原料时怎么分要重新设计（`manufacture.md`）。
-- [ ] **火车驾驶**：线路车(火车)不能由玩家驾驶，`VehicleMod::drivable` 是预留的（`TransitVehicleElement.md`）。
+- [ ] **火车驾驶**：线路车(火车)不能由玩家驾驶，`VehicleMod::drivable` 是预留的（`VehicleElement.md`"只给网格的线路车"）。
 - [ ] **路边停车位**：现在车位只在建筑 layout 的停车位矩形里(`parkings`→`AssignParking`→`ParkingSlot`)，路边没有车位。要在道路边上划出停车位，市民/玩家的车能停进停出(从车道切到车位、倒车出位)，并接进车位预定和按所有权分配（`Core/traffic/traffic.md`、`Core/map/roadnet.md`、`Basic/map/room_parking.md`）。
-- [ ] **线路载具倒车**：线路车(火车、公交)现在只会往前开，线路必须成环，到头靠几何掉头：火车在地图边界和掉头节点铺一段半圆轨道(`boundaryExtern`/`addUTurn`)，公交靠路口的 U 形连接回到对侧站。要让线路载具能倒着开，比如火车在尽头站停车后换向原路返回(不用铺半圆)，线路条目里要能表达"在这里换向"（`Dependence/traffic/route_mod.md`、`Basic/traffic/route_train.md`、`Core/traffic/route.md`、`Core/traffic/vehicle.md`、`TransitVehicleElement.md`）。
+- [ ] **线路载具倒车**：线路车(火车、公交)现在只会往前开，线路必须成环，到头靠几何掉头：火车在地图边界和掉头节点铺一段半圆轨道(`boundaryExtern`/`addUTurn`)，公交靠路口的 U 形连接回到对侧站。要让线路载具能倒着开，比如火车在尽头站停车后换向原路返回(不用铺半圆)，线路条目里要能表达"在这里换向"（`Dependence/traffic/route_mod.md`、`Basic/traffic/route_train.md`、`Core/traffic/route.md`、`Core/traffic/vehicle.md`、`VehicleElement.md`"线路车跟时刻表"）。
 - [ ] **路网自定义是否放置红绿灯**：现在多于两条路的路口全放，要能由路网(地图编辑器)指定哪些路口放（`junction.md`、`ForeverTrafficLightFrameworkComponent.md`）。
 - [ ] **载具细节**：①**损毁(通用)**：所有载具都能受伤害——子弹、爆炸(`single_damage`/`area_damage`)和碰撞都扣耐久，耐久见底就坏掉(开不动、冒烟/起火之类的表现)，不按载具种类写死，各车型在载具蓝图/mod 里只填参数；现在子弹、爆炸打不坏载具（`ForeverDamage.md`）。②**油量(通用)**：所有载具都有油量，开车消耗、耗尽开不动，加油的入口另定；不只是飞机。③飞机专有的：起落架收放、襟翼；轮子没刷权重时不随转动画（`PlaneElement.md`）。④HUD：载具自带 HUD 的入口已有（`VehicleElement.md` 的 `hudWidgetClass`），飞机/船/汽车自己的 HUD 还没做，耐久和油量做好后要显示在上面。
 - [ ] **市民反击**：市民被攻击时只会逃跑，不会反击；`Player::TakeDamage` 现在没有调用方，有会反击的市民或敌人时再接上（`ForeverWeaponComponent.md`）。
-- [ ] **准星自定义**：准星现在是 HUD 里画的固定图形，要能换成贴图、按武器自定义(比如按 `baseSpread` 张开)（`ForeverHUD.md`、`ForeverWeaponComponent.md`）。
 - [ ] **游戏内改键**：游戏里改按键并持久化；Move/Look 的模拟量组合按键也要能配置（`ForeverKeyBindingSubsystem.md`）。
 - [ ] **音频流式解码与音量控制**：文件音乐现在整首解码进内存（一首约 35MB，缓存上限 128MB），很长的音频要改成流式解码；没有全局/分轨音量设置（`Core/player/music.md`、`ForeverMusicFrameworkComponent.md`、`ForeverVoiceSubsystem.md`）。
 - [ ] **播放视频**：弹出一个 UI 播放视频(播放/暂停/跳过、播完自动关)。脚本用 change(新 ChangeKind) 触发，mod 和脚本也能用 Post 请求(RequestHandle，类型两个词，进 `Core/common/implement.md` 总表)触发和查询状态，做法参照音乐的 `music` change 和 `music track` 请求；视频来源规则同音乐/对话语音(/开头是 UE 资产，否则从 resource_paths 读文件)，播完/被跳过要发事件给脚本（`Core/player/music.md`、`ForeverMusicFrameworkComponent.md`、`Dependence/story/change.md`）。
 - [ ] **资源打包**：脚本、mod 图片、对话语音和音乐这些从 `resource_paths` 读的原始文件，现在靠 `pak.bat` 把 `Resource/` 做成 junction 指回开发目录才能读到，正式分发时要 stage 进包（`config.md`、`ForeverVoiceSubsystem.md`）。
 - [ ] **夜晚天空**：没有月光和星空（`ForeverSkyFrameworkComponent.md`）。
 - [ ] **夜间室内灯光**：建筑和房间里现在没有任何灯，天黑后室内全靠自动曝光拉亮；街上只有路灯(`ALampElement`)。要让夜里房间开灯：室内用灯光照明，从外面看窗户是亮的；开关按时间走，也可以按房间里有没有人。灯多了很费，实时光源只给玩家附近、已加载楼层的房间(跟楼层近 LOD 一起加载卸载)，远处的楼只用窗户自发光材质（`ForeverSkyFrameworkComponent.md` 的夜间曝光、`ForeverBuildingFrameworkComponent.md`、`Core/map/room.md`、`LampElement.md`）。
-- [ ] **车灯**：载具现在没有灯。2026-12-12 讨论定的方案如下。
-  - **灯罩自发光(所有车)**：前大灯、尾灯、刹车灯、转向灯都用自发光材质，由动态材质参数控制亮灭。尾灯、刹车灯、转向灯只用自发光。
-  - **前大灯真实光源(所有行进中的车)**：行进中的车 Actor 有上限(`maxMovingVehicles` 默认 16)，最多约 32 盏聚光灯。做法照搬路灯：在载具蓝图的 Class Defaults 里填参数数组(参考 `FLampLightSettings`)，C++ 现场创建和销毁光源组件，不在蓝图里预放。只有玩家车投影，其他车不投影；衰减半径控制在 30~40m，配 IES 或 Light Function 做出车灯光型。
-  - **先不按距离分档**：做完后在夜景里用 `stat gpu` 实测帧数，并看漏光(不投影的光会穿过隧道和地下车库的墙、楼板，也会穿过前车)。帧数不够或漏光明显时，再改成只给最近 N 辆挂光源，或在隧道和车库里关掉光源，远处可以用地面光斑 Decal 代替。
-  - 开灯时机：跟着昼夜走，停在车位里的车不开灯。
-  - 相关文档：`VehicleElement.md`、`LampElement.md`、`ForeverTrafficFrameworkComponent.md`。
 - [ ] **天气音效**：雨雪音效、雷声没做，闪电也没有（`ForeverWeatherFrameworkComponent.md`）。
 - [ ] **对话历史记录**：说过的对话没有地方回看（`SectionSpeakingWidget.md`）。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。
+- [ ] **改进导航**：现在只有 `visualize_navigation` 一个 change 能发起导航，而且终点只能是房间。①终点扩展到建筑和园区：以它的任一行人出入口为终点。②交互式导航：在地图界面点任意建筑就导航过去；手机上加一个导航 app，按园区/建筑/房间分类列出，选中具体对象后开始导航（`Dependence/story/change.md`、`ForeverTrafficFrameworkComponent.md`、`MapWidget.md`）。
 
 ## 玩法
 
@@ -90,6 +84,7 @@
 
 - [ ] **游戏内地图绘制效果有问题**：M 键打开的地图(`UMapWidget`，用软件光栅 `Canvas` 把地形、大路、园区、建筑、火车线路一次画进一张贴图)现在的绘制效果不对，具体表现待补充（`Forever/UI/MapWidget.md`）。
 - [ ] **斜坡上的桥墩穿模**：公路桥和火车桥的桥墩放在斜坡上时会穿模。现在墩底只在墩中心取一次 `Map::SampleHeight`、墩顶是链上该点的 `topZ`，圆柱整体是竖直的平头平底，所以地形倾斜时上坡一侧会插进地形、下坡一侧会悬空，桥面有坡度时墩顶也会和桥面互相穿插。可以考虑墩底取墩半径范围内的最低地形高度并往下埋一段、墩顶往桥面下方收一点（`Forever/Framework/ForeverRoadnetFrameworkComponent.md`、`ForeverTrafficFrameworkComponent.md` 的 `BuildPiers`，`Core/map/pier.md`）。
+- [ ] **上车后操控的角色被还给 Core**：玩家上车后，原来正在操控的角色不应再交还 Core 托管，否则这个角色在 Core 里死亡或离城后，下车时就没有人可以恢复，玩家下不了车。上车期间应保持该角色仍处于"被玩家操控"状态，直到下车（`ForeverTrafficFrameworkComponent.md`"上车/搭乘/下车"、`CitizenElement.md`）。
 
 ## 安全
 

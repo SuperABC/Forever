@@ -164,7 +164,8 @@ void APlaneElement::Tick(float DeltaTime)
 
 	// IsSimulatingPhysics()对骨骼网格按根骨查body，物理资产配置不同时可能误判，用IsAnySimulatingPhysics()。
 	if (!carMesh->IsAnySimulatingPhysics()) {
-		if (IsPlayerControlled() && !bWarnedNotSimulating) {
+		// 运动学(线路上远处的飞机，玩家可能正搭乘)本来就不模拟物理，不是配置问题。
+		if (IsPlayerControlled() && !IsKinematicMode() && !bWarnedNotSimulating) {
 			bWarnedNotSimulating = true;
 			UE_LOG(LogTemp, Warning, TEXT("APlaneElement: carMesh没有在模拟物理，飞行力学不生效。检查物理资产的Root body是否Simulated。"));
 		}

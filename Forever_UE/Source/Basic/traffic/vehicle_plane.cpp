@@ -15,11 +15,7 @@ const char* PlaneVehicle::GetName() {
 void PlaneVehicle::SetProperty() {
 	sizeX = 3000.f; sizeY = 2500.f; sizeZ = 800.f;
 
-	// 线路飞机直接用可驾驶飞机蓝图的骨骼网格(缩放/朝向已烘焙进去)，这样两种飞机的缩放和机头朝向一致，
-	// meshTransform保持默认(1倍、不修正yaw)。
-	transitMeshPath = "/Game/3rdParty/Low-poly_Airplane/StaticMeshes/SKM_low_poly_airplane.SKM_low_poly_airplane";
-
-	// 停机位飞机用blueprintPath(继承PlaneElement，见PlaneElement.md)，路线飞机用transitMeshPath。
+	// 停机位飞机和线路飞机是同一个载具蓝图(继承PlaneElement，见PlaneElement.md)；蓝图没有线路控制器，线路飞机一直是运动学的。
 	blueprintPath = "/Game/3rdParty/Low-poly_Airplane/Actor/BP_PlaneElement.BP_PlaneElement_C";
 
 	// 脚本：停机位里的飞机提供"驾驶"选项，线路上的飞机停靠跑道中点时提供"上车/下车"，见Resource/Story/vehicle_plane.script。

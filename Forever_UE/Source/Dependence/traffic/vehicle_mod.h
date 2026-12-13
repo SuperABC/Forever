@@ -36,18 +36,19 @@ public:
 
 	// 车型分类不是实例字段:子类提供static const char* GetCategory(),经RegisterVehicle注册,见vehicle_mod.md。
 
-	// 操控/搭乘:boardable=线路车辆能否搭乘(UE层ATransitVehicleElement据此提供上下车);drivable/capacity目前Core和UE层都没有读取
+	// 操控/搭乘:boardable=线路车辆能否搭乘(UE层board_vehicle据此决定能不能上);drivable/capacity目前Core和UE层都没有读取
 	// (能不能驾驶实际由车辆脚本给不给"驾驶"选项决定)。
 	bool drivable = false;
 	bool boardable = false;
 	int capacity = 0;
 
-	// 立方体占位尺寸(UE单位),transitMeshPath为空时ATransitVehicleElement按它缩放Cube。
+	// 立方体占位尺寸(UE单位):线路车没有blueprintPath、transitMeshPath也为空时,主程序按它缩放Cube。
 	float sizeX = 100.f;
 	float sizeY = 100.f;
 	float sizeZ = 100.f;
 
-	// 公交/火车/飞机类载具的真实静态网格路径(小汽车不用,走blueprintPath),非空时不再用立方体占位。
+	// 线路车没有blueprintPath时用的网格(静态或骨骼网格):主程序拼一个只显示这个网格、一直运动学的载具,非空时不再用立方体占位。
+	// 有blueprintPath的线路车直接用载具蓝图,不读这项。
 	std::string transitMeshPath;
 
 	// 只修正transitMeshPath加载出的mesh:缩放和朝向修正(yawOffsetDegrees叠加在模型局部旋转上,Actor朝向仍由行驶方向决定)。
