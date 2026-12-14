@@ -13,6 +13,7 @@
 - `suite_mods.cpp`：只查 mod 接进 Core 之后的事(id 全局唯一、Registry 认得、计数器复位、Config 的 mod 参数)；对 mod 本身的测试在 `Source/Test/Mod`(ModTest，给 mod 作者用，不依赖 Core)。
 - `suite_unload.cpp`：一局结束后的泄漏和mod dll卸载/重载(唯一会销毁世界的套件)，见`Source/Test/README.md`的unload条目。
 - `suite_dialog.cpp`：对话的`record`/`label`/`voice`解析、对话历史(`Core/story/dialog_history`)的搜索正确性(和暴力子串查找比对)、存档往返和搜索耗时，在本进程里跑，见`Source/Test/README.md`的dialog条目。
+- `FaultMod/`：fault套件专用的mod dll(地形mod`terrain_fault`在`DistributeTerrain`时抛`DataException`)，输出到所有dll_paths之外的`x64/FaultMod`，见`FaultMod/FaultMod.md`。
 - `suite_fault.cpp`：故障注入，验证异常体系的规则(三类异常、`ErrorScope`、`GuardData`、坏数据、mod里抛异常(测试自带的假mod，不经过dll)、出错后的收尾)，见`Source/Test/README.md`的fault条目。和unload一样会销毁世界。
 - `suite_*.cpp`：各套件；在子进程里跑的套件主体在 `FindSuiteBody`(suite_random.cpp)里登记。
 

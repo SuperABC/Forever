@@ -99,6 +99,7 @@
     <ClCompile Include="..\..\Source\Core\player\phone.cpp" />
     <ClCompile Include="..\..\Source\Core\player\app.cpp" />
     <ClCompile Include="..\..\Source\Core\player\sms.cpp" />
+    <ClCompile Include="..\..\Source\Core\player\navigation.cpp" />
     <ClCompile Include="..\..\Source\Core\player\puzzle.cpp" />
   </ItemGroup>
   <ItemGroup>

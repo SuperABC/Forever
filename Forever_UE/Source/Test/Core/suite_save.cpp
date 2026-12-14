@@ -32,12 +32,15 @@
 #include "map/zone.h"
 #include "traffic/traffic.h"
 #include "story/story.h"
+#include "player/canvas.h"
+#include "player/navigation.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -776,6 +779,137 @@ namespace {
 }
 
 namespace {
+	// Canvas的抗锯齿图元(Dependence/player/canvas.md"抗锯齿图元")：多边形覆盖率、宽折线连续无缝(包括很多极短的段)、圆。
+	void CheckCanvasPrimitives() {
+		TestRun& run = TestRun::Get();
+		Canvas canvas;
+		canvas.Init(64, 64);
+		canvas.ClearScreen();
+		canvas.SetColor(255, 255, 255);
+		canvas.SetAlpha(1.f);
+		auto red = [&](int x, int y) { return static_cast<int>(canvas.GetPixel(x, y).r); };
+
+		const float square[8] = { 10.5f, 10.5f, 30.5f, 10.5f, 30.5f, 30.5f, 10.5f, 30.5f };
+		canvas.FillPolygon(square, 4);
+		run.Check(red(20, 20) == 255 && red(5, 5) == 0 && red(40, 20) == 0, "canvas FillPolygon: inside full, outside untouched");
+		const int edge = red(10, 20);
+		run.Check(edge > 100 && edge < 160, "canvas FillPolygon: a half-covered edge pixel is half blended", to_string(edge));
+
+		// 很多极短的段(0.2像素一段，像贴边路被切成的小段)拼成的曲线：沿中心线每个像素都要涂满，不能有洞。
+		canvas.ClearScreen();
+		vector<float> curve;
+		for (int i = 0; i <= 200; i++) {
+			const float t = i / 200.f;
+			curve.push_back(8.f + 48.f * t);
+			curve.push_back(32.f + 14.f * std::sin(t * 3.14159f * 2.f));
+		}
+		canvas.PutPolyline(curve.data(), static_cast<int>(curve.size() / 2), 4.f);
+		int holes = 0;
+		// 两端是平头，端点所在的像素本来就只盖住一部分，跳过首尾几个点。
+		for (size_t i = 10; i + 11 < curve.size(); i += 2) {
+			if (red(static_cast<int>(curve[i]), static_cast<int>(curve[i + 1])) < 250) holes++;
+		}
+		run.Check(holes == 0, "canvas PutPolyline: a curve made of tiny segments has no holes along its centre", to_string(holes) + " holes");
+
+		// 两段折线在拐角处相接(各自平头+圆头补角)：拐角外侧不缺块。
+		canvas.ClearScreen();
+		const float a[4] = { 10.f, 40.f, 30.f, 40.f }, b[4] = { 30.f, 40.f, 30.f, 10.f };
+		canvas.PutPolyline(a, 2, 6.f);
+		canvas.PutPolyline(b, 2, 6.f);
+		canvas.FillCircleAA(30.f, 40.f, 3.f);
+		run.Check(red(31, 41) == 255 && red(29, 39) == 255, "canvas PutPolyline + FillCircleAA: a corner between two pieces is filled");
+
+		canvas.ClearScreen();
+		canvas.FillCircleAA(32.f, 32.f, 8.f);
+		run.Check(red(32, 32) == 255 && red(32, 45) == 0 && red(32, 26) == 255, "canvas FillCircleAA: centre full, outside untouched");
+	}
+
+	// 导航(Core/player/player.md"导航目标"、Core/map/map.md的types请求)：类型请求去重排序、navigation start/stop/target、
+	// 导航目标随player段存读、园区行人入口节点随地图存读、导航app的UnitTest。
+	void CheckNavigation(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		Player& player = *world.player;
+		RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+
+		auto sortedUnique = [](const JsonValue& array, vector<string>& out) {
+			out.clear();
+			for (auto item : array) out.push_back(item.AsString());
+			vector<string> copy = out;
+			sort(copy.begin(), copy.end());
+			copy.erase(unique(copy.begin(), copy.end()), copy.end());
+			return copy == out;
+		};
+		vector<string> types;
+		run.Check(request.Get("building types") == RequestStatus::Ok && sortedUnique(request.GetResponse()["types"], types) && !types.empty(),
+			"building types: sorted, unique, not empty", to_string(types.size()));
+		std::set<string> expected;
+		for (const auto& [name, building] : world.map->GetBuildings()) if (building) expected.insert(building->GetType());
+		run.Check(vector<string>(expected.begin(), expected.end()) == types, "building types: exactly the types of the buildings on the map");
+		run.Check(request.Get("zone types") == RequestStatus::Ok && sortedUnique(request.GetResponse()["types"], types), "zone types: sorted, unique");
+		run.Check(request.Get("room types") == RequestStatus::Ok && sortedUnique(request.GetResponse()["types"], types) && !types.empty(), "room types: sorted, unique, not empty");
+
+		// navigation start/stop/target
+		const Building* building = nullptr;
+		for (const auto& [name, b] : world.map->GetBuildings()) if (b && (!building || b->GetAddress() < building->GetAddress())) building = b;
+		if (building) {
+			const uint64_t before = player.GetNavigationTarget().generation;
+			JsonValue params(DATA_OBJECT);
+			params["address"] = building->GetAddress();
+			run.Check(request.Post("navigation start", params) == RequestStatus::Ok && player.GetNavigationTarget().address == building->GetAddress()
+				&& player.GetNavigationTarget().generation == before + 1, "navigation start: sets the target and bumps the generation");
+			run.Check(request.Get("navigation target") == RequestStatus::Ok && request.GetResponse()["address"].AsString() == building->GetAddress(),
+				"navigation target: returns the current target");
+			JsonValue bad(DATA_OBJECT);
+			bad["address"] = "no such place 1";
+			run.Check(request.Post("navigation start", bad) == RequestStatus::NotFound && player.GetNavigationTarget().address == building->GetAddress(),
+				"navigation start: an unknown address is 404 and keeps the target");
+
+			// 导航目标随player段存读：地址相同、generation非0(UE据此重新规划)，再存逐字节一致。
+			SaveArchive archive;
+			MapSaveCodec::Save(*world.map, archive);
+			PlayerSaveCodec::Save(player, *world.map, archive);
+			string error;
+			Map* loaded = MapSaveCodec::Load(archive, error);
+			Player* player2 = loaded ? PlayerSaveCodec::Load(archive, *loaded, error) : nullptr;
+			run.Check(player2 && player2->GetNavigationTarget().address == building->GetAddress() && player2->GetNavigationTarget().generation != 0,
+				"navigation target: survives the player section round trip", error);
+			if (player2) {
+				SaveArchive again;
+				PlayerSaveCodec::Save(*player2, *loaded, again);
+				run.Check(again.Find(SAVE_SECTION_PLAYER)->data == archive.Find(SAVE_SECTION_PLAYER)->data, "navigation target: the player section saves back byte for byte");
+			}
+			// 园区行人入口节点：随地图结构段存读，节点id一致。
+			if (loaded) {
+				int zonesWithAccess = 0, mismatched = 0;
+				for (const auto& [name, zone] : world.map->GetZones()) {
+					if (!zone) continue;
+					if (!zone->GetPedestrianAccessNodes().empty()) zonesWithAccess++;
+					auto other = loaded->GetZones().find(name);
+					if (other == loaded->GetZones().end() || !other->second) { mismatched++; continue; }
+					const auto& na = zone->GetPedestrianAccessNodes();
+					const auto& nb = other->second->GetPedestrianAccessNodes();
+					bool same = na.size() == nb.size();
+					for (size_t i = 0; same && i < na.size(); i++) same = na[i] && nb[i] && na[i]->GetId() == nb[i]->GetId();
+					if (!same) mismatched++;
+				}
+				run.Metric("zones with pedestrian access nodes", zonesWithAccess);
+				if (world.map->GetZones().empty()) run.Note("no zones in this seed's world, zone access nodes not exercised");
+				else run.Check(zonesWithAccess > 0, "zones record their pedestrian access nodes");
+				run.Check(mismatched == 0, "zone pedestrian access nodes survive the map round trip", to_string(mismatched) + " zones differ");
+			}
+			delete player2;
+			delete loaded;
+			run.Check(request.Post("navigation stop") == RequestStatus::Ok && player.GetNavigationTarget().address.empty(), "navigation stop: clears the target");
+		}
+		{
+			NavigationApp app;
+			static string failures; // TestPrintFn是函数指针，lambda不能捕获
+			failures.clear();
+			const bool ok = app.UnitTest([](const char* text) { failures += string(text) + "; "; });
+			run.Check(ok, "navigation app: unit test", failures);
+		}
+	}
+
 	// 全局设置字典(Core/player/settings.md)：任意键/保留类型、time_flow_ratio的校验和快捷方法、global_setting Change、
 	// 两个post、player段存读逐字节一致。
 	void CheckGlobalSettings(TestWorld& world) {
@@ -1472,6 +1606,8 @@ void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckMusic(world);
 	CheckSms(world);
 	CheckGlobalSettings(world);
+	CheckCanvasPrimitives();
+	CheckNavigation(world);
 	CheckRequestRoutes(world);
 	CheckScriptStartQueue();
 	CheckScriptChangesAndRemoval(world, options);

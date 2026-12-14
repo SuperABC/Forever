@@ -145,20 +145,19 @@ void Map::InitTerrains() {
 		};
 
 	auto terrainIds = terrainFactory.GetRegisteredIds();
-	vector<Terrain*> terrains;
+	// unique_ptr：地形mod抛异常时(SetupTexture/DistributeTerrain)已经建好的Terrain也要析构、把mod实例还给工厂，
+	// 否则mod dll里还有存活实例，Registry::UnloadMods卸不掉它(CoreTest fault套件CheckExceptionFromModDll查这一条)。
+	vector<unique_ptr<Terrain>> terrains;
 	for (auto& id : terrainIds) {
-		terrains.push_back(new Terrain(&terrainFactory, id));
+		terrains.push_back(make_unique<Terrain>(&terrainFactory, id));
 		terrains.back()->SetupTexture();
 	}
-	sort(terrains.begin(), terrains.end(), [](const Terrain* a, const Terrain* b) {
+	sort(terrains.begin(), terrains.end(), [](const unique_ptr<Terrain>& a, const unique_ptr<Terrain>& b) {
 		return a->GetPriority() > b->GetPriority();
 		});
 
 	for (size_t i = 0; i < terrains.size(); i++) {
 		terrains[i]->DistributeTerrain(width, height, getTerrain, setTerrain, getHeight, setHeight, setWater, setFineHeights);
-	}
-	for (auto* terrain : terrains) {
-		delete terrain;
 	}
 	terrains.clear();
 
@@ -603,7 +602,11 @@ bool Map::CreateZoneAt(const std::string& id, Lot* lot, const Quad& placedQuad, 
 		ConnectZoneAccessPoint(zone, pt.x, pt.y, pt.width, true, false, anchorCache);
 	}
 	for (const ZoneAccessPoint& pt : mod->pedestrianAccess) {
-		ConnectZoneAccessPoint(zone, pt.x, pt.y, pt.width, false, true, anchorCache);
+		// 园区一侧的节点记下来：玩家导航到园区时走到其中一个(同一个点被复用时只记一次)。
+		Node* accessNode = ConnectZoneAccessPoint(zone, pt.x, pt.y, pt.width, false, true, anchorCache);
+		if (accessNode && find(zone->pedestrianAccessNodes.begin(), zone->pedestrianAccessNodes.end(), accessNode) == zone->pedestrianAccessNodes.end()) {
+			zone->pedestrianAccessNodes.push_back(accessNode);
+		}
 	}
 
 	vector<Road*> builtInternalRoads;
@@ -5568,6 +5571,16 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 		WriteBoundary(zone->boundaryRoads, w, roadRef);
 		w.U32(static_cast<uint32_t>(zone->internalRoads.size()));
 		for (const Road* road : zone->internalRoads) w.I32(t.RoadRef(road));
+		// 行人出入口节点：Map锚点表里的节点，按id引用(没登记的丢掉，同建筑的outsideNodes)。
+		{
+			vector<int> accessIds;
+			for (const Node* node : zone->pedestrianAccessNodes) {
+				auto found = node ? t.anchorsById.find(node->GetId()) : t.anchorsById.end();
+				if (found != t.anchorsById.end() && found->second == node) accessIds.push_back(node->GetId());
+			}
+			w.U32(static_cast<uint32_t>(accessIds.size()));
+			for (int id : accessIds) w.I32(id);
+		}
 		w.U32(static_cast<uint32_t>(zone->internalBuildings.size()));
 		for (const Building* building : zone->internalBuildings) w.I32(t.BuildingRef(building));
 		w.U8(zone->stated ? 1 : 0);
@@ -5848,6 +5861,12 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 		uint32_t internalRoads = r.U32();
 		for (uint32_t j = 0; j < internalRoads && !r.Failed(); j++) {
 			if (Road* road = t.RoadAt(r.I32())) zone->internalRoads.push_back(road);
+		}
+		{
+			uint32_t accessCount = r.U32();
+			for (uint32_t j = 0; j < accessCount && !r.Failed(); j++) {
+				if (Node* node = t.AnchorAt(r.I32())) zone->pedestrianAccessNodes.push_back(node);
+			}
 		}
 		vector<int> internalBuildings(r.U32());
 		for (int& index : internalBuildings) index = r.I32();
@@ -6471,9 +6490,51 @@ namespace {
 		response["address"] = addresses[static_cast<size_t>(GetRandom(static_cast<int>(addresses.size())))];
 		return RequestStatus::Ok;
 	}
+
+	// 去重排序后写进response["types"]。
+	void WriteTypes(vector<string> types, JsonValue& response) {
+		sort(types.begin(), types.end());
+		types.erase(unique(types.begin(), types.end()), types.end());
+		JsonValue array(DATA_ARRAY);
+		for (const string& type : types) array.append(JsonValue(type));
+		response["types"] = array;
+	}
+
+	// GET zone types -> {types}：地图上现有园区的类型(mod id)，去重排序。手机导航app的类型下拉用。
+	RequestStatus GetZoneTypes(const RequestContext& context, const JsonValue& params, JsonValue& response) {
+		REQUIRE_DOMAIN(context.map, "map", response);
+		vector<string> types;
+		for (const auto& [name, zone] : context.map->GetZones()) if (zone) types.push_back(zone->GetType());
+		WriteTypes(move(types), response);
+		return RequestStatus::Ok;
+	}
+
+	// GET building types -> {types}
+	RequestStatus GetBuildingTypes(const RequestContext& context, const JsonValue& params, JsonValue& response) {
+		REQUIRE_DOMAIN(context.map, "map", response);
+		vector<string> types;
+		for (const auto& [name, building] : context.map->GetBuildings()) if (building) types.push_back(building->GetType());
+		WriteTypes(move(types), response);
+		return RequestStatus::Ok;
+	}
+
+	// GET room types -> {types}
+	RequestStatus GetRoomTypes(const RequestContext& context, const JsonValue& params, JsonValue& response) {
+		REQUIRE_DOMAIN(context.map, "map", response);
+		vector<string> types;
+		for (const auto& [name, building] : context.map->GetBuildings()) {
+			if (!building) continue;
+			for (Room* room : building->GetRooms()) if (room) types.push_back(room->GetType());
+		}
+		WriteTypes(move(types), response);
+		return RequestStatus::Ok;
+	}
 }
 
 void RegisterMapRequests(RequestRoutes& routes) {
+	routes.Get("zone types", &GetZoneTypes);
+	routes.Get("building types", &GetBuildingTypes);
+	routes.Get("room types", &GetRoomTypes);
 	routes.Get("zone list", &GetZoneList);
 	routes.Get("building list", &GetBuildingList);
 	routes.Get("room list", &GetRoomList);

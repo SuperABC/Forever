@@ -33,6 +33,7 @@
 #include "map/building.h"
 #include "map/room.h"
 #include "map/green.h"
+#include "player/player.h"
 
 AForeverPlayerController::AForeverPlayerController() {
 	identifyComponent = CreateDefaultSubobject<UForeverIdentifyComponent>(TEXT("IdentifyComponent"));
@@ -53,10 +54,11 @@ void AForeverPlayerController::TestNavigate() {
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
 	Map* map = framework ? framework->GetMap() : nullptr;
+	::Player* corePlayer = framework ? framework->GetPlayer() : nullptr;
 	UForeverTrafficFrameworkComponent* traffic = framework ? framework->GetTrafficFramework() : nullptr;
-	if (!map || !traffic) return;
+	if (!map || !traffic || !corePlayer) return;
 
-	// 所有带活动圆的绿化区(不看是哪个绿化mod)里随机取一个，再随机一个圆、圆内随机一点，显示导航线；找不到就跳过。
+	// 所有带活动圆的绿化区(不看是哪个绿化mod)里随机取一个，设成导航目标(圆和圆内终点由交通组件随机)；找不到就跳过。
 	TArray<Green*> candidates;
 	for (Green* green : map->GetGreens()) {
 		if (green && !green->GetCircles().empty()) candidates.Add(green);
@@ -65,17 +67,11 @@ void AForeverPlayerController::TestNavigate() {
 		UE_LOG(LogTemp, Warning, TEXT("TestNavigate: 没有带活动圆的绿化区，跳过"));
 		return;
 	}
+	// 这里是UE层的测试入口，不走Core的确定性随机。
 	Green* target = candidates[FMath::RandRange(0, candidates.Num() - 1)];
-	const std::vector<Green::Circle>& circles = target->GetCircles();
-	const int32 circleIndex = FMath::RandRange(0, static_cast<int32>(circles.size()) - 1);
-	const Green::Circle& circle = circles[circleIndex];
-	// 圆内均匀随机点(半径取sqrt)。这里是UE层的测试入口，不走Core的确定性随机。
-	const float radius = circle.r * FMath::Sqrt(FMath::FRand());
-	const float angle = FMath::FRand() * 2.f * PI;
-	const float endX = circle.x + radius * FMath::Cos(angle), endY = circle.y + radius * FMath::Sin(angle);
-	UE_LOG(LogTemp, Log, TEXT("TestNavigate: 导航到绿化 %s 的第%d个圆(%d个绿化候选)，终点(%.2f, %.2f)"),
-		UTF8_TO_TCHAR(target->GetAddress().c_str()), circleIndex, candidates.Num(), endX, endY);
-	traffic->StartGuideToGreen(target, circleIndex, endX, endY);
+	UE_LOG(LogTemp, Log, TEXT("TestNavigate: 导航到绿化 %s(%d个绿化候选)"), UTF8_TO_TCHAR(target->GetAddress().c_str()), candidates.Num());
+	corePlayer->SetNavigationTarget(target->GetAddress());
+	traffic->SyncNavigationTarget();
 }
 
 #include "Misc/App.h"

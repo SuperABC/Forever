@@ -120,6 +120,7 @@
     <ClCompile Include="player\weather.cpp" />
     <ClCompile Include="player\music.cpp" />
     <ClCompile Include="player\sms.cpp" />
+    <ClCompile Include="player\navigation.cpp" />
     <ClCompile Include="player\settings.cpp" />
     <ClCompile Include="player\app.cpp" />
     <ClCompile Include="player\phone.cpp" />
@@ -189,6 +190,7 @@
     <ClInclude Include="player\weather.h" />
     <ClInclude Include="player\music.h" />
     <ClInclude Include="player\sms.h" />
+    <ClInclude Include="player\navigation.h" />
     <ClInclude Include="player\settings.h" />
     <ClInclude Include="player\app.h" />
     <ClInclude Include="player\phone.h" />

@@ -73,7 +73,14 @@
 
 ### 导航测试折线
 
-## 玩家导航线（visualize_navigation / T键）
+## 玩家导航线（visualize_navigation / M地图 / 手机导航app / T键）
+
+**以Core的导航目标为准**(2026-12-13)：`Player::GetNavigationTarget()`(地址+generation，见`Core/player/player.md`"导航目标")。脚本`visualize_navigation`(地址先按原文、不行再求值，房间/绿化区/建筑/园区都行)、M地图点建筑/清除按钮、手机导航app(`navigation start/stop`请求)、T键测试都只改它。`SyncNavigationTarget()`在`TickComponent`开头(和各入口改完之后立刻)比对generation：变了就`StartGuideToAddress`，地址为空就`ClearGuide`；地址找不到对象(读档后建筑被拆等)打警告并清掉目标。世界还没生成完(`IsInitialGenerationDone`为假)时不比对，免得读档后地址还查不到就被清掉。到达时`FinishGuide`连Core的目标一起清掉。导航目标随存档，读档后新建的组件发现generation不一样就按目标重新规划。
+- `StartGuideToAddress`：依次试`LocateRoom`→`LocateGreen`(圆序号省略=随机圆，终点圆内随机一点)→`LocateBuilding`→`LocateZone`。
+- **建筑/园区**：`FGuide.entrances`=候选行人出入口(建筑`GetOutsideNodes()`、园区`Zone::GetPedestrianAccessNodes()`)。第一次`RefreshGuide`时每个都规划一次，取路线最短的记进`FGuide.entrance`，之后一直用它(换乘载具重新规划时也是它)。步行：`Map::PlanPedestrianRouteFromNode(当前房间节点, 脚下位置, 出入口节点)`；开车：`PlanVehicleRouteToPoint`到出入口最近的车道(`bEndsAtOutside`，车开到线尾不算到达，下车后`OnPossess`刷新成步行线)。步行时离出入口`guideArriveDistance`以内算到达。
+- `GetGuidePath()`/`GetGuideRevision()`：M地图画路线用，路线每次重新规划、裁剪、清掉时版本号加一。
+
+
 
 `StartGuide(Room* target)`保存目标并`RefreshGuide()`：按玩家当前Pawn分三种——`ACharacter`（步行，含占有的市民）→`Map::PlanPedestrianRoute`终点是目标房间；非乘客模式的`AVehicleElement`→目标房间名下有能停这辆车的车位(`Room::GetParkingSlots()`里`Accepts(车的类别)`，比如停车场)时先`Map::PlanVehicleRouteToNode`到车位节点(优先离车最近的空车位，没有空位取最近的能停的；房间自己的导航节点一般不在车行图里，直接规划到房间会失败，2026-11-29)，不行再`Map::PlanVehicleRoute`到房间，规划不出来（车到不了）就在`target->GetParentBuilding()->GetOutsideNodes()`（建筑init时记下、进存档的1楼行人外部连接点）里取离车最近且`Map::PlanVehicleRouteToPoint`可达的一个，线终止在那条车道上的垂足（`bEndsAtOutside`）；乘客模式/其它Pawn→只清线，目标保留。线复用`TrackTestNavigationLine`（间隔`guideRefreshInterval`=0.5s），`UpdateGuide`每次把玩家投影到折线上，裁掉已走前缀，偏离折线超过`guideReplanDistance`(2=20m)重新规划；`!bEndsAtOutside`且`Player::GetCurrentRoom()==target`时销毁；终止在外部的线永远不因靠近终点销毁（下车→`AForeverPlayerController::OnPossess`触发`RefreshGuide`→变成步行线）。`TrackTestNavigationLine`每次调用前拷贝`testNavSource`，所以source里可以安全地重新规划。T键入口见`ForeverPlayerController.md`。
 

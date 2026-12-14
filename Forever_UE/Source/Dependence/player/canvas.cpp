@@ -384,6 +384,120 @@ namespace {
 	}
 }
 
+void Canvas::FillPolygon(const float* xy, int count) {
+	if (!drawEnabled || !xy || count < 3 || width <= 0 || height <= 0) return;
+	float minY = xy[1], maxY = xy[1];
+	for (int i = 1; i < count; i++) {
+		minY = std::min(minY, xy[i * 2 + 1]);
+		maxY = std::max(maxY, xy[i * 2 + 1]);
+	}
+	const int rowBegin = std::max(0, static_cast<int>(std::floor(minY)));
+	const int rowEnd = std::min(height - 1, static_cast<int>(std::ceil(maxY)));
+	if (rowBegin > rowEnd) return;
+
+	// 每行4条子扫描线：求和边的交点，按非零环绕取填充区间，把区间在每个像素里占的横向长度/4累加成覆盖率。
+	constexpr int kSub = 4;
+	std::vector<float> coverage(static_cast<size_t>(width) + 1, 0.f);
+	std::vector<std::pair<float, int>> crossings;
+	for (int y = rowBegin; y <= rowEnd; y++) {
+		float spanMin = 1e30f, spanMax = -1e30f;
+		for (int s = 0; s < kSub; s++) {
+			const float sy = y + (s + 0.5f) / kSub;
+			crossings.clear();
+			for (int i = 0; i < count; i++) {
+				const float ax = xy[i * 2], ay = xy[i * 2 + 1];
+				const int j = (i + 1) % count;
+				const float bx = xy[j * 2], by = xy[j * 2 + 1];
+				if ((ay <= sy) == (by <= sy)) continue;
+				crossings.emplace_back(ax + (sy - ay) * (bx - ax) / (by - ay), by > ay ? 1 : -1);
+			}
+			if (crossings.size() < 2) continue;
+			std::sort(crossings.begin(), crossings.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+			int winding = 0;
+			for (size_t i = 0; i + 1 < crossings.size(); i++) {
+				winding += crossings[i].second;
+				if (winding == 0) continue;
+				const float xa = std::max(0.f, crossings[i].first);
+				const float xb = std::min(static_cast<float>(width), crossings[i + 1].first);
+				if (xb <= xa) continue;
+				spanMin = std::min(spanMin, xa);
+				spanMax = std::max(spanMax, xb);
+				const int ia = static_cast<int>(std::floor(xa)), ib = static_cast<int>(std::floor(xb));
+				if (ia == ib) {
+					coverage[ia] += (xb - xa) / kSub;
+				}
+				else {
+					coverage[ia] += (ia + 1 - xa) / kSub;
+					for (int x = ia + 1; x < ib; x++) coverage[x] += 1.f / kSub;
+					if (ib < width) coverage[ib] += (xb - ib) / kSub;
+				}
+			}
+		}
+		if (spanMin > spanMax) continue;
+		const int xBegin = std::max(0, static_cast<int>(std::floor(spanMin)));
+		const int xEnd = std::min(width - 1, static_cast<int>(std::ceil(spanMax)));
+		for (int x = xBegin; x <= xEnd; x++) {
+			const float c = coverage[x];
+			coverage[x] = 0.f;
+			if (c <= 0.f) continue;
+			BlendPixel(x, y, brushR, brushG, brushB, std::min(1.f, c) * brushAlpha);
+		}
+		if (xEnd + 1 <= width) coverage[xEnd + 1] = 0.f;
+	}
+}
+
+void Canvas::PutPolyline(const float* xy, int count, float lineWidth) {
+	if (!drawEnabled || !xy || count < 2 || lineWidth <= 0.f) return;
+	// 去掉重合点(长度为0的段没有法线)。
+	std::vector<float> pts;
+	pts.reserve(static_cast<size_t>(count) * 2);
+	for (int i = 0; i < count; i++) {
+		const float x = xy[i * 2], y = xy[i * 2 + 1];
+		const size_t n = pts.size();
+		if (n >= 2 && std::fabs(x - pts[n - 2]) < 1e-3f && std::fabs(y - pts[n - 1]) < 1e-3f) continue;
+		pts.push_back(x);
+		pts.push_back(y);
+	}
+	const int n = static_cast<int>(pts.size() / 2);
+	if (n < 2) return;
+	const float half = lineWidth * 0.5f;
+	auto normalOf = [&](int a, int b, float& nx, float& ny) {
+		const float dx = pts[b * 2] - pts[a * 2], dy = pts[b * 2 + 1] - pts[a * 2 + 1];
+		const float len = std::sqrt(dx * dx + dy * dy);
+		nx = len > 0.f ? -dy / len : 0.f;
+		ny = len > 0.f ? dx / len : 0.f;
+	};
+	std::vector<float> band(static_cast<size_t>(n) * 4);
+	for (int i = 0; i < n; i++) {
+		float n0x, n0y, n1x, n1y;
+		if (i > 0) normalOf(i - 1, i, n0x, n0y); else normalOf(0, 1, n0x, n0y);
+		if (i + 1 < n) normalOf(i, i + 1, n1x, n1y); else { n1x = n0x; n1y = n0y; }
+		float nx = n0x + n1x, ny = n0y + n1y;
+		const float nl = std::sqrt(nx * nx + ny * ny);
+		if (nl < 1e-6f) { nx = n0x; ny = n0y; } else { nx /= nl; ny /= nl; }
+		// 斜接长度 = 半宽/cos(半个转角)，转角很尖时限制在2倍半宽，免得拉出长刺。
+		const float k = half / std::max(0.5f, nx * n0x + ny * n0y);
+		const float px = pts[i * 2], py = pts[i * 2 + 1];
+		band[i * 2] = px + nx * k;                         // 左侧顺着走
+		band[i * 2 + 1] = py + ny * k;
+		band[(2 * n - 1 - i) * 2] = px - nx * k;           // 右侧倒着接上，拼成闭合多边形
+		band[(2 * n - 1 - i) * 2 + 1] = py - ny * k;
+	}
+	FillPolygon(band.data(), n * 2);
+}
+
+void Canvas::FillCircleAA(float cx, float cy, float radius) {
+	if (!drawEnabled || radius <= 0.f) return;
+	const int segments = std::max(12, std::min(64, static_cast<int>(std::ceil(radius * 3.f))));
+	std::vector<float> pts(static_cast<size_t>(segments) * 2);
+	for (int i = 0; i < segments; i++) {
+		const float a = 6.28318530718f * i / segments;
+		pts[i * 2] = cx + std::cos(a) * radius;
+		pts[i * 2 + 1] = cy + std::sin(a) * radius;
+	}
+	FillPolygon(pts.data(), segments);
+}
+
 void Canvas::PutTriangle(int x1, int y1, int x2, int y2, int x3, int y3, bool fill) {
 	if (!drawEnabled) return; // 后台运行的app：不画
 	if (!fill) {

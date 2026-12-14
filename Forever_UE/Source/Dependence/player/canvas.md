@@ -13,7 +13,12 @@
   - `Bitmap`(`GetImage`/`PutImage`/`PutRawImage`)是`std::vector`：约定哪个模块创建的`Bitmap`就只由这个模块扩容/释放，不要让另一侧对同一个vector做修改。
   - 尺寸变化回调`ResizeFunc`是**裸函数指针+`void* userData`**，不用`std::function`，原因同上。
 - **尺寸**：`Init(w,h)`分配缓冲区(不触发回调)；宿主侦测到视口尺寸变化后调`Resize`重新分配(旧内容不保留，反正每帧整张重画)，并调已注册的`ResizeFunc`通知PuzzleMod调整布局；尺寸没变直接跳过。同一时刻只支持一个回调。
-- **宽线**：`PutLine(..., width)`不是多次1像素直线偏移(斜线上相邻线各自取整会有缝隙)，而是按线宽算出矩形(两个填充三角形)，复用`PutTriangle`的扫描线填充，保证实心无缝；`width<=1`退化成1像素Bresenham。
+- **宽线**：`PutLine(..., width)`按线宽算出矩形(两个填充三角形)，复用`PutTriangle`的扫描线填充；`width<=1`退化成1像素Bresenham。端点先取整，很短的线段会塌成一个点，多段拼接时拐角外侧有缝：连续折线(道路、路线)用下面的`PutPolyline`。
+- **抗锯齿图元**(2026-12-13，移植自地图编辑器`Tools/MapEditor`的`rsFill`/`bandOf`，游戏内地图`UMapWidget`用)：浮点像素坐标，像素(x,y)覆盖[x,x+1)×[y,y+1)。
+  - `FillPolygon(xy, count)`：非零环绕规则；每行4条子扫描线求交点、取填充区间，区间在每个像素里占的横向长度/4累加成覆盖率，按覆盖率×画笔alpha经`BlendPixel`混合。凹多边形、自交都行。
+  - `PutPolyline(xy, count, lineWidth)`：去掉重合点后，沿折线两侧各偏半宽(拐角取两段法线的平均，斜接长度限在2倍半宽以内)拼成一个闭合多边形，一次`FillPolygon`，所以整条线连续无缝，很多极短的段也不会有洞。两端是平头。
+  - `FillCircleAA(cx, cy, radius)`：按半径取12~64边的多边形填充。路段两端补它就是圆头，相邻两段首尾相接处不留缝。
+  - 只加了非虚成员函数，没加数据成员(类布局不变)。CoreTest save套件`CheckCanvasPrimitives`查覆盖率、小段曲线无洞、拐角相接、圆。
 - **不绘制开关**：`SetDrawEnabled(false)`后所有绘图调用(`Clear`/`Put*`/`FloodFill`/图片)直接返回，尺寸、`StringWidth`、`GetFontHeight`、输入照常，`PutString`仍返回高度——给在后台只跑逻辑的手机App用(`Core/player/phone.md`)，App的布局计算不受影响。`ClearScreen`总是清成黑色，要别的底色自己`PutRect`。
 - **透明度**：`SetAlpha`(0~1)之后的所有绘图操作按这个比例和已有像素混合。
 - **图片**：`Canvas::LoadImageFile(path, Bitmap&)`(static，不用任何画布状态，不需要Canvas实例)用stb_image(`common/3rdParty/stb_image.h`，公共领域，实现编进`canvas.cpp`)从磁盘解码，支持PNG/JPEG/BMP/GIF(只取第一帧)/TGA/PSD/HDR/PIC/PNM(不支持WebP/SVG)，Windows下路径按UTF-8解读，输出BGRA并保留alpha。`PutBitmap(bitmap,x,y,w,h)`双线性缩放+按图片每像素alpha(再乘`SetAlpha`)混合；`PutImage`(直接覆盖)和`PutRawImage`(忽略图片alpha)保持原样。`LoadImage`是Win32宏(`LoadImageW`)，所以方法名叫`LoadImageFile`。

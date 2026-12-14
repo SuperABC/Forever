@@ -15,14 +15,14 @@
 - **剧情**：
   - `story_scripts`里写`Forever_Mod/Tutorial/Resource/tutorial.script`。
   - `main_story`写`script_empty`(Empty组的通用主线)。
-- **地图大小**：`map_size`写`[256, 256]`，和小地图一致(见`terrain_small`)。
+- **地图**：示例配置和Test组的`config_small.json`一样，用bake好的小地图文件：`terrain_file --path=.../Forever_UE/Resource/Mod/Basic/small.terrain`(加`terrain_empty`)和`roadnet_file --path=.../small.roadnet`，`map_size`写`[256, 256]`。本组的`terrain_small`/`roadnet_small`(见下)仍可用，但示例配置已经不用。教学的商店一章去超市(`room_market`)买汉堡，所以要启用低密度商业`building_commerce_low`。
 - **辅助脚本要挂到Basic的mod上**：教学要知道你用了物品、开了枪、上了车、进了站，这些事件只发给物品/武器/载具自己的脚本。所以要用这些mod的`--script`参数挂上中继脚本：
 
   | 写法 | 写在 |
   |---|---|
   | `asset_burger --script tut_asset`、`asset_grenade --script tut_asset` | `asset_mods` |
   | `weapon_pistol --script tut_weapon`、`weapon_camera --script tut_weapon` | `weapon_mods` |
-  | `vehicle_sedan_arcade --script tut_car`、`vehicle_bus --script tut_bus`、`vehicle_train --script tut_train`、`vehicle_boat --script tut_boat`、`vehicle_plane --script tut_plane` | `vehicle_mods` |
+  | `vehicle_sedan_arcade`/`vehicle_sedan_cicada`/`vehicle_sedan_generic --script tut_car`、`vehicle_bus --script tut_bus`、`vehicle_train --script tut_train`、`vehicle_boat --script tut_boat`、`vehicle_plane --script tut_plane` | `vehicle_mods` |
 
   `--script`是这些Basic mod自己的参数，不是本组的；示例配置里已经写好。
 

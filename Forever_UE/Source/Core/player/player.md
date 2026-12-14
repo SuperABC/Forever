@@ -143,6 +143,12 @@ mod可以通过请求`Get "game time"`拿到`{"date":"YYYY-MM-DD","time":"HH:mm"
 - `GetSms()`：全城短信库`SmsStore`，`send_sms`和手机短信app都改它，随存档，见`sms.md`。
 - `SetControlledName/GetControlledName`：当前操控的市民姓名(手机里的"我"，`sms *` post的owner)。Core不知道操控的是谁，由UE层`AForeverFrameworkActor::Tick`每帧同步(`UForeverStoryFrameworkComponent::UpdatePlayerName`)，不存档。
 
+## 导航目标(2026-12-13)
+
+`Player::NavigationTarget{address, generation}`：玩家当前的导航目标(房间/绿化区/建筑/园区的地址，见`map/map.md`"寻址")。所有发起/取消导航的入口都只改它：脚本`visualize_navigation`、M地图点建筑/清除按钮(`UMapWidget`)、手机导航app(`navigation start/stop`请求，`player/navigation.md`)、T键测试。`SetNavigationTarget`/`ClearNavigationTarget`每次把generation加一；UE交通组件每帧比对generation，变了就按地址重新规划或清掉导航线，到达时清掉目标(`Forever/Framework/ForeverTrafficFrameworkComponent.md`"玩家导航线")。Core只存目标、不规划路线。
+- 请求：`Get navigation target`、`Post navigation start {address}`(地址要能定位到对象，否则404)、`Post navigation stop`，见`common/implement.md`。
+- 存档：地址写在`world.player`段末尾(设置字典之后)；读档时有地址就`SetNavigationTarget`，generation变成非0，读档后UE按它重新规划(地址找不到对象时UE打警告并清掉)。出入口的选择不存。
+
 ## 存档(PlayerSaveCodec)
 
 玩家域的存档读写，类名 `PlayerSaveCodec`，写成二进制段 `world.player`。内容：

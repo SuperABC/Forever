@@ -21,6 +21,7 @@ class Map;
 class Traffic;
 class Vehicle;
 class Room;
+class Node;
 class JunctionTraffic;
 class AVehicleCommandController;
 
@@ -108,7 +109,18 @@ public:
 	// 驾驶者也不做，改用FindForceExitLocation在车周围找一个站得下人的空位。
 	void ExitVehicle(APlayerController* controller, bool bForce = false);
 
-	// ---- 玩家导航线（script的visualize_navigation Change / T键测试入口） ----
+	// ---- 玩家导航线 ----
+	// 导航以Core的Player::GetNavigationTarget()为准(地址)：脚本visualize_navigation、M地图点选/清除、手机导航app、T键测试都只改它，
+	// 这里每帧(和入口改完之后立刻)SyncNavigationTarget比对generation，变了就StartGuideToAddress或ClearGuide；到达时清掉Core目标。
+	void SyncNavigationTarget();
+	// 按地址开始导航：依次试房间、绿化区(圆序号省略=随机圆，终点圆内随机一点)、建筑、园区，都找不到返回false。
+	// 建筑/园区导航到它的一个行人出入口(建筑GetOutsideNodes、园区GetPedestrianAccessNodes)：第一次规划时每个出入口都规划一次，
+	// 取路线最短的，之后一直用它；步行到出入口guideArriveDistance以内算到达，开车画到出入口最近的车道(线终止在外部)。
+	bool StartGuideToAddress(const std::string& address);
+	// 当前导航线(UE单位，随玩家前进裁剪)和它的版本号(每次重新规划/裁剪/清掉都加一)，M地图据此画路线。
+	const TArray<FVector>& GetGuidePath() const { return guide.path; }
+	uint32 GetGuideRevision() const { return guideRevision; }
+
 	// 给玩家显示"到target房间怎么走"：玩家步行按人行道画；开车按车道画，车到不了的房间画到target所在建筑1楼外部
 	// 连接点附近的车道（线终止在外部，车到了也不消失，下车后刷新成步行线）；乘客/其它Pawn不画。
 	// target留着，切换操控（AForeverPlayerController::OnPossess）时RefreshGuide重新规划。
@@ -121,7 +133,7 @@ public:
 	void RefreshGuide();
 	// 取消导航并清线。
 	void ClearGuide();
-	bool HasGuide() const { return guide.target != nullptr || guide.green != nullptr; }
+	bool HasGuide() const { return guide.target != nullptr || guide.green != nullptr || !guide.entrances.IsEmpty(); }
 
 	// 导航线刷新间隔(秒)：每次裁剪玩家已经走过的前缀、判断偏离/到达。
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic|Guide")
@@ -417,11 +429,20 @@ private:
 		Green* green = nullptr;
 		int greenCircle = -1;
 		float greenEndX = 0.f, greenEndY = 0.f;
+		// 目标是建筑/园区时用这组(target/green为空)：候选行人出入口，和选定的那一个(第一次规划时按路线最短选)。
+		TArray<Node*> entrances;
+		Node* entrance = nullptr;
+		std::string label;           // 日志用：目标地址
 		bool bEndsAtOutside = false; // 线终止在建筑外部连接点/绿化圆附近的车道，不是目标本身
 		TArray<FVector> path;        // 剩余路径（UE单位），随玩家前进被裁剪
 	};
 	FGuide guide;
+	uint32 guideRevision = 0;
+	uint64 appliedNavigationGeneration = 0; // 已经照着办过的Core导航目标generation
 	void HideGuideLine();
+	// 到达目标：清掉导航和Core里的导航目标。
+	void FinishGuide();
+
 	bool UpdateGuide(TArray<FVector>& outPath); // TrackTestNavigationLine的source
 
 	// 线路调试网格：每种stationType一个mesh+一个MID，按地图上实际出现的类型现建，颜色按类型名哈希取。

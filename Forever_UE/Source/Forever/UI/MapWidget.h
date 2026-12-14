@@ -5,6 +5,9 @@
 
 #include "player/canvas.h"
 
+#include <string>
+#include <vector>
+
 #include "MapWidget.generated.h"
 
 class UImage;
@@ -12,9 +15,13 @@ class UButton;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UTexture2D;
+class Building;
+class Map;
+class AForeverFrameworkActor;
 
-// 游戏内地图：M键打开/Esc或M关闭(AForeverPlayerController::ToggleMap/HandleCloseMap)，
-// 地图只光栅化一次，缩放/拖拽只改材质UV参数，详见MapWidget.md。
+// 游戏内地图：M键打开/Esc或M关闭(AForeverPlayerController::ToggleMap/HandleCloseMap)。
+// 每次缩放/平移/悬停/导航变化后按屏幕分辨率重画一帧(地形格子+抗锯齿的道路/园区/建筑/线路/导航路线)，
+// 点建筑导航过去、清除按钮取消导航，详见MapWidget.md。
 UCLASS()
 class FOREVER_API UMapWidget : public UUserWidget
 {
@@ -38,8 +45,7 @@ protected:
 	virtual FReply NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual FReply NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
-	// 静态地图(地形/大路/园区/建筑)，贴dynamicMapMaterial(不是直接贴texture——缩放/拖拽靠
-	// 材质UV参数，不是重新画)。
+	// 地图画面：C++每帧把它铺满整个地图控件，贴重画好的画面(经baseMapMaterial，UVScale=1/UVOffset=0；没配材质就直接贴图)。
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> DisplayImage;
 
@@ -48,60 +54,63 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> PlayerMarker;
 
-	// 备用关闭按钮，Esc/M已经能关，这个给鼠标用户多一个选择，蓝图里可以不绑事件(未绑定
-	// 不影响Esc/M照常工作)。
+	// 备用关闭按钮，Esc/M已经能关，这个给鼠标用户多一个选择。
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> CloseButton;
 
+	// 清除目标(取消当前导航)，可选。
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> ClearTargetButton;
+
 	UFUNCTION()
 	void HandleCloseButtonClicked();
+	UFUNCTION()
+	void HandleClearTargetClicked();
 
-	// 把缩放/平移写进动态材质的UVScale/UVOffset参数(材质参数名MapTexture/UVScale/UVOffset，baseMapMaterial在Class Defaults指定)。
+	// 显示地图画面用的材质(参数MapTexture/UVScale/UVOffset，Class Defaults指定)。现在画面已经按屏幕重画，
+	// 材质只是原样显示(UVScale=1、UVOffset=0)。
 	UPROPERTY(EditDefaultsOnly, Category = "Map")
 	TObjectPtr<UMaterialInterface> baseMapMaterial;
 
 private:
 	void OpenMap();
 
-	// 第一次OpenMap时跑一遍：按Map::GetSize()×超采样倍数定canvas尺寸，依次画地形/大路/
-	// 园区/建筑，最后BlitCanvasToImage()贴进texture。地图生成后不会变，只跑这一次。
-	void DrawFullMap();
+	// 第一次打开时缓存地图尺寸和每格地形颜色(地形不会变)。
+	void CacheTerrain();
 
-	// 照抄PhoneWidget::BlitCanvasToImage的套路：CreateTransient+Lock/Memcpy/Unlock+
-	// UpdateResource，贴好之后换成dynamicMapMaterial的MapTexture纹理参数(不是直接
-	// SetBrushFromTexture，这张图要经过材质的UV变换)。
+	// 按当前缩放/平移/控件尺寸把整个画面重画进canvas并上传成贴图。只在RedrawKey变了时调(NativeTick)。
+	void RedrawMap();
 	void BlitCanvasToImage();
 
-	// 按当前zoomLevel/uvOffset更新dynamicMapMaterial的UVScale/UVOffset两个标量/矢量
-	// 参数。
-	void ApplyZoomPanToMaterial();
-
-	// 把uvOffset的x/y各自clamp，保证拖拽/缩放后UV窗口不露出贴图外(范围公式见.cpp，cover裁边的轴范围更大)。
+	// 拖拽/缩放后把uvOffset限制在地图范围内(公式见.cpp)。
 	void ClampUVOffset();
 
-	// 每帧调用：查玩家当前世界位置+朝向，换算成地图纹理UV→当前缩放/平移下的屏幕UV→
-	// Canvas Panel坐标(要叠加DisplayImage这次是居中摆放、不是贴着Panel左上角，见
-	// ResizeDisplayImageToCoverViewport)，挪动PlayerMarker的Canvas Panel Slot位置+
-	// 旋转角度。
+	// 每帧：把玩家标记摆到玩家位置上、按朝向旋转。
 	void UpdatePlayerMarker();
 
-	// 每帧调用：把DisplayImage按地图真实宽高比改成刚好盖满视口的尺寸并居中(裁边的轴由ClampUVOffset放宽平移范围)；
-	// 每帧重算以兼容运行时改分辨率。
-	void ResizeDisplayImageToCoverViewport();
+	// 每帧：DisplayImage铺满整个控件(兼容运行时改分辨率)。
+	void FitDisplayImage();
 
-	// ResizeDisplayImageToCoverViewport/UpdatePlayerMarker/ClampUVOffset共用的"cover
-	// 缩放"计算——取viewportSize.X/mapGridWidth和viewportSize.Y/mapGridHeight两个缩放
-	// 系数里更大的那个，保证按地图原始宽高比放大后两个方向都至少盖满视口，返回
-	// DisplayImage应该有的像素尺寸。
+	// "cover"缩放：按地图宽高比放大到两个方向都盖满视口，返回这块虚拟地图矩形的尺寸(控件本地单位)。
+	// 缩放/平移、玩家标记、点选都按这块矩形(居中摆放)换算。
 	FVector2D ComputeCoverSize(const FVector2D& viewportSize) const;
+
+	// 地图单位 <-> 控件本地坐标(当前缩放/平移下)。
+	FVector2D WorldToLocal(float x, float y) const;
+	FVector2D LocalToWorld(const FVector2D& local) const;
+
+	// 点在哪栋建筑的地图矩形里(和地图上画的那个旋转矩形一致)，没有返回nullptr。
+	Building* FindBuildingAt(const FVector2D& world) const;
+
+	AForeverFrameworkActor* GetFramework() const;
 
 	Canvas canvas;
 
-	// Map::GetSize()的宽高(格数)，DrawFullMap()里查一次缓存下来——ResizeDisplayImageToCoverViewport/
-	// UpdatePlayerMarker都要按地图真实宽高比算缩放，不能硬编码假设地图是正方形。地图生成前
-	// (bMapDrawn==false)默认1:1，不会被用到(两个函数都在地图画完、Visible之后才跑)。
+	// Map::GetSize()的宽高(格数)和每格地形颜色(行优先)，CacheTerrain()缓存。
 	int mapGridWidth = 1;
 	int mapGridHeight = 1;
+	std::vector<Color> terrainColors;
+	bool bTerrainCached = false;
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> texture;
@@ -109,7 +118,24 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> dynamicMapMaterial;
 
-	bool bMapDrawn = false;
+	// 上一次重画时的状态：任何一项变了就重画(缩放、平移、画布尺寸、悬停的建筑、导航目标、导航线版本)。
+	struct FRedrawKey {
+		int32 width = 0, height = 0;
+		float zoom = 0.f;
+		FVector2D offset = FVector2D::ZeroVector;
+		const Building* hovered = nullptr;
+		std::string target;
+		uint32 guideRevision = 0;
+		bool operator==(const FRedrawKey& o) const {
+			return width == o.width && height == o.height && zoom == o.zoom && offset == o.offset
+				&& hovered == o.hovered && target == o.target && guideRevision == o.guideRevision;
+		}
+	};
+	FRedrawKey drawnKey;
+	bool bEverDrawn = false;
+
+	// 鼠标下的建筑(悬停高亮)。
+	Building* hoveredBuilding = nullptr;
 
 	// 打开时记下的全局时间膨胀，关闭时还原(打开时置0暂停世界)。
 	float previousDilation = 1.f;
@@ -117,15 +143,14 @@ private:
 	float zoomLevel = 1.f;
 	FVector2D uvOffset = FVector2D::ZeroVector;
 
+	// 左键按下：拖动超过kClickSlop像素才算拖拽平移，否则抬起时算点击(点建筑导航)。
+	bool bPressed = false;
 	bool bDragging = false;
+	FVector2D pressScreenPos = FVector2D::ZeroVector;
 	FVector2D lastDragScreenPos = FVector2D::ZeroVector;
 
 	static constexpr float kMinZoom = 1.f;
 	static constexpr float kMaxZoom = 10.f;
 	static constexpr float kZoomStep = 0.15f;
-
-	// 超采样上限——canvas像素尺寸=地图网格尺寸(格数)×倍数，倍数按这个上限夹在
-	// [1, kMaxSuperSample]之间，避免地图特别大时画布占用内存过多。
-	static constexpr int kTargetResolution = 2048;
-	static constexpr int kMaxSuperSample = 8;
+	static constexpr float kClickSlop = 5.f;
 };

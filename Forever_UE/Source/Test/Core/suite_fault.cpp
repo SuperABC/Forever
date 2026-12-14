@@ -33,6 +33,8 @@
 #include "story/script_factory.h"
 #include "traffic/route.h"
 #include "traffic/traffic.h"
+#include "process_util.h"
+#include "world_build.h"
 
 #include <filesystem>
 #include <fstream>
@@ -653,6 +655,63 @@ namespace {
 	}
 }
 
+namespace {
+	// 异常真的从mod dll里抛出、穿过dll边界到宿主(2026-12-14)：测试自带的FaultMod.dll(Test/Core/FaultMod，输出到所有dll_paths
+	// 之外的x64/FaultMod)只有一个地形mod terrain_fault，DistributeTerrain就抛DataException。用一份只启用它的config生成地图，
+	// 地形是第一步，抛了以后后面的城市生成都不跑。在父进程里做，最后卸掉dll、还原config(子进程是另外的进程，不受影响)。
+	void CheckExceptionFromModDll(const TestOptions& options) {
+		TestRun& run = TestRun::Get();
+		const filesystem::path dllDir = filesystem::path(SelfPath()).parent_path().parent_path() / "FaultMod";
+		const bool built = filesystem::exists(dllDir / "FaultMod.dll");
+		run.Check(built, "the fault mod dll is built next to the test", dllDir.string());
+		if (!built) return;
+
+		const filesystem::path dir = filesystem::absolute(filesystem::path(options.outDir) / "fault");
+		error_code ec;
+		filesystem::create_directories(dir, ec);
+		const filesystem::path configPath = dir / "config_fault_mod.json";
+		WriteFile(configPath, "{ \"dll_paths\": [\"" + dllDir.generic_string() + "\"], \"terrain_mods\": [\"terrain_fault\"] }");
+		string error;
+		run.Check(LoadTestConfig(configPath.string(), 0, dir.string(), error), "the fault mod config loads", error);
+
+		// 1. 按类型接住：dll里抛的DataException，宿主的catch(const DataException&)认得出来。
+		bool caughtAsData = false;
+		string what;
+		try {
+			Map map(16, 16);
+			map.InitTerrains();
+		}
+		catch (const DataException& e) {
+			caughtAsData = true;
+			what = e.what();
+			DescribeCurrentException(); // 取走本线程的展开轨迹，免得留给下一次
+		}
+		catch (...) {
+			DescribeCurrentException();
+		}
+		run.Check(caughtAsData, "a DataException thrown inside a mod dll is caught by type in the host", what);
+
+		// 2. 宿主统一的接法：归类、指名mod、消息完整、抛出位置指向dll的源文件。
+		ErrorReport report;
+		const bool finished = GuardCall([&] {
+			Map map(16, 16);
+			map.InitTerrains();
+		}, report);
+		const string line = report.ToLine();
+		run.Check(!finished && report.kind == ErrorKind::Data, "an exception from a mod dll keeps its kind across the dll boundary", line);
+		run.Check(report.mod == "terrain_fault", "an exception from a mod dll names that mod", "mod=" + report.mod + " context=" + JoinContext(report));
+		run.Check(Contains(report.message, "thrown on purpose inside a mod dll"), "an exception from a mod dll keeps its message intact", report.message);
+		run.Check(Contains(report.location, "fault_mod.cpp"), "an exception from a mod dll points at the dll's source file", report.location);
+
+		// 3. 卸掉dll以后报告仍完整：里面的字符串是宿主自己的拷贝，不指向已卸载dll的内存。
+		const Registry::UnloadReport unload = Registry::Get().UnloadMods();
+		run.Check(unload.keptDlls.empty() && Registry::Get().GetLoadedDllPaths().empty(), "the fault mod dll unloads after throwing");
+		run.Check(report.ToLine() == line && Contains(report.location, "fault_mod.cpp"), "an error report from a mod dll stays intact after the dll is unloaded", report.ToLine());
+
+		Config::ReadConfig(options.configPath);
+	}
+}
+
 void FaultSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckScriptsWithoutMod(world);
 	CheckPlaceholderMods(world);
@@ -672,6 +731,7 @@ void RunFaultSuite(const TestOptions& options) {
 	CheckResourceOrder(options);
 	CheckEventLocalValue();
 	CheckVehicleCategory();
+	CheckExceptionFromModDll(options);
 	// 后半要mod和世界：一个种子、小地图就够了。子进程用一份派生的config：把script_mods里的script_empty去掉
 	// (世界还能生成出来就说明Core不依赖这个占位脚本mod)，再启用占位的应用/线路/站点mod。不管当前config.json
 	// 的主线是什么都这样派生(菜单"读取配置"会把别的故事的config写进config.json)：主线本身就是script_empty时，

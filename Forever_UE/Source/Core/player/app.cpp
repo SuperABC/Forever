@@ -3,6 +3,7 @@
 #include "common/random.h"
 #include "common/error.h"
 #include "player/sms.h"
+#include "player/navigation.h"
 #include <algorithm>
 
 
@@ -69,7 +70,7 @@ void App::Exit(RequestHandle* request) {
 
 
 const vector<string>& BuiltinApps::GetIds() {
-	static const vector<string> ids = { SmsApp::GetId() };
+	static const vector<string> ids = { SmsApp::GetId(), NavigationApp::GetId() };
 	return ids;
 }
 
@@ -80,5 +81,6 @@ bool BuiltinApps::IsBuiltin(const string& id) {
 
 AppMod* BuiltinApps::Create(const string& id) {
 	if (id == SmsApp::GetId()) return new SmsApp();
+	if (id == NavigationApp::GetId()) return new NavigationApp();
 	return nullptr;
 }

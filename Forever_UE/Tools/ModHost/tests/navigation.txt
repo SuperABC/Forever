@@ -1,0 +1,24 @@
+# 导航app(480x640，Core内置，桌面第二个图标)：园区标签 -> 切到建筑 -> 展开类型下拉选第二个类型 -> 点第一个实例开始导航 -> 取消导航
+# ModHost的"zone/building/room types|list"和"navigation *"是假实现：每个种类两个类型、每个类型12个实例，导航目标存在进程里。
+wait 100
+open_app 1
+wait 100
+shot navigation_01_zones
+click 50 175
+wait 50
+shot navigation_02_buildings
+click 300 98
+wait 50
+shot navigation_03_dropdown
+click 300 214
+wait 50
+shot navigation_04_second_type
+click 300 156
+wait 50
+shot navigation_05_navigating
+drag 300 500 300 250
+wait 50
+shot navigation_06_scrolled
+click 410 34
+wait 50
+shot navigation_07_cancelled

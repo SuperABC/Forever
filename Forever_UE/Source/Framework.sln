@@ -24,6 +24,11 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ModTest", "Test\Mod\ModTest
 		{D17ED2A6-5758-446B-AFFF-3D6C69EDCE4B} = {D17ED2A6-5758-446B-AFFF-3D6C69EDCE4B}
 	EndProjectSection
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FaultMod", "Test\Core\FaultMod\FaultMod.vcxproj", "{7F3C2A19-4E5B-4D81-9A6C-2B8E5D0F7C34}"
+	ProjectSection(ProjectDependencies) = postProject
+		{D17ED2A6-5758-446B-AFFF-3D6C69EDCE4B} = {D17ED2A6-5758-446B-AFFF-3D6C69EDCE4B}
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -50,6 +55,10 @@ Global
 		{5C1F7A3E-9B24-4D6A-8E0F-2A7B6C4D1E93}.Debug|x64.Build.0 = Debug|x64
 		{5C1F7A3E-9B24-4D6A-8E0F-2A7B6C4D1E93}.Release|x64.ActiveCfg = Release|x64
 		{5C1F7A3E-9B24-4D6A-8E0F-2A7B6C4D1E93}.Release|x64.Build.0 = Release|x64
+		{7F3C2A19-4E5B-4D81-9A6C-2B8E5D0F7C34}.Debug|x64.ActiveCfg = Debug|x64
+		{7F3C2A19-4E5B-4D81-9A6C-2B8E5D0F7C34}.Debug|x64.Build.0 = Debug|x64
+		{7F3C2A19-4E5B-4D81-9A6C-2B8E5D0F7C34}.Release|x64.ActiveCfg = Release|x64
+		{7F3C2A19-4E5B-4D81-9A6C-2B8E5D0F7C34}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

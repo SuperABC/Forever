@@ -2,23 +2,41 @@
 
 ## 职责
 
-`UMapWidget`：游戏内**地图**。M键打开、Esc/M关闭，支持滚轮缩放、拖拽平移，并显示玩家位置朝向标记。
+`UMapWidget`：游戏内**地图**。M键打开、Esc/M关闭，支持滚轮缩放、拖拽平移，显示玩家位置朝向标记；鼠标悬停高亮建筑，点击建筑导航过去并画出路线，清除按钮取消导航(2026-12-13)。
 
 ## 关键设计
 
-- 用`Dependence/player/canvas.h`的软件光栅`Canvas`把地形/大路/园区/建筑画一次，贴进一张`UTexture2D`，缩放/拖拽**不重新光栅化**，只改`DisplayImage`所贴动态材质的`UVScale`/`UVOffset`参数(材质参数名`MapTexture`/`UVScale`/`UVOffset`，在Class Defaults指定`baseMapMaterial`)。
-- 与`PhoneWidget`/`PuzzleWidget`不同：canvas尺寸按`Map::GetSize()`×超采样倍数(上限`kMaxSuperSample`，目标`kTargetResolution`)算出的固定值，与屏幕分辨率无关；地图生成后内容不变，只在**第一次`OpenMap`**画一次(`DrawFullMap`+`BlitCanvasToImage`)，`NativeTick`只做材质参数和`PlayerMarker`的轻量更新。
-- **线路**：`DrawFullMap`最后遍历`Traffic::GetRoutes()`，只画`ShouldInstantiate()`(需要显式铺轨，目前是火车)的线路：遍历`route->GetTrackPaths()`(已去重)，只画`mesh`非空的`TrackSegment`(真实轨道几何，含上升段/架桥/隧道)按8点采样画深色线(宽`scale/2`像素)，画在建筑之上。
-- **公共交通**(2026-11-29，`DrawTransitOverlay`，画在最上层)：
-  - 不铺轨的线路(公交走路网车道、航线走空中连线)按`Route::GetLines()`每条运行线路的`runs→pieces→path->connections`采样画细线(宽`scale/3`)，每条线路一个颜色(`"线路名#下标"`哈希，跨session稳定)；同一条线路里重复的path只画一次。
-  - 站点(`Traffic::GetStations()`)画白边实心圆，颜色按`Station::GetStationType()`哈希(同类站同色，不认具体mod)：挂建筑的站(火车站、机场)取建筑中心画大圈，贴路站(公交站)取唯一停靠位画小圈。Core站名是`Station<n>`编号，没有意义，所以不写字。港口不是Station(船没有线路)，不画标记。
-- 显示尺寸：`ResizeDisplayImageToCoverViewport`按地图真实宽高比(不假设正方形)取"刚好盖满视口"的尺寸并居中，长宽比不匹配的轴裁出屏幕，`ClampUVOffset`按同一尺寸放宽平移范围，拖拽仍能看到被裁部分(铺满不留空白，靠拖拽看边缘)。每帧重算以兼容运行时改分辨率。
+- **按屏幕分辨率重画**(2026-12-13，以前是一次画进一张2048贴图再拉伸，道路全是洞)：用`Dependence/player/canvas.h`的`Canvas`，画布尺寸=控件像素尺寸(本地尺寸×DPI)，按当前缩放/平移把整个画面画一遍，上传成transient贴图贴到`DisplayImage`(C++每帧把它铺满整个控件；贴图经`baseMapMaterial`原样显示，UVScale=1、UVOffset=0，没配材质就直接`SetBrushFromTexture`；贴图用最近邻采样)。
+  - **只在变了的时候重画**(`FRedrawKey`)：画布尺寸、缩放、平移、悬停的建筑、导航目标地址、导航线版本(`UForeverTrafficFrameworkComponent::GetGuideRevision`)任何一项变了，`NativeTick`才重画。拖拽时最多每帧重画一次。
+  - **坐标**：沿用原来的模型——地图按宽高比"cover"放大成一块居中的虚拟矩形(`ComputeCoverSize`)，`screenUV=(textureUV-0.5-uvOffset)*zoom+0.5`。`WorldToLocal`/`LocalToWorld`是地图单位和控件本地坐标的互换(线性)，画图、玩家标记、点选都用它；画的时候折算成`px=ox+x*scale`(两轴同一个scale)。
+  - **画什么**(按顺序)：
+    1. 地形：每个像素取所在格子的颜色(第一次打开时`CacheTerrain`缓存每格颜色)，整屏一次`PutRawImage`。和地图编辑器一样是块状的。地图外是深灰底。
+    2. 大路(`Map::GetRoads()`)：每条一次`PutPolyline`(宽=`Road::GetTotalWidth()`×缩放，至少1.5像素)，直线2个点、曲线约每3像素一个点(`GetPoint`按弧长参数)，两端补`FillCircleAA`圆头，贴边路被切成的很多小段首尾相接时没有缝。颜色固定灰色(同编辑器ground色)。然后用`RoadJunction`各方向的路缘角点(已按方向角排序)拼成多边形填满路口。
+    3. 园区(填充+1像素深色描边)，园区内部道路(`Zone::GetInternalRoads()`)和地块小路(`Map::GetPathRoads()`)，再画建筑。
+    4. 铺轨线路(火车，`ShouldInstantiate()`)只画`mesh`非空的段，宽0.25单位(至少1.5像素)；公共交通叠加层(`DrawTransitOverlay`)：不铺轨的线路按运行线路画细线(每条线路一个哈希色)，站点画白边圆(挂建筑的站大圈、贴路站小圈，颜色按站点类别哈希)。
+    5. 导航目标高亮：目标是房间时高亮它所在的建筑，建筑就是它自己，园区高亮园区(黄色半透明+粗描边)；绿化区没有矩形，只画路线。
+    6. 导航路线：交通组件的导航线(`GetGuidePath`，UE单位/1000)，深色描边+黄色粗线，终点一个圆点。
+    7. 鼠标悬停的建筑：白色半透明高亮。
+  - 画的时候按屏幕范围剔除看不见的路、建筑和站点。
+- **点选和悬停**：
+  - 左键按下后移动超过`kClickSlop`(5)像素才算拖拽平移，否则抬起时算点击。
+  - `FindBuildingAt`：点转到每栋建筑自己的坐标系(绕中心转回`-GetRotation()`)，落在半尺寸以内就是在它的矩形里(和画出来的矩形一致)，重叠取面积小的。
+  - 悬停：不拖拽时`NativeOnMouseMove`更新`hoveredBuilding`，变了就重画高亮。
+  - 点中建筑：`Player::SetNavigationTarget(建筑地址)`+`SyncNavigationTarget()`，原来的导航被替换(就是取消再重新规划)，规划是同步的，地图暂停着路线也能马上画出来。
+  - `ClearTargetButton`(可选)：`ClearNavigationTarget()`+`SyncNavigationTarget()`，取消导航。导航目标的规则见`Framework/ForeverTrafficFrameworkComponent.md`"玩家导航线"。
 - 打开时是UI Only输入模式，Enhanced Input收不到键，所以Esc/M必须在`NativeOnKeyDown`里直接拦截(OpenMap把键盘焦点设给自己)；`ToggleMap`(M)与`CloseMap`(Esc，只关不开)的区别在此。
-- `CloseButton`是给鼠标用户的备用关闭按钮，蓝图不绑事件也不影响Esc/M。
+- `CloseButton`是给鼠标用户的备用关闭按钮。
+
+## 蓝图(`WBP_Map`)
+
+- `DisplayImage`(Image，必须)：C++每帧把它铺满整个Canvas Panel，蓝图里怎么摆都行。
+- `PlayerMarker`(Image，必须)、`CloseButton`(Button，必须)：同以前。
+- `ClearTargetButton`(Button，可选，2026-12-13新加)：清除导航目标。
+- Class Defaults的`baseMapMaterial`照旧(只用来原样显示画面)。
 
 ## 依赖关系
 
-- 依赖：`Dependence/player/canvas.h`、Core `Map`、`UMaterialInstanceDynamic`。
+- 依赖：`Dependence/player/canvas.h`(抗锯齿图元)、Core `Map`/`Zone`/`Building`/`RoadJunction`/`Traffic`/`Player`(导航目标)、`UForeverTrafficFrameworkComponent`(导航线、`SyncNavigationTarget`)、`UMaterialInstanceDynamic`。
 - 被谁依赖：`Player/ForeverPlayerController`(`ToggleMap`/`HandleCloseMap`)。
 
 ## 时间

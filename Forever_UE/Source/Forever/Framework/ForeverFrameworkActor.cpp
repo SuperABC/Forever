@@ -859,28 +859,21 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 
 	case ChangeKind::VisualizeNavigation: {
 		auto* visualize = static_cast<const VisualizeNavigationChange*>(change);
-		// 地址先按原文查，查不到再当表达式求值（和npc_navigate一致）。
-		Room* target = map ? map->LocateRoom(visualize->GetAddress()) : nullptr;
-		if (!target && map) target = map->LocateRoom(ToString(EvaluateExpression(visualize->GetAddress(), context)));
-		if (!target && map) {
-			// 不是房间：试绿化区地址"<路名> -1 <绿化名> <圆序号>"(圆序号省略=随机一个圆)，终点是圆内随机一点。
+		// 地址先按原文查，查不到再当表达式求值（和npc_navigate一致）。房间、绿化区、建筑、园区都行。
+		// 只改Core的导航目标，交通组件照着规划(M地图/手机导航app同一条路)，见ForeverTrafficFrameworkComponent.md"玩家导航线"。
+		auto locatable = [this](const std::string& address) {
 			int circleIndex = -1;
-			Green* green = map->LocateGreen(visualize->GetAddress(), circleIndex);
-			if (!green) green = map->LocateGreen(ToString(EvaluateExpression(visualize->GetAddress(), context)), circleIndex);
-			const int circleCount = green ? static_cast<int>(green->GetCircles().size()) : 0;
-			if (green && circleCount > 0) {
-				if (circleIndex < 0 || circleIndex >= circleCount) circleIndex = FMath::RandRange(0, circleCount - 1);
-				const Green::Circle& circle = green->GetCircles()[circleIndex];
-				const float radius = circle.r * FMath::Sqrt(FMath::FRand()), angle = FMath::FRand() * 2.f * PI;
-				if (trafficFramework) trafficFramework->StartGuideToGreen(green, circleIndex, circle.x + radius * FMath::Cos(angle), circle.y + radius * FMath::Sin(angle));
-				return;
-			}
-		}
-		if (!target) {
-			UE_LOG(LogTemp, Warning, TEXT("visualize_navigation: 找不到房间或绿化区 %s"), UTF8_TO_TCHAR(visualize->GetAddress().c_str()));
+			return map && !address.empty() && (map->LocateRoom(address) || map->LocateGreen(address, circleIndex)
+				|| map->LocateBuilding(address) || map->LocateZone(address));
+		};
+		std::string address = visualize->GetAddress();
+		if (!locatable(address)) address = ToString(EvaluateExpression(visualize->GetAddress(), context));
+		if (!locatable(address)) {
+			UE_LOG(LogTemp, Warning, TEXT("visualize_navigation: 找不到房间/绿化区/建筑/园区 %s"), UTF8_TO_TCHAR(visualize->GetAddress().c_str()));
 			return;
 		}
-		if (trafficFramework) trafficFramework->StartGuide(target);
+		if (player) player->SetNavigationTarget(address);
+		if (trafficFramework) trafficFramework->SyncNavigationTarget();
 		return;
 	}
 

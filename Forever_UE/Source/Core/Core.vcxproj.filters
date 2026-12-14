@@ -144,6 +144,9 @@
     <ClCompile Include="player\sms.cpp">
       <Filter>player</Filter>
     </ClCompile>
+    <ClCompile Include="player\navigation.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
     <ClCompile Include="player\settings.cpp">
       <Filter>player</Filter>
     </ClCompile>
@@ -351,6 +354,9 @@
       <Filter>player</Filter>
     </ClInclude>
     <ClInclude Include="player\sms.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\navigation.h">
       <Filter>player</Filter>
     </ClInclude>
     <ClInclude Include="player\settings.h">

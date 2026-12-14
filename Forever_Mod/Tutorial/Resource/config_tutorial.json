@@ -17,6 +17,8 @@
       "asset_camera",
       "asset_grenade --script tut_asset",
       "asset_smoke_grenade",
+      "asset_beef",
+      "asset_wheat",
       "asset_book",
       "asset_clothes_cheap",
       "asset_clothes_luxury"
@@ -29,10 +31,15 @@
       "building_ranch",
       "building_storage_solid",
       "building_commerce_high",
+      "building_commerce_middle",
+      "building_commerce_low",
+      "building_office_low",
       "building_office_high",
+      "building_office_middle",
       "building_airport --skip",
       "building_port",
-      "building_train_station --skip"
+      "building_train_station --skip",
+      "building_residence_low"
    ],
    "component_mods": [
       "component_residence",
@@ -141,7 +148,7 @@
       "C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Mod/Basic"
    ],
    "roadnet_mods": [
-      "roadnet_small"
+      "roadnet_file --path=C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Mod/Basic/small.roadnet"
    ],
    "room_mods": [
       "room_empty",
@@ -207,7 +214,8 @@
       "terrain_ocean --skip",
       "terrain_beach",
       "terrain_river --skip",
-      "terrain_small"
+      "terrain_empty",
+      "terrain_file --path=C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Mod/Basic/small.terrain"
    ],
    "vehicle_mods": [
       "vehicle_plane --script tut_plane",
@@ -215,7 +223,9 @@
       "vehicle_train --script tut_train",
       "vehicle_bus --script tut_bus",
       "vehicle_truck",
-      "vehicle_sedan_arcade --script tut_car"
+      "vehicle_sedan_arcade --script tut_car",
+      "vehicle_sedan_cicada --script tut_car",
+      "vehicle_sedan_generic --script tut_car"
    ],
    "weapon_mods": [
       "weapon_pistol --script tut_weapon",

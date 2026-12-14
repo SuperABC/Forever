@@ -48,7 +48,6 @@
 - [ ] **夜间室内灯光**：建筑和房间里现在没有任何灯，天黑后室内全靠自动曝光拉亮；街上只有路灯(`ALampElement`)。要让夜里房间开灯：室内用灯光照明，从外面看窗户是亮的；开关按时间走，也可以按房间里有没有人。灯多了很费，实时光源只给玩家附近、已加载楼层的房间(跟楼层近 LOD 一起加载卸载)，远处的楼只用窗户自发光材质（`ForeverSkyFrameworkComponent.md` 的夜间曝光、`ForeverBuildingFrameworkComponent.md`、`Core/map/room.md`、`LampElement.md`）。
 - [ ] **天气音效**：雨雪音效、雷声没做，闪电也没有（`ForeverWeatherFrameworkComponent.md`）。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。
-- [ ] **改进导航**：现在只有 `visualize_navigation` 一个 change 能发起导航，而且终点只能是房间。①终点扩展到建筑和园区：以它的任一行人出入口为终点。②交互式导航：在地图界面点任意建筑就导航过去；手机上加一个导航 app，按园区/建筑/房间分类列出，选中具体对象后开始导航（`Dependence/story/change.md`、`ForeverTrafficFrameworkComponent.md`、`MapWidget.md`）。
 
 ## 玩法
 
@@ -81,7 +80,6 @@
 
 ## Bug
 
-- [ ] **游戏内地图绘制效果有问题**：M 键打开的地图(`UMapWidget`，用软件光栅 `Canvas` 把地形、大路、园区、建筑、火车线路一次画进一张贴图)现在的绘制效果不对，具体表现待补充（`Forever/UI/MapWidget.md`）。
 - [ ] **斜坡上的桥墩穿模**：公路桥和火车桥的桥墩放在斜坡上时会穿模。现在墩底只在墩中心取一次 `Map::SampleHeight`、墩顶是链上该点的 `topZ`，圆柱整体是竖直的平头平底，所以地形倾斜时上坡一侧会插进地形、下坡一侧会悬空，桥面有坡度时墩顶也会和桥面互相穿插。可以考虑墩底取墩半径范围内的最低地形高度并往下埋一段、墩顶往桥面下方收一点（`Forever/Framework/ForeverRoadnetFrameworkComponent.md`、`ForeverTrafficFrameworkComponent.md` 的 `BuildPiers`，`Core/map/pier.md`）。
 - [ ] **上车后操控的角色被还给 Core**：玩家上车后，原来正在操控的角色不应再交还 Core 托管，否则这个角色在 Core 里死亡或离城后，下车时就没有人可以恢复，玩家下不了车。上车期间应保持该角色仍处于"被玩家操控"状态，直到下车（`ForeverTrafficFrameworkComponent.md`"上车/搭乘/下车"、`CitizenElement.md`）。
 - [ ] **玩家开走通勤中的私家车**：组织任务的车被玩家开走有 `OnTaskVehicleTaken` 处理，市民开车通勤没有对应处理，`ApplyEnterVehicle` 只清了车的导航指令（`ForeverTrafficFrameworkComponent.cpp` 的 `ApplyEnterVehicle`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"）。要改成：①主人已在车里(`CommutePhase::Driving`)：现在通勤行程不结束、也没有导航完成回调，主人永久卡在"在途无位置"、从地图消失。改成在载具的下车点(`VehicleMod` 的 `exitOffset`)把他放下来、结束行程，再给 scheduler 发一个"被抢车" event，由 scheduler 脚本决定他步行去公司、抢车还是别的行为。②主人还在走向车(`CommutePhase::WalkToCar`)：现在行程不取消，玩家下车把车丢在别处后，主人到原停车房"上车"，车会从玩家丢下的位置自己开去目的地(相当于瞬移进远处的车)。改成取消这次开车、直接改成走路去目的地，再给 scheduler 发一个"丢车" event。
@@ -95,4 +93,3 @@
   - 吊销：启动时联网拉黑名单（哈希/签名 id），离线用上次缓存；可以晚于签名本身做。
   - 分层原则：`.script`/layout/资产是数据，本身安全，不需要签名；能力尽量往 Change/Event 里补，减少必须写 DLL 的 mod。
 - [ ] **mod 作者的 SDK 包**：给仓库外的 mod 作者编译和自测用的包还没有打包脚本。现在所有 mod 都在仓库里，`.vcxproj` 用相对路径直接引用 `Forever_UE/Source/Dependence` 和 `Forever_UE/x64/<Config>`。要做的是一个脚本(如 `sdk.bat`)收集 Dependence 头文件、`Dependence.lib`、`ModTest.exe`、`Basic.dll`/`Empty.dll`(给 `--with` 解析引用)，附一个从 Empty 改的模板 `.vcxproj`(路径相对 SDK 目录)和说明(RuntimeLibrary 必须 `/MD`、三个导出函数)。开放第三方 mod、和签名认证一起做（`ModTest.md`、`Forever_Mod/README.md`）。
-- [ ] **异常穿过 mod dll 边界没有自动化覆盖**：CoreTest 的 fault 套件用的是登记在测试自己工厂里的假小游戏 mod，不经过 dll（原来专门出错的 `puzzle_fault` 2026-11-26 删了）。不专门为它写常驻 mod，以后有合适的测试用 dll 时顺手带上：在 dll 里按参数抛 `std::runtime_error`/`DataException`/`ModException`/`InternalException`/`throw 42`，检查宿主按类型接住、归类、指名 mod、位置指向 dll 源文件；接住后先 `Registry::UnloadMods` 卸掉 dll 再读 `ErrorReport` 仍完整。注意 `dll_paths` 递归扫 `x64/Release`，测试用 dll 必须输出到所有 dll_paths 之外；另编一份 `/MT`(独立堆)可以近似 UE 里宿主和 mod 分配器不同的情况（`CONVENTIONS.md` 第 14 节、`Test/README.md`）。

@@ -589,7 +589,7 @@
 
 		// ---------------- 6 地图与导航 ----------------
 		{
-			// 挑一间1楼的商店(楼上的店要坐电梯，这一章只教认路)，画导航线，林夏先过去。
+			// 挑一间1楼的超市(room_market，店员卖汉堡；楼上的店要坐电梯，这一章只教认路)，画导航线，林夏先过去。
 			"milestone": "tut_map",
 			"triggers": [ { "type": "speaking_finish", "label": "\"tut_part1_done\"" } ],
 			"visible": false,
@@ -601,11 +601,11 @@
 				{
 					"type": "for_range", "var": "i", "from": "1", "to": "100", "until": "$$tut_shop != \"\"",
 					"do": [
-						{ "type": "record_object", "object": "\"room\"", "kind": "\"room_shop\"", "policy": "\"random\"", "variable": "tut_try" },
+						{ "type": "record_object", "object": "\"room\"", "kind": "\"room_market\"", "policy": "\"random\"", "variable": "tut_try" },
 						{ "type": "set_value", "variable": "tut_shop", "value": "$$tut_try", "condition": "$$tut_try.floor == 1" }
 					]
 				},
-				{ "type": "record_object", "object": "\"room\"", "kind": "\"room_shop\"", "policy": "\"first\"", "variable": "tut_try", "condition": "$$tut_shop == \"\"" },
+				{ "type": "record_object", "object": "\"room\"", "kind": "\"room_market\"", "policy": "\"first\"", "variable": "tut_try", "condition": "$$tut_shop == \"\"" },
 				{ "type": "set_value", "variable": "tut_shop", "value": "$$tut_try", "condition": "$$tut_shop == \"\"" },
 				{ "type": "remove_value", "variable": "tut_try", "recursive": "true" },
 				{ "type": "npc_teleport", "name": "\"林夏\"", "destination": "$$tut_shop" },
@@ -647,7 +647,7 @@
 		{
 			// 店员9点出门18点回家，路上还要走一会儿：不在10点到17点之间就先跳到10点。
 			"milestone": "tut_arrive_shop",
-			"triggers": [ { "type": "time_up", "name": "\"tut_tick\"", "condition": "$$system.player.address == $$tut_shop" } ],
+			"triggers": [ { "type": "time_up", "name": "\"tut_tick\"", "condition": "$$tut_shop != \"\" && $$system.player.address == $$tut_shop" } ],
 			"visible": true,
 			"drop": "true",
 			"description": "跟着地上的导航线走到商店。按M打开地图看看自己在哪：滚轮缩放，按住左键拖动。",

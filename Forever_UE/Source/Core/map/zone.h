@@ -78,6 +78,10 @@ public:
 	void SetInternalRoads(const std::vector<Road*>& roads);
 	const std::vector<Road*>& GetInternalRoads() const;
 
+	// 行人出入口在园区一侧的导航节点(Map::CreateZoneAt连ZoneMod::pedestrianAccess时建的锚点，所有权在Map的锚点表)。
+	// 玩家导航目标是园区时导航到其中一个，见Forever/Framework/ForeverTrafficFrameworkComponent.md"玩家导航线"。随存档(按锚点id)。
+	const std::vector<Node*>& GetPedestrianAccessNodes() const { return pedestrianAccessNodes; }
+
 	// 只登记指针，所有权在Map::buildings
 	void AddInternalBuilding(Building* building);
 	const std::vector<Building*>& GetInternalBuildings() const;
@@ -105,6 +109,7 @@ private:
 	std::string gapMaterialPath;
 	std::unordered_map<int, Road*> boundaryRoads;
 	std::vector<Road*> internalRoads;
+	std::vector<Node*> pedestrianAccessNodes;
 	std::vector<Building*> internalBuildings;
 
 	Citizen* owner = nullptr;

@@ -108,8 +108,18 @@ public:
 	Color GetPixel(int x, int y) const;
 	void PutLine(int x1, int y1, int x2, int y2);
 
-	// 有宽度的直线:按线宽算出矩形(两个填充三角形)实心无缝;width<=1退化为1像素版本。
+	// 有宽度的直线:按线宽算出矩形(两个填充三角形);width<=1退化为1像素版本。端点取整，很短的线段会塌掉、多段拼接拐角有缝，
+	// 连续折线/道路用下面的PutPolyline。
 	void PutLine(int x1, int y1, int x2, int y2, int width);
+
+	// ---- 抗锯齿图元(浮点像素坐标，像素(x,y)覆盖[x,x+1)x[y,y+1))，见canvas.md"抗锯齿图元" ----
+	// 实心多边形：xy是count个点(x0,y0,x1,y1,...)，非零环绕规则；纵向4倍子采样+横向精确覆盖率，覆盖率乘画笔alpha混合。
+	void FillPolygon(const float* xy, int count);
+	// 宽折线：沿count个点的折线两侧各偏半个lineWidth拼成一个闭合多边形再FillPolygon，拐角取两段法线的平均(斜接限2倍)，
+	// 所以整条线连续无缝。两端是平头，要圆头自己在端点补FillCircleAA。
+	void PutPolyline(const float* xy, int count, float lineWidth);
+	// 抗锯齿实心圆(按半径取12~64边的多边形)。
+	void FillCircleAA(float cx, float cy, float radius);
 	void PutRect(int x1, int y1, int x2, int y2, bool fill);
 	void PutTriangle(int x1, int y1, int x2, int y2, int x3, int y3, bool fill);
 	void PutCircle(int x, int y, int radius, bool fill);

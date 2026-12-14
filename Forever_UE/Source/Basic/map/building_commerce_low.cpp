@@ -1,6 +1,7 @@
 #include "building_commerce_low.h"
 
 #include "common/utility.h"
+#include "common/error.h"
 
 #include <cmath>
 #include <algorithm>
@@ -27,6 +28,11 @@ namespace {
 	constexpr float kStallWidth = 1.1f;
 	constexpr int kMinStalls = 2;
 	constexpr int kMaxStalls = 12;
+	// 保证全城至少一个超市(2026-12-13)：Assign在第一块放得下的低密度商业地块上显式占一块地(优先开间80m×进深60m，
+	// 放不下就按超市最小尺寸)，紧接着创建的这一栋Layout强制排超市。
+	constexpr float kGuaranteedMarketFrontage = 8.f;
+	constexpr float kGuaranteedMarketDepth = 6.f;
+	bool forceMarket = false;
 
 	// 材质(2026-12-07用户给的清单，都是Megascans/Building下的素材文件夹)。
 	// 超市：外墙每栋从池子里随机挑两种不一样的，入口门厅(outside_gate*)一种、其余主体(超市、仓库、走廊，含临街立面_front)另一种(用户定)。
@@ -91,7 +97,12 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 	std::vector<int> plans;
 	if (frontage >= kMarketMinFrontage && depth >= kMarketMinDepth) plans.push_back(PLAN_MARKET);
 	if (frontage >= kStallsMinFrontage && depth >= kStallsMinDepth) plans.push_back(PLAN_STALLS);
-	const int plan = plans.empty() ? PLAN_STALLS : plans[GetRandom(static_cast<int>(plans.size()))];
+	int plan = plans.empty() ? PLAN_STALLS : plans[GetRandom(static_cast<int>(plans.size()))];
+	// Assign显式占的那块地紧接着就在这里落地：强制排超市(放不下超市的话留给下一栋放得下的)。
+	if (forceMarket && frontage >= kMarketMinFrontage && depth >= kMarketMinDepth) {
+		plan = PLAN_MARKET;
+		forceMarket = false;
+	}
 
 	// 地面：没标签的地面走楼层资产floorMaterial，铺地(pavement)走标签，空隙也是它；天花板/屋顶不登记。
 	// 超市室内地面(没标签的，含地下停车场)不登记，保持默认白色(用户2026-12-07)；路边摊没有室内，照铺。
@@ -140,7 +151,37 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 }
 
 void CommerceLowBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
-	// 不用显式占位。
+	// 保证全城至少一个超市：超市和路边摊是同一个建筑、在Layout里按尺寸随机二选一，全靠随机可能一个超市都没有。
+	// 这里在第一块放得下超市的低密度商业地块上显式占一块超市尺寸的地(楼体四周各留kSideGap)，占到的这栋Layout强制排超市；
+	// 所有低密度商业地块都放不下就抛异常。机场也在低密度商业区显式占地(building_airport，id排在前面先处理)，这里看到的是它占完以后的空地。
+	forceMarket = false;
+	const float minFrontage = kMarketMinFrontage + 2.f * kSideGap, minDepth = kMarketMinDepth + 2.f * kSideGap;
+	const float wantFrontage = kGuaranteedMarketFrontage + 2.f * kSideGap, wantDepth = kGuaranteedMarketDepth + 2.f * kSideGap;
+	for (Lot* lot : lots) {
+		if (!lot || lot->GetArea() != AREA_COMMERCE_LOW) continue;
+		for (int dir = FACE_WEST; dir <= FACE_SOUTH; dir++) {
+			Lot* targetLot = nullptr;
+			float marginStart = 0.f, marginEnd = 0.f, depth = 0.f;
+			if (!lot->FindAdaptivePlacement(dir, minFrontage, minDepth, targetLot, marginStart, marginEnd, depth) || !targetLot) continue;
+			// FindAdaptivePlacement给的是整块空地(居中)：只占一个角上超市大小的一块，剩下的照常随机填。
+			const float edge = (dir == FACE_WEST || dir == FACE_EAST) ? targetLot->GetSizeY() : targetLot->GetSizeX();
+			const float frontage = edge - marginStart - marginEnd;
+			const float useFrontage = frontage > wantFrontage ? wantFrontage : frontage;
+			marginStart = edge - marginEnd - useFrontage; // 贴着空地marginEnd那一端，多出来的开间都留给marginStart
+			LotPlacementRequest request;
+			request.lot = targetLot;
+			request.adaptiveParent = (targetLot != lot) ? lot : nullptr;
+			request.direction = dir;
+			request.marginStart = marginStart;
+			request.marginEnd = marginEnd;
+			request.depth = depth > wantDepth ? wantDepth : depth;
+			emit(context, request);
+			forceMarket = true;
+			return;
+		}
+	}
+	THROW_EXCEPTION(DataException, "building_commerce_low: no low-density commerce lot can fit a supermarket (needs frontage >= "
+		+ std::to_string(minFrontage) + " and depth >= " + std::to_string(minDepth) + "), the city would have no supermarket");
 }
 
 float CommerceLowBuilding::RandomAcreage() {

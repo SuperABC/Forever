@@ -73,6 +73,17 @@ public:
 	SmsStore& GetSms() { return sms; }
 	const SmsStore& GetSms() const { return sms; }
 
+	// 玩家导航目标：地址(房间/绿化区/建筑/园区，见map.md"寻址")。所有发起/取消导航的入口都只改它(脚本visualize_navigation、
+	// M地图点选/清除、手机导航app、T键测试)，UE交通组件每帧比对generation，变了就按地址重新规划或清掉导航线；到达时UE清掉。
+	// generation每次Set/Clear加一，从0开始(0=从没设过)。地址随存档，读档后generation非0，UE据此重新规划，见player.md"导航目标"。
+	struct NavigationTarget {
+		std::string address;
+		uint64_t generation = 0;
+	};
+	void SetNavigationTarget(const std::string& address) { navigation.address = address; navigation.generation++; }
+	void ClearNavigationTarget() { navigation.address.clear(); navigation.generation++; }
+	const NavigationTarget& GetNavigationTarget() const { return navigation; }
+
 	// 当前操控的市民姓名(手机里的"我")。Core自己不知道操控的是谁，由UE层每帧同步(AForeverFrameworkActor::Tick)，不存档。
 	void SetControlledName(const std::string& name) { controlledName = name; }
 	const std::string& GetControlledName() const { return controlledName; }
@@ -231,6 +242,7 @@ private:
 	Weather weather;
 	MusicTracks music;
 	SmsStore sms;
+	NavigationTarget navigation;
 	std::string controlledName;
 
 	// 100点是随手给的默认值，具体数值等PIE里试手感再调。

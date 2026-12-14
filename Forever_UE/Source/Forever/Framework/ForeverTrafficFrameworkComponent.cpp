@@ -17,6 +17,7 @@
 #include "map/building.h"
 #include "map/room.h"
 #include "map/green.h"
+#include "map/zone.h"
 #include "map/roadnet.h"
 #include "common/utility.h"
 #include "common/random.h"
@@ -476,6 +477,7 @@ void UForeverTrafficFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 	trafficClock += FMath::Min(DeltaTime, 0.25f);
 	drivers.RemoveAll([](const TWeakObjectPtr<AVehicleCommandController>& driver) { return !driver.IsValid(); });
 
+	SyncNavigationTarget();
 	UpdatePhysicsHandoff();
 	ProcessNavResults();
 	ProcessPendingNavigations();
@@ -1154,6 +1156,7 @@ void UForeverTrafficFrameworkComponent::TrackTestNavigationLine(TFunction<bool(T
 void UForeverTrafficFrameworkComponent::StartGuide(Room* target) {
 	guide = FGuide();
 	guide.target = target;
+	guide.label = target ? target->GetAddress() : std::string();
 	RefreshGuide();
 }
 
@@ -1163,21 +1166,89 @@ void UForeverTrafficFrameworkComponent::StartGuideToGreen(Green* green, int circ
 	guide.greenCircle = circleIndex;
 	guide.greenEndX = endX;
 	guide.greenEndY = endY;
+	guide.label = green ? green->GetAddress() : std::string();
 	RefreshGuide();
 }
 
 void UForeverTrafficFrameworkComponent::ClearGuide() {
 	guide = FGuide();
+	guideRevision++;
 	ClearTestNavigationLine();
 }
 
 void UForeverTrafficFrameworkComponent::HideGuideLine() {
 	guide.path.Reset();
+	guideRevision++;
 	ClearTestNavigationLine();
 }
 
+void UForeverTrafficFrameworkComponent::FinishGuide() {
+	guide = FGuide();
+	guideRevision++;
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	if (Player* corePlayer = framework ? framework->GetPlayer() : nullptr) {
+		corePlayer->ClearNavigationTarget();
+		appliedNavigationGeneration = corePlayer->GetNavigationTarget().generation;
+	}
+}
+
+void UForeverTrafficFrameworkComponent::SyncNavigationTarget() {
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	Player* corePlayer = framework ? framework->GetPlayer() : nullptr;
+	// 读档后等世界生成完再照着目标规划，免得地址还查不到就被当成失效清掉。
+	if (!corePlayer || !framework->IsInitialGenerationDone()) return;
+	const Player::NavigationTarget& target = corePlayer->GetNavigationTarget();
+	if (target.generation == appliedNavigationGeneration) return;
+	appliedNavigationGeneration = target.generation;
+	if (target.address.empty()) {
+		ClearGuide();
+		return;
+	}
+	if (!StartGuideToAddress(target.address)) {
+		UE_LOG(LogTemp, Warning, TEXT("导航目标 %s 找不到可以导航的房间/绿化区/建筑/园区，已取消导航"), UTF8_TO_TCHAR(target.address.c_str()));
+		ClearGuide();
+		corePlayer->ClearNavigationTarget();
+		appliedNavigationGeneration = corePlayer->GetNavigationTarget().generation;
+	}
+}
+
+bool UForeverTrafficFrameworkComponent::StartGuideToAddress(const std::string& address) {
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	Map* map = framework ? framework->GetMap() : nullptr;
+	if (!map || address.empty()) return false;
+	if (Room* room = map->LocateRoom(address)) {
+		StartGuide(room);
+		return true;
+	}
+	// 绿化区地址"<路名> -1 <绿化名> <圆序号>"(圆序号省略=随机一个圆)，终点是圆内随机一点。UE层的表现随机，不走Core的确定性随机。
+	int circleIndex = -1;
+	if (Green* green = map->LocateGreen(address, circleIndex)) {
+		const int circleCount = static_cast<int>(green->GetCircles().size());
+		if (circleCount <= 0) return false;
+		if (circleIndex < 0 || circleIndex >= circleCount) circleIndex = FMath::RandRange(0, circleCount - 1);
+		const Green::Circle& circle = green->GetCircles()[circleIndex];
+		const float radius = circle.r * FMath::Sqrt(FMath::FRand()), angle = FMath::FRand() * 2.f * PI;
+		StartGuideToGreen(green, circleIndex, circle.x + radius * FMath::Cos(angle), circle.y + radius * FMath::Sin(angle));
+		return true;
+	}
+	// 建筑/园区：导航到一个行人出入口。
+	TArray<Node*> entrances;
+	if (Building* building = map->LocateBuilding(address)) {
+		for (Node* node : building->GetOutsideNodes()) if (node) entrances.Add(node);
+	}
+	else if (Zone* zone = map->LocateZone(address)) {
+		for (Node* node : zone->GetPedestrianAccessNodes()) if (node) entrances.Add(node);
+	}
+	if (entrances.IsEmpty()) return false;
+	guide = FGuide();
+	guide.entrances = MoveTemp(entrances);
+	guide.label = address;
+	RefreshGuide();
+	return true;
+}
+
 void UForeverTrafficFrameworkComponent::RefreshGuide() {
-	if (!guide.target && !guide.green) return;
+	if (!HasGuide()) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	Map* map = framework ? framework->GetMap() : nullptr;
 	Player* corePlayer = framework ? framework->GetPlayer() : nullptr;
@@ -1187,7 +1258,52 @@ void UForeverTrafficFrameworkComponent::RefreshGuide() {
 
 	Map::VehicleRoutePlan plan;
 	bool bOutside = false;
-	if (const ACharacter* character = Cast<ACharacter>(pawn)) {
+	if (!guide.entrances.IsEmpty()) {
+		// 建筑/园区：步行走到出入口节点；开车画到出入口最近的车道(线终止在外部，下车后刷新成步行线)。
+		const ACharacter* walker = Cast<ACharacter>(pawn);
+		const AVehicleElement* driven = Cast<AVehicleElement>(pawn);
+		if ((!walker && !driven) || (driven && driven->IsRideMode())) { HideGuideLine(); return; }
+		auto planTo = [&](const Node* node, bool& outside) {
+			if (walker) {
+				FVector feet = pawn->GetActorLocation();
+				if (const UCapsuleComponent* capsule = walker->GetCapsuleComponent()) feet.Z -= capsule->GetScaledCapsuleHalfHeight();
+				Room* currentRoom = corePlayer ? corePlayer->GetCurrentRoom() : nullptr;
+				outside = false;
+				return map->PlanPedestrianRouteFromNode(currentRoom ? currentRoom->GetNavigationNode() : nullptr,
+					feet.X / TRAFFIC_WORLD_SCALE, feet.Y / TRAFFIC_WORLD_SCALE, node, feet.Z / TRAFFIC_WORLD_SCALE);
+			}
+			const FVector location = pawn->GetActorLocation();
+			const FVector forward = pawn->GetActorForwardVector();
+			Room* startRoom = driven->GetVehicle() ? driven->GetVehicle()->GetCurrentRoom() : nullptr;
+			outside = true;
+			return map->PlanVehicleRouteToPoint(startRoom, location.X / TRAFFIC_WORLD_SCALE, location.Y / TRAFFIC_WORLD_SCALE,
+				node->GetX(), node->GetY(), true, forward.X, forward.Y);
+		};
+		if (!guide.entrance) {
+			// 第一次：每个出入口都规划一次，取路线最短的，之后一直用它(换乘载具重新规划时也是它)。
+			float bestLength = FLT_MAX;
+			for (Node* node : guide.entrances) {
+				bool outside = false;
+				Map::VehicleRoutePlan candidate = planTo(node, outside);
+				if (candidate.status != Map::VehicleRoutePlan::OK || candidate.points.size() < 2) continue;
+				float length = 0.f;
+				for (size_t i = 1; i < candidate.points.size(); i++) {
+					const float dx = candidate.points[i].x - candidate.points[i - 1].x, dy = candidate.points[i].y - candidate.points[i - 1].y;
+					const float dz = candidate.points[i].z - candidate.points[i - 1].z;
+					length += FMath::Sqrt(dx * dx + dy * dy + dz * dz);
+				}
+				if (length >= bestLength) continue;
+				bestLength = length;
+				guide.entrance = node;
+				bOutside = outside;
+				plan = std::move(candidate);
+			}
+		}
+		else {
+			plan = planTo(guide.entrance, bOutside);
+		}
+	}
+	else if (const ACharacter* character = Cast<ACharacter>(pawn)) {
 		// 步行（含玩家占有的市民）：人行道导航，终点就是目标房间。
 		FVector feet = pawn->GetActorLocation();
 		if (const UCapsuleComponent* capsule = character->GetCapsuleComponent()) feet.Z -= capsule->GetScaledCapsuleHalfHeight();
@@ -1265,9 +1381,7 @@ void UForeverTrafficFrameworkComponent::RefreshGuide() {
 	}
 
 	if (plan.status != Map::VehicleRoutePlan::OK || plan.points.size() < 2) {
-		UE_LOG(LogTemp, Warning, TEXT("visualize_navigation: 规划不到 %s（status=%d）"),
-			*FString(UTF8_TO_TCHAR((guide.target ? guide.target->GetAddress() : guide.green->GetAddress()).c_str())),
-			static_cast<int32>(plan.status));
+		UE_LOG(LogTemp, Warning, TEXT("导航: 规划不到 %s（status=%d）"), UTF8_TO_TCHAR(guide.label.c_str()), static_cast<int32>(plan.status));
 		HideGuideLine();
 		return;
 	}
@@ -1276,6 +1390,7 @@ void UForeverTrafficFrameworkComponent::RefreshGuide() {
 	for (const Map::NavPoint& point : plan.points) {
 		guide.path.Add(FVector(point.x * TRAFFIC_WORLD_SCALE, point.y * TRAFFIC_WORLD_SCALE, point.z * TRAFFIC_WORLD_SCALE));
 	}
+	guideRevision++;
 	TWeakObjectPtr<UForeverTrafficFrameworkComponent> weakThis(this);
 	TrackTestNavigationLine([weakThis](TArray<FVector>& outPath) {
 		UForeverTrafficFrameworkComponent* self = weakThis.Get();
@@ -1284,7 +1399,7 @@ void UForeverTrafficFrameworkComponent::RefreshGuide() {
 }
 
 bool UForeverTrafficFrameworkComponent::UpdateGuide(TArray<FVector>& outPath) {
-	if ((!guide.target && !guide.green) || guide.path.Num() < 2) return false;
+	if (!HasGuide() || guide.path.Num() < 2) return false;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	Player* corePlayer = framework ? framework->GetPlayer() : nullptr;
 	APlayerController* controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
@@ -1293,15 +1408,24 @@ bool UForeverTrafficFrameworkComponent::UpdateGuide(TArray<FVector>& outPath) {
 
 	// 到达目标房间：导航完成（线终止在外部连接点的不销毁，要下车刷新后再走进房间）。
 	if (!guide.bEndsAtOutside && guide.target && corePlayer && corePlayer->GetCurrentRoom() == guide.target) {
-		guide = FGuide();
+		FinishGuide();
 		return false;
+	}
+	// 建筑/园区：步行走到选定的出入口附近算到达(开车到车道终点不算，要下车走过去)。
+	if (guide.entrance && Cast<ACharacter>(pawn)) {
+		const FVector entrance(guide.entrance->GetX() * TRAFFIC_WORLD_SCALE, guide.entrance->GetY() * TRAFFIC_WORLD_SCALE, 0.f);
+		const float arrive = guideArriveDistance * TRAFFIC_WORLD_SCALE;
+		if (FVector::DistSquared2D(pawn->GetActorLocation(), entrance) <= arrive * arrive) {
+			FinishGuide();
+			return false;
+		}
 	}
 	// 到达绿化区圆内终点：按水平距离判定(线终止在车道上的不算，要下车刷新成步行线后再走)。
 	if (!guide.bEndsAtOutside && guide.green) {
 		const FVector end = guide.path.Last();
 		const float arrive = guideArriveDistance * TRAFFIC_WORLD_SCALE;
 		if (FVector::DistSquared2D(pawn->GetActorLocation(), end) <= arrive * arrive) {
-			guide = FGuide();
+			FinishGuide();
 			return false;
 		}
 	}
@@ -1319,7 +1443,7 @@ bool UForeverTrafficFrameworkComponent::UpdateGuide(TArray<FVector>& outPath) {
 	const float replan = guideReplanDistance * TRAFFIC_WORLD_SCALE;
 	if (nearestDistanceSq > replan * replan) {
 		RefreshGuide();
-		if ((!guide.target && !guide.green) || guide.path.Num() < 2) return false;
+		if (!HasGuide() || guide.path.Num() < 2) return false;
 		outPath = guide.path;
 		return true;
 	}
@@ -1334,6 +1458,7 @@ bool UForeverTrafficFrameworkComponent::UpdateGuide(TArray<FVector>& outPath) {
 		for (int32 i = nearestSegment + 1; i < guide.path.Num(); i++) remaining.Add(guide.path[i]);
 	}
 	guide.path = remaining;
+	guideRevision++;
 	outPath = remaining;
 	return true;
 }

@@ -786,6 +786,9 @@ void PlayerSaveCodec::Save(const Player& player, const Map& map, SaveArchive& ar
 		else w.Str(get<string>(value));
 	}
 
+	// 导航目标的地址(空=没有导航)，见player.md"导航目标"。
+	w.Str(player.navigation.address);
+
 	archive.SetBinary(SAVE_SECTION_PLAYER, VersionOf(SAVE_SECTION_PLAYER), w.Take());
 }
 
@@ -915,6 +918,10 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 			}
 		}
 
+		// 导航目标：有地址就恢复(generation变成非0)，读档后UE交通组件按它重新规划；地址找不到对象由UE打警告并清掉。
+		const string navigationAddress = r.Str();
+		if (!r.Failed() && !navigationAddress.empty()) player->SetNavigationTarget(navigationAddress);
+
 		if (r.Failed()) {
 			error = "player section is truncated";
 			return nullptr;
@@ -929,7 +936,7 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 }
 
 
-// 玩家域请求：游戏时钟、音乐音轨、全局设置、短信、截屏，见implement.md。
+// 玩家域请求：游戏时钟、音乐音轨、全局设置、短信、截屏、导航目标，见implement.md。
 
 
 
@@ -1114,6 +1121,36 @@ namespace {
 		response["path"] = path;
 		return RequestStatus::Ok;
 	}
+
+	// ---- 导航目标(player.md"导航目标") ----
+
+	// GET navigation target -> {address}(空串=没有导航)
+	RequestStatus GetNavigationTarget(const RequestContext& context, const JsonValue& params, JsonValue& response) {
+		REQUIRE_DOMAIN(context.player, "player", response);
+		response["address"] = context.player->GetNavigationTarget().address;
+		return RequestStatus::Ok;
+	}
+
+	// POST navigation start {address}：地址要能定位到房间/绿化区/建筑/园区之一，否则404；换掉当前的导航目标。
+	RequestStatus PostNavigationStart(const RequestContext& context, const JsonValue& params, JsonValue& response) {
+		REQUIRE_DOMAIN(context.player, "player", response);
+		REQUIRE_DOMAIN(context.map, "map", response);
+		const string address = params["address"].AsString();
+		int circleIndex = -1;
+		if (address.empty() || (!context.map->LocateRoom(address) && !context.map->LocateGreen(address, circleIndex)
+			&& !context.map->LocateBuilding(address) && !context.map->LocateZone(address))) {
+			return Fail(response, RequestStatus::NotFound, "no room/green/building/zone at address \"" + address + "\"");
+		}
+		context.player->SetNavigationTarget(address);
+		return RequestStatus::Ok;
+	}
+
+	// POST navigation stop：取消当前导航(本来就没有也是200)。
+	RequestStatus PostNavigationStop(const RequestContext& context, const JsonValue& params, JsonValue& response) {
+		REQUIRE_DOMAIN(context.player, "player", response);
+		if (!context.player->GetNavigationTarget().address.empty()) context.player->ClearNavigationTarget();
+		return RequestStatus::Ok;
+	}
 }
 
 void RegisterPlayerRequests(RequestRoutes& routes) {
@@ -1129,4 +1166,7 @@ void RegisterPlayerRequests(RequestRoutes& routes) {
 	routes.Post("sms read", &PostSmsRead);
 	routes.Post("sms reply", &PostSmsReply);
 	routes.Post("screen capture", &PostScreenCapture);
+	routes.Get("navigation target", &GetNavigationTarget);
+	routes.Post("navigation start", &PostNavigationStart);
+	routes.Post("navigation stop", &PostNavigationStop);
 }

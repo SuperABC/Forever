@@ -31,7 +31,7 @@
 入口是`AForeverFrameworkActor::ApplyChange`（先求`change->GetCondition()`，为假直接丢弃）：
 
 1. 只有UE能做的先在这里拦截：`StartPuzzle`/`OpenShop`/`PayWage`/`EnterVehicle`/`BoardVehicle`/`LeaveVehicle`/`ForceLeave`/
-   `TestNavigate*`/`VehicleCommand`/`ChangeControl`/`DebugPrint`/`GlobalSetting`/`GlobalMessage`/`CreateTimer`/`RemoveTimer`/
+   `VehicleCommand`/`ChangeControl`/`DebugPrint`/`GlobalSetting`/`GlobalMessage`/`CreateTimer`/`RemoveTimer`/
    `SpawnNpc`/`NPCRevive`/`NPCTeleport`/`NPCNavigate`/资产四种/`ForRange`等（Core不认识Actor/Controller/GEngine）。
 2. 其余转发给各域`ApplyChange`，谁认识谁处理：`Map`（`AddOption`/`RemoveOption`/`LaunchElevator`/`SetDoor`/`RecordObject`/
    `RegisterDoor`）、`Player`（`ChangeWeather`/`Music`/资产上的`AddOption`/`RemoveOption`）、`Populace`/`Traffic`（各自对象上的选项）、
@@ -128,7 +128,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 - `vehicle_navigate`(vehicle, destination)：让载具由Controller开到`destination`（房间地址表达式；字面量`"random"`=随机一个有车行节点的地下室房间，目前只有工厂）。
   到达后给这辆车自己的script发`vehicle_arrive`事件，在该事件里再发`vehicle_navigate`就是连续随机导航（可用来写随机导航压力测试）。
   UE层`UForeverTrafficFrameworkComponent::NavigateVehicle`执行：请求入队、每帧按`maxVehicleSpawnsPerFrame`处理，必要时生成车辆Actor。
-- `visualize_navigation`(address)：给玩家显示到某个房间(目前只支持房间地址，表达式)的导航线。玩家步行按人行道画，开车按车道画（车到不了的房间画到该建筑1楼外部连接点附近的车道），其它Pawn（公交乘客等）不画；切换操控自动刷新，玩家进入目标房间后消失。UE层`UForeverTrafficFrameworkComponent::StartGuide`执行。
+- `visualize_navigation`(address)：把玩家的导航目标设成这个地址(先按原文、不行再当表达式求值)，房间、绿化区、建筑、园区都行；建筑/园区导航到它的一个行人出入口。玩家步行按人行道画，开车按车道画（车到不了的画到出入口/外部连接点附近的车道），其它Pawn（公交乘客等）不画；切换操控自动刷新，到达后消失。和M地图点建筑、手机导航app是同一个导航目标(`Player::SetNavigationTarget`)，后设的替换先设的。UE层见`ForeverTrafficFrameworkComponent.md`"玩家导航线"。
 - 以上全部只能在UE层执行，`AForeverFrameworkActor::ApplyChange`里按种类`switch`转发给对应Component。
 - `grant_vehicle`(category，表达式，如`"\"car\""`)：给发出它的脚本的主人分配一辆这个种类的载具，见下"grant_vehicle"。
 - **注意**：同名的`enter_vehicle`/`leave_vehicle`也是事件类型（见`event.md`），事件是"发生了"的通知，Change是"去做"的指令，

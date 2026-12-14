@@ -221,6 +221,51 @@ namespace {
 		return RequestStatus::Ok;
 	}
 
+	// ---- 导航app用到的请求(Core/player/navigation.md)：几个假的园区/建筑/房间类型和实例，导航目标存在进程里 ----
+	string& FakeNavigationTarget() { static string target; return target; }
+	const vector<string>& FakeTypes(const string& kind) {
+		static const vector<string> zones = { "zone_park", "zone_residence" };
+		static const vector<string> buildings = { "building_office", "building_shop" };
+		static const vector<string> rooms = { "room_office", "room_shop" };
+		return kind == "zone" ? zones : (kind == "building" ? buildings : rooms);
+	}
+	RequestStatus WriteFakeTypes(const string& kind, JsonValue& response) {
+		JsonValue types(DATA_ARRAY);
+		for (const string& type : FakeTypes(kind)) types.append(JsonValue(type));
+		response["types"] = types;
+		return RequestStatus::Ok;
+	}
+	RequestStatus WriteFakeList(const string& kind, const JsonValue& params, JsonValue& response) {
+		const string type = params["type"].AsString();
+		JsonValue addresses(DATA_ARRAY);
+		const vector<string>& types = FakeTypes(kind);
+		if (find(types.begin(), types.end(), type) != types.end()) {
+			for (int i = 1; i <= 12; i++) addresses.append(JsonValue("Road" + to_string(i) + " " + to_string(i) + " " + type + to_string(i)));
+		}
+		response["addresses"] = addresses;
+		return RequestStatus::Ok;
+	}
+	RequestStatus GetZoneTypes(const JsonValue&, JsonValue& response) { return WriteFakeTypes("zone", response); }
+	RequestStatus GetBuildingTypes(const JsonValue&, JsonValue& response) { return WriteFakeTypes("building", response); }
+	RequestStatus GetRoomTypes(const JsonValue&, JsonValue& response) { return WriteFakeTypes("room", response); }
+	RequestStatus GetZoneList(const JsonValue& params, JsonValue& response) { return WriteFakeList("zone", params, response); }
+	RequestStatus GetBuildingList(const JsonValue& params, JsonValue& response) { return WriteFakeList("building", params, response); }
+	RequestStatus GetRoomList(const JsonValue& params, JsonValue& response) { return WriteFakeList("room", params, response); }
+	RequestStatus GetNavigationTarget(const JsonValue&, JsonValue& response) {
+		response["address"] = FakeNavigationTarget();
+		return RequestStatus::Ok;
+	}
+	RequestStatus PostNavigationStart(const JsonValue& params, JsonValue& response) {
+		const string address = params["address"].AsString();
+		if (address.empty()) return Fail(response, RequestStatus::NotFound, "empty address");
+		FakeNavigationTarget() = address;
+		return RequestStatus::Ok;
+	}
+	RequestStatus PostNavigationStop(const JsonValue&, JsonValue& response) {
+		FakeNavigationTarget().clear();
+		return RequestStatus::Ok;
+	}
+
 	// 两张路由表(和Core的RequestImplement同一个结构)。
 	using StubHandler = RequestStatus(*)(const JsonValue& params, JsonValue& response);
 	using StubTable = unordered_map<string_view, StubHandler>;
@@ -234,6 +279,13 @@ namespace {
 			{ "sms unread", &GetSmsUnread },
 			{ "sms threads", &GetSmsThreads },
 			{ "sms messages", &GetSmsMessages },
+			{ "zone types", &GetZoneTypes },
+			{ "building types", &GetBuildingTypes },
+			{ "room types", &GetRoomTypes },
+			{ "zone list", &GetZoneList },
+			{ "building list", &GetBuildingList },
+			{ "room list", &GetRoomList },
+			{ "navigation target", &GetNavigationTarget },
 		};
 		return table;
 	}
@@ -242,6 +294,8 @@ namespace {
 			{ "music track", &PostMusicTrack },
 			{ "sms read", &PostSmsRead },
 			{ "sms reply", &PostSmsReply },
+			{ "navigation start", &PostNavigationStart },
+			{ "navigation stop", &PostNavigationStop },
 		};
 		return table;
 	}
