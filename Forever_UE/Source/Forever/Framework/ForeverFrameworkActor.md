@@ -14,6 +14,7 @@
 - **7个域指针全部是原生指针，不是`std::unique_ptr`**：头文件里只有前置声明，UHT给UCLASS生成的VTableHelper构造函数(在`.gen.cpp`，看不到完整类型)会在异常展开路径引用`~unique_ptr`而编译失败。
   所以用原生指针+显式析构函数(定义在`.cpp`里)和`EndPlay`里手动`delete`。它们不跨DLL(`Core.lib`静态链接进本模块)，普通`delete`安全；彼此不持有对方的裸指针，删除顺序不影响内存安全。
 - **`EndPlay`的最后一步是卸载mod dll**(2026-11-25)：各域`delete`完之后`Script::ClearCache()`，再`Registry::Get().UnloadMods()`。mod dll只在一局期间留在进程里，回到菜单时进程里没有任何mod dll(`CONVENTIONS.md`第13节)。卸载之前要先收掉UE对象手里的mod实例(目前只有`UPuzzleWidget`，调`AbortPuzzle()`)。还有mod实例活着的dll不会被卸载，`Forever.log`里会有`LogForeverCore`的警告。
+- **`EndPlay`释放Core之前先断开事件来源**(2026-12-14)：拆场景时各Actor的EndPlay/销毁顺序不定，本Actor先释放Core、之后玩家控制器才放开操控的市民时，`ACitizenElement::UnPossessed`恢复感应盒碰撞会立刻触发房间/园区/建筑的重叠事件，用到已释放的Room和脚本(偶发崩在`Script::MatchEvent`)。所以`delete`之前先`storyFramework->Init(nullptr)`(之后的`BroadcastPlayerLocation`等直接跳过)，再把玩家操控的Pawn`SetActorEnableCollision(false)`(之后不再产生重叠事件；这一下同步触发的离开事件里Core还在，剧情已断开)。
 - **`EndPlay`必须同步`delete`各域**，不能只靠析构函数：析构时机取决于UObject垃圾回收，可能晚于下一次PIE；`Map`持有的`ModLoader`析构时才`FreeLibrary`卸载mod dll，
   没卸载干净时下一次`LoadLibrary`拿到旧dll镜像，表现为"代码改了、编译成功、PIE里跑的还是旧逻辑"。`EndPlay`/析构里都要**先`WaitForPendingPathfinding()`**
   等异步寻路任务跑完(后台线程还持有`map`/`populace`裸指针；不能用"派发GameThread任务再等"，会在GameThread上死锁)。
@@ -30,7 +31,7 @@
 
 阶段顺序(新游戏/读档同一套)：加载模组(`Registry::RefreshMods`+`Script::ClearCache`清脚本解析缓存+新开局`SaveGame::ResetInstanceCounters`把mod命名计数器清零+`ValidateMainStoryDependencies`) → 预热截屏(`UForeverWeaponComponent::WarmUpScreenshot`，相机拍照第一次GPU回读约0.5s卡顿，趁加载界面先偷偷截一张丢掉) → 构建地形 → 路网 → 园区 → 建筑 → 栽种植被 → 布置路灯 →
 构建交通 → 生成地形/道路/园区/建筑/植被/路灯模型 → 构建人口 → 构建社会与产业(Society+Player+Industry，最后`EnsureAssetsGenerated`：重建不动产资产+给政府；新游戏的私家车/货车要等game_start里的`grant_vehicle`分配、读档`ResolveVehicleAssets`按存档恢复所有者) → (只有读档)恢复存档(`EnsureStoryGenerated`恢复全部脚本状态) →
-构建载具(读档：恢复载具与玩家，含`RestoreControlledPawn`/`RestoreWorldAssets`) → 预热建筑(`UForeverBuildingFrameworkComponent::WarmUpDecorations`，全城建筑的自定义模型，2026-12-06) → 预热物品(`UForeverAssetFrameworkComponent::WarmUpAssets`，所有已启用物品mod、世界里现有物品、房间家具和固定物品的网格提前加载(编辑器里等网格编译完)，物品各临时生成销毁一次，免得第一次走近商店时卡一下) → 预热车辆(`UForeverTrafficFrameworkComponent::WarmVehicleClasses`，停车位车辆蓝图提前加载并临时生成销毁一次，免得第一次走近船/飞机等大模型卡2-3秒) → 预热交通(`UForeverTrafficFrameworkComponent::GetJunctionTraffic`) → 加载场景外壳 → 加载并执行主线剧情(新游戏，或读档恢复脚本失败时) → 加载近处细节。新游戏23个生成阶段+3格，读档24个生成阶段+2格，都是26格。
+构建载具(读档：恢复载具与玩家，含`RestoreControlledPawn`/`RestoreWorldAssets`) → 预热建筑(`UForeverBuildingFrameworkComponent::WarmUpDecorations`，全城建筑的自定义模型，2026-12-06) → 预热物品(`UForeverAssetFrameworkComponent::WarmUpAssets`，所有已启用物品mod、世界里现有物品、房间家具和固定物品的网格提前加载(编辑器里等网格编译完)，物品各临时生成销毁一次，免得第一次走近商店时卡一下) → 预热车辆(`UForeverTrafficFrameworkComponent::WarmVehicleClasses`，停车位车辆蓝图提前加载并临时生成销毁一次，免得第一次走近船/飞机等大模型卡2-3秒) → 预热交通(`UForeverTrafficFrameworkComponent::GetJunctionTraffic`) → 预热地图(`UMapWidget::WarmUp`，M地图第一次打开不再黑屏) → 加载场景外壳 → 加载并执行主线剧情(新游戏，或读档恢复脚本失败时) → 加载近处细节。新游戏24个生成阶段+3格，读档25个生成阶段+2格，都是27格。
 
 **生成阶段之后的三格(2026-11-30，`ESceneLoadStep`/`sceneStep`)**：生成阶段全部走完置`bWorldGenerated`(`IsWorldGenerated()`)并`RequestFreezeUntilLodSettled`冻结世界，之后`RunGenerationStep`按`sceneStep`走，每格同样先空一帧把文字画出来：
 1. **加载场景外壳**(`Shell`)：建筑从`IsWorldGenerated`起建全城外壳，等`UForeverBuildingFrameworkComponent::IsShellSettled()`(外壳排空、冻结已解开)。

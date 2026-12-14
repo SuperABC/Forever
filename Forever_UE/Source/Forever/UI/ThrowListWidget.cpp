@@ -1,4 +1,5 @@
 #include "UI/ThrowListWidget.h"
+#include "Player/ForeverPlayerController.h"
 
 #include "Input/ForeverKeyBindingSubsystem.h"
 #include "Player/ForeverCharacter.h"
@@ -86,11 +87,7 @@ void UThrowListWidget::Close() {
 	SetRenderOpacity(1.f);
 	SetVisibility(ESlateVisibility::Collapsed);
 
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
-	}
+	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 }
 
 void UThrowListWidget::Select(const FString& type) {

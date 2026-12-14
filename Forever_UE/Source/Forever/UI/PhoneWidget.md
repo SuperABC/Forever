@@ -10,7 +10,7 @@
 - 与`PuzzleWidget`的两点差异：
   1. 生命周期——Puzzle每次启动new/结束delete；Phone要跨"开->关->再开"保持多任务状态(桌面/运行中App/最近任务)，所以`phone`和`canvas`只在**第一次打开**时创建，`TogglePhone`之后只切`Visibility`+输入模式(`OpenPhone`=Visible+UIOnly，`ClosePhone`=Collapsed+GameOnly)，不delete/重建，只在`NativeDestruct`里释放。
   2. 画布分辨率——取`DisplayImage`子控件自己的屏幕像素尺寸(`GetAbsoluteSize`已含DPI缩放，1:1)，而不是整个视口；查不到(几何还没算出来)退回`kFallbackPhoneWidth/Height`(480x640)。
-- `BlitCanvasToImage`照抄`PuzzleWidget`：`CreateTransient`+Lock/Memcpy/Unlock+`UpdateResource`。
+- `BlitCanvasToImage`同`PuzzleWidget`/`MapWidget`：贴图只在尺寸变了时`CreateTransient`+`UpdateResource`重建，每帧用`UpdateTextureRegions`按行距上传画布(2026-12-14改：改`BulkData`再`UpdateResource`会把像素按小块打乱，见`MapWidget.md`"贴图上传")。
 - **手机关着时**(`Collapsed`的控件不Tick)：`AForeverPlayerController::Tick`每帧调`TickHidden(FApp::GetDeltaTime())`，手机建过且不可见时调`Phone::LoopHidden`，打开过的App在后台照样跑逻辑(不画)，见`Core/player/phone.md`。
 - `NativeOnMouseWheel`把滚轮(向上为正)转给`Canvas::PushMouseWheel`，App的列表可以滚。
 - **画布外的鼠标不发给手机**：位置按`DisplayImage`自己的几何换算(`UpdateMousePos`，按键/滚轮事件用自带的位置)，落在画布外的按下和滚轮直接丢掉。

@@ -62,6 +62,7 @@
 #include "GameFramework/DefaultPawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/ForeverPlayerController.h"
+#include "UI/MapWidget.h"
 #include "UI/PuzzleWidget.h"
 #include "UI/FadeSubsystem.h"
 #include "HAL/PlatformTime.h"
@@ -147,6 +148,13 @@ void AForeverFrameworkActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0))) {
 		if (UPuzzleWidget* puzzleWidget = playerController->GetPuzzleWidget()) puzzleWidget->AbortPuzzle();
 	}
+
+	// 拆场景时Actor的EndPlay/销毁顺序不定：本Actor先释放了Core，之后玩家控制器才放开操控的市民(UnPossessed恢复感应盒碰撞)，
+	// 会立刻触发房间/园区/建筑的重叠事件，去用已经释放的Room和脚本(Script::MatchEvent崩溃)。
+	// 所以释放之前：剧情组件不再持有Story(之后的广播直接跳过)，玩家操控的Pawn关掉碰撞(之后不再产生重叠事件；
+	// 关的这一下同步触发的"离开"事件里Core还在，剧情已经断开，不执行脚本)。
+	if (storyFramework) storyFramework->Init(nullptr);
+	if (APawn* playerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0)) playerPawn->SetActorEnableCollision(false);
 
 	delete player;
 	player = nullptr;
@@ -303,6 +311,12 @@ void AForeverFrameworkActor::BuildGenerationStages()
 		}
 		if (RandomRegistry::UnscopedDraws() > 0) {
 			UE_LOG(LogTemp, Warning, TEXT("Random: 有 %llu 次GetRandom没有包在随机作用域里(不受种子控制)。"), RandomRegistry::UnscopedDraws());
+		}
+	});
+	// M地图第一次打开要缓存全图地形颜色、按屏幕分辨率重画整张图并建贴图，原来打开时黑屏一会：这里先画一遍，见UMapWidget::WarmUp。
+	add(TEXT("预热地图"), [this]() {
+		if (AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0))) {
+			if (UMapWidget* mapWidget = playerController->GetMapWidget()) mapWidget->WarmUp();
 		}
 	});
 }

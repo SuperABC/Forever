@@ -2310,9 +2310,7 @@ void UForeverStoryFrameworkComponent::AbortDialogsForDeath() {
 	if (bForegroundDialogActive) {
 		bForegroundDialogActive = false;
 		savedFocus.Reset();
-		playerController->bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
+		AForeverPlayerController::RestoreGameInputOf(playerController);
 	}
 	CORE_GUARD_END
 }
@@ -2429,7 +2427,7 @@ void UForeverStoryFrameworkComponent::ShowCurrentItem() {
 		if (GEngine && GEngine->GameViewport) viewport = GEngine->GameViewport->GetGameViewportWidget();
 		if (focused.IsValid() && !dialogHasFocus && focused != viewport) return;
 
-		if (bSavedCursor && previous.IsValid() && previous->GetVisibility().IsVisible()) {
+		if (bSavedCursor && previous.IsValid() && previous != viewport && previous->GetVisibility().IsVisible()) {
 			// 对话前在UI里(比如手机开着)：焦点还给那个控件。光SetInputMode不一定拿得到焦点，再显式SetKeyboardFocus一次(同PuzzleWidget)。
 			playerController->bShowMouseCursor = true;
 			FInputModeUIOnly mode;
@@ -2441,9 +2439,7 @@ void UForeverStoryFrameworkComponent::ShowCurrentItem() {
 		}
 		// 对话前在游戏里(或原来那个控件已经不在/不可见)：恢复游戏输入。光改SetInputMode不够：UIOnly期间点击会把Slate焦点转到
 		// Button上，焦点留在UI时Look收不到鼠标移动(鼠标不消失、没法转视角)，必须再SetFocusToGameViewport()抢回来。
-		playerController->bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
+		AForeverPlayerController::RestoreGameInputOf(playerController);
 		return;
 	}
 

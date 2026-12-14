@@ -1,4 +1,5 @@
 #include "UI/DeathWidget.h"
+#include "Player/ForeverPlayerController.h"
 
 #include "Framework/CoreGuard.h"
 #include "Framework/ForeverFrameworkActor.h"
@@ -45,11 +46,7 @@ void UDeathWidget::ShowMenu() {
 void UDeathWidget::HideMenu() {
 	SetButtonsVisible(false);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
-	}
+	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 }
 
 void UDeathWidget::EndDeath() {

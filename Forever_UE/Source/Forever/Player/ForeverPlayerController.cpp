@@ -232,6 +232,8 @@ void AForeverPlayerController::SetupInputComponent() {
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("TestNavigate")), ETriggerEvent::Started, this, &AForeverPlayerController::TestNavigate);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("Identify")), ETriggerEvent::Started, this, &AForeverPlayerController::EnterIdentify);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("Identify")), ETriggerEvent::Completed, this, &AForeverPlayerController::ExitIdentify);
+				enhancedInput->BindAction(keyBindings->GetAction(TEXT("ShowCursor")), ETriggerEvent::Started, this, &AForeverPlayerController::BeginShowCursor);
+				enhancedInput->BindAction(keyBindings->GetAction(TEXT("ShowCursor")), ETriggerEvent::Completed, this, &AForeverPlayerController::EndShowCursor);
 			}
 		}
 	}
@@ -267,6 +269,65 @@ void AForeverPlayerController::EnterIdentify() {
 
 void AForeverPlayerController::ExitIdentify() {
 	if (identifyComponent) identifyComponent->Exit();
+}
+
+void AForeverPlayerController::BeginShowCursor() {
+	// 面板/对话/独占mod界面开着时鼠标本来就在，不管(松开时也就不用恢复)。
+	if (bShowMouseCursor) return;
+	bAltCursor = true;
+	bShowMouseCursor = true;
+	// 不指定焦点控件：键盘仍然走游戏(按着Alt照样能走路开车)；鼠标没被视口捕获，视角不跟着转，可以去点界面。
+	FInputModeGameAndUI mode;
+	mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	mode.SetHideCursorDuringCapture(false);
+	SetInputMode(mode);
+}
+
+void AForeverPlayerController::EndShowCursor() {
+	if (!bAltCursor) return;
+	bAltCursor = false;
+	// 按着Alt期间打开了面板，或者玩家死了：输入归它们管。
+	if (IsPanelShown() || IsPlayerDead()) return;
+	RestoreGameInput();
+}
+
+void AForeverPlayerController::RestoreGameInput() {
+	bAltCursor = false;
+	for (int32 index = modWidgets.Num() - 1; index >= 0; --index) {
+		UModWidget* widget = modWidgets[index];
+		if (widget && widget->IsModal()) {
+			ApplyModalModInput(widget);
+			return;
+		}
+	}
+	// 光改SetInputMode不够：UI期间点击会把Slate焦点转到按钮上，焦点留在UI时Look收不到鼠标移动，要显式抢回游戏视口。
+	bShowMouseCursor = false;
+	UWidgetBlueprintLibrary::SetInputMode_GameOnly(this);
+	UWidgetBlueprintLibrary::SetFocusToGameViewport();
+}
+
+void AForeverPlayerController::RestoreGameInputOf(APlayerController* playerController) {
+	if (!playerController) return;
+	if (AForeverPlayerController* forever = Cast<AForeverPlayerController>(playerController)) {
+		forever->RestoreGameInput();
+		return;
+	}
+	playerController->bShowMouseCursor = false;
+	UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
+	UWidgetBlueprintLibrary::SetFocusToGameViewport();
+}
+
+void AForeverPlayerController::ApplyModalModInput(UModWidget* widget) {
+	// 游戏输入不屏蔽(车还能开)，只是鼠标点击和有焦点的控件先拿到输入。
+	bShowMouseCursor = true;
+	UWidget* focus = widget ? widget->GetInitialFocusWidget() : nullptr;
+	FInputModeGameAndUI mode;
+	mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	mode.SetHideCursorDuringCapture(false);
+	if (focus) mode.SetWidgetToFocus(focus->TakeWidget());
+	SetInputMode(mode);
+	// 光SetInputMode不一定拿得到焦点(同PuzzleWidget)，再显式设一次。
+	if (focus) focus->SetUserFocus(this);
 }
 
 void AForeverPlayerController::TogglePhone() {
@@ -329,16 +390,8 @@ UModWidget* AForeverPlayerController::ShowModWidget(AActor* owner, TSubclassOf<U
 	modWidgets.Add(widget);
 
 	if (bModal) {
-		// 游戏输入不屏蔽(车还能开)，只是鼠标点击和有焦点的控件先拿到输入。
-		bShowMouseCursor = true;
-		UWidget* focus = widget->GetInitialFocusWidget();
-		FInputModeGameAndUI mode;
-		mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		mode.SetHideCursorDuringCapture(false);
-		if (focus) mode.SetWidgetToFocus(focus->TakeWidget());
-		SetInputMode(mode);
-		// 光SetInputMode不一定拿得到焦点(同PuzzleWidget)，再显式设一次。
-		if (focus) focus->SetUserFocus(this);
+		bAltCursor = false;
+		ApplyModalModInput(widget);
 	}
 	return widget;
 }
@@ -383,9 +436,5 @@ void AForeverPlayerController::RemoveModWidgets(TFunctionRef<bool(const UModWidg
 		widget->RemoveFromParent();
 	}
 	// 最后一个独占界面关了：鼠标和焦点还给游戏。主程序自己的面板开着时输入归它们管，不动。
-	if (bRemovedModal && !HasModalModWidget() && !IsPanelShown()) {
-		bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(this);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
-	}
+	if (bRemovedModal && !HasModalModWidget() && !IsPanelShown()) RestoreGameInput();
 }

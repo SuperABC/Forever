@@ -1,4 +1,5 @@
 #include "UI/InventoryWidget.h"
+#include "Player/ForeverPlayerController.h"
 #include "UI/AssetButtonWidget.h"
 
 #include "Components/ScrollBox.h"
@@ -193,11 +194,7 @@ void UInventoryWidget::InitPanel() {
 void UInventoryWidget::ClosePanel() {
 	SetVisibility(ESlateVisibility::Collapsed);
 
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
-	}
+	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 	// 使用物品等触发的前台对话还在：把焦点还给对话，不然关掉背包后对话收不到输入。
 	UForeverStoryFrameworkComponent::ReclaimDialogFocus(this);
 }

@@ -81,9 +81,10 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
   - 从"没有前台对话"进入时(`bForegroundDialogActive`由false变true)记下对话前的`bShowMouseCursor`和Slate键盘焦点控件(`savedFocus`，弱引用)。
   - 队列清空时：`bForegroundDialogActive`为false(只有后台台词)就直接返回，输入模式/鼠标/焦点/MeetOption都不碰——否则在手机里回复短信触发的后台对话会把手机的焦点抢走。
   - 前台对话刚结束：隐藏两个Widget、MeetOption恢复`Visible`；对话期间别人接管了焦点(当前键盘焦点不在两个对话Widget里、也不是游戏视口，比如分支选项里`open_shop`/`start_puzzle`打开了商店/小游戏)就不动；
-    否则对话前在UI里(鼠标显示且原控件还可见，比如手机)就`FInputModeUIOnly`+`SetKeyboardFocus`还给原控件，对话前在游戏里就切回`GameOnly`并显式`SetFocusToGameViewport()`
-    (UI点击会把Slate焦点转到按钮上，光改`SetInputMode`不会抢回来，鼠标隐藏后Look收不到鼠标移动)。
-  - 判断"之前在UI还是游戏"靠`bShowMouseCursor`：所有面板打开时都是显示鼠标+UIOnly，关闭时都是隐藏鼠标+GameOnly。
+    否则对话前在UI里(鼠标显示且原控件还可见，比如手机)就`FInputModeUIOnly`+`SetKeyboardFocus`还给原控件，对话前在游戏里就调`AForeverPlayerController::RestoreGameInputOf`(没有独占mod界面时切回`GameOnly`并显式`SetFocusToGameViewport()`，
+    UI点击会把Slate焦点转到按钮上，光改`SetInputMode`不会抢回来，鼠标隐藏后Look收不到鼠标移动；有独占mod界面时回到它的GameAndUI)。
+    原控件是游戏视口本身(对话开始时正按着Alt显示鼠标)也算"在游戏里"。
+  - 判断"之前在UI还是游戏"靠`bShowMouseCursor`：所有面板打开时都是显示鼠标+UIOnly，关闭时都走`RestoreGameInput`(隐藏鼠标+GameOnly，有独占mod界面时是显示鼠标+GameAndUI)。
   对话展示期间`MeetOptionWidget`临时`Collapsed`，前台对话播完恢复`Visible`。
 - `IsDialogActive()`（队列非空）为真时不允许存档，对话队列的中间状态不进存档。
 
@@ -102,7 +103,7 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 ### 玩家死亡期间(2026-11-28)
 
 `IsPlayerDead()`(问`UForeverDeathFrameworkComponent`，慢镜头/结算界面/跳时间复活都算)为真时：
-- 死亡接管时`AbortDialogsForDeath()`：清空`pendingQueue`和`backgroundQueue`、停后台计时器和两条语音、收起三个对话控件；前台对话正在显示的话把输入还给游戏(`GameOnly`+隐藏鼠标+视口焦点)，`savedFocus`作废(对话前开着的手机等面板已经被`CloseGameplayPanels`关掉)。被丢掉的台词不广播`speaking_finish`。
+- 死亡接管时`AbortDialogsForDeath()`：清空`pendingQueue`和`backgroundQueue`、停后台计时器和两条语音、收起三个对话控件；前台对话正在显示的话把输入还给游戏(`RestoreGameInputOf`)，`savedFocus`作废(对话前开着的手机等面板已经被`CloseGameplayPanels`关掉)。被丢掉的台词不广播`speaking_finish`。
 - 死亡期间`EnqueueDialog`直接丢掉后台台词；前台的照常入队，但`ShowCurrentItem`一进来就返回，不显示。复活后`ResumeDialogsAfterRevive()`从队首开始显示。
 - `ApplyStartPuzzle`/`ApplyOpenShop`打Warning后不执行，`OptionDialog`直接返回。
 

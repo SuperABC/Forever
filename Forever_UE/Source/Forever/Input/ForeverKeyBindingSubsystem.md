@@ -12,13 +12,14 @@
 - 同一个物理键可以映射到多个不同的`UInputAction`而不冲突(如`Jump`和`Handbrake`都默认绑空格键,分别只在`AForeverCharacter`/`AVehicleElement`各自的`SetupPlayerInputComponent`里绑定消费)。
 
 - `ThrowItem`(默认数字键3)：投掷物。动态Boolean Action没有Hold触发器，短按/长按由`AForeverCharacter`自己判断：`Started`记真实时间，`Tick`里按住超过`longPressThreshold`就弹出选择列表(长按)，没到就松开算短按切换(松开才触发，有一点延迟)。
+- `ShowCursor`(默认左Alt，2026-12-14)：按住显示鼠标、松开恢复，兜底防止鼠标被吞，绑在`AForeverPlayerController`上(`BeginShowCursor`/`EndShowCursor`)。
 - `Identify`(默认鼠标中键)：识别模式，按住进入、松开退出，绑在`AForeverPlayerController`上，见`Player/ForeverIdentifyComponent.md`。
 
 ## 依赖关系
 - 依赖:`Forever_UE/Resource/Config/KeyBindings.ini`(找不到该文件时全部用硬编码默认值,不报错)。
 - 被谁依赖:
   - `AForeverCharacter::SetupPlayerInputComponent`(`Jump`/`ToggleView`/`Sprint`/`MeetOptionUp`/`MeetOptionDown`/`MeetOptionSelect`/`FireWeapon`/`ReloadWeapon`/`SwitchWeapon1`/`SwitchWeapon2`/`AimWeapon`/`ThrowItem`)。
-  - `AForeverPlayerController::BeginPlay`/`SetupInputComponent`(整份`GetBindingContext()`常驻加入Enhanced Input子系统;`TogglePhone`/`ToggleInventory`/`ToggleMap`/`CloseMap`/`TogglePause`/`ToggleDialogHistory`(H，2026-12-13)绑定,见`Player/ForeverPlayerController.md`)。
+  - `AForeverPlayerController::BeginPlay`/`SetupInputComponent`(整份`GetBindingContext()`常驻加入Enhanced Input子系统;`TogglePhone`/`ToggleInventory`/`ToggleMap`/`CloseMap`/`TogglePause`/`ToggleDialogHistory`(H，2026-12-13)/`ShowCursor`(左Alt)绑定,见`Player/ForeverPlayerController.md`)。
   - `UPausePanelWidget::NativeOnKeyDown`(用`GetKey("TogglePause")`取配置后的实际按键——UI Only模式下Enhanced Input不触发,只能自己比对按键)。
   - `UDialogHistoryWidget::NativeOnKeyDown`(同上用`GetKey("ToggleDialogHistory")`；搜索框有焦点时不算，免得输入h关掉面板)。
   - `AVehicleElement::SetupPlayerInputComponent`(`Handbrake`/`ExitVehicle`/`VehiclePrimary`/`VehicleSecondary`/`ThrottleUp`/`ThrottleDown`/`FreeLook`/`MeetOption*`)：所有载具的按键只在这里绑一次，转成 `ControlXxx` 事件，见 `Element/VehicleElement.md`"统一操控"。车/船/飞机/mod 蓝图都不再自己绑键。

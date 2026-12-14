@@ -35,6 +35,11 @@ public:
 	// 不会把它打开——跟ToggleMap的区别就在这里，Esc只负责关。
 	void CloseMap();
 
+	// 加载阶段预热(AForeverFrameworkActor的"预热地图")：缓存地形颜色、建好显示材质，按游戏视口尺寸把当前缩放下的整张地图
+	// 画一遍并建好贴图。第一次打开时就不用在打开那一刻做这些(原来第一帧控件还没有尺寸，DisplayImage没贴图，黑屏到重画完)。
+	// 没有游戏视口(-nullrhi)时只缓存地形。
+	void WarmUp();
+
 protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float DeltaTime) override;
@@ -75,11 +80,13 @@ protected:
 private:
 	void OpenMap();
 
-	// 第一次打开时缓存地图尺寸和每格地形颜色(地形不会变)。
+	// 第一次打开(或预热)时缓存地图尺寸和每格地形颜色(地形不会变)，并建好显示材质。
+	void EnsureResources();
 	void CacheTerrain();
 
-	// 按当前缩放/平移/控件尺寸把整个画面重画进canvas并上传成贴图。只在RedrawKey变了时调(NativeTick)。
-	void RedrawMap();
+	// 按当前缩放/平移把整个画面重画进canvas(drawnKey.width/height像素，控件本地尺寸viewSize)。只在RedrawKey变了时调(NativeTick)，
+	// 预热时用视口尺寸调一次。之后BlitCanvasToImage上传成贴图。
+	void RedrawMap(const FVector2D& viewSize);
 	void BlitCanvasToImage();
 
 	// 拖拽/缩放后把uvOffset限制在地图范围内(公式见.cpp)。
@@ -97,6 +104,8 @@ private:
 
 	// 地图单位 <-> 控件本地坐标(当前缩放/平移下)。
 	FVector2D WorldToLocal(float x, float y) const;
+	// 同上，但控件本地尺寸由调用方给(预热时控件还没排过版，没有几何尺寸)。
+	FVector2D WorldToLocalIn(const FVector2D& viewSize, float x, float y) const;
 	FVector2D LocalToWorld(const FVector2D& local) const;
 
 	// 点在哪栋建筑的地图矩形里(和地图上画的那个旋转矩形一致)，没有返回nullptr。

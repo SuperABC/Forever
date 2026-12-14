@@ -1,4 +1,5 @@
 #include "UI/PausePanelWidget.h"
+#include "Player/ForeverPlayerController.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -137,11 +138,7 @@ void UPausePanelWidget::ClosePanel() {
 	SetVisibility(ESlateVisibility::Collapsed);
 	UGameplayStatics::SetGlobalTimeDilation(this, previousDilation);
 
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
-	}
+	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 }
 
 void UPausePanelWidget::HandleSaveClicked() {

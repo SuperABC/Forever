@@ -1,4 +1,5 @@
 #include "UI/MapWidget.h"
+#include "Player/ForeverPlayerController.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -9,6 +10,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
@@ -289,9 +292,28 @@ void UMapWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime) {
 	if (key.width > 0 && key.height > 0 && (!bEverDrawn || !(key == drawnKey))) {
 		drawnKey = key;
 		bEverDrawn = true;
-		RedrawMap();
+		RedrawMap(MyGeometry.GetLocalSize());
 		BlitCanvasToImage();
 	}
+	CORE_GUARD_END
+}
+
+void UMapWidget::WarmUp() {
+	CORE_GUARD_BEGIN("UMapWidget::WarmUp")
+	EnsureResources();
+	if (!bTerrainCached || !GEngine || !GEngine->GameViewport) return;
+	// 地图控件铺满屏幕：像素尺寸=游戏视口，本地尺寸=像素/DPI缩放。尺寸和真正打开时不一样也没关系，打开时照样按实际尺寸重画。
+	FVector2D pixels(0.f, 0.f);
+	GEngine->GameViewport->GetViewportSize(pixels);
+	const float dpi = UWidgetLayoutLibrary::GetViewportScale(this);
+	if (pixels.X < 1.f || pixels.Y < 1.f || dpi <= 0.f) return;
+	const double startSeconds = FPlatformTime::Seconds();
+	drawnKey = FRedrawKey();
+	drawnKey.width = FMath::RoundToInt(pixels.X);
+	drawnKey.height = FMath::RoundToInt(pixels.Y);
+	RedrawMap(pixels / dpi);
+	BlitCanvasToImage();
+	UE_LOG(LogTemp, Log, TEXT("UMapWidget::WarmUp: drew %dx%d in %.0f ms"), drawnKey.width, drawnKey.height, (FPlatformTime::Seconds() - startSeconds) * 1000.0);
 	CORE_GUARD_END
 }
 
@@ -312,18 +334,7 @@ void UMapWidget::ToggleMap() {
 void UMapWidget::OpenMap() {
 	if (GetVisibility() == ESlateVisibility::Visible) return;
 
-	if (!bTerrainCached) {
-		CacheTerrain();
-		if (DisplayImage && baseMapMaterial) {
-			dynamicMapMaterial = UMaterialInstanceDynamic::Create(baseMapMaterial, this);
-			if (dynamicMapMaterial) {
-				// 画面已经是屏幕分辨率重画的，材质原样显示。
-				dynamicMapMaterial->SetScalarParameterValue(TEXT("UVScale"), 1.f);
-				dynamicMapMaterial->SetVectorParameterValue(TEXT("UVOffset"), FLinearColor(0.f, 0.f, 0.f, 0.f));
-				DisplayImage->SetBrushFromMaterial(dynamicMapMaterial);
-			}
-		}
-	}
+	EnsureResources();
 
 	SetVisibility(ESlateVisibility::Visible);
 	bEverDrawn = false; // 打开时重画一次(关着的时候地图可能变了，比如导航线)
@@ -345,11 +356,7 @@ void UMapWidget::CloseMap() {
 	bPressed = bDragging = false;
 	hoveredBuilding = nullptr;
 
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
-	}
+	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 }
 
 void UMapWidget::HandleCloseButtonClicked() {
@@ -364,6 +371,19 @@ void UMapWidget::HandleClearTargetClicked() {
 	player->ClearNavigationTarget();
 	if (UForeverTrafficFrameworkComponent* traffic = framework->GetTrafficFramework()) traffic->SyncNavigationTarget();
 	CORE_GUARD_END
+}
+
+void UMapWidget::EnsureResources() {
+	if (bTerrainCached) return;
+	CacheTerrain();
+	if (!bTerrainCached || !DisplayImage || !baseMapMaterial) return;
+	dynamicMapMaterial = UMaterialInstanceDynamic::Create(baseMapMaterial, this);
+	if (!dynamicMapMaterial) return;
+	// 画面已经是屏幕分辨率重画的，材质原样显示。
+	dynamicMapMaterial->SetScalarParameterValue(TEXT("UVScale"), 1.f);
+	dynamicMapMaterial->SetVectorParameterValue(TEXT("UVOffset"), FLinearColor(0.f, 0.f, 0.f, 0.f));
+	if (texture) dynamicMapMaterial->SetTextureParameterValue(TEXT("MapTexture"), texture);
+	DisplayImage->SetBrushFromMaterial(dynamicMapMaterial);
 }
 
 void UMapWidget::CacheTerrain() {
@@ -391,7 +411,7 @@ void UMapWidget::CacheTerrain() {
 	bTerrainCached = true;
 }
 
-void UMapWidget::RedrawMap() {
+void UMapWidget::RedrawMap(const FVector2D& viewSize) {
 	AForeverFrameworkActor* framework = GetFramework();
 	Map* map = framework ? framework->GetMap() : nullptr;
 	if (!map || !bTerrainCached) return;
@@ -400,9 +420,8 @@ void UMapWidget::RedrawMap() {
 	if (canvas.GetWidth() != width || canvas.GetHeight() != height) canvas.Init(width, height);
 
 	// 地图单位->画布像素：先到控件本地坐标(WorldToLocal是线性的)，再乘DPI缩放。
-	const FGeometry& geometry = GetCachedGeometry();
-	const float dpi = geometry.GetLocalSize().X > 0.f ? width / geometry.GetLocalSize().X : 1.f;
-	const FVector2D origin = WorldToLocal(0.f, 0.f), unit = WorldToLocal(1.f, 0.f);
+	const float dpi = viewSize.X > 0.f ? width / viewSize.X : 1.f;
+	const FVector2D origin = WorldToLocalIn(viewSize, 0.f, 0.f), unit = WorldToLocalIn(viewSize, 1.f, 0.f);
 	FMapFrame f;
 	f.ox = origin.X * dpi;
 	f.oy = origin.Y * dpi;
@@ -527,15 +546,22 @@ void UMapWidget::BlitCanvasToImage() {
 		texture = UTexture2D::CreateTransient(width, height);
 		if (!texture) return;
 		texture->Filter = TF_Nearest; // 画面和屏幕像素一一对应，不要再插值糊一遍
+		texture->UpdateResource();
 		if (dynamicMapMaterial) dynamicMapMaterial->SetTextureParameterValue(TEXT("MapTexture"), texture);
 		else if (DisplayImage) DisplayImage->SetBrushFromTexture(texture, false);
 	}
 
-	void* data = texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-	FMemory::Memcpy(data, canvas.GetData(), canvas.GetDataSize());
-	texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-
-	texture->UpdateResource();
+	// 用UpdateTextureRegions按行距逐行上传。不能改BulkData再UpdateResource：那条路径把数据当成GPU的分块排布，
+	// 每8列里第2-3列和第4-5列、每4行里第1、2行会对调，大片同色看不出来，沙滩/海这种台阶边上就出现1~2像素的细条。
+	// 数据和区域交给渲染线程，用完在回调里释放。
+	const int32 bytes = canvas.GetDataSize();
+	uint8* data = new uint8[bytes];
+	FMemory::Memcpy(data, canvas.GetData(), bytes);
+	FUpdateTextureRegion2D* region = new FUpdateTextureRegion2D(0, 0, 0, 0, width, height);
+	texture->UpdateTextureRegions(0, 1, region, width * 4, 4, data, [](uint8* srcData, const FUpdateTextureRegion2D* regions) {
+		delete[] srcData;
+		delete regions;
+	});
 }
 
 FVector2D UMapWidget::ComputeCoverSize(const FVector2D& viewportSize) const {
@@ -548,8 +574,11 @@ FVector2D UMapWidget::ComputeCoverSize(const FVector2D& viewportSize) const {
 }
 
 FVector2D UMapWidget::WorldToLocal(float x, float y) const {
+	return WorldToLocalIn(GetCachedGeometry().GetLocalSize(), x, y);
+}
+
+FVector2D UMapWidget::WorldToLocalIn(const FVector2D& viewportSize, float x, float y) const {
 	// 虚拟地图矩形(cover尺寸，居中)上的screenUV = (textureUV-0.5-uvOffset)*zoom+0.5，textureUV = 地图单位/地图尺寸。
-	const FVector2D viewportSize = GetCachedGeometry().GetLocalSize();
 	const FVector2D displaySize = ComputeCoverSize(viewportSize);
 	const FVector2D topLeft((viewportSize.X - displaySize.X) * 0.5f, (viewportSize.Y - displaySize.Y) * 0.5f);
 	const FVector2D textureUV(x / FMath::Max(mapGridWidth, 1), y / FMath::Max(mapGridHeight, 1));

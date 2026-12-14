@@ -1,4 +1,5 @@
 #include "UI/DialogHistoryWidget.h"
+#include "Player/ForeverPlayerController.h"
 
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
@@ -102,11 +103,7 @@ void UDialogHistoryWidget::ClosePanel() {
 
 	SetVisibility(ESlateVisibility::Collapsed);
 	UGameplayStatics::SetGlobalTimeDilation(this, previousDilation);
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
-	}
+	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 	// 关面板时前台对话还在(理论上开着面板时进不来对话，保险起见)：把焦点还给对话。
 	UForeverStoryFrameworkComponent::ReclaimDialogFocus(this);
 }

@@ -1,4 +1,5 @@
 #include "UI/ShopWidget.h"
+#include "Player/ForeverPlayerController.h"
 
 #include "Framework/ForeverFrameworkActor.h"
 
@@ -90,11 +91,7 @@ void UShopWidget::CloseShop() {
 	SetVisibility(ESlateVisibility::Collapsed);
 	UGameplayStatics::SetGlobalTimeDilation(this, previousDilation);
 	organization = nullptr;
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
-	}
+	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 }
 
 void UShopWidget::HandleCloseClicked() {

@@ -65,6 +65,8 @@ const TArray<UForeverKeyBindingSubsystem::FBindingDefinition>& UForeverKeyBindin
 		// 对话历史：H开关，绑在Controller上，见AForeverPlayerController::ToggleDialogHistory、UDialogHistoryWidget
 		// (界面打开期间关闭键由它自己的NativeOnKeyDown拦，搜索框打字时不算)。
 		{ TEXT("ToggleDialogHistory"), EKeys::H },
+		// 按住显示鼠标(兜底：鼠标被吞时也能叫出来)，松开恢复，绑在Controller上，见AForeverPlayerController::BeginShowCursor/EndShowCursor。
+		{ TEXT("ShowCursor"), EKeys::LeftAlt },
 		// 测试：T随机导航到一个带活动圆的绿化区的随机活动圆里的随机一点，绑在Controller上，见AForeverPlayerController::TestNavigate。
 		{ TEXT("TestNavigate"), EKeys::T },
 	};

@@ -1,4 +1,5 @@
 #include "UI/PhoneWidget.h"
+#include "Player/ForeverPlayerController.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -77,11 +78,7 @@ void UPhoneWidget::ClosePhone() {
 	SetVisibility(ESlateVisibility::Collapsed);
 	for (bool& pressed : pressedInside) pressed = false; // 关着收不到抬起，下次打开不能凭空发一个
 
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = false;
-		UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-		UWidgetBlueprintLibrary::SetFocusToGameViewport();
-	}
+	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 	// 回复短信等触发的前台对话还在：把焦点还给对话，不然关掉手机后对话收不到输入、剧情卡住。
 	UForeverStoryFrameworkComponent::ReclaimDialogFocus(this);
 
@@ -134,13 +131,19 @@ void UPhoneWidget::BlitCanvasToImage() {
 	if (!texture || texture->GetSizeX() != width || texture->GetSizeY() != height) {
 		texture = UTexture2D::CreateTransient(width, height);
 		if (!texture) return;
+		texture->UpdateResource();
 	}
 
-	void* data = texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-	FMemory::Memcpy(data, canvas.GetData(), canvas.GetDataSize());
-	texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-
-	texture->UpdateResource();
+	// 按行距逐行上传(同UMapWidget::BlitCanvasToImage)：改BulkData再UpdateResource会把像素按小块打乱，颜色交界处出现细条。
+	// 数据和区域交给渲染线程，用完在回调里释放。
+	const int32 bytes = canvas.GetDataSize();
+	uint8* data = new uint8[bytes];
+	FMemory::Memcpy(data, canvas.GetData(), bytes);
+	FUpdateTextureRegion2D* region = new FUpdateTextureRegion2D(0, 0, 0, 0, width, height);
+	texture->UpdateTextureRegions(0, 1, region, width * 4, 4, data, [](uint8* srcData, const FUpdateTextureRegion2D* regions) {
+		delete[] srcData;
+		delete regions;
+	});
 	if (DisplayImage) DisplayImage->SetBrushFromTexture(texture, true);
 	CORE_GUARD_END
 }

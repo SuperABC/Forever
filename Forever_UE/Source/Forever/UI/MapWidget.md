@@ -7,10 +7,12 @@
 ## 关键设计
 
 - **按屏幕分辨率重画**(2026-12-13，以前是一次画进一张2048贴图再拉伸，道路全是洞)：用`Dependence/player/canvas.h`的`Canvas`，画布尺寸=控件像素尺寸(本地尺寸×DPI)，按当前缩放/平移把整个画面画一遍，上传成transient贴图贴到`DisplayImage`(C++每帧把它铺满整个控件；贴图经`baseMapMaterial`原样显示，UVScale=1、UVOffset=0，没配材质就直接`SetBrushFromTexture`；贴图用最近邻采样)。
+  - **贴图上传**(2026-12-14)：每次重画后用`UpdateTextureRegions`按行距(宽×4字节)把画布整块传给transient贴图(数据拷一份交给渲染线程，回调里释放)；贴图只在尺寸变了时重建(`CreateTransient`+`UpdateResource`)。不能改`PlatformData`的`BulkData`再`UpdateResource`：实测那条路径上传后GPU里的像素按小块打乱(每8列里第2-3列和第4-5列、每4行里第1、2行对调)，大片同色看不出，沙滩/海的台阶边上露出1~2像素的细条，只在边正好落在那些列/行上的缩放下出现(读回GPU贴图和画布逐像素比对确认的)。
+  - **加载阶段预热**(`WarmUp`，2026-12-14)：原来第一次按M时要先缓存全图地形颜色、建材质，打开那一帧控件还没排过版(没有几何尺寸)画不了，`DisplayImage`没有贴图，黑屏到下一帧重画完。现在生成阶段"预热地图"(`AForeverFrameworkActor`，在"预热交通"之后)调`WarmUp`：`EnsureResources`(缓存地形+建材质)，再按游戏视口像素尺寸/DPI缩放(假定地图控件铺满屏幕)把当前缩放下的整张图画一遍、建好贴图，日志打一行耗时。打开时贴图里已经是地图，照常按实际尺寸重画。没有游戏视口(`-nullrhi`)时只缓存地形。`RedrawMap`因此改成接收控件本地尺寸(`WorldToLocalIn`)，不再读`GetCachedGeometry`。
   - **只在变了的时候重画**(`FRedrawKey`)：画布尺寸、缩放、平移、悬停的建筑、导航目标地址、导航线版本(`UForeverTrafficFrameworkComponent::GetGuideRevision`)任何一项变了，`NativeTick`才重画。拖拽时最多每帧重画一次。
   - **坐标**：沿用原来的模型——地图按宽高比"cover"放大成一块居中的虚拟矩形(`ComputeCoverSize`)，`screenUV=(textureUV-0.5-uvOffset)*zoom+0.5`。`WorldToLocal`/`LocalToWorld`是地图单位和控件本地坐标的互换(线性)，画图、玩家标记、点选都用它；画的时候折算成`px=ox+x*scale`(两轴同一个scale)。
   - **画什么**(按顺序)：
-    1. 地形：每个像素取所在格子的颜色(第一次打开时`CacheTerrain`缓存每格颜色)，整屏一次`PutRawImage`。和地图编辑器一样是块状的。地图外是深灰底。
+    1. 地形：每个像素取所在格子的颜色(`CacheTerrain`缓存每格颜色，加载阶段预热时就缓存好)，整屏一次`PutRawImage`。和地图编辑器一样是块状的。地图外是深灰底。
     2. 大路(`Map::GetRoads()`)：每条一次`PutPolyline`(宽=`Road::GetTotalWidth()`×缩放，至少1.5像素)，直线2个点、曲线约每3像素一个点(`GetPoint`按弧长参数)，两端补`FillCircleAA`圆头，贴边路被切成的很多小段首尾相接时没有缝。颜色固定灰色(同编辑器ground色)。然后用`RoadJunction`各方向的路缘角点(已按方向角排序)拼成多边形填满路口。
     3. 园区(填充+1像素深色描边)，园区内部道路(`Zone::GetInternalRoads()`)和地块小路(`Map::GetPathRoads()`)，再画建筑。
     4. 铺轨线路(火车，`ShouldInstantiate()`)只画`mesh`非空的段，宽0.25单位(至少1.5像素)；公共交通叠加层(`DrawTransitOverlay`)：不铺轨的线路按运行线路画细线(每条线路一个哈希色)，站点画白边圆(挂建筑的站大圈、贴路站小圈，颜色按站点类别哈希)。

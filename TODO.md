@@ -26,7 +26,6 @@
 - [ ] **转账**：个人、组织、政府之间互相转账的 event 和 change（原来没实现的 `bank_transaction` change 和 `transaction_result` 事件已删）（`Core/society/ledger.md`、`event.md`、`change.md`）。
 - [ ] **截屏路径和默认存档路径可配置**：相机拍照现在存在临时目录 `<项目>/Saved/Photos/`（UE 层 `UForeverWeaponComponent::FireCustom` 注入的截屏回调里写死，打包版在用户本地应用数据目录下，玩家不好找、清缓存可能被删）；存档只有保存/读取时弹的文件对话框，默认文件名 `save.fsav`，没有默认目录。要在 config.json 里能指定游戏截屏目录和默认存档目录（不配时给一个合理的默认，比如"我的文档"下的游戏目录），截屏回调和存档对话框都读它（`ForeverWeaponComponent.md`、`Mod/ForeverSaveSubsystem.md`、`Core/common/config.md`）。
 - [ ] **蓝图读数据**：mod 界面蓝图(`UModWidget`)读不到脚本变量（`Forever/UI/ModWidget.md`）。
-- [ ] **Alt 呼出鼠标**：任何情况下按 Alt 都能把鼠标呼出来，防止鼠标被吞(比如独占界面开着时再开关主程序的面板，鼠标会被收走)（`ForeverPlayerController.md`、`Forever/UI/ModWidget.md`）。
 - [ ] **公交车牌**：公交车上没有显示线路的车牌（`Core/traffic/route.md`、`VehicleElement.md`）。
 - [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorComponent.md`）。
 - [ ] **窗户 mesh**：窗户资产有问题已经去掉显示，现在门窗只是墙上的几何缺口（`building.md`、`ForeverBuildingFrameworkComponent.md`）。
@@ -83,6 +82,7 @@
 - [ ] **斜坡上的桥墩穿模**：公路桥和火车桥的桥墩放在斜坡上时会穿模。现在墩底只在墩中心取一次 `Map::SampleHeight`、墩顶是链上该点的 `topZ`，圆柱整体是竖直的平头平底，所以地形倾斜时上坡一侧会插进地形、下坡一侧会悬空，桥面有坡度时墩顶也会和桥面互相穿插。可以考虑墩底取墩半径范围内的最低地形高度并往下埋一段、墩顶往桥面下方收一点（`Forever/Framework/ForeverRoadnetFrameworkComponent.md`、`ForeverTrafficFrameworkComponent.md` 的 `BuildPiers`，`Core/map/pier.md`）。
 - [ ] **上车后操控的角色被还给 Core**：玩家上车后，原来正在操控的角色不应再交还 Core 托管，否则这个角色在 Core 里死亡或离城后，下车时就没有人可以恢复，玩家下不了车。上车期间应保持该角色仍处于"被玩家操控"状态，直到下车（`ForeverTrafficFrameworkComponent.md`"上车/搭乘/下车"、`CitizenElement.md`）。
 - [ ] **玩家开走通勤中的私家车**：组织任务的车被玩家开走有 `OnTaskVehicleTaken` 处理，市民开车通勤没有对应处理，`ApplyEnterVehicle` 只清了车的导航指令（`ForeverTrafficFrameworkComponent.cpp` 的 `ApplyEnterVehicle`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"）。要改成：①主人已在车里(`CommutePhase::Driving`)：现在通勤行程不结束、也没有导航完成回调，主人永久卡在"在途无位置"、从地图消失。改成在载具的下车点(`VehicleMod` 的 `exitOffset`)把他放下来、结束行程，再给 scheduler 发一个"被抢车" event，由 scheduler 脚本决定他步行去公司、抢车还是别的行为。②主人还在走向车(`CommutePhase::WalkToCar`)：现在行程不取消，玩家下车把车丢在别处后，主人到原停车房"上车"，车会从玩家丢下的位置自己开去目的地(相当于瞬移进远处的车)。改成取消这次开车、直接改成走路去目的地，再给 scheduler 发一个"丢车" event。
+- [ ] **夜间水下后处理太亮**：夜里潜到水下，水下后处理的亮度和白天一样亮，没有随天色变暗（`Forever/Framework/ForeverWaterFrameworkComponent.md` 水下后处理，雾亮度取自 `ForeverSkyFrameworkComponent` 的太阳+环境光照度）。
 
 ## 安全
 
