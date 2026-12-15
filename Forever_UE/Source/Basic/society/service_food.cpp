@@ -26,6 +26,8 @@ const char* FoodService::GetName() {
 void FoodService::SetProperty() {
 	statusName = "饱食度";
 	online = false;
+	personalFluctuation = 0.2f; // 每人每天的需求上下浮动20%，吃饭比较稳定
+	cityFluctuation = 0.1f;     // 全城每天的旺淡，上下10%
 }
 
 float FoodService::DailyDemand(int64_t wealth, int age) const {

@@ -24,6 +24,9 @@ public:
 	virtual void SetTargets() = 0;
 
 	std::unordered_map<std::string, int> targets; // 产品type -> 每天目标产几批(正整数)
+	// 每天产能的波动：Core每天给这一种工坊(同mod id的全部工坊共用)抽一个期望1的指数随机系数乘到产能上，这里填封顶倍数。
+	// 1=不波动。工坊自带的原料仓和产出仓按最大倍数等比放大。见manufacture_mod.md。
+	float outputFluctuation = 1.f;
 
 	// ---- 存档(见common/mod.md) ----
 	virtual void SaveState(StateWriter&) const {}

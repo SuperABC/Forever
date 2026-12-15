@@ -26,6 +26,7 @@
   `RemoveValue(name, recursive)`把变量整个去掉；`recursive=true`时连同名字以`name.`或`name[`开头的变量一起删(展平出来的子变量，`remove_value`的`recursive`选项和`request_get`清旧结果用)，只是前缀相同的`name_x`不算。
 - **`OBJECT_HOLDER`/`COSTOM_INIT`/`COSTOM_RUNTIME`是纯标记宏**（定义为空），用于在声明处
   标注"这个指针成员持有对象所有权"之类的语义，不影响编译，纯粹给读代码的人看。
+- **`GetRandomExponential(cap)`/`MaxRandomExponential(cap)`**(2026-12-15)：期望1的指数分布随机，封顶cap倍后整体除以`1−e^(−cap)`，平均仍是1，最大`cap/(1−e^(−cap))`。cap<=1不抽随机、返回1。
 - **`GetRandomNormal(mean, stddev)`**：正态分布随机浮点数，和`GetRandom(int)`一样先看随机作用域(有流就用Box-Muller，固定消耗2次抽取)，没有才退回现场构造`mt19937`+`normal_distribution`。给
   `Populace`生成市民`Personality`（-1到1正态分布）+四类人际关系的`Relation`数值用，见
   `Source/Core/populace/populace.md`"四类人际关系生成"一节。

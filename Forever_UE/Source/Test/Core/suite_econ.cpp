@@ -17,6 +17,8 @@
 #include "society/organization.h"
 #include "society/economy.h"
 #include "industry/industry.h"
+#include "industry/product.h"
+#include "industry/storage.h"
 #include "player/player.h"
 
 #include <cmath>
@@ -172,6 +174,50 @@ void EconSuiteBody(TestWorld& world, const TestOptions& options) {
 	double slowestDay = 0;
 	long long unscopedBefore = static_cast<long long>(RandomRegistry::UnscopedDraws());
 
+	// 物流规则(industry.md"物流")：工坊出口某种货=营业的独立仓库都放不下它了(满了或到了这种货的上限)；独立仓库只在跨月那天出口；有货进口=当天没有工厂把同种货存进独立仓库。
+	int exportWithSpace = 0, importWithSurplus = 0, overLimit = 0;
+	int logisticsMonth = -1;
+	unordered_set<const Storage*> clearedDepots; // 这个月初营业、参与了清货的独立仓库；停业的不清，重新营业后要等下次跨月才清到上限以内
+	string firstLogisticsProblem;
+	auto openDepots = [&]() { // 当天物流能用的独立仓库：停业名单是上一步同步的，所以要在推进之前取
+		vector<const Storage*> depots;
+		for (const auto& [name, storage] : world.industry->GetStorages()) {
+			if (!storage->IsDepot()) continue;
+			const Holder owner = world.society->OwnerOf(world.industry->GetStorageRoom(storage));
+			if (owner.kind == Holder::ORGANIZATION && static_cast<const Organization*>(owner.ref)->IsBankrupt()) continue;
+			depots.push_back(storage);
+		}
+		return depots;
+	};
+	auto checkLogistics = [&](const vector<const Storage*>& depots, int day) {
+		const int month = world.player->GetTime()->GetYear() * 12 + world.player->GetTime()->GetMonth();
+		const bool newMonth = month != logisticsMonth;
+		logisticsMonth = month;
+		if (newMonth) clearedDepots = unordered_set<const Storage*>(depots.begin(), depots.end());
+		for (const Storage* depot : depots) for (const auto& [type, amount] : depot->GetStock()) {
+			if (clearedDepots.count(depot) && amount > world.industry->GetDepotLimit(*depot, type) + 1.f && overLimit++ == 0 && firstLogisticsProblem.empty()) {
+				firstLogisticsProblem = "day " + to_string(day) + " " + depot->GetName() + " holds " + to_string(amount) + " " + type;
+			}
+		}
+		unordered_set<string> stored;
+		for (const GoodsFlow& flow : world.industry->GetFlows()) if (flow.from && flow.to && flow.to->IsDepot()) stored.insert(flow.product);
+		for (const GoodsFlow& flow : world.industry->GetFlows()) {
+			if (flow.IsImport() && stored.count(flow.product)) {
+				if (importWithSurplus++ == 0 && firstLogisticsProblem.empty()) firstLogisticsProblem = "day " + to_string(day) + " imported " + flow.product + " while a workshop stored it";
+			}
+			if (!flow.IsExport()) continue;
+			if (flow.from->IsDepot()) {
+				if (!newMonth && exportWithSpace++ == 0 && firstLogisticsProblem.empty()) firstLogisticsProblem = "day " + to_string(day) + " a depot exported " + flow.product + " within the month";
+				continue;
+			}
+			for (const Storage* depot : depots) {
+				if (depot->GetSpace() < 1.f || depot->GetAmount(flow.product) + 1.f > world.industry->GetDepotLimit(*depot, flow.product)) continue;
+				if (exportWithSpace++ == 0 && firstLogisticsProblem.empty()) firstLogisticsProblem = "day " + to_string(day) + " exported " + flow.product + " while " + depot->GetName() + " had space";
+				break;
+			}
+		}
+	};
+
 	for (int day = 1; day <= days; day++) {
 		if (reporter && (day - 1) % 30 == 0) { reporter->BeginPeriod(); totals = Reporter::ServiceTotals(); finance = Reporter::FinanceTotals(); }
 		// 前3天按跳时间的步法走24小时(和UE共用WorldStep::NextTimeSkipStop，覆盖跨小时计时器)，之后每天一步到次日0点。
@@ -185,9 +231,11 @@ void EconSuiteBody(TestWorld& world, const TestOptions& options) {
 			world.player->SetTime(next);
 			const bool crossed = world.player->CrossDay();
 			bool economyRan = false;
+			const vector<const Storage*> depots = openDepots();
 			const DailyReport report = WorldStep::Step(domains, crossed, hooks, &economyRan);
 			if (economyRan) {
 				ranDays++;
+				checkLogistics(depots, day);
 				departedTotal += static_cast<long long>(report.departed.size());
 				if (reporter) {
 					reporter->AccumulateIndustryDay();
@@ -256,6 +304,9 @@ void EconSuiteBody(TestWorld& world, const TestOptions& options) {
 	run.Metric("marriages", static_cast<double>(marriedTotal), "");
 	run.Metric("moves", static_cast<double>(movedTotal), "");
 	run.Check(badLedgerDays == 0, "ledger total stays zero every day", to_string(badLedgerDays) + " bad days");
+	run.Check(exportWithSpace == 0, "goods are exported only when no open depot can hold more of them, depots export only on a new month", to_string(exportWithSpace) + " flows, " + firstLogisticsProblem);
+	run.Check(overLimit == 0, "open depots never hold more of a product than its limit", to_string(overLimit) + " cases, " + firstLogisticsProblem);
+	run.Check(importWithSurplus == 0, "goods are imported only when no workshop had any left over", to_string(importWithSurplus) + " flows, " + firstLogisticsProblem);
 	run.Check(ranDays >= days, "economy ran on every day", to_string(ranDays) + "/" + to_string(days));
 
 	// 逐人检查：岗位互指。(余额是int64，不会有NaN，原来那条检查删了。)

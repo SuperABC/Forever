@@ -88,6 +88,17 @@ float GetRandomNormal(float mean, float stddev) {
 	return dist(rng);
 }
 
+float MaxRandomExponential(float cap) {
+	return cap > 1.f ? static_cast<float>(cap / (1.0 - exp(-static_cast<double>(cap)))) : 1.f;
+}
+
+float GetRandomExponential(float cap) {
+	if (!(cap > 1.f)) return 1.f;
+	constexpr int kSteps = 1 << 30;
+	const double u = (GetRandom(kSteps) + 0.5) / kSteps; // (0, 1)
+	return static_cast<float>(min(-log(u), static_cast<double>(cap)) / (1.0 - exp(-static_cast<double>(cap))));
+}
+
 Time::Time() :
 	year(0),
 	month(1),

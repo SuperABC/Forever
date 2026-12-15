@@ -33,6 +33,9 @@
 using namespace std;
 
 namespace {
+	// 选服务档位时质量的权重指数：买得起的各档按 质量^它 随机选。越大越集中在最好的一档，1=按质量成正比。
+	constexpr double kTierPreference = 2.0;
+
 	// 出口负反馈系数 f = 0.5·e^(−k·(r−1))，r=注资比(城里全部的钱/开局注资，开局为1)，商品出口和服务出口共用。
 	// 开局f=0.5；城里的钱每多开局的1倍，出口乘e^(−k)。没有硬上限：出口一路降到和进口+离城带走的钱相当时自然平衡。
 	// 2026-12-12从1/(1+r)换成指数(1/(1+r)衰减太慢，平衡点要到r≈21)。
@@ -262,12 +265,14 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 	// DailyDemand(不超过上限)，再按整数部分去买；今天没有供给者的大类不涨(没有理发店就没有理发需求)。玩家(protectedCitizen)
 	// 不在这里涨也不在这里买，他的需求值由Society::TickPlayerServices按百分数推进。
 	// 选档：单位预算=Budget(整户余额)÷整户今天这个大类要买的总份数，Budget用这个市民所属的service；在"质量->当日最低单价"
-	// 档位表里取单价<=单位预算的最高档，一档都够不着就取最低档(账户允许为负)。
+	// 档位表里单价<=单位预算的各档中随机选一档，权重=质量的kTierPreference次方：多数时候去最好的，偶尔去便宜的；
+	// 一档都够不着就取最低档(账户允许为负)。
 	struct Need {
 		Household* household;
 		Citizen* citizen;
 		int quantity;
-		float tier; // 选定的质量档(也是愿意接受的最高质量)
+		float tier;    // 选定的质量档(这一轮愿意接受的最高质量)
+		float maxTier; // 买得起的最高质量档，选定的档卖完了退到它再分一轮
 		int remaining;
 	};
 	map<string, vector<Need>> needs;
@@ -278,6 +283,38 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 			auto it = tierPrices[c].find(provider.offer.quality);
 			if (it == tierPrices[c].end() || provider.offer.unitPrice < it->second) tierPrices[c][provider.offer.quality] = provider.offer.unitPrice;
 		}
+	}
+	// 需求波动(ServiceMod::personalFluctuation/cityFluctuation)：全城系数每种服务今天抽一次，个人系数每人每种服务抽一次，
+	// 都只乘在今天涨的需求上；上限和玩家的百分数仍按不波动的DailyDemand算。
+	auto fluctuate = [](float amplitude) {
+		if (amplitude <= 0.f) return 1.f;
+		CORE_RANDOM_SCOPE("core.service");
+		constexpr int kSteps = 1 << 30;
+		return 1.f + amplitude * (2.f * static_cast<float>(GetRandom(kSteps)) / kSteps - 1.f);
+	};
+	auto pickTier = [](const map<float, int64_t>& tiers, int64_t unitBudget, float& maxTier) {
+		vector<pair<float, double>> affordable; // 质量从低到高 -> 权重
+		double total = 0.0;
+		for (const auto& [quality, price] : tiers) {
+			if (price > unitBudget) continue;
+			maxTier = quality;
+			affordable.push_back({ quality, pow(max(0.0, static_cast<double>(quality)), kTierPreference) });
+			total += affordable.back().second;
+		}
+		if (affordable.size() < 2 || total <= 0.0) return maxTier;
+		CORE_RANDOM_SCOPE("core.service");
+		constexpr int kSteps = 1 << 30;
+		double pick = total * GetRandom(kSteps) / kSteps;
+		for (const auto& [quality, weight] : affordable) {
+			pick -= weight;
+			if (pick < 0.0) return quality;
+		}
+		return maxTier;
+	};
+	unordered_map<const Service*, float> cityFactors;
+	for (size_t c = 0; c < categories.size(); c++) {
+		if (tierPrices[c].empty()) continue;
+		for (const Service* service : categories[c].services) cityFactors[service] = fluctuate(service->CityFluctuation());
 	}
 	for (const Room* room : rooms) {
 		if (!room || !room->IsResidence()) continue;
@@ -297,7 +334,8 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 				for (Citizen* member : members) {
 					Service* service = society.AssignedService(member, c);
 					const float daily = service->DailyDemand(society.WealthOf(member), member->GetAge(now));
-					const float demand = min(society.GetServiceDemand(member, c) + daily, service->MaxDemand(daily));
+					const float grown = daily * cityFactors[service] * fluctuate(service->PersonalFluctuation());
+					const float demand = min(society.GetServiceDemand(member, c) + grown, service->MaxDemand(daily));
 					member->SetServiceDemand(category, demand);
 					const int quantity = static_cast<int>(floor(demand));
 					if (quantity <= 0) continue;
@@ -306,11 +344,9 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 				}
 				for (const auto& [member, quantity] : buys) {
 					const int64_t unitBudget = society.AssignedService(member, c)->Budget(wealth) / householdQuantity;
-					float tier = tierPrices[c].begin()->first;
-					for (const auto& [quality, price] : tierPrices[c]) {
-						if (price <= unitBudget) tier = quality;
-					}
-					needs[category].push_back({ household, member, quantity, tier, quantity });
+					float maxTier = tierPrices[c].begin()->first;
+					const float tier = pickTier(tierPrices[c], unitBudget, maxTier);
+					needs[category].push_back({ household, member, quantity, tier, maxTier, quantity });
 				}
 			}
 		}
@@ -318,7 +354,8 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 
 	// 四、按质量档从高到低填充：供给按质量分组，从最高质量组往低处理；一组只能服务所选质量档>=该组质量的需求，
 	// 高质量供给剩余不会去服务更低档的需求，也就不会提供超过预算的服务。同一组内多家提供者按份数比例分，
-	// 需求按所选档从高到低依次领取；没买到的计入unmet，但份数留在市民的需求值里，下次再买。
+	// 需求按所选档从高到低依次领取。选的档(和更低的档)都卖完了的，第二轮放宽到买得起的最高档再分一次。
+	// 还没买到的计入unmet，但份数留在市民的需求值里，下次再买。
 	for (auto& [type, typeNeeds] : needs) {
 		ServiceStat& stat = report.services[type];
 		for (const Need& need : typeNeeds) stat.demand += need.quantity;
@@ -327,59 +364,64 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 		map<float, vector<Provider*>, greater<float>> groups;
 		for (Provider& provider : typeProviders) groups[provider.offer.quality].push_back(&provider);
 
-		vector<Need*> order;
-		for (Need& need : typeNeeds) order.push_back(&need);
-		stable_sort(order.begin(), order.end(), [](const Need* a, const Need* b) { return a->tier > b->tier; });
-
-		for (auto& [quality, group] : groups) {
-			long long capacity = 0;
-			for (const Provider* provider : group) capacity += provider->offer.capacity;
-			long long demand = 0;
-			for (const Need* need : order) {
-				if (need->tier >= quality) demand += need->remaining;
+		for (int pass = 0; pass < 2; pass++) {
+			vector<Need*> order;
+			for (Need& need : typeNeeds) {
+				if (pass == 1) need.tier = need.maxTier;
+				if (need.remaining > 0) order.push_back(&need);
 			}
-			if (capacity <= 0 || demand <= 0) continue;
+			stable_sort(order.begin(), order.end(), [](const Need* a, const Need* b) { return a->tier > b->tier; });
 
-			// 本组总售出份数按组内提供者份数比例分成quota，余数按小数部分从大到小逐份补。
-			long long total = min(demand, capacity);
-			long long assigned = 0;
-			vector<pair<long long, size_t>> remainders;
-			for (size_t i = 0; i < group.size(); i++) {
-				long long scaled = total * group[i]->offer.capacity;
-				group[i]->quota = static_cast<int>(scaled / capacity);
-				assigned += group[i]->quota;
-				remainders.push_back({ scaled % capacity, i });
-			}
-			stable_sort(remainders.begin(), remainders.end(),
-				[](const auto& a, const auto& b) { return a.first > b.first; });
-			for (size_t k = 0; assigned < total && k < remainders.size(); k++, assigned++) {
-				group[remainders[k].second]->quota++;
-			}
-
-			// 五、各条需求依次从本组配额里买：所在户的成年成员按各自财富(同选档预算的口径)等比例付款(2026-12-12起，之前均摊)。
-			for (Need* need : order) {
-				if (need->tier < quality || need->remaining <= 0) continue;
-				vector<Citizen*> payers = need->household->GetAdults(now);
-				if (payers.empty()) {
-					for (Citizen* member : need->household->GetMembers()) {
-						if (member && member->IsActive()) payers.push_back(member);
-					}
+			for (auto& [quality, group] : groups) {
+				long long capacity = 0;
+				for (const Provider* provider : group) capacity += provider->offer.capacity - provider->sold;
+				long long demand = 0;
+				for (const Need* need : order) {
+					if (need->tier >= quality) demand += need->remaining;
 				}
-				for (Provider* provider : group) {
-					if (need->remaining <= 0) break;
-					int take = min(need->remaining, provider->quota);
-					if (take <= 0) continue;
+				if (capacity <= 0 || demand <= 0) continue;
 
-					int64_t cost = provider->offer.unitPrice * take;
-					vector<int64_t> shares = society.SplitByWealth(cost, payers);
-					for (size_t k = 0; k < payers.size(); k++) {
-						ledger.Transfer(Holder::Of(payers[k]), Holder::Of(provider->organization), shares[k], Flow::SERVICE_PURCHASE);
+				// 本组总售出份数按组内提供者份数比例分成quota，余数按小数部分从大到小逐份补。
+				long long total = min(demand, capacity);
+				long long assigned = 0;
+				vector<pair<long long, size_t>> remainders;
+				for (size_t i = 0; i < group.size(); i++) {
+					long long scaled = total * (group[i]->offer.capacity - group[i]->sold);
+					group[i]->quota = static_cast<int>(scaled / capacity);
+					assigned += group[i]->quota;
+					remainders.push_back({ scaled % capacity, i });
+				}
+				stable_sort(remainders.begin(), remainders.end(),
+					[](const auto& a, const auto& b) { return a.first > b.first; });
+				for (size_t k = 0; assigned < total && k < remainders.size(); k++, assigned++) {
+					group[remainders[k].second]->quota++;
+				}
+
+				// 五、各条需求依次从本组配额里买：所在户的成年成员按各自财富(同选档预算的口径)等比例付款(2026-12-12起，之前均摊)。
+				for (Need* need : order) {
+					if (need->tier < quality || need->remaining <= 0) continue;
+					vector<Citizen*> payers = need->household->GetAdults(now);
+					if (payers.empty()) {
+						for (Citizen* member : need->household->GetMembers()) {
+							if (member && member->IsActive()) payers.push_back(member);
+						}
 					}
-					provider->quota -= take;
-					provider->sold += take;
-					provider->revenue += cost;
-					need->remaining -= take;
-					stat.soldByQuality[quality] += take;
+					for (Provider* provider : group) {
+						if (need->remaining <= 0) break;
+						int take = min(need->remaining, provider->quota);
+						if (take <= 0) continue;
+
+						int64_t cost = provider->offer.unitPrice * take;
+						vector<int64_t> shares = society.SplitByWealth(cost, payers);
+						for (size_t k = 0; k < payers.size(); k++) {
+							ledger.Transfer(Holder::Of(payers[k]), Holder::Of(provider->organization), shares[k], Flow::SERVICE_PURCHASE);
+						}
+						provider->quota -= take;
+						provider->sold += take;
+						provider->revenue += cost;
+						need->remaining -= take;
+						stat.soldByQuality[quality] += take;
+					}
 				}
 			}
 		}

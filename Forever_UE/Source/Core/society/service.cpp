@@ -39,6 +39,9 @@ float Service::DailyDemand(int64_t wealth, int age) const {
 	return Sanitize(MOD_CALL(mod, mod->DailyDemand(wealth, age)), 0.f, 1e6f, 0.f);
 }
 
+float Service::PersonalFluctuation() const { return Sanitize(mod->personalFluctuation, 0.f, 1.f, 0.f); }
+float Service::CityFluctuation() const { return Sanitize(mod->cityFluctuation, 0.f, 1.f, 0.f); }
+
 int64_t Service::Budget(int64_t balance) const {
 	RandomScope scope(RandomRegistry::GetInstanceStream(mod));
 	return MOD_CALL(mod, mod->Budget(balance));

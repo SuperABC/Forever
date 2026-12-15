@@ -9,9 +9,7 @@
 
 ## 功能
 
-- [ ] **仓库要有收入**：仓储公司(`organization_storage`)现在只有工资和库房房租支出，没有收入；货物进出库时按批发价同价买卖，不赚钱，亏损只能靠增发股票补。要给仓库设计收入，比如按存放量/天向货主收仓储费，或进出库差价（`Basic/society/organization_storage.md`、`Basic/industry/storage_solid.md`、`Core/society/settlement.cpp`）。
-
-- [ ] **日程(scheduler)支持固定数量分配**：现在 `Populace::AssignSchedulers` 只按各 scheduler mod 的 `GetPower` 权重(已限制在[0,1]，见 `Core/common/registry.md`"权重上限")对全体市民按 CDF 抽签。要支持"全城固定 N 个人分配这个 scheduler"(比如只有 1 个人)：先按数量分出这 N 个人，权重再置 0 表示之后不会再有人被分配成它(包括运行时出生/迁入的新市民)。接口形式(新的 static 函数还是数量字段)、挑哪 N 个人、存档里怎么记已分配的人数都还没定。
+- [ ] **日程(scheduler)支持固定数量分配、指定市民的 service**：①**固定数量分配**：现在 `Populace::AssignSchedulers` 只按各 scheduler mod 的 `GetPower` 权重(已限制在[0,1]，见 `Core/common/registry.md`"权重上限")对全体市民按 CDF 抽签。要支持"全城固定 N 个人分配这个 scheduler"(比如只有 1 个人)：先按数量分出这 N 个人，权重再置 0 表示之后不会再有人被分配成它(包括运行时出生/迁入的新市民)。接口形式(新的 static 函数还是数量字段)、挑哪 N 个人、存档里怎么记已分配的人数都还没定。②**跨天时指定市民的 service**：scheduler 在跨天时(`SchedulerMod::DailyPlan`)要能读到当前这个市民由 Core 分配的 service 情况(每个大类落到哪个 service)，并能强制指定其中某些大类用哪个 service，没指定的大类仍按 Core 的分配，用来适配剧情需要。现在 `Society::AssignedService` 纯按"姓名|大类"哈希和权重算出来，不存任何结果，scheduler 读不到也改不了；每日买卖(`Economy::RunServices`)和玩家状态值(`Society::TickPlayerServices`)都在同一步里排在 `DailyPlan` 之后，所以跨天时指定的当天就能生效。读写的接口形式、指定只管当天还是一直有效到改掉为止(后者要进存档)都还没定（`Forever_UE/Source/Core/society/service.md`、`Forever_UE/Source/Core/populace/scheduler.md`）。
 - [ ] **各状态值低的时候加惩罚**：现在只有清醒度掉到 0 会强制睡觉；服务状态(饱食度、短视频等，由 service mod 声明，见 `Forever_UE/Source/Core/society/service.md`)掉到 0% 没有任何后果。要给各状态值低的时候加上惩罚。
 - [ ] **市民房间内行为**：市民在房间里没有任何活动，没有工作或日程的市民就站在分配到的房间里不动；做的时候房间内寻路要感知家具(现在不感知，靠布局器保证房间中央和门前留空)，房间分区之间也没有隔墙（`citizen.md`、`populace.md`、`CitizenElement.md`、`room.md`）。
 - [ ] **市民同行**：现在每个市民都单独寻路、单独走（`RequestWalk` 一人一条路线），没有几个人一起走的情况(一家人出门、同事结伴、跟着玩家走)。要支持多个市民同行：共用一条路线、按队形并排或前后跟随、互相等待(过横道、上下车)，以及对应的 change（`ForeverPopulaceFrameworkComponent.md`、`Controller/CitizenController.md`、`citizen.md`）。
@@ -81,7 +79,7 @@
 - [ ] **斜坡上的桥墩穿模**：公路桥和火车桥的桥墩放在斜坡上时会穿模。现在墩底只在墩中心取一次 `Map::SampleHeight`、墩顶是链上该点的 `topZ`，圆柱整体是竖直的平头平底，所以地形倾斜时上坡一侧会插进地形、下坡一侧会悬空，桥面有坡度时墩顶也会和桥面互相穿插。可以考虑墩底取墩半径范围内的最低地形高度并往下埋一段、墩顶往桥面下方收一点（`Forever/Framework/ForeverRoadnetFrameworkComponent.md`、`ForeverTrafficFrameworkComponent.md` 的 `BuildPiers`，`Core/map/pier.md`）。
 - [ ] **上车后操控的角色被还给 Core**：玩家上车后，原来正在操控的角色不应再交还 Core 托管，否则这个角色在 Core 里死亡或离城后，下车时就没有人可以恢复，玩家下不了车。上车期间应保持该角色仍处于"被玩家操控"状态，直到下车（`ForeverTrafficFrameworkComponent.md`"上车/搭乘/下车"、`CitizenElement.md`）。
 - [ ] **玩家开走通勤中的私家车**：组织任务的车被玩家开走有 `OnTaskVehicleTaken` 处理，市民开车通勤没有对应处理，`ApplyEnterVehicle` 只清了车的导航指令（`ForeverTrafficFrameworkComponent.cpp` 的 `ApplyEnterVehicle`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"）。要改成：①主人已在车里(`CommutePhase::Driving`)：现在通勤行程不结束、也没有导航完成回调，主人永久卡在"在途无位置"、从地图消失。改成在载具的下车点(`VehicleMod` 的 `exitOffset`)把他放下来、结束行程，再给 scheduler 发一个"被抢车" event，由 scheduler 脚本决定他步行去公司、抢车还是别的行为。②主人还在走向车(`CommutePhase::WalkToCar`)：现在行程不取消，玩家下车把车丢在别处后，主人到原停车房"上车"，车会从玩家丢下的位置自己开去目的地(相当于瞬移进远处的车)。改成取消这次开车、直接改成走路去目的地，再给 scheduler 发一个"丢车" event。
-- [ ] **夜间水下后处理太亮**：夜里潜到水下，水下后处理的亮度和白天一样亮，没有随天色变暗（`Forever/Framework/ForeverWaterFrameworkComponent.md` 水下后处理，雾亮度取自 `ForeverSkyFrameworkComponent` 的太阳+环境光照度）。
+- [ ] **水下画面问题**：①**夜间水下后处理太亮**：夜里潜到水下，水下后处理的亮度和白天一样亮，没有随天色变暗（`Forever/Framework/ForeverWaterFrameworkComponent.md` 水下后处理，雾亮度取自 `ForeverSkyFrameworkComponent` 的太阳+环境光照度）。②**水下看船尾浪花效果错误**：在水下看船尾的浪花(Niagara 白沫和喷溅)，显示不对（`Forever/Element/BoatElement.md`"船尾水花"）。
 
 ## 安全
 

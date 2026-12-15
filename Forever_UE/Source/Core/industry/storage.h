@@ -42,6 +42,8 @@ public:
 	bool CanTake() const { return canTake; }
 	bool CanPut() const { return canPut; }
 	void SetAccess(bool take, bool put) { canTake = take; canPut = put; }
+	// 可取可放=独立仓库(仓储公司的库房)：工厂卖剩的货按出口价存进来，工厂不够时按批发价卖出，见industry.md"物流"。
+	bool IsDepot() const { return canTake && canPut; }
 	float GetCapacity() const { return capacity; }
 	const std::unordered_map<std::string, float>& GetStock() const { return stock; }
 	const std::vector<std::pair<std::string, float>>& GetServiceTypeDemand() const { return serviceTypeDemand; }

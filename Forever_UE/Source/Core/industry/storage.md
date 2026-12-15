@@ -24,6 +24,10 @@
 未启用）说明创建失败；直接构造的`Storage`没有`mod`这个概念，`valid`恒为
 `true`。
 
+### 独立仓库
+
+`IsDepot()`=可取可放。工厂卖剩的货按出口价存进来，工厂不够时按批发价卖出，规则见`industry.md`"物流"。
+
 ### 容量模型：共享容量池，不分产品类型
 
 `stock`是`unordered_map<string, float>`，`GetSpace() = capacity - 所有类型

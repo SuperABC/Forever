@@ -117,6 +117,8 @@ Reporter::Snapshot Reporter::Take() const {
 void Reporter::BeginPeriod() {
 	periodBegin = Take();
 	industryPeriod = IndustryPeriod();
+	operatingBegin.clear();
+	for (const Organization* organization : society.GetOrganizations()) operatingBegin[organization] = society.GetLedger().GetOperating(organization);
 }
 
 void Reporter::AccumulateIndustryDay() {
@@ -124,8 +126,15 @@ void Reporter::AccumulateIndustryDay() {
 	for (const auto& [type, amount] : industry.GetDailyProduction()) industryPeriod.produced[type] += amount;
 	for (const GoodsFlow& flow : industry.GetFlows()) {
 		if (flow.IsImport()) industryPeriod.imported[flow.product] += flow.quantity;
-		else if (flow.IsExport()) industryPeriod.exported[flow.product] += flow.quantity;
-		else industryPeriod.internal[flow.product] += flow.quantity;
+		else if (flow.IsExport()) {
+			industryPeriod.exported[flow.product] += flow.quantity;
+			if (flow.from->IsDepot()) industryPeriod.cleared[flow.product] += flow.quantity;
+		}
+		else {
+			industryPeriod.internal[flow.product] += flow.quantity;
+			if (flow.to->IsDepot()) industryPeriod.stored[flow.product] += flow.quantity;
+			if (flow.from->IsDepot()) industryPeriod.unstored[flow.product] += flow.quantity;
+		}
 	}
 }
 
@@ -163,6 +172,21 @@ void Reporter::PrintIndustry(const ServiceTotals& totals) {
 		const string& type = product->GetType();
 		long long internal = industryPeriod.internal.count(type) ? industryPeriod.internal.at(type) : 0;
 		Out("      %-16s %8lld(%5lld/天)\n", type.c_str(), internal, internal / days);
+	}
+	Out("    独立仓库: 存入 / 取出 / 期末库存 / 现在的上限合计 / 月初超上限出口\n");
+	map<string, double> held, limits;
+	for (const auto& [name, storage] : industry.GetStorages()) {
+		if (!storage->IsDepot()) continue;
+		for (Product* product : industry.GetProducts()) limits[product->GetType()] += industry.GetDepotLimit(*storage, product->GetType());
+		for (const auto& [type, amount] : storage->GetStock()) held[type] += amount;
+	}
+	for (Product* product : industry.GetProducts()) {
+		const string& type = product->GetType();
+		const long long stored = industryPeriod.stored.count(type) ? industryPeriod.stored.at(type) : 0;
+		const long long unstored = industryPeriod.unstored.count(type) ? industryPeriod.unstored.at(type) : 0;
+		if (stored == 0 && unstored == 0 && !held.count(type)) continue;
+		Out("      %-16s %8lld / %8lld / %8.0f / %8.0f / %8lld\n", type.c_str(), stored, unstored, held.count(type) ? held.at(type) : 0.0, limits[type],
+			industryPeriod.cleared.count(type) ? industryPeriod.cleared.at(type) : 0LL);
 	}
 	for (const auto& [category, service] : totals.services) {
 		Out("    内销: 卖给市民的服务(%s) %lld 份(%lld/天)\n", category.c_str(), service.sold, service.sold / days);
@@ -426,21 +450,31 @@ void Reporter::PrintOrganizations(const Snapshot& begin, const Snapshot& end) {
 		{ "20万 - 30万元", 200000 * y, 300000 * y }, { "30万元以上", 300000 * y, kInf } };
 	vector<int> counts = Histogram(balances, buckets);
 	int maxCount = *max_element(counts.begin(), counts.end());
-	Out("  资金分布(家数, 初始资金每家20万元):\n");
+	Out("  资金分布(家数):\n");
 	for (size_t i = 0; i < buckets.size(); i++) {
 		Out("    %-14s %6d (%5.1f%%) %s\n", buckets[i].label.c_str(), counts[i], 100.0 * counts[i] / balances.size(),
 			Bar(counts[i], maxCount).c_str());
 	}
 	Out("  倒闭中 %d / %zu 家 | 最少 %s | 中位 %s | 最多 %s\n", bankrupt, balances.size(), Yuan(balances.front()).c_str(),
 		Yuan(balances[balances.size() / 2]).c_str(), Yuan(balances.back()).c_str());
-	// 按组织类型(mod id)拆开：倒闭中 / 总数，看是哪类组织在倒闭。
-	map<string, pair<int, int>> byType;
+	// 按组织类型(mod id)拆开：倒闭中 / 总数，和这一期平均每家的经营盈亏(Ledger::GetOperating，含倒闭中的)，看这类组织的参数合不合理。
+	struct TypeRow { int bankrupt = 0, total = 0; int64_t income = 0, expense = 0; };
+	map<string, TypeRow> byType;
 	for (Organization* organization : society.GetOrganizations()) {
-		pair<int, int>& entry = byType[organization->GetType()];
-		entry.second++;
-		if (organization->IsBankrupt()) entry.first++;
+		TypeRow& row = byType[organization->GetType()];
+		row.total++;
+		if (organization->IsBankrupt()) row.bankrupt++;
+		const Ledger::Operating now = ledger.GetOperating(organization);
+		auto it = operatingBegin.find(organization);
+		const Ledger::Operating before = it != operatingBegin.end() ? it->second : Ledger::Operating();
+		row.income += now.income - before.income;
+		row.expense += now.expense - before.expense;
 	}
-	for (const auto& [type, entry] : byType) Out("    %-32s 倒闭中 %4d / %4d 家\n", type.c_str(), entry.first, entry.second);
+	Out("  各类组织平均每家的经营盈亏(货款/关税/服务/消费税/房租/工资，不含股票、分红、企业税、注资；按现金算，囤货当期记支出):\n");
+	for (const auto& [type, row] : byType) {
+		Out("    %-32s 倒闭中 %4d / %4d 家 | 盈亏 %s | 收入 %s | 支出 %s\n", type.c_str(), row.bankrupt, row.total,
+			Yuan((row.income - row.expense) / row.total).c_str(), Yuan(row.income / row.total).c_str(), Yuan(row.expense / row.total).c_str());
+	}
 }
 
 void Reporter::PrintInitial() {

@@ -25,7 +25,7 @@ product type→每天批数。
 4. **递归展开原料**：原料本身也是本工坊的target就继续展开（自产自用），否则算外部原料，按绝对量累加。
 5. **副产物再抵消外部原料**：绝对量直接相减（原料需求是连续的，不需要整数化）。得到`ingredients`。
 
-随后设置容量：`inputCache`=净外部原料总量，`outputCache`=净活跃批次产出+全部副产品总量（按满负荷）。
+随后设置容量：`inputCache`=净外部原料总量，`outputCache`=净活跃批次产出+全部副产品总量（按满负荷），再都乘当天产能的最大倍数`MaxRandomExponential(outputFluctuation)`（封顶3约3.16，2026-12-15）：原料备得齐最好的一天，产出仓装得下。
 `inputCache`设为只能放（需求方），精确product需求=各原料占单日总量的比例；`outputCache`只能取（供给方）。
 物流完全靠这两个cache的权限与需求驱动（见`industry.md`）。`mod->targets`为空时两个cache容量为0。
 
@@ -44,7 +44,7 @@ product type→每天批数。
   `materialRatio`=所有原料里`现存量/(标准需求×capacityRatio)`最小的那个（上限1）；`spaceRatio`=
   `outputCache`剩余空间/(标准满负荷产出×capacityRatio)（限制在[0,1]）；`overallRatio=min`两者，
   每个target的批数=`floor(activeN×capacityRatio×overallRatio)`。最后按`overallRatio`**预扣**`inputCache`原料
-  （让下一轮看到准确的当前存量，不等结算时才扣）。`capacityRatio`由`Industry::Tick`按到岗率算出，可以大于1。
+  （让下一轮看到准确的当前存量，不等结算时才扣）。`capacityRatio`由`Industry::Tick`按到岗率×当天的波动系数算出，可以大于1。效果就是先定今天想产多少，再按原料和产出仓剩余空间截断：产出仓还剩1.5天的空间、今天只产0.5天的量，就全部产出。
 - **`SeedOutputCache()`**：新开局给产出cache放半天产量（每个target：`floor(activeN×batchSize/2)`），读档不调用。
 
 ### 创建失败：`IsValid()`

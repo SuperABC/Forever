@@ -30,6 +30,8 @@ const char* HaircutService::GetName() {
 void HaircutService::SetProperty() {
 	statusName = "发型";
 	online = false;
+	personalFluctuation = 0.5f; // 每人每天的需求上下浮动50%
+	cityFluctuation = 0.2f;     // 全城每天的旺淡，上下20%
 }
 
 float HaircutService::DailyDemand(int64_t wealth, int age) const {

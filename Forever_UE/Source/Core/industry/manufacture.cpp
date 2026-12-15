@@ -1,6 +1,7 @@
 #include "industry/manufacture.h"
 
 #include "common/error.h"
+#include "common/utility.h"
 
 #include "industry/industry.h"
 
@@ -13,7 +14,7 @@ using namespace std;
 
 Manufacture::Manufacture(ManufactureFactory* factory, const string& id, const string& name,
 	Industry* industry) :
-	industry(industry), factory(factory), name(name) {
+	industry(industry), factory(factory), type(id), name(name) {
 	mod = factory->CreateManufacture(id);
 	inputCache = nullptr;
 	outputCache = nullptr;
@@ -25,6 +26,8 @@ Manufacture::Manufacture(ManufactureFactory* factory, const string& id, const st
 	outputCache = new Storage(name + "#output", {}, 0.f);
 
 	MOD_CALL(mod, mod->SetTargets());
+	// mod给的封顶倍数不可信：不是有限数或不大于1都当不波动，最多10倍。
+	outputFluctuation = isfinite(mod->outputFluctuation) ? clamp(mod->outputFluctuation, 1.f, 10.f) : 1.f;
 	ComputeRecipe();
 }
 
@@ -134,8 +137,10 @@ void Manufacture::ComputeRecipe() {
 	}
 	for (const auto& [type, amount] : byproducts) outputSize += amount;
 
-	inputCache->SetCapacity(inputSize);
-	outputCache->SetCapacity(outputSize);
+	// 设计一天的量乘当天产能的最大倍数：原料备得齐最好的一天，产出仓也装得下。
+	const float maxRatio = MaxRandomExponential(outputFluctuation);
+	inputCache->SetCapacity(inputSize * maxRatio);
+	outputCache->SetCapacity(outputSize * maxRatio);
 
 	// 原料cache只能放(需求方)，精确product需求=各原料占单日总量的比例；产出cache只能取(供给方)。
 	inputCache->SetAccess(false, true);
@@ -187,6 +192,10 @@ void Manufacture::WorkAccount() {
 
 void Manufacture::StartProduce(float capacityRatio) {
 	if (targets.empty()) return;
+	if (!(capacityRatio > 0.f)) { // 今天不产(系数正好是0)
+		pendingProduction.clear();
+		return;
+	}
 
 	// 原料限制：按所有原料里最紧张的那个比例整体限制全部target（不按target分摊，见manufacture.md待办）。
 	float materialRatio = 1.f;

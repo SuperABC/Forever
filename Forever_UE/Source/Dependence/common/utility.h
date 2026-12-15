@@ -78,6 +78,12 @@ int GetRandom(int range);
 // 优化。
 float GetRandomNormal(float mean, float stddev);
 
+// 期望1的指数分布随机，封顶cap倍(随机值不超过MaxRandomExponential(cap))。封顶会让平均值变小，所以整体再除以1−e^(−cap)
+// 补回来，平均仍是1。cap<=1=不波动：不抽随机，直接返回1。
+float GetRandomExponential(float cap);
+// GetRandomExponential(cap)的最大值=cap/(1−e^(−cap))，cap<=1时是1。cap=3约3.16。
+float MaxRandomExponential(float cap);
+
 class Time {
 public:
 	Time(); // 所有字段初始化为无效时间(year=0)

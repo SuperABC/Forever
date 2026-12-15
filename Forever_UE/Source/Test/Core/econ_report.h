@@ -108,11 +108,14 @@ private:
 	Industry& industry;
 	FILE* file = nullptr;
 	Snapshot periodBegin;
+	std::map<const Organization*, Ledger::Operating> operatingBegin; // 期初每个组织的经营收支累计(Ledger::GetOperating)
 
 	struct IndustryPeriod {
 		int days = 0;
 		std::map<std::string, double> produced;
 		std::map<std::string, long long> imported, exported, internal;
+		std::map<std::string, long long> stored, unstored; // 存进/取出独立仓库(可取可放)的份数，也含在internal里
+		std::map<std::string, long long> cleared;          // 跨月时独立仓库超过新上限直接出口的份数，也含在exported里
 	} industryPeriod;
 	std::vector<SummaryRow> summary;
 

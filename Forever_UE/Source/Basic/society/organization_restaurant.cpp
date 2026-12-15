@@ -67,7 +67,7 @@ void RestaurantOrganization::CollectServices(Container* script, const vector<str
 		ServiceOffer offer;
 		offer.name = type; // 服务名只给自己看：直接用货物类型，ApplyServiceUsage时据此扣库存
 		offer.type = serviceType;
-		offer.unitPrice = static_cast<int64_t>(info["retail_price"].AsDouble()) * 2; // 餐厅单价固定为零售价2倍
+		offer.unitPrice = static_cast<int64_t>(llround(info["retail_price"].AsDouble() * 1.6)); // 餐厅单价固定为零售价1.6倍(汉堡80元，2026-12-15从2倍降下来)
 		offer.quality = 0.5f; // 餐厅服务质量固定0.5，不看商品自身的质量
 		offer.capacity = ToInt(*value); // 能卖的份数就是库存
 		services.push_back(offer);

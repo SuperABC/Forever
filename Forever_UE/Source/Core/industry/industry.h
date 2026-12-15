@@ -68,6 +68,10 @@ public:
 	// 当天各工坊结算进产出cache的产量合计（product type->数量），下一次Tick开始时清空，报表用。
 	const std::map<std::string, double>& GetDailyProduction() const { return dailyProduction; }
 
+	// 独立仓库里某种货最多放多少(份)：按上个月城内各种货的消耗比例分它的容量，只在它收得下的货之间分；上个月没有记录
+	// (开局第一个月)或这些货都没有消耗时均分。不收这种货返回0。见industry.md"独立仓库的存储上限"。
+	float GetDepotLimit(const Storage& depot, const std::string& type) const;
+
 	// 以下三个由Society/Economy每天同步进来，都是派生数据，不存档，语义见industry.md。
 	void SetClosedRooms(const std::unordered_set<const Room*>& rooms) { closedRooms = rooms; }
 	void SetExportKeepRatio(float ratio) { exportKeepRatio = ratio; }
@@ -81,16 +85,22 @@ private:
 	float exportKeepRatio = 0.5f;
 
 	void Distribute();
-	void DistributeDemand(const std::vector<Storage*>& putOnly, const std::vector<Storage*>& sources);
+	void DistributeDemand(const std::vector<Storage*>& putOnly, const std::vector<std::vector<Storage*>>& sourceLevels);
 	void DistributeSupply(const std::vector<Storage*>& takeOnly, const std::vector<Storage*>& takePut);
+
+	// 跨月：上个月的消耗换成新的存储上限依据，独立仓库里超过新上限的货直接出口。
+	void RollMonth(const Time& currentTime);
+	// 工厂剩下的货全部存进独立仓库，直到每个仓库都到了这种货的上限。
+	void StoreSurplus(const std::vector<Storage*>& takeOnly, const std::vector<Storage*>& depots);
 
 	struct Demand {
 		Storage* dest;
 		int amount;
 	};
-	// candidates是能满足这批需求的product（按优先顺序），importProduct是缺口进口时买哪一种。
+	// candidates是能满足这批需求的product，importProduct是缺口进口时买哪一种。sourceLevels按先后：前一级拿完才拿后一级，
+	// 同一级里各仓库按存量比例出货。
 	void Fulfil(const std::vector<std::string>& candidates, const std::string& importProduct,
-		std::vector<Demand>& demands, const std::vector<Storage*>& sources);
+		std::vector<Demand>& demands, const std::vector<std::vector<Storage*>>& sourceLevels);
 
 	void Record(Storage* from, Storage* to, const std::string& product, int quantity);
 
@@ -110,6 +120,11 @@ private:
 	std::unordered_set<const Room*> closedRooms;
 	std::unordered_map<const Room*, float> staffingRatios;
 	bool IsClosed(const Storage* storage) const;
+
+	// 城内供应的消耗(份)：从工坊/独立仓库运进商店仓库和工坊原料仓的数量，不含进口(进口不经过独立仓库)；这些仓库每天只补用掉的部分，
+	// 所以就等于消耗里由城内供应的那部分。状态，进存档。
+	int consumptionMonth = -1; // 正在累计的月份(年*12+月)，-1=还没开始
+	std::map<std::string, long long> monthConsumption, lastMonthConsumption;
 
 	std::vector<GoodsFlow> flows;
 	std::map<std::string, double> dailyProduction;

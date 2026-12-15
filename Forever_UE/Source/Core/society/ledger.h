@@ -78,6 +78,12 @@ public:
 	int64_t FlowTotal(Flow kind, Holder::Kind from, Holder::Kind to) const;
 	const std::array<int64_t, static_cast<size_t>(Flow::COUNT) * 16>& GetFlowTotals() const { return flowTotals; }
 
+	// 某个组织从开始到现在的经营收入/支出累计（分），按组织类型看盈亏的报表用(两次相减得到一段时期的值)。
+	// 只算经营：货款、关税、服务、消费税、房租、工资；不算增发/买卖股票、分红、企业税、注资、重启集资、核销负债。
+	// 不存档，读档后从0重新累计。
+	struct Operating { int64_t income = 0, expense = 0; };
+	Operating GetOperating(const Organization* organization) const;
+
 	// 全部账户之和，正常情况下恒为0。
 	int64_t Total() const;
 
@@ -97,6 +103,7 @@ private:
 	int64_t government = 0;
 	std::unordered_map<const Citizen*, int64_t> citizens;
 	std::unordered_map<const Organization*, int64_t> organizations;
+	std::unordered_map<const Organization*, Operating> operating; // 见GetOperating，不存档
 };
 
 // 分转成"元"的显示字符串，如 1234567 -> "12345.67元"。内部一律用分，只有显示时才除以100。

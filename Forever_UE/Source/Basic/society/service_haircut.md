@@ -13,6 +13,7 @@
 - 换算：线性，`p = 100 × (1 − d / (60 × daily))`，即60天没享受到掉到0%。
 - `DecayPercent`：每天固定扣100/60个百分点，和`daily`无关；`daily = 0`时不扣。
 - 供给：`organization_barber`报`type == "haircut"`的`ServiceOffer`。大类不是mod id，不写依赖。
+- 波动(2026-12-15)：每人每天±50%，全城每天±20%。
 
 ## 依赖关系
 

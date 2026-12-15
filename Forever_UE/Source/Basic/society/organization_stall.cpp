@@ -64,7 +64,7 @@ void StallOrganization::CollectServices(Container* script, const vector<string>&
 		ServiceOffer offer;
 		offer.name = type; // 服务名只给自己看：直接用货物类型，ApplyServiceUsage时据此扣库存
 		offer.type = serviceType;
-		offer.unitPrice = static_cast<int64_t>(info["retail_price"].AsDouble() * 1.2); // 摊位按零售价1.2倍卖，比餐厅(2倍)便宜、比超市(零售价)贵
+		offer.unitPrice = static_cast<int64_t>(info["retail_price"].AsDouble() * 1.2); // 摊位按零售价1.2倍卖，比餐厅(1.6倍)便宜、比超市(零售价)贵
 		offer.quality = static_cast<float>(info["service_quality"].AsDouble()) + 0.1f; // 商品自身的质量+0.1(现炒现卖比超市高一档；汉堡0.1 -> 0.2)
 		offer.capacity = ToInt(*value); // 能卖的份数就是库存
 		services.push_back(offer);

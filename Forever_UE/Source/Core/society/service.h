@@ -30,6 +30,9 @@ public:
 
 	// 每天增加多少需求(不为负的有限值)。
 	float DailyDemand(int64_t wealth, int age) const;
+	// 波动幅度，夹到[0,1]，语义见ServiceMod。
+	float PersonalFluctuation() const;
+	float CityFluctuation() const;
 	// 预算=f(整户余额)，分。
 	int64_t Budget(int64_t balance) const;
 	// 需求值 -> 百分数，夹到[0,100]。

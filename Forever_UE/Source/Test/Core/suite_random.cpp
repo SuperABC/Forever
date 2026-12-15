@@ -150,6 +150,22 @@ namespace {
 		for (int i = 0; i < 64; i++) { resumed.push_back(map->NextU64()); resumed.push_back(mod->NextU64()); }
 		run.Check(direct == resumed, "Restore resumes every stream exactly where the snapshot was taken");
 
+		// 封顶的指数随机：平均是1、不超过MaxRandomExponential；cap<=1不波动也不抽随机。
+		{
+			CORE_RANDOM_SCOPE("coretest.exponential");
+			constexpr int kDraws = 200000;
+			double sum = 0.0, highest = 0.0, lowest = 1.0;
+			for (int i = 0; i < kDraws; i++) {
+				const double value = GetRandomExponential(3.f);
+				sum += value;
+				highest = max(highest, value);
+				lowest = min(lowest, value);
+			}
+			run.Check(fabs(sum / kDraws - 1.0) < 0.02, "GetRandomExponential(3) averages 1", to_string(sum / kDraws));
+			run.Check(lowest >= 0.0 && highest <= MaxRandomExponential(3.f) + 1e-4 && highest > 3.0, "GetRandomExponential(3) stays within its maximum", to_string(highest));
+			run.Check(GetRandomExponential(1.f) == 1.f && GetRandomExponential(0.f) == 1.f && MaxRandomExponential(1.f) == 1.f, "GetRandomExponential(1) does not fluctuate");
+		}
+
 		RandomRegistry::Reset();
 		RandomRegistry::SetGlobalSeed(true, 777);
 		const unsigned long long firstA = RandomRegistry::GetDomainStream("core.map")->NextU64();

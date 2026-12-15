@@ -90,7 +90,8 @@ GoodsSettlementReport Settlement::SettleGoods(Society& society, const Industry& 
 		else {
 			Holder seller = society.OwnerOf(industry.GetStorageRoom(flow.from));
 			Holder buyer = society.OwnerOf(industry.GetStorageRoom(flow.to));
-			int64_t payment = product->GetWholesalePrice() * flow.quantity;
+			// 存进独立仓库按出口价(这批货本来要出口，工厂不吃亏)，其余按批发价：独立仓库赚的就是这两个价的差。
+			int64_t payment = (flow.to->IsDepot() ? product->GetExportPrice() : product->GetWholesalePrice()) * flow.quantity;
 			ledger.Transfer(buyer, seller, payment, Flow::GOODS_INTERNAL);
 			report.internalPaid += payment;
 		}

@@ -33,7 +33,7 @@
 
 全部是`int64`、单位分。mod给出零售价/进口价/出口价，要求`零售价>进口价>出口价>0`，不满足整个product判无效
 （构造函数里销毁mod并置空，`IsValid()`为false）。城内批发价`wholesalePrice`不是mod字段，初始=
-(进口价+出口价)/2，之后由市场调控（`SetWholesalePrice`），进存档（`industry.md`）。批发价是Society结算
+(进口价+出口价)/2，进存档（`industry.md`）。预留了`SetWholesalePrice`给市场调控用，但现在除了读档没有地方调它，所以批发价一直是这个初始值。批发价是Society结算
 货物流水时用的价格；零售价是商店卖给市民的价格。
 
 ### 服务类型：`serviceType`/`serviceQuality`

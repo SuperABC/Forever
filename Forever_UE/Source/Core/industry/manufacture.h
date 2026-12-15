@@ -32,6 +32,10 @@ public:
 	// 新开局时把产出cache放进半天的产量(每个目标product：批数×批量÷2，取整)，读档不调用。
 	void SeedOutputCache();
 
+	// 工坊mod的id。同一种工坊每天共用一个波动系数(Industry::Tick)，封顶倍数是GetOutputFluctuation(1=不波动)。
+	const std::string& GetType() const { return type; }
+	float GetOutputFluctuation() const { return outputFluctuation; }
+
 	// 阶段A：把上一轮StartProduce()算出的pendingProduction结算进outputCache。
 	void WorkAccount();
 
@@ -41,7 +45,7 @@ public:
 	const std::unordered_map<std::string, int>& GetTargets() const { return targets; }
 
 	// 阶段C：算这一轮实际能产几批存进pendingProduction，并预扣inputCache里的原料。
-	// capacityRatio是产能比例(1=设计产能)，可以大于1；原料和产出空间不够时仍按比例压低。
+	// capacityRatio是产能比例(1=设计产能，含到岗率和当天的波动系数)，可以大于1；超过原料够做的量或产出仓剩余空间的部分截掉。
 	void StartProduce(float capacityRatio = 1.f);
 
 private:
@@ -50,7 +54,9 @@ private:
 	Industry* industry;
 	ManufactureFactory* factory;
 	ManufactureMod* mod;
+	std::string type;
 	std::string name;
+	float outputFluctuation = 1.f;
 
 	Storage* inputCache;
 	Storage* outputCache;

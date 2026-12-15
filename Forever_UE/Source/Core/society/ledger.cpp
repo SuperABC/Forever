@@ -7,6 +7,27 @@
 
 using namespace std;
 
+namespace {
+	// 经营性的资金往来(GetOperating)：组织自己做生意的收支，不含股权、融资、利润税和外部注资。
+	bool IsOperatingFlow(Flow kind) {
+		switch (kind) {
+		case Flow::GOODS_INTERNAL:
+		case Flow::GOODS_IMPORT:
+		case Flow::GOODS_EXPORT:
+		case Flow::TARIFF:
+		case Flow::SERVICE_PURCHASE:
+		case Flow::SERVICE_EXPORT:
+		case Flow::CONSUMPTION_TAX:
+		case Flow::RENT:
+		case Flow::RENT_TAX:
+		case Flow::WAGE:
+			return true;
+		default:
+			return false;
+		}
+	}
+}
+
 int64_t& Ledger::Slot(const Holder& party) {
 	switch (party.kind) {
 	case Holder::GOVERNMENT: return government;
@@ -82,6 +103,15 @@ void Ledger::Transfer(const Holder& from, const Holder& to, int64_t amount, Flow
 	flowTotals[static_cast<size_t>(kind) * 16 + static_cast<size_t>(from.kind) * 4 + static_cast<size_t>(to.kind)] += amount;
 	Slot(from) -= amount;
 	Slot(to) += amount;
+	if (IsOperatingFlow(kind)) {
+		if (from.kind == Holder::ORGANIZATION) operating[static_cast<const Organization*>(from.ref)].expense += amount;
+		if (to.kind == Holder::ORGANIZATION) operating[static_cast<const Organization*>(to.ref)].income += amount;
+	}
+}
+
+Ledger::Operating Ledger::GetOperating(const Organization* organization) const {
+	auto it = operating.find(organization);
+	return it != operating.end() ? it->second : Operating();
 }
 
 int64_t Ledger::CitizensTotal() const {

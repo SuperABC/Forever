@@ -30,6 +30,11 @@ public:
 	// 线上服务(比如看视频)不需要市民出门；线下服务以后会产生实际出行。现在只存着，没有用到。
 	bool online = false;
 
+	// 每天需求的波动幅度[0,1]，0=不波动：未被操控的市民每天涨的需求=DailyDemand×个人系数×全城系数，系数在[1−幅度, 1+幅度]里均匀随机(期望1)。
+	// 个人系数每人每天各抽一次，让每个人两次购买的间隔不规则；全城系数这种服务每天抽一次、大家共用，让全城总需求有旺淡。
+	float personalFluctuation = 0.f;
+	float cityFluctuation = 0.f;
+
 	// 这个市民每天增加多少需求。wealth是市民自己的财富(账户余额+存款+国债本金，分)，age是周岁。
 	// Core每人每天只调一次(玩家跨天或换操控时调一次)，结果必须有限且不为负。
 	virtual float DailyDemand(int64_t wealth, int age) const { (void)wealth; (void)age; return 0.f; }
