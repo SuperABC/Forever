@@ -635,15 +635,18 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 
 	case ChangeKind::ForRange: {
 		auto* forRange = static_cast<const ForRangeChange*>(change);
-		// 子Change可能是任何类型(包括UE层的)，所以循环放在这个统一入口里递归。循环变量写进当前脚本
-		// 自己的变量池：var写"floor"或"self.floor"都是$$self.floor。含两端，step省略为1；循环次数
+		// 子Change可能是任何类型(包括UE层的)，所以循环放在这个统一入口里递归。含两端，step省略为1；循环次数
 		// 超过kMaxForRangeIterations截断并警告。子Change的condition每轮都按当前循环变量求值。
 		constexpr int kMaxForRangeIterations = 1000;
 		// 循环变量默认放进local($$local.<var>，只在循环体内可见、不留在脚本变量里、不进存档)；
-		// 显式写"self.xxx"才写进脚本自己的变量池。
+		// 显式写"self.user.xxx"才写进脚本自己的变量池；self.下其它名字脚本不能写(FindWritableVariable警告)，整个循环不执行。
 		std::string key = forRange->GetVar();
 		const bool bSelfVar = key.rfind("self.", 0) == 0;
-		if (bSelfVar) key = key.substr(5);
+		Container* selfPool = nullptr;
+		if (bSelfVar) {
+			selfPool = FindWritableVariable(forRange->GetVar(), context, key, "for_range");
+			if (!selfPool) return;
+		}
 		else if (key.rfind("local.", 0) == 0) key = key.substr(6);
 		int from = ToInt(EvaluateExpression(forRange->GetFrom(), context));
 		int to = ToInt(EvaluateExpression(forRange->GetTo(), context));
@@ -658,7 +661,7 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 			// until：每轮开始、循环变量写好之后求值(能用到本轮的循环变量和上一轮子Change的结果)，为真就结束整个循环。
 			// 本轮中途满足了条件，本轮剩下的子Change照常执行，要跳过就给它们写condition。
 			if (bSelfVar) {
-				if (context.self) context.self->SetValue(key, ValueType(value));
+				selfPool->SetValue(key, ValueType(value));
 				if (!forRange->GetUntil().empty() && EvaluateExpressionBool(forRange->GetUntil(), context)) break;
 				for (const Change* child : forRange->GetChanges()) {
 					if (child) ApplyChange(child, context);

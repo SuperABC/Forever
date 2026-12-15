@@ -994,20 +994,20 @@ namespace {
 			out << R"({ "milestones": [
 	{ "milestone": "start", "triggers": [ { "type": "game_start" } ], "visible": false, "drop": "false", "description": "", "goal": "",
 	  "changes": [
-		{ "type": "set_value", "variable": "self.coretest_a", "value": "1" },
-		{ "type": "set_value", "variable": "self.coretest_a.x", "value": "1" },
-		{ "type": "set_value", "variable": "self.coretest_a[0].y", "value": "1" },
-		{ "type": "set_value", "variable": "self.coretest_a_keep", "value": "1" },
-		{ "type": "set_value", "variable": "self.coretest_b", "value": "1" },
-		{ "type": "set_value", "variable": "self.coretest_b.x", "value": "1" },
+		{ "type": "set_value", "variable": "self.user.coretest_a", "value": "1" },
+		{ "type": "set_value", "variable": "self.user.coretest_a.x", "value": "1" },
+		{ "type": "set_value", "variable": "self.user.coretest_a[0].y", "value": "1" },
+		{ "type": "set_value", "variable": "self.user.coretest_a_keep", "value": "1" },
+		{ "type": "set_value", "variable": "self.user.coretest_b", "value": "1" },
+		{ "type": "set_value", "variable": "self.user.coretest_b.x", "value": "1" },
 		{ "type": "set_value", "variable": "coretest_global", "value": "2" },
-		{ "type": "remove_value", "variable": "self.coretest_a", "recursive": true },
-		{ "type": "remove_value", "variable": "self.coretest_b" },
+		{ "type": "remove_value", "variable": "self.user.coretest_a", "recursive": true },
+		{ "type": "remove_value", "variable": "self.user.coretest_b" },
 		{ "type": "remove_value", "variable": "coretest_global" },
 		{ "type": "deactivate_milestone", "milestone": "sleep" }
 	  ], "dialogs": [], "subsequences": [] },
 	{ "milestone": "sleep", "triggers": [ { "type": "player_sleep", "name": "\"coretest_sleeper\"" } ], "visible": false, "drop": "false", "description": "", "goal": "",
-	  "changes": [ { "type": "set_value", "variable": "self.slept", "value": "$$local.hour" } ], "dialogs": [], "subsequences": [] },
+	  "changes": [ { "type": "set_value", "variable": "self.user.slept", "value": "$$local.hour" } ], "dialogs": [], "subsequences": [] },
 	{ "milestone": "parse", "triggers": [ { "type": "player_revive" } ], "visible": false, "drop": "false", "description": "", "goal": "",
 	  "changes": [ { "type": "teleport_player", "destination": "\"nowhere\"" }, { "type": "remove_npc", "name": "\"nobody\"" } ],
 	  "dialogs": [], "subsequences": [] }
@@ -1037,7 +1037,7 @@ namespace {
 		run.Check(apply(script, otherSleeper) == 0, "player_sleep: the name filter skips other sleepers");
 		PlayerSleepEvent sleep("coretest_sleeper", 7.5, "2100-01-01 08:00:00");
 		const int sleptChanges = apply(script, sleep);
-		const ValueType* slept = script.FindValue("slept");
+		const ValueType* slept = script.FindValue("user.slept");
 		run.Check(sleptChanges == 1 && slept && ToString(*slept) == "7.5", "player_sleep: parsed, matched by name, $$local.hour readable",
 			slept ? ToString(*slept) : string("missing"));
 		PlayerReviveEvent revive("x");
@@ -1050,13 +1050,30 @@ namespace {
 
 		GameStartEvent start;
 		apply(script, start);
-		run.Check(script.FindValue("coretest_a") == nullptr && world.story->GetGlobalScript()->FindValue("coretest_global") == nullptr,
+		run.Check(script.FindValue("user.coretest_a") == nullptr && world.story->GetGlobalScript()->FindValue("coretest_global") == nullptr,
 			"remove_value: self. and global variables are gone after set_value + remove_value");
-		run.Check(script.FindValue("coretest_a.x") == nullptr && script.FindValue("coretest_a[0].y") == nullptr && script.FindValue("coretest_a_keep") != nullptr,
+		run.Check(script.FindValue("user.coretest_a.x") == nullptr && script.FindValue("user.coretest_a[0].y") == nullptr && script.FindValue("user.coretest_a_keep") != nullptr,
 			"remove_value recursive: variables under it (.x, [0].y) go too, a same-prefix variable stays");
-		run.Check(script.FindValue("coretest_b") == nullptr && script.FindValue("coretest_b.x") != nullptr,
+		run.Check(script.FindValue("user.coretest_b") == nullptr && script.FindValue("user.coretest_b.x") != nullptr,
 			"remove_value without recursive: only the variable itself goes");
 		run.Check(apply(script, sleep) == 0, "deactivate_milestone: the deactivated milestone no longer triggers");
+
+		// self的写入限制：脚本只能写self.user.xxx，程序维护的self.name等改不了也删不掉；五类会写变量的Change共用FindWritableVariable。
+		script.SetValue("name", ValueType(string("original")));
+		ScriptContext writeContext = context;
+		writeContext.self = &script;
+		for (const char* name : { "self.name", "self.user", "self.user.", "self.username", "system.x", "local.x" }) {
+			string key;
+			run.Check(FindWritableVariable(name, writeContext, key, "coretest") == nullptr, string("variable write rule: ") + name + " is refused");
+		}
+		string key;
+		run.Check(FindWritableVariable("self.user.a.b", writeContext, key, "coretest") == &script && key == "user.a.b", "variable write rule: self.user.xxx is the script's own variable");
+		run.Check(FindWritableVariable("coretest_x", writeContext, key, "coretest") == context.global && key == "coretest_x", "variable write rule: no prefix is a global variable");
+		SetValueChange rename("self.name", "'changed'");
+		RemoveValueChange removeName("self.name");
+		world.story->ApplyChange(&rename, writeContext);
+		world.story->ApplyChange(&removeName, writeContext);
+		run.Check(script.FindValue("name") && ToString(*script.FindValue("name")) == "original", "set_value/remove_value leave self.name untouched");
 
 		// remove_npc：挑一个在场、有工作的非党员市民(党员被移除会触发党首通知，和这里无关)。
 		Citizen* target = nullptr;
@@ -1140,7 +1157,7 @@ namespace {
 		string changes;
 		for (int i = 0; i < 40; ++i) {
 			if (i > 0) changes += ", ";
-			changes += R"({ "type": "set_value", "variable": "self.coretest_load_failure_long_name_)" + to_string(i) +
+			changes += R"({ "type": "set_value", "variable": "self.user.coretest_load_failure_long_name_)" + to_string(i) +
 				R"(", "value": "'a string value long enough to live on the heap'" })";
 		}
 		const string goodMilestone = R"({ "milestone": "first", "triggers": [ { "type": "game_start" }, { "type": "time_up", "name": "coretest_timer_name_long" } ],
@@ -1155,7 +1172,7 @@ namespace {
     [ { "condition": "true", "option": "coretest option one", "changes": [ )" + changes + R"( ],
         "dialogs": [ { "condition": "true", "list": [ { "speaker": "coretest nested speaker", "content": "coretest nested content long" } ] } ] },
       { "condition": "true", "option": "coretest option two", "changes": [ )" + changes +
-			R"(, { "type": "request_get", "request": "no such", "variable": "self.x" } ], "dialogs": [] } ] ] } ],
+			R"(, { "type": "request_get", "request": "no such", "variable": "self.user.x" } ], "dialogs": [] } ] ] } ],
   "subsequences": [] })";
 		const filesystem::path path = dir / "coretest_load_failure.script";
 		{
@@ -1218,9 +1235,9 @@ namespace {
 			ofstream out(path, ios::binary);
 			out << R"({ "milestones": [
 	{ "milestone": "coretest_shared", "triggers": [ { "type": "game_start" } ], "visible": false, "drop": "false", "description": "", "goal": "",
-	  "changes": [ { "type": "set_value", "variable": "self.coretest_shared", "value": ")" << value << R"(" } ], "dialogs": [], "subsequences": [] },
+	  "changes": [ { "type": "set_value", "variable": "self.user.coretest_shared", "value": ")" << value << R"(" } ], "dialogs": [], "subsequences": [] },
 	{ "milestone": ")" << own << R"(", "triggers": [ { "type": "game_start" } ], "visible": false, "drop": "false", "description": "", "goal": "",
-	  "changes": [ { "type": "set_value", "variable": "self.)" << own << R"(", "value": "1" } ], "dialogs": [], "subsequences": [] }
+	  "changes": [ { "type": "set_value", "variable": "self.user.)" << own << R"(", "value": "1" } ], "dialogs": [], "subsequences": [] }
 ] })";
 			return path.string();
 		};
@@ -1246,10 +1263,10 @@ namespace {
 			for (const ScriptAction& action : actions) {
 				if (const Change* const* change = get_if<const Change*>(&action)) world.story->ApplyChange(*change, context);
 			}
-			const ValueType* shared = script.FindValue("coretest_shared");
+			const ValueType* shared = script.FindValue("user.coretest_shared");
 			run.Check(shared && ToString(*shared) == "2", "duplicate milestone across files: the later file wins",
 				shared ? ToString(*shared) : string("missing"));
-			run.Check(actions.size() == 3 && script.FindValue("coretest_only_first") && script.FindValue("coretest_only_second"),
+			run.Check(actions.size() == 3 && script.FindValue("user.coretest_only_first") && script.FindValue("user.coretest_only_second"),
 				"duplicate milestone across files: the other milestones of both files still run", to_string(actions.size()) + " actions");
 		}
 		for (int i = 0; i < 20; ++i) { // 很多市民各自读同一组文件
@@ -1288,24 +1305,24 @@ namespace {
 			}
 			return false;
 		};
-		run.Check(loadFails("coretest_request_unknown.script", R"({ "type": "request_get", "request": "no such", "variable": "self.x" })"),
+		run.Check(loadFails("coretest_request_unknown.script", R"({ "type": "request_get", "request": "no such", "variable": "self.user.x" })"),
 			"request_get: an unknown request type fails at load time");
-		run.Check(loadFails("coretest_request_method.script", R"({ "type": "request_get", "request": "sms read", "variable": "self.x" })"),
+		run.Check(loadFails("coretest_request_method.script", R"({ "type": "request_get", "request": "sms read", "variable": "self.user.x" })"),
 			"request_get: a Post-only request type fails at load time");
 		run.Check(loadFails("coretest_request_params.script", R"({ "type": "request_get", "request": "game time", "params": "x" })"),
 			"request_get: params that is not an object fails at load time");
 
 		// 真实请求：同一个里程碑里后面的change能读到前面请求写进去的结果(执行时才求值)。
 		const string path = writeScript("coretest_request.script", R"(
-	{ "type": "request_get", "request": "random citizen", "variable": "self.r" },
-	{ "type": "request_get", "request": "citizen home", "params": { "name": "$$self.r.name" }, "variable": "self.home" },
-	{ "type": "request_get", "request": "citizen home", "params": { "name": "'no such person'" }, "variable": "self.missing" },
+	{ "type": "request_get", "request": "random citizen", "variable": "self.user.r" },
+	{ "type": "request_get", "request": "citizen home", "params": { "name": "$$self.user.r.name" }, "variable": "self.user.home" },
+	{ "type": "request_get", "request": "citizen home", "params": { "name": "'no such person'" }, "variable": "self.user.missing" },
 	{ "type": "request_get", "request": "game time", "variable": "coretest_time" },
 	{ "type": "request_get", "request": "game time", "variable": "system.coretest_time" },
 	{ "type": "request_get", "request": "game time" },
-	{ "type": "request_get", "request": "global setting", "params": { "key": "'time_flow_ratio'" }, "variable": "self.g0" },
-	{ "type": "request_post", "request": "global setting", "params": { "key": "'time_flow_ratio'", "value": "$$self.g0.value" }, "variable": "self.p" },
-	{ "type": "request_get", "request": "global setting", "params": { "key": "'time_flow_ratio'" }, "variable": "self.g1" })");
+	{ "type": "request_get", "request": "global setting", "params": { "key": "'time_flow_ratio'" }, "variable": "self.user.g0" },
+	{ "type": "request_post", "request": "global setting", "params": { "key": "'time_flow_ratio'", "value": "$$self.user.g0.value" }, "variable": "self.user.p" },
+	{ "type": "request_get", "request": "global setting", "params": { "key": "'time_flow_ratio'" }, "variable": "self.user.g1" })");
 		Script script(&Registry::Get().GetScriptFactory(), "");
 		script.ReadMilestones(path);
 		ScriptContext context;
@@ -1330,20 +1347,20 @@ namespace {
 			const ValueType* found = container ? container->FindValue(name) : nullptr;
 			return found ? ToString(*found) : string("<missing>");
 		};
-		const string picked = value(&script, "r.name");
+		const string picked = value(&script, "user.r.name");
 		const Citizen* citizen = world.populace->FindCitizenByName(picked);
-		run.Check(value(&script, "r") == "200" && citizen && citizen->IsActive() && citizen->GetRoom(),
+		run.Check(value(&script, "user.r") == "200" && citizen && citizen->IsActive() && citizen->GetRoom(),
 			"request_get random citizen: status 200 and an active citizen with a home", picked);
-		run.Check(value(&script, "home") == "200" && !value(&script, "home.address").empty() && value(&script, "home.address") != "<missing>",
-			"request_get citizen home: params evaluated from the previous request's result", value(&script, "home.address"));
-		run.Check(value(&script, "missing") == "404" && value(&script, "missing.error") != "<missing>",
-			"request_get: a failed request writes its status and the error text", value(&script, "missing.error"));
+		run.Check(value(&script, "user.home") == "200" && !value(&script, "user.home.address").empty() && value(&script, "user.home.address") != "<missing>",
+			"request_get citizen home: params evaluated from the previous request's result", value(&script, "user.home.address"));
+		run.Check(value(&script, "user.missing") == "404" && value(&script, "user.missing.error") != "<missing>",
+			"request_get: a failed request writes its status and the error text", value(&script, "user.missing.error"));
 		run.Check(value(context.global, "coretest_time") == "200" && value(context.global, "coretest_time.date") != "<missing>",
 			"request_get: a receiver without prefix is a global variable");
 		run.Check(context.system->FindValue("coretest_time") == nullptr && context.system->FindValue("coretest_time.date") == nullptr,
 			"request_get: a system. receiver is not written");
-		run.Check(value(&script, "p") == "200" && value(&script, "g1.value") == value(&script, "g0.value") && value(&script, "g0") == "200",
-			"request_post global setting: written and read back through script variables", value(&script, "g0.value"));
+		run.Check(value(&script, "user.p") == "200" && value(&script, "user.g1.value") == value(&script, "user.g0.value") && value(&script, "user.g0") == "200",
+			"request_post global setting: written and read back through script variables", value(&script, "user.g0.value"));
 		context.global->RemoveValue("coretest_time", true);
 
 		// 展平规则和清旧结果：固定响应，检查对象/数组/嵌套数组/长度/null，以及params的求值。
@@ -1351,27 +1368,27 @@ namespace {
 		ScriptContext flatContext;
 		flatContext.self = &flat;
 		flat.SetValue("k", ValueType(string("bgm")));
-		flat.SetValue("s.old", ValueType(1));
-		flat.SetValue("s.list[5].x", ValueType(1));
-		flat.SetValue("s_other", ValueType(1));
+		flat.SetValue("user.s.old", ValueType(1));
+		flat.SetValue("user.s.list[5].x", ValueType(1));
+		flat.SetValue("user.s_other", ValueType(1));
 		RecordingRequest recording;
 		recording.response = ParseJson(R"({"a": 1, "list": [{"x": "p"}, {"x": "q"}], "nested": [[1, 2]], "n": null, "f": 1.5, "b": true})");
-		RequestPostChange post("music track", R"({"track": "$$self.k", "n": 3, "arr": ["'a'", 2], "obj": {"z": "1 + 1"}})", "self.s");
+		RequestPostChange post("music track", R"({"track": "$$self.k", "n": 3, "arr": ["'a'", 2], "obj": {"z": "1 + 1"}})", "self.user.s");
 		Story::ApplyRequest(post, flatContext, recording);
 		run.Check(recording.lastPost && recording.lastType == "music track" && recording.lastParams["track"].AsString() == "bgm" &&
 			recording.lastParams["n"].AsInt() == 3 && recording.lastParams["arr"][0u].AsString() == "a" && recording.lastParams["arr"][1u].AsInt() == 2 &&
 			recording.lastParams["obj"]["z"].AsInt() == 2, "request_post: string leaves of params are evaluated, numbers kept", recording.lastParams.WriteCompact());
-		run.Check(value(&flat, "s") == "200" && value(&flat, "s.a") == "1" && value(&flat, "s.list") == "2" && value(&flat, "s.list[1].x") == "q" &&
-			value(&flat, "s.nested") == "1" && value(&flat, "s.nested[0]") == "2" && value(&flat, "s.nested[0][1]") == "2" &&
-			value(&flat, "s.f") == "1.5" && flat.FindValue("s.b") && ToBool(*flat.FindValue("s.b")) && flat.FindValue("s.n") == nullptr,
+		run.Check(value(&flat, "user.s") == "200" && value(&flat, "user.s.a") == "1" && value(&flat, "user.s.list") == "2" && value(&flat, "user.s.list[1].x") == "q" &&
+			value(&flat, "user.s.nested") == "1" && value(&flat, "user.s.nested[0]") == "2" && value(&flat, "user.s.nested[0][1]") == "2" &&
+			value(&flat, "user.s.f") == "1.5" && flat.FindValue("user.s.b") && ToBool(*flat.FindValue("user.s.b")) && flat.FindValue("user.s.n") == nullptr,
 			"request: the response is flattened under the receiver, arrays store their length");
-		run.Check(flat.FindValue("s.old") == nullptr && flat.FindValue("s.list[5].x") == nullptr && value(&flat, "s_other") == "1",
+		run.Check(flat.FindValue("user.s.old") == nullptr && flat.FindValue("user.s.list[5].x") == nullptr && value(&flat, "user.s_other") == "1",
 			"request: the previous result is cleared first, a same-prefix variable is kept");
 		recording.status = RequestStatus::Conflict;
 		recording.response = ParseJson(R"({"error": "busy"})");
-		RequestGetChange get("music track", "", "self.s");
+		RequestGetChange get("music track", "", "self.user.s");
 		Story::ApplyRequest(get, flatContext, recording);
-		run.Check(!recording.lastPost && value(&flat, "s") == "409" && value(&flat, "s.error") == "busy" && flat.FindValue("s.a") == nullptr,
+		run.Check(!recording.lastPost && value(&flat, "user.s") == "409" && value(&flat, "user.s.error") == "busy" && flat.FindValue("user.s.a") == nullptr,
 			"request: a failure replaces the old result with the status and error");
 
 		// puzzle_result用同一个展平函数，数组名本身也是长度。

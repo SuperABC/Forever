@@ -25,10 +25,21 @@ mod 在自己的 UE 插件里提供界面蓝图（HUD、面板、准星……）
 |---|---|
 | `GetOwnerActor()` | 打开这个界面的 Actor（载具 HUD 就是那辆车）。脚本打开的没有，返回空；Actor 已销毁也返回空。 |
 | `ApplyChange(change)` | 立即执行 Change，写法同 `UForeverChangeLibrary::ApplyChange`（`.script` 里 `"changes"` 的一个条目或数组）。 |
+| `EvaluateNumber(expression)` / `EvaluateString(expression)` / `EvaluateBool(expression)` | 读脚本里的值（2026-12-15），见下。 |
 | `CloseSelf()` | 关掉自己。 |
 | `initialFocus`（类默认值） | 控件名。以独占方式打开时，键盘焦点给这个控件。留空 = 不指定。 |
 
-`ApplyChange` 里的 `$$self`：脚本用 `open_widget` 打开的 = 执行 `open_widget` 的那个脚本；蓝图打开的 = 所有者 Actor 所属的脚本（规则同 `Mod/ForeverChangeLibrary.md`，载具就是它自己的脚本）。界面没有自己的 `$$local`，要用局部变量就对所有者 Actor 调 `UForeverChangeLibrary::SetLocalXxx`。
+### 读脚本变量（`EvaluateXxx`）
+
+- 参数是**脚本表达式**，写法同 Change 的字段：`$$self.hp / $$self.max_hp`（进度条）、`$$self.task_name`（文字）、`$$self.stage >= 3`（显示/隐藏）。不带前缀的是全局变量。
+- 在界面的 `Tick` 里调就行：解析结果按文本缓存，每次都读当时的值。
+- 变量归属和 `ApplyChange` 完全一样（见下一段）。`$$local` 是**所有者 Actor 用 `SetLocalXxx` 登记的值**，不是某次事件的字段：`.script` 里 `$$local` 指的是正在处理的那个事件，界面不在任何事件里，读不到；要显示事件带来的值，让脚本先 `set_value` 存进 `self.user.`。
+- 不存在的变量按 0 算（`EvaluateString` 得 `"0"`）；字符串转数字得 0，不会去解析内容；`EvaluateBool` 对数字是"不等于 0"，对字符串是"不为空"。
+- 表达式写错、除以零：得 0 / 空串 / false，日志里一条 `Evaluate(...)` 的 Warning，同一段文本只报一次。
+
+### 变量归属
+
+`$$self`（`ApplyChange` 和 `EvaluateXxx` 相同）：脚本用 `open_widget` 打开的 = 执行 `open_widget` 的那个脚本；武器 HUD = 那把武器的脚本；蓝图打开的 = 所有者 Actor 所属的脚本（规则同 `Mod/ForeverChangeLibrary.md`，载具就是它自己的脚本）。界面没有自己的 `$$local`，要用局部变量就对所有者 Actor 调 `UForeverChangeLibrary::SetLocalXxx`。
 
 发事件、读写局部变量这些没有包在界面类上：界面蓝图可以直接对 `GetOwnerActor()` 调 `UForeverChangeLibrary` 的函数。
 
@@ -46,7 +57,7 @@ mod 在自己的 UE 插件里提供界面蓝图（HUD、面板、准星……）
 - 显示/关闭的实现和"正显示着的 mod 界面"表都在 `AForeverPlayerController`（`ShowModWidget`/`HideModWidget`/`HideModWidgetsOfClass`/`HideModWidgetsOwnedBy`/`CloseModWidget`，见 `Player/ForeverPlayerController.md`）。本文件的两个类只是转发。
 - `UModWidgetLibrary::LoadWidgetClass(路径, 调用方名)`(只给 C++)：按资产路径加载界面类，路径不带 `.名字_C` 时自动补；`open_widget` 和武器 HUD 共用。
 - `open_widget`/`close_widget` 的执行在 `UForeverStoryFrameworkComponent::ApplyOpenWidget/ApplyCloseWidget`（求值路径、加载类、交给控制器）；字段见 `Dependence/story/change.md`。
-- 界面里的 `ApplyChange` 走 `UForeverStoryFrameworkComponent::ApplyChangeAs(所有者Actor, 脚本键, json)`。界面只存脚本的稳定键（字符串），不存脚本指针。
+- 界面里的 `ApplyChange` 走 `UForeverStoryFrameworkComponent::ApplyChangeAs(所有者Actor, 脚本键, json)`，`EvaluateXxx` 走 `EvaluateAs(所有者Actor, 脚本键, 表达式, 结果)`。界面只存脚本的稳定键（字符串），不存脚本指针。
 - 菜单关卡里没有 `AForeverPlayerController`，所有函数都是空操作。
 
 ## 怎么做一个界面蓝图
@@ -59,6 +70,7 @@ mod 在自己的 UE 插件里提供界面蓝图（HUD、面板、准星……）
 
 - 脚本打开的界面没有所有者 Actor：`GetOwnerActor()` 为空，也不会跟着谁自动关，要靠 `close_widget` 或界面自己 `CloseSelf`。
 - 独占界面开着时在界面以外的地方点鼠标，点击会落到游戏里（比如开火），焦点也会离开界面的控件。
+- 每次读值都要按脚本键找一次脚本。界面属于房间里物品的脚本时这一步要遍历房间找物品，别在每帧里读很多个。
 - 界面不进存档：读档后 HUD 会在玩家再次上车时显示，脚本打开的面板不会恢复。
 - 只支持单人（用的是第一个玩家控制器）。
 

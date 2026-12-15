@@ -181,7 +181,11 @@ namespace {
 		if (auto* forRange = ChangeCast<ForRangeChange>(change)) {
 			string key = forRange->GetVar();
 			const bool selfVar = key.rfind("self.", 0) == 0;
-			if (selfVar) key = key.substr(5);
+			Container* selfPool = nullptr;
+			if (selfVar) {
+				selfPool = FindWritableVariable(forRange->GetVar(), context, key, "for_range");
+				if (!selfPool) return;
+			}
 			else if (key.rfind("local.", 0) == 0) key = key.substr(6);
 			const int from = ToInt(EvaluateExpression(forRange->GetFrom(), context));
 			const int to = ToInt(EvaluateExpression(forRange->GetTo(), context));
@@ -192,7 +196,7 @@ namespace {
 				if (++iterations > 1000) break;
 				ScriptContext childContext = context;
 				ForRangeLocalEvent loopLocal(context.local, key, value);
-				if (selfVar) { if (context.self) context.self->SetValue(key, ValueType(value)); }
+				if (selfVar) selfPool->SetValue(key, ValueType(value));
 				else childContext.local = &loopLocal;
 				if (!forRange->GetUntil().empty() && EvaluateExpressionBool(forRange->GetUntil(), childContext)) break;
 				for (const Change* child : forRange->GetChanges()) ApplyCoreChange(world, child, childContext);

@@ -1,17 +1,17 @@
 {
 	// 向导林夏自己的脚本(scheduler_tutorial_guide的milestoneNames)。不带schedule_empty/citizen_common：没有测试选项，挨打也不逃跑。
-	//   - 被玩家打伤：指责一句(后台)。self.scold_cd是3现实秒冷却，连开几枪只说一次。
+	//   - 被玩家打伤：指责一句(后台)。self.user.scold_cd是3现实秒冷却，连开几枪只说一次。
 	//   - 被玩家打死：更严厉地指责，3现实秒后在tut_guide_room(主线记录的她当前所在房间)复活再补一句。被别人打死也复活，只是不指责玩家。
 	"milestones": [
 		{
 			"milestone": "guide_injured",
-			"triggers": [ { "type": "citizen_injured", "name": "$$self.name", "condition": "$$local.attacker == $$system.player.name && $$self.scold_cd != 1" } ],
+			"triggers": [ { "type": "citizen_injured", "name": "$$self.name", "condition": "$$local.attacker == $$system.player.name && $$self.user.scold_cd != 1" } ],
 			"visible": false,
 			"drop": "false",
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.scold_cd", "value": "1" },
+				{ "type": "set_value", "variable": "self.user.scold_cd", "value": "1" },
 				{ "type": "create_timer", "name": "\"guide_scold_cd\"", "time": "\"00:00:03\"", "mode": "\"real\"" }
 			],
 			"dialogs": [
@@ -31,7 +31,7 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.scold_cd", "value": "0" }
+				{ "type": "set_value", "variable": "self.user.scold_cd", "value": "0" }
 			],
 			"dialogs": [],
 			"subsequences": []
@@ -44,7 +44,7 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.killed_by_player", "value": "$$local.killer == $$system.player.name" },
+				{ "type": "set_value", "variable": "self.user.killed_by_player", "value": "$$local.killer == $$system.player.name" },
 				{ "type": "create_timer", "name": "\"guide_revive\"", "time": "\"00:00:03\"", "mode": "\"real\"" }
 			],
 			"dialogs": [
@@ -71,7 +71,7 @@
 			],
 			"dialogs": [
 				{
-					"condition": "$$self.killed_by_player",
+					"condition": "$$self.user.killed_by_player",
 					"list": [
 						{ "speaker": "$$self.name", "content": "\"我是来教你的，不是来给你当靶子的！在这座城里乱杀人，是要付出代价的。再有下次，我可不管你了！\"", "voice": "\"tut_guide_e711deaff378.mp3\"" }
 					]

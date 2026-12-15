@@ -4434,10 +4434,7 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 		}
 
 		string key;
-		VARIABLE_SCOPE scope = ResolveVariableName(record->GetVariable(), key);
-		Container* target = scope == VARIABLE_SCOPE_SELF ? context.self
-			: scope == VARIABLE_SCOPE_GLOBAL ? context.global : nullptr;
-		if (target) {
+		if (Container* target = FindWritableVariable(record->GetVariable(), context, key, "record_object")) {
 			// 结果按展平方式写在variable下(规则同request_get)：variable本身是地址，各kind的附加字段挂在它下面。
 			// 先整棵清掉上一次的结果(上次住户3个这次1个，不能留下[1]、[2])。
 			target->RemoveValue(key, true);
@@ -4461,7 +4458,6 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 				target->SetValue(key + ".residents", ValueType(residentCount));
 			}
 		}
-		else debugf(DebugLevel::Warning, "record_object cannot write read-only variable %s.\n", record->GetVariable().c_str());
 		return true;
 	}
 	case ChangeKind::RegisterDoor: {

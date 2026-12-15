@@ -80,7 +80,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 
 ## `SetValueChange`
 
-`variable`（要被赋值的变量名本身，不是内容，规则见`expression.md`的`ResolveVariableName`；只有`self.`和全局变量能写）+
+`variable`（要被赋值的变量名本身，不是内容，规则见`expression.md`的`ResolveVariableName`；只有`self.user.xxx`和全局变量能写，写别的打Warning并忽略）+
 `value`（DSL源码，求值后赋给对应变量池）。`Story::ApplyChange`里调`context.self->SetValue(...)`。
 
 ## `PlaceHolderChange`
@@ -190,7 +190,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
   脚本用`$$system.setting.<键>`读(下一帧同步)。主线脚本顶层的`global_settings`管开局初值。
 - `global_message`(message, category)：触发`global_message`事件广播，见`event.md`。`category`可选，字面量，逗号分隔多个：`main`/`organization`/`job`/`citizen`(市民日程脚本)/`vehicle`/`door`/`elevator`/`building`/`room`/`zone`/`asset`，限定只发给这几类脚本，写别的值解析时报错；不写=发给全部脚本(要遍历全城几千个岗位/日程/房间脚本，约35ms)，所以脚本应该写上。
 - `add_option`/`remove_option`(name, option, category)：给名字全局唯一的对象（门/电梯/市民/载具/资产/房间里的资产）增删交互选项，找不到静默忽略。`category`可选，字面量(不是表达式)：`citizen`/`vehicle`/`door`/`elevator`/`asset`，解析时写别的值会报错。指定后只有对应的域去找目标、场景里也只刷新那一类Actor；不写就保持旧行为，七个域各按名字试一遍(房间里的资产要遍历全部房间，每次约2ms)，所以脚本应该写上。
-- `for_range`(var, from, to, step可选默认1, until可选, do)：含两端；`until`(布尔表达式，2026-11-29)在每轮开始、循环变量写好之后求值，为真就结束整个循环(能用本轮的循环变量和上一轮子Change的结果，比如找到了就停：`"until": "$$tut_home != \"\""`)；本轮中途满足了条件，本轮剩下的子Change照常执行，要跳过就给它们写`condition`(子Change的`condition`就是continue)；循环变量默认写进循环体内的local（`$$local.<var>`，只在循环体内可见、不留在脚本变量里、不存档，外层事件字段照常可读）；`var`显式写`self.xxx`才写进脚本自己的变量池（`$$self.xxx`）；
+- `for_range`(var, from, to, step可选默认1, until可选, do)：含两端；`until`(布尔表达式，2026-11-29)在每轮开始、循环变量写好之后求值，为真就结束整个循环(能用本轮的循环变量和上一轮子Change的结果，比如找到了就停：`"until": "$$tut_home != \"\""`)；本轮中途满足了条件，本轮剩下的子Change照常执行，要跳过就给它们写`condition`(子Change的`condition`就是continue)；循环变量默认写进循环体内的local（`$$local.<var>`，只在循环体内可见、不留在脚本变量里、不存档，外层事件字段照常可读）；`var`显式写`self.user.xxx`才写进脚本自己的变量池（写`self.`下其它名字打Warning，整个循环不执行）；
   `AForeverFrameworkActor::ApplyChange`里有迭代次数上限（`kMaxForRangeIterations`），超出截断并打警告。
 
 ## 依赖关系
@@ -283,10 +283,10 @@ UE层执行(要记下执行它的脚本的稳定键)：`AForeverFrameworkActor::
 
 ## remove_value / deactivate_milestone(2026-11-28)
 - `remove_value`(variable，可选recursive)：`set_value`的反操作，把变量从变量池里**整个去掉**(之后读到的是"不存在"=0，不是空值)。`variable`是变量名本身，前缀规则同`set_value`：
-  `self.`=执行脚本自己的变量，没有前缀=全局变量，`system.`/`local.`只读(警告后忽略)。没有这个变量什么都不做。由`Story::ApplyChange`执行(`Container::RemoveValue`)。
-  `recursive`是布尔表达式(JSON写`true`/`false`也行)，省略=false：为真时连同它下面展平出来的变量一起删——名字是`变量名.xxx`或`变量名[yyy]...`的(`self.r.name`、`self.r.list[0].x`)，
-  `self.r_other`这种只是前缀相同的不算。删`request_get`的整个结果用它。
-  `{ "type": "remove_value", "variable": "self.flee_dest" }`、`{ "type": "remove_value", "variable": "self.r", "recursive": true }`
+  `self.user.xxx`=执行脚本自己的变量，没有前缀=全局变量，`self.`下其它名字、`system.`、`local.`只读(警告后忽略)。没有这个变量什么都不做。由`Story::ApplyChange`执行(`Container::RemoveValue`)。
+  `recursive`是布尔表达式(JSON写`true`/`false`也行)，省略=false：为真时连同它下面展平出来的变量一起删——名字是`变量名.xxx`或`变量名[yyy]...`的(`self.user.r.name`、`self.user.r.list[0].x`)，
+  `self.user.r_other`这种只是前缀相同的不算。删`request_get`的整个结果用它。
+  `{ "type": "remove_value", "variable": "self.user.flee_dest" }`、`{ "type": "remove_value", "variable": "self.user.r", "recursive": true }`
 - `deactivate_milestone`(milestone)：把执行脚本自己的一个里程碑从活动列表里去掉(不再触发)，之后可以被别的里程碑的`subsequences`重新激活。
   `milestone`是里程碑名字面量(不是表达式)；它本来就不在活动列表里什么都不做。由`Story::ApplyChange`执行(`Script::DeactivateMilestone`)。
   `{ "type": "deactivate_milestone", "milestone": "wait_reply" }`
@@ -307,19 +307,19 @@ UE层`AForeverFrameworkActor::ApplyTeleportPlayer`执行。
 脚本向Core发一次请求，和mod用的`RequestHandle`是同一套(全部请求类型、参数、响应见`Core/common/implement.md`)，结果写进脚本变量：
 
 ```json
-{ "type": "request_get", "request": "random citizen", "variable": "self.t" }
-{ "type": "request_get", "request": "citizen home", "params": { "name": "$$self.t.name" }, "variable": "self.home" }
+{ "type": "request_get", "request": "random citizen", "variable": "self.user.t" }
+{ "type": "request_get", "request": "citizen home", "params": { "name": "$$self.user.t.name" }, "variable": "self.user.home" }
 { "type": "request_get", "request": "resource files", "params": { "folder": "music", "extensions": ["mp3", "wav"] }, "variable": "songs" }
 { "type": "request_post", "request": "music track", "params": { "track": "bgm", "op": "play", "asset": "a.mp3" } }
 ```
 
 - `request`：请求类型字面量(两个词，不是表达式)。载入时对照路由表(`RequestImplement::GetTypes`/`PostTypes`)检查，没有这种类型、或者方法用错(`request_get`一个只能Post的`sms read`)都抛`DataException`。
 - `params`：可选，JSON对象，可以嵌套对象和数组。**字符串叶子都是表达式**(载入时检查语法)，执行时求值，结果按类型换成JSON的int/double/bool/string；数字/布尔叶子原样传。值里有空格的字面量照旧写成`'...'`。
-- `variable`：可选，接收变量名，前缀规则同`set_value`(`self.`/不带前缀=全局；`system.`/`local.`请求照发、结果丢掉并警告)。省略=只发请求不写结果。
-- **结果的写法**(`variable`=`self.t`)：先递归删掉上一次的结果(`RemoveValue(key, true)`，上次5项这次3项不会留下`[3]`/`[4]`)；`self.t`=状态码(int，200/400/404/405/409/503，见`Dependence/common/handle.md`)；
-  响应体用`FlattenJson`展平在它下面——对象成员`self.t.name`，数组`self.t.addresses`=长度、`self.t.addresses[0]`…，嵌套`self.t.list[0].x`、`self.t.m[0][1]`，null跳过。
-  失败时响应体是`{"error": ...}`，所以原因在`self.t.error`。脚本判断成功写`$$self.t == 200`，按下标读写`$$self.t.addresses[$$($$self.i)]`。
-- **同一个里程碑里按顺序执行**：后面的change执行时才求值，能读到前面请求刚写进去的结果(上面第二行用了第一行的`self.t.name`)。
+- `variable`：可选，接收变量名，能写哪些同`set_value`(`self.user.xxx`/不带前缀=全局；写别的请求照发、结果丢掉并警告)。省略=只发请求不写结果。
+- **结果的写法**(`variable`=`self.user.t`)：先递归删掉上一次的结果(`RemoveValue(key, true)`，上次5项这次3项不会留下`[3]`/`[4]`)；`self.user.t`=状态码(int，200/400/404/405/409/503，见`Dependence/common/handle.md`)；
+  响应体用`FlattenJson`展平在它下面——对象成员`self.user.t.name`，数组`self.user.t.addresses`=长度、`self.user.t.addresses[0]`…，嵌套`self.user.t.list[0].x`、`self.user.t.m[0][1]`，null跳过。
+  失败时响应体是`{"error": ...}`，所以原因在`self.user.t.error`。脚本判断成功写`$$self.user.t == 200`，按下标读写`$$self.user.t.addresses[$$($$self.user.i)]`。
+- **同一个里程碑里按顺序执行**：后面的change执行时才求值，能读到前面请求刚写进去的结果(上面第二行用了第一行的`self.user.t.name`)。
 - 执行：UE层`AForeverFrameworkActor::ApplyChangeUnguarded`现场构造`RequestImplement`(七个域，不注入截屏回调，所以脚本发`screen capture`拿到503)，交给`Story::ApplyRequest`(Core，只认`RequestHandle`接口，CoreTest直接测)。
 
 ## grant_vehicle（2026-12-13，取代Core写死的AssignVehicles）

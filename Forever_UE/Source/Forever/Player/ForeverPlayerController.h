@@ -194,7 +194,7 @@ public:
 
 	// ---- mod插件里的界面蓝图(UModWidget，见UI/ModWidget.md) ----
 	// 显示widgetClass。按"owner+类"识别，已经显示着就直接返回它。bModal=独占(显示鼠标、焦点给界面的initialFocus控件)。
-	// scriptKey：open_widget打开时是执行它的脚本的稳定键(界面里ApplyChange的$$self)，蓝图打开的留空。
+	// scriptKey：界面里$$self(ApplyChange/EvaluateXxx)是哪个脚本的稳定键。open_widget=执行它的脚本，武器HUD=武器的脚本；蓝图打开的留空，按owner找。
 	UModWidget* ShowModWidget(AActor* owner, TSubclassOf<UModWidget> widgetClass, bool bModal, const FString& scriptKey = FString());
 	// 关掉owner打开的widgetClass。
 	void HideModWidget(AActor* owner, TSubclassOf<UModWidget> widgetClass);

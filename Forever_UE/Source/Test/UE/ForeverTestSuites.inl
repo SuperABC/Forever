@@ -73,6 +73,40 @@ void UForeverTestSubsystem::RunComponentsSuite()
 		UForeverChangeLibrary::ClearLocals(Pawn);
 	}
 
+	// mod界面读脚本变量(UModWidget::EvaluateXxx)：直接用C++基类开一个界面，$$self=主线脚本，$$local=玩家Pawn登记的局部变量。
+	AForeverPlayerController* ForeverController = Cast<AForeverPlayerController>(Controller);
+	Script* MainScript = Actor->GetStory() ? Actor->GetStory()->GetMainScript() : nullptr;
+	if (ForeverController && ForeverController->GetPawn() && MainScript && Actor->GetStory()->GetGlobalScript()) {
+		APawn* Pawn = ForeverController->GetPawn();
+		UModWidget* Widget = ForeverController->ShowModWidget(Pawn, UModWidget::StaticClass(), false, TEXT("story.main"));
+		Check(Widget != nullptr, TEXT("components: a mod widget opens with a script key"));
+		if (Widget) {
+			Script* GlobalScript = Actor->GetStory()->GetGlobalScript();
+			GlobalScript->SetValue("widget_test_max", ValueType(8));
+			MainScript->SetValue("widget_test_hp", ValueType(6));
+			MainScript->SetValue("widget_test_name", ValueType(std::string("abc")));
+			UForeverChangeLibrary::SetLocalNumber(Pawn, TEXT("widget_bonus"), 2.f);
+			const double Ratio = Widget->EvaluateNumber(TEXT("($$self.widget_test_hp + $$local.widget_bonus) / $$widget_test_max"));
+			Check(Ratio == 1.0 && Widget->EvaluateString(TEXT("$$self.widget_test_name")) == TEXT("abc")
+				&& Widget->EvaluateBool(TEXT("$$self.widget_test_hp >= 6")) && !Widget->EvaluateBool(TEXT("$$self.widget_test_hp > 6")),
+				TEXT("components: a mod widget reads self, local and global script variables"), FString::Printf(TEXT("ratio %.3f"), Ratio));
+			MainScript->SetValue("widget_test_hp", ValueType(14));
+			Check(Widget->EvaluateNumber(TEXT("($$self.widget_test_hp + $$local.widget_bonus) / $$widget_test_max")) == 2.0,
+				TEXT("components: a mod widget reads the new value after the variable changed"));
+			Check(Widget->EvaluateNumber(TEXT("$$self.widget_test_missing")) == 0.0 && Widget->EvaluateNumber(TEXT("(1 +")) == 0.0
+				&& Widget->EvaluateString(TEXT("(1 +")).IsEmpty() && !Widget->EvaluateBool(TEXT("(1 +"))
+				&& Widget->EvaluateNumber(TEXT("1 / $$self.widget_test_missing")) == 0.0,
+				TEXT("components: a missing variable, a malformed expression and a division by zero read as the default"));
+			UForeverChangeLibrary::SetLocalString(Pawn, TEXT("name"), TEXT("x")); // 名字被事件名占用：警告并忽略
+			Check(Widget->EvaluateString(TEXT("$$local.name")).IsEmpty(), TEXT("components: a local registered as \"name\" is ignored"));
+			Widget->CloseSelf();
+			GlobalScript->RemoveValue("widget_test_max", false);
+			MainScript->RemoveValue("widget_test_hp", false);
+			MainScript->RemoveValue("widget_test_name", false);
+			UForeverChangeLibrary::ClearLocals(Pawn);
+		}
+	}
+
 	// 没有mod的pak因为蓝图接口版本不一致被拒绝挂载(只有打包版会挂pak；编辑器下这张表总是空的)。
 	if (UForeverModSubsystem* ModSubsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UForeverModSubsystem>() : nullptr) {
 		FString Rejected;
@@ -623,11 +657,11 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("global_message_main", true, [] { return new GlobalMessageChange("changes_test", "main"); });
 	Add("global_message_job", true, [] { return new GlobalMessageChange("changes_test", "job,organization"); });
 	Add("global_message_citizen", true, [] { return new GlobalMessageChange("changes_test", "citizen"); });
-	Add("set_value", true, [] { return new SetValueChange("self.changes_test", "1"); });
-	Add("remove_value", true, [] { return new RemoveValueChange("self.changes_test"); });
+	Add("set_value", true, [] { return new SetValueChange("self.user.changes_test", "1"); });
+	Add("remove_value", true, [] { return new RemoveValueChange("self.user.changes_test"); });
 	Add("global_setting", true, [] { return new GlobalSettingChange("time_flow_ratio", "10"); });
-	Add("request_get", true, [] { return new RequestGetChange("random citizen", "", "self.changes_request"); });
-	Add("request_post", true, [] { return new RequestPostChange("global setting", "{\"key\":\"'time_flow_ratio'\",\"value\":\"10\"}", "self.changes_request"); });
+	Add("request_get", true, [] { return new RequestGetChange("random citizen", "", "self.user.changes_request"); });
+	Add("request_post", true, [] { return new RequestPostChange("global setting", "{\"key\":\"'time_flow_ratio'\",\"value\":\"10\"}", "self.user.changes_request"); });
 	Add("add_option", true, [&] { return new AddOptionChange(Q(NameA), Q("changes_test_option")); }); // 不带category：每个域各找一遍(旧行为)
 	Add("remove_option", true, [&] { return new RemoveOptionChange(Q(NameA), Q("changes_test_option")); });
 	Add("add_option_citizen", bCitizens, [&] { return new AddOptionChange(Q(NameA), Q("changes_test_option"), "citizen"); });
@@ -651,7 +685,7 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("create_timer_citizen", bCitizens, [&] { return new CreateTimerChange("changes_test_timer_c", "23:00:00", "citizen", Q(NameA), "next"); });
 	Add("record_object", true, [&] { return new RecordObjectChange(Q("building"), Q("building_empty"), Q("first"), "changes_obj"); });
 	// for_range：容器本身的开销(10次循环，每次一个debug_print)。子Change归for_range持有，随它一起删。
-	Add("for_range", true, [] { return new ForRangeChange("self.changes_i", "0", "9", "1", { new DebugPrintChange("changes for_range") }); });
+	Add("for_range", true, [] { return new ForRangeChange("self.user.changes_i", "0", "9", "1", { new DebugPrintChange("changes for_range") }); });
 	// ---- 市民 ----
 	Add("npc_teleport", bCitizens, [&] { return new NPCTeleportChange(Q(NameA), Q(AddrB)); });
 	Add("npc_navigate", bCitizens, [&] { return new NPCNavigateChange(Q(NameA), Q(AddrB)); });

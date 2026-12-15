@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include <memory>
 #include <unordered_map>
 #include <string>
 #include <vector>
@@ -259,6 +260,9 @@ public:
 	// 同ApplyActorChange，但$$self可以直接用脚本的稳定键指定(scriptKey，open_widget打开的界面用)；scriptKey为空时
 	// 按caller解析。caller可以为空(没有局部变量、没有事件发送者)。
 	bool ApplyChangeAs(AActor* caller, const FString& scriptKey, const FString& changeJson);
+	// 求值一个脚本表达式(写法同Change的字段)，caller/scriptKey的含义和看到的变量同ApplyChangeAs，mod界面读脚本变量用。
+	// 解析结果按文本缓存，可以每帧调。语法错误/求值出错(除以零)返回false、out不变，同一段文本只报一次日志。
+	bool EvaluateAs(AActor* caller, const FString& scriptKey, const FString& expression, ValueType& out);
 	// 给caller所属的脚本发actor_event(name + caller的局部变量)。caller不属于任何脚本返回false。
 	bool SendActorEvent(AActor* caller, const FString& name);
 	// 正在处理的事件/Change是哪个Actor触发的(ApplyActorChange/SendActorEvent/NotifyVehicleAction期间有效)，没有返回nullptr。
@@ -394,6 +398,12 @@ private:
 	void OnScriptActorDestroyed(AActor* actor);
 	// 把caller的局部变量填进一个ActorEvent(当$$local用)。
 	void FillActorLocals(AActor* caller, ActorEvent& event);
+	// ApplyChangeAs/EvaluateAs共用的变量归属：填好locals(caller的局部变量)并组成上下文。locals要活得比返回值久。
+	ScriptContext MakeActorContext(AActor* caller, const FString& scriptKey, ActorEvent& locals);
+	// EvaluateAs按文本缓存的解析结果，超过kMaxCachedExpressions条整张清空(蓝图可能不停拼出新的文本)。
+	struct FCachedExpression;
+	std::unordered_map<std::string, std::shared_ptr<FCachedExpression>> expressionCache;
+	static constexpr int32 kMaxCachedExpressions = 256;
 	// ApplyActorChange解析出的Change按JSON文本缓存：有的Change执行后还会被保留指针(对话、延迟执行的)，不能用完就delete；
 	// EndPlay时统一释放。
 	std::unordered_map<std::string, std::vector<Change*>> actorChangeCache;

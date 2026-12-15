@@ -33,6 +33,7 @@
 #include "common/implement.h"
 #include "player/weapon.h"
 #include "story/event.h"
+#include "story/script.h"
 #include "player/player.h"
 #include "populace/citizen.h"
 
@@ -152,7 +153,9 @@ void UForeverWeaponComponent::UpdateHud() {
 	}
 	if (hudWidget.IsValid()) return;
 	if (AForeverPlayerController* controller = Cast<AForeverPlayerController>(ownerPawn->GetController())) {
-		hudWidget = controller->ShowModWidget(ownerPawn, hudClass, /*bModal=*/false);
+		// 所有者是拿枪的角色，没有所属脚本：把武器脚本的键传进去，HUD里的$$self就是武器自己的脚本。换枪会先CloseHud，键不会过期。
+		const Script* script = currentWeapon->GetScript();
+		hudWidget = controller->ShowModWidget(ownerPawn, hudClass, /*bModal=*/false, script ? FString(UTF8_TO_TCHAR(script->GetStableKey().c_str())) : FString());
 	}
 }
 

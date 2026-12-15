@@ -3,7 +3,7 @@
 	// home/workplace(房间地址)。game_start建两个当天的计时器，到时npc_navigate，再建次日的同名计时器。
 	// 9点出门去书店，18点回家。
 	// 到岗(npc_arrive)后给员工加"购物"选项，玩家操控的市民点它就open_shop弹商店界面，下班时移除。
-	// 上下班时刻每天随机(2026-12-12)：出门8:30~9:30，回家17:30~18:30(基准前后各30/30分钟)。随机数是$$system.random，先存进self.commute_home/commute_work再拼成"时:分:00"。
+	// 上下班时刻每天随机(2026-12-12)：出门8:30~9:30，回家17:30~18:30(基准前后各30/30分钟)。随机数是$$system.random，先存进self.user.commute_home/commute_work再拼成"时:分:00"。
 	"milestones": [
 		{
 			"milestone": "game_start",
@@ -13,10 +13,10 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.commute_home", "value": "(510 + $$system.random % 61) % 1440" },
-				{ "type": "create_timer", "name": "leave_home", "time": "$$self.commute_home / 60 + \":\" + $$self.commute_home % 60 + \":00\"", "mode": "next" },
-				{ "type": "set_value", "variable": "self.commute_work", "value": "(1050 + $$system.random % 61) % 1440" },
-				{ "type": "create_timer", "name": "leave_work", "time": "$$self.commute_work / 60 + \":\" + $$self.commute_work % 60 + \":00\"", "mode": "next" }
+				{ "type": "set_value", "variable": "self.user.commute_home", "value": "(510 + $$system.random % 61) % 1440" },
+				{ "type": "create_timer", "name": "leave_home", "time": "$$self.user.commute_home / 60 + \":\" + $$self.user.commute_home % 60 + \":00\"", "mode": "next" },
+				{ "type": "set_value", "variable": "self.user.commute_work", "value": "(1050 + $$system.random % 61) % 1440" },
+				{ "type": "create_timer", "name": "leave_work", "time": "$$self.user.commute_work / 60 + \":\" + $$self.user.commute_work % 60 + \":00\"", "mode": "next" }
 			],
 			"dialogs": [],
 			"subsequences": []
@@ -30,8 +30,8 @@
 			"goal": "",
 			"changes": [
 				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.workplace", "condition": "$$self.occupant != \"\"" },
-				{ "type": "set_value", "variable": "self.commute_home", "value": "(510 + $$system.random % 61) % 1440" },
-				{ "type": "create_timer", "name": "leave_home", "time": "$$self.commute_home / 60 + \":\" + $$self.commute_home % 60 + \":00\"", "mode": "next" }
+				{ "type": "set_value", "variable": "self.user.commute_home", "value": "(510 + $$system.random % 61) % 1440" },
+				{ "type": "create_timer", "name": "leave_home", "time": "$$self.user.commute_home / 60 + \":\" + $$self.user.commute_home % 60 + \":00\"", "mode": "next" }
 			],
 			"dialogs": [],
 			"subsequences": []
@@ -72,8 +72,8 @@
 			"changes": [
 				{ "type": "remove_option", "category": "citizen", "name": "$$self.occupant", "option": "购物", "condition": "$$self.occupant != \"\"" },
 				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.home", "condition": "$$self.occupant != \"\"" },
-				{ "type": "set_value", "variable": "self.commute_work", "value": "(1050 + $$system.random % 61) % 1440" },
-				{ "type": "create_timer", "name": "leave_work", "time": "$$self.commute_work / 60 + \":\" + $$self.commute_work % 60 + \":00\"", "mode": "next" }
+				{ "type": "set_value", "variable": "self.user.commute_work", "value": "(1050 + $$system.random % 61) % 1440" },
+				{ "type": "create_timer", "name": "leave_work", "time": "$$self.user.commute_work / 60 + \":\" + $$self.user.commute_work % 60 + \":00\"", "mode": "next" }
 			],
 			"dialogs": [],
 			"subsequences": []

@@ -25,7 +25,6 @@
 - [ ] **房屋与车辆的交易**：买卖、过户名下的房产和车辆，以及对应的 event 和 change（原来没实现的 `give_estate`/`remove_estate`/`give_vehicle`/`remove_vehicle` 已删）（`Core/player/asset.md`、`change.md`）。
 - [ ] **转账**：个人、组织、政府之间互相转账的 event 和 change（原来没实现的 `bank_transaction` change 和 `transaction_result` 事件已删）（`Core/society/ledger.md`、`event.md`、`change.md`）。
 - [ ] **截屏路径和默认存档路径可配置**：相机拍照现在存在临时目录 `<项目>/Saved/Photos/`（UE 层 `UForeverWeaponComponent::FireCustom` 注入的截屏回调里写死，打包版在用户本地应用数据目录下，玩家不好找、清缓存可能被删）；存档只有保存/读取时弹的文件对话框，默认文件名 `save.fsav`，没有默认目录。要在 config.json 里能指定游戏截屏目录和默认存档目录（不配时给一个合理的默认，比如"我的文档"下的游戏目录），截屏回调和存档对话框都读它（`ForeverWeaponComponent.md`、`Mod/ForeverSaveSubsystem.md`、`Core/common/config.md`）。
-- [ ] **蓝图读数据**：mod 界面蓝图(`UModWidget`)读不到脚本变量（`Forever/UI/ModWidget.md`）。
 - [ ] **公交车牌**：公交车上没有显示线路的车牌（`Core/traffic/route.md`、`VehicleElement.md`）。
 - [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorComponent.md`）。
 - [ ] **窗户 mesh**：窗户资产有问题已经去掉显示，现在门窗只是墙上的几何缺口（`building.md`、`ForeverBuildingFrameworkComponent.md`）。

@@ -47,7 +47,7 @@ public:
 
 	// 执行request_get/request_post：params的字符串叶子按context求值，按种类发Get/Post，然后把结果写进接收变量——
 	// 先RemoveValue(递归)清掉上一次的结果，变量本身写状态码，响应体用FlattenJson展平在它下面。接收变量为空只发不写，
-	// system./local.警告后不写。请求由调用方给(UE层/测试现场构造RequestImplement)，见story.md"脚本发请求"。
+	// 不能写的名字(self.user.以外的self.、system./local.)警告后不写。请求由调用方给(UE层/测试现场构造RequestImplement)，见story.md"脚本发请求"。
 	static void ApplyRequest(const RequestChange& change, const ScriptContext& context, RequestHandle& request);
 
 	// 占位：保持"每个Core域都有Tick"的形状，目前没有每帧逻辑。

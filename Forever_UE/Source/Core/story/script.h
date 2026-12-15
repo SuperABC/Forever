@@ -168,6 +168,11 @@ class Player;
 class Script;
 struct SaveWorld;
 
+// Change往脚本变量里写(set_value/remove_value/request_*/record_object/for_range的变量名)时统一用它找目标：返回要写的变量池，
+// outKey=池里的变量名。脚本只能写自己的self.user.xxx和全局变量；self.下其它名字(name/address/task……)由程序维护，
+// 和system./local.一样只读：打一条警告返回nullptr。context里没有对应的池也返回nullptr。who=Change类型，进警告。
+Container* FindWritableVariable(const std::string& name, const ScriptContext& context, std::string& outKey, const char* who);
+
 // 全部Script的运行时状态的存档读写(段名SAVE_SECTION_SCRIPTS，定义在common/save.h)：每个Script
 // 的里程碑premise、活动里程碑、变量、ScriptMod自己的状态。Script本身不在这里创建——各自的持有者
 // (门/组织/岗位/Scheduler/车辆/Story)读档时已经按原来的方式建好了Script(读同样的.script文件)，

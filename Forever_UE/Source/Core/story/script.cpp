@@ -165,6 +165,22 @@ ScriptMod* Script::GetMod() const {
 	return mod;
 }
 
+Container* FindWritableVariable(const string& name, const ScriptContext& context, string& outKey, const char* who) {
+	static const string userPrefix = "user.";
+	switch (ResolveVariableName(name, outKey)) {
+	case VARIABLE_SCOPE_GLOBAL:
+		return context.global;
+	case VARIABLE_SCOPE_SELF:
+		if (outKey.size() > userPrefix.size() && outKey.compare(0, userPrefix.size(), userPrefix) == 0) return context.self;
+		break;
+	default:
+		break;
+	}
+	debugf(DebugLevel::Warning, "%s cannot write variable %s: scripts can only write self.user.xxx and global variables, ignored.\n",
+		who, name.c_str());
+	return nullptr;
+}
+
 const ValueType* Script::FindValue(const string& name) const {
 	if (randomSource && name == "random") {
 		CORE_RANDOM_SCOPE("core.story");

@@ -6,7 +6,7 @@
 #       - BeginPlay：不和发射者碰撞
 #       - Tick：沿速度方向加速，到 MAX_SPEED 为止(ProjectileMovement 本身没有加速度)
 #       - 撞到东西：登记局部变量 position/normal/center -> ApplyChange(爆炸特效+爆炸声+范围伤害) -> 销毁自己。
-#         范围伤害的凶手/武器取 $$self.shooter/$$self.weapon：$$self 是发射它的 weapon_rpg 脚本(spawn_actor 生成时登记)，那里开火时记下的
+#         范围伤害的凶手/武器取 $$self.user.shooter/$$self.user.weapon：$$self 是发射它的 weapon_rpg 脚本(spawn_actor 生成时登记)，那里开火时记下的
 #       - 飞了 LIFE_SECONDS 秒还没撞到东西就自己消失(不爆炸)
 # 脚本(Forever_Mod/Test/Resource/weapon_rpg.script)只负责开火：记开火者、发射声、spawn_actor 放出这个蓝图。
 #
@@ -36,7 +36,7 @@ HIT_CHANGES = (
     '[ { "type": "spawn_effect", "effect": "\\"/Test/T-34-85/Effects/BP_ShellExplosion\\"", "position": "$$local.position", "normal": "$$local.normal" },'
     ' { "type": "sound_effect", "sound": "\\"' + ROOT + '/Sound/rocket_explosion\\"", "position": "$$local.position" },'
     ' { "type": "area_damage", "position": "$$local.center", "radius": "800", "damage": "250", "occlusion": "true", "power": "1",'
-    ' "source": "$$self.shooter", "weapon": "$$self.weapon" } ]')
+    ' "source": "$$self.user.shooter", "weapon": "$$self.user.weapon" } ]')
 
 
 def log(text):

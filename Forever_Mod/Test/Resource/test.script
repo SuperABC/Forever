@@ -39,7 +39,7 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.death_count", "value": "$$self.death_count + 1" }
+				{ "type": "set_value", "variable": "self.user.death_count", "value": "$$self.user.death_count + 1" }
 			],
 			"dialogs": [],
 			"subsequences": []
@@ -56,7 +56,7 @@
 			"dialogs": [
 				{
 					"list": [
-						{ "speaker": "$$local.name", "content": "\"这是我第\" + $$self.death_count + \"次死亡\"", "background": 4 }
+						{ "speaker": "$$local.name", "content": "\"这是我第\" + $$self.user.death_count + \"次死亡\"", "background": 4 }
 					]
 				}
 			],

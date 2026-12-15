@@ -10,6 +10,7 @@
   - `IsAiming()`：正在用武器瞄准(按住右键)，投掷物瞄准不算；
   - `GetCurrentAmmo()`、`GetMagazineCapacity()`(0=不用弹药，相机)、`GetReserveAmmo()`(背包里这把武器的备弹，按`ammoType`数)；
   - `IsReloading()`、`GetReloadProgress()`(0~1)。
+- **读武器脚本的变量**(2026-12-15)：HUD里的`$$self`(`EvaluateNumber`等、`ApplyChange`，见`UI/ModWidget.md`)是这把武器自己的脚本。拿枪的角色没有所属脚本，所以由`UForeverWeaponComponent::UpdateHud`把武器脚本的键传给`ShowModWidget`；武器没有脚本时`$$self`为空。
 - **开火回调`OnFire()`**(`BlueprintImplementableEvent`，基类空实现)：`UForeverWeaponComponent::Fire()`通过瞄准/冷却/弹药检查后、射线或截屏之前调一次(霰弹枪一次开火多颗弹丸也只一次)，在同一帧的游戏线程里，所以蓝图在这里改画面能赶上这一帧的渲染和截图。蓝图按需重写。
 - **蓝图自己拉数据**：同载具HUD(`WBP_TankHud`)，在Tick里调上面的函数更新控件，不做数据绑定。
 - **谁来开关**：`UForeverWeaponComponent`(见`Player/ForeverWeaponComponent.md`"HUD")。装备时按路径加载类(`UModWidgetLibrary::LoadWidgetClass`)，每帧看"有武器且角色正被玩家操控"决定显示还是关掉，经`AForeverPlayerController::ShowModWidget`/`CloseModWidget`，所有者是角色、非独占(不碰输入)。路径对应的蓝图不是`UWeaponHudWidget`子类时照样显示，只打一条Warning(读数函数用不了)。

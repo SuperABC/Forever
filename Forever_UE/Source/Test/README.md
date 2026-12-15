@@ -39,7 +39,7 @@ Source\Test\run_tests.bat [quick|full] [core|ue|package|all]
 ## UE 管线
 `UnrealEditor-Cmd Forever.uproject Source/Test/config.json -game -nullrhi -unattended -ForeverTest=boot,perform [-ForeverTestPerfSeconds=N] [-ForeverTestOut=dir]`。`UForeverTestSubsystem` 只在带 `-ForeverTest=` 时创建，等 `AForeverFrameworkActor::IsInitialGenerationDone()`，跑套件，写 `ue_<suite>.json`，以失败数为退出码。模块在 `Forever.uproject`(Developer 类型)和两个 Target(Shipping 不带)里注册。
 - boot：Core 各域生成、建筑/市民/车辆计数、无漏包随机(含 UE 层)、各类 Actor 数、内存。账本为0和线路站间检查在 CoreTest world 套件。
-- components：每栋建筑一个 BuildingElement、流式市民数有界、方向光为 Movable、UE NavigationSystem 关闭、玩家有 Pawn、各 FrameworkComponent 齐全。
+- components：每栋建筑一个 BuildingElement、流式市民数有界、方向光为 Movable、UE NavigationSystem 关闭、玩家有 Pawn、各 FrameworkComponent 齐全。mod 界面读脚本变量(`UModWidget::EvaluateNumber/String/Bool`，2026-12-15)：三种变量归属、带运算、变量改了读到新值，不存在的变量/写错的表达式/除以零得默认值。
 - detour(市民绕开停着的车，2026-12-15，无渲染)：挑一条 45 米以上的直的地面车道(不是路口连线)，时钟几乎停住，玩家站到车道一头外面，市民从那头往另一头走，依次三种情形。head-on：车从对面沿同一条线开过来，两边都要在 50 秒内到头(不绕的话车一直停着让行、人一直顶着，谁也到不了)；walled：车停在中间、中间的路点正好在车底下，市民选定一侧后就在那侧立一堵墙，必须跳过路点、退回来从另一侧过去；covered：终点在车底下，市民要停在车身侧面等，15 秒后拿走车再走到终点。车用任意一辆没有 Actor 的 "car" 类载具，必须 `Init` 绑上 Core 车，否则 `PushNearbyCharacters` 不生效、人会直接穿过车。
 - saveload：SaveToFile → RequestLoad → 等新世界生成完，比对市民/建筑/车辆/组织数、账本为0、日期。
 - commute(场景2：上班时间大量市民寻路)：`BeginTimeSkip` 跳到 08:59(岗位脚本的 `leave_home` 计时器在 08:00/09:00/10:00 整点触发，09:00 这一波人最多)，时间流速调到 1(现实 1 秒=游戏 1 分钟)，采样 max(PerfSeconds,20) 秒：09:00 一大批市民同时寻路出门。记帧时间分布、异步寻路队列峰值、同时在路上的人数峰值(`commute.peak_walking_citizens`)、排空耗时、账本为0；检查采样覆盖到 09:00、确实有人在走。2026-11-29 以前是 07:50 出发、流速 60(现实 1 秒=游戏 1 小时)跑到 09:00，实际只采到 1 秒多、而且在 09:00 那一波出门之前就结束了。必须带渲染运行：跳时间要等黑屏渐变 widget 的 Tick，`-nullrhi` 下渐变不会完成，跳时间会一直卡住(超时失败)。

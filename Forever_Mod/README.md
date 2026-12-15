@@ -203,7 +203,7 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 - **脚本里打开**：`.script`里用`open_widget`/`close_widget`两个Change(`Forever_UE/Source/Dependence/story/change.md`)，`widget`字段写界面蓝图的路径。
 - **武器的HUD**：武器mod的C++里填`hudWidgetPath`，界面蓝图父类选`WeaponHudWidget`，见下一节"用mod提供武器(含HUD)"。
 
-**界面蓝图里能用的**(父类`ModWidget`提供)：`GetOwnerActor()`拿到打开它的Actor(HUD里就是那辆车，可以读它的速度等)；`ApplyChange(json)`直接执行任意Change；`CloseSelf()`关掉自己；类默认值`Initial Focus`填一个控件名，独占方式打开时键盘焦点给它。
+**界面蓝图里能用的**(父类`ModWidget`提供)：`GetOwnerActor()`拿到打开它的Actor(HUD里就是那辆车，可以读它的速度等)；`ApplyChange(json)`直接执行任意Change；`EvaluateNumber`/`EvaluateString`/`EvaluateBool(表达式)`读脚本变量(如`$$self.hp / $$self.max_hp`，在`Tick`里调来更新进度条和文字)；`CloseSelf()`关掉自己；类默认值`Initial Focus`填一个控件名，独占方式打开时键盘焦点给它。
 
 **独占不独占**：`bModal`(脚本里是`modal`字段，默认true)为真时显示鼠标、焦点给界面；为假时只是叠在画面上(HUD、准星)。独占界面开着时游戏输入不屏蔽，键盘照样能开车。
 

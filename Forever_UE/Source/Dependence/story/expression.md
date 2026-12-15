@@ -16,14 +16,17 @@
 
   | 写法 | 变量池 | 槽位 | 脚本能不能写 |
   |---|---|---|---|
-  | `self.x` | 当前脚本自己的变量 | `Container* self` | 能 |
+  | `self.x` | 当前脚本自己的变量 | `Container* self` | 只能写`self.user.x`(2026-12-15)，其余由程序维护、只读 |
   | `system.x` | 系统变量(Story的`systemScript`) | `Container* system` | 不能，只由C++写 |
   | `local.x` | 当前事件的字段(`GetLocalValue`) | `const Event* local` | 不能 |
   | **没有这三个前缀** | 全局变量(Story的`globalScript`) | `Container* global` | 能 |
 
   只有点号是分隔符，去掉前缀剩下的是变量名；没有前缀时整个名字(含下划线)就是变量名：`$$test`、
   `$$fuck_mona`、`$$self_x`读的都是全局变量。
-  `ResolveVariableName`同时被读（`$$x`）和写（`set_value`的`variable`）使用，写时只有`self`和全局能写。
+  `ResolveVariableName`同时被读（`$$x`）和写（`set_value`的`variable`）使用，写时只有`self.user.`开头的和全局能写。
+- **`self`的写入限制**(2026-12-15)：`self.name`/`self.address`/`self.task`……这些由程序写入，脚本拿它们按名字、地址找对象，被改掉会找不到自己或作用到别人身上。所以Change只能写`self.user.xxx`(脚本自己用的变量都放在这下面)和全局变量，
+  写`self.`下其它名字、`system.`、`local.`都打一条Warning并忽略(读不受限)。五类会写变量的Change(`set_value`/`remove_value`/`request_get`·`request_post`/`record_object`/`for_range`)都用Core的`FindWritableVariable`(`Core/story/script.h`)判断；
+  蓝图的`SetLocalXxx`只写`$$local`，要写`self`只能经`ApplyChange`执行这些Change，限制相同。C++(Core和mod)直接调`Script::SetValue`不受限。
 - **`.`点号本身不参与分词**——`.`落在"既不是空白/引号/运算符/括号"的默认分支，和字母数字
   下划线一样被当成标识符的一部分，`$$self.name`会被分词成一个完整token`"self.name"`，不需要
   为点号写任何特判逻辑。`VariableExpression::Evaluate`按`ResolveVariableName`

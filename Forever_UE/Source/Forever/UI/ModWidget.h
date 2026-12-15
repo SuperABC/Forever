@@ -22,6 +22,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Forever|Widget")
 	bool ApplyChange(const FString& change);
 
+	// 读脚本里的值：expression是脚本表达式，写法同Change的字段("$$self.hp / $$self.max_hp"、"$$system.xxx"、"$$local.xxx"，
+	// 不带前缀的是全局变量)，变量归属同ApplyChange。可以每帧调。变量不存在按0算(EvaluateString得"0")；
+	// 表达式写错、求值出错(除以零)得0/空串/false，日志里报一次。
+	UFUNCTION(BlueprintPure, Category = "Forever|Widget")
+	double EvaluateNumber(const FString& expression) const;
+	UFUNCTION(BlueprintPure, Category = "Forever|Widget")
+	FString EvaluateString(const FString& expression) const;
+	UFUNCTION(BlueprintPure, Category = "Forever|Widget")
+	bool EvaluateBool(const FString& expression) const;
+
 	// 关掉自己。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Widget")
 	void CloseSelf();
@@ -31,7 +41,7 @@ public:
 	FName initialFocus;
 
 	// ---- 主程序用 ----
-	// 显示之前由AForeverPlayerController填好。scriptKey是所属脚本的稳定键(只有open_widget打开的有)。
+	// 显示之前由AForeverPlayerController填好。scriptKey是所属脚本的稳定键(open_widget打开的、武器HUD有)。
 	void SetupModWidget(AActor* owner, const FString& scriptKey, bool bModal);
 	bool IsModal() const { return bModalWidget; }
 	// 打开时指定过所有者(不管它现在还在不在)。

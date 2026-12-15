@@ -25,9 +25,9 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.stopped", "value": "0" },
-				{ "type": "set_value", "variable": "self.aboard", "value": "0" },
-				{ "type": "set_value", "variable": "self.running", "value": "0" },
+				{ "type": "set_value", "variable": "self.user.stopped", "value": "0" },
+				{ "type": "set_value", "variable": "self.user.aboard", "value": "0" },
+				{ "type": "set_value", "variable": "self.user.running", "value": "0" },
 				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "驾驶", "condition": "$$self.on_route == 0" }
 			],
 			"dialogs": [],
@@ -54,7 +54,7 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.running", "value": "1" },
+				{ "type": "set_value", "variable": "self.user.running", "value": "1" },
 				{ "type": "remove_option", "category": "vehicle", "name": "$$self.name", "option": "驾驶" },
 				{ "type": "remove_option", "category": "vehicle", "name": "$$self.name", "option": "测试运行" },
 				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "停止运行" },
@@ -71,7 +71,7 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.running", "value": "0" },
+				{ "type": "set_value", "variable": "self.user.running", "value": "0" },
 				{ "type": "remove_option", "category": "vehicle", "name": "$$self.name", "option": "停止运行" },
 				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "驾驶" },
 				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "测试运行" },
@@ -88,9 +88,9 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.stopped", "value": "1" },
-				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "上车", "condition": "$$self.aboard == 0" },
-				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "下车", "condition": "$$self.aboard == 1" }
+				{ "type": "set_value", "variable": "self.user.stopped", "value": "1" },
+				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "上车", "condition": "$$self.user.aboard == 0" },
+				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "下车", "condition": "$$self.user.aboard == 1" }
 			],
 			"dialogs": [],
 			"subsequences": []
@@ -103,7 +103,7 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.stopped", "value": "0" },
+				{ "type": "set_value", "variable": "self.user.stopped", "value": "0" },
 				{ "type": "remove_option", "category": "vehicle", "name": "$$self.name", "option": "上车" },
 				{ "type": "remove_option", "category": "vehicle", "name": "$$self.name", "option": "下车" }
 			],
@@ -144,9 +144,9 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.aboard", "value": "1" },
+				{ "type": "set_value", "variable": "self.user.aboard", "value": "1" },
 				{ "type": "remove_option", "category": "vehicle", "name": "$$self.name", "option": "上车" },
-				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "下车", "condition": "$$self.stopped == 1" }
+				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "下车", "condition": "$$self.user.stopped == 1" }
 			],
 			"dialogs": [],
 			"subsequences": []
@@ -159,9 +159,9 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.aboard", "value": "0" },
+				{ "type": "set_value", "variable": "self.user.aboard", "value": "0" },
 				{ "type": "remove_option", "category": "vehicle", "name": "$$self.name", "option": "下车" },
-				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "上车", "condition": "$$self.stopped == 1" }
+				{ "type": "add_option", "category": "vehicle", "name": "$$self.name", "option": "上车", "condition": "$$self.user.stopped == 1" }
 			],
 			"dialogs": [],
 			"subsequences": []

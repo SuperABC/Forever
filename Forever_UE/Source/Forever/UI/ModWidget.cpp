@@ -14,6 +14,13 @@ namespace {
 		UWorld* world = context ? context->GetWorld() : nullptr;
 		return world ? Cast<AForeverPlayerController>(world->GetFirstPlayerController()) : nullptr;
 	}
+
+	UForeverStoryFrameworkComponent* FindStory(const UObject* context) {
+		UWorld* world = context ? context->GetWorld() : nullptr;
+		AForeverFrameworkActor* framework = world ? Cast<AForeverFrameworkActor>(
+			UGameplayStatics::GetActorOfClass(world, AForeverFrameworkActor::StaticClass())) : nullptr;
+		return framework ? framework->GetStoryFramework() : nullptr;
+	}
 }
 
 AActor* UModWidget::GetOwnerActor() const
@@ -23,12 +30,29 @@ AActor* UModWidget::GetOwnerActor() const
 
 bool UModWidget::ApplyChange(const FString& change)
 {
-	UWorld* world = GetWorld();
-	if (!world) return false;
-	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
-		UGameplayStatics::GetActorOfClass(world, AForeverFrameworkActor::StaticClass()));
-	UForeverStoryFrameworkComponent* story = framework ? framework->GetStoryFramework() : nullptr;
+	UForeverStoryFrameworkComponent* story = FindStory(this);
 	return story && story->ApplyChangeAs(ownerActor.Get(), ownerScriptKey, change);
+}
+
+double UModWidget::EvaluateNumber(const FString& expression) const
+{
+	UForeverStoryFrameworkComponent* story = FindStory(this);
+	ValueType value;
+	return story && story->EvaluateAs(ownerActor.Get(), ownerScriptKey, expression, value) ? ToDouble(value) : 0.0;
+}
+
+FString UModWidget::EvaluateString(const FString& expression) const
+{
+	UForeverStoryFrameworkComponent* story = FindStory(this);
+	ValueType value;
+	return story && story->EvaluateAs(ownerActor.Get(), ownerScriptKey, expression, value) ? FString(UTF8_TO_TCHAR(ToString(value).c_str())) : FString();
+}
+
+bool UModWidget::EvaluateBool(const FString& expression) const
+{
+	UForeverStoryFrameworkComponent* story = FindStory(this);
+	ValueType value;
+	return story && story->EvaluateAs(ownerActor.Get(), ownerScriptKey, expression, value) && ToBool(value);
 }
 
 void UModWidget::CloseSelf()

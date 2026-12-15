@@ -248,7 +248,7 @@ bool EvaluateExpressionBool(const std::string& source, const ScriptContext& cont
 
 // 变量所在的变量池。
 enum VARIABLE_SCOPE : int {
-	VARIABLE_SCOPE_SELF,   // 当前脚本自己的变量(self.前缀)，脚本可读可写
+	VARIABLE_SCOPE_SELF,   // 当前脚本自己的变量(self.前缀)，脚本只能写self.user.xxx，其余由程序维护、只读
 	VARIABLE_SCOPE_SYSTEM, // 系统变量(system.前缀)，脚本只读，只由C++写
 	VARIABLE_SCOPE_LOCAL,  // 当前事件的字段(local.前缀)，只读
 	VARIABLE_SCOPE_GLOBAL, // 全局变量(没有前缀)，脚本可读可写

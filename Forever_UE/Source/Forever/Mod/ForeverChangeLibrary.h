@@ -30,6 +30,7 @@ public:
 	// 登记caller的局部变量，之后ApplyChange的表达式和SendScriptEvent的事件里用$$local.<name>读。
 	// 一直保留到再次设置同名变量、ClearLocals或caller销毁。向量同时提供"(x, y, z)"字符串形式($$local.name，
 	// 可以直接填给position/direction/normal字段)和$$local.name.x/.y/.z分量。
+	// 变量名不能叫name(被事件名占用)：打一条Warning，不登记。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Script", meta = (DefaultToSelf = "caller"))
 	static void SetLocalString(AActor* caller, const FString& name, const FString& value);
 	UFUNCTION(BlueprintCallable, Category = "Forever|Script", meta = (DefaultToSelf = "caller"))

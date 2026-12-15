@@ -46,6 +46,7 @@
 #include "story/dialog.h"
 #include "story/change.h"
 #include "story/event.h"
+#include "story/expression.h"
 #include "society/society.h"
 #include "society/organization.h"
 #include "society/job.h"
@@ -578,22 +579,34 @@ Script* UForeverStoryFrameworkComponent::ResolveActorScript(AActor* caller) {
 	return nullptr;
 }
 
+namespace {
+	// 登记的局部变量名能不能用：name被actor_event自己的事件名占用(ActorEvent::GetLocalValue)，登记了也读不到，警告并忽略。
+	bool IsValidLocalName(const AActor* caller, const FString& name) {
+		if (name.IsEmpty()) return false;
+		if (name.Equals(TEXT("name"), ESearchCase::CaseSensitive)) {
+			UE_LOG(LogTemp, Warning, TEXT("SetLocal(%s): \"name\" is reserved ($$local.name is the event name), ignored. Use another name."), *GetNameSafe(caller));
+			return false;
+		}
+		return true;
+	}
+}
+
 void UForeverStoryFrameworkComponent::SetActorLocal(AActor* caller, const FString& name, const FString& value) {
-	if (!caller || name.IsEmpty()) return;
+	if (!caller || !IsValidLocalName(caller, name)) return;
 	FActorLocal& local = GetActorState(caller).locals.FindOrAdd(name);
 	local.kind = FActorLocal::EKind::String;
 	local.text = value;
 }
 
 void UForeverStoryFrameworkComponent::SetActorLocal(AActor* caller, const FString& name, double value) {
-	if (!caller || name.IsEmpty()) return;
+	if (!caller || !IsValidLocalName(caller, name)) return;
 	FActorLocal& local = GetActorState(caller).locals.FindOrAdd(name);
 	local.kind = FActorLocal::EKind::Number;
 	local.number = value;
 }
 
 void UForeverStoryFrameworkComponent::SetActorLocal(AActor* caller, const FString& name, const FVector& value) {
-	if (!caller || name.IsEmpty()) return;
+	if (!caller || !IsValidLocalName(caller, name)) return;
 	FActorLocal& local = GetActorState(caller).locals.FindOrAdd(name);
 	local.kind = FActorLocal::EKind::Vector;
 	local.vector = value;
@@ -614,6 +627,52 @@ void UForeverStoryFrameworkComponent::FillActorLocals(AActor* caller, ActorEvent
 		case FActorLocal::EKind::Vector: event.SetVec3(name, pair.Value.vector.X, pair.Value.vector.Y, pair.Value.vector.Z); break;
 		}
 	}
+}
+
+ScriptContext UForeverStoryFrameworkComponent::MakeActorContext(AActor* caller, const FString& scriptKey, ActorEvent& locals) {
+	FillActorLocals(caller, locals);
+	ScriptContext context;
+	context.self = scriptKey.IsEmpty() ? ResolveActorScript(caller) : FindScriptByKey(string(TCHAR_TO_UTF8(*scriptKey)));
+	context.system = story->GetSystemScript();
+	context.global = story->GetGlobalScript();
+	context.local = &locals;
+	return context;
+}
+
+struct UForeverStoryFrameworkComponent::FCachedExpression {
+	Expression expression;
+	bool bParsed = false;
+	bool bReported = false; // 求值出错已经报过一次
+};
+
+bool UForeverStoryFrameworkComponent::EvaluateAs(AActor* caller, const FString& scriptKey, const FString& expression, ValueType& out) {
+	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::EvaluateAs")
+	if (!story || expression.IsEmpty()) return false;
+	const string text = TCHAR_TO_UTF8(*expression);
+	auto found = expressionCache.find(text);
+	if (found == expressionCache.end()) {
+		if (expressionCache.size() >= kMaxCachedExpressions) expressionCache.clear();
+		auto entry = make_shared<FCachedExpression>();
+		entry->bParsed = entry->expression.Parse(text); // 写错了也缓存，不会每帧重新解析、重新报
+		if (!entry->bParsed) {
+			UE_LOG(LogTemp, Warning, TEXT("Evaluate(%s): invalid expression \"%s\""), *GetNameSafe(caller), *expression);
+		}
+		found = expressionCache.emplace(text, move(entry)).first;
+	}
+	FCachedExpression& cached = *found->second;
+	if (!cached.bParsed) return false;
+
+	ActorEvent locals;
+	const ScriptContext context = MakeActorContext(caller, scriptKey, locals);
+	ErrorReport report;
+	const bool bEvaluated = GuardData([&]() { out = cached.expression.EvaluateValue(context); }, report);
+	if (!bEvaluated && !cached.bReported) {
+		cached.bReported = true;
+		UE_LOG(LogTemp, Warning, TEXT("Evaluate(%s) \"%s\": %s"), *GetNameSafe(caller), *expression, UTF8_TO_TCHAR(report.ToLine().c_str()));
+	}
+	return bEvaluated;
+	CORE_GUARD_END
+	return false;
 }
 
 bool UForeverStoryFrameworkComponent::ApplyActorChange(AActor* caller, const FString& changeJson) {
@@ -655,12 +714,7 @@ bool UForeverStoryFrameworkComponent::ApplyChangeAs(AActor* caller, const FStrin
 	if (cached->second.empty()) return false;
 
 	ActorEvent locals;
-	FillActorLocals(caller, locals);
-	ScriptContext context;
-	context.self = scriptKey.IsEmpty() ? ResolveActorScript(caller) : FindScriptByKey(string(TCHAR_TO_UTF8(*scriptKey)));
-	context.system = story->GetSystemScript();
-	context.global = story->GetGlobalScript();
-	context.local = &locals;
+	const ScriptContext context = MakeActorContext(caller, scriptKey, locals);
 	TGuardValue<TWeakObjectPtr<AActor>> senderScope(eventSender, caller);
 	// 拷一份指针再遍历：执行过程中可能再次进到这里(Change又生成Actor、Actor的BeginPlay又调ApplyChange)，缓存表会增长。
 	const vector<Change*> changes = cached->second;
@@ -2190,6 +2244,7 @@ void UForeverStoryFrameworkComponent::EndPlay(const EEndPlayReason::Type EndPlay
 		for (Change* change : entry.second) delete change;
 	}
 	actorChangeCache.clear();
+	expressionCache.clear();
 	actorStates.Reset();
 	if (UWorld* world = GetWorld()) world->GetTimerManager().ClearTimer(backgroundTimer);
 	backgroundQueue.Reset();

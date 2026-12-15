@@ -66,16 +66,10 @@ void Story::BroadcastGameStart(const function<void(const vector<ScriptAction>&, 
 
 bool Story::ApplyChange(const Change* change, const ScriptContext& context) {
 	if (auto setValue = ChangeCast<SetValueChange>(change)) {
-		// 变量名的前缀规则和读取($$x)同一条(ResolveVariableName)：self.前缀写当前脚本自己的变量，
-		// 没有前缀写全局变量；system.(系统变量，只由C++写)和local.(事件字段)脚本不能写，忽略并警告。
+		// 只能写self.user.xxx(当前脚本自己的)和没有前缀的全局变量，其余忽略并警告(FindWritableVariable)。
 		string key;
-		VARIABLE_SCOPE scope = ResolveVariableName(setValue->GetVariable(), key);
-		Container* target = scope == VARIABLE_SCOPE_SELF ? context.self
-			: scope == VARIABLE_SCOPE_GLOBAL ? context.global : nullptr;
-		if (target) target->SetValue(key, EvaluateExpression(setValue->GetValue(), context));
-		else if (scope == VARIABLE_SCOPE_SYSTEM || scope == VARIABLE_SCOPE_LOCAL) {
-			debugf(DebugLevel::Warning, "set_value cannot write read-only variable %s (system./local. are read-only in scripts).\n",
-				setValue->GetVariable().c_str());
+		if (Container* target = FindWritableVariable(setValue->GetVariable(), context, key, "set_value")) {
+			target->SetValue(key, EvaluateExpression(setValue->GetValue(), context));
 		}
 		return true;
 	}
@@ -83,15 +77,9 @@ bool Story::ApplyChange(const Change* change, const ScriptContext& context) {
 		// set_value的反操作：同一套前缀规则，变量从变量池里整个去掉(之后读到的是"不存在"，不是空值)。
 		// recursive为真时它下面的x.a、x[0].b这些展平出来的变量一并去掉(Container::RemoveValue)，省略=只删它自己。
 		string key;
-		VARIABLE_SCOPE scope = ResolveVariableName(removeValue->GetVariable(), key);
-		Container* target = scope == VARIABLE_SCOPE_SELF ? context.self
-			: scope == VARIABLE_SCOPE_GLOBAL ? context.global : nullptr;
+		Container* target = FindWritableVariable(removeValue->GetVariable(), context, key, "remove_value");
 		const bool recursive = !removeValue->GetRecursive().empty() && EvaluateExpressionBool(removeValue->GetRecursive(), context);
 		if (target) target->RemoveValue(key, recursive);
-		else if (scope == VARIABLE_SCOPE_SYSTEM || scope == VARIABLE_SCOPE_LOCAL) {
-			debugf(DebugLevel::Warning, "remove_value cannot remove read-only variable %s (system./local. are read-only in scripts).\n",
-				removeValue->GetVariable().c_str());
-		}
 		return true;
 	}
 	if (auto deactivate = ChangeCast<DeactivateMilestoneChange>(change)) {
@@ -141,18 +129,10 @@ void Story::ApplyRequest(const RequestChange& change, const ScriptContext& conte
 		: request.Get(change.GetRequest().c_str(), params);
 
 	if (change.GetVariable().empty()) return;
-	// 接收变量的前缀规则和set_value同一条：self.写自己的变量，没有前缀写全局变量，system./local.只读。
+	// 接收变量能写哪些和set_value同一条规则(FindWritableVariable)。
 	string key;
-	VARIABLE_SCOPE scope = ResolveVariableName(change.GetVariable(), key);
-	Container* target = scope == VARIABLE_SCOPE_SELF ? context.self
-		: scope == VARIABLE_SCOPE_GLOBAL ? context.global : nullptr;
-	if (!target) {
-		if (scope == VARIABLE_SCOPE_SYSTEM || scope == VARIABLE_SCOPE_LOCAL) {
-			debugf(DebugLevel::Warning, "%s cannot write read-only variable %s (system./local. are read-only in scripts).\n",
-				change.GetType().c_str(), change.GetVariable().c_str());
-		}
-		return;
-	}
+	Container* target = FindWritableVariable(change.GetVariable(), context, key, change.GetType().c_str());
+	if (!target) return;
 	// 先清掉上一次的结果(上次5项这次3项，不能留下[3]、[4])，变量本身是状态码，响应体展平在下面。
 	target->RemoveValue(key, true);
 	target->SetValue(key, ValueType(static_cast<int>(status)));

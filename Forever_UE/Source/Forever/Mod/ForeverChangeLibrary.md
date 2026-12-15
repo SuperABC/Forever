@@ -17,11 +17,14 @@
   | `ClearLocals(caller)` | 清掉 `caller` 的全部局部变量。 |
 
 - **表达式里的变量**：`$$local` = `caller` 登记的局部变量(一直保留到再次设置、`ClearLocals` 或 Actor 销毁)；`$$self` = `caller` 所属的脚本的变量；不带前缀的是全局变量。
+  - 变量名不能叫 `name`：`$$local.name` 是事件名，登记了也读不到，所以打一条 Warning 并忽略(2026-12-15)。
+  - 和事件字段互不影响：`.script` 处理事件时 `$$local` 只有那次事件的字段，蓝图 `ApplyChange` 时只有 `caller` 登记的值，同名也不会串，找不到也不会去另一边找；只有 `SendScriptEvent` 会把登记的值复制进它发出的事件。
 - **`caller` 所属的脚本**：
-  - `caller` 是 `spawn_actor`/`spawn_effect` 生成的 → 生成它的那个脚本(武器脚本放出的炮弹，`$$self.shooter` 就是武器脚本记的开火者)。
+  - `caller` 是 `spawn_actor`/`spawn_effect` 生成的 → 生成它的那个脚本(武器脚本放出的炮弹，`$$self.user.shooter` 就是武器脚本记的开火者)。
   - `caller` 本身是载具/物品 → 它自己的脚本。
   - 都不是 → 没有 `$$self`(读出来是空)；`SendScriptEvent` 返回 false。
-- **两条路怎么选**：`ApplyChange` 是蓝图自己决定做什么，数值写在蓝图里；`SendScriptEvent` 是蓝图只报告发生了什么，做什么、数值多少留在 `.script` 里。火箭弹用的是后者(`weapon_rpg.script` 里写爆炸半径和伤害)。
+- **写脚本变量**：`SetLocalXxx` 只登记 `$$local`；要改脚本的变量，用 `ApplyChange` 执行 `set_value`，和 `.script` 里一样只能写 `self.user.xxx` 和全局变量(2026-12-15)。
+- **两条路怎么选**：`ApplyChange` 是蓝图自己决定做什么，数值写在蓝图里；`SendScriptEvent` 是蓝图只报告发生了什么，做什么、数值多少留在 `.script` 里。Test mod 的坦克炮弹、火箭弹现在用的都是前者。
 - **用法举例**(炮弹蓝图的命中事件里)：
   ```
   SetLocalVector(self, "position", 命中点)

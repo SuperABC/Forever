@@ -29,7 +29,7 @@
   `Container`的变量值），`Dialog`是延迟求值的（`Dialog::GetDialogs()`每次返回未求值的
   `Section`拷贝，真正求值的时机在展示层，见`Dependence/story/dialog.md`）。`Script::MatchEvent`
   （`Core/story/script.cpp`）往`actions`里塞的时候也是先塞`GetChanges()`再塞`GetDialogs()`：
-  如果一段对话文本引用了同一个milestone里某个change刚设置的变量（如`$$self.test`），显示层按
+  如果一段对话文本引用了同一个milestone里某个change刚设置的变量（如`$$self.user.test`），显示层按
   顺序处理`actions`时，执行到这条change、变量已经被更新，后面再对dialog求值就能读到新值——如果
   顺序反过来，dialog会用到change生效之前的旧值。
 

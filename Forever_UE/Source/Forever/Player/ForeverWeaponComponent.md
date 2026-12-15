@@ -64,7 +64,7 @@
 ## HUD(2026-12-11)
 
 - `EquipWeapon`先关掉上一把的HUD，再按`Weapon::GetHudWidgetPath()`(`WeaponMod::hudWidgetPath`)用`UModWidgetLibrary::LoadWidgetClass`加载类，存在`hudClass`；`ClearWeapon`/`EndPlay`关掉并清空。
-- 显示/关闭集中在`UpdateHud()`：有武器、有HUD类、拥有者正被玩家操控(`IsPlayerControlled`)就经拥有者的`AForeverPlayerController::ShowModWidget(角色, 类, 非独占)`显示，否则`CloseHud()`(用界面自己的`GetOwningPlayer`找控制器、`CloseModWidget`)。`TickComponent`每帧调它，所以上车、换人(不再被操控)、下车回来都不用另外挂钩子。界面只记弱引用`hudWidget`，归控制器管。
+- 显示/关闭集中在`UpdateHud()`：有武器、有HUD类、拥有者正被玩家操控(`IsPlayerControlled`)就经拥有者的`AForeverPlayerController::ShowModWidget(角色, 类, 非独占, 武器脚本的键)`显示(HUD里的`$$self`=武器脚本)，否则`CloseHud()`(用界面自己的`GetOwningPlayer`找控制器、`CloseModWidget`)。`TickComponent`每帧调它，所以上车、换人(不再被操控)、下车回来都不用另外挂钩子。界面只记弱引用`hudWidget`，归控制器管。
 - `Fire()`通过公共闸门、扣完弹药后，分派到射线/截屏之前，调一次HUD的开火回调`UWeaponHudWidget::OnFire()`(基类空实现，蓝图重写；相机用它在这一帧隐藏手上的模型、快门闪白)。
 - 给HUD读的数：`GetCurrentAmmo`、`GetMagazineCapacity`、`GetReserveAmmo`(`Player::CountByType(ammoType)`，不用弹药的为0)、`IsReloading`、`GetReloadProgress`(按`reloadEndTime`和换弹时长算0~1)。蓝图侧接口见`UI/WeaponHudWidget.md`。
 

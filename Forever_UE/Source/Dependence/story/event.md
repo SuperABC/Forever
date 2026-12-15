@@ -148,8 +148,8 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 - 过滤字段`party`(党派mod id)、`address`(会议室地址)都可省略(留空=不限)。
   `$$local`：`party`、`address`(会议室地址，没有会议室时为空串)、`home`(收到事件的这个党员的家的地址；脚本里没有"家"关键字，回家用它)。
 - `start`在党代会开始时发；`end`在到场统计和党首选举结算之后发。
-- 公共脚本`citizen_common.script`的里程碑：`common_meeting_start`(`address`非空时记`self.meeting_party`并`npc_navigate`到会议室)、
-  `common_meeting_end`(`self.meeting_party`非空时`npc_navigate`回`$$local.home`，再清记录)。
+- 公共脚本`citizen_common.script`的里程碑：`common_meeting_start`(`address`非空时记`self.user.meeting_party`并`npc_navigate`到会议室)、
+  `common_meeting_end`(`self.user.meeting_party`非空时`npc_navigate`回`$$local.home`，再清记录)。
 
 ## citizen_injured / flee_start / flee_end（2026-11-19）
 
@@ -157,7 +157,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
   `$$local`：`name`、`attacker`(攻击者姓名，可为空)、`weapon`、`part`、`damage`(本次)、`health`(剩余)。
 - `flee_start`(`name`、`from`)：`citizen_flee`真的生效(开始逃跑，已在逃的只换目标不发)时发给逃跑者自己的Scheduler脚本。`$$local.destination`=开始逃跑时要回到的房间地址(正在走路=目的房间，没在走=当前所在房间，都没有=空串)，不能做过滤。被拒绝的逃跑(没实例化/被玩家占有/在车里等)不发任何事件。
 - `flee_end`(`name`、`from`、`reason`)：逃跑结束发给逃跑者自己的Scheduler脚本。`reason`：`far`(跑出实例化距离阈值)、`lost`(要远离的市民没了)、`interrupted`(被新导航/任务/瞬移/死亡/玩家接管打断)。
-- 公共脚本`Resource/Story/citizen_common.script`串起来：`citizen_injured`→`citizen_flee`；`flee_start`→记`self.flee_dest=$$local.destination`；`flee_end`(reason非interrupted)→`npc_navigate`回去并清记录。
+- 公共脚本`Resource/Story/citizen_common.script`串起来：`citizen_injured`→`citizen_flee`；`flee_start`→记`self.user.flee_dest=$$local.destination`；`flee_end`(reason非interrupted)→`npc_navigate`回去并清记录。
 
 ## player_decease / player_revive（2026-11-27）
 
@@ -165,7 +165,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 - `player_decease`：死亡那一刻发(紧跟在这个市民的`citizen_decease`之后，慢镜头开始时)，早于"继续游戏"的跳时间。过滤字段`name`可省略。
   `$$local`：`name`、`killer`(凶手姓名，可为空)、`weapon`、`part`(head/body/legs)、`location`(死亡地址)，同`citizen_decease`的运行时字段。
 - `player_revive`：点"继续游戏"、跳完时间、在复活点重新操控之后发。过滤字段`name`可省略。`$$local`：`name`、`location`(复活地址)。
-- 示例：`Forever_Mod/Test/Resource/test.script`的`test_player_decease`(`self.death_count`加一)和`test_player_revive`(后台对话"这是我第N次死亡")。
+- 示例：`Forever_Mod/Test/Resource/test.script`的`test_player_decease`(`self.user.death_count`加一)和`test_player_revive`(后台对话"这是我第N次死亡")。
 
 ## 短信与党首事件(2026-11-28)
 - `receive_sms`：非玩家操控的市民收到短信时，发给他自己的Scheduler/Job脚本；玩家回复带选项的短信时，还发给发出原短信的那个脚本(`send_sms`执行时记下的稳定键)。玩家自己收短信不发事件。过滤字段`from`/`to`/`label`可省略。

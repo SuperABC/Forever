@@ -1,7 +1,7 @@
 {
 	// 手雷：扔出去(throw_asset事件，由投掷组件发给这件资产自己的脚本)后开始3秒引信，到时在落点生成爆炸特效、
 	// 对范围内的市民造成伤害，然后销毁自己。
-	//   - thrown里把投掷者姓名($$local.thrower)存进脚本变量self.thrower，爆炸时作为击杀的凶手(source)；
+	//   - thrown里把投掷者姓名($$local.thrower)存进脚本变量self.user.thrower，爆炸时作为击杀的凶手(source)；
 	//   - create_timer用mode "real"(现实秒)：游戏时间默认1真实秒=10游戏分钟，3游戏秒几乎是瞬间；
 	//   - sound_effect播爆炸音效(UE音效资产路径，不写position=这件资产自己的位置)；
 	//   - spawn_effect的effect是特效蓝图类路径，蓝图不存在时不生成特效并打Warning(effect留空同样无特效)；
@@ -16,7 +16,7 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "set_value", "variable": "self.thrower", "value": "$$local.thrower" },
+				{ "type": "set_value", "variable": "self.user.thrower", "value": "$$local.thrower" },
 				{ "type": "create_timer", "name": "fuse", "time": "00:00:03", "mode": "real" }
 			],
 			"dialogs": [],
@@ -33,7 +33,7 @@
 				{ "type": "sound_effect", "sound": "\"/Game/Asset/Sound/grenade\"" },
 				{ "type": "spawn_effect", "effect": "\"/Game/Asset/Effects/BP_GrenadeExplosion\"", "scale": "1" },
 				{ "type": "area_damage", "radius": "500", "damage": "150", "occlusion": "true", "power": "1",
-					"source": "$$self.thrower", "weapon": "$$self.type" },
+					"source": "$$self.user.thrower", "weapon": "$$self.type" },
 				{ "type": "destroy_asset" }
 			],
 			"dialogs": [],
