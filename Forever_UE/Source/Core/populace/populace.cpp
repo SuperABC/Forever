@@ -327,17 +327,45 @@ string Populace::PickSchedulerId() const {
 			if (roll <= acc) return ids[i];
 		}
 	}
-	// 所有已注册类型权重都是0时的兜底：退化成均匀随机，保证人人都有Scheduler。
-	return ids[GetRandom(static_cast<int>(ids.size()))];
+	// 所有已注册类型权重都是0时的兜底：退化成均匀随机，保证人人都有Scheduler。声明了保底人数的先排除(权重0+保底N=恰好N个人)，
+	// 只剩它们时才用。
+	vector<string> candidates;
+	for (const string& id : ids) if (schedulerFactory.GetCount(id) <= 0) candidates.push_back(id);
+	if (candidates.empty()) candidates = ids;
+	return candidates[GetRandom(static_cast<int>(candidates.size()))];
 }
 
 void Populace::AssignSchedulers() {
+	auto assign = [this](Citizen* citizen, const string& id) {
+		citizen->SetScheduler(new Scheduler(&schedulerFactory, &scriptFactory, id, citizen));
+		WriteScriptAge(citizen);
+	};
+	// 先保证声明了保底人数的scheduler(GetRegisteredIds已按id排序)：各自在符合条件、还没分到的市民里随机抽这么多个。
+	for (const string& id : schedulerFactory.GetRegisteredIds()) {
+		const int count = schedulerFactory.GetCount(id);
+		if (count <= 0) continue;
+		vector<Citizen*> eligible;
+		for (Citizen* citizen : citizens) {
+			if (!citizen || citizen->GetScheduler()) continue;
+			if (schedulerFactory.AcceptCitizen(id, citizen->GetAge(currentYear), citizen->GetGender() == GENDER_FEMALE)) eligible.push_back(citizen);
+		}
+		if (static_cast<int>(eligible.size()) < count) {
+			debugf(DebugLevel::Warning, "Scheduler mod %s wants %d citizens but only %d are available.\n", id.c_str(), count, static_cast<int>(eligible.size()));
+		}
+		CORE_RANDOM_SCOPE("core.populace");
+		for (int i = 0; i < count && !eligible.empty(); i++) {
+			const size_t pick = static_cast<size_t>(GetRandom(static_cast<int>(eligible.size())));
+			assign(eligible[pick], id);
+			eligible[pick] = eligible.back();
+			eligible.pop_back();
+		}
+	}
+	// 剩下的人按权重抽。
 	for (Citizen* citizen : citizens) {
-		if (!citizen) continue;
+		if (!citizen || citizen->GetScheduler()) continue;
 		string selected = PickSchedulerId();
 		if (selected.empty()) return;
-		citizen->SetScheduler(new Scheduler(&schedulerFactory, &scriptFactory, selected, citizen));
-		WriteScriptAge(citizen);
+		assign(citizen, selected);
 	}
 }
 

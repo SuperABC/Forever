@@ -59,7 +59,7 @@ namespace {
 			else options.configPath = arg;
 		}
 		if (options.configPath.empty()) {
-			fprintf(stderr, "usage: CoreTest <config.json> [--suite random,mods,lint,world,econ,demography,save,perform,route,green,presets,plateau,polit,transit,terrain,unload,fault,dialog|all] [--seed S|--seeds N] [--size N] [--months N] [--quick|--full] [--out dir]\n");
+			fprintf(stderr, "usage: CoreTest <config.json> [--suite random,mods,lint,world,econ,demography,save,perform,route,green,presets,plateau,polit,transit,terrain,unload,fault,dialog,scheduler|all] [--seed S|--seeds N] [--size N] [--months N] [--quick|--full] [--out dir]\n");
 			return false;
 		}
 		return true;
@@ -103,6 +103,7 @@ static int RealMain(int argc, char** argv) {
 		{ "unload", RunUnloadSuite },
 		{ "fault", RunFaultSuite },
 		{ "dialog", RunDialogSuite },
+		{ "scheduler", RunSchedulerSuite },
 	};
 
 	int totalFailures = 0, totalPasses = 0;

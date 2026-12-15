@@ -29,9 +29,14 @@ public:
 
 	std::vector<Change*> ExecNode(const std::string& node, RequestHandle* request);
 
+	// 问mod今天去哪一档买(SchedulerMod::SelectService)，返回options的下标；mod返回越界时打警告、按assigned。
+	int SelectService(const std::string& category, const std::vector<ServiceOption>& options, int64_t wealth, int assigned);
+
 private:
+	void SyncOccupant();
+
 	SchedulerMod* mod;
 	SchedulerFactory* factory;
 	Script* script;
-	Citizen* citizen; // 不持有所有权，只用于ExecNode前同步occupantName
+	Citizen* citizen; // 不持有所有权，只用于调用mod前同步occupantName
 };

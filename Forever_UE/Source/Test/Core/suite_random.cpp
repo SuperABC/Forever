@@ -309,5 +309,6 @@ SuiteBody FindSuiteBody(const std::string& name) {
 	if (name == "unload") return UnloadSuiteBody;
 	if (name == "fault") return FaultSuiteBody;
 	if (name == "demography") return DemographySuiteBody;
+	if (name == "scheduler") return SchedulerSuiteBody;
 	return nullptr;
 }

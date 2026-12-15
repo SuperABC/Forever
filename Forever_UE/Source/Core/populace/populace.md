@@ -201,7 +201,11 @@ timer在Society"一节。
 回调是因为回调签名本来就是通用的`(Citizen*, const vector<Change*>&)`，不关心
 Change是`Job`产的还是`Scheduler`产的。
 
-## `AssignSchedulers`：加权随机给每个citizen分配一个Scheduler
+## `AssignSchedulers`：给每个citizen分配一个Scheduler
+
+**先保底、再按权重**(2026-12-16)：按id顺序处理声明了`GetCount`>0的scheduler，各自在"符合`AcceptCitizen`、还没分到"的市民里随机抽这么多个(人不够就有几个分几个，打警告)；
+剩下的人每人调一次`PickSchedulerId`按权重抽，规则如下。没有mod声明保底人数时不多抽随机数。`PickSchedulerId`只看权重，以后出生、迁入、`spawn_npc`没写scheduler的人都走它，所以权重0的保底scheduler不会再有新人；
+只有全部权重都是0的兜底均匀随机会先排除声明了保底人数的(只剩它们时才用)。
 
 `Populace::Init()`结尾（`GenerateCitizens(target)`跑完、`citizens`列表已经就绪
 之后）调用一次：对所有已注册的Scheduler类型（`schedulerFactory.GetRegisteredIds()

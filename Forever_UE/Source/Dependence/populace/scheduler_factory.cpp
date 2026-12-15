@@ -9,8 +9,9 @@
 
 using namespace std;
 
-void SchedulerFactory::RegisterScheduler(const string& id, CreateFunc creator, DestroyFunc deleter, PowerFunc power) {
-	registries[id] = { creator, deleter, power };
+void SchedulerFactory::RegisterScheduler(const string& id, CreateFunc creator, DestroyFunc deleter, PowerFunc power,
+	CountFunc count, AcceptFunc accept) {
+	registries[id] = { creator, deleter, power, count, accept };
 }
 
 SchedulerMod* SchedulerFactory::CreateScheduler(const string& id) {
@@ -84,6 +85,16 @@ bool SchedulerFactory::IsEnabled(const string& id) const {
 float SchedulerFactory::GetPower(const string& id) const {
 	auto it = registries.find(id);
 	return IsEnabled(id) ? MOD_ID_CALL(it->first, it->second.power()) : 0.f;
+}
+
+int SchedulerFactory::GetCount(const string& id) const {
+	auto it = registries.find(id);
+	return IsEnabled(id) && it->second.count ? MOD_ID_CALL(it->first, it->second.count()) : 0;
+}
+
+bool SchedulerFactory::AcceptCitizen(const string& id, int age, bool female) const {
+	auto it = registries.find(id);
+	return IsEnabled(id) && it->second.accept ? MOD_ID_CALL(it->first, it->second.accept(age, female)) : true;
 }
 
 vector<pair<string, SchedulerMod*>> SchedulerFactory::GetLiveInstances() const {

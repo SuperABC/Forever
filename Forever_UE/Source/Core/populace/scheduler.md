@@ -21,7 +21,7 @@ DailyPlan`留空，不产出任何调度节点，和`EmptyJob::DailyPlan`同一�
   `citizen.md`。
 - **`Scheduler`从`new`出来那一刻就唯一绑定一个`Citizen`**，构造函数直接收
   `Citizen* citizen`参数，不需要`Job`那样的`SetOccupant`事后绑定——`citizen`只是
-  一个不持有所有权的裸指针，供`ExecNode`前同步`occupantName`用（和`Job::
+  一个不持有所有权的裸指针，供`DailyPlan`/`ExecNode`/`SelectService`前同步`occupantName`用（和`Job::
   occupant`用途一样，只是`Job`是先有Job后有occupant，`Scheduler`是先有citizen后
   有Scheduler）。
 - **分配时机**：`Populace::AssignSchedulers()`在`GenerateCitizens(target)`跑完、
@@ -43,6 +43,16 @@ DailyPlan`留空，不产出任何调度节点，和`EmptyJob::DailyPlan`同一�
 除非它是唯一注册的类型"约定）——当前`config.json`的`"scheduler_mods"`只启用了
 这两个类型时，`AssignSchedulers()`实际上总是选中`scheduler_basic`，这是预期
 行为，不是bug。
+
+### 保底人数（2026-12-16）
+
+mod可以声明"开局先保证N个人分到我"(`SchedulerFactory::GetCount`/`AcceptCitizen`)，和权重互不影响：权重0=恰好N个，权重>0=至少N个，
+规则见`Dependence/populace/scheduler_factory.md`，实现见`populace.md`"AssignSchedulers"。不用额外存档：每个市民是哪个scheduler本来就存了，保底只在开局做一次。
+
+### 选档`SelectService`（2026-12-16）
+
+`Economy::RunServices`替一个市民选好去哪一档买之后，经`Scheduler::SelectService`问他的mod要不要改。返回值在这里检查，越界打警告、按Core选的。
+Core的随机数先抽好再问，所以mod改不改都不影响随机流。接口见`Dependence/populace/scheduler_mod.md`，选档规则见`Core/society/economy.md`。
 
 ### Script配置：和`JobMod`/`OrganizationMod`同一个模式
 

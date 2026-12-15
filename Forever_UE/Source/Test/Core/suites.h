@@ -23,6 +23,7 @@ void RunUnloadSuite(const TestOptions& options);
 void RunFaultSuite(const TestOptions& options);
 void RunDemographySuite(const TestOptions& options);
 void RunDialogSuite(const TestOptions& options);
+void RunSchedulerSuite(const TestOptions& options);
 
 // 子进程里的套件主体(世界已生成)。
 void WorldSuiteBody(TestWorld& world, const TestOptions& options);
@@ -40,6 +41,7 @@ void TransitBusSuiteBody(TestWorld& world, const TestOptions& options);
 void UnloadSuiteBody(TestWorld& world, const TestOptions& options);
 void FaultSuiteBody(TestWorld& world, const TestOptions& options);
 void DemographySuiteBody(TestWorld& world, const TestOptions& options);
+void SchedulerSuiteBody(TestWorld& world, const TestOptions& options);
 
 // 在子进程里(世界已生成)执行的套件主体；按套件名查找，没有返回nullptr。
 SuiteBody FindSuiteBody(const std::string& name);

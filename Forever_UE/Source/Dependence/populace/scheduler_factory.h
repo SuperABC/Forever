@@ -14,11 +14,17 @@ public:
 	using CreateFunc = SchedulerMod*(*)(const std::string&);
 	using DestroyFunc = void(*)(SchedulerMod*);
 	using PowerFunc = float(*)();
+	// 保底人数：static int GetCount()，开局先保证这么多市民分到它。和权重互不影响：权重0=恰好这么多人，权重>0=至少这么多人。
+	using CountFunc = int(*)();
+	// 挑保底的人时的条件：static bool AcceptCitizen(int age, bool female)，只对GetCount()那几个人有效，按权重抽的不看。
+	using AcceptFunc = bool(*)(int, bool);
 
 	SchedulerFactory() = default;
 	virtual ~SchedulerFactory() = default;
 
-	virtual void RegisterScheduler(const std::string& id, CreateFunc creator, DestroyFunc deleter, PowerFunc power);
+	// count、accept可以不给：没有保底人数 / 谁都可以。
+	virtual void RegisterScheduler(const std::string& id, CreateFunc creator, DestroyFunc deleter, PowerFunc power,
+		CountFunc count = nullptr, AcceptFunc accept = nullptr);
 
 	virtual SchedulerMod* CreateScheduler(const std::string& id);
 
@@ -26,6 +32,9 @@ public:
 	// 供Populace::AssignSchedulers()建CDF做加权随机分配用，和OrganizationFactory::
 	// GetPower同一个模式。
 	virtual float GetPower(const std::string& id) const;
+	// 同上，转发count/accept。id未注册或没给count返回0，没给accept一律返回true。count返回mod的原值，负数由Core按0处理。
+	virtual int GetCount(const std::string& id) const;
+	virtual bool AcceptCitizen(const std::string& id, int age, bool female) const;
 
 	// 必须走注册时mod提供的deleter释放,不能Factory直接delete——跨DLL new/delete安全,
 	// 通过liveInstances反查实例对应的注册id、再取出对应deleter调用。
@@ -54,6 +63,8 @@ private:
 		CreateFunc creator;
 		DestroyFunc deleter;
 		PowerFunc power;
+		CountFunc count;
+		AcceptFunc accept;
 	};
 
 	std::unordered_map<std::string, Entry> registries;

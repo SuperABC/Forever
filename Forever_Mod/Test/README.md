@@ -64,11 +64,11 @@
 
 - **写在**：`weapon_mods`写`weapon_rpg`，`asset_mods`写`asset_rpg`(肩上激活时装备火箭筒)和`asset_ammo_rpg`(火箭弹)。
 - **作用**：2026-12-11 从Basic整套搬来，验证外部武器mod能跑通：武器、两个资产、开火脚本、火箭弹蓝图、HUD、模型和声音都在这个mod里。
-- **怎么用**：`test.script`开局把火箭筒和10发火箭弹放进背包，拖到肩膀上按1/2切换；按住右键瞄准(屏幕中心出现V形标记和测距刻度，右上角显示"弹夹 / 备弹")，左键发射；火箭弹出膛后加速，拖着尾烟，撞到东西爆炸并伤到附近的人；R换弹，换弹时屏幕中下方有进度条。
+- **怎么用**：`test.script`开局把火箭筒和10发火箭弹放进背包，拖到肩膀上按1/2切换；按住右键瞄准(屏幕中心出现V形标记和测距刻度，右上角显示"弹夹 / 备弹")，左键发射；火箭弹出膛后加速，拖着尾烟，飞远了会下坠(三条刻度从上到下约对应30、185、400米，把刻度对准目标)，撞到东西爆炸并伤到附近的人；R换弹，换弹时屏幕中下方有进度条。
 - **参数**：无专有参数。可用`--seed`。
 - **使用前提**：`resource_paths`里要有`Forever_Mod/Test/Resource`(开火脚本`weapon_rpg.script`)和迷你UE工程(模型、火箭弹蓝图、HUD、声音)；爆炸特效借用坦克的`BP_ShellExplosion`。
 - **用到的资源**：`Resource/weapon_rpg.script`；迷你UE工程插件里的`RPG7`文件夹(`StaticMeshes`/`Materials`/`Textures`是模型，`Actor/BP_RPG7Rocket`是火箭弹，`Effects`是尾烟、尾焰，`Sound`是发射、飞行、爆炸声，`UI`是HUD和准星贴图)。
-- **怎么改**：火箭弹的速度、加速度、伤害在`UE/Test/Scripts/make_rpg_blueprints.py`顶部，HUD在`make_rpg_hud.py`，改完在**主工程**的编辑器里重跑(命令见脚本开头)，再跑`pak.bat`；模型怎么来的见`split_rpg7.py`、`import_rpg7.py`；设计见`Cpp/Test/weapon_rpg.md`。
+- **怎么改**：火箭弹的速度、加速度、下坠、伤害在`UE/Test/Scripts/make_rpg_blueprints.py`顶部，HUD在`make_rpg_hud.py`，改完在**主工程**的编辑器里重跑(命令见脚本开头)，再跑`pak.bat`；模型怎么来的见`split_rpg7.py`、`import_rpg7.py`；设计见`Cpp/Test/weapon_rpg.md`。
 - **署名**：RPG7 by Max3d，Fab 标准许可(个人)，不用署名。
 
 ## 第三方资产的来源和许可

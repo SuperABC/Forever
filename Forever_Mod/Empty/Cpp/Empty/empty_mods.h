@@ -316,7 +316,12 @@ public:
 	virtual const char* GetName() override { return name.data(); }
 
 	static float GetPower() { return 0.f; }
+	// 开局先保证这么多市民分到它，0=没有保底；只从AcceptCitizen返回true的人里挑。这两个都可以不写。
+	static int GetCount() { return 0; }
+	static bool AcceptCitizen(int age, bool female) { return true; }
 	virtual void DailyPlan(const Time&, RequestHandle*) override {}
+	// 今天去哪一档买，返回options的下标；原样返回assigned=听Core的。可以不写。
+	virtual int SelectService(const std::string& category, const std::vector<ServiceOption>& options, int64_t wealth, int assigned) override { return assigned; }
 
 private:
 	std::string name;

@@ -33,8 +33,14 @@ string Scheduler::GetType() const {
 
 Script* Scheduler::GetScript() const { return script; }
 
+void Scheduler::SyncOccupant() {
+	mod->occupantName = citizen ? citizen->GetName() : string();
+}
+
 void Scheduler::DailyPlan(const Time& currentTime, RequestHandle* request) {
-	if (mod) MOD_CALL(mod, mod->DailyPlan(currentTime, request));
+	if (!mod) return;
+	SyncOccupant();
+	MOD_CALL(mod, mod->DailyPlan(currentTime, request));
 }
 
 const unordered_map<string, Time>& Scheduler::GetPlans() const {
@@ -44,7 +50,17 @@ const unordered_map<string, Time>& Scheduler::GetPlans() const {
 
 vector<Change*> Scheduler::ExecNode(const string& node, RequestHandle* request) {
 	if (!mod) return {};
-	mod->occupantName = citizen ? citizen->GetName() : string();
+	SyncOccupant();
 	MOD_CALL(mod, mod->ExecNode(node, request));
 	return mod->changes; // 只复制指针值，所有权留在mod自己身上
+}
+
+int Scheduler::SelectService(const string& category, const vector<ServiceOption>& options, int64_t wealth, int assigned) {
+	if (!mod) return assigned;
+	SyncOccupant();
+	const int selected = MOD_CALL(mod, mod->SelectService(category, options, wealth, assigned));
+	if (selected >= 0 && selected < static_cast<int>(options.size())) return selected;
+	debugf(DebugLevel::Warning, "Scheduler mod %s selected service option %d of %d in category %s, ignored.\n",
+		mod->GetType(), selected, static_cast<int>(options.size()), category.c_str());
+	return assigned;
 }

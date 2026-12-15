@@ -9,7 +9,6 @@
 
 ## 功能
 
-- [ ] **日程(scheduler)支持固定数量分配、指定市民的 service**：①**固定数量分配**：现在 `Populace::AssignSchedulers` 只按各 scheduler mod 的 `GetPower` 权重(已限制在[0,1]，见 `Core/common/registry.md`"权重上限")对全体市民按 CDF 抽签。要支持"全城固定 N 个人分配这个 scheduler"(比如只有 1 个人)：先按数量分出这 N 个人，权重再置 0 表示之后不会再有人被分配成它(包括运行时出生/迁入的新市民)。接口形式(新的 static 函数还是数量字段)、挑哪 N 个人、存档里怎么记已分配的人数都还没定。②**跨天时指定市民的 service**：scheduler 在跨天时(`SchedulerMod::DailyPlan`)要能读到当前这个市民由 Core 分配的 service 情况(每个大类落到哪个 service)，并能强制指定其中某些大类用哪个 service，没指定的大类仍按 Core 的分配，用来适配剧情需要。现在 `Society::AssignedService` 纯按"姓名|大类"哈希和权重算出来，不存任何结果，scheduler 读不到也改不了；每日买卖(`Economy::RunServices`)和玩家状态值(`Society::TickPlayerServices`)都在同一步里排在 `DailyPlan` 之后，所以跨天时指定的当天就能生效。读写的接口形式、指定只管当天还是一直有效到改掉为止(后者要进存档)都还没定（`Forever_UE/Source/Core/society/service.md`、`Forever_UE/Source/Core/populace/scheduler.md`）。
 - [ ] **各状态值低的时候加惩罚**：现在只有清醒度掉到 0 会强制睡觉；服务状态(饱食度、短视频等，由 service mod 声明，见 `Forever_UE/Source/Core/society/service.md`)掉到 0% 没有任何后果。要给各状态值低的时候加上惩罚。
 - [ ] **市民房间内行为**：市民在房间里没有任何活动，没有工作或日程的市民就站在分配到的房间里不动；做的时候房间内寻路要感知家具(现在不感知，靠布局器保证房间中央和门前留空)，房间分区之间也没有隔墙（`citizen.md`、`populace.md`、`CitizenElement.md`、`room.md`）。
 - [ ] **市民同行**：现在每个市民都单独寻路、单独走（`RequestWalk` 一人一条路线），没有几个人一起走的情况(一家人出门、同事结伴、跟着玩家走)。要支持多个市民同行：共用一条路线、按队形并排或前后跟随、互相等待(过横道、上下车)，以及对应的 change（`ForeverPopulaceFrameworkComponent.md`、`Controller/CitizenController.md`、`citizen.md`）。

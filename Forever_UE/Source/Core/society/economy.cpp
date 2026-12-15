@@ -16,6 +16,7 @@
 #include "map/building.h"
 #include "populace/citizen.h"
 #include "populace/household.h"
+#include "populace/scheduler.h"
 #include "story/script.h"
 #include "player/player.h"
 #include "player/asset.h"
@@ -266,7 +267,7 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 	// 不在这里涨也不在这里买，他的需求值由Society::TickPlayerServices按百分数推进。
 	// 选档：单位预算=Budget(整户余额)÷整户今天这个大类要买的总份数，Budget用这个市民所属的service；在"质量->当日最低单价"
 	// 档位表里单价<=单位预算的各档中随机选一档，权重=质量的kTierPreference次方：多数时候去最好的，偶尔去便宜的；
-	// 一档都够不着就取最低档(账户允许为负)。
+	// 一档都够不着就取最低档(账户允许为负)。选好之后再问这个市民的scheduler要不要改(SchedulerMod::SelectService)。
 	struct Need {
 		Household* household;
 		Citizen* citizen;
@@ -283,6 +284,10 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 			auto it = tierPrices[c].find(provider.offer.quality);
 			if (it == tierPrices[c].end() || provider.offer.unitPrice < it->second) tierPrices[c][provider.offer.quality] = provider.offer.unitPrice;
 		}
+	}
+	vector<vector<ServiceOption>> tierOptions(categories.size()); // 同一份档位表，按质量从低到高，交给scheduler看
+	for (size_t c = 0; c < categories.size(); c++) {
+		for (const auto& [quality, price] : tierPrices[c]) tierOptions[c].push_back({ price, quality });
 	}
 	// 需求波动(ServiceMod::personalFluctuation/cityFluctuation)：全城系数每种服务今天抽一次，个人系数每人每种服务抽一次，
 	// 都只乘在今天涨的需求上；上限和玩家的百分数仍按不波动的DailyDemand算。
@@ -345,7 +350,14 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 				for (const auto& [member, quantity] : buys) {
 					const int64_t unitBudget = society.AssignedService(member, c)->Budget(wealth) / householdQuantity;
 					float maxTier = tierPrices[c].begin()->first;
-					const float tier = pickTier(tierPrices[c], unitBudget, maxTier);
+					float tier = pickTier(tierPrices[c], unitBudget, maxTier);
+					if (Scheduler* scheduler = member->GetScheduler()) {
+						const vector<ServiceOption>& options = tierOptions[c];
+						int assigned = 0;
+						while (options[assigned].quality != tier) assigned++;
+						tier = options[scheduler->SelectService(category, options, society.WealthOf(member), assigned)].quality;
+						maxTier = max(maxTier, tier);
+					}
 					needs[category].push_back({ household, member, quantity, tier, maxTier, quantity });
 				}
 			}

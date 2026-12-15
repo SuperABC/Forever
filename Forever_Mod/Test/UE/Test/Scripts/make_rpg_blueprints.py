@@ -1,16 +1,15 @@
 # 生成火箭筒(weapon_rpg，Test mod)的火箭弹蓝图和尾焰特效，放在 /Test/RPG7/ 下(2026-12-11，代替主程序里删掉的 AForeverRocketProjectile)。可重复跑。
 #   Effects/NS_RocketSmoke   尾烟：从引擎 Niagara 模板 FountainLightweight 复制一份改参数(灰、慢慢变淡)
 #   Effects/NS_RocketFlame   尾焰：同一个模板，亮橙色、很短命的大粒子
+#   Sound/SA_RocketFlight    飞行声的距离衰减设置(带了它飞行声才是 3D 的)
 #   Actor/BP_RPG7Rocket      火箭弹(父类普通 Actor，同坦克炮弹 BP_TankShell 的做法)：
-#   Sound/SA_RocketLaunch    发射声的距离衰减设置
-#       - 组件：碰撞球(根)、SM_RPG7_Rocket 网格、ProjectileMovement(无重力、旋转跟着速度)、发射声(rocket_launch，3D，跟着火箭弹走)、
-#         飞行声(rocket_flight，循环)、尾烟、尾焰
+#       - 组件：碰撞球(根)、SM_RPG7_Rocket 网格、ProjectileMovement(重力系数 GRAVITY_SCALE、旋转跟着速度)、飞行声(rocket_flight，循环，3D)、尾烟、尾焰
 #       - BeginPlay：不和发射者碰撞
 #       - Tick：沿速度方向加速，到 MAX_SPEED 为止(ProjectileMovement 本身没有加速度)
 #       - 撞到东西：登记局部变量 position/normal/center -> ApplyChange(爆炸特效+爆炸声+范围伤害) -> 销毁自己。
 #         范围伤害的凶手/武器取 $$self.user.shooter/$$self.user.weapon：$$self 是发射它的 weapon_rpg 脚本(spawn_actor 生成时登记)，那里开火时记下的
 #       - 飞了 LIFE_SECONDS 秒还没撞到东西就自己消失(不爆炸)
-# 脚本(Forever_Mod/Test/Resource/weapon_rpg.script)只负责开火：记开火者、spawn_actor 放出这个蓝图。
+# 脚本(Forever_Mod/Test/Resource/weapon_rpg.script)只负责开火：记开火者、发射声、spawn_actor 放出这个蓝图。
 #
 # 在**主工程**的编辑器里跑(要用 ForeverTools 模块)，脚本自己把 Test 插件内容目录挂成 /Test，两个编辑器都要关着。先跑过 move_rpg7.py：
 #   UnrealEditor-Cmd.exe <Forever_UE/Forever.uproject> -ExecutePythonScript="<本文件绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash
@@ -32,8 +31,11 @@ INITIAL_SPEED = 1500.0     # 出膛速度，厘米/秒
 MAX_SPEED = 9000.0         # 加速到这个速度为止
 ACCELERATION = 6000.0      # 厘米/秒²
 LIFE_SECONDS = 8.0         # 这么久没撞到东西就消失
-# 发射声的距离衰减(引擎 FSoundAttenuationSettings 的文本写法，数值同坦克炮弹爆炸声)：离火箭弹 20 米内原音量，之后衰减到 400 米处 -50 分贝。
-LAUNCH_ATTENUATION = ('(bAttenuate=True,bSpatialize=True,DistanceAlgorithm=NaturalSound,AttenuationShape=Sphere,'
+# 下坠：重力系数。每帧加速是沿当前速度方向的，所以起步慢的那一段就会低头，低头之后推力也跟着往下，下坠比同系数的匀速炮弹大。
+# 0.15 时平射的下坠(引擎里 60 帧试飞量的)：50 米 1.5 米、100 米 3.9 米、200 米 9.9 米、400 米 27 米；准星三条测距刻度(make_rpg_hud.py)约对应 30/185/400 米。
+GRAVITY_SCALE = 0.15
+# 飞行声的距离衰减(引擎 FSoundAttenuationSettings 的文本写法，数值同坦克炮弹爆炸声)：离火箭弹 20 米内原音量，之后衰减到 400 米处 -50 分贝。
+FLIGHT_ATTENUATION = ('(bAttenuate=True,bSpatialize=True,DistanceAlgorithm=NaturalSound,AttenuationShape=Sphere,'
                       'dBAttenuationAtMax=-50.0,AttenuationShapeExtents=(X=2000.0,Y=0.0,Z=0.0),FalloffDistance=40000.0)')
 REPORT_OFFSET = 10.0       # 范围伤害的中心沿撞击面法线往外挪这么多：判遮挡的射线不会被爆心贴着的那面墙挡住(特效仍放在撞击点)
 
@@ -179,15 +181,15 @@ def make_effects():
     return smoke, flame
 
 
-def make_launch_attenuation():
-    path = ROOT + '/Sound/SA_RocketLaunch'
+def make_flight_attenuation():
+    path = ROOT + '/Sound/SA_RocketFlight'
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         attenuation = unreal.EditorAssetLibrary.load_asset(path)
     else:
         attenuation = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            'SA_RocketLaunch', ROOT + '/Sound', unreal.SoundAttenuation, unreal.SoundAttenuationFactory())
+            'SA_RocketFlight', ROOT + '/Sound', unreal.SoundAttenuation, unreal.SoundAttenuationFactory())
     need(attenuation, 'attenuation asset')
-    need(asset_tools.set_subobject_property(attenuation, 'SA_RocketLaunch', 'Attenuation', LAUNCH_ATTENUATION), 'attenuation settings')
+    need(asset_tools.set_subobject_property(attenuation, 'SA_RocketFlight', 'Attenuation', FLIGHT_ATTENUATION), 'attenuation settings')
     unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)
     return attenuation
 
@@ -215,30 +217,19 @@ def make_rocket(smoke, flame):
         effect.set_editor_property('asset', system)
         effect.set_editor_property('relative_location', tail)
         effect.set_editor_property('auto_activate', True)
-    # 发射声：挂在火箭弹上，跟着它飞远。很近就撞上时火箭弹先没了，声音留在原处放完，不跟着掐断。
-    launch = need(tools.add_component(bp, unreal.AudioComponent, 'LaunchSound', 'Collision', 'None'), 'launch sound')
-    launch_wave = need(unreal.EditorAssetLibrary.load_asset(ROOT + '/Sound/rocket_launch'), 'rocket_launch')
-    launch.set_editor_property('sound', launch_wave)
-    launch.set_editor_property('attenuation_settings', make_launch_attenuation())
-    # bStopWhenOwnerDestroyed 没开放给编辑器和 Python，用主工程的工具直接写组件模板。
-    path = [entry.rsplit(' (', 1)[0] for entry in asset_tools.list_subobjects(bp, 'AudioComponent') if 'LaunchSound' in entry]
-    need(len(path) == 1, 'one LaunchSound template (found %s)' % path)
-    need(asset_tools.set_subobject_property(bp, path[0], 'bStopWhenOwnerDestroyed', 'False'), 'bStopWhenOwnerDestroyed')
-    launch.set_editor_property('auto_activate', True)
-    log('launch sound: %.2fs, %d channel(s), looping %s, attenuation %s' % (launch_wave.get_editor_property('duration'),
-        launch_wave.get_editor_property('num_channels'), launch_wave.get_editor_property('looping'), launch.get_editor_property('attenuation_settings').get_name()))
     audio = need(tools.add_component(bp, unreal.AudioComponent, 'FlightSound', 'Collision', 'None'), 'flight sound')
     flight = need(unreal.EditorAssetLibrary.load_asset(ROOT + '/Sound/rocket_flight'), 'rocket_flight')
     if not flight.get_editor_property('looping'):
         flight.set_editor_property('looping', True)   # 飞行声要一直响到撞上(原 C++ 是没在播就重新 Play)
         unreal.EditorAssetLibrary.save_asset(ROOT + '/Sound/rocket_flight', only_if_is_dirty=False)
     audio.set_editor_property('sound', flight)
+    audio.set_editor_property('attenuation_settings', make_flight_attenuation())
     audio.set_editor_property('auto_activate', True)
     movement = need(tools.add_component(bp, unreal.ProjectileMovementComponent, 'Movement', 'None', 'None'), 'movement')
     movement.set_editor_properties({
         'initial_speed': INITIAL_SPEED,
         'max_speed': MAX_SPEED,
-        'projectile_gravity_scale': 0.0,
+        'projectile_gravity_scale': GRAVITY_SCALE,
         'rotation_follows_velocity': True,
     })
 
@@ -248,7 +239,7 @@ def make_rocket(smoke, flame):
     begin = g.event('ReceiveBeginPlay')
     g.chain(begin, g.call(unreal.PrimitiveComponent, 'IgnoreActorWhenMoving', {
         'self': g.get('Collision'), 'Actor': g.value(unreal.Actor, 'GetInstigator'), 'bShouldIgnore': 'true'}))
-    # 每帧加速：新速度 = min(|v| + 加速度*dt, 最高速度)，方向不变。
+    # 每帧加速：新速度 = min(|v| + 加速度*dt, 最高速度)，方向不变(下坠由 ProjectileMovement 的重力慢慢改方向)。
     tick = g.event('ReceiveTick')
     velocity = g.prop_get(unreal.ProjectileMovementComponent, 'Velocity', g.get('Movement'))
     speed = g.value(M, 'FMin', {

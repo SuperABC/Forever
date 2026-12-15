@@ -119,6 +119,7 @@
     <ClCompile Include="econ_report.cpp" />
     <ClCompile Include="suite_polit.cpp" />
     <ClCompile Include="suite_demography.cpp" />
+    <ClCompile Include="suite_scheduler.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="test_framework.h" />

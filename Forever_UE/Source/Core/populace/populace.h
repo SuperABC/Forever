@@ -91,7 +91,7 @@ private:
 	// 虚拟学校/班级 + 同学关系生成，见populace.md。
 	void GenerateEducations();
 
-	// 给每个citizen加权随机分配一个Scheduler，见populace.md。
+	// 给每个citizen分配一个Scheduler：先满足各mod声明的保底人数(SchedulerFactory::GetCount)，剩下的按权重随机，见populace.md。
 	void AssignSchedulers();
 	// 按SchedulerFactory::GetPower加权随机选一个Scheduler类型，没有注册任何类型时返回空串。
 	std::string PickSchedulerId() const;

@@ -237,7 +237,7 @@ extern "C" __declspec(dllexport) void RegisterModSchedulers(SchedulerFactory* fa
 	factory->RegisterScheduler(EmptyScheduler::GetId(),
 		[](const std::string& args) -> SchedulerMod* { return new EmptyScheduler(args); },
 		[](SchedulerMod* m) { delete m; },
-		&EmptyScheduler::GetPower);
+		&EmptyScheduler::GetPower, &EmptyScheduler::GetCount, &EmptyScheduler::AcceptCitizen);
 }
 extern "C" __declspec(dllexport) void FinishModSchedulers(SchedulerFactory* factory) {
 }

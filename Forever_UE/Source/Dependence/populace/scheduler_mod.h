@@ -4,11 +4,18 @@
 #include "common/utility.h"
 #include "common/handle.h"
 
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 class Change;
+
+// 今天能去买的一档服务(同一大类、同一质量的各家合成一档)，见SchedulerMod::SelectService。
+struct ServiceOption {
+	int64_t price = 0;   // 这一档今天的最低单价，分
+	float quality = 0.f;
+};
 
 // 设计见scheduler_mod.md。
 class SchedulerMod {
@@ -37,7 +44,16 @@ public:
 	// 执行一个到期节点:new Change*写进this->changes(所有权留在mod实例上),调用前已清空残留。
 	virtual void ExecNode(const std::string& node, RequestHandle* request) {}
 
-	// 当前绑定的市民姓名,由Scheduler在调用ExecNode前同步,同JobMod::occupantName。
+	// 这个市民今天要在category大类里买东西时(每天最多一次)，Core问去哪一档。options是今天全城有供应的各档，按质量从低到高；
+	// wealth是他自己的资产(账户余额+存款+国债本金，分，可以为负)；assigned是Core已经替他选好的下标。
+	// 返回要去的下标，原样返回assigned就是不改，越界按assigned。可以选买不起的(账户会变负)。选的档卖完了Core会换别的档。
+	// 排在当天的DailyPlan之后。玩家正在操控的市民不自动买东西，不会问。见scheduler_mod.md。
+	virtual int SelectService(const std::string& category, const std::vector<ServiceOption>& options, int64_t wealth, int assigned) {
+		(void)category; (void)options; (void)wealth;
+		return assigned;
+	}
+
+	// 当前绑定的市民姓名,由Scheduler在调用DailyPlan/ExecNode/SelectService前同步,同JobMod::occupantName。
 	std::string occupantName;
 
 	std::unordered_map<std::string, Time> plans;

@@ -478,6 +478,27 @@ namespace {
 		mod->SetProperty();
 		ReferMakeScript(outcome, "scheduler scriptModName", mod);
 		CheckWeight(outcome, "scheduler GetPower", all.scheduler.GetPower(context.modId));
+		// 保底人数：不能为负；要人就至少得接受一种人，否则永远分不出去。
+		const int count = all.scheduler.GetCount(context.modId);
+		if (count < 0) outcome.problems.push_back("scheduler GetCount is negative: " + to_string(count));
+		bool accepts = false;
+		for (int age = 0; age <= 100; age++) {
+			if (all.scheduler.AcceptCitizen(context.modId, age, false) || all.scheduler.AcceptCitizen(context.modId, age, true)) accepts = true;
+		}
+		if (count > 0 && !accepts) outcome.problems.push_back("scheduler GetCount is " + to_string(count) + " but AcceptCitizen accepts nobody");
+		// 选档：1~3档、资产为负/0/很多，返回的下标必须在范围内。
+		mod->occupantName = "test";
+		for (size_t tiers = 1; tiers <= 3; tiers++) {
+			vector<ServiceOption> options;
+			for (size_t i = 0; i < tiers; i++) options.push_back({ static_cast<int64_t>(1000 * (i + 1)), 0.2f * (i + 1) });
+			for (int64_t wealth : { int64_t(-100000), int64_t(0), int64_t(100000000) }) {
+				for (int assigned = 0; assigned < static_cast<int>(tiers); assigned++) {
+					const int selected = mod->SelectService("food", options, wealth, assigned);
+					if (selected >= 0 && selected < static_cast<int>(tiers)) continue;
+					outcome.problems.push_back("scheduler SelectService returned " + to_string(selected) + " for " + to_string(tiers) + " options");
+				}
+			}
+		}
 	}
 
 	void ValidateConcept(AllFactories& all, GreenMod*, const ModCheckContext& context, ModOutcome& outcome) {
