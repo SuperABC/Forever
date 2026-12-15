@@ -7,6 +7,7 @@
 #include "CitizenController.generated.h"
 
 class ACitizenElement;
+class AVehicleElement;
 class Room;
 class Green;
 class Citizen;
@@ -114,6 +115,16 @@ private:
 	bool GateCrosswalk(ACitizenElement* element, const FCharacterCommand& command, const FVector& toTarget);
 	void ReleaseCrosswalk();
 
+	// 绕开停着的车：车被行人挡住会一直停着让行、不会倒车，行人沿直线走就会和它顶住，所以由行人绕，见CitizenController.md。
+	// 绕行时把toTarget换成朝当前绕行点的方向；返回true=这一帧原地等(目标点被车压着，已经走到车边)。
+	// 绕行点不进command.waypoints：过横道判定、交还Core、存档都按原来的路径点下标算。
+	bool TickDetour(ACitizenElement* element, FCharacterCommand& command, FVector& toTarget, float deltaTime);
+	void ScanDetour(ACitizenElement* element, FCharacterCommand& command);
+	// 朝direction方向distance以内有没有在路网上跑的载具(IsRoadVehicle)挡着。
+	AVehicleElement* FindVehicleAhead(const ACitizenElement* element, const FVector& direction, float distance) const;
+	// 结束这次绕行；bForget=连"哪辆车挡着、哪边试过"也忘掉(换路线/指令结束时)。
+	void ClearDetour(bool bForget);
+
 	// 逃跑：每0.25秒检查结束条件和跑向(跑向目标就立刻掉头)，返回true=这条指令已经结束(command失效)。
 	bool TickFlee(ACitizenElement* element, FCharacterCommand& command, float deltaTime);
 	// 从当前尾节点再选一个更背离目标的节点追加成路径点，选不出来返回false。
@@ -167,4 +178,29 @@ private:
 	float crossingWaitDistance = 120.f;    // 没放行时停在离横道起点多近
 	UPROPERTY(EditAnywhere, Category = "Citizen|Traffic")
 	float crossingRequestInterval = 0.1f;  // 交通时钟秒
+
+	// 绕车状态。detourPoints非空=正在绕；bDetourHold=目标点被车压着，已经走到车边等它走。
+	TArray<FVector> detourPoints;
+	int32 detourIndex = 0;
+	int32 detourWaypoint = -1;          // 这次绕行是为哪个路径点做的，路径点变了就作废
+	bool bDetourToSide = false;         // 最后一个绕行点是车边的等待点(目标点被车压着)
+	bool bDetourHold = false;
+	int32 detourTurn = 0;               // 绕着车心转的方向：1或-1
+	int32 detourTried = 0;              // 这辆车哪个方向试过走不通：1=正转，2=反转
+	TWeakObjectPtr<AVehicleElement> detourVehicle; // 最近一次扫到挡路的车
+	FVector detourVehicleLocation = FVector::ZeroVector;
+	float detourScanTimer = 0.f;
+	float detourCooldown = 0.f;         // 两边都走不通之后多久不再尝试
+	float detourBestDistance = FLT_MAX; // 离当前绕行点最近到过多近，多久没更近就算走不通
+	float detourStuckTimer = 0.f;
+	UPROPERTY(EditAnywhere, Category = "Citizen|Detour")
+	float detourScanInterval = 0.2f;    // 多久往前探一次车(秒)
+	UPROPERTY(EditAnywhere, Category = "Citizen|Detour")
+	float detourLookahead = 250.f;      // 往前探多远(UE单位)
+	UPROPERTY(EditAnywhere, Category = "Citizen|Detour")
+	float detourClearance = 60.f;       // 绕行点离车身的距离=胶囊半径+它
+	UPROPERTY(EditAnywhere, Category = "Citizen|Detour")
+	float detourStuckSeconds = 1.f;     // 朝绕行点走这么久没有进展就换另一侧
+	UPROPERTY(EditAnywhere, Category = "Citizen|Detour")
+	float detourRetrySeconds = 3.f;     // 两侧都走不通时隔多久再试
 };

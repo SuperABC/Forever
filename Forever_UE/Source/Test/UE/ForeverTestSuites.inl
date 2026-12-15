@@ -1201,3 +1201,215 @@ void UForeverTestSubsystem::TickLightsShowcase()
 	}
 	LightsShowStep++;
 }
+
+// detour：市民绕开停着的车(2026-12-15)。车被行人挡住会一直停着让行、不会倒车，人沿直线走就会和它一直顶着。
+// 挑一条够长的直的地面车道，市民从终点那头走向起点那头，依次跑三种情形：
+//   HeadOn  车从起点沿同一条线开过来：两边都要在限时内到头。
+//   Walled  车停在中间，中间那个路点正好在车底下；市民往哪侧绕，就在那侧立一堵墙：要跳过路点、退回来换另一侧绕过去。
+//   Covered 车停在中间，终点在车底下：市民停在车身侧面等(不站在车头车尾)，把车拿走后走到终点。
+// 车用任意一辆此刻没有Actor的"car"类载具(不认具体车型)：必须绑上Core车，推人(PushNearbyCharacters)才生效；跑完删掉Actor、还原它的位置。
+namespace {
+	constexpr double kDetourSettleSeconds = 5.0;   // 传送玩家后等地形/道路碰撞生成
+	constexpr double kDetourTimeoutSeconds = 50.0; // 30米按最慢的走路速度约20秒，绕行再加几秒
+	constexpr double kDetourCoveredSeconds = 15.0; // Covered：市民走到车边并等着，这时检查位置再把车拿走
+	constexpr float kDetourLength = 3000.f;        // 直道长度(UE单位)
+	const TCHAR* const kDetourCaseNames[] = { TEXT("head-on"), TEXT("walled"), TEXT("covered") };
+}
+
+void UForeverTestSubsystem::BeginDetour()
+{
+	bDetourDone = true;
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	JunctionTraffic* Junctions = Actor && Actor->GetTrafficFramework() ? Actor->GetTrafficFramework()->GetJunctionTraffic() : nullptr;
+	bool bFound = false;
+	if (Controller && Controller->GetPawn() && Junctions && Actor->GetMap()) {
+		// 取最长的一条，同长取起点id小的，保证每次选同一条。
+		float BestLength = kDetourLength / kTestWorldScale + 1.5f;
+		int BestId = 0;
+		for (const auto& [From, Outs] : Actor->GetMap()->GetVehicleNavGraph()) {
+			for (const auto& [To, Conn] : Outs) {
+				if (!Conn || !Conn->GetControls().empty() || Junctions->IsManaged(Conn)) continue;
+				const Node A = Conn->GetPoint(0.f), B = Conn->GetPoint(1.f);
+				if (A.GetZ() < 0.f || FMath::Abs(A.GetZ() - B.GetZ()) > 0.001f) continue;
+				const float Length = FVector2D(B.GetX() - A.GetX(), B.GetY() - A.GetY()).Size();
+				if (Length < BestLength || (bFound && Length == BestLength && From >= BestId)) continue;
+				BestLength = Length;
+				BestId = From;
+				bFound = true;
+				DetourForward = FVector(B.GetX() - A.GetX(), B.GetY() - A.GetY(), 0.f).GetSafeNormal();
+				DetourStart = FVector(A.GetX(), A.GetY(), A.GetZ()) * kTestWorldScale + DetourForward * ((Length * kTestWorldScale - kDetourLength) * 0.5f);
+			}
+		}
+	}
+	Check(bFound, TEXT("detour: a straight ground lane is available"));
+	if (!bFound) { EndDetour(); return; }
+	PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+	bDetourFlowChanged = true;
+	SetTimeFlow(0.001); // 时钟几乎停住：没人出门、没车上路
+	// 玩家站在车道终点后面一点，附近的地形和道路才有碰撞。
+	Controller->GetPawn()->SetActorLocation(DetourStart + DetourForward * (kDetourLength + 600.f) + FVector(0.f, 0.f, 120.f), false, nullptr, ETeleportType::TeleportPhysics);
+	DetourPhaseStart = World->GetTimeSeconds();
+	Phase = EPhase::DetourSettle;
+}
+
+// 生成当前情形的车、市民(和墙)并让它们动起来。
+bool UForeverTestSubsystem::SpawnDetourCase()
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor->GetWorld();
+	const FString CaseName = kDetourCaseNames[static_cast<int32>(DetourCase)];
+	const FVector Middle = DetourStart + DetourForward * (kDetourLength * 0.5f);
+	const bool bHeadOn = DetourCase == EDetourCase::HeadOn;
+
+	UClass* CarClass = nullptr;
+	Vehicle* CoreCar = nullptr;
+	for (const auto& [Name, V] : Actor->GetTraffic()->GetVehicles()) {
+		if (!V || V->GetCategory() != "car" || V->GetBlueprintPath().empty()) continue;
+		if (Actor->GetTrafficFramework()->FindVehicleElement(UTF8_TO_TCHAR(V->GetName().c_str()))) continue;
+		CarClass = LoadClass<AVehicleElement>(nullptr, UTF8_TO_TCHAR(V->GetBlueprintPath().c_str()));
+		if (CarClass) { CoreCar = V; break; }
+	}
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AVehicleElement* Car = CarClass ? World->SpawnActor<AVehicleElement>(CarClass, (bHeadOn ? DetourStart : Middle) + FVector(0.f, 0.f, 30.f), DetourForward.Rotation(), Params) : nullptr;
+	AVehicleCommandController* Driver = Car && bHeadOn ? World->SpawnActor<AVehicleCommandController>(AVehicleCommandController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params) : nullptr;
+
+	const ACitizenElement* PlayerElement = Cast<ACitizenElement>(World->GetFirstPlayerController()->GetPawn());
+	ACitizenElement* Walker = DetourCitizen.Get();
+	for (Citizen* C : Actor->GetPopulace()->GetCitizens()) {
+		if (Walker) break;
+		if (!C || !C->IsActive() || !C->GetCurrentRoom() || (PlayerElement && PlayerElement->GetCitizen() == C)) continue;
+		Walker = Actor->GetPopulaceFramework()->FindOrSpawnCitizenByName(UTF8_TO_TCHAR(C->GetName().c_str()));
+	}
+	DetourCar = Car;
+	DetourDriver = Driver;
+	DetourCitizen = Walker;
+	const bool bSpawned = Car && Walker && (Driver || !bHeadOn);
+	Check(bSpawned, FString::Printf(TEXT("detour %s: car and citizen spawned"), *CaseName));
+	if (!bSpawned) return false;
+
+	CoreCar->GetTransform(DetourCarPose[0], DetourCarPose[1], DetourCarPose[2], DetourCarPose[3]);
+	Car->Init(CoreCar, nullptr);
+	if (Driver) {
+		Driver->Setup(Actor->GetMap(), Actor->GetTrafficFramework());
+		Driver->Possess(Car);
+		Driver->PushCommand(FVehicleCommand::MakeFollowPath(-1, { DetourStart, DetourStart + DetourForward * kDetourLength }, false));
+	}
+	Walker->SetDespawnExempt(true);
+	Walker->SetActorLocation(DetourStart + DetourForward * (kDetourLength - 300.f)
+		+ FVector(0.f, 0.f, Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 20.f), false, nullptr, ETeleportType::TeleportPhysics);
+	TArray<FVector> Route;
+	if (!bHeadOn) Route.Add(Middle);
+	if (DetourCase != EDetourCase::Covered) Route.Add(DetourStart - DetourForward * 300.f);
+	Walker->WalkTo(Route, nullptr);
+
+	DetourCitizenSeconds = DetourCarSeconds = -1.0;
+	DetourClosest = kDetourLength;
+	DetourPhaseStart = World->GetTimeSeconds();
+	return true;
+}
+
+void UForeverTestSubsystem::TickDetour()
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	if (!World) { EndDetour(); return; }
+	const double Elapsed = World->GetTimeSeconds() - DetourPhaseStart;
+
+	if (Phase == EPhase::DetourSettle) {
+		if (Elapsed < kDetourSettleSeconds) return;
+		if (SpawnDetourCase()) Phase = EPhase::DetourRun;
+		else EndDetour();
+		return;
+	}
+
+	AVehicleElement* Car = DetourCar.Get();
+	AVehicleCommandController* Driver = DetourDriver.Get();
+	ACitizenElement* Walker = DetourCitizen.Get();
+	const FString CaseName = kDetourCaseNames[static_cast<int32>(DetourCase)];
+	const FVector Right(-DetourForward.Y, DetourForward.X, 0.f);
+	auto Along = [this](const AActor* Target) { return Target ? FVector::DotProduct(Target->GetActorLocation() - DetourStart, DetourForward) : 0.0; };
+	if (Car && Walker) DetourClosest = FMath::Min(DetourClosest, FVector::Dist2D(Car->GetActorLocation(), Walker->GetActorLocation()));
+	if (DetourCitizenSeconds < 0.0 && Walker && Walker->GetCitizenController() && !Walker->GetCitizenController()->HasCommands()) DetourCitizenSeconds = Elapsed;
+	if (DetourCarSeconds < 0.0 && Driver && !Driver->HasCommands()) DetourCarSeconds = Elapsed;
+
+	if (DetourCase == EDetourCase::Walled && Car && Walker && !DetourWall.IsValid()) {
+		const double Lateral = FVector::DotProduct(Walker->GetActorLocation() - DetourStart, Right);
+		if (FMath::Abs(Lateral) > 80.0) { // 已经选定了一侧(走路的左右摆动到不了这么远)
+			// 引擎自带的1米立方体拉长，从车身侧面往外伸7米。
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			AStaticMeshActor* Wall = World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(),
+				DetourStart + DetourForward * (kDetourLength * 0.5f) + Right * (Lateral > 0.0 ? 450.f : -450.f) + FVector(0.f, 0.f, 150.f), DetourForward.Rotation(), Params);
+			Wall->SetMobility(EComponentMobility::Movable);
+			Wall->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Wall->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+			Wall->SetActorScale3D(FVector(0.3f, 7.f, 3.f));
+			DetourWall = Wall;
+			DetourWallSide = Lateral > 0.0 ? 1.f : -1.f;
+		}
+	}
+	if (DetourCase == EDetourCase::Walled && Walker && Car && FMath::Abs(Along(Walker) - Along(Car)) < 50.0) {
+		bDetourOtherSide = FVector::DotProduct(Walker->GetActorLocation() - DetourStart, Right) * DetourWallSide < 0.0;
+	}
+
+	if (DetourCase == EDetourCase::Covered && Car && Walker && Elapsed >= kDetourCoveredSeconds) {
+		// 还在等(指令没结束)，并且站在车身侧面：沿车长方向在车身范围内，横向在车外。
+		const double Side = FMath::Abs(FVector::DotProduct(Walker->GetActorLocation() - Car->GetActorLocation(), Right));
+		const double Lengthwise = FMath::Abs(Along(Walker) - Along(Car));
+		Check(DetourCitizenSeconds < 0.0 && Side > 100.0 && Side < 350.0 && Lengthwise < 300.0, TEXT("detour covered: the citizen waits beside the car on its goal"),
+			FString::Printf(TEXT("%.0f beside, %.0f lengthwise, finished %.1fs"), Side, Lengthwise, DetourCitizenSeconds));
+		ClearDetourCase(); // 只拿走车，市民继续
+		return;
+	}
+	const bool bDone = DetourCitizenSeconds >= 0.0 && (DetourCase != EDetourCase::HeadOn || DetourCarSeconds >= 0.0);
+	if (!bDone && Elapsed < kDetourTimeoutSeconds && Walker) return;
+
+	Metric(FString::Printf(TEXT("detour.%s.citizen_seconds"), *CaseName), DetourCitizenSeconds, TEXT("s"));
+	// 最近距离：确认两者真的碰了头，不是各走各的。
+	Check(DetourClosest < 600.0, FString::Printf(TEXT("detour %s: the citizen came up to the car"), *CaseName), FString::Printf(TEXT("closest %.0fcm"), DetourClosest));
+	const double Goal = DetourCase == EDetourCase::Covered ? kDetourLength * 0.5 : -300.0;
+	Check(DetourCitizenSeconds >= 0.0 && FMath::Abs(Along(Walker) - Goal) < 150.0, FString::Printf(TEXT("detour %s: the citizen reached its goal"), *CaseName),
+		FString::Printf(TEXT("%.1fs, at %.0f, goal %.0f"), DetourCitizenSeconds, Along(Walker), Goal));
+	if (DetourCase == EDetourCase::Walled) {
+		Check(DetourWall.IsValid() && bDetourOtherSide, TEXT("detour walled: the citizen turned back from the wall and passed on the other side"));
+	}
+	if (DetourCase == EDetourCase::HeadOn) {
+		Metric(TEXT("detour.head-on.car_seconds"), DetourCarSeconds, TEXT("s"));
+		Check(DetourCarSeconds >= 0.0 && Along(Car) > kDetourLength * 0.7, TEXT("detour head-on: the car drove on to the other end"),
+			FString::Printf(TEXT("%.1fs, at %.0f of %.0f"), DetourCarSeconds, Along(Car), kDetourLength));
+	}
+	ClearDetourCase();
+	DetourCase = static_cast<EDetourCase>(static_cast<uint8>(DetourCase) + 1);
+	if (DetourCase == EDetourCase::Count || !SpawnDetourCase()) EndDetour();
+}
+
+// 拿走这个情形的车和墙(市民留着给下一个情形用)。
+void UForeverTestSubsystem::ClearDetourCase()
+{
+	if (DetourDriver.IsValid()) DetourDriver->Destroy();
+	if (DetourWall.IsValid()) DetourWall->Destroy();
+	if (DetourCar.IsValid()) {
+		Vehicle* CoreCar = DetourCar->GetVehicle();
+		DetourCar->Destroy();
+		if (CoreCar) CoreCar->SetTransform(DetourCarPose[0], DetourCarPose[1], DetourCarPose[2], DetourCarPose[3]);
+	}
+	DetourDriver = nullptr;
+	DetourWall = nullptr;
+	DetourCar = nullptr;
+}
+
+void UForeverTestSubsystem::EndDetour()
+{
+	ClearDetourCase();
+	if (ACitizenElement* Walker = DetourCitizen.Get()) {
+		if (Walker->GetCitizenController()) Walker->GetCitizenController()->ClearCommands();
+		if (Walker->GetCitizen() && Walker->GetCitizen()->GetCurrentRoom()) Walker->TeleportToRoom(Walker->GetCitizen()->GetCurrentRoom());
+		Walker->SetDespawnExempt(false);
+	}
+	if (bDetourFlowChanged) SetTimeFlow(PerfSavedFlow);
+	WriteReport(TEXT("detour"));
+	BeginTimedSuites();
+}

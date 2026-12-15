@@ -25,6 +25,7 @@
 #include "map/roadnet.h"
 #include "map/geometry.h"
 #include "player/player.h"
+#include "common/implement.h"
 #include "traffic/traffic.h"
 #include "traffic/route.h"
 #include "traffic/station.h"
@@ -262,6 +263,8 @@ void UMapWidget::NativeConstruct() {
 
 	if (CloseButton) CloseButton->OnClicked.AddDynamic(this, &UMapWidget::HandleCloseButtonClicked);
 	if (ClearTargetButton) ClearTargetButton->OnClicked.AddDynamic(this, &UMapWidget::HandleClearTargetClicked);
+	if (HomeButton) HomeButton->OnClicked.AddDynamic(this, &UMapWidget::HandleHomeClicked);
+	if (WorkplaceButton) WorkplaceButton->OnClicked.AddDynamic(this, &UMapWidget::HandleWorkplaceClicked);
 }
 
 AForeverFrameworkActor* UMapWidget::GetFramework() const {
@@ -340,6 +343,7 @@ void UMapWidget::OpenMap() {
 	bEverDrawn = false; // 打开时重画一次(关着的时候地图可能变了，比如导航线)
 	previousDilation = UGameplayStatics::GetGlobalTimeDilation(this);
 	UGameplayStatics::SetGlobalTimeDilation(this, 0.f);
+	UpdateFavoriteButtons();
 
 	if (APlayerController* playerController = GetOwningPlayer()) {
 		playerController->bShowMouseCursor = true;
@@ -369,6 +373,43 @@ void UMapWidget::HandleClearTargetClicked() {
 	Player* player = framework ? framework->GetPlayer() : nullptr;
 	if (!player) return;
 	player->ClearNavigationTarget();
+	if (UForeverTrafficFrameworkComponent* traffic = framework->GetTrafficFramework()) traffic->SyncNavigationTarget();
+	CORE_GUARD_END
+}
+
+void UMapWidget::HandleHomeClicked() {
+	NavigateToFavorite(true);
+}
+
+void UMapWidget::HandleWorkplaceClicked() {
+	NavigateToFavorite(false);
+}
+
+std::string UMapWidget::FindFavoriteAddress(bool home) const {
+	// 和手机导航app的"收藏"标签同一个请求，规则只在Core一处(populace.cpp GetCitizenRoom)。
+	AForeverFrameworkActor* framework = GetFramework();
+	if (!framework) return std::string();
+	RequestImplement request(framework->GetMap(), framework->GetPopulace(), framework->GetSociety(), framework->GetStory(),
+		framework->GetIndustry(), framework->GetTraffic(), framework->GetPlayer());
+	if (request.Get(home ? "citizen home" : "citizen workplace", JsonValue(DATA_OBJECT)) != RequestStatus::Ok) return std::string();
+	return request.GetResponse()["address"].AsString();
+}
+
+void UMapWidget::UpdateFavoriteButtons() {
+	CORE_GUARD_BEGIN("UMapWidget::UpdateFavoriteButtons")
+	if (HomeButton) HomeButton->SetIsEnabled(!FindFavoriteAddress(true).empty());
+	if (WorkplaceButton) WorkplaceButton->SetIsEnabled(!FindFavoriteAddress(false).empty());
+	CORE_GUARD_END
+}
+
+void UMapWidget::NavigateToFavorite(bool home) {
+	CORE_GUARD_BEGIN("UMapWidget::NavigateToFavorite")
+	AForeverFrameworkActor* framework = GetFramework();
+	Player* player = framework ? framework->GetPlayer() : nullptr;
+	const std::string address = FindFavoriteAddress(home);
+	if (!player || address.empty()) return;
+	// 和点建筑一样：替换当前导航，交通组件立刻重新规划，路线下一帧画出来。
+	player->SetNavigationTarget(address);
 	if (UForeverTrafficFrameworkComponent* traffic = framework->GetTrafficFramework()) traffic->SyncNavigationTarget();
 	CORE_GUARD_END
 }

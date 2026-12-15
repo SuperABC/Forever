@@ -21,7 +21,18 @@
 
 ## 过马路（路口通行）
 
-`GateCrosswalk`（Tick 里取到目标点之后、移动之前）：行人路径只是节点坐标串，不带边信息，所以靠 `JunctionTraffic::FindCrosswalk` 用"当前目标点→下一个点"的坐标去匹配人行横道连线（只管横道，转角不限行）。离横道起点 `crossingRequestDistance` 以内每 `crossingRequestInterval`（交通时钟秒）`Request`（行人 entity，长度 0）；放行后一边走一边续租，走过横道终点（`waypointIndex>crossingEndIndex`）`Leave`；没放行就走到离起点 `crossingWaitDistance` 处停下不再 `AddMovementInput`。有红绿灯的路口要等横穿的那条路变红灯才会放行（规则在 Core `junction.md`"红绿灯"，这里不用改），已经上了横道的续租照常走完。`EndCommand`/`OnUnPossess` 会释放，销毁时来不及释放靠租约过期。Core 推算（未实例化）的行走不受路口限制，从横道中间交接给 Actor 的也不会被拦。
+`GateCrosswalk`（Tick 里取到目标点之后、移动之前）：行人路径只是节点坐标串，不带边信息，所以靠 `JunctionTraffic::FindCrosswalk` 用"当前目标点→下一个点"的坐标去匹配人行横道连线（只管横道，转角不限行）。离横道起点 `crossingRequestDistance` 以内每 `crossingRequestInterval`（交通时钟秒）`Request`（行人 entity，长度 0）；放行后一边走一边续租，走过横道终点（`waypointIndex>crossingEndIndex`）`Leave`；没放行就走到离起点 `crossingWaitDistance` 处停下不再 `AddMovementInput`。有红绿灯的路口要等横穿的那条路变红灯才会放行（规则在 Core `junction.md`"红绿灯"，这里不用改），已经上了横道的续租照常走完。行人不等车(Core `junction.md`"车和人互不等待")，没有灯或灯没激活的路口直接放行，让行由车的前方障碍扫描负责。`EndCommand`/`OnUnPossess` 会释放，销毁时来不及释放靠租约过期。Core 推算（未实例化）的行走不受路口限制，从横道中间交接给 Actor 的也不会被拦。
+
+## 绕开停着的车（2026-12-15）
+
+车扫到前面有行人就停下让行，等多久都不会倒车（`VehicleCommandController.md`"障碍"），行人又只会朝路径点直走，两者沿同一条线相向时会一直顶着。所以由行人绕：`TickDetour` 在 `Tick` 里、`GateCrosswalk` 之后、移动之前调，绕行时把这一帧的方向换成朝当前绕行点，左右摆动关掉，横道占用照常续租。
+
+- **绕哪些车**：只绕在路网上跑的载具（`AVehicleElement::IsRoadVehicle`），火车、飞机、船不绕，和车身长短无关。每 `detourScanInterval`(0.2s) 用自己的胶囊朝路径点方向扫 `detourLookahead`(250) 远，只查 `ECC_Vehicle`；连续两次扫到同一辆而且没挪动（<10）才算停着。还在动的车不绕，它自己会刹停。
+- **绕行点**：在车的局部坐标里算。车身矩形（`carMesh` 包围盒）外扩"胶囊半径+5"是不能穿过的范围，外扩"胶囊半径+`detourClearance`(60)"的四个角是拐点；从当前位置往两个方向绕，取总路程短的一侧（`PlanAroundRect`）。选定后不再换，绕行点是固定的世界坐标，车中途开走且去路通了就提前结束。
+- **路径点被车压着**：后面还有路径点就跳过它；它是还没放行的横道起点时不能跳（否则就不请求直接过马路了），它是终点时也没得跳，这两种都走到车身侧面站着等（`bDetourHold`），不站在车头车尾，免得车一直让着走不了。车挪开或横道放行后继续。
+- **走不通**：朝绕行点 `detourStuckSeconds`(1s) 没进展就记下这个方向，强制从另一侧绕（这时人多半卡在车身侧面，直着看已经碰不到车，所以不能再按"前面有没有车"判断）；两侧都不行就照原来的走法直走，`detourRetrySeconds`(3s) 后再试。
+- 绕行点单独存，不进 `command.waypoints`：横道判定、交还 Core、存档都按原来的下标算。绕行状态不存档。
+- 限制：绕行点只按这一辆车算，旁边紧挨着另一辆车时靠"走不通换一侧"处理；绕的时候会离开人行道/横道一两米。
 
 ## 剩余路径
 `GetRemainingWaypoints(out, outDestination)`：当前 FollowPath 指令的剩余路径点和目的地。第一个点是市民当前位置，**换算成脚底高度**（Actor 位置减胶囊半高；路径点本身是脚底高度，否则折线/交还 Core 的路径整体抬高）。市民被流式销毁时用它把行进交还 Core（`HandBackCitizenToCore`里重新`Citizen::BeginWalk`/`BeginWalkToGreen`），"你在去哪"折线也用它。`GetCurrentDestination()` 供存档把走路中的市民记成"已经到了"。

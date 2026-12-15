@@ -72,8 +72,8 @@ namespace {
 		CHECK(!x.jt.AreConflicting(x.we, x.wn));  // 同一进车道分叉
 		CHECK(!x.jt.AreConflicting(x.we, x.we));  // 自己
 		CHECK(x.jt.AreConflicting(x.we, x.nToE)); // 汇入同一出车道
-		CHECK(x.jt.AreConflicting(x.we, x.crosswalkW)); // 车行连线起点压在横道线上
-		CHECK(!x.jt.AreConflicting(x.ns, x.crosswalkW)); // 南北直行不碰西腿横道
+		CHECK(!x.jt.AreConflicting(x.we, x.crosswalkW)); // 车行连线起点压在横道线上，但车和人互不等待，不算冲突
+		CHECK(!x.jt.AreConflicting(x.ns, x.crosswalkW));
 		CHECK(x.jt.FindCrosswalk(-1.f, -0.5f, -1.f, 0.5f) == x.crosswalkW);   // 市民一段路 = 横道
 		CHECK(x.jt.FindCrosswalk(-1.f, 0.5f, -1.f, -0.5f) == x.crosswalkW);   // 反向也认
 		CHECK(x.jt.FindCrosswalk(-1.f, -0.5f, -1.f, 0.9f) == nullptr);        // 终点对不上
@@ -120,30 +120,20 @@ namespace {
 		CHECK(x.jt.CheckInvariant(2.5));
 	}
 
-	void TestPedestrianPriority() {
-		printf("pedestrian priority\n");
+	// 车和人互不等待(2026-12-15)：冲突表里没有车–人冲突，车让人靠UE里车的前方障碍扫描，人只按红绿灯。
+	void TestVehiclesAndPedestriansIndependent() {
+		printf("vehicles and pedestrians independent\n");
 		Cross x;
 		CHECK(x.jt.Request(x.we, Car(1), 0.0, 0.2f, 10.f));
-		CHECK(x.jt.Request(x.we, Car(1), 0.5, 0.2f, 10.f));
-		CHECK(!x.jt.Request(x.crosswalkW, Ped(1), 1.0, 0.f, 1e9f)); // 人等，t0=1.0
-		CHECK(x.jt.Request(x.we, Car(1), 1.0, 0.2f, 10.f));
-		CHECK(!x.jt.Request(x.crosswalkW, Ped(1), 1.5, 0.f, 1e9f));
-		CHECK(x.jt.Request(x.we, Car(1), 1.5, 0.2f, 10.f));
-		// 连线已开，但有更早在等的冲突方的人 -> 新来的车不放行
-		CHECK(!x.jt.Request(x.we, Car(3), 2.0, 0.2f, 10.f));
-		// 已持有的车继续续租(粘性)
-		CHECK(x.jt.Request(x.we, Car(1), 2.0, 0.2f, 10.f));
-		CHECK(!x.jt.Request(x.crosswalkW, Ped(1), 2.0, 0.f, 1e9f));
-		// 车走了，人过
+		CHECK(x.jt.Request(x.crosswalkW, Ped(1), 0.1, 0.f, 1e9f));  // 车占着压横道的连线，人照样上横道
+		CHECK(x.jt.Request(x.we, Car(2), 0.2, 0.2f, 10.f));         // 人在横道上，车照样放行
+		CHECK(x.jt.Holds(x.we, Car(1)) && x.jt.Holds(x.we, Car(2)) && x.jt.Holds(x.crosswalkW, Ped(1)));
 		x.jt.Leave(x.we, Car(1));
-		CHECK(x.jt.Request(x.crosswalkW, Ped(1), 2.1, 0.f, 1e9f));
-		CHECK(!x.jt.Request(x.we, Car(3), 2.2, 0.2f, 10.f)); // 人在横道上，车等
-		// 比车更晚到的人：连线开着的横道直接放行
-		CHECK(x.jt.Request(x.crosswalkW, Ped(2), 2.3, 0.f, 1e9f));
-		x.jt.Leave(x.crosswalkW, Ped(1));
-		x.jt.Leave(x.crosswalkW, Ped(2));
-		CHECK(x.jt.Request(x.we, Car(3), 2.4, 0.2f, 10.f));
-		CHECK(x.jt.CheckInvariant(2.4));
+		x.jt.Leave(x.we, Car(2));
+		CHECK(x.jt.Request(x.we, Car(3), 0.3, 0.2f, 10.f));         // 连线未开、横道有人：也放行
+		CHECK(x.jt.CheckInvariant(0.3));
+		// 车和车照旧互斥
+		CHECK(!x.jt.Request(x.ns, Car(4), 0.4, 0.2f, 10.f));
 	}
 
 	void TestLease() {
@@ -306,9 +296,9 @@ namespace {
 		for (; t < 100.0 + 2 * (G + Y) + 1.0; t += 0.5) CHECK(x.jt.Request(x.crosswalkW, Ped(1), t, 0.f, 1e9f));
 		CHECK(x.jt.GetSignal(1, 0, t) == E::Signal::Green);
 		CHECK(!x.jt.Request(x.crosswalkW, Ped(2), t, 0.f, 1e9f));        // 新来的人不放
-		CHECK(!x.jt.Request(x.we, Car(2), t, 0.2f, 10.f));              // 西腿绿了，但人还在横道上，车等
+		CHECK(x.jt.Request(x.we, Car(2), t, 0.2f, 10.f));               // 西腿绿了，人还在横道上，车不等人(靠扫描让)
 		x.jt.Leave(x.crosswalkW, Ped(1));
-		CHECK(x.jt.Request(x.we, Car(2), t + 0.1, 0.2f, 10.f));
+		x.jt.Leave(x.we, Car(2));
 		CHECK(x.jt.CheckInvariant(t + 0.1));
 		// 转角不受红绿灯管(即使传了道路下标也忽略)
 		Cross y;
@@ -377,7 +367,7 @@ int main() {
 	TestConflictTable();
 	TestMutualExclusion();
 	TestFirstComeFirstServed();
-	TestPedestrianPriority();
+	TestVehiclesAndPedestriansIndependent();
 	TestLease();
 	TestExitCheck();
 	TestMaxOpen();

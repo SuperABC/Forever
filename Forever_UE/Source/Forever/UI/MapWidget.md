@@ -26,6 +26,7 @@
   - 悬停：不拖拽时`NativeOnMouseMove`更新`hoveredBuilding`，变了就重画高亮。
   - 点中建筑：`Player::SetNavigationTarget(建筑地址)`+`SyncNavigationTarget()`，原来的导航被替换(就是取消再重新规划)，规划是同步的，地图暂停着路线也能马上画出来。
   - `ClearTargetButton`(可选)：`ClearNavigationTarget()`+`SyncNavigationTarget()`，取消导航。导航目标的规则见`Framework/ForeverTrafficFrameworkComponent.md`"玩家导航线"。
+  - `HomeButton`/`WorkplaceButton`(可选，2026-12-15)：导航到操控市民的家/工位所在房间，和点建筑一样替换当前导航。地址经请求`citizen home`/`citizen workplace`(不给name=操控的市民，和手机导航app"收藏"标签同一个请求)；打开地图时没有家/工位的那个按钮`SetIsEnabled(false)`。
 - 打开时是UI Only输入模式，Enhanced Input收不到键，所以Esc/M必须在`NativeOnKeyDown`里直接拦截(OpenMap把键盘焦点设给自己)；`ToggleMap`(M)与`CloseMap`(Esc，只关不开)的区别在此。
 - `CloseButton`是给鼠标用户的备用关闭按钮。
 
@@ -34,6 +35,7 @@
 - `DisplayImage`(Image，必须)：C++每帧把它铺满整个Canvas Panel，蓝图里怎么摆都行。
 - `PlayerMarker`(Image，必须)、`CloseButton`(Button，必须)：同以前。
 - `ClearTargetButton`(Button，可选，2026-12-13新加)：清除导航目标。
+- `HomeButton`、`WorkplaceButton`(Button，可选，2026-12-15新加)：回家、去公司。
 - Class Defaults的`baseMapMaterial`照旧(只用来原样显示画面)。
 
 ## 依赖关系

@@ -67,10 +67,20 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UButton> ClearTargetButton;
 
+	// 导航到操控市民的家/工位(房间)，可选。打开地图时没有家/工位的那个按钮置灰。
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> HomeButton;
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> WorkplaceButton;
+
 	UFUNCTION()
 	void HandleCloseButtonClicked();
 	UFUNCTION()
 	void HandleClearTargetClicked();
+	UFUNCTION()
+	void HandleHomeClicked();
+	UFUNCTION()
+	void HandleWorkplaceClicked();
 
 	// 显示地图画面用的材质(参数MapTexture/UVScale/UVOffset，Class Defaults指定)。现在画面已经按屏幕重画，
 	// 材质只是原样显示(UVScale=1、UVOffset=0)。
@@ -79,6 +89,12 @@ protected:
 
 private:
 	void OpenMap();
+
+	// 操控市民的家(home=true)或工位所在房间的地址，经请求"citizen home/workplace"(不给name=操控的市民)，没有返回空。
+	std::string FindFavoriteAddress(bool home) const;
+	// 打开地图时按有没有家/工位启用两个按钮。
+	void UpdateFavoriteButtons();
+	void NavigateToFavorite(bool home);
 
 	// 第一次打开(或预热)时缓存地图尺寸和每格地形颜色(地形不会变)，并建好显示材质。
 	void EnsureResources();

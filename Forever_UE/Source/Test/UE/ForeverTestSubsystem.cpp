@@ -24,6 +24,8 @@
 #include "Framework/ForeverLampFrameworkComponent.h"
 #include "map/geometry.h"
 #include "traffic/junction.h"
+#include "Controller/CitizenController.h"
+#include "Controller/VehicleCommandController.h"
 #include "Element/CitizenElement.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Player/ForeverVoiceSubsystem.h"
@@ -45,6 +47,9 @@
 #include "populace/citizen.h"
 #include "map/room.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/LightComponent.h"
 #include "NavigationSystem.h"
 
@@ -194,6 +199,10 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 	case EPhase::LightsDayCheck:
 		TickLights(DeltaTime);
 		break;
+	case EPhase::DetourSettle:
+	case EPhase::DetourRun:
+		TickDetour();
+		break;
 	case EPhase::SaveLoadSave:
 		RunSaveLoadSave();
 		break;
@@ -242,6 +251,9 @@ void UForeverTestSubsystem::BeginTimedSuites()
 	// lights跑完会把bLightsDone置true再回到这里，接着跑下面选了的套件。
 	if (WantSuite(TEXT("lights")) && !bLightsDone) {
 		BeginLights();
+	}
+	else if (WantSuite(TEXT("detour")) && !bDetourDone) {
+		BeginDetour();
 	}
 	else if (WantSuite(TEXT("skip"))) {
 		BeginSkip();

@@ -24,7 +24,7 @@ private:
 	struct FCheck { FString Name; bool bPassed; FString Detail; };
 	struct FMetric { FString Name; double Value; FString Unit; };
 
-	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, Finish };
+	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, DetourSettle, DetourRun, Finish };
 
 	bool Tick(float DeltaTime);
 	void Check(bool bPassed, const FString& Name, const FString& Detail = FString());
@@ -53,6 +53,13 @@ private:
 	int32 CheckVehicleLights(TMap<FString, FString>& outBad);
 	// 用上一帧的可疑名单复查，两次都对不上的计入LightsMismatches并打日志。
 	void ConfirmLightMismatches(const FString& Stage);
+	// detour：直道上的市民要绕过停着的车，依次跑几种情形(相向相顶、一侧有墙且中间路点被车压着、终点被车压着)，见ForeverTestSuites.inl。
+	// 跑完接着BeginTimedSuites里的其它套件。
+	void BeginDetour();
+	bool SpawnDetourCase();
+	void TickDetour();
+	void ClearDetourCase();
+	void EndDetour();
 	void TickCommute(float DeltaTime);
 	// junction：早高峰出门潮之后，挑经过人行横道的步行者最多的路口，把玩家放到横道一端，采样市民过马路时的帧。
 	void BeginJunction();
@@ -151,4 +158,19 @@ private:
 	TWeakObjectPtr<class ACameraActor> LightsShowCamera;
 	TMap<FString, FString> LightsSuspects; // 上一次检查对不上、等下一帧复查的车
 	bool bLightsRecheck = false;
+	// detour：是否已经跑过、当前情形、直道起点和方向、阶段开始时的世界时间、市民/车各自到头用了几秒(-1=还没到)、途中两者最近的距离、参与的Actor。
+	enum class EDetourCase : uint8 { HeadOn, Walled, Covered, Count };
+	EDetourCase DetourCase = EDetourCase::HeadOn;
+	bool bDetourDone = false;
+	FVector DetourStart = FVector::ZeroVector, DetourForward = FVector::ForwardVector;
+	double DetourPhaseStart = 0.0, DetourCitizenSeconds = -1.0, DetourCarSeconds = -1.0;
+	double DetourClosest = 0.0;
+	bool bDetourFlowChanged = false;
+	float DetourCarPose[4] = {}; // 借用的Core车原来的位姿(x,y,z,yaw)，跑完还原
+	TWeakObjectPtr<class AVehicleElement> DetourCar;
+	TWeakObjectPtr<class AVehicleCommandController> DetourDriver;
+	TWeakObjectPtr<class ACitizenElement> DetourCitizen;
+	TWeakObjectPtr<AActor> DetourWall;
+	float DetourWallSide = 0.f;    // 墙立在哪一侧(1=前进方向右侧)
+	bool bDetourOtherSide = false; // 市民是从没有墙的那一侧经过车身的
 };

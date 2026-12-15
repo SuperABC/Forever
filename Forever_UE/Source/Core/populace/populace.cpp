@@ -14,6 +14,7 @@
 #include "common/registry.h"
 #include "common/config.h"
 #include "society/job.h"
+#include "player/player.h"
 #include "story/script.h"
 
 #include <cmath>
@@ -1501,10 +1502,12 @@ namespace {
 	}
 
 	// citizen home / citizen workplace共用：按姓名找市民，再取家或工位所在房间的地址。
+	// 不给name时取玩家正在操控的市民(手机导航app"收藏"标签用，app拿不到操控者的名字)。
 	RequestStatus GetCitizenRoom(const RequestContext& context, const JsonValue& params, JsonValue& response, bool home) {
 		REQUIRE_DOMAIN(context.populace, "populace", response);
-		const string name = params["name"].AsString();
-		if (name.empty()) return Fail(response, RequestStatus::BadRequest, "name is required");
+		string name = params["name"].AsString();
+		if (name.empty() && context.player) name = context.player->GetControlledName();
+		if (name.empty()) return Fail(response, RequestStatus::BadRequest, "name is required (no controlled citizen)");
 		Citizen* citizen = context.populace->FindCitizenByName(name);
 		if (!citizen) return Fail(response, RequestStatus::NotFound, "citizen not found: " + name);
 		Room* room = home ? citizen->GetRoom() : (citizen->GetJob() ? citizen->GetJob()->GetPosition() : nullptr);

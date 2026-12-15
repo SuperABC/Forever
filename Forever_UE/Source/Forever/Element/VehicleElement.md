@@ -49,6 +49,7 @@
 - **线路控制器**(`lineControllerClass`，蓝图里的 `Line Controller Class`，按车型选，默认空)：这种载具跑线路时用的 `AVehicleCommandController` 子类，每种载具用自己的(公交的 `BP_BusElement` 选 `BusController`)。非空：线路上的这种车在玩家附近打开物理(同一个 Actor)并交给它开，停着的这种车也能"按线路运行"；空：线路车一直是运动学的。`UForeverTrafficFrameworkComponent` 只读这一项来决定，不看载具/线路的种类。注意它会被子蓝图继承：只在要跑线路的那个蓝图上设，不要设在被别的载具蓝图当父类的蓝图上。
 - **一直转的骨骼**(`virtual GetSpinningBone`，基类返回 false)：轮子之外还要一直转的骨骼(螺旋桨之类)由子类覆盖给出骨骼名/局部轴/累计角度，`UVehicleWheelAnimInstance` 每帧问一次并叠加到骨骼上，所以动画实例只认识本类、不认识具体子类。
 - **Core 位姿同步**：`Tick` 把位姿写回 `Vehicle::SetTransform`，有 `Route` 的车(线路车)用地图单位，除以 1000。
+- **`IsRoadVehicle()`**(2026-12-15)：是不是在车辆路网上跑的载具，市民走路只绕开这种(`Controller/CitizenController.md`"绕开停着的车")。线路车看 `Route::UsesRoadnet()`(公交接路网，火车/飞机线路不接)，没有线路的都算；`APlaneElement`/`ABoatElement` 重写成 false。
 - **线路车跟时刻表**(2026-12-13)：线路车(有 `Route`)一直是同一个 Actor，远处运动学。`IsFollowingRoute()` = 运动学 && 有 `Route` && 没交给线路控制器(`Vehicle::IsPhysicsDriven` 为 false)时，`Tick` 反过来从 Core 读位姿(地图单位×1000，带俯仰，`TeleportPhysics`)摆放自己，不写回。
   - **运动学必须真的停住刚体**：`SetSimulatePhysics(false)` 只关物理资产里类型为 Default 的碰撞体，类型是 Simulated 的(飞机蓝图的 Root 就是)照样在模拟，每帧被摆到时刻表位置后又被重力和地面挤动，搭乘时镜头一直抖(2026-12-13 修)。所以 `SetKinematicMode(true)` 另外把还在模拟的碰撞体逐个 `SetInstanceSimulatePhysics(false)` 并记下下标(`kinematicStoppedBodies`)，`ResumePhysics` 时再打开；跟随动画(Kinematic)的和 Chaos 关掉的轮子碰撞体本来就不在模拟，不受影响。测试 ride 的 `stale_frames` 查的就是这个。
   - **推人**：人物胶囊对载具是重叠，挡人全靠 `PushNearbyCharacters`。跟时刻表走时只在 `IsPlayerCharacterNear()`(玩家操控步行人物、在车身包围盒外扩 5m 内)时推，远处几十辆线路车不做重叠查询；推的时候附近的市民也一起挪出车身。2026-12-13 以前完全不推，停站的飞机/火车人能直接穿过去。

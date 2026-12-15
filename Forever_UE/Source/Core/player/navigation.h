@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-// 手机内置导航app(Core自带，不属于任何mod)：只选导航目标、不画地图。左边三个标签(园区/建筑/房间)，右边上面一行
-// 类型下拉框(地图上现有的类型)，下面是这个类型的全部实例，点一下开始导航；标题栏右边的按钮取消导航。
-// 只通过请求和游戏交互(zone/building/room types、zone/building/room list、navigation target/start/stop)，见navigation.md。
+// 手机内置导航app(Core自带，不属于任何mod)：只选导航目标、不画地图。左边四个标签：收藏(家、公司两行，点一下导航过去)，
+// 园区/建筑/房间(右边上面一行类型下拉框(地图上现有的类型)，下面是这个类型的全部实例，点一下开始导航)；标题栏右边的按钮取消导航。
+// 只通过请求和游戏交互(citizen home/workplace、zone/building/room types、zone/building/room list、navigation target/start/stop)，见navigation.md。
 class NavigationApp : public AppMod {
 public:
 	static const char* GetId() { return "app_navigation"; }
@@ -22,12 +22,16 @@ public:
 	virtual void Back(Canvas* canvas, RequestHandle* request) override; // 下拉框开着时收起
 	virtual void Refresh(Canvas* canvas, RequestHandle* request) override;
 
-	// 标签下标 -> 请求里的对象种类词("zone"/"building"/"room")。
-	static const char* KindWord(int tab);
+	// 对象种类下标(园区/建筑/房间标签下标-1) -> 请求里的对象种类词("zone"/"building"/"room")。
+	static const char* KindWord(int kind);
+
+	static constexpr int kFavoriteTab = 0; // 收藏标签(家、公司)
+	static constexpr int kTabCount = 4;
 
 private:
 	// ---- 数据 ----
-	void LoadTypes(RequestHandle* request);     // 当前标签的类型列表，保留之前选的类型(还在的话)
+	void LoadFavorites(RequestHandle* request); // 操控市民的家和工位地址(没有就是空)
+	void LoadTypes(RequestHandle* request);     // 当前标签的类型列表，保留之前选的类型(还在的话)；收藏标签清空
 	void LoadInstances(RequestHandle* request); // 当前类型的全部实例地址(排序)
 	void SyncTarget(RequestHandle* request);    // 当前导航目标
 	void StartNavigation(RequestHandle* request, const std::string& address);
@@ -42,7 +46,8 @@ private:
 	// ---- 布局 ----
 	void Layout(Canvas* canvas);
 	int ListLeft() const { return tabWidth; }
-	int ListTop() const { return headerHeight + typeRowHeight; }
+	bool IsFavoriteTab() const { return tab == kFavoriteTab; }
+	int ListTop() const { return headerHeight + (IsFavoriteTab() ? 0 : typeRowHeight); }
 	int ListBottom() const { return usableBottom; }
 	int DropTop() const { return headerHeight + typeRowHeight; }
 	int DropBottom() const;
@@ -51,14 +56,17 @@ private:
 	void ClampScroll();
 	int HitTab(int x, int y) const;
 	int HitInstance(int x, int y) const;
+	int HitFavorite(int x, int y) const; // 收藏标签里点中的行(0家 1公司)，没有地址的行不算
 	int HitDropRow(int x, int y) const;
 	bool HitCancel(int x, int y) const;
 	bool HitTypeRow(int x, int y) const;
 
 	// ---- 绘制 ----
 	void Render(Canvas* canvas);
+	void RenderFavorites(Canvas* canvas);
 
-	int tab = 0;                         // 0园区 1建筑 2房间
+	int tab = kFavoriteTab;              // 0收藏 1园区 2建筑 3房间
+	std::string favorites[2];            // 家、工位的房间地址(空=没有)
 	std::vector<std::string> types;      // 当前标签的类型
 	int typeIndex = -1;
 	std::vector<std::string> instances;  // 当前类型的实例地址
@@ -73,5 +81,5 @@ private:
 
 	int width = 0, height = 0, usableBottom = 0;
 	int titleFont = 0, contentFont = 0, smallFont = 0;
-	int headerHeight = 0, typeRowHeight = 0, rowHeight = 0, tabWidth = 0, tabHeight = 0;
+	int headerHeight = 0, typeRowHeight = 0, rowHeight = 0, favoriteRowHeight = 0, tabWidth = 0, tabHeight = 0;
 };

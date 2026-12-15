@@ -996,6 +996,12 @@ bool AVehicleElement::IsFollowingRoute() const
 	return bKinematicMode && vehicle && vehicle->GetRoute() && !vehicle->IsPhysicsDriven();
 }
 
+bool AVehicleElement::IsRoadVehicle() const
+{
+	const Route* route = vehicle ? vehicle->GetRoute() : nullptr;
+	return !route || route->UsesRoadnet();
+}
+
 bool AVehicleElement::IsInUse() const
 {
 	if (IsPlayerControlled()) return true;

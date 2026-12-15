@@ -108,20 +108,15 @@ void JunctionTraffic::BuildConflicts() {
 			for (size_t j = i + 1; j < list.size(); j++) {
 				Entry& a = entries[list[i]];
 				Entry& b = entries[list[j]];
-				if (a.kind != Kind::Vehicle && b.kind != Kind::Vehicle) continue; // 人和人不互相阻挡
+				// 只有车和车冲突(2026-12-15)：车不等人、人也不等车，人和人本来就不互相阻挡。车给人让行靠UE车辆控制器的
+				// 前方障碍扫描，行人只按红绿灯(Request开头单独判断，不看冲突表)。
+				if (a.kind != Kind::Vehicle || b.kind != Kind::Vehicle) continue;
 
 				bool conflict = false;
-				if (a.kind == Kind::Vehicle && b.kind == Kind::Vehicle) {
-					if (a.startId == b.startId) continue;  // 同一条进车道出发的各个转向：分叉，不冲突
-					if (a.endId == b.endId) conflict = true; // 汇入同一条出车道
-					else conflict = polylineDistSq(a, b, config.vehicleTolerance * config.vehicleTolerance)
-						<= config.vehicleTolerance * config.vehicleTolerance;
-				}
-				else {
-					const Entry& other = a.kind == Kind::Vehicle ? b : a;
-					float tol = other.kind == Kind::Crosswalk ? config.crosswalkTolerance : config.cornerTolerance;
-					conflict = polylineDistSq(a, b, tol * tol) <= tol * tol;
-				}
+				if (a.startId == b.startId) continue;  // 同一条进车道出发的各个转向：分叉，不冲突
+				if (a.endId == b.endId) conflict = true; // 汇入同一条出车道
+				else conflict = polylineDistSq(a, b, config.vehicleTolerance * config.vehicleTolerance)
+					<= config.vehicleTolerance * config.vehicleTolerance;
 				if (conflict) {
 					a.conflicts.push_back(list[j]);
 					b.conflicts.push_back(list[i]);
@@ -373,11 +368,10 @@ bool JunctionTraffic::HasConflictHolder(const Entry& entry) const {
 	return false;
 }
 
-bool JunctionTraffic::HasEarlierConflictWaiter(const Entry& entry, double t0, int64_t entity, bool pedestriansOnly) const {
+bool JunctionTraffic::HasEarlierConflictWaiter(const Entry& entry, double t0, int64_t entity) const {
 	for (int c : entry.conflicts) {
 		for (const auto& [other, waiter] : entries[c].waiters) {
 			if (other == entity) continue;
-			if (pedestriansOnly && GetEntityKind(other) != EntityKind::Pedestrian) continue;
 			if (waiter.t0 < t0 || (waiter.t0 == t0 && other < entity)) return true;
 		}
 	}
@@ -416,16 +410,15 @@ bool JunctionTraffic::Request(const Connection* connection, int64_t entity, doub
 	const double t0 = waiter != entry.waiters.end() ? waiter->second.t0 : now;
 	const bool exitOk = !isVehicle || exitFree - ReservedLength(entry.endId, now) >= length;
 
+	// 冲突表里只有车和车(BuildConflicts)：车不等人、人也不等车，横道/转角没有冲突方，人只受上面的红绿灯管。
 	bool grant = exitOk;
 	if (grant) {
 		if (!entry.holders.empty()) {
-			// 连线已开：同连线的新请求直接放行；只有更早在等的冲突方的人能拦住车，
-			// 以及(可选)连续开放太久时让给冲突方。
-			if (isVehicle && HasEarlierConflictWaiter(entry, t0, entity, true)) grant = false;
-			else if (config.maxOpenSeconds > 0.f && now - entry.openSince > config.maxOpenSeconds
-				&& HasEarlierConflictWaiter(entry, t0, entity, false)) grant = false;
+			// 连线已开：同连线的新请求直接放行；只有(可选)连续开放太久时让给更早在等的冲突方。
+			if (config.maxOpenSeconds > 0.f && now - entry.openSince > config.maxOpenSeconds
+				&& HasEarlierConflictWaiter(entry, t0, entity)) grant = false;
 		}
-		else if (HasConflictHolder(entry) || HasEarlierConflictWaiter(entry, t0, entity, false)) {
+		else if (HasConflictHolder(entry) || HasEarlierConflictWaiter(entry, t0, entity)) {
 			grant = false;
 		}
 	}

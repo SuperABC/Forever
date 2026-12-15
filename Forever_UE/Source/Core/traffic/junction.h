@@ -27,8 +27,6 @@ public:
 	struct Config {
 		float leaseSeconds = 1.f;          // 租约：最后一次Request起多久没续就失效
 		float vehicleTolerance = 0.1f;     // 两条车行连线折线距离小于它视为交叉(地图单位，1=10m)
-		float crosswalkTolerance = 0.15f;  // 车行连线和人行横道
-		float cornerTolerance = 0.02f;     // 车行连线和转角人行道：只在真正相交时冲突
 		float maxOpenSeconds = 0.f;        // >0：一条连线连续开放超过它且有更早的冲突方在等，就不再放新车进来；0=不限(允许饿死)
 	};
 
@@ -42,7 +40,7 @@ public:
 	// approach=车行连线从路口的第几条道路(RoadJunction::GetApproaches()的下标)驶入、人行横道横穿的是第几条道路，
 	// 红绿灯按它看灯色；-1=不受红绿灯管(转角总是-1)。
 	void AddConnection(const Connection* connection, Kind kind, int junctionId, int approach = -1);
-	// 登记完后调用一次：按几何算每个路口内的冲突表。
+	// 登记完后调用一次：按几何算每个路口内的冲突表(只有车行连线之间冲突，车和人互不等待，见junction.md)。
 	void BuildConflicts();
 	// 从Map的路口(RoadJunction)与车行/行人导航图收集连线并建冲突表(行人连线靠两端都是同一路口的人行锚点识别)。
 	// 多于两条路的路口顺带建信号表(见SetSignalGroups/PairApproaches)。
@@ -93,7 +91,7 @@ public:
 	// 车尾出了连线终点/放弃进入时调用；没持有/没排队则什么都不做。
 	void Leave(const Connection* connection, int64_t entity);
 	bool Holds(const Connection* connection, int64_t entity) const;
-	// 互相冲突的连线不会同时有未过期的持有者；测试与调试用。
+	// 互相冲突的连线(只有车行连线之间)不会同时有未过期的持有者；测试与调试用。
 	bool CheckInvariant(double now) const;
 
 private:
@@ -115,7 +113,7 @@ private:
 
 	void Purge(Entry& entry, double now) const;
 	float ReservedLength(int exitId, double now) const;
-	bool HasEarlierConflictWaiter(const Entry& entry, double t0, int64_t entity, bool pedestriansOnly) const;
+	bool HasEarlierConflictWaiter(const Entry& entry, double t0, int64_t entity) const;
 	bool HasConflictHolder(const Entry& entry) const;
 
 	Config config;

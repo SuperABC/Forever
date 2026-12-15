@@ -25,12 +25,14 @@ namespace {
 		return [canvas](const string& s) { return canvas->StringWidth(s); };
 	}
 
-	const char* kTabNames[3] = { "园区", "建筑", "房间" };
+	const char* kTabNames[NavigationApp::kTabCount] = { "收藏", "园区", "建筑", "房间" };
+	const char* kFavoriteNames[2] = { "家", "公司" };
+	const char* kFavoriteRequests[2] = { "citizen home", "citizen workplace" };
 }
 
-const char* NavigationApp::KindWord(int tab) {
+const char* NavigationApp::KindWord(int kind) {
 	static const char* words[3] = { "zone", "building", "room" };
-	return tab >= 0 && tab < 3 ? words[tab] : "zone";
+	return kind >= 0 && kind < 3 ? words[kind] : "zone";
 }
 
 bool NavigationApp::UnitTest(TestPrintFn print) {
@@ -45,17 +47,19 @@ bool NavigationApp::UnitTest(TestPrintFn print) {
 
 void NavigationApp::Init(Canvas* canvas, RequestHandle* request) {
 	Layout(canvas);
-	tab = 0;
+	tab = kFavoriteTab;
 	typeIndex = -1;
 	dropdownOpen = false;
 	listScroll = dropScroll = 0;
+	LoadFavorites(request);
 	LoadTypes(request);
 	SyncTarget(request);
 }
 
 void NavigationApp::Refresh(Canvas* canvas, RequestHandle* request) {
-	// 回到前台：地图可能变了(读档、拆楼)，重新取类型和实例。
+	// 回到前台：地图可能变了(读档、拆楼、搬家、换工作、换了操控的市民)，重新取收藏、类型和实例。
 	Layout(canvas);
+	LoadFavorites(request);
 	LoadTypes(request);
 	SyncTarget(request);
 }
@@ -75,11 +79,27 @@ void NavigationApp::Loop(Canvas* canvas, int ms, RequestHandle* request) {
 
 // ---- 数据 ----
 
+void NavigationApp::LoadFavorites(RequestHandle* request) {
+	// 不给name就是操控的市民(common/implement.md)；没有家/工位、没有操控的市民都返回失败，这一行就空着。
+	for (int i = 0; i < 2; i++) {
+		favorites[i].clear();
+		if (request->Get(kFavoriteRequests[i]) == RequestStatus::Ok) favorites[i] = request->GetResponse()["address"].AsString();
+	}
+}
+
 void NavigationApp::LoadTypes(RequestHandle* request) {
+	if (IsFavoriteTab()) {
+		types.clear();
+		typeIndex = -1;
+		instances.clear();
+		listScroll = 0;
+		dropdownOpen = false;
+		return;
+	}
 	const string previous = typeIndex >= 0 && typeIndex < static_cast<int>(types.size()) ? types[typeIndex] : string();
 	types.clear();
 	typeIndex = -1;
-	const string route = string(KindWord(tab)) + " types";
+	const string route = string(KindWord(tab - 1)) + " types";
 	if (request->Get(route.c_str()) == RequestStatus::Ok) {
 		for (auto type : request->GetResponse()["types"]) types.push_back(type.AsString());
 	}
@@ -94,7 +114,7 @@ void NavigationApp::LoadInstances(RequestHandle* request) {
 	if (typeIndex < 0 || typeIndex >= static_cast<int>(types.size())) return;
 	JsonValue params(DATA_OBJECT);
 	params["type"] = types[typeIndex];
-	const string route = string(KindWord(tab)) + " list";
+	const string route = string(KindWord(tab - 1)) + " list";
 	if (request->Get(route.c_str(), params) != RequestStatus::Ok) return;
 	for (auto address : request->GetResponse()["addresses"]) instances.push_back(address.AsString());
 	sort(instances.begin(), instances.end()); // 请求不保证顺序
@@ -133,6 +153,7 @@ void NavigationApp::Layout(Canvas* canvas) {
 	smallFont = max(17, height / 32);
 	headerHeight = titleFont * 16 / 10 + height / 60;
 	rowHeight = max(44, height / 11);
+	favoriteRowHeight = rowHeight * 3 / 2; // 两行字：名字 + 地址
 	typeRowHeight = rowHeight;
 	tabWidth = max(60, width * 22 / 100);
 	tabHeight = max(48, height / 9);
@@ -158,7 +179,13 @@ void NavigationApp::ClampScroll() {
 int NavigationApp::HitTab(int x, int y) const {
 	if (x >= tabWidth || y < headerHeight || y >= usableBottom) return -1;
 	const int index = (y - headerHeight) / tabHeight;
-	return index >= 0 && index < 3 ? index : -1;
+	return index >= 0 && index < kTabCount ? index : -1;
+}
+
+int NavigationApp::HitFavorite(int x, int y) const {
+	if (!IsFavoriteTab() || x < ListLeft() || y < ListTop() || y >= ListBottom() || favoriteRowHeight <= 0) return -1;
+	const int index = (y - ListTop()) / favoriteRowHeight;
+	return index >= 0 && index < 2 && !favorites[index].empty() ? index : -1;
 }
 
 int NavigationApp::HitInstance(int x, int y) const {
@@ -178,7 +205,7 @@ bool NavigationApp::HitCancel(int x, int y) const {
 }
 
 bool NavigationApp::HitTypeRow(int x, int y) const {
-	return x >= ListLeft() && y >= headerHeight && y < headerHeight + typeRowHeight;
+	return !IsFavoriteTab() && x >= ListLeft() && y >= headerHeight && y < headerHeight + typeRowHeight;
 }
 
 // ---- 输入 ----
@@ -243,8 +270,14 @@ void NavigationApp::OnRelease(RequestHandle* request) {
 		if (tabHit != tab) {
 			tab = tabHit;
 			typeIndex = -1;
+			if (IsFavoriteTab()) LoadFavorites(request);
 			LoadTypes(request);
 		}
+		return;
+	}
+	if (IsFavoriteTab()) {
+		const int favorite = HitFavorite(x, y);
+		if (favorite >= 0) StartNavigation(request, favorites[favorite]);
 		return;
 	}
 	if (HitTypeRow(x, y)) {
@@ -263,10 +296,11 @@ void NavigationApp::Render(Canvas* canvas) {
 	const SmsApp::Measure measure = MeasureWith(canvas);
 	const int pad = max(8, width / 40);
 
-	// 实例列表(先画，滚出去的部分被后画的类型行/标题栏盖住)。
+	// 实例列表(先画，滚出去的部分被后画的类型行/标题栏盖住)。收藏标签没有类型行，画家和公司两行。
 	canvas->SetFontSize(contentFont);
 	const int lineHeight = canvas->GetFontHeight();
-	if (instances.empty()) {
+	if (IsFavoriteTab()) RenderFavorites(canvas);
+	else if (instances.empty()) {
 		SetRgb(canvas, kSubText);
 		canvas->PutString(types.empty() ? "地图上没有这类对象" : "没有实例", ListLeft() + pad, ListTop() + pad);
 	}
@@ -293,24 +327,27 @@ void NavigationApp::Render(Canvas* canvas) {
 		canvas->PutRect(width - 4, barTop, width - 2, barTop + barLength, true);
 	}
 
-	// 类型行：当前类型 + 下拉三角。
-	SetRgb(canvas, kPanel);
-	canvas->PutRect(ListLeft(), headerHeight, width - 1, headerHeight + typeRowHeight - 1, true);
-	SetRgb(canvas, types.empty() ? kSubText : kText);
-	const string typeText = typeIndex >= 0 && typeIndex < static_cast<int>(types.size()) ? types[typeIndex] : string("（无）");
-	const int triangle = max(6, contentFont / 3);
-	canvas->PutString(SmsApp::Ellipsize(typeText, width - ListLeft() - pad * 3 - triangle * 2, measure), ListLeft() + pad,
-		headerHeight + (typeRowHeight - lineHeight) / 2);
-	const int tx = width - pad - triangle, ty = headerHeight + typeRowHeight / 2;
-	if (dropdownOpen) canvas->PutTriangle(tx - triangle, ty + triangle / 2, tx + triangle, ty + triangle / 2, tx, ty - triangle / 2, true);
-	else canvas->PutTriangle(tx - triangle, ty - triangle / 2, tx + triangle, ty - triangle / 2, tx, ty + triangle / 2, true);
-	SetRgb(canvas, kDivider);
-	canvas->PutLine(ListLeft(), headerHeight + typeRowHeight - 1, width - 1, headerHeight + typeRowHeight - 1);
+	// 类型行：当前类型 + 下拉三角(收藏标签没有)。
+	if (!IsFavoriteTab()) {
+		SetRgb(canvas, kPanel);
+		canvas->PutRect(ListLeft(), headerHeight, width - 1, headerHeight + typeRowHeight - 1, true);
+		SetRgb(canvas, types.empty() ? kSubText : kText);
+		const string typeText = typeIndex >= 0 && typeIndex < static_cast<int>(types.size()) ? types[typeIndex] : string("（无）");
+		const int triangle = max(6, contentFont / 3);
+		canvas->PutString(SmsApp::Ellipsize(typeText, width - ListLeft() - pad * 3 - triangle * 2, measure), ListLeft() + pad,
+			headerHeight + (typeRowHeight - lineHeight) / 2);
+		const int tx = width - pad - triangle, ty = headerHeight + typeRowHeight / 2;
+		if (dropdownOpen) canvas->PutTriangle(tx - triangle, ty + triangle / 2, tx + triangle, ty + triangle / 2, tx, ty - triangle / 2, true);
+		else canvas->PutTriangle(tx - triangle, ty - triangle / 2, tx + triangle, ty - triangle / 2, tx, ty + triangle / 2, true);
+		SetRgb(canvas, kDivider);
+		canvas->PutLine(ListLeft(), headerHeight + typeRowHeight - 1, width - 1, headerHeight + typeRowHeight - 1);
+	}
 
 	// 左侧标签栏。
 	SetRgb(canvas, kHeader);
 	canvas->PutRect(0, headerHeight, tabWidth - 1, usableBottom - 1, true);
-	for (int i = 0; i < 3; i++) {
+	canvas->SetFontSize(contentFont);
+	for (int i = 0; i < kTabCount; i++) {
 		const int y = headerHeight + i * tabHeight;
 		if (i == tab) {
 			SetRgb(canvas, kPanel);
@@ -361,4 +398,36 @@ void NavigationApp::Render(Canvas* canvas) {
 	string title = !message.empty() ? message : (target.empty() ? string("导航") : "导航中：" + target);
 	SetRgb(canvas, !message.empty() ? kDanger : (target.empty() ? kText : kAccent));
 	canvas->PutString(SmsApp::Ellipsize(title, titleRight - pad, measure), pad, (headerHeight - canvas->GetFontHeight()) / 2);
+}
+
+void NavigationApp::RenderFavorites(Canvas* canvas) {
+	// 两行：名字(家/公司) + 地址；没有家/工位时地址处写"没有"，灰色、点不动。当前导航目标那一行高亮。
+	const SmsApp::Measure measure = MeasureWith(canvas);
+	const int pad = max(8, width / 40);
+	for (int i = 0; i < 2; i++) {
+		const int y = ListTop() + i * favoriteRowHeight;
+		const bool has = !favorites[i].empty();
+		const bool current = has && favorites[i] == target;
+		if (current) {
+			SetRgb(canvas, kPanel);
+			canvas->PutRect(ListLeft(), y, width - 1, y + favoriteRowHeight - 1, true);
+			SetRgb(canvas, kAccent);
+			canvas->PutRect(ListLeft(), y, ListLeft() + 3, y + favoriteRowHeight - 1, true);
+		}
+		canvas->SetFontSize(contentFont);
+		const int nameHeight = canvas->GetFontHeight();
+		canvas->SetFontSize(smallFont);
+		const int addressHeight = canvas->GetFontHeight();
+		const int top = y + (favoriteRowHeight - nameHeight - addressHeight) / 2;
+		canvas->SetFontSize(contentFont);
+		SetRgb(canvas, current ? kAccent : (has ? kText : kSubText));
+		canvas->PutString(kFavoriteNames[i], ListLeft() + pad, top);
+		canvas->SetFontSize(smallFont);
+		SetRgb(canvas, kSubText);
+		const string address = has ? favorites[i] : string(i == 0 ? "没有家" : "没有工作");
+		canvas->PutString(SmsApp::Ellipsize(address, width - ListLeft() - pad * 2, measure), ListLeft() + pad, top + nameHeight);
+		SetRgb(canvas, kDivider);
+		canvas->PutLine(ListLeft() + pad, y + favoriteRowHeight - 1, width - 1, y + favoriteRowHeight - 1);
+	}
+	canvas->SetFontSize(contentFont);
 }

@@ -265,6 +265,15 @@ namespace {
 		FakeNavigationTarget().clear();
 		return RequestStatus::Ok;
 	}
+	// 收藏标签：假的操控市民有家、有工位(给了name也一样)。
+	RequestStatus GetCitizenHome(const JsonValue&, JsonValue& response) {
+		response["address"] = "Road1 1 room_home1";
+		return RequestStatus::Ok;
+	}
+	RequestStatus GetCitizenWorkplace(const JsonValue&, JsonValue& response) {
+		response["address"] = "Road2 2 room_office2";
+		return RequestStatus::Ok;
+	}
 
 	// 两张路由表(和Core的RequestImplement同一个结构)。
 	using StubHandler = RequestStatus(*)(const JsonValue& params, JsonValue& response);
@@ -286,6 +295,8 @@ namespace {
 			{ "building list", &GetBuildingList },
 			{ "room list", &GetRoomList },
 			{ "navigation target", &GetNavigationTarget },
+			{ "citizen home", &GetCitizenHome },
+			{ "citizen workplace", &GetCitizenWorkplace },
 		};
 		return table;
 	}

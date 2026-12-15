@@ -19,6 +19,7 @@ public:
 	virtual void BeginPlay() override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
+	virtual bool IsRoadVehicle() const override { return false; } // 不在路网上跑
 
 	float GetPower() const { return power; }
 

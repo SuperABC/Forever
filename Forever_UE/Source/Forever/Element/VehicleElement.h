@@ -185,6 +185,9 @@ public:
 	float GetLightBrightness() const { return FMath::Max(lightBrightness, 0.f); }
 	// 车在不在用：玩家在开/搭乘、有控制器且没停在车位里、或者是线路车。
 	bool IsInUse() const;
+	// 是不是在车辆路网上行驶的载具(市民走路时只绕开这种，见Controller/CitizenController.md"绕开停着的车")：
+	// 线路车看线路接不接路网(Route::UsesRoadnet，公交接，火车/飞机线路不接)，没有线路的轮式载具都算；飞机和船的子类重写成false。
+	virtual bool IsRoadVehicle() const;
 
 	// 重心相对物理资产自带重心的偏移(车身本地坐标，UE单位)，在蓝图里按车型填；全0=不动。
 	// Z取负=重心下移，防侧翻(公交又高又宽，要下移)。BeginPlay时应用。

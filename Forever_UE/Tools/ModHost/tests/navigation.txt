@@ -1,24 +1,33 @@
-# 导航app(480x640，Core内置，桌面第二个图标)：园区标签 -> 切到建筑 -> 展开类型下拉选第二个类型 -> 点第一个实例开始导航 -> 取消导航
-# ModHost的"zone/building/room types|list"和"navigation *"是假实现：每个种类两个类型、每个类型12个实例，导航目标存在进程里。
+# 导航app(480x640，Core内置，桌面第二个图标)：收藏标签(默认) -> 点"公司"开始导航 -> 切到建筑 -> 展开类型下拉选第二个类型
+# -> 点第一个实例开始导航 -> 拖动 -> 取消导航 -> 回到收藏
+# ModHost的"zone/building/room types|list"和"navigation *"是假实现：每个种类两个类型、每个类型12个实例，导航目标存在进程里；
+# "citizen home/workplace"固定返回一个假的家和工位地址。
+# 布局(480x640)：标题栏0-69，左侧标签宽105、每个高71(收藏69-140 园区140-211 建筑211-282 房间282-353)，收藏行高87，类型行/列表行高58。
 wait 100
 open_app 1
 wait 100
-shot navigation_01_zones
-click 50 175
+shot navigation_01_favorites
+click 300 200
 wait 50
-shot navigation_02_buildings
+shot navigation_02_favorite_navigating
+click 50 246
+wait 50
+shot navigation_03_buildings
 click 300 98
 wait 50
-shot navigation_03_dropdown
+shot navigation_04_dropdown
 click 300 214
 wait 50
-shot navigation_04_second_type
+shot navigation_05_second_type
 click 300 156
 wait 50
-shot navigation_05_navigating
+shot navigation_06_navigating
 drag 300 500 300 250
 wait 50
-shot navigation_06_scrolled
+shot navigation_07_scrolled
 click 410 34
 wait 50
-shot navigation_07_cancelled
+shot navigation_08_cancelled
+click 50 100
+wait 50
+shot navigation_09_favorites_again
