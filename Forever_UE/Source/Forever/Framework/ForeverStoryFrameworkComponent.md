@@ -55,6 +55,7 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
   移动模式/Input Mapping切换由`ACitizenElement::PossessedBy`自动完成；`Citizen::ActivateStats`实例化被操控市民的动态属性（饱食度）；
   最后`UForeverBuildingFrameworkComponent::RequestFreezeUntilLodSettled()`冻结世界直到建筑近处LOD队列清空，避免玩家先掉到没有细节的地面上。
   这一套在公开的`PossessCitizenByName(name)`里，剧情脚本的change_control和死亡复活(`UForeverDeathFrameworkComponent::Revive`)共用。
+  **开车/坐车中换人**(2026-12-15，只在`ApplyControlChange`里)：先强制下车再切换，原来的角色用`UForeverPopulaceFrameworkComponent::WalkHomeFromHere`从下车的地方走回家；目标找不到就不下车，目标就是自己时只下车。
 - **`BroadcastToEveryone(event)`**：已经填好字段的事件发给全部Script(含主线)，`player_decease`/`player_revive`用。
 - **`ApplyStartPuzzle`**：求值小游戏id和可选`param`（没写就是空串，不求值），转给`AForeverPlayerController::GetPuzzleWidget()->StartPuzzle(id, param)`，记下启动脚本的稳定键。
   `param`是每次启动由剧情传入的动态参数（经`Puzzle::SetParam`→`PuzzleMod::SetParam`），跟`config.json` `puzzle_mods`的静态args是两回事，也不进存档（谜题进行中不能存档）。

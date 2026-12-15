@@ -42,6 +42,14 @@ protected:
 	virtual void ControlBrake_Implementation(bool bPressed) override;
 	virtual void ControlFreeLook_Implementation(bool bPressed) override;
 
+	// ---- 流式销毁 ----
+	// 飞机没人开也会继续滑翔，所以光是离得远还不收回：还要已经降到streamOutMaxHeight以下，或者几乎停住了(比如停在楼顶)。
+	virtual bool ShouldStreamOut_Implementation(FVector cameraLocation) const override;
+	UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Streaming")
+	float streamOutMaxHeight = 1000.f; // 世界坐标Z(UE单位)，不是离地高度
+	UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Streaming")
+	float streamOutMaxSpeed = 100.f;   // UE单位/秒
+
 	// ---- 飞行系数(蓝图Details里调，加速度单位是cm/s²，速度cm/s，角加速度rad/s²) ----
 
 	// 满动力(100)时机头方向的推力加速度(重力约980)：推重比小于1，所以垂直向上爬会越爬越慢，撑不住就失速。

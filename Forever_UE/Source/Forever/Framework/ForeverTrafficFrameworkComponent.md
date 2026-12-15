@@ -21,10 +21,13 @@
     蓝图指定了线路控制器(`AVehicleElement::lineControllerClass`)的，另登记`FLineVehicleState`（见下）；不看线路/站点/载具的种类名，也不看线路走不走路网。蓝图没指定控制器的不登记，每个蓝图打一条日志(拼出来的车不打)。
   - 为空（小汽车）：用`TrafficComputeWorldPosition`（同`BuildingElement.cpp`的room-local→世界公式）把停车位局部坐标换成世界坐标，
     读档后`Vehicle::GetTransform`记录非零（`AVehicleElement::Tick`每帧写回）就按记录位置，否则放车位（新开局记录全为0）。只登记`FCarEntry`，不生成。
-- **按距离流式**：`vehicleSpawnDistance`=4.0 / `vehicleDespawnDistance`=8.0（地图单位，是市民的两倍），Z差放大5倍（`TRAFFIC_VERTICAL_DISTANCE_WEIGHT`，和市民同一个度量），
+- **流式生成**：离玩家`vehicleSpawnDistance`=8.0（地图单位=80米）以内生成，Z差放大5倍（`TRAFFIC_VERTICAL_DISTANCE_WEIGHT`，和市民同一个度量），
   每帧最多生成`maxVehicleSpawnsPerFrame`=1辆（车是物理骨骼网格+Chaos组件，成本比市民还高）。不全城常驻是因为约200辆预置车加上其它开销曾让游戏线程碰撞重叠更新占了约16ms。
   - 销毁前位置已由`AVehicleElement::Tick`每帧写进`Vehicle::SetTransform`，下次生成用登记项里最新的位置，存档不受影响。
-  - 正被玩家操控（`IsPlayerControlled()`）或被线路控制器持续驱动（`IsDrivenByController`，有指令在跑）的车不销毁。
+- **流式销毁**(2026-12-15 起由每辆车自己判断)：每帧问`AVehicleElement::ShouldStreamOut(相机位置)`，默认离相机直线距离超过160米，载具蓝图可以重写(飞机另有条件，见`PlaneElement.md`)。以前统一80米，空中没人的飞机也被收回、停在半空，走近时零速度重新生成直着掉下来。
+  - 返回true先`UStreamFadeComponent::FadeOut()`，渐隐期间照常行驶/滑翔，淡完(`IsFadedOut`)才收回；途中变回false就淡回来。没人开的直接销毁；在自己导航的把剩余路径交还Core(`HandBackDriveToCore`)，交不回去的(`CanHandBackDrive`为假，跑线路的)保留。
+  - 正被玩家操控的不问；生成不到`minVehicleLifetime`(2秒)的不收回。车位被玩家占了、跳时间等别处的销毁仍是瞬间消失，不渐隐。
+- **行进中车辆上限**`maxMovingVehicles`=32：只数AI控制器正在开的非线路物理车；线路车、没人开的滑翔飞机不算。只拦新生成，已经有Actor的车开走不受限，所以可能略超。
   - `SpawnCar`用`ESpawnActorCollisionHandlingMethod::AlwaysSpawn`：车身有真实碰撞，停车位离墙/地板很近，默认碰撞检测会因"生成点被占用"拒绝生成；
     生成高度加`TRAFFIC_HEIGHT_EPSILON`(50)，让刚体靠重力落地——刚体生成时哪怕嵌进地板1个单位，Chaos也会用很大的冲量把车弹飞。加载蓝图失败的登记项标`bBroken`，不再重试。
     行进中(Core推算)的车生成朝向取剩余路径第一段有长度的线段：yaw对准它(倒车段+180)，pitch取它的坡度(倒车段取反)，占位重叠检测的盒子同样带pitch；平着生成在坡上会让车头/车尾插进路面卡住(2026-11-27)。停着的车仍水平。线路车`HandoffToPhysics`打开物理前摆的位姿pitch沿用Core `Vehicle::GetPitch()`，初速度方向同样带pitch。
@@ -36,6 +39,7 @@
 - `ApplyEnterVehicle(name, controller, bSilent)`（驾驶）：隐藏原pawn并关碰撞，若是`ACitizenElement`标`SetDespawnExempt(true)`，`SetPreviousPawn`，`Possess`；`Vehicle::SetCurrentRoom(nullptr)`（不再算停在房间里）。
   线路车若有线路控制器先`ForcePhysicsMode`（运动学段车没有物理，先切回物理才能开）。
   **必须标despawn-exempt**：隐藏的pawn留在原地，玩家开车远离后会被Populace的距离流式销毁，`previousPawn`悬空，下车时人出不来；下车时对称解除。
+  上车到下车期间他仍算"玩家正在操控"(`AForeverFrameworkActor::GetControlledCitizen`会取`previousPawn`，2026-12-15)：Job调度、瞬移、派任务、自然死亡、离城都不动他，清醒度照掉，发工资等指令也认得他。
 - `ApplyBoardVehicle`（搭乘）：线路车的`AVehicleElement`(`Vehicle::IsBoardable()`才行)`SetRideMode(true)`后Possess；能切物理的先切(`EnsureLinePhysicsElement`不看距离强制切换)，其余(飞机、火车)在运动学状态下搭。搭乘者只有鼠标视角，车自己跑。
 - `ApplyLeaveVehicle(name, controller, bForce)`（leave_vehicle / force_leave）：`name`非空时只在玩家正在这辆里才执行（公交收班不能把坐在别的车里的玩家踢下来）。
 - `ExitVehicle(controller, bForce)`：驾驶/搭乘共用，搭乘者不做遮挡判定，驾驶者除非`bForce`才判定。下车点 = `VehicleMod`的`exitOffsetX/Y/Z`经车身完整transform变换。
@@ -104,7 +108,7 @@
 ## 有序通行的基础设施
 
 - `RegisterDriver/GetDrivers`：被 `AVehicleCommandController` 驱动的车辆登记表（`Setup` 时登记，弱引用，每帧清理失效项），跟车判断遍历它。
-- `WarmVehicleClasses()`(2026-11-22)：加载界面"预热车辆"阶段(`AForeverFrameworkActor`)调用，对`carEntries`里每种蓝图路径`LoadClass`(存进`warmedVehicleClasses`防GC)并在高空临时生成销毁一次，免得玩家第一次走近时`SpawnCar`同步加载+建物理卡2-3秒(拖网渔船实测)。
+- `WarmVehicleClasses()`(2026-11-22)：加载界面"预热车辆"阶段(`AForeverFrameworkActor`)调用，先`UStreamFadeMaterials::WarmUp()`加载渐变模板；对`carEntries`里每种蓝图路径`LoadClass`(存进`warmedVehicleClasses`防GC)并在高空临时生成销毁一次，免得玩家第一次走近时`SpawnCar`同步加载+建物理卡2-3秒(拖网渔船实测)。
 - `GetJunctionTraffic()`：第一次用到时按 `mapRef` 的路口建 `JunctionTraffic`（`BuildFromMap`），`GenerateVehicles` 换地图时重置；不依赖 `Traffic::Init`（读档不会重跑它）。
 - `GetTrafficClock()`：交通时钟，`TickComponent` 开头（所有早返回之前）累加 `min(DeltaTime, 0.25)`；暂停时 time dilation=0 所以不走。路口的 0.1s 请求间隔和 1s 租约都按它。
 - 市民（`ACitizenController::GateCrosswalk`）也通过它拿路口管理器和时钟。
@@ -159,7 +163,7 @@
 
 ## 脱困(2026-11-16)
 
-被Controller驱动的物理车(`IsDrivenByController`，非玩家)位置超过`stuckTimeoutSeconds`(默认60，**现实时间**，暂停不计)没离开锚点`stuckMoveThreshold`(100UE单位)，就`HandBackDriveToCore`强制销毁Actor、剩余路径交回Core推算，并在`respawnBlockedUntil`(30游戏秒)内不在原地重新生成。车正被前车/路口(含红灯)挡着(`FindActiveDriver(element)->IsTrafficStopping()`)时时限放宽到`stuckTimeoutSeconds×trafficWaitStuckFactor`(默认5倍=300秒)：排队等灯不该被交还Core(交回去就不守红绿灯了)，真堵死的路口还是能解开。公交等交不回去的失败后再等一个周期。日志`脱困：车辆 ...`。
+被Controller驱动的物理车(`IsDrivenByController`，非玩家)位置超过`stuckTimeoutSeconds`(默认60，**现实时间**，暂停不计)没离开锚点`stuckMoveThreshold`(100UE单位)，就先渐隐(`FCarEntry::bRecycling`，玩家靠近也不取消)，淡完`HandBackDriveToCore`销毁Actor、剩余路径交回Core推算，并在`respawnBlockedUntil`(30游戏秒)内不在原地重新生成。车正被前车/路口(含红灯)挡着(`FindActiveDriver(element)->IsTrafficStopping()`)时时限放宽到`stuckTimeoutSeconds×trafficWaitStuckFactor`(默认5倍=300秒)：排队等灯不该被交还Core(交回去就不守红绿灯了)，真堵死的路口还是能解开。公交等交不回去的失败后再等一个周期。日志`脱困：车辆 ...`。
 
 脱困补充：线路车(`bRouteVehicle`、没脱离时刻表)交不回Core导航，卡住后走`TeleportLineVehicleToNextStop`：读控制器`QueryLoopProgress`，`Route::SyncVehicleProgress(leg, 1.0)`把时刻表进度推到这一腿终点(下一站)，再`HandoffToKinematic(state, false)`收回物理Actor，之后`UpdatePhysicsHandoff`按时刻表位置重新切物理。停靠中/玩家在开的不处理。日志`脱困：公交 ...`。
 

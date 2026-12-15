@@ -39,6 +39,10 @@
 #include "Framework/ForeverBuildingFrameworkComponent.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
 #include "Element/VehicleElement.h"
+#include "Element/StreamFadeComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "ProfilingDebugging/MiscTrace.h"
 #include "traffic/vehicle.h"
 #include "populace/scheduler.h"
@@ -205,6 +209,9 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 	case EPhase::DetourRun:
 		TickDetour();
 		break;
+	case EPhase::StreamRun:
+		TickStreaming();
+		break;
 	case EPhase::SaveLoadSave:
 		RunSaveLoadSave();
 		break;
@@ -253,6 +260,9 @@ void UForeverTestSubsystem::BeginTimedSuites()
 	// lights跑完会把bLightsDone置true再回到这里，接着跑下面选了的套件。
 	if (WantSuite(TEXT("lights")) && !bLightsDone) {
 		BeginLights();
+	}
+	else if (WantSuite(TEXT("streaming")) && !bStreamDone) {
+		BeginStreaming();
 	}
 	else if (WantSuite(TEXT("detour")) && !bDetourDone) {
 		BeginDetour();

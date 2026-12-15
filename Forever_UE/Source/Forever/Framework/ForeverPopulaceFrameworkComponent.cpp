@@ -3,6 +3,7 @@
 #include "Framework/CoreGuard.h"
 
 #include "Element/CitizenElement.h"
+#include "Element/StreamFadeComponent.h"
 #include "Controller/CitizenController.h"
 
 #include "Kismet/GameplayStatics.h"
@@ -165,7 +166,7 @@ void UForeverPopulaceFrameworkComponent::RequestFlee(Citizen* citizen, Citizen* 
 	if (!target || target == citizen || !citizen->IsActive() || !target->IsActive()) return;
 	ACitizenElement* element = FindActiveCitizen(citizen);
 	if (!element) return; // 不在场景里(没实例化)：没有可逃的
-	if (element->IsPlayerControlled() || bTimeSkipping) return;
+	if (IsControlledByPlayer(citizen) || bTimeSkipping) return;
 
 	// 和RequestWalk一样处理通勤/任务：人在车里的不逃，还在走向车的取消行程。
 	if (Traffic* traffic = GetTrafficCore()) {
@@ -287,6 +288,7 @@ ACitizenElement* UForeverPopulaceFrameworkComponent::SpawnCitizen(Citizen* citiz
 		}
 		activeInstances.Add(citizen, element);
 		spawnTimes.Add(citizen, GetWorld()->GetTimeSeconds());
+		element->GetStreamFade()->Appear();
 			}
 	return element;
 }
@@ -296,13 +298,17 @@ Traffic* UForeverPopulaceFrameworkComponent::GetTrafficCore() const {
 	return framework ? framework->GetTraffic() : nullptr;
 }
 
+bool UForeverPopulaceFrameworkComponent::IsControlledByPlayer(const Citizen* citizen) const {
+	const AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	return citizen && framework && framework->GetControlledCitizen() == citizen;
+}
+
 void UForeverPopulaceFrameworkComponent::RequestWalk(Citizen* citizen, Room* destination) {
 	if (!citizen || !destination || !map) return;
 	if (!citizen->IsActive()) return; // 死人和离城的人不再被调度，见Citizen::Die/Depart
 
-	TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen);
-	if (existing && *existing && (*existing)->IsPlayerControlled()) {
-		// 正被玩家占有(市民自带的ACitizenController不算，只看玩家Controller)：
+	if (IsControlledByPlayer(citizen)) {
+		// 正被玩家操控(开车/坐车时也算)：
 		// Job调度这次先整个不生效，被占有的市民不会自己上下班——不管是走路动画还是瞬移
 		// 都不做，等玩家取消占有之后下一次调度再正常处理。
 		return;
@@ -334,6 +340,13 @@ void UForeverPopulaceFrameworkComponent::RequestWalk(Citizen* citizen, Room* des
 	RequestWalkInternal(citizen, destination);
 }
 
+void UForeverPopulaceFrameworkComponent::WalkHomeFromHere(Citizen* citizen) {
+	if (!citizen || !citizen->IsActive() || IsControlledByPlayer(citizen)) return;
+	citizen->SetCurrentRoom(nullptr);
+	citizen->SetCurrentGreen(nullptr, -1);
+	if (Room* home = citizen->GetRoom()) RequestWalk(citizen, home);
+}
+
 void UForeverPopulaceFrameworkComponent::RequestWalkToGreen(Citizen* citizen, Green* destination, int32 circle) {
 	if (!citizen || !destination || !map) return;
 	if (!citizen->IsActive()) return;
@@ -342,8 +355,7 @@ void UForeverPopulaceFrameworkComponent::RequestWalkToGreen(Citizen* citizen, Gr
 			UTF8_TO_TCHAR(citizen->GetName().c_str()), circle, UTF8_TO_TCHAR(destination->GetName().c_str()));
 		return;
 	}
-	TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen);
-	if (existing && *existing && (*existing)->IsPlayerControlled()) return; // 同RequestWalk：被玩家占有的不处理
+	if (IsControlledByPlayer(citizen)) return; // 同RequestWalk：被玩家操控的不处理
 
 	// 绿化里没有车位：不开车通勤，进行中的任务/通勤被这次新请求取代(人在车里就等车到)。
 	if (Traffic* traffic = GetTrafficCore()) {
@@ -457,8 +469,8 @@ void UForeverPopulaceFrameworkComponent::PlaceCitizenInGreen(Citizen* citizen, G
 void UForeverPopulaceFrameworkComponent::RequestWalkInternal(Citizen* citizen, Room* destination, Green* greenDest, int32 greenCircle) {
 	if (!citizen || (!destination && !greenDest) || !map) return;
 	if (!citizen->IsActive()) return;
+	if (IsControlledByPlayer(citizen)) return;
 	TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen);
-	if (existing && *existing && (*existing)->IsPlayerControlled()) return;
 
 	// 跳时间期间：同步算路径，按游戏时间推算(虚拟时钟)，走完时才触发npc_arrive(去绿化区的也一样)。
 	if (bTimeSkipping) {
@@ -591,10 +603,8 @@ void UForeverPopulaceFrameworkComponent::ApplyWalkResult(Citizen* citizen, Room*
 	if (!citizen || (!destination && !greenDest) || !citizen->IsActive()) return;
 
 	// 重新查一次activeInstances：从发起到落地隔了若干帧，citizen可能已被流式销毁/重新生成或被玩家占有。
+	if (IsControlledByPlayer(citizen)) return;
 	TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen);
-	if (existing && *existing && (*existing)->IsPlayerControlled()) {
-		return;
-	}
 
 	// 新的一次行走开始：按行走实例化概率决定这次走路是否参与流式实例化(见Citizen::RollWalkInstantiable)。
 	citizen->RollWalkInstantiable(walkInstantiateProbability);
@@ -681,7 +691,7 @@ void UForeverPopulaceFrameworkComponent::TeleportCitizen(Citizen* citizen, Room*
 
 	TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen);
 	if (existing && *existing) {
-		if ((*existing)->IsPlayerControlled()) {
+		if (IsControlledByPlayer(citizen)) {
 			UE_LOG(LogTemp, Warning, TEXT("npc_teleport: %s is controlled by the player, skipped."),
 				UTF8_TO_TCHAR(citizen->GetName().c_str()));
 			return;
@@ -723,7 +733,7 @@ void UForeverPopulaceFrameworkComponent::TeleportCitizenToGreen(Citizen* citizen
 
 	TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen);
 	if (existing && *existing) {
-		if ((*existing)->IsPlayerControlled()) return;
+		if (IsControlledByPlayer(citizen)) return;
 		++latestWalkRequest.FindOrAdd(citizen); // 在途的寻路结果作废
 		(*existing)->TeleportToGreen(destination, circle);
 		ReportArrivalGreen(citizen, destination, circle);
@@ -964,7 +974,7 @@ void UForeverPopulaceFrameworkComponent::BeginTimeSkip() {
 		int32 greenCircle = -1;
 		TArray<FVector> remaining;
 		if (TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen); existing && *existing) {
-			if ((*existing)->IsPlayerControlled()) continue;
+			if (IsControlledByPlayer(citizen)) continue;
 			ACitizenController* controller = (*existing)->GetCitizenController();
 			if (controller) controller->GetRemainingWaypoints(remaining, destination, &greenDest, &greenCircle);
 		}
@@ -1136,10 +1146,7 @@ bool UForeverPopulaceFrameworkComponent::AssignTask(Organization* organization, 
 		if (category.empty() || framework->GetTrafficFramework()) usable.push_back(category);
 	}
 
-	auto available = [this](const Citizen* candidate) {
-		TObjectPtr<ACitizenElement>* element = activeInstances.Find(const_cast<Citizen*>(candidate));
-		return !(element && *element && (*element)->IsPlayerControlled());
-	};
+	auto available = [controlled = framework->GetControlledCitizen()](const Citizen* candidate) { return candidate != controlled; };
 	std::string failReason;
 	Traffic::TaskTrip* trip = traffic->BeginTask(organization, task, destination, usable, workerName, available, &failReason);
 	if (trip && trip->worker) trip->worker->SetWalkSpeedScale(speedScale); // 任务里员工所有走路段用这个倍率
@@ -1354,23 +1361,32 @@ void UForeverPopulaceFrameworkComponent::CheckStuckCitizens(double now) {
 		if (!controller || !controller->HasCommands()) { stuckStates.Remove(citizen); continue; } // 没在走路：不算卡住
 		const FVector location = element->GetActorLocation();
 		FStuckState& state = stuckStates.FindOrAdd(citizen);
+		if (state.bRecycling) { // 正在渐隐：淡完才交还，期间不再看有没有前进
+			if (element->GetStreamFade()->IsFadedOut()) toHandBack.Add(citizen);
+			continue;
+		}
 		if (state.sinceReal == 0.0 || FVector::Dist(location, state.anchor) > stuckMoveThreshold) {
 			state.anchor = location;
 			state.sinceReal = realNow;
 			continue;
 		}
-		if (realNow - state.sinceReal >= stuckTimeoutSeconds) toHandBack.Add(citizen);
+		if (realNow - state.sinceReal >= stuckTimeoutSeconds) {
+			UE_LOG(LogTemp, Warning, TEXT("脱困：市民 %s 超过%.0f秒没有前进，强制流式销毁并交回Core推算。"),
+				UTF8_TO_TCHAR(citizen->GetName().c_str()), stuckTimeoutSeconds);
+			state.bRecycling = true;
+			element->GetStreamFade()->FadeOut();
+		}
 	}
 	for (Citizen* citizen : toHandBack) {
 		TObjectPtr<ACitizenElement>* found = activeInstances.Find(citizen);
 		if (!found || !*found) continue;
-		UE_LOG(LogTemp, Warning, TEXT("脱困：市民 %s 超过%.0f秒没有前进，强制流式销毁并交回Core推算。"),
-			UTF8_TO_TCHAR(citizen->GetName().c_str()), stuckTimeoutSeconds);
 		if (HandBackCitizenToCore(citizen, *found, now, true)) {
 			respawnBlockedUntil.Add(citizen, now + 30.0);
 		}
 		else if (FStuckState* state = stuckStates.Find(citizen)) {
-			state->sinceReal = FPlatformTime::Seconds(); // 拿不到路径：再等一个周期
+			state->sinceReal = FPlatformTime::Seconds(); // 拿不到路径：淡回来，再等一个周期
+			state->bRecycling = false;
+			(*found)->GetStreamFade()->FadeIn();
 		}
 	}
 }
@@ -1512,9 +1528,16 @@ void UForeverPopulaceFrameworkComponent::TickComponent(float DeltaTime, ELevelTi
 			if (moving) sweepWalkersInRange++;
 			const float despawnLimit = moving ? despawnDistUE * movingDistanceScale : despawnDistUE;
 			// 只按距离销毁；某一类数量超过上限(比如走路的人到站变成静止的而静止名额已满)就超着，只是不再生成新的。
+			// 先渐隐，淡完才真的收回；途中又不该收回了(玩家靠近)就淡回来。卡住正在收回的归CheckStuckCitizens管。
+			if (const FStuckState* stuck = stuckStates.Find(citizen); stuck && stuck->bRecycling) continue;
+			UStreamFadeComponent* fade = element->GetStreamFade();
 			if (!element->IsDespawnExempt() && StreamingDistance(playerLoc, element->GetActorLocation()) > despawnLimit &&
 				now - spawnTimes.FindRef(citizen) >= minCitizenLifetime) {
-				HandBackCitizenToCore(citizen, element, now, false);
+				fade->FadeOut();
+				if (fade->IsFadedOut()) HandBackCitizenToCore(citizen, element, now, false);
+			}
+			else {
+				fade->FadeIn();
 			}
 		}
 	}

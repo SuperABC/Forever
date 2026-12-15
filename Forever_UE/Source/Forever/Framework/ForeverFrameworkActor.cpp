@@ -1022,15 +1022,14 @@ void AForeverFrameworkActor::ApplyTeleportPlayer(const TeleportPlayerChange* cha
 }
 
 Citizen* AForeverFrameworkActor::GetControlledCitizen() const {
-	const ACitizenElement* element = Cast<ACitizenElement>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
+	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	if (AVehicleElement* vehicle = Cast<AVehicleElement>(pawn)) pawn = vehicle->GetPreviousPawn().Get(); // 开车/坐车：藏起来的那个市民
+	const ACitizenElement* element = Cast<ACitizenElement>(pawn);
 	return element ? element->GetCitizen() : nullptr;
 }
 
 Citizen* AForeverFrameworkActor::GetPlayerCitizen() const {
-	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
-	if (AVehicleElement* vehicle = Cast<AVehicleElement>(pawn)) pawn = vehicle->GetPreviousPawn().Get();
-	const ACitizenElement* element = Cast<ACitizenElement>(pawn);
-	if (element) return element->GetCitizen();
+	if (Citizen* controlled = GetControlledCitizen()) return controlled;
 	// 死亡后继续游戏的跳时间期间尸体已经撤掉、还没复活(没有Pawn)：仍然是玩家的人，照样受保护。
 	return deathFramework ? deathFramework->GetDeadCitizen() : nullptr;
 }

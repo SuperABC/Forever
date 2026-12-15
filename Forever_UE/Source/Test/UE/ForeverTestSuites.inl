@@ -477,6 +477,8 @@ void UForeverTestSubsystem::TickJunction(float DeltaTime)
 	else Phase = WantSuite(TEXT("saveload")) ? EPhase::SaveLoadSave : EPhase::Finish;
 }
 
+static std::string Q(const std::string& s) { return std::string("\"") + s + "\""; } // 字符串字面量表达式
+
 // ride：把玩家放上飞机/火车(搭乘模式，车自己按Core时刻表跑)，实时采样PerfSeconds秒的帧时间，再下车。
 // 世界里没有这类可搭乘载具(config没启用对应mod)判失败。
 void UForeverTestSubsystem::BeginRide()
@@ -499,6 +501,17 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 	}
 	if (Phase == EPhase::RideBoard) {
 		if (RideIndex >= RideCategories.Num()) {
+			if (RideSwitchTime > 0.0) {
+				if (FPlatformTime::Seconds() - RideSwitchTime < 3.0) return; // 寻路是异步的
+				// 原来的角色：重新显示、开了碰撞(或已经因为离玩家远交回Core)，正在回家或已经到家。
+				const ACitizenElement* Former = RideCitizenElement.Get();
+				Room* Home = RideCitizen->GetRoom();
+				Room* Heading = Former ? Former->GetWalkDestination() : RideCitizen->GetWalkDestination();
+				Check(!Former || (!Former->IsHidden() && Former->GetActorEnableCollision()), TEXT("ride: the former rider is visible and solid again"));
+				Check(Home && (Heading == Home || RideCitizen->GetCurrentRoom() == Home), TEXT("ride: the former rider is heading home"),
+					FString::Printf(TEXT("%s, %s"), Former ? TEXT("in the scene") : TEXT("handed to Core"), Heading ? TEXT("walking") : TEXT("not walking")));
+				RideSwitchTime = 0.0;
+			}
 			WriteReport(TEXT("ride"));
 			Phase = WantSuite(TEXT("saveload")) ? EPhase::SaveLoadSave : EPhase::Finish;
 			return;
@@ -517,11 +530,28 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 			RideIndex++;
 			return;
 		}
+		RideCitizen = Actor->GetControlledCitizen();
+		RideCitizenElement = Cast<ACitizenElement>(Controller->GetPawn());
+		RideCitizenRoom = RideCitizen ? RideCitizen->GetCurrentRoom() : nullptr;
 		Actor->GetTrafficFramework()->ApplyBoardVehicle(Found, Controller);
 		const AVehicleElement* Ridden = Cast<AVehicleElement>(Controller->GetPawn());
 		const bool bOnBoard = Ridden && Ridden->IsRideMode();
 		Check(bOnBoard, TEXT("ride: boarded a ") + Category, Found);
 		if (!bOnBoard) { RideIndex++; return; }
+		// 坐车期间他仍然是玩家操控的市民：这时来的调度(走路)和瞬移都不能动他，不然下车时人就不在了。
+		Check(RideCitizen && Actor->GetControlledCitizen() == RideCitizen, TEXT("ride: the rider still counts as player-controlled on the ") + Category);
+		if (ACitizenElement* Rider = RideCitizenElement.Get(); Rider && RideCitizen && Actor->GetPopulaceFramework()) {
+			RideCitizenLocation = Rider->GetActorLocation();
+			Room* Other = nullptr;
+			for (const auto& [Name, B] : Actor->GetMap()->GetBuildings()) {
+				if (Other || !B) continue;
+				for (Room* R : B->GetRooms()) if (R && R != RideCitizenRoom) { Other = R; break; }
+			}
+			if (Other) {
+				Actor->GetPopulaceFramework()->TeleportCitizen(RideCitizen, Other);
+				Actor->GetPopulaceFramework()->RequestWalk(RideCitizen, Other);
+			}
+		}
 		Metric(TEXT("ride.") + Category + TEXT(".available"), 1);
 		RideFrames.Reset();
 		RideCamera.Reset();
@@ -582,8 +612,25 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 	ReportUnits(TEXT("ride.") + Category);
 	const AVehicleElement* Ridden = Cast<AVehicleElement>(Controller->GetPawn());
 	Check(Ridden && Ridden->IsRideMode(), TEXT("ride: still aboard the ") + Category + TEXT(" after the sample"));
-	Actor->GetTrafficFramework()->ApplyLeaveVehicle(FString(), Controller, true);
-	Check(Cast<AVehicleElement>(Controller->GetPawn()) == nullptr, TEXT("ride: left the ") + Category);
+	const ACitizenElement* Rider = RideCitizenElement.Get();
+	Check(Rider && RideCitizen && RideCitizen->GetCurrentRoom() == RideCitizenRoom && FVector::Dist(Rider->GetActorLocation(), RideCitizenLocation) < 50.f,
+		TEXT("ride: walk and teleport requests left the rider of the ") + Category + TEXT(" alone"),
+		Rider ? FString::Printf(TEXT("moved %.0fcm"), FVector::Dist(Rider->GetActorLocation(), RideCitizenLocation)) : FString(TEXT("the rider's actor is gone")));
+	if (RideIndex + 1 < RideCategories.Num()) {
+		Actor->GetTrafficFramework()->ApplyLeaveVehicle(FString(), Controller, true);
+		Check(Controller->GetPawn() && Controller->GetPawn() == RideCitizenElement.Get(), TEXT("ride: left the ") + Category + TEXT(" as the same citizen"));
+	}
+	else {
+		// 最后一辆：不下车，直接换一个人操控。
+		Citizen* Next = nullptr;
+		for (Citizen* C : Actor->GetPopulace()->GetCitizens()) if (C && C != RideCitizen && C->IsActive() && C->GetCurrentRoom()) { Next = C; break; }
+		if (Next && RideCitizen) {
+			ChangeControlChange Switch(Q(Next->GetName()));
+			Actor->ApplyChange(&Switch, ScriptContext());
+			RideSwitchTime = FPlatformTime::Seconds();
+		}
+		Check(Next && Actor->GetControlledCitizen() == Next, TEXT("ride: switched to another citizen while riding the ") + Category);
+	}
 	RideIndex++;
 	Phase = EPhase::RideBoard;
 }
@@ -591,7 +638,6 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 // changes：对每一种Change在主线程上同步执行并计时(AForeverFrameworkActor::ApplyChange)，每种执行10次，记首次(冷)、除首次外的平均和除首次外的最大耗时。
 // 参数尽量用世界里取得到的真实市民/房间/载具/建筑；取不到的用占位值，这种情况走的是"找不到目标"的快速失败路径，
 // 耗时只代表入口开销，指标里用 .real_args=0 标出。会修改世界状态，建议单独跑或放在其它套件之后。
-static std::string Q(const std::string& s) { return std::string("\"") + s + "\""; }
 
 void UForeverTestSubsystem::RunChangesSuite()
 {
@@ -1236,18 +1282,236 @@ void UForeverTestSubsystem::TickLightsShowcase()
 	LightsShowStep++;
 }
 
+// streaming：流式收回的条件和渐显渐隐(2026-12-15)。时钟几乎停住，依次：
+//   飞机  玩家在空中下来，飞机继续滑翔；离相机再远，只要还高又还在飞就不收回；挪到远处很低的地方才渐隐收回。
+//   车    刚生成从透明开始、2秒后换回原材质；离相机100米不收回；170米先渐隐，途中回到100米就淡回来；再到170米淡完收回。
+//   市民  走路途中玩家走远，渐隐后交还Core，目的地不丢。
+namespace {
+	constexpr float kStreamPlaneHeight = 60000.f, kStreamPlaneSpeed = 7000.f;
+	constexpr float kStreamNear = 10000.f, kStreamFar = 17000.f; // 默认的收回距离160米，各留余量
+
+	bool HasFadeMaterial(const UMeshComponent* Mesh)
+	{
+		const UMaterialInstanceDynamic* Dynamic = Mesh ? Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(0)) : nullptr;
+		return Dynamic && Dynamic->Parent && Dynamic->Parent->GetName().StartsWith(TEXT("MI_Fade_"));
+	}
+
+	// 身上每个看得见的网格都换上了渐变材质、并收到了透明程度；返回没做到的那些(空串=全做到了)。
+	FString UnfadedMeshes(const AActor* Target)
+	{
+		FString Result;
+		TInlineComponentArray<UMeshComponent*> Meshes;
+		Target->GetComponents(Meshes, true);
+		for (const UMeshComponent* Mesh : Meshes) {
+			if (Mesh->bHiddenInGame || Mesh->GetNumMaterials() == 0 || (!Mesh->IsA<USkinnedMeshComponent>() && !Mesh->IsA<UStaticMeshComponent>())) continue;
+			const TArray<float>& Data = Mesh->GetCustomPrimitiveData().Data;
+			const float Hidden = Data.IsValidIndex(UStreamFadeComponent::kHiddenDataIndex) ? Data[UStreamFadeComponent::kHiddenDataIndex] : 0.f;
+			if (!HasFadeMaterial(Mesh) || Hidden <= 0.f) Result += FString::Printf(TEXT(" %s(%s, %.2f)"), *Mesh->GetName(), *GetNameSafe(Mesh->GetMaterial(0)), Hidden);
+		}
+		return Result;
+	}
+}
+
+void UForeverTestSubsystem::BeginStreaming()
+{
+	bStreamDone = true;
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	if (Controller && Actor->GetTraffic() && Actor->GetTrafficFramework()) {
+		for (const auto& [Name, V] : Actor->GetTraffic()->GetVehicles()) {
+			if (!V || V->GetCategory() != "plane" || V->GetRoute()) continue;
+			Actor->GetTrafficFramework()->ApplyEnterVehicle(UTF8_TO_TCHAR(Name.c_str()), Controller, true);
+			StreamVehicle = Cast<AVehicleElement>(Controller->GetPawn());
+			if (StreamVehicle.IsValid()) break;
+		}
+	}
+	AVehicleElement* Plane = StreamVehicle.Get();
+	Check(Plane != nullptr, TEXT("streaming: entered a parked plane"));
+	if (!Plane) { EndStreaming(); return; }
+	PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+	bStreamFlowChanged = true;
+	SetTimeFlow(0.001);
+	Check(Plane->GetStreamFade()->GetHidden() == 0.f && !HasFadeMaterial(Plane->GetCarMesh()), TEXT("streaming: the vehicle the player drives is fully visible at once"));
+	Plane->SetActorLocationAndRotation(Plane->GetActorLocation() + FVector(0.f, 0.f, kStreamPlaneHeight), FRotator(0.f, Plane->GetActorRotation().Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+	Plane->GetCarMesh()->SetPhysicsLinearVelocity(Plane->GetActorForwardVector() * kStreamPlaneSpeed);
+	StreamStep = EStreamStep::PlaneFly;
+	StreamStepStart = World->GetTimeSeconds();
+	Phase = EPhase::StreamRun;
+}
+
+void UForeverTestSubsystem::NextStreamStep()
+{
+	StreamStep = static_cast<EStreamStep>(static_cast<uint8>(StreamStep) + 1);
+	StreamStepStart = Framework->GetWorld()->GetTimeSeconds();
+	bStreamSawFade = false;
+}
+
+// 把玩家操控的人停在一个地方(不往下掉)，相机跟着过去。
+void UForeverTestSubsystem::PlaceStreamPlayer(const FVector& Location)
+{
+	ACharacter* Player = Cast<ACharacter>(Framework->GetWorld()->GetFirstPlayerController()->GetPawn());
+	if (!Player) return;
+	Player->GetCharacterMovement()->StopMovementImmediately();
+	Player->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+	Player->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void UForeverTestSubsystem::TickStreaming()
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	if (!World) { EndStreaming(); return; }
+	UForeverTrafficFrameworkComponent* Traffic = Actor->GetTrafficFramework();
+	AVehicleElement* Car = StreamVehicle.Get();
+	const double Elapsed = World->GetTimeSeconds() - StreamStepStart;
+	const FVector Side(1.f, 0.f, 0.f);
+	if (Car && Car->GetStreamFade()->GetHidden() > 0.3f && Car->GetStreamFade()->GetHidden() < 0.9f && HasFadeMaterial(Car->GetCarMesh())) bStreamSawFade = true;
+
+	switch (StreamStep) {
+	case EStreamStep::PlaneFly:
+		if (Elapsed < 2.5) return; // 过了"刚生成的车不收回"的时间再下来
+		Traffic->ApplyLeaveVehicle(FString(), World->GetFirstPlayerController(), true);
+		StreamFrom = Car ? Car->GetActorLocation() : FVector::ZeroVector;
+		break;
+	case EStreamStep::PlaneGlide: {
+		if (Car && Elapsed < 5.0) return;
+		// 自由落体5秒会掉120米；滑翔应该往前飞出远得多的距离。
+		const FVector Moved = Car ? Car->GetActorLocation() - StreamFrom : FVector::ZeroVector;
+		Check(Car && Moved.Size2D() > 10000.0 && -Moved.Z < Moved.Size2D() * 0.5, TEXT("streaming: the plane keeps gliding after the player gets out in the air"),
+			Car ? FString::Printf(TEXT("%.0fm forward, %.0fm down in %.1fs"), Moved.Size2D() * 0.01, -Moved.Z * 0.01, Elapsed) : FString::Printf(TEXT("gone after %.1fs"), Elapsed));
+		if (!Car) { EndStreaming(); return; }
+		const FVector Velocity = Car->GetCarMesh()->GetPhysicsLinearVelocity();
+		const FVector Camera = Car->GetActorLocation() + Side * 50000.f;
+		Check(!Car->ShouldStreamOut(Camera), TEXT("streaming: a far plane that is high and flying is not removed"));
+		Car->GetCarMesh()->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		Check(Car->ShouldStreamOut(Camera), TEXT("streaming: a far plane that stands still high up is removed"));
+		Check(!Car->ShouldStreamOut(Car->GetActorLocation() + Side * kStreamNear), TEXT("streaming: a near plane is not removed"));
+		// 挪到离玩家最远的角上空很低的地方，还在飞。
+		const auto Size = Actor->GetMap()->GetSize();
+		const FVector Player = World->GetFirstPlayerController()->GetPawn()->GetActorLocation();
+		Car->SetActorLocation(FVector(Player.X > Size.first * 500.f ? 5000.f : Size.first * 1000.f - 5000.f, Player.Y > Size.second * 500.f ? 5000.f : Size.second * 1000.f - 5000.f, 900.f), false, nullptr, ETeleportType::TeleportPhysics);
+		Car->GetCarMesh()->SetPhysicsLinearVelocity(Velocity);
+		break;
+	}
+	case EStreamStep::PlaneLow: {
+		if (Car && Elapsed < 6.0) return;
+		Check(!Car && bStreamSawFade && Elapsed > 1.5, TEXT("streaming: a low far plane fades out and is then removed"),
+			FString::Printf(TEXT("%s after %.1fs, fade seen %d"), Car ? TEXT("still there") : TEXT("removed"), Elapsed, bStreamSawFade));
+		// 找一辆停着的、现在没有Actor的小汽车。
+		for (const auto& [Name, V] : Actor->GetTraffic()->GetVehicles()) {
+			if (!V || V->GetCategory() != "car" || V->GetRoute() || V->IsDriving()) continue;
+			StreamVehicleName = UTF8_TO_TCHAR(Name.c_str());
+			if (Traffic->FindVehicleElement(StreamVehicleName)) continue;
+			StreamVehicle = Car = Traffic->FindOrSpawnVehicle(StreamVehicleName);
+			if (Car) break;
+		}
+		Check(Car && Car->GetStreamFade()->GetHidden() > 0.95f && HasFadeMaterial(Car->GetCarMesh()), TEXT("streaming: a new car starts fully transparent"));
+		if (!Car) { EndStreaming(); return; }
+		StreamFrom = Car->GetActorLocation();
+		PlaceStreamPlayer(StreamFrom + Side * kStreamNear + FVector(0.f, 0.f, 500.f));
+		break;
+	}
+	case EStreamStep::CarAppear:
+		if (Elapsed < 4.0) return;
+		Check(Car && bStreamSawFade && Car->GetStreamFade()->GetHidden() == 0.f && Car->GetCarMesh()->GetMaterial(0) == Car->GetCarMesh()->GetSkeletalMeshAsset()->GetMaterials()[0].MaterialInterface,
+			TEXT("streaming: the car fades in, gets its own materials back and stays at 100m"), FString::Printf(TEXT("hidden %.2f, fade seen %d"), Car ? Car->GetStreamFade()->GetHidden() : -1.f, bStreamSawFade));
+		if (!Car) { EndStreaming(); return; }
+		PlaceStreamPlayer(StreamFrom + Side * kStreamFar + FVector(0.f, 0.f, 500.f));
+		break;
+	case EStreamStep::CarFadeOut:
+		if (Elapsed < 1.2) return;
+		Check(Car && bStreamSawFade, TEXT("streaming: a car 170m away fades out before it is removed"), FString::Printf(TEXT("hidden %.2f"), Car ? Car->GetStreamFade()->GetHidden() : -1.f));
+		if (!Car) { EndStreaming(); return; }
+		PlaceStreamPlayer(StreamFrom + Side * kStreamNear + FVector(0.f, 0.f, 500.f));
+		break;
+	case EStreamStep::CarFadeBack:
+		if (Elapsed < 3.0) return;
+		Check(Car && Car->GetStreamFade()->GetHidden() == 0.f && !HasFadeMaterial(Car->GetCarMesh()), TEXT("streaming: coming back while it fades out brings the car back"));
+		PlaceStreamPlayer(StreamFrom + Side * kStreamFar + FVector(0.f, 0.f, 500.f));
+		break;
+	case EStreamStep::CarGone: {
+		if (Car && Elapsed < 5.0) return;
+		Check(!Car && Elapsed > 1.5, TEXT("streaming: the car is removed after the fade"), FString::Printf(TEXT("%s after %.1fs"), Car ? TEXT("still there") : TEXT("removed"), Elapsed));
+		// 一个在房间里的市民，走去另一栋楼。
+		for (Citizen* C : Actor->GetPopulace()->GetCitizens()) {
+			if (!C || !C->IsActive() || !C->GetCurrentRoom() || !C->GetCurrentRoom()->GetNavigationNode() || C == Actor->GetControlledCitizen()) continue;
+			bool bOwnsCar = !C->GetAssets().empty(); // 有车的可能改成开车去
+			if (bOwnsCar) continue;
+			StreamCitizen = C;
+			break;
+		}
+		for (const auto& [Name, B] : Actor->GetMap()->GetBuildings()) {
+			if (!StreamCitizen || StreamDestination || !B || B == StreamCitizen->GetCurrentRoom()->GetParentBuilding()) continue;
+			for (Room* R : B->GetRooms()) if (R && R->GetNavigationNode()) { StreamDestination = R; break; }
+		}
+		ACitizenElement* Walker = StreamCitizen ? Actor->GetPopulaceFramework()->FindOrSpawnCitizenByName(UTF8_TO_TCHAR(StreamCitizen->GetName().c_str())) : nullptr;
+		Check(Walker && StreamDestination, TEXT("streaming: a citizen to walk"));
+		if (!Walker || !StreamDestination) { EndStreaming(); return; }
+		StreamWalker = Walker;
+		StreamFrom = Walker->GetActorLocation();
+		PlaceStreamPlayer(StreamFrom + Side * 1000.f);
+		Actor->GetPopulaceFramework()->RequestWalk(StreamCitizen, StreamDestination);
+		break;
+	}
+	case EStreamStep::CitizenWalk: {
+		if (Elapsed < 3.5) return;
+		const ACitizenElement* Walker = StreamWalker.Get();
+		Check(Walker && Walker->GetWalkDestination() == StreamDestination && Walker->GetStreamFade()->GetHidden() == 0.f && !HasFadeMaterial(Walker->GetMesh()),
+			TEXT("streaming: the citizen faded in and walks"));
+		const ACitizenElement* Player = Cast<ACitizenElement>(World->GetFirstPlayerController()->GetPawn());
+		Check(Player && Player->GetStreamFade()->GetHidden() == 0.f && !HasFadeMaterial(Player->GetMesh()), TEXT("streaming: the player's citizen is never faded"));
+		if (!Walker) { EndStreaming(); return; }
+		PlaceStreamPlayer(StreamFrom + Side * kStreamFar);
+		break;
+	}
+	case EStreamStep::CitizenGone: {
+		const ACitizenElement* Walker = StreamWalker.Get();
+		if (Walker && Walker->GetStreamFade()->GetHidden() > 0.3f && HasFadeMaterial(Walker->GetMesh()) && !bStreamSawFade) {
+			bStreamSawFade = true;
+			const FString Unfaded = UnfadedMeshes(Walker);
+			Check(Unfaded.IsEmpty(), TEXT("streaming: every mesh of the citizen fades"), Unfaded);
+		}
+		if (Walker && Elapsed < 8.0) return;
+		Check(!Walker && bStreamSawFade && Elapsed > 1.5 && StreamCitizen->GetWalkDestination() == StreamDestination,
+			TEXT("streaming: the walking citizen fades out and goes on in Core"), FString::Printf(TEXT("%s after %.1fs, fade seen %d"), Walker ? TEXT("still there") : TEXT("removed"), Elapsed, bStreamSawFade));
+		EndStreaming();
+		return;
+	}
+	default:
+		EndStreaming();
+		return;
+	}
+	NextStreamStep();
+}
+
+void UForeverTestSubsystem::EndStreaming()
+{
+	if (bStreamFlowChanged) SetTimeFlow(PerfSavedFlow);
+	// 玩家回到自己的房间，别的套件从那里开始。
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	if (ACitizenElement* Player = World ? Cast<ACitizenElement>(World->GetFirstPlayerController()->GetPawn()) : nullptr) {
+		Player->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		if (Player->GetCitizen() && Player->GetCitizen()->GetCurrentRoom()) Player->TeleportToRoom(Player->GetCitizen()->GetCurrentRoom());
+	}
+	WriteReport(TEXT("streaming"));
+	BeginTimedSuites();
+}
+
 // detour：市民绕开停着的车(2026-12-15)。车被行人挡住会一直停着让行、不会倒车，人沿直线走就会和它一直顶着。
-// 挑一条够长的直的地面车道，市民从终点那头走向起点那头，依次跑三种情形：
+// 挑一条够长的直的地面车道，市民从终点那头走向起点那头，依次跑四种情形：
 //   HeadOn  车从起点沿同一条线开过来：两边都要在限时内到头。
 //   Walled  车停在中间，中间那个路点正好在车底下；市民往哪侧绕，就在那侧立一堵墙：要跳过路点、退回来换另一侧绕过去。
 //   Covered 车停在中间，终点在车底下：市民停在车身侧面等(不站在车头车尾)，把车拿走后走到终点。
+//   Parking 同Covered，但目的房间是一间有车位的房间(只用来决定到达判定，路点仍在这条路上)：车不拿走，市民在终点4米内就要算到达。
 // 车用任意一辆此刻没有Actor的"car"类载具(不认具体车型)：必须绑上Core车，推人(PushNearbyCharacters)才生效；跑完删掉Actor、还原它的位置。
 namespace {
 	constexpr double kDetourSettleSeconds = 5.0;   // 传送玩家后等地形/道路碰撞生成
 	constexpr double kDetourTimeoutSeconds = 50.0; // 30米按最慢的走路速度约20秒，绕行再加几秒
 	constexpr double kDetourCoveredSeconds = 15.0; // Covered：市民走到车边并等着，这时检查位置再把车拿走
 	constexpr float kDetourLength = 3000.f;        // 直道长度(UE单位)
-	const TCHAR* const kDetourCaseNames[] = { TEXT("head-on"), TEXT("walled"), TEXT("covered") };
+	const TCHAR* const kDetourCaseNames[] = { TEXT("head-on"), TEXT("walled"), TEXT("covered"), TEXT("parking") };
 }
 
 void UForeverTestSubsystem::BeginDetour()
@@ -1321,7 +1585,7 @@ bool UForeverTestSubsystem::SpawnDetourCase()
 	DetourDriver = Driver;
 	DetourCitizen = Walker;
 	const bool bSpawned = Car && Walker && (Driver || !bHeadOn);
-	Check(bSpawned, FString::Printf(TEXT("detour %s: car and citizen spawned"), *CaseName));
+	Check(bSpawned, FString::Printf(TEXT("detour %s: car and citizen spawned"), *CaseName), CarClass ? CarClass->GetName() : FString());
 	if (!bSpawned) return false;
 
 	CoreCar->GetTransform(DetourCarPose[0], DetourCarPose[1], DetourCarPose[2], DetourCarPose[3]);
@@ -1336,8 +1600,19 @@ bool UForeverTestSubsystem::SpawnDetourCase()
 		+ FVector(0.f, 0.f, Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 20.f), false, nullptr, ETeleportType::TeleportPhysics);
 	TArray<FVector> Route;
 	if (!bHeadOn) Route.Add(Middle);
-	if (DetourCase != EDetourCase::Covered) Route.Add(DetourStart - DetourForward * 300.f);
-	Walker->WalkTo(Route, nullptr);
+	const bool bEndsUnderCar = DetourCase == EDetourCase::Covered || DetourCase == EDetourCase::Parking;
+	if (!bEndsUnderCar) Route.Add(DetourStart - DetourForward * 300.f);
+	Room* Destination = nullptr;
+	if (DetourCase == EDetourCase::Parking) {
+		for (const auto& [Name, B] : Actor->GetMap()->GetBuildings()) {
+			if (Destination || !B) continue;
+			for (Room* R : B->GetRooms()) if (R && !R->GetParkingSlots().empty()) { Destination = R; break; }
+		}
+		Check(Destination != nullptr, TEXT("detour parking: the map has a room with parking slots"));
+		if (!Destination) return false;
+		DetourHomeRoom = Walker->GetCitizen()->GetCurrentRoom();
+	}
+	Walker->WalkTo(Route, Destination);
 
 	DetourCitizenSeconds = DetourCarSeconds = -1.0;
 	DetourClosest = kDetourLength;
@@ -1404,8 +1679,9 @@ void UForeverTestSubsystem::TickDetour()
 	Metric(FString::Printf(TEXT("detour.%s.citizen_seconds"), *CaseName), DetourCitizenSeconds, TEXT("s"));
 	// 最近距离：确认两者真的碰了头，不是各走各的。
 	Check(DetourClosest < 600.0, FString::Printf(TEXT("detour %s: the citizen came up to the car"), *CaseName), FString::Printf(TEXT("closest %.0fcm"), DetourClosest));
-	const double Goal = DetourCase == EDetourCase::Covered ? kDetourLength * 0.5 : -300.0;
-	Check(DetourCitizenSeconds >= 0.0 && FMath::Abs(Along(Walker) - Goal) < 150.0, FString::Printf(TEXT("detour %s: the citizen reached its goal"), *CaseName),
+	const bool bParking = DetourCase == EDetourCase::Parking;
+	const double Goal = DetourCase == EDetourCase::Covered || bParking ? kDetourLength * 0.5 : -300.0;
+	Check(DetourCitizenSeconds >= 0.0 && FMath::Abs(Along(Walker) - Goal) < (bParking ? 400.0 : 150.0), FString::Printf(TEXT("detour %s: the citizen reached its goal"), *CaseName),
 		FString::Printf(TEXT("%.1fs, at %.0f, goal %.0f"), DetourCitizenSeconds, Along(Walker), Goal));
 	if (DetourCase == EDetourCase::Walled) {
 		Check(DetourWall.IsValid() && bDetourOtherSide, TEXT("detour walled: the citizen turned back from the wall and passed on the other side"));
@@ -1440,6 +1716,7 @@ void UForeverTestSubsystem::EndDetour()
 	ClearDetourCase();
 	if (ACitizenElement* Walker = DetourCitizen.Get()) {
 		if (Walker->GetCitizenController()) Walker->GetCitizenController()->ClearCommands();
+		if (DetourHomeRoom && Walker->GetCitizen()) Walker->GetCitizen()->SetCurrentRoom(DetourHomeRoom);
 		if (Walker->GetCitizen() && Walker->GetCitizen()->GetCurrentRoom()) Walker->TeleportToRoom(Walker->GetCitizen()->GetCurrentRoom());
 		Walker->SetDespawnExempt(false);
 	}

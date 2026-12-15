@@ -19,7 +19,8 @@
   - 角速度阻尼(机体局部三轴，`pitch/roll/yawDamping`)：松杆后旋转自己停下，稳定角速度≈角加速度/阻尼。
   力和力矩都按机体局部轴合成、不用欧拉角，所以任意姿态(360度筋斗、倒飞、滚转)都成立。方向约定由`ω×r`推出：绕`-右轴`=机头抬升，绕`-前轴`=右翼下沉；若试飞发现方向反了，改`Tick`里这两处符号。
 - **视角**：追尾视角，弹簧臂`bUsePawnControlRotation=false`，跟着机身姿态一起转(翻滚/特技时画面跟着转)；鼠标环视只改弹簧臂相对旋转(`lookYaw/lookPitch`)，无操作`recenterDelay`(10)秒后才以`recenterSpeed`(0.3，较慢)回正；按住C(`FreeLook`)视为操作中，不回正。弹簧臂长/高度是组件默认值，蓝图里可改。
-- **无人时**：`BeginPlay`拉手刹+刹车拉住(停机位里不会滚走)；`PossessedBy`松开并清零动力；`UnPossessed`清零动力/舵量(基类拉满刹车)；无人且速度几乎为0时`Tick`不施力，让刚体能睡眠。
+- **无人时**：`BeginPlay`拉手刹+刹车拉住(停机位里不会滚走)；`PossessedBy`松开并清零动力；`UnPossessed`清零动力/舵量(基类拉满刹车)；无人且速度几乎为0时`Tick`不施力，让刚体能睡眠。空中没人时飞行力学照算，所以会无动力滑翔下去。
+- **流式销毁**(2026-12-15)：`ShouldStreamOut`在基类的距离条件之外，还要绝对高度(世界坐标Z，不是离地高度)低于`streamOutMaxHeight`(10米)，或速度低于`streamOutMaxSpeed`(1米/秒，比如停在楼顶)才收回，所以空中没人的飞机会一直滑翔到落地。存档不记速度，滑翔途中存档再读会直着往下掉。
 - **HUD**：玩家控制时`Tick`用`AddOnScreenDebugMessage(210, 0.1s, ...)`在左上角显示`动力 xx%  速度 xxx km/h  高度 xxx m`(和游戏时钟同一做法；高度是向下射线(`ECC_WorldStatic`)到地面的距离，打不到地退回世界Z)。
 - **重心**：`centerOfMassOffset`(基类`AVehicleElement`的蓝图变量，Details的`Mass`，机体局部cm，+X=机头)由基类`BeginPlay`通过`SetCenterOfMass`叠加到物理资产算出的重心上，飞机构造函数里把默认值设成往机头方向300cm——重心靠后会把鼻轮翘起来。也可以直接在物理资产编辑器里选Root body，改Physics下的`COM Nudge`，两处别重复设置。
 - **`PlaneWheel`**：`UPlaneWheelNose`(半径25、转向40度)/`UPlaneWheelMain`(半径30、手刹/刹车)，半径是估值；改半径的办法是在编辑器里基于这两个类各建一个蓝图子类改`WheelRadius`，再填进飞机蓝图的`WheelSetups[i].WheelClass`。

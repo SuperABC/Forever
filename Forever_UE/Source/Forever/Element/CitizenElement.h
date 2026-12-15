@@ -8,6 +8,7 @@
 class ACitizenController;
 class UBoxComponent;
 class UPrimitiveComponent;
+class UStreamFadeComponent;
 class Citizen;
 class Room;
 class Green;
@@ -48,6 +49,8 @@ public:
 
 	// 自己的AI Controller（Init里创建，随Actor销毁）。玩家占有期间它不是GetController()，但对象仍在。
 	ACitizenController* GetCitizenController() const { return aiController; }
+	// 流式生成/销毁时的渐显渐隐。
+	UStreamFadeComponent* GetStreamFade() const { return streamFade; }
 	UForeverPopulaceFrameworkComponent* GetFramework() const { return framework.Get(); }
 
 	// 把已生成的Actor瞬移到destination房间(落点计算同Init())，并同步Citizen::SetCurrentRoom+SetPosition；
@@ -85,6 +88,11 @@ private:
 
 	// 玩家放手后（UnPossessed）下一帧让自己的ACitizenController重新Possess。
 	void RepossessAIController();
+	// 没有Controller时让自己的ACitizenController占有。玩家刚放手的那一帧里就来了走路指令时也要先调，不然指令会被丢掉。
+	void EnsureAIController();
+
+	UPROPERTY()
+	TObjectPtr<UStreamFadeComponent> streamFade;
 
 	UPROPERTY()
 	TObjectPtr<ACitizenController> aiController;

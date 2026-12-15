@@ -214,12 +214,10 @@ public:
 	void SyncDrivesToCore();
 	void ClearDriveSnapshots();
 
-	// 车辆流式生成/销毁的距离(地图单位)，是市民的两倍；判断距离时Z方向放大5倍，和市民同一个度量。
+	// 车辆流式生成的距离(地图单位)；判断距离时Z方向放大5倍，和市民同一个度量。
+	// 销毁没有统一的距离：每辆车自己判断(AVehicleElement::ShouldStreamOut，默认离相机160米)。
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
 	float vehicleSpawnDistance = 8.f;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
-	float vehicleDespawnDistance = 8.f;
 
 	// 流式生成行进中的车(Core推算中，停着的车不限制)时，离路口中心(2D)这个距离以内不生成(地图单位，1=10m；默认4=40m)，等车开出这个范围再出现。<=0关闭。
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
@@ -243,9 +241,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
 	float minSpawnDistanceFromPlayer = 4.f;
 
-	// 场景里同时存在(有Actor)的行进中车辆上限(被Controller驱动的车，含线路车)；满了之后Core推算的车继续推算，不生成Actor。
+	// 场景里同时存在的行进中车辆上限：只数AI控制器正在开的非线路物理车(线路车、没人开的滑翔飞机不算)。
+	// 满了之后Core推算的车继续推算，不生成Actor；已经有Actor的车开走不受限，所以可能略超。
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
-	int32 maxMovingVehicles = 16;
+	int32 maxMovingVehicles = 32;
 
 	// 每帧最多生成几辆车(车是物理模拟的骨骼网格+Chaos组件，生成成本比市民还高)，超过就等下一帧。
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
@@ -351,6 +350,7 @@ private:
 		FVector stuckAnchor = FVector::ZeroVector;
 		double stuckSinceReal = 0.0;
 		double respawnBlockedUntil = 0.0; // 脱困后到这个世界时间前不在原地重新生成
+		bool bRecycling = false; // 卡住了、正在渐隐，淡完交还Core(玩家靠近也不取消)
 	};
 	TArray<FCarEntry> carEntries;
 	// 把一辆停车位车辆登记进carEntries(按车位位姿，或读档时记录的位姿)，GenerateVehicles/RegisterParkedVehicle共用。
@@ -359,6 +359,8 @@ private:
 	TArray<FString> pendingRestoreVehicleSpawns;
 	// 没有Actor的车在Core里推算行驶时的移交：进入生成距离后生成Actor交给Controller / 走远后把剩余路径交还Core并销毁Actor。
 	void HandOffDriveToActor(FCarEntry& entry);
+	// 这辆车现在能不能交还Core接着推算(有目的房间、控制器里还有剩余路径)。渐隐之前先问，交不回去的不渐隐。
+	bool CanHandBackDrive(const FCarEntry& entry) const;
 	bool HandBackDriveToCore(FCarEntry& entry);
 
 	FCarEntry* FindCarEntry(const Vehicle* vehicle);

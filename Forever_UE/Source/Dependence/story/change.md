@@ -92,7 +92,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 
 把玩家操控权切到指定姓名（`name`，表达式）的市民。Core不知道`AActor`/`APlayerController`，所以由Forever层拦截处理
 （`UForeverStoryFrameworkComponent::ApplyControlChange`：求值姓名 → `FindOrSpawnCitizenByName` → `Possess`），
-见`Forever/Framework/ForeverStoryFrameworkComponent.md`。典型用法是剧情`.script`里放`{"type":"place_holder","label":"control"}`，
+见`Forever/Framework/ForeverStoryFrameworkComponent.md`。玩家正在开车/坐车时先强制下车再切换，原来的角色自己走回家(2026-12-15)。典型用法是剧情`.script`里放`{"type":"place_holder","label":"control"}`，
 `EmptyScript::WrapScript`向Core要一个随机citizen姓名后构造`ChangeControlChange`替换占位（`Forever_Mod/Empty/Cpp/Empty/empty_mods.h`）；
 被替换进去的对象必须由mod长期持有（`EmptyScript`的成员），不能是每次现场`new`的临时对象。
 
@@ -233,7 +233,7 @@ UE层`UForeverTrafficFrameworkComponent::ToggleRouteWatch`执行(路径来源：
 - `sound_effect`(`sound`、`position`、`asset`、`volume`、`pitch`，都是表达式、除`sound`外都可省略)：播放一次音效(纯听觉)。`sound`是**UE音效资产路径**(如`"\"/Game/Asset/Sound/pistol\""`，不含`.`自动补对象名)，游戏里不读磁盘文件；留空=不播放，加载不到=不播放并打一条Warning。
   位置规则同`spawn_effect`：`position`非空时按`"(x, y, z)"`解析(武器脚本用`$$local.fire`枪口、`actor_event`里用发出方登记的位置，如火箭弹的`$$local.position`爆心)，留空=`asset`(缺省=执行脚本所属资产)的位置；都没有则跳过。`volume`/`pitch`是倍率，空=1。
   UE层执行：`UForeverAssetFrameworkComponent::ApplySoundEffect`(`UGameplayStatics::PlaySoundAtLocation`)。音效由`Tools/Internal/SoundGen/soundgen.py`合成、`Tools/Internal/import_sounds.py`导入成`/Game/Asset/Sound/`下的资产。
-- 用法：`Resource/Story/weapon_*.script`(`weapon_fire`里枪口播枪声，霰弹枪用`$$local.pellet == 0`只播一次)、`weapon_rpg.script`(发射音/爆炸音)、`asset_grenade.script`(爆炸音)。
+- 用法：`Resource/Story/weapon_*.script`(`weapon_fire`里枪口播枪声，霰弹枪用`$$local.pellet == 0`只播一次)、`asset_grenade.script`(爆炸音)。
 
 ## spawn_effect / destroy_asset（2026-11-17）
 

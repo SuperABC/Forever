@@ -72,6 +72,9 @@
 
 - **HUD**(`hudWidgetClass`，蓝图里的 `Hud Widget Class`，按车型选，默认空，2026-12-10)：这种载具自己的 HUD，是 mod 插件里父类为 `UModWidget` 的界面蓝图(`UI/ModWidget.md`)。`PossessedBy` 里玩家接手驾驶(不是搭乘)时 `AForeverPlayerController::ShowModWidget(this, hudWidgetClass, 不独占)`；`UnPossessed` 里 `HideModWidgetsOwnedBy(this)`，把这辆车名下的界面全部关掉——HUD，以及载具蓝图自己用 `UModWidgetLibrary::ShowWidget` 打开的(准星、面板)。AI 开车、没人开、玩家搭乘时都不显示。界面里 `GetOwnerActor()` 就是这辆车。主程序不认识具体的 HUD，显示什么由界面蓝图自己读。
 
+- **流式销毁**(2026-12-15)：`ShouldStreamOut(cameraLocation)`是蓝图可重写的事件，交通组件每帧问这辆车现在能不能收回(玩家在开的、线路车不问)，参数直接给了玩家相机的世界坐标。默认：离相机的直线距离超过`streamOutDistance`(16000=160米，蓝图可改)。返回true后先渐隐再销毁，渐隐期间仍然每帧问，返回false就淡回来。生成的距离和条件不归载具管，见`ForeverTrafficFrameworkComponent.md`"流式生成"。
+- **渐显渐隐**：`streamFade`(`UStreamFadeComponent`)，任何材质的载具都支持，蓝图不用配合，见`StreamFadeComponent.md`。
+
 ## 依赖关系
 
 - 依赖：`Core/traffic/vehicle.h`(`Vehicle`，不持有所有权)、`ChaosVehicles` 模块、`VehicleWheelFront/Rear`、`VehicleWheelAnimInstance`、`Input/ForeverKeyBindingSubsystem`(`ExitVehicle`/`Handbrake`/`MeetOption*`)、`Content/Blueprint/Player/Input/{IA_Move,IA_Look,IA_MouseLook,IMC_Default,IMC_MouseLook}`(与 `AForeverCharacter` 共用)。不依赖任何具体车型的骨骼网格资产。

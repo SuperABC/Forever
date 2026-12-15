@@ -1,4 +1,5 @@
 #include "Element/CitizenElement.h"
+#include "Element/StreamFadeComponent.h"
 
 #include "Framework/CoreGuard.h"
 #include "common/random.h"
@@ -73,6 +74,8 @@ ACitizenElement::ACitizenElement() {
 	// mesh/anim/摄像机/移动/输入全部由基类AForeverCharacter负责。默认禁用移动模式，避免重力/地面检测把Init()摆好的位置挪走；
 	// 被玩家占有时切MOVE_Walking，被自己的ACitizenController带着走路时由Controller切换。
 	GetCharacterMovement()->SetMovementMode(MOVE_None);
+
+	streamFade = CreateDefaultSubobject<UStreamFadeComponent>(TEXT("StreamFade"));
 }
 
 void ACitizenElement::PossessedBy(AController* NewController) {
@@ -81,6 +84,7 @@ void ACitizenElement::PossessedBy(AController* NewController) {
 	// 自己的AIController占有：保持MOVE_None和关Tick，Controller开始执行指令时才切换（见CitizenController）。
 	if (!Cast<APlayerController>(NewController)) return;
 
+	streamFade->ShowNow(); // 正在渐显/渐隐的市民被玩家接管：立刻完全显示
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 
 		// 被玩家占有后，AForeverCharacter::Tick()要每帧跑才能做瞄准摄像机的平滑插值，必须重新打开(UnPossessed里关回)。
@@ -110,15 +114,22 @@ void ACitizenElement::RepossessAIController() {
 	TWeakObjectPtr<ACitizenElement> weakThis(this);
 	if (UWorld* world = GetWorld()) {
 		world->GetTimerManager().SetTimerForNextTick([weakThis]() {
-			ACitizenElement* self = weakThis.Get();
-			if (!self || !self->aiController || self->GetController()) return;
-			self->aiController->Possess(self);
+			if (ACitizenElement* self = weakThis.Get()) self->EnsureAIController();
 		});
 	}
 }
 
+void ACitizenElement::EnsureAIController() {
+	if (!aiController || GetController()) return;
+	aiController->Possess(this);
+	// 引擎在Possess末尾会Restart，把移动模式改回默认的走路。上车时人藏在原地、碰撞关着，没有地面接着，会一直往下掉，
+	// 几分钟后掉出世界下限被引擎销毁，玩家就下不了车了：这种情况停住不动(下车时玩家重新占有会切回走路)。
+	if (!GetActorEnableCollision()) GetCharacterMovement()->SetMovementMode(MOVE_None);
+}
+
 void ACitizenElement::WalkTo(const TArray<FVector>& waypoints, Room* destination) {
 	if (waypoints.Num() == 0 || !aiController) return;
+	EnsureAIController();
 	aiController->ClearCommands(); // 新路线取代还没走完的旧路线，不排队
 	FCharacterCommand command = FCharacterCommand::MakeFollowPath(waypoints, destination);
 	if (citizen) command.speedScale = citizen->GetWalkSpeedFactor(); // 脚本给的speed×该市民固定的0.8~1.2扰动
@@ -127,6 +138,7 @@ void ACitizenElement::WalkTo(const TArray<FVector>& waypoints, Room* destination
 
 void ACitizenElement::WalkToGreen(const TArray<FVector>& waypoints, Green* destination, int32 circle) {
 	if (waypoints.Num() == 0 || !aiController) return;
+	EnsureAIController();
 	aiController->ClearCommands();
 	FCharacterCommand command = FCharacterCommand::MakeFollowPathToGreen(waypoints, destination, circle);
 	if (citizen) command.speedScale = citizen->GetWalkSpeedFactor();

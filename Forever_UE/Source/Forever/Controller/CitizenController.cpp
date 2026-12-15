@@ -19,6 +19,8 @@ namespace {
 	// 到达路径点的判定阈值(UE单位)——只判水平距离，Z由CharacterMovement自己的地面检测/重力处理，
 	// 不需要精确匹配路径点的高度。
 	constexpr float kWaypointArrivalThresholdUU = 80.f;
+	// 停车场放宽到达距离时，脚底和终点的高差不能超过它(小于地下车库层高350)。
+	constexpr float kParkingArrivalMaxDz = 150.f;
 	// 地图单位 -> UE单位，同ForeverPopulaceFrameworkComponent.cpp的POPULACE_WORLD_SCALE。
 	constexpr float kCitizenWorldScale = 1000.f;
 
@@ -67,7 +69,10 @@ namespace {
 			double length = FVector2D::Distance(start, corners[first]);
 			TArray<FVector2D> points = { corners[first] };
 			for (int32 index = first; points.Num() <= 3;) {
-				if (!SegmentCrossesRect(corners[index], goal, block)) {
+				// 换侧时(tried非0)最后一段也得从选定的方向绕过车：车短的话从同一侧的车角就能直接看到目标，
+				// 不查方向就会退回车角又从走不通的那一侧过去，来回走不出来。
+				const bool bRightSide = tried == 0 || FVector2D::CrossProduct(corners[index], goal) * turn >= 0.0;
+				if (bRightSide && !SegmentCrossesRect(corners[index], goal, block)) {
 					const double total = length + FVector2D::Distance(corners[index], goal);
 					if (total < best) { best = total; outPoints = points; outTurn = turn; }
 					break;
@@ -534,6 +539,14 @@ bool ACitizenController::TickDetour(ACitizenElement* element, FCharacterCommand&
 	return false;
 }
 
+float ACitizenController::ArrivalDistance(const ACitizenElement* element, const FCharacterCommand& command) const {
+	if (waypointIndex != command.waypoints.Num() - 1 || !command.room || command.room->GetParkingSlots().empty()) return kWaypointArrivalThresholdUU;
+	// 平时不看高度，但圈放大后要排除还在上下一层(楼梯、坡道上)的情况。
+	const float feet = element->GetActorLocation().Z - element->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	if (FMath::Abs(command.waypoints[waypointIndex].Z - feet) > kParkingArrivalMaxDz) return kWaypointArrivalThresholdUU;
+	return FMath::Max(kWaypointArrivalThresholdUU, parkingArrivalDistance);
+}
+
 void ACitizenController::Tick(float deltaTime) {
 	Super::Tick(deltaTime);
 	CORE_GUARD_BEGIN("ACitizenController::Tick")
@@ -560,7 +573,7 @@ void ACitizenController::Tick(float deltaTime) {
 
 	FVector toTarget = command->waypoints[waypointIndex] - element->GetActorLocation();
 	toTarget.Z = 0.f;
-	if (toTarget.SizeSquared() <= kWaypointArrivalThresholdUU * kWaypointArrivalThresholdUU) {
+	if (toTarget.SizeSquared() <= FMath::Square(ArrivalDistance(element, *command))) {
 		waypointIndex++;
 		if (command->type == FCharacterCommand::EType::Flee) ExtendFleeAhead(*command);
 		if (waypointIndex >= command->waypoints.Num()) EndCommand(true);

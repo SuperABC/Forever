@@ -51,6 +51,9 @@ public:
 	// pathResultQueue由TickComponent落地(ApplyWalkResult)；没有可用导航节点时直接同步落地。
 	// 在途的市民从当前位置起算。流程与线程安全见.md。
 	void RequestWalk(Citizen* citizen, Room* destination);
+	// 让市民从他Actor现在站的地方走回家(玩家坐在载具上换人操控时，原来的角色下车后用)。玩家操控期间currentRoom不更新，
+	// 还是接手前的旧房间，直接RequestWalk会从那里起算(旧房间就是家时干脆不走)，所以先清掉再走。没有家的留在原地。
+	void WalkHomeFromHere(Citizen* citizen);
 	// 让市民走向绿化区第circle个圆(npc_navigate的目的地是绿化地址时转发到这里)，终点是圆内随机一点。
 	// 流程同RequestWalk，但不开车通勤、绿化里没有车位(进行中的通勤/任务被取消)。市民现在站在绿化区里：先直线走到
 	// 所在圆的圆心再接导航图。到达后Citizen::SetCurrentGreen并给脚本发npc_arrive(address=Green::GetCircleAddress)。
@@ -235,6 +238,9 @@ private:
 	// 员工的任务行程因瞬移/新请求/死亡中断。车在路上的任务继续开到站(worker置空)，其它直接取消。
 	void AbortTaskOfWorker(Citizen* citizen);
 	Traffic* GetTrafficCore() const;
+	// 这个市民是不是玩家正在操控的(开车/坐车时也算，见AForeverFrameworkActor::GetControlledCitizen)。调度、瞬移、逃跑、派任务都不动他。
+	// 不能用Actor的IsPlayerControlled()判断：上车以后Pawn是载具，藏起来的市民由自己的AI Controller占有。
+	bool IsControlledByPlayer(const Citizen* citizen) const;
 
 
 
@@ -263,6 +269,7 @@ private:
 	struct FStuckState {
 		FVector anchor = FVector::ZeroVector; // 上次"有前进"时的位置
 		double sinceReal = 0.0;               // 在anchor附近停留的起始现实时间
+		bool bRecycling = false;              // 判定卡住了、正在渐隐，淡完交还Core
 	};
 	TMap<Citizen*, FStuckState> stuckStates;
 	TMap<Citizen*, double> respawnBlockedUntil; // 脱困后到这个世界时间前不在原地立刻重新生成(否则又卡回去)

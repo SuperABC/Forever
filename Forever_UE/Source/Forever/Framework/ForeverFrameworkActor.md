@@ -85,7 +85,7 @@
 `Economy::SyncIndustry` → industry → 每日经济(`crossedDay`时`Economy::Daily`，货款/服务/房租/工资/补助/月初分红，之后检查`Ledger::Total()==0`否则报错，见`Core/society/economy.md`) →
 traffic(并把`ConsumeStopEvents`转成`EnterStopEvent`/`LeaveStopEvent`广播给公交自己的script) → story → `FireExpiredTimers`。
 
-**人口变化**(2026-11-27，`MakeStepHooks`)：`protectedCitizen=GetPlayerCitizen()`(开车/坐公交时取载具的`GetPreviousPawn`，同存档)；`onDeparted`(离城)/`onImmigrated`(迁入)各写一行日志后照旧`HandleCitizenDeath`/`AddCitizen`；`onDemography`对自然死亡`HandleCitizenDeath`、出生`AddCitizen`、搬家`TeleportCitizen(新家)`，每件事一行"人口：…"日志(`LogTemp`)。`StepWorld`在跨天那一步再写一行"人口（日汇总）"(出生/自然死亡/结婚/搬家/迁入/离城人数)。没有任何界面显示，也不发脚本事件。新的每帧逻辑加进这同一个`Tick`，不要新开入口。
+**人口变化**(2026-11-27，`MakeStepHooks`)：`controlledCitizen=GetControlledCitizen()`(开车/坐公交时取载具的`GetPreviousPawn`，同存档；2026-12-15前开车时是空)，`protectedCitizen=GetPlayerCitizen()`(另外包括死亡后等复活的那个)；`onDeparted`(离城)/`onImmigrated`(迁入)各写一行日志后照旧`HandleCitizenDeath`/`AddCitizen`；`onDemography`对自然死亡`HandleCitizenDeath`、出生`AddCitizen`、搬家`TeleportCitizen(新家)`，每件事一行"人口：…"日志(`LogTemp`)。`StepWorld`在跨天那一步再写一行"人口（日汇总）"(出生/自然死亡/结婚/搬家/迁入/离城人数)。没有任何界面显示，也不发脚本事件。新的每帧逻辑加进这同一个`Tick`，不要新开入口。
 
 ## 统一的Change消费入口：`ApplyChange`
 

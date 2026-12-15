@@ -15,6 +15,7 @@
 #include "UI/ModWidget.h"
 #include "Water/WaterQuery.h"
 
+#include "Element/StreamFadeComponent.h"
 #include "Element/VehicleWheelFront.h"
 #include "Element/VehicleWheelRear.h"
 #include "Element/VehicleWheelAnimInstance.h"
@@ -49,6 +50,7 @@ AVehicleElement::AVehicleElement()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
+	streamFade = CreateDefaultSubobject<UStreamFadeComponent>(TEXT("StreamFade"));
 	carMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("CarMesh"));
 	RootComponent = carMesh;
 	carMesh->SetCollisionProfileName(UCollisionProfile::Vehicle_ProfileName);
@@ -371,6 +373,11 @@ void AVehicleElement::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+bool AVehicleElement::ShouldStreamOut_Implementation(FVector cameraLocation) const
+{
+	return FVector::Dist(GetActorLocation(), cameraLocation) > streamOutDistance;
+}
+
 void AVehicleElement::SetDriveInput(float throttle, float brake, float steer)
 {
 	ControlDrive(throttle, brake, steer);
@@ -671,6 +678,7 @@ void AVehicleElement::PossessedBy(AController* NewController)
 
 	// 动态按键Context由AForeverPlayerController::BeginPlay常驻加载；这里只加跟本Pawn绑定的移动/视角Context。
 	if (APlayerController* playerController = Cast<APlayerController>(NewController)) {
+		streamFade->ShowNow(); // 正在渐显/渐隐的车被玩家开走：立刻完全显示
 		if (UEnhancedInputLocalPlayerSubsystem* subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(playerController->GetLocalPlayer())) {
 			if (!bRideMode) subsystem->AddMappingContext(inputMapping, 0);
 			subsystem->AddMappingContext(inputLookMapping, 0);

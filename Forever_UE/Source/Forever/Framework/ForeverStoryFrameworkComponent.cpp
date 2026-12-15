@@ -1143,9 +1143,22 @@ void UForeverStoryFrameworkComponent::BroadcastFleeEnd(const string& name, const
 void UForeverStoryFrameworkComponent::ApplyControlChange(const ChangeControlChange* change, const ScriptContext& context) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ApplyControlChange")
 	FString name = UTF8_TO_TCHAR(ToString(EvaluateExpression(change->GetName(), context)).data());
+	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
+	Populace* populace = framework ? framework->GetPopulace() : nullptr;
+	Citizen* target = populace ? populace->FindCitizenByName(TCHAR_TO_UTF8(*name)) : nullptr;
+
+	// 开车/坐车中换人：先强制下车(不做遮挡判定，同teleport_player)，不然原来的角色会一直隐身、没碰撞地留在上车的地方；
+	// 换走以后他从下车的地方走回家。目标就是自己时只下车。目标找不到就不动，免得白白下车。
+	APlayerController* controller = UGameplayStatics::GetPlayerController(GetWorld(), 0);
+	Citizen* rider = nullptr;
+	if (target && target->IsActive() && controller && Cast<AVehicleElement>(controller->GetPawn()) && framework->GetTrafficFramework()) {
+		rider = framework->GetControlledCitizen();
+		framework->GetTrafficFramework()->ApplyLeaveVehicle(FString(), controller, /*bForce=*/true);
+	}
 	if (!PossessCitizenByName(name)) {
 		debugf(DebugLevel::Warning, "ChangeControlChange target citizen not found: %s.\n", TCHAR_TO_UTF8(*name));
 	}
+	if (rider && framework->GetPopulaceFramework()) framework->GetPopulaceFramework()->WalkHomeFromHere(rider); // 没换成(还是他)就不走
 	CORE_GUARD_END
 }
 

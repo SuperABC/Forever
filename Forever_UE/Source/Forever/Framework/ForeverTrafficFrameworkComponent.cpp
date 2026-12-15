@@ -5,6 +5,8 @@
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Element/VehicleElement.h"
+#include "Element/StreamFadeComponent.h"
+#include "Element/StreamFadeMaterials.h"
 #include "Element/CitizenElement.h"
 #include "Controller/VehicleCommandController.h"
 #include "traffic/junction.h"
@@ -465,6 +467,8 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnCar(FCarEntry& entry, b
 	activeVehicles.Add(entry.name, vehicleElement);
 	entry.element = vehicleElement;
 	entry.spawnedAt = GetWorld()->GetTimeSeconds();
+	entry.bRecycling = false;
+	vehicleElement->GetStreamFade()->Appear();
 	return vehicleElement;
 }
 
@@ -517,12 +521,13 @@ void UForeverTrafficFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 	FVector playerLoc = pawn->GetActorLocation();
 
 	float spawnDistUE = vehicleSpawnDistance * TRAFFIC_WORLD_SCALE;
-	float despawnDistUE = vehicleDespawnDistance * TRAFFIC_WORLD_SCALE;
+	const APlayerCameraManager* cameraManager = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0);
+	const FVector cameraLoc = cameraManager ? cameraManager->GetCameraLocation() : playerLoc;
 	int32 spawned = 0;
 	int32 movingVehicles = 0;
 	for (const FCarEntry& entry : carEntries) {
 		if (AVehicleElement* active = entry.element.Get()) {
-			if (!active->IsPlayerControlled() && IsDrivenByController(active)) movingVehicles++;
+			if (!active->IsPlayerControlled() && !active->IsKinematicMode() && IsDrivenByController(active)) movingVehicles++;
 		}
 	}
 
@@ -563,50 +568,66 @@ void UForeverTrafficFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 			continue;
 		}
 
-		// 生成着：记下最新位置(销毁后下次从这里生成；Core的Vehicle::SetTransform也由Actor每帧
-		// 写，存档不受影响)。正被玩家操控的车(Controller非空)不销毁。
+		// 生成着：记下最新位置(销毁后下次从这里生成；Core的Vehicle::SetTransform也由Actor每帧写，存档不受影响)。
 		entry.location = element->GetActorLocation();
 		entry.yaw = element->GetActorRotation().Yaw;
-		// 正在自己导航的车(测试导航)、被线路控制器持续驱动的车也不销毁：跑远了销毁会丢掉运行状态。
-		if (!element->IsPlayerControlled() && IsDrivenByController(element)) {
-			// 脱困：在开却长时间没前进(现实时间)，强制交回Core推算。暂停时不计。
-			if (stuckTimeoutSeconds > 0.f && DeltaTime > 0.f && !GetWorld()->IsPaused()) {
-				const double realNow = FPlatformTime::Seconds();
-				// 等红灯/排队(被路口或前车挡着)时限放宽，免得排长队的车被交还Core后无视红灯。
-				const AVehicleCommandController* activeDriver = FindActiveDriver(element);
-				const float timeout = activeDriver && activeDriver->IsTrafficStopping() ?
-					stuckTimeoutSeconds * FMath::Max(1.f, trafficWaitStuckFactor) : stuckTimeoutSeconds;
-				if (entry.stuckSinceReal == 0.0 || FVector::Dist(entry.location, entry.stuckAnchor) > stuckMoveThreshold) {
-					entry.stuckAnchor = entry.location;
-					entry.stuckSinceReal = realNow;
+		if (element->IsPlayerControlled()) { // 正被玩家操控的车不销毁
+			entry.bRecycling = false;
+			continue;
+		}
+
+		const bool bDriven = IsDrivenByController(element);
+		if (!bDriven) {
+			entry.stuckSinceReal = 0.0;
+			entry.bRecycling = false;
+		}
+		// 脱困：在开却长时间没前进(现实时间)，渐隐后强制交回Core推算。暂停时不计。
+		else if (!entry.bRecycling && stuckTimeoutSeconds > 0.f && DeltaTime > 0.f && !GetWorld()->IsPaused()) {
+			const double realNow = FPlatformTime::Seconds();
+			// 等红灯/排队(被路口或前车挡着)时限放宽，免得排长队的车被交还Core后无视红灯。
+			const AVehicleCommandController* activeDriver = FindActiveDriver(element);
+			const float timeout = activeDriver && activeDriver->IsTrafficStopping() ?
+				stuckTimeoutSeconds * FMath::Max(1.f, trafficWaitStuckFactor) : stuckTimeoutSeconds;
+			if (entry.stuckSinceReal == 0.0 || FVector::Dist(entry.location, entry.stuckAnchor) > stuckMoveThreshold) {
+				entry.stuckAnchor = entry.location;
+				entry.stuckSinceReal = realNow;
+			}
+			else if (realNow - entry.stuckSinceReal >= timeout) {
+				UE_LOG(LogTemp, Warning, TEXT("脱困：车辆 %s 超过%.0f秒没有前进，强制流式销毁并交回Core推算。"), *entry.name, timeout);
+				entry.stuckSinceReal = realNow; // 交不回去(线路车等)就再等一个周期
+				if (CanHandBackDrive(entry)) {
+					entry.bRecycling = true;
 				}
-				else if (realNow - entry.stuckSinceReal >= timeout) {
-					UE_LOG(LogTemp, Warning, TEXT("脱困：车辆 %s 超过%.0f秒没有前进，强制流式销毁并交回Core推算。"), *entry.name, timeout);
-					entry.stuckSinceReal = realNow; // 交不回去(线路车等)就再等一个周期
-					if (HandBackDriveToCore(entry)) {
-						entry.respawnBlockedUntil = GetWorld()->GetTimeSeconds() + 30.0;
-						entry.stuckSinceReal = 0.0;
-						continue;
-					}
-					// 线路车没有导航目标交不回去：直接传送到下一站。
-					if (TeleportLineVehicleToNextStop(entry.name)) {
-						UE_LOG(LogTemp, Warning, TEXT("脱困：线路车 %s 传送到下一站。"), *entry.name);
-						entry.stuckSinceReal = 0.0;
-						continue;
-					}
+				// 线路车没有导航目标交不回去：直接传送到下一站。
+				else if (TeleportLineVehicleToNextStop(entry.name)) {
+					UE_LOG(LogTemp, Warning, TEXT("脱困：线路车 %s 传送到下一站。"), *entry.name);
+					entry.stuckSinceReal = 0.0;
+					continue;
 				}
 			}
-			else {
+		}
+
+		// 要不要收回由每辆车自己判断。在自己导航的车走远后把剩余路径交还Core继续推算；交不回去的(跑线路的)保留，
+		// 销毁会丢掉运行状态。先渐隐，淡完才真的收回；途中又不该收回了(玩家靠近)就淡回来。
+		UStreamFadeComponent* fade = element->GetStreamFade();
+		const bool bWantOut = (entry.bRecycling || (GetWorld()->GetTimeSeconds() - entry.spawnedAt >= minVehicleLifetime && element->ShouldStreamOut(cameraLoc)))
+			&& (!bDriven || CanHandBackDrive(entry));
+		if (!bWantOut) {
+			entry.bRecycling = false;
+			fade->FadeIn();
+			continue;
+		}
+		fade->FadeOut();
+		if (!fade->IsFadedOut()) continue;
+		if (bDriven) {
+			const bool bRecycled = entry.bRecycling;
+			entry.bRecycling = false;
+			if (HandBackDriveToCore(entry) && bRecycled) {
+				entry.respawnBlockedUntil = GetWorld()->GetTimeSeconds() + 30.0;
 				entry.stuckSinceReal = 0.0;
 			}
-			// 脚本导航中的车：走远了把剩余路径交还Core继续推算并销毁Actor（和市民一样）；
-			// 交不回去（线路车等）就保留。
-			if (TrafficStreamingDistance(playerLoc, entry.location) > despawnDistUE &&
-				GetWorld()->GetTimeSeconds() - entry.spawnedAt >= minVehicleLifetime) HandBackDriveToCore(entry);
 		}
-		else if (!element->IsPlayerControlled() &&
-			TrafficStreamingDistance(playerLoc, entry.location) > despawnDistUE &&
-			GetWorld()->GetTimeSeconds() - entry.spawnedAt >= minVehicleLifetime) {
+		else {
 			activeVehicles.Remove(entry.name);
 			element->Destroy();
 			entry.element = nullptr;
@@ -1691,6 +1712,8 @@ void UForeverTrafficFrameworkComponent::RegisterDriver(AVehicleCommandController
 void UForeverTrafficFrameworkComponent::WarmVehicleClasses() {
 	UWorld* world = GetWorld();
 	if (!world) return;
+	UStreamFadeMaterials* fadeMaterials = world->GetSubsystem<UStreamFadeMaterials>();
+	if (fadeMaterials) fadeMaterials->WarmUp();
 	TSet<FString> donePaths;
 	for (const FCarEntry& entry : carEntries) {
 		if (entry.blueprintPath.IsEmpty() || donePaths.Contains(entry.blueprintPath)) continue;
@@ -1704,6 +1727,8 @@ void UForeverTrafficFrameworkComponent::WarmVehicleClasses() {
 		FActorSpawnParameters spawnParams;
 		spawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		if (AVehicleElement* temp = world->SpawnActor<AVehicleElement>(vehicleClass, entry.location + FVector(0.f, 0.f, 500000.f), FRotator::ZeroRotator, spawnParams)) {
+			if (fadeMaterials) fadeMaterials->PrecacheOn(temp->GetCarMesh());
+			fadeMaterials = nullptr; // 渐变模板和车型无关，做一次就行
 			temp->Destroy();
 		}
 	}
@@ -2590,6 +2615,15 @@ void UForeverTrafficFrameworkComponent::HandOffDriveToActor(FCarEntry& entry) {
 		if (waypoints.Num() >= 2) controller->PushCommand(FVehicleCommand::MakeFollowPath(node->GetId(), waypoints, bReversing));
 		else controller->PushCommand(FVehicleCommand::MakeNavigate(node->GetId()));
 	}
+}
+
+bool UForeverTrafficFrameworkComponent::CanHandBackDrive(const FCarEntry& entry) const {
+	Room* const* destination = navTargets.Find(entry.name);
+	const TWeakObjectPtr<AVehicleCommandController>* driver = carDrivers.Find(entry.name);
+	if (!destination || !*destination || !driver || !driver->IsValid()) return false;
+	TArray<FVector> remaining;
+	bool bReverseFirst = false;
+	return (*driver)->GetRemainingWaypoints(remaining, &bReverseFirst) && remaining.Num() >= 2;
 }
 
 bool UForeverTrafficFrameworkComponent::HandBackDriveToCore(FCarEntry& entry) {

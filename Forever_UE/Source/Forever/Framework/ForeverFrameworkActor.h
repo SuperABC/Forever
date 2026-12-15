@@ -129,11 +129,11 @@ public:
 	Traffic* GetTraffic() const { return traffic; }
 	Player* GetPlayer() const { return player; }
 
-	// 玩家当前操控的市民(玩家Pawn是ACitizenElement时)，不是市民(载具/没有Pawn)返回nullptr。
+	// 玩家当前操控的市民：Pawn是市民时就是他；开车/坐公交时取载具记的下车后回到的那个市民(2026-12-15，上车到下车期间一直算被操控，
+	// 不然Job调度会带着藏起来的他去上班，开自己车通勤时Actor被销毁，玩家就下不了车)。没有Pawn返回nullptr。
 	// 玩家的钱就是它在Ledger里的账户，物品在Player上，见Core/society/economy.md"玩家参与经济"。
 	Citizen* GetControlledCitizen() const;
-	// 玩家所扮演的市民：Pawn是市民时同GetControlledCitizen；开车/坐公交时取载具记的下车后回到的那个市民
-	// (同ForeverSaveSubsystem存档的做法)；死亡后等复活期间(没有Pawn)取死掉的那个市民。传给Core做"玩家的人不离城/不自然死亡/不搬家"的保护。
+	// 玩家所扮演的市民：同GetControlledCitizen，另外死亡后等复活期间(没有Pawn)取死掉的那个市民。传给Core做"玩家的人不离城/不自然死亡/不搬家"的保护。
 	Citizen* GetPlayerCitizen() const;
 
 	// 统一的Change消费入口:任何地方产出的Change都通过它消费。先处理需要UE层能力的类型,

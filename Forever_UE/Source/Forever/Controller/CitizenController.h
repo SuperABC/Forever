@@ -133,6 +133,8 @@ private:
 	void ExtendFleeAhead(FCharacterCommand& command);
 
 	void BeginCommand(FCharacterCommand& command);
+	// 离当前路径点多近算到达(水平距离)：一般是固定的小圈；最后一个点、而且目的房间有车位时放宽到parkingArrivalDistance。
+	float ArrivalDistance(const ACitizenElement* element, const FCharacterCommand& command) const;
 	// arrived=true 表示走到了终点；false 表示被打断。
 	void EndCommand(bool arrived);
 
@@ -193,6 +195,9 @@ private:
 	float detourCooldown = 0.f;         // 两边都走不通之后多久不再尝试
 	float detourBestDistance = FLT_MAX; // 离当前绕行点最近到过多近，多久没更近就算走不通
 	float detourStuckTimer = 0.f;
+	// 目的房间有车位(停车场)时，离终点这么近就算到了(UE单位)：车常常正好停在房间中间压着终点，人走不到，也就上不了车。
+	UPROPERTY(EditAnywhere, Category = "Citizen|Traffic")
+	float parkingArrivalDistance = 400.f;
 	UPROPERTY(EditAnywhere, Category = "Citizen|Detour")
 	float detourScanInterval = 0.2f;    // 多久往前探一次车(秒)
 	UPROPERTY(EditAnywhere, Category = "Citizen|Detour")

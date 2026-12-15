@@ -18,6 +18,7 @@ class USpringArmComponent;
 class UCameraComponent;
 class UBoxComponent;
 class UPrimitiveComponent;
+class UStreamFadeComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
@@ -64,6 +65,17 @@ public:
 	// 重写这两个事件之后，AI开这辆车和玩家开走的是同一套逻辑。
 	void SetDriveInput(float throttle, float brake, float steer);
 	void SetHandbrake(bool bOn);
+
+	// ---- 流式销毁(2026-12-15，见VehicleElement.md"流式销毁") ----
+	// 现在可不可以把这辆车从场景里收回。交通组件每帧问(玩家在开的、线路车不问)，返回true就渐隐后销毁，
+	// 渐隐途中变回false就淡回来。cameraLocation=玩家相机的世界坐标。默认：离相机超过streamOutDistance。
+	UFUNCTION(BlueprintNativeEvent, Category = "Vehicle|Streaming")
+	bool ShouldStreamOut(FVector cameraLocation) const;
+	// 默认判断用的距离(UE单位，直线距离)。
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Vehicle|Streaming")
+	float streamOutDistance = 16000.f;
+	// 生成/销毁时的渐显渐隐。
+	UStreamFadeComponent* GetStreamFade() const { return streamFade; }
 
 	// ---- 统一操控(2026-12-10，见VehicleElement.md"统一操控") ----
 	// 所有按键只在本类的SetupPlayerInputComponent里注册一次；每种输入对应下面一个事件，蓝图子类和C++子类
@@ -279,6 +291,9 @@ protected:
 	void MeetOptionFocusUp();
 	void MeetOptionFocusDown();
 	void MeetOptionSelect();
+
+	UPROPERTY()
+	TObjectPtr<UStreamFadeComponent> streamFade;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USkeletalMeshComponent> carMesh;

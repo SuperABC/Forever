@@ -54,7 +54,7 @@ popd
 :ue
 if "%WHICH%"=="core" goto :summary
 echo ==== UE pipeline (%MODE%): headless suites ====
-"%ENGINE%" "%ROOT%\Forever.uproject" "%TESTCONFIG%" -game -nullrhi -unattended -nosplash -nosound -stdout -ForeverTest=boot,components,detour,saveload -ForeverTestOut="%RUNDIR%\ue" > "%RUNDIR%\ue_headless.log" 2>&1
+"%ENGINE%" "%ROOT%\Forever.uproject" "%TESTCONFIG%" -game -nullrhi -unattended -nosplash -nosound -stdout -ForeverTest=boot,components,streaming,detour,saveload -ForeverTestOut="%RUNDIR%\ue" > "%RUNDIR%\ue_headless.log" 2>&1
 if errorlevel 1 set "RESULT=1"
 rem Time skip and the rush-hour run need the fade widget to tick, which only happens with rendering, so they run in a window.
 echo ==== UE pipeline (%MODE%): rendered suites ====

@@ -24,7 +24,7 @@ private:
 	struct FCheck { FString Name; bool bPassed; FString Detail; };
 	struct FMetric { FString Name; double Value; FString Unit; };
 
-	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, DetourSettle, DetourRun, Finish };
+	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, DetourSettle, DetourRun, StreamRun, Finish };
 
 	bool Tick(float DeltaTime);
 	void Check(bool bPassed, const FString& Name, const FString& Detail = FString());
@@ -34,6 +34,11 @@ private:
 	void RunChangesSuite();
 	// boot/components/changes这几个同步套件跑完之后，按选了哪些套件进入第一个要跨帧跑的套件。
 	void BeginTimedSuites();
+	void BeginStreaming();
+	void TickStreaming();
+	void EndStreaming();
+	void NextStreamStep();
+	void PlaceStreamPlayer(const FVector& Location);
 	void BeginRide();
 	void TickRide(float DeltaTime);
 	void BeginTraffic();
@@ -53,7 +58,7 @@ private:
 	int32 CheckVehicleLights(TMap<FString, FString>& outBad);
 	// 用上一帧的可疑名单复查，两次都对不上的计入LightsMismatches并打日志。
 	void ConfirmLightMismatches(const FString& Stage);
-	// detour：直道上的市民要绕过停着的车，依次跑几种情形(相向相顶、一侧有墙且中间路点被车压着、终点被车压着)，见ForeverTestSuites.inl。
+	// detour：直道上的市民要绕过停着的车，依次跑几种情形(相向相顶、一侧有墙且中间路点被车压着、终点被车压着、目的地是停车场且终点被车压着)，见ForeverTestSuites.inl。
 	// 跑完接着BeginTimedSuites里的其它套件。
 	void BeginDetour();
 	bool SpawnDetourCase();
@@ -130,6 +135,17 @@ private:
 	double TrafficStart = 0.0, TrafficLastHop = 0.0, TrafficSeconds = 300.0;
 	int32 TrafficHops = 0, TrafficPeakVehicles = 0, TrafficCursor = 0;
 	TArray<float> TrafficFrames;
+	// streaming：飞机、停着的车、走路的市民各自的收回条件和渐显渐隐，步骤见TickStreaming。
+	enum class EStreamStep : uint8 { PlaneFly, PlaneGlide, PlaneLow, CarAppear, CarFadeOut, CarFadeBack, CarGone, CitizenWalk, CitizenGone, Count };
+	bool bStreamDone = false, bStreamFlowChanged = false, bStreamSawFade = false;
+	EStreamStep StreamStep = EStreamStep::PlaneFly;
+	double StreamStepStart = 0.0;
+	TWeakObjectPtr<class AVehicleElement> StreamVehicle;
+	FString StreamVehicleName;
+	FVector StreamFrom = FVector::ZeroVector;
+	TWeakObjectPtr<class ACitizenElement> StreamWalker;
+	class Citizen* StreamCitizen = nullptr;
+	class Room* StreamDestination = nullptr;
 	// ride：依次搭乘飞机/火车各一段时间，记录帧时间，检查玩家一直在车上。
 	TArray<FString> RideCategories;
 	int32 RideIndex = 0;
@@ -139,6 +155,12 @@ private:
 	TArray<FVector> RideCamera;
 	TArray<float> RideWorldDt;
 	int32 RideStaleFrames = 0, RideFollowFrames = 0;
+	// 搭乘期间藏起来的那个市民：姓名、Actor、上车时所在房间和位置，下车前检查调度和瞬移都没动过他。
+	class Citizen* RideCitizen = nullptr;
+	class Room* RideCitizenRoom = nullptr;
+	TWeakObjectPtr<class ACitizenElement> RideCitizenElement;
+	FVector RideCitizenLocation = FVector::ZeroVector;
+	double RideSwitchTime = 0.0; // 在最后一辆上用change_control换人的时刻，过几秒检查原来的角色在回家
 	// skip：跳SkipDays天(-ForeverTestSkipDays=，默认15，同死亡复活)，记录总耗时和跳时间的分段耗时(AForeverFrameworkActor::GetLastTimeSkipMetrics)。
 	int32 SkipDays = 15;
 	double SkipStart = 0.0;
@@ -159,7 +181,7 @@ private:
 	TMap<FString, FString> LightsSuspects; // 上一次检查对不上、等下一帧复查的车
 	bool bLightsRecheck = false;
 	// detour：是否已经跑过、当前情形、直道起点和方向、阶段开始时的世界时间、市民/车各自到头用了几秒(-1=还没到)、途中两者最近的距离、参与的Actor。
-	enum class EDetourCase : uint8 { HeadOn, Walled, Covered, Count };
+	enum class EDetourCase : uint8 { HeadOn, Walled, Covered, Parking, Count };
 	EDetourCase DetourCase = EDetourCase::HeadOn;
 	bool bDetourDone = false;
 	FVector DetourStart = FVector::ZeroVector, DetourForward = FVector::ForwardVector;
@@ -171,6 +193,7 @@ private:
 	TWeakObjectPtr<class AVehicleCommandController> DetourDriver;
 	TWeakObjectPtr<class ACitizenElement> DetourCitizen;
 	TWeakObjectPtr<AActor> DetourWall;
+	class Room* DetourHomeRoom = nullptr; // 市民原来所在的房间，Parking情形会把他记成到了停车场，跑完还原
 	float DetourWallSide = 0.f;    // 墙立在哪一侧(1=前进方向右侧)
 	bool bDetourOtherSide = false; // 市民是从没有墙的那一侧经过车身的
 };

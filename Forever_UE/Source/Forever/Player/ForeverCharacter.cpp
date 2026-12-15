@@ -124,6 +124,8 @@ AForeverCharacter::AForeverCharacter()
 	avatarMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	avatarMesh->SetGenerateOverlapEvents(false);
 	avatarMesh->SetCanEverAffectNavigation(false);
+	// 只有12个三角形、数量也少，用不上Nanite。在组件上关：Cube资产本身的Nanite要留给建筑的墙等大量使用的地方。
+	avatarMesh->bForceDisableNanite = true;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> avatarCubeFinder(TEXT("/Game/Asset/Common/Mesh/Cube.Cube"));
 	if (avatarCubeFinder.Succeeded()) {

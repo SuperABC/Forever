@@ -22,6 +22,7 @@
 - **距离度量**：`StreamingDistance`把Z差放大`POPULACE_VERTICAL_DISTANCE_WEIGHT`(5)倍，
   不同楼层的人一般互相看不到；生成和销毁用同一个度量，迟滞区间才一致。
 - **对外暴露**：`GetCitizenSpawnDistance()`/`GetCitizenDespawnDistance()`/`GetMovingDistanceScale()`和静态`StreamingDistanceBetween()`，门的流式加载(`ForeverDoorFrameworkComponent`)直接读这几个值，跟随市民的距离和度量。
+- **渐显渐隐**(2026-12-15)：`SpawnCitizen`后`UStreamFadeComponent::Appear()`；超出销毁距离先`FadeOut()`，期间照常走路，淡完才`HandBackCitizenToCore`，途中玩家又靠近就淡回来。上车、死亡等别处的销毁仍是瞬间消失。见`Element/StreamFadeComponent.md`。
 - **迟滞**：`citizenSpawnDistance`(2.0地图单位) < `citizenDespawnDistance`(4.0)，避免临界距离来回生成/销毁。
 - **静止/移动分开**：静止的（Actor没有走路命令）用上述两个距离，最多`maxStationaryCitizens`(16)个；
   移动中的（Actor有走路命令，或Core正在推算路线）距离乘`movingDistanceScale`(2)，最多
@@ -54,7 +55,9 @@ Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从
 
 `RequestWalk(citizen, destination)`（Job产出`NPCNavigateChange`时由`AForeverFrameworkActor::Tick`的回调转发）：
 
-- 被玩家占有（`IsPlayerControlled()`）的市民整次调度不生效（不走路也不瞬移，被占有期间的调度不补）。
+- 被玩家操控（`IsControlledByPlayer`，开车/坐车时也算）的市民整次调度不生效（不走路也不瞬移，被操控期间的调度不补）。
+  不能用Actor的`IsPlayerControlled()`判断(2026-12-15前就是这样)：上车后Pawn是载具，藏在原地的市民由自己的AI Controller占有，到点会照常去上班；开自己的车通勤时`BoardCar`还会销毁他的Actor，玩家就下不了车了。本文件里"被玩家占有"都按这个判断。
+- 玩家操控期间`Citizen::currentRoom`不更新，还是接手前的房间。`WalkHomeFromHere(citizen)`(坐在载具上换人时原来的角色用)先清掉它，再`RequestWalk`回家，这样从实际站的位置起算。
 - 先`++latestWalkRequest[citizen]`得到请求序号；`DrainPathResults`丢弃序号过期的异步结果，
   避免旧导航的结果晚到把新路线盖掉。`TeleportCitizen`也递增序号来作废在途结果。
 - **起点**：在路上（`GetTransitPosition`：Actor控制器有指令，或Core在推算）从**当前位置**起算，
@@ -149,7 +152,7 @@ Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从
 
 ## 脱困(2026-11-16)
 
-`CheckStuckCitizens`每帧扫`activeInstances`：Controller有命令(在走路)的物理市民超过`stuckTimeoutSeconds`(默认60现实秒，暂停不计)没离开锚点`stuckMoveThreshold`(100UE单位)，就`HandBackCitizenToCore(..., bForce=true)`销毁Actor并把剩余路径交回Core推算(拿不到剩余路径则不动，下个周期再试)，30游戏秒内`respawnBlockedUntil`不重新生成。距离销毁也复用`HandBackCitizenToCore`。日志`脱困：市民 ...`。
+`CheckStuckCitizens`每帧扫`activeInstances`：Controller有命令(在走路)的物理市民超过`stuckTimeoutSeconds`(默认60现实秒，暂停不计)没离开锚点`stuckMoveThreshold`(100UE单位)，就先渐隐(`FStuckState::bRecycling`)，淡完`HandBackCitizenToCore(..., bForce=true)`销毁Actor并把剩余路径交回Core推算(拿不到剩余路径则不动，下个周期再试)，30游戏秒内`respawnBlockedUntil`不重新生成。距离销毁也复用`HandBackCitizenToCore`。日志`脱困：市民 ...`。
 
 ## 逃跑（2026-11-19）
 `RequestFlee(citizen, target, fromName)`：拒绝条件(目标无效/就是自己/没有Actor/玩家占有/跳时间/在车里)静默返回(不进入逃跑状态、不发事件，脚本在`flee_start`里才记状态所以不用回滚)；还在走向车的通勤/任务行程像`RequestWalk`那样先取消；

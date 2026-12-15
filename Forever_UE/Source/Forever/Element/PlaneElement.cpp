@@ -126,6 +126,12 @@ void APlaneElement::ControlFreeLook_Implementation(bool bPressed)
 	bFreeLook = bPressed;
 }
 
+bool APlaneElement::ShouldStreamOut_Implementation(FVector cameraLocation) const
+{
+	return Super::ShouldStreamOut_Implementation(cameraLocation)
+		&& (GetActorLocation().Z < streamOutMaxHeight || GetVelocity().Size() < streamOutMaxSpeed);
+}
+
 bool APlaneElement::IsAirborne() const
 {
 	if (!vehicleMovement || vehicleMovement->Wheels.IsEmpty()) return true;
