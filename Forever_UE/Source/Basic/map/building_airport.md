@@ -27,6 +27,7 @@
 - **`TrainStationBuilding::Layout`**：见`building_train_station.md`(无地下室、3层，`preset_station_train_fg+`/`preset_station_train_fl+-`/`preset_station_train_fu-`)。
 - **`AirportBuilding::Layout`**(2026-11-22改)：无地下室、2层，层高各0.6；1楼`preset_station_plane_fg+`(10个single槽位、2个停机坪`parkings`、2台电梯井、楼梯`Stair_Line`)，2楼`preset_station_plane_fu-`(2个single槽位、2台电梯井)；**房间先全部`room_empty`**(业务房间以后再换，`room_airport`暂不用)，两台电梯各`AssignElevator(shaft, 0, 1)`。2个停机坪用`AssignParking(0, i, spec)`(`spec`：`parkingIndex=i`、`spacing=-1`、`categories={"plane"}`、`stocked=true`、`offRoad=true`=机位不接公路，车位节点不在车行图里)归入同矩形的第i个single槽位(原来4个停机坪太窄，2026-11-22并成2个)，**`spacing=-1`=整个矩形就是一个机位**(机场占地随地块变，固定间距凑不出"每个停机坪恰好一架")，所以`Traffic::InitStockedVehicles`每座机场恰好停2架飞机，取代原来机场两侧空地的2个机位。**`footprint`占满整个Building区域**(2026-11-22改，默认`BuildingFootprintSpec`，同火车站；原来用`NearRoadFootprint`把楼体压到靠路一侧、深处留给跑道)，所以`AirStation::Layout`的两条跑道(`depthRatio` 0.7/0.9)落在楼体范围之内，layout里的矩形(停机坪等)都按整个区域的比例算。
 - **材质(2026-12-09)**：两层layout的tag由`Saved/StationLayoutTags/tag_stations.py`按几何自动打(规则见`building_train_station.md`)：1楼两间停机库(single 0/1)外墙`outside_hangar`、其余外墙`outside_terminal`、内墙`inside`、露天天花板`roof`。`Layout()`配成Megascans材质：航站楼外墙三选一、停机库外墙金属板/粗混凝土二选一、内墙抹灰、室内地面(`floorMaterial`)大理石、屋顶粗混凝土。
+- **房间**(2026-12-16用户定，以前全是`room_empty`)：1楼 0、1停机库空着；2、3西北、东北角=员工办公室`room_airport_office`；临街5=出站口`room_arrival`、7=自助值机`room_checkin`、9=安检`room_security`；后排4=行李提取`room_baggage`，6、8空着(8是安检之后上楼的地方)。2楼两间=候机厅`room_airport`。
 
 ## 依赖关系
 

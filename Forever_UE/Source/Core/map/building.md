@@ -176,6 +176,7 @@
 - 没给component(`""`，原有三种分配也一样)：`ResolveRoomComponent`按`RoomFactory::GetComponent(房间)`给这一间新建一个独立`Component`；房间没声明component、或那个component没启用都抛`ModException`。single先确认槽位有效再建，不留下没有房间的空Component。给了component就按`(component,id)`走同一张`componentMap`共用实例。
 - 按tag分配的房间记下这个tag(`Room::SetTag`，写死id分配的为空)，存档跟着房间存(`map.cpp`房间记录里`number`后面，没升版本)；组织排岗`DesignJobsForRoom`把它当`roomTag`传给mod。
 - 读档不重跑`Layout`，房间/组件按各自的mod id存。
+- **露天和障碍区**(2026-12-16)：`AssignRoom`/`ArrangeRow`在房间布局家具前算`ComputeOpenAir`(记到`Room::SetOpenAir`，读档时由`Map`重算一次)和`CollectRoomObstacles`(本层楼梯/电梯/坡道/走廊/洞口/停车位、下层通上来的楼梯坡道口，裁到房间内)，见`room.md`。
 
 ## 依赖关系
 

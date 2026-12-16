@@ -536,6 +536,11 @@ public:
 	// 一个候选都没有就返回fallbackRoom，fallbackRoom也没启用抛ModException。public是为了CoreTest直接测。
 	static std::string PickTaggedRoom(const std::string& tag, const std::string& fallbackRoom, const RoomFactory& roomFactory);
 
+	// 房间中心上方有没有顶(见Room::IsOpenAir)：建房间和读档时各算一次，记进Room。
+	bool ComputeOpenAir(const Room& room) const;
+	// 房间范围里不能摆东西的矩形(楼体局部坐标x0,y0,x1,y1，已裁到房间内)，见RoomLayoutInfo::blocked。
+	std::vector<std::array<float, 4>> CollectRoomObstacles(const Room& room) const;
+
 private:
 
 	// 按mod->parkings把layout停车位矩形分割成ParkingSlot挂到对应房间，并为每个车位建车位中心的导航节点。

@@ -6,8 +6,9 @@
 
 ## 关键设计
 
-- `SetProperty()`只配门：不设`isResidence`/`isWorkspace`等任何功能属性(不是住宅、没有容量和房租)，也不摆家具；门洞标签`home`用和住宅一样的读卡器门。
+- `SetProperty()`只配门：不设`isResidence`/`isWorkspace`等任何功能属性(不是住宅、没有容量和房租)；门洞标签`home`用和住宅一样的读卡器门。
 - 没有Organization/Job/房租逻辑；"开会"完全由Core的政治域(到场统计看`Room::GetOccupants()`)和市民脚本(导航到会议室)完成，房间本身没有行为。
+- **内饰**(2026-12-16)：礼堂式会议室：讲台和投影幕在最里面，成排座椅朝讲台，侧边长桌放茶水。`Layout()`用共用布局库摆，见`room_furnish.md`；全是静态网格，没有选项和脚本。
 
 ## 依赖关系
 

@@ -15,6 +15,7 @@ public:
 	virtual const char* GetType() const override { return "room_farm"; }
 	virtual const char* GetName() override;
 	virtual void SetProperty() override;
+	virtual void Layout(const RoomLayoutInfo& info) override;
 
 public:
 	virtual int GetInstanceCounter() const override { return count; }

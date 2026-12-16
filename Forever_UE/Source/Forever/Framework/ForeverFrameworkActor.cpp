@@ -1330,7 +1330,8 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 	if (player->GetWeather().ConsumeChanged() && storyFramework) {
 		storyFramework->BroadcastWeatherChange(player->GetWeather().GetName());
 	}
-	if (weatherFramework) weatherFramework->UpdateWeather(DeltaTime, player->GetWeather(), player->GetCurrentRoom() != nullptr);
+	if (weatherFramework) weatherFramework->UpdateWeather(DeltaTime, player->GetWeather(),
+		player->GetCurrentRoom() && !player->GetCurrentRoom()->IsOpenAir()); // 屋顶、露台这类露天房间照样淋雨
 	if (vegetationFramework) vegetationFramework->UpdateWind(DeltaTime);
 	// 路灯昼夜开关：只在亮度目标变化时才推给各盏灯。
 	if (lampFramework) lampFramework->UpdateLamps(*player->GetTime(), DeltaTime);

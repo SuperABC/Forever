@@ -1,186 +1,323 @@
-# 把 make_furniture.py 生成的家具导入主工程：
-#   /Game/Asset/Room/Texture/T_FurniturePalette   调色板贴图(Nearest、无mip、不压缩)
-#   /Game/Asset/Room/Material/M_Furniture         共用材质(贴图->超饱和->BaseColor，粗糙度0.85，双面)
-#   /Game/Asset/Room/Mesh/<名字>                  各家具StaticMesh，材质槽都指向M_Furniture，简单碰撞=furniture.json里的collision
+# 把 make_furniture.py 生成的家具导入主工程(步骤见README.md)：
+#   /Game/Asset/Room/Texture/T_<套名>_{D,N,ORM}     共用贴图(1K)
+#   /Game/Asset/Room/Material/M_Furniture           不透明主材质；M_FurnitureGlass 玻璃(抖动镂空，Nanite不支持半透明)
+#   /Game/Asset/Room/Material/MI_<材质名>            材质实例，参数来自 materials.py(只建furniture.json里用到的)
+#   /Game/Asset/Room/Mesh/<名字>                     StaticMesh：一律开Nanite；简单碰撞=furniture.json的collision(盒/胶囊)
 # 运行(关掉打开着的编辑器；可重复运行，已存在则覆盖)：
-#   set FURNITURE_DIR=<make_furniture.py的输出目录>
+#   set FURNITURE_DIR=<make_furniture.py的输出目录>   贴图目录用 FURN_TEX(默认 <FURNITURE_DIR>/../Texture)
 #   UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<绝对路径>/Tools/Internal/Furniture/import_furniture.py" -unattended -stdout -FullStdOutLogOutput -nosplash
-# 只改了碰撞盒(make_furniture.py里的solid)、外形没变时，可以不重新导入网格：
-#   set FURNITURE_COLLISION_ONLY=1   只把furniture.json里的碰撞盒写进已有的网格资产，贴图/材质/网格都不动
-# 注意：命令行里print不显示，日志用unreal.log_warning。
+# 可选环境变量：
+#   FURNITURE_PART=textures,materials,meshes         只做其中几步(默认全做)
+#   FURNITURE_ONLY=<名字或前缀,...>                   只导这些网格
+#   FURNITURE_COLLISION_ONLY=1                       只把碰撞体写进已有网格，不重新导入
+# 注意：命令行里print不显示，日志用unreal.log_warning(前缀FURNITURE)，最后一行 "done ok" 才算成功。
 import json
 import os
+import sys
+import traceback
 
 import unreal
 
-ROOT = "/Game/Asset/Room"
-MESH_DIR = ROOT + "/Mesh"
-MATERIAL_DIR = ROOT + "/Material"
-TEXTURE_DIR = ROOT + "/Texture"
-TEMP = ROOT + "/_import"
-TEXTURE_NAME = "T_FurniturePalette"
-MATERIAL_NAME = "M_Furniture"
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import materials  # noqa: E402
 
-src_dir = os.environ.get("FURNITURE_DIR", ".")
+ROOT = "/Game/Asset/Room"
+MESH_DIR, MATERIAL_DIR, TEXTURE_DIR, TEMP = ROOT + "/Mesh", ROOT + "/Material", ROOT + "/Texture", ROOT + "/_import"
+SRC = os.environ.get("FURNITURE_DIR", ".")
+TEX_SRC = os.environ.get("FURN_TEX", os.path.join(SRC, "..", "Texture"))
+EMISSIVE_NITS = 150.0     # materials.py里emissive=1对应的亮度(尼特)
 eal = unreal.EditorAssetLibrary
+mel = unreal.MaterialEditingLibrary
+tools = unreal.AssetToolsHelpers.get_asset_tools()
+catalog = json.load(open(os.path.join(SRC, "furniture.json"), encoding="utf-8"))
+tex_info = json.load(open(os.path.join(TEX_SRC, "textures.json"), encoding="utf-8"))
 
 
 def log(text):
-    unreal.log_warning("FURNITURE " + text)
+    unreal.log_warning("FURNITURE " + str(text))
 
 
-def apply_collision(mesh, name, info):
-    """把make_furniture.py算好的碰撞盒(furniture.json的collision，米，家具局部系)写成网格资产的简单碰撞(Box)。
-    家具局部系到资产局部系按两边的包围盒逐轴线性对应(不假设导入单位；碰撞盒整体左右对称，Y有没有被镜像都一样)。
-    没有碰撞盒的(地毯)清空简单碰撞。复杂碰撞一律用简单碰撞代替(射线也打在这几个盒子上，不去打渲染网格)。"""
-    box = mesh.get_bounding_box()
-    ue_lo = (box.min.x, box.min.y, box.min.z)
-    ue_size = (box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z)
-    src_lo, src_hi = info["min"], info["max"]
-    def convert(axis, value):
-        span = src_hi[axis] - src_lo[axis]
-        return ue_lo[axis] + (value - src_lo[axis]) / span * ue_size[axis] if span > 1e-6 else ue_lo[axis]
-    elems = []
-    for x0, x1, y0, y1, z0, z1 in info.get("collision", []):
-        lo = (convert(0, x0), convert(1, y0), convert(2, z0))
-        hi = (convert(0, x1), convert(1, y1), convert(2, z1))
-        elem = unreal.KBoxElem()
-        elem.set_editor_property("center", unreal.Vector((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2))
-        elem.set_editor_property("x", hi[0] - lo[0]); elem.set_editor_property("y", hi[1] - lo[1]); elem.set_editor_property("z", hi[2] - lo[2])
-        elems.append(elem)
+def lin(c):
+    return [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+
+
+def import_files(files, dest):
+    tasks = []
+    for filename, name in files:
+        t = unreal.AssetImportTask()
+        for k, v in dict(filename=filename, destination_path=dest, destination_name=name, replace_existing=True, automated=True, save=False).items():
+            t.set_editor_property(k, v)
+        tasks.append(t)
+    tools.import_asset_tasks(tasks)
+
+
+# -------------------------------------------------------------------- 贴图
+def used_sets():
+    names = {m for r in catalog.values() for m in r["materials"]}
+    return names, {materials.M[m]["tex"] for m in names}
+
+
+def do_textures():
+    _, sets = used_sets()
+    files = []
+    for s in sorted(sets):
+        for k in ("D", "N", "ORM"):
+            f = os.path.join(TEX_SRC, "T_%s_%s.png" % (s, k))
+            if os.path.exists(f):
+                files.append((f, "T_%s_%s" % (s, k)))
+    import_files(files, TEXTURE_DIR)
+    for _, name in files:
+        t = eal.load_asset(TEXTURE_DIR + "/" + name)
+        if not t:
+            raise RuntimeError("texture import failed " + name)
+        kind = name.rsplit("_", 1)[1]
+        t.set_editor_property("srgb", kind == "D")
+        t.set_editor_property("compression_settings", {"D": unreal.TextureCompressionSettings.TC_BC7 if name[2:-2] in ("Goods", "Books", "Posters", "Screens", "Signs") else unreal.TextureCompressionSettings.TC_DEFAULT,
+                                                        "N": unreal.TextureCompressionSettings.TC_NORMALMAP, "ORM": unreal.TextureCompressionSettings.TC_MASKS}[kind])
+        t.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP if kind == "N" else unreal.TextureGroup.TEXTUREGROUP_WORLD)
+        eal.save_loaded_asset(t, False)
+    log("textures %d" % len(files))
+
+
+# -------------------------------------------------------------------- 材质
+def build_master(name, glass):
+    path = MATERIAL_DIR + "/" + name
+    if eal.does_asset_exist(path):
+        m = eal.load_asset(path)
+        mel.delete_all_material_expressions(m)
+    else:
+        m = tools.create_asset(name, MATERIAL_DIR, unreal.Material, unreal.MaterialFactoryNew())
+    E = unreal
+
+    def node(cls, x, y, **props):
+        n = mel.create_material_expression(m, getattr(E, "MaterialExpression" + cls), x, y)
+        for k, v in props.items():
+            n.set_editor_property(k, v)
+        return n
+
+    def link(a, out, b, inp):
+        assert mel.connect_material_expressions(a, out, b, inp), (name, a.get_class().get_name(), out, b.get_class().get_name(), inp)
+
+    def scalar(pname, default, x, y):
+        return node("ScalarParameter", x, y, parameter_name=pname, default_value=default)
+
+    def op(cls, x, y, a, b, ao="", bo=""):
+        n = node(cls, x, y)
+        link(a, ao, n, "A")
+        link(b, bo, n, "B")
+        return n
+    uv = node("TextureCoordinate", -1500, 0)
+    coord = op("Multiply", -1300, 0, uv, scalar("UVScale", 1.0, -1500, 120))
+    base = [None] * 3
+    for i, (pname, stype, default) in enumerate((("BaseColorTexture", "SAMPLERTYPE_COLOR", "T_Oak_D"), ("NormalTexture", "SAMPLERTYPE_NORMAL", "T_Oak_N"), ("ORMTexture", "SAMPLERTYPE_MASKS", "T_Oak_ORM"))):
+        s = node("TextureSampleParameter2D", -1050, i * 260, parameter_name=pname, texture=eal.load_asset(TEXTURE_DIR + "/" + default), sampler_type=getattr(E.MaterialSamplerType, stype))
+        link(coord, "", s, "UVs")
+        base[i] = s
+    d, n, orm = base
+    vc = node("VertexColor", -1050, 820)                       # R=遮蔽 G=凸棱
+    tint = node("VectorParameter", -1050, -200, parameter_name="Tint", default_value=E.LinearColor(1, 1, 1, 1))
+    color = op("Multiply", -780, -60, d, tint, "RGB", "")
+    # 棱边磨损：凸棱处往浅色混，强度Wear
+    wear = node("Saturate", -560, 180)
+    link(op("Multiply", -700, 180, vc, scalar("Wear", 0.0, -900, 1000), "G"), "", wear, "")
+    worn = node("LinearInterpolate", -400, -60)
+    light = node("LinearInterpolate", -580, 20, const_b=0.55, const_alpha=0.45)
+    link(color, "", light, "A")
+    link(color, "", worn, "A")
+    link(light, "", worn, "B")
+    link(wear, "", worn, "Alpha")
+    # 缝隙里压暗一点(遮蔽另外还进AO)
+    dark = node("LinearInterpolate", -580, 320, const_a=1.0)
+    link(vc, "R", dark, "B")
+    link(scalar("AOTint", 0.45, -800, 420), "", dark, "Alpha")
+    final = op("Multiply", -220, 0, worn, dark)
+    mel.connect_material_property(final, "", E.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(orm, "B", E.MaterialProperty.MP_METALLIC)
+    rough = op("Add", -380, 520, op("Multiply", -560, 520, orm, scalar("RoughMul", 1.0, -800, 560), "G"), scalar("RoughAdd", 0.0, -560, 660))
+    sat = node("Saturate", -220, 520)
+    link(rough, "", sat, "")
+    mel.connect_material_property(sat, "", E.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(op("Multiply", -380, 760, orm, vc, "R", "R"), "", E.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    flat = node("LinearInterpolate", -380, 900)                 # 法线强度
+    link(node("Constant3Vector", -620, 900, constant=E.LinearColor(0, 0, 1, 1)), "", flat, "A")
+    link(n, "RGB", flat, "B")
+    link(scalar("NormalStrength", 1.0, -620, 1040), "", flat, "Alpha")
+    mel.connect_material_property(flat, "", E.MaterialProperty.MP_NORMAL)
+    mel.connect_material_property(op("Multiply", -220, 1180, color, scalar("Emissive", 0.0, -420, 1260)), "", E.MaterialProperty.MP_EMISSIVE_COLOR)
+    if glass:
+        m.set_editor_property("blend_mode", E.BlendMode.BLEND_MASKED)
+        m.set_editor_property("dither_opacity_mask", False)
+        # 引擎自带的DitherTemporalAA在Nanite里不随帧变化，时间抗锯齿抹不平，会留下固定的白点；自己按帧偏移噪声。
+        dither = node("Custom", -220, 1400)
+        dither.set_editor_property("output_type", E.CustomMaterialOutputType.CMOT_FLOAT1)
+        dither.set_editor_property("description", "FrameDither")
+        pin = E.CustomInput()
+        pin.set_editor_property("input_name", "Alpha")
+        dither.set_editor_property("inputs", [pin])
+        dither.set_editor_property("code", "float2 p = floor(Parameters.SvPosition.xy) + 5.588238 * float(View.StateFrameIndex % 64);\n"
+                                           "float n = frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));\nreturn n < Alpha ? 1.0 : 0.0;")
+        link(scalar("Opacity", 0.3, -420, 1400), "", dither, "Alpha")
+        mel.connect_material_property(dither, "", E.MaterialProperty.MP_OPACITY_MASK)
+        m.set_editor_property("opacity_mask_clip_value", 0.5)
+    # 命令行建的材质这些使用标志默认False，独立运行的游戏里不会自动补，会退回引擎默认灰材质：必须显式勾上。
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("used_with_nanite", True)
+    mel.layout_material_expressions(m)
+    mel.recompile_material(m)
+    eal.save_loaded_asset(m, False)
+    return m
+
+
+def do_materials():
+    names, _ = used_sets()
+    masters = {False: build_master("M_Furniture", False), True: build_master("M_FurnitureGlass", True)}
+    white = None
+    for name in sorted(names):
+        s = materials.M[name]
+        atlas, tex = s.get("atlas", False), s["tex"]
+        glass = s.get("glass") is not None
+        path = "%s/MI_%s" % (MATERIAL_DIR, name)
+        mi = eal.load_asset(path) if eal.does_asset_exist(path) else tools.create_asset("MI_" + name, MATERIAL_DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, masters[glass])
+        mel.clear_all_material_instance_parameters(mi)
+        info = tex_info.get(tex, {"size": 1.0, "mean": 1.0})
+        tint = [v / info["mean"] for v in lin(s["tint"])]
+        mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(tint[0], tint[1], tint[2], 1))
+        mel.set_material_instance_texture_parameter_value(mi, "BaseColorTexture", eal.load_asset("%s/T_%s_D" % (TEXTURE_DIR, tex)))
+        # 图集没有自己的法线/ORM：借光面塑料那套，粗糙度直接给
+        other = "Gloss" if atlas else tex
+        mel.set_material_instance_texture_parameter_value(mi, "NormalTexture", eal.load_asset("%s/T_%s_N" % (TEXTURE_DIR, other)))
+        mel.set_material_instance_texture_parameter_value(mi, "ORMTexture", eal.load_asset("%s/T_%s_ORM" % (TEXTURE_DIR, other)))
+        values = {"UVScale": 1.0 if atlas else 1.0 / info["size"], "RoughMul": 0.0 if atlas else s.get("rough", 1.0), "RoughAdd": s.get("rough", 0.5) if atlas else s.get("rough_add", 0.0),
+                  "NormalStrength": 0.0 if atlas else s.get("normal", 1.0), "Wear": s.get("wear", 0.0), "Emissive": s.get("emissive", 0.0) * EMISSIVE_NITS}
+        if glass:
+            values["Opacity"] = s["glass"]
+        for k, v in values.items():
+            mel.set_material_instance_scalar_parameter_value(mi, k, v)
+        mel.update_material_instance(mi)
+        eal.save_loaded_asset(mi, False)
+    log("materials %d" % len(names))
+
+
+# -------------------------------------------------------------------- 网格
+def to_ue_rot(rot):
+    """家具局部系(右手，度，先X后Y后Z)的旋转 -> UE的Rotator：Y轴取反后的基向量重新算。"""
+    import math
+    rx, ry, rz = (math.radians(v) for v in rot)
+    cx, sx, cy, sy, cz, sz = math.cos(rx), math.sin(rx), math.cos(ry), math.sin(ry), math.cos(rz), math.sin(rz)
+    ex = (cz * cy, sz * cy, -sy)                                              # 局部X轴
+    ez = (cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx)            # 局部Z轴
+    return unreal.MathLibrary.make_rot_from_xz(unreal.Vector(ex[0], -ex[1], ex[2]), unreal.Vector(ez[0], -ez[1], ez[2]))
+
+
+def apply_collision(mesh, info):
+    """collision(米，家具局部系：+X正面、+Y右手边) -> 资产简单碰撞。复杂碰撞一律用简单碰撞代替。"""
+    boxes, capsules = [], []
+    for h in info["collision"]:
+        if h["kind"] == "box":
+            e = unreal.KBoxElem()
+            c, s = h["center"], h["size"]
+            e.set_editor_property("center", unreal.Vector(c[0] * 100, -c[1] * 100, c[2] * 100))
+            for k, v in zip("xyz", s):
+                e.set_editor_property(k, v * 100)
+            if any(abs(r) > 0.01 for r in h["rot"]):
+                e.set_editor_property("rotation", to_ue_rot(h["rot"]))
+            boxes.append(e)
+        else:
+            e = unreal.KSphylElem()
+            p0 = unreal.Vector(h["p0"][0] * 100, -h["p0"][1] * 100, h["p0"][2] * 100)
+            p1 = unreal.Vector(h["p1"][0] * 100, -h["p1"][1] * 100, h["p1"][2] * 100)
+            e.set_editor_property("center", (p0 + p1) * 0.5)
+            e.set_editor_property("rotation", unreal.MathLibrary.make_rot_from_z(p1 - p0))
+            e.set_editor_property("radius", h["r"] * 100)
+            e.set_editor_property("length", max(0.1, (p1 - p0).length() - 2 * h["r"] * 100))
+            capsules.append(e)
     body = mesh.get_editor_property("body_setup")
     agg = body.get_editor_property("agg_geom")
-    before = (len(agg.get_editor_property("box_elems")), len(agg.get_editor_property("convex_elems")),
-              len(agg.get_editor_property("sphere_elems")), len(agg.get_editor_property("sphyl_elems")))
-    agg.set_editor_property("box_elems", elems)
-    agg.set_editor_property("convex_elems", [])
-    agg.set_editor_property("sphere_elems", [])
-    agg.set_editor_property("sphyl_elems", [])
+    for k, v in (("box_elems", boxes), ("sphyl_elems", capsules), ("convex_elems", []), ("sphere_elems", [])):
+        agg.set_editor_property(k, v)
     mesh.modify()
     body.modify()
     body.set_editor_property("agg_geom", agg)
     body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX)
-    scale = [ue_size[i] / (src_hi[i] - src_lo[i]) if src_hi[i] - src_lo[i] > 1e-6 else 0.0 for i in range(3)]
-    log("collision {} boxes={} before(box,convex,sphere,capsule)={} units_per_meter=({:.1f},{:.1f},{:.1f})".format(
-        name, len(elems), before, scale[0], scale[1], scale[2]))
-    return len(elems)
 
 
-def import_tasks(tasks):
-    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+def chosen():
+    only = [x for x in os.environ.get("FURNITURE_ONLY", "").split(",") if x]
+    return [n for n in sorted(catalog) if not only or any(n == o or n.startswith(o) for o in only)]
 
 
-def make_task(filename, dest_dir, dest_name):
-    task = unreal.AssetImportTask()
-    task.set_editor_property("filename", filename)
-    task.set_editor_property("destination_path", dest_dir)
-    task.set_editor_property("destination_name", dest_name)
-    task.set_editor_property("replace_existing", True)
-    task.set_editor_property("automated", True)
-    task.set_editor_property("save", True)
-    return task
+def do_meshes():
+    sub = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    names = chosen()
+    bad = []
+    for start in range(0, len(names), 20):                     # 分批，免得一次占太多内存
+        batch = names[start:start + 20]
+        if eal.does_directory_exist(TEMP):
+            eal.delete_directory(TEMP)
+        import_files([(os.path.join(SRC, n + ".glb"), n) for n in batch], TEMP)
+        for name in batch:
+            path, temp = "%s/%s" % (MESH_DIR, name), "{0}/{1}/StaticMeshes/{1}".format(TEMP, name)
+            if not eal.does_asset_exist(temp):
+                bad.append(name + " (import)")
+                continue
+            if eal.does_asset_exist(path):
+                eal.delete_asset(path)
+            eal.rename_asset(temp, path)
+            mesh = eal.load_asset(path)
+            slots = mesh.static_materials
+            for i, slot in enumerate(slots):
+                want = str(slot.material_slot_name)
+                mi = eal.load_asset("%s/MI_%s" % (MATERIAL_DIR, want))
+                if not mi:
+                    bad.append("%s slot %s" % (name, want))
+                else:
+                    mesh.set_material(i, mi)
+            settings = mesh.get_editor_property("nanite_settings")
+            settings.set_editor_property("enabled", True)
+            sub.set_nanite_settings(mesh, settings, True)
+            apply_collision(mesh, catalog[name])
+            eal.save_loaded_asset(mesh, False)
+            check(name, mesh, bad)
+        eal.delete_directory(TEMP)
+        unreal.SystemLibrary.collect_garbage()
+    log("meshes %d" % len(names))
+    if bad:
+        raise RuntimeError("problems: " + "; ".join(bad))
 
 
-catalog = json.load(open(os.path.join(src_dir, "furniture.json"), encoding="utf-8"))
+def check(name, mesh, bad):
+    """导入后核对：包围盒和源数据一致(轴向、单位)、Nanite开着。"""
+    b = mesh.get_bounding_box()
+    r = catalog[name]
+    got = [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]
+    want = [v * 100 for v in r["min"] + r["max"]]
+    if max(abs(x - y) for x, y in zip(got, want)) > 0.6:
+        bad.append("%s bounds %s want %s" % (name, [round(v, 1) for v in got], [round(v, 1) for v in want]))
+    if not mesh.get_editor_property("nanite_settings").get_editor_property("enabled"):
+        bad.append(name + " nanite off")
+    log("%s slots=%d tris=%d hits=%d" % (name, len(mesh.static_materials), r["triangles"], len(r["collision"])))
 
 
-def collision_only():
-    """只把碰撞盒写进已有的网格资产。"""
-    total = 0
-    for name in sorted(catalog):
-        path = "{}/{}".format(MESH_DIR, name)
-        mesh = eal.load_asset(path)
-        if mesh is None:
-            log("MISSING " + path)
-            continue
-        total += apply_collision(mesh, name, catalog[name])
-        eal.save_asset(path, False)
-    log("done collision only: {} meshes, {} boxes".format(len(catalog), total))
-
-
-def full_import():
+def main():
     for d in (MESH_DIR, MATERIAL_DIR, TEXTURE_DIR):
         eal.make_directory(d)
-
-    # ---- 贴图 ----
-    texture_path = "{}/{}".format(TEXTURE_DIR, TEXTURE_NAME)
-    import_tasks([make_task(os.path.join(src_dir, "palette.png"), TEXTURE_DIR, TEXTURE_NAME)])
-    texture = eal.load_asset(texture_path)
-    if texture is None:
-        raise RuntimeError("导入调色板贴图失败: " + texture_path)
-    texture.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)
-    texture.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
-    texture.set_editor_property("srgb", True)
-    # 不压缩：默认的DXT压缩按4x4像素一块取两个端点色，色块挨在一起的调色板会被糊成灰色(曾经"所有家具都是灰的"的原因)。
-    texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_EDITOR_ICON)
-    texture.set_editor_property("never_stream", True)
-    eal.save_asset(texture_path)
-    log("texture ok " + texture_path)
-
-    # ---- 材质 ----
-    material_path = "{}/{}".format(MATERIAL_DIR, MATERIAL_NAME)
-    if eal.does_asset_exist(material_path):
-        eal.delete_asset(material_path)
-    material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        MATERIAL_NAME, MATERIAL_DIR, unreal.Material, unreal.MaterialFactoryNew())
-    mel = unreal.MaterialEditingLibrary
-    sample = mel.create_material_expression(material, unreal.MaterialExpressionTextureSample, -400, 0)
-    sample.set_editor_property("texture", texture)
-    # 本工程日间曝光很重(ExtendDefaultLuminanceRange+LocalExposure)，颜色容易被冲淡发灰：贴图色先过一道"超饱和"
-    # (Desaturation的Fraction取负=向外拉开饱和度)再进BaseColor。想更艳/更淡就改 SATURATION_BOOST。
-    SATURATION_BOOST = 0.35
-    saturate = mel.create_material_expression(material, unreal.MaterialExpressionDesaturation, -200, 0)
-    boost = mel.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 150)
-    boost.set_editor_property("r", -SATURATION_BOOST)
-    mel.connect_material_expressions(sample, "RGB", saturate, "")
-    mel.connect_material_expressions(boost, "", saturate, "Fraction")
-    mel.connect_material_property(saturate, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    rough = mel.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 300)
-    rough.set_editor_property("r", 0.85)
-    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    material.set_editor_property("two_sided", True)  # 绕向不确定时的保险；家具很少，开销可忽略
-    # 家具是 Nanite 网格 + ISM 渲染。命令行建的材质这两个使用标志默认是False，独立运行的游戏里不会自动补，
-    # 会整体退回引擎默认灰材质(表现为一片暗灰)。必须显式勾上，和 PureColor/BasicAlign 一致。
-    material.set_editor_property("used_with_instanced_static_meshes", True)
-    material.set_editor_property("used_with_nanite", True)
-    mel.recompile_material(material)
-    eal.save_asset(material_path)
-    log("material ok " + material_path)
-
-    # ---- 网格 ----
-    if eal.does_directory_exist(TEMP):
-        eal.delete_directory(TEMP)
-    names = sorted(f[:-4] for f in os.listdir(src_dir) if f.endswith(".glb"))
-    import_tasks([make_task(os.path.join(src_dir, n + ".glb"), TEMP, n) for n in names])
-
-    for name in names:
-        path = "{}/{}".format(MESH_DIR, name)
-        temp_path = "{0}/{1}/StaticMeshes/{1}".format(TEMP, name)
-        if eal.does_asset_exist(path):
-            eal.delete_asset(path)
-        if eal.does_asset_exist(temp_path):
-            eal.rename_asset(temp_path, path)
-        mesh = eal.load_asset(path)
-        if mesh is None:
-            log("IMPORT FAILED " + path)
-            continue
-        for slot in range(len(mesh.static_materials)):
-            mesh.set_material(slot, material)
-        if name in catalog:
-            apply_collision(mesh, name, catalog[name])
-        else:
-            log("NO COLLISION DATA " + name)
-        eal.save_asset(path)
-        box = mesh.get_bounding_box()
-        size = box.max - box.min
-        log("{} slots={} min=({:.1f},{:.1f},{:.1f}) size=({:.1f},{:.1f},{:.1f})".format(
-            name, len(mesh.static_materials), box.min.x, box.min.y, box.min.z, size.x, size.y, size.z))
-
-    eal.delete_directory(TEMP)
-    log("done {} meshes".format(len(names)))
+    if os.environ.get("FURNITURE_COLLISION_ONLY", "") not in ("", "0"):
+        for name in chosen():
+            mesh = eal.load_asset("%s/%s" % (MESH_DIR, name))
+            apply_collision(mesh, catalog[name])
+            eal.save_loaded_asset(mesh, False)
+        log("collision only %d" % len(chosen()))
+    else:
+        parts = os.environ.get("FURNITURE_PART", "textures,materials,meshes").split(",")
+        for part, fn in (("textures", do_textures), ("materials", do_materials), ("meshes", do_meshes)):
+            if part in parts:
+                fn()
+    log("done ok")
 
 
-if os.environ.get("FURNITURE_COLLISION_ONLY", "") not in ("", "0"):
-    collision_only()
-else:
-    full_import()
+try:
+    main()
+except Exception:
+    log("FAILED\n" + traceback.format_exc())

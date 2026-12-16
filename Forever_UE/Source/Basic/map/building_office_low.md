@@ -20,6 +20,8 @@
   - 楼层：只用 `preset_office_circle_*`：地下1层 `pg+`(1个 `room_parking`，2段车位只停 `car`)、地上固定2层(1楼 `fg+-`：4 single + 6 row，2楼 `fu+-`：5 single + 7 row，每层 single 1、2 是 `room_empty`，其余 single 和所有 row 都是 `room_office`，row 面积300(2026-12-11从120改))，层高都是0.4，整栋一个 `component_office`，没有电梯。
   - 行人导航(用户要求优化，2026-12-07 直接改了模板；脚本备份 `Saved/OfficeLowLayoutGen/gen_ol.py`)：一楼是闭合的环形走廊，北边一条横线 y=0.1H+0.2 穿过两个门厅的侧门和中间入口铺地，楼外入口、楼梯、门厅都垂直投到线上。原来这条线是一整条直线，要求进深 H≤8(80m)；2026-12-09 面积改成6000~12000后方正地块进深可到约88m，就拆成三段：西段 y=0.1H+0.2 穿西门厅西墙门洞，中段 y=0.05H+0.2(门厅东/西侧门洞中心)穿两个门厅和入口铺地，东段 y=0.1H+0.2 穿东门厅东墙门洞，段与段在门厅里用竖线相连，入口/楼梯/门厅改投到中段。不再限制进深，`Saved/OfficeLowLayoutGen/check_ol.py`按面积6000~12000、长宽比1~3.5的20种楼体尺寸查导航穿墙和可达性；地下室是停车房间北墙内0.2的一条横线连两个楼梯口，停车房间垂直投上去；二楼没动。
   - 材质：外墙(模板里的 `outside_periphery`/`outside_yard`/`outside_gate`/`outside_stair`)每栋从 Rough_Concrete_tjznfbrcw、Thai_Brick_Wall_tgshdjwk、Building_Wall_Brick_Yellow_thklcbdk、Cracked_Mud_Wall_th5kfeedy、Cast_In_Situ_Concrete_sdmicisb 里随机挑一种；铺地 `pavement` 和 `gapMaterial` 是 Old_Road_pkigU0(都在 `/Game/3rdParty/Megascans/Building/<名字>/<名字>`)；室内墙面、没标签的室内地面(含地下停车库)和天花板不登记，保持默认白。
+- **屋顶露台**(2026-12-16，用户要求：只有两层，屋顶用来喝茶晒太阳)：地上第3层`preset_office_circle_fr`是屋面一圈，4间`room_terrace`(`terrace` tag，`component_empty`)，楼梯走得上去。
+- **1楼房间**(2026-12-16用户定)：single 0、1是西、东两个门厅，空着(`room_empty`)；2、3是西北、东北角房，和2楼全部房间一样是`room_office`。以前把1、2号设成空房，是把门厅的编号弄错了一位。
 
 ## 依赖关系
 

@@ -58,9 +58,12 @@ void AirportBuilding::Layout(int& direction, const Quad& quad,
 	// 1楼大厅airport_fg+(10间房+2个停机坪+2台电梯井+楼梯)，2楼airport_fu-(2间房+2台电梯井)。
 	AssignFloor(0, "preset_station_plane_fg+", direction, assets);
 	AssignFloor(1, "preset_station_plane_fu-", direction, assets);
-	// 房间先全部是空房(1楼10个single槽位、2楼2个)；机场的业务房间以后再换。
-	for (int slot = 0; slot < 10; slot++) AssignRoom(0, slot, "room_empty", kComponent, kComponentId);
-	for (int slot = 0; slot < 2; slot++) AssignRoom(1, slot, "room_empty", kComponent, kComponentId);
+	// 1楼10个single：0、1停机库；2、3西北、东北角是员工办公室；临街一排 5出站口、7自助值机、9安检；
+	// 后排 4行李提取、6空着、8空着(安检之后上楼的地方)。2楼两间都是候机厅。
+	const char* kGroundRooms[10] = { "room_empty", "room_empty", "room_airport_office", "room_airport_office", "room_baggage",
+		"room_arrival", "room_empty", "room_checkin", "room_empty", "room_security" };
+	for (int slot = 0; slot < 10; slot++) AssignRoom(0, slot, kGroundRooms[slot], kComponent, kComponentId);
+	for (int slot = 0; slot < 2; slot++) AssignRoom(1, slot, "room_airport", kComponent, kComponentId);
 	// 1楼2个停机坪(layout的parkings 0~1，各自和single 0~1同一个矩形)：spacing=-1=整个矩形就是一个机位，
 	// 所以矩形多宽都只会有一架飞机(机场占地随地块变，不能靠固定间距凑)。机位归入矩形对应的空房。
 	// stocked：开局每个机位停一架飞机(飞机没有主人，不走grant_vehicle)。offRoad：机位在停机坪上，不接公路(layout里没有车行连接)。

@@ -24,6 +24,8 @@
 - 挂示例脚本`entity_event`。
 
 - **住宅房间按flat tag分配(2026-12-09)**：原`room_residence`改名`room_flat`；住宅槽位都用`AssignRoomTag`/`ArrangeRowTag`按`flat` tag抽房间(退化成`room_flat`)，component不变，仍是整栋一个`component_residence`。
+- **屋顶房间**(2026-12-16)：side/side2/nshape都有，最高的一层换成带上行楼梯的模板，上面再加一层屋面(`preset_residence_{side,side2,nshape}_fr`，层高0.4)：四面整面开洞、留约1.1m女儿墙的single(`roof` tag，退化成`room_roof`，component用占位的`component_empty`——用`component_office`会被视频公司当空壳公司认领)，楼梯出口是corridor三面墙加顶的小屋，导航`downstair→小屋门口→房间`接上。`layers`含这一层，电梯只到它下面那层。模板由一次性脚本从标准层推出来，之后以手改的为准。
+  side的顶层由`fu-`换成`fu+-`。nshape三间：横条、两翼。
 
 ## 依赖关系
 

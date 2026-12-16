@@ -84,7 +84,7 @@ void ResidenceHighBuilding::Layout(int& direction, const Quad& quad,
 
 void ResidenceHighBuilding::LayoutWing(int direction, const Quad& quad) {
 	basements = 1;
-	layers = 12 + GetRandom(12); // 地上12~23层随机(含最顶上只有屋面的fr层)，另有地下1层
+	layers = 12 + GetRandom(12); // 地上12~23层随机(含最顶上的屋面层fr)，另有地下1层
 	floorHeights.clear();
 	floorHeights.push_back(0.35f); // 地下室
 	for (int i = 0; i < layers; i++) {
@@ -108,21 +108,22 @@ void ResidenceHighBuilding::LayoutWing(int direction, const Quad& quad) {
 	AssignFloor(0, "preset_residence_wing_fg+-", direction);
 	AssignFloor(1, "preset_residence_wing_fl+-", direction);
 	for (int level = 2; level < layers; level++) {
-		// 最顶上再加一层屋面层fr(只有地面、没有房间)；其下一层(最高住人层)换成顶层模板fr-(没有楼梯、天花板是屋顶)，single/row数量与fu+-一致。
+		// 最顶上是屋面层fr(女儿墙、楼梯间，一间屋顶房放设备)；其下一层(最高住人层)换成fr+-(四周退进、有楼梯上屋顶)，single/row数量与fu+-一致。
 		if (level == layers - 1) {
 			AssignFloor(level, "preset_residence_wing_fr", direction);
+			AssignRoomTag(level, 0, "roof", "room_roof", "component_empty", 0);
 			continue;
 		}
-		AssignFloor(level, level == layers - 2 ? "preset_residence_wing_fr-" : "preset_residence_wing_fu+-", direction);
+		AssignFloor(level, level == layers - 2 ? "preset_residence_wing_fr+-" : "preset_residence_wing_fu+-", direction);
 		AssignRoomTag(level, 0, "flat", "room_flat", kComponent, kComponentId); // fu+-多出的两个single
 		AssignRoomTag(level, 1, "flat", "room_flat", kComponent, kComponentId);
 	}
-	for (int level = 0; level < layers - 1; level++) { // 最顶上的屋面层fr没有房间
+	for (int level = 0; level < layers - 1; level++) { // 最顶上的屋面层fr没有住宅
 		for (int row = 0; row < 4; row++) {
 			ArrangeRowTag(level, row, "flat", size, "room_flat", kComponent, kComponentId);
 		}
 	}
-	// 电梯到最高住人层(fr-)，不到屋面层。
+	// 电梯到最高住人层(fr+-)，不到屋面层。
 	AssignElevator(0, -basements, layers - 2, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	AssignElevator(1, -basements, layers - 2, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 }
@@ -145,6 +146,7 @@ void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 	SetSurfaceMaterial("outside_corridor", MegascansMaterial("Dirty_Concrete_Floor_tjencicew"));
 	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg"));
 	SetSurfaceMaterial("corridor", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
+	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
 
 	// 地下1层停车库pg+；1楼fg+-、2楼fl+-各2个single(room_meeting党派会议室)+1个row(row切成400㎡的房间，1楼的row是餐厅，每个房间独立一个component_restaurant)；3楼起奇数楼fo+-、偶数楼fe+-，各4个row(联排)。电梯贯穿地下到顶层。
 	AssignFloor(-1, "preset_residence_twin_pg+", direction); // 楼梯用默认的Stair_Return
@@ -173,6 +175,11 @@ void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 	for (int elevator = 0; elevator < 2; elevator++) {
 		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
+	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
+	floorHeights.push_back(0.4f);
+	AssignFloor(layers, "preset_residence_twin_fr", direction);
+	for (int slot = 0; slot < 2; slot++) AssignRoomTag(layers, slot, "roof", "room_roof", "component_empty", 0);
+	layers++;
 }
 
 void ResidenceHighBuilding::LayoutArray(int direction, const Quad& quad) {
@@ -190,6 +197,7 @@ void ResidenceHighBuilding::LayoutArray(int direction, const Quad& quad) {
 	// array各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
 	SetSurfaceMaterial("outside_base", MegascansMaterial("Smooth_Concrete_Wall_uhnlfbvn"));
 	SetSurfaceMaterial("outside_balcony", MegascansMaterial("Mud_Wall_tiikebxn"));
+	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
 	SetSurfaceMaterial("outside_stair", MegascansMaterial("Stucco_pgcffjp0"));
 	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Stucco_pgcffjp0"));
 	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg")); // 和gap一致
@@ -224,6 +232,11 @@ void ResidenceHighBuilding::LayoutArray(int direction, const Quad& quad) {
 	for (int elevator = 0; elevator < 2 * copies; elevator++) {
 		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
+	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
+	floorHeights.push_back(0.4f);
+	AssignFloor(layers, prefix + "fr", direction);
+	AssignRoomTag(layers, 0, "roof", "room_roof", "component_empty", 0);
+	layers++;
 }
 
 void ResidenceHighBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

@@ -178,6 +178,17 @@ RoomLayoutInfo Room::BuildLayoutInfo() const {
 	};
 	convert(doors, &doorTags, info.doors);
 	convert(windows, nullptr, info.windows);
+
+	for (const auto& rect : parentBuilding->CollectRoomObstacles(*this)) {
+		float u0, v0, u1, v1;
+		BuildingOffsetToLocal(face, halfX, halfY, rect[0] - GetPosX(), rect[1] - GetPosY(), u0, v0);
+		BuildingOffsetToLocal(face, halfX, halfY, rect[2] - GetPosX(), rect[3] - GetPosY(), u1, v1);
+		RoomArea area;
+		area.u0 = min(u0, u1) * kMetersPerUnit; area.u1 = max(u0, u1) * kMetersPerUnit;
+		area.v0 = min(v0, v1) * kMetersPerUnit; area.v1 = max(v0, v1) * kMetersPerUnit;
+		info.blocked.push_back(area);
+	}
+	info.openAir = openAir;
 	return info;
 }
 

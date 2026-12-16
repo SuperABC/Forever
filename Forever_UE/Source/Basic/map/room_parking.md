@@ -11,6 +11,7 @@ Room域的默认实现。`SetProperty()`里按类型声明房间的功能属性(
 - 带`isWorkspace`的房间(商店/仓库/工坊)，Organization按容纳量一半定员。
 - **`ParkingRoom`**：只表示"这个房间语义上是停车场"，`SetProperty()`为空——不再有任何车位信息。车位几何来自layout的`parkings`，由各停车场建筑的`Layout()`用`BuildingMod::AssignParking`挂到这个房间上(间距/可停种类直接写在各停车场建筑的`Layout()`里)，Core生成`ParkingSlot`，见`Core/map/room.md`"停车位"。
 - 三种工坊房间由`IndustryBuilding`等概率随机选一种；生产类型是`ManufactureMod`的id，Industry按它为房间生成`Manufacture`。
+- **内饰**(2026-12-16)：停车房：只沿墙放消火栓、灭火器、垃圾桶。家具不挡车，绝不摆进车道和车位。`Layout()`用共用布局库摆，见`room_furnish.md`；全是静态网格，没有选项和脚本。
 
 ## 依赖关系
 

@@ -164,6 +164,11 @@ private:
 	// 这一层(floorIndex=basements+level)所有房间的家具(Room::GetFurniture()，世界摆位Core已算好)：
 	// 按mesh聚合进每栋楼每种mesh一个的ISM(跨楼层复用，无碰撞)，近处LOD专属，ClearNearSections一并销毁。
 	void BuildRoomFurniture(int32 floorIndex);
+	// 露天房间(Room::IsOpenAir)的家具：随外壳排进框架合并的常驻ISM，不随距离拆。
+	void BuildOpenAirFurniture();
+	// 这一层家具z=0对应的世界高度(地板面)。
+	float GetFurnitureBaseZ(int32 level) const;
+	static FTransform FurnitureTransform(const struct DecorationInstance& item, float baseZ);
 	void ClearNearSections();
 	void ExecuteLodOp(const FLodOp& op);
 

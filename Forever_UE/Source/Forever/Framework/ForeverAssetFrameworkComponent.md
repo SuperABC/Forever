@@ -31,7 +31,7 @@
   背包面板拖出来都走它(都发生在玩家身边)。**`DestroyWorldAsset(asset)`**：物品离开地面=取消登记 + 销毁实体(没有实体就只取消登记)。
   **任何会delete一件"在地上"的`Asset`的地方都必须先调`DestroyWorldAsset`**，否则登记表里留着悬空指针，Tick里会解引用它。
 - **`SpawnElementFor`**：先`StartAssetScript`(补发`game_start`，脚本一般在这时`add_option`)，再重新找登记项(脚本可能把物品弄走)，
-  然后`SpawnActorDeferred`+`Init`+`FinishSpawning`。固定物品的生成高度加1cm(同家具)；`restOnBottom`的可移动物品按网格包围盒
+  然后`SpawnActorDeferred`+`Init`+`FinishSpawning`。固定物品的生成高度加20cm(地板slab上表面高19cm+1cm，同家具，2026-12-16；室内`restOnBottom`的物品加22cm)；`restOnBottom`的可移动物品按网格包围盒
   把原点抬到"底面在给定高度上方2cm"，并把实际位置写回Core、清掉`restOnBottom`。
 - **`SyncWorldAssetsToCore`**：存档前把所有有实体的物品(室内室外)的位置写回Core；没有实体的保留上一次写回的位置。
 - `FindElementByName`只找得到当前有实体的物品。`spawn_effect`/`sound_effect`/`area_damage`的位置解析(`ResolvePosition`)

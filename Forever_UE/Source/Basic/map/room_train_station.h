@@ -15,6 +15,7 @@ public:
 	static const char* GetId() { return "room_train_station"; }
 	virtual const char* GetType() const override { return "room_train_station"; }
 	virtual const char* GetName() override;
+	virtual void Layout(const RoomLayoutInfo& info) override;
 
 public:
 	// 存档保存/恢复下面这个命名计数器(count)，见Source/Dependence/common/mod.md。

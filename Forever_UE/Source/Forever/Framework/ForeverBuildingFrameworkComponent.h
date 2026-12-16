@@ -107,7 +107,10 @@ public:
 	// cellPos=这栋建筑的中心(地图单位)，决定放进哪个单元。transform是世界空间，cosR/sinR写进每实例自定义数据。
 	void QueueShellCube(const FVector2D& cellPos, const FTransform& transform, float cosR, float sinR, UMaterialInterface* material);
 	void QueueShellWall(const FVector2D& cellPos, const FTransform& transform, float cosR, float sinR, const FWallMaterialKey& key);
+	// 常驻的整件模型(露天房间的家具：屋顶设备、露台桌椅)：和外壳同一套分单元合并、按距离投影，一直显示。碰撞用资产自带的。
+	void QueueShellProp(const FVector2D& cellPos, const FTransform& transform, const FString& meshPath);
 	void RegisterShellBuilding() { expectedShellBuildings++; }
+	bool GetIndoorFurnitureShadow() const { return indoorFurnitureShadow; }
 	void NotifyShellBuilt();
 
 	// 冻结世界(全局时间倍率置0)直到所有building的LOD切换队列清空，TickComponent检测到清空后恢复1。
@@ -151,6 +154,12 @@ private:
 		bool operator==(const FShellWallKey& o) const { return cx == o.cx && cy == o.cy && wall == o.wall; }
 		friend uint32 GetTypeHash(const FShellWallKey& k) { return HashCombine(HashCombine(::GetTypeHash(k.cx), ::GetTypeHash(k.cy)), GetTypeHash(k.wall)); }
 	};
+	struct FShellPropKey {
+		int32 cx = 0, cy = 0;
+		FString meshPath;
+		bool operator==(const FShellPropKey& o) const { return cx == o.cx && cy == o.cy && meshPath == o.meshPath; }
+		friend uint32 GetTypeHash(const FShellPropKey& k) { return HashCombine(HashCombine(::GetTypeHash(k.cx), ::GetTypeHash(k.cy)), GetTypeHash(k.meshPath)); }
+	};
 	struct FShellPool {
 		UInstancedStaticMeshComponent* ism = nullptr;
 		TArray<FTransform> pending;
@@ -165,10 +174,15 @@ private:
 	void UpdateShellShadows();
 	TMap<FShellCubeKey, FShellPool> shellCubePools;
 	TMap<FShellWallKey, FShellPool> shellWallPools;
+	TMap<FShellPropKey, FShellPool> shellPropPools;
 	int32 expectedShellBuildings = 0;
 	int32 builtShellBuildings = 0;
 	bool bShellFlushed = false;
 	float shellShadowTimer = 0.f;
+
+	// 室内家具投不投影(只有近处LOD里的；露天房间的家具跟外壳一样按shellShadowDistance投影)。
+	UPROPERTY(EditDefaultsOnly, Category = "Building")
+	bool indoorFurnitureShadow = true;
 
 	// 外壳ISM按这个边长(地图单位)分单元；<=0=全城一个单元(组件最少，但阴影没法按距离开关：要么全城投射要么都不投射，此时投射)。
 	UPROPERTY(EditDefaultsOnly, Category = "Building")

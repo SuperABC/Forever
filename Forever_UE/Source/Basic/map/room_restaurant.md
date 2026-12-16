@@ -14,6 +14,7 @@ Room域的默认实现。`SetProperty()`里按类型声明房间的功能属性(
 - 三种工坊房间由`IndustryBuilding`等概率随机选一种；生产类型是`ManufactureMod`的id，Industry按它为房间生成`Manufacture`。
 
 - **tag(2026-12-09)**：`GetTags()`声明tag `restaurant`(权重1，2026-12-09从food改名)，也是restaurant tag的退化房间，自带component `component_restaurant`(`GetComponent()`)，注册时交给RoomFactory；建筑可以用`AssignRoomTag`/`ArrangeRowTag`按tag抽到它。自带component写进了它的存在依赖(`basic.cpp`)。
+- **内饰**(2026-12-16)：餐厅：里面一排后厨，吧台隔开，前厅桌椅和靠墙卡座。`Layout()`用共用布局库摆，见`room_furnish.md`；全是静态网格，没有选项和脚本。
 
 ## 依赖关系
 

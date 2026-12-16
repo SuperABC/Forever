@@ -104,6 +104,8 @@
 
 `Room`持有`furniture`(`std::vector<DecorationInstance>`，世界坐标，和建筑装饰同结构)，`GetFurniture()`只读，UE侧`ABuildingElement::BuildRoomFurniture`据此摆(见`BuildingElement.md`)。
 
+- **露天`IsOpenAir()`**(2026-12-16)：房间中心上方没有本层天花板，也没有上面楼层的地板/天花板就是露天(屋顶、露台、没有顶的装卸场)；`buildShell=false`的楼层(外观是成品模型)一律按室内。`Building::ComputeOpenAir`在建房间(布局家具之前)和读档时各算一次记进`Room`，之后只读，不进存档。用处：UE里玩家在露天房间照样淋雨；露天房间的家具跟外壳一起常驻显示。
+- **障碍区**：`Building::CollectRoomObstacles`给出房间里的楼梯/电梯/坡道/走廊/洞口/停车位矩形，`BuildLayoutInfo`换算成`RoomLayoutInfo::blocked`。
 - `LayoutFurniture()`：`Building::AssignRoom`/`ArrangeRow`在设好位置/朝向/门窗/墙样式/门牌号之后调用(创建room时就算，不是读档时)。流程：`BuildLayoutInfo()`构造`RoomLayoutInfo` -> 在`RandomScope(RandomRegistry::GetInstanceStream(mod))`里调`mod->Layout(info)` -> 读`mod->furniture`，每件换算：`x,y=LocalToWorld(u/10,v/10)`(地图单位=10米)、`z=building->GetFloorBaseZ(layer)+spec.z/10`、`yaw=LocalYawToWorld(spec.yaw)`。**只读不清**`mod->furniture`(跨DLL堆)；mod对象是新建的、vector本来为空。
 - `BuildLayoutInfo()`：宽/深取房间局部系(`AxisSizeU/V`，乘10转米)，层高取所在层；每个`WallHole`洞按房间朝向用`BuildingOffsetToLocal`(`LocalToBuildingLocal`的逆)换回房间局部(u,v)，再判定落在哪面墙(`ROOM_WALL_*`)、沿墙范围、离地高度(洞口高度是从天花板往下量的，这里换成离地)。门窗方向/位置的换算和墙体开洞(`ComputeDoorFaces`)是同一套。
 - **建筑mod摆进来的家具**(2026-12-07)：`AddFurniture(instance)`直接往`furniture`里追加一件世界摆位算好的家具，`Building::BuildAssignedFurniture`用(`BuildingMod::AssignFurniture`，见`building.md`)。在`LayoutFurniture()`之后调，所以和房间mod自己摆的并存；Core不检查两边会不会重叠。

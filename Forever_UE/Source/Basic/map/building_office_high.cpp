@@ -151,7 +151,7 @@ void OfficeHighBuilding::Layout(int& direction, const Quad& quad,
 }
 
 void OfficeHighBuilding::LayoutL(int direction, int officeFloors) {
-	// 地上officeFloors层办公 + 顶上多加一层(fr：只有方框和方框范围的矩形屋顶)，所以layers比办公层多1。
+	// 地上officeFloors层办公 + 顶上多加一层屋面(fr：方框、女儿墙、楼梯间，3间屋顶房：转角、北翼、西翼)，所以layers比办公层多1。
 	layers = officeFloors + 1;
 	const std::string frame = MegascansMaterial(kFrameMaterial);
 	SetSurfaceMaterial("outside_frame", frame);
@@ -170,12 +170,13 @@ void OfficeHighBuilding::LayoutL(int direction, int officeFloors) {
 		for (int parking = 0; parking < 2; parking++) AssignParkingRect(*this, -k, 0, parking);
 	}
 	for (int level = 0; level < officeFloors; level++) {
-		AssignFloor(level, level == 0 ? "preset_common_lshape_fg+-" : level == officeFloors - 1 ? "preset_common_lshape_fu-" : "preset_common_lshape_fu+-", direction);
+		AssignFloor(level, level == 0 ? "preset_common_lshape_fg+-" : "preset_common_lshape_fu+-", direction);
 		// 4排联排办公室：0北翼北排、1北翼南排、2西翼西排、3西翼东排。按office tag逐间抽房间(退化成room_office)，
 		// 每层一个component_office(componentId=层号，1楼那家带地下停车)。
 		for (int row = 0; row < 4; row++) ArrangeRowTag(level, row, kOfficeTag, kOfficeAcreage, kOfficeRoom, kComponent, level);
 	}
 	AssignFloor(officeFloors, "preset_common_lshape_fr", direction);
+	for (int slot = 0; slot < 3; slot++) AssignRoomTag(officeFloors, slot, "roof", "room_roof", "component_empty", 0);
 
 	// 电梯井道：0/1东北组(北、南)，2/3西南组(西、东)，从最底层车库通到顶层办公层(不到fr)。
 	for (int elevator = 0; elevator < kLElevators; elevator++) {
@@ -206,7 +207,7 @@ void OfficeHighBuilding::LayoutTower(int direction, int officeFloors) {
 	AssignRoomTag(1, 0, kOfficeTag, kOfficeRoom, kComponent, 1);    // 2楼南侧大公共办公区
 	for (int row = 0; row < 2; row++) ArrangeRowTag(1, row, kOfficeTag, kOfficeAcreage, kOfficeRoom, kComponent, 1);   // 2楼最外侧西、东小办公室
 	for (int level = 2; level < layers; level++) {
-		AssignFloor(level, level == layers - 1 ? "preset_office_t_fu-" : "preset_office_t_fu+-", direction);
+		AssignFloor(level, "preset_office_t_fu+-", direction);
 		AssignRoomTag(level, 0, kOfficeTag, kOfficeRoom, kComponent, level);     // 北侧大公共办公区
 		AssignRoomTag(level, 1, kOfficeTag, kOfficeRoom, kComponent, level);     // 南侧大公共办公区
 		for (int row = 0; row < 2; row++) ArrangeRowTag(level, row, kOfficeTag, kOfficeAcreage, kOfficeRoom, kComponent, level);
@@ -216,6 +217,12 @@ void OfficeHighBuilding::LayoutTower(int direction, int officeFloors) {
 	for (int elevator = 0; elevator < kTowerElevators; elevator++) {
 		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
+	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
+	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。核心筒在正中，分成南北两间屋顶房。
+	floorHeights.push_back(0.4f);
+	AssignFloor(layers, "preset_office_t_fr", direction);
+	for (int slot = 0; slot < 2; slot++) AssignRoomTag(layers, slot, "roof", "room_roof", "component_empty", 0);
+	layers++;
 }
 
 float OfficeHighBuilding::GetPower(AREA_TYPE area) {

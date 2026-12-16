@@ -134,6 +134,15 @@ void RanchBuilding::Layout(int& direction, const Quad& quad,
 	AssignFloor(0, kHutLayout, direction, assets);
 	AssignRoom(0, 0, kRanchRoom, kComponent, kComponentId);
 
+	// 空调外机：贴着小屋背面(南墙)外侧、靠西角，坐在室外地面上(空地的板比层底高2cm单位=20cm)。屋里的挂机由房间mod摆。
+	DecorationSpec outdoor;
+	outdoor.meshPath = "/Game/Asset/Room/Mesh/AcOutdoor.AcOutdoor";
+	outdoor.position = PointParams{ 0.f, 0.13f, 1.f, 0.034f };
+	outdoor.z = 0.02f;
+	outdoor.yaw = 90.f; // 正面朝南(离开墙)
+	outdoor.scaleX = outdoor.scaleY = outdoor.scaleZ = 1.5f;
+	AddDecoration(outdoor);
+
 	// 奶牛：放在最大的草场矩形里(内缩kCowMargin)，随机撒点，和已放的牛离得太近就重试几次，实在放不下就少放。
 	// 装饰的position是楼体(小屋)局部朝北坐标，所以用相对小屋西北角的偏移(可以在楼体外)。
 	std::vector<Rect> rects = FieldRects(width, depth, hutX0, hutX1, hutY0, hutY1);

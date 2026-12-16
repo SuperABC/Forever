@@ -280,9 +280,9 @@ namespace {
 	// 的家具再查占地：整件在房间内、互不重叠、不压门前、不挡窗。尺寸表里没有的家具(mod自带的模型)只查锚点，记一条Note。
 	// 环境变量FURNITURE_DUMP=<路径>时把每个样本的布局写成json给Tools/Internal/Furniture/preview.html看，
 	// FURNITURE_DUMP_MOD指定导出哪个mod(不设=room_flat)。
-	struct FootRect { float u0, u1, v0, v1; };
+	struct FootRect { float u0, u1, v0, v1; float z0 = 0.f, z1 = 100.f; };
 	bool Overlap(const FootRect& a, const FootRect& b, float eps) {
-		return a.u0 < b.u1 - eps && b.u0 < a.u1 - eps && a.v0 < b.v1 - eps && b.v0 < a.v1 - eps;
+		return a.u0 < b.u1 - eps && b.u0 < a.u1 - eps && a.v0 < b.v1 - eps && b.v0 < a.v1 - eps && a.z0 < b.z1 - eps && b.z0 < a.z1 - eps;
 	}
 
 	string ReadEnv(const char* name) {
@@ -296,12 +296,13 @@ namespace {
 
 	void CheckRoomLayouts(RoomFactory& factory, const string& id, ModOutcome& outcome) {
 		vector<string>& problems = outcome.problems;
-		struct Sample { float w, d; int doorWall; float doorA; bool windows; };
+		struct Sample { float w, d; int doorWall; float doorA; bool windows; bool blocked = false; float height = 4.f; bool openAir = false; };
 		const vector<Sample> samples = {
 			{ 4, 3, ROOM_WALL_FRONT, 1.0f, false }, { 6, 5, ROOM_WALL_FRONT, 1.5f, true }, { 8, 7, ROOM_WALL_FRONT, 3.0f, true },
 			{ 12, 10, ROOM_WALL_FRONT, 2.0f, true }, { 15, 20, ROOM_WALL_FRONT, 7.0f, true }, { 20, 15, ROOM_WALL_BACK, 10.0f, true },
 			{ 10, 30, ROOM_WALL_FRONT, 4.0f, true }, { 3, 12, ROOM_WALL_FRONT, 1.0f, true }, { 25, 12, ROOM_WALL_U_MIN, 5.0f, true },
 			{ 16, 16, ROOM_WALL_FRONT, 12.0f, true }, { 30, 8, ROOM_WALL_FRONT, 20.0f, true }, { 9, 9, ROOM_WALL_FRONT, 4.0f, false },
+			{ 40, 30, ROOM_WALL_BACK, 18.0f, true, true, 8.f }, { 24, 18, ROOM_WALL_U_MAX, 3.0f, false, true }, { 60, 25, ROOM_WALL_BACK, 28.0f, false, true, 3.f, true },
 		};
 		const string dumpFile = ReadEnv("FURNITURE_DUMP");
 		string dumpMod = ReadEnv("FURNITURE_DUMP_MOD");
@@ -321,7 +322,8 @@ namespace {
 				mod->SetProperty();
 				const bool residence = mod->isResidence;
 				RoomLayoutInfo info;
-				info.width = sm.w; info.depth = sm.d; info.height = 4.f;
+				info.width = sm.w; info.depth = sm.d; info.height = sm.height; info.openAir = sm.openAir;
+				if (sm.blocked) info.blocked.push_back({ sm.w * 0.3f, sm.w * 0.3f + 4.f, sm.d * 0.6f, sm.d * 0.6f + 3.f });
 				RoomOpening door; door.wall = sm.doorWall; door.a0 = sm.doorA; door.a1 = sm.doorA + 1.0f; door.z0 = 0.f; door.z1 = 2.2f; door.tag = "home";
 				info.doors.push_back(door);
 				if (sm.windows) {
@@ -374,15 +376,21 @@ namespace {
 					}
 					knownHere++;
 					float eu = (sideways ? dims->depth : dims->width) * spec.scaleX, ev = (sideways ? dims->width : dims->depth) * spec.scaleX;
-					FootRect f{ spec.u - eu / 2, spec.u + eu / 2, spec.v - ev / 2, spec.v + ev / 2 };
-					bool flat = base.rfind("Rug", 0) == 0, overhead = spec.z > 1.5f;
+					FootRect f{ spec.u - eu / 2, spec.u + eu / 2, spec.v - ev / 2, spec.v + ev / 2, spec.z, spec.z + dims->height * spec.scaleZ };
+					bool flat = base.rfind("Rug", 0) == 0 || base.rfind("Curtain", 0) == 0, overhead = spec.z > 1.5f;
+					const bool hung = spec.z > 0.5f && (!residence || dims->depth < 0.1f); // 挂在墙上的画、牌子：只要不盖住门窗洞本身就行
 					if (f.u0 < -0.03f || f.u1 > sm.w + 0.03f || f.v0 < -0.03f || f.v1 > sm.d + 0.03f)
 						problems.push_back(label + ": " + base + " outside the room");
+					if (!sm.openAir && f.z1 > sm.height) problems.push_back(label + ": " + base + " is taller than the room");
+					for (const RoomArea& area : info.blocked) {
+						if (Overlap({ area.u0, area.u1, area.v0, area.v1 }, f, 0.02f)) problems.push_back(label + ": " + base + " stands on a blocked area");
+					}
 					if (!flat) {
 						// 窗前禁放区：窗洞两侧各0.25、向房内0.7(缩小后空间)，家具整体放大1.5倍(见room_flat.cpp ROOM_WINDOW_*)，
-						// 任何高度的家具(含吊柜)都不许压进来。
-						const float k = 1.5f, winDepth = 0.7f * k, winSide = 0.25f * k;
+						// 住宅里任何高度的家具(含吊柜)都不许压进来；别的房间矮过窗台的可以放在窗前。
+						const float k = 1.5f, winDepth = hung ? 0.3f : 0.7f * k, winSide = hung ? 0.f : 0.25f * k;
 						for (const RoomOpening& win : info.windows) {
+							if (f.z0 >= win.z1 || (!residence && f.z1 <= win.z0 + 0.3f)) continue;
 							float a0 = win.a0 - winSide, a1 = win.a1 + winSide;
 							FootRect wz{ 0, 0, 0, 0 };
 							if (win.wall == ROOM_WALL_FRONT) wz = { a0, a1, sm.d - winDepth, sm.d };
@@ -402,11 +410,13 @@ namespace {
 						}
 						// 门前清空区 = 1.6m深、门两侧各0.6m，家具整体放大1.5倍后清空区同比放大(见room_flat.cpp ROOM_FURNITURE_SCALE)。
 						FootRect dz{ 0, 0, 0, 0 };
-						const float k = 1.5f, clearDepth = 1.6f * k, clearSide = 0.6f * k;
+						const float k = 1.5f, clearDepth = hung ? 0.3f : 1.6f * k, clearSide = hung ? 0.f : 0.6f * k;
 						float a0 = door.a0 - clearSide, a1 = door.a1 + clearSide;
 						if (door.wall == ROOM_WALL_FRONT) dz = { a0, a1, sm.d - clearDepth, sm.d };
 						else if (door.wall == ROOM_WALL_BACK) dz = { a0, a1, 0.f, clearDepth };
+						else if (door.wall == ROOM_WALL_U_MAX) dz = { sm.w - clearDepth, sm.w, a0, a1 };
 						else dz = { 0.f, clearDepth, a0, a1 };
+						dz.z1 = door.z1;
 						if (Overlap(dz, f, 0.02f)) problems.push_back(label + ": " + base + " blocks the door");
 						feet.push_back(f);
 						names.push_back(base);

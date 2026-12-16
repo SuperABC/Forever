@@ -303,3 +303,4 @@ UE对"同一个Actor根组件下挂大量Static简单碰撞子组件"会做"焊�
   `TryConsumeLodOpBudget`/`TryConsumeShellBudget`/`NotifyLodTransitionStarted`/`NotifyLodTransitionFinished`；
   `Source/Forever/Framework/ForeverStoryFrameworkComponent.cpp`（`ApplyControlChange`
   切换玩家控制权后调`RequestFreezeUntilLodSettled`）。
+- **露天家具的常驻ISM(`QueueShellProp`，2026-12-16)**：屋顶、露台的家具按(网格单元, 网格路径)分池，和外壳一起在`FlushShellInstances`里提交，同一套按距离开关阴影；材质用资产自己的，碰撞走`FurnitureCollision::Apply`。`indoorFurnitureShadow`=室内家具(近处LOD)投不投影。

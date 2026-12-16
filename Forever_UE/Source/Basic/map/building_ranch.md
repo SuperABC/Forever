@@ -10,6 +10,7 @@
 - **草场**：地块离边`kFieldMargin=0.3`、离小屋`kHutClearance=0.3`，挖掉小屋避让区后拆成不重叠的矩形(`FieldRects`：避让区以南整条 + 避让区东西两侧)。`LayoutTrees`在每个矩形里给卫矛灌木最矮的四个变体F/G/H/I各一个`AddTreeArea`(矩形内均匀随机)，株数=面积(平方米)×`kPlantsPerSquareMeter=2`×权重(F 0.35、G 0.3、H 0.2、I 0.15)。游戏配置下全城建筑植被约3~4万株、测试配置约13万株，嫌多先调`kPlantsPerSquareMeter`。
 - **奶牛**：`Layout`里在最大的草场矩形(再内缩`kCowMargin=0.3`)里随机撒`kCowCount=2`头，彼此至少`kCowSpacing=0.4`(重试几次，放不下就少放)；`AddDecoration`带`animationPath`(骨骼网格+动画，见`Source/Dependence/map/feature.md`"带动画的模型")。装饰的`position`是楼体(小屋)局部朝北坐标，所以写成相对小屋西北角的偏移(在楼体外也行)。朝向随机，统一循环播放组合动画`A_Cow_EatIdleBreak_01`(吃草接待机小动作，烘焙拼成，见下)，`kCowScale=2`(资产原尺寸长2m高0.93m偏小，2026-12-08用户从1.3改)；每头起始时间随机，所以不同步。只在建筑近处LOD显示。
 - 资产：`/Game/3rdParty/Realistic_Cow/Models/Cow/SK_Cow_01` + `Animations/Cow/A_Cow_EatIdleBreak_01`，材质是包里自带的(不依赖Fab插件)。碰撞在资产里(2026-12-08)：物理资产`PHYS_Cow_01`原来是27个碰撞体的布娃娃，改成胯部骨骼`DEF-spine_004`(根骨骼下第一节，动画里几乎不动)上一个紧贴牛身的立方体(45×139×93cm，跟着缩放2倍；排除了尾巴顶点：尾巴在绑定姿势里水平往后伸直约60cm，动画里会垂下来，资产自带的`GetBounds()`把它算进去了，盒子会比尾巴尖还长出一截)、运动学，其余碰撞体的形状清空(Python删不掉碰撞体)；脚本`Saved/CowAnimGen/cow_box_collision.py`。组合动画是我们烘出来的AnimSequence：复制`A_Cow_Eating_01`，把`A_Cow_IdleBreak_01`逐帧接在后面，共6.6秒(吃草2.33+小动作4.27)。两段接缝差很多(吃草低头、小动作抬头，脖子spine_012差128度)，两处接缝(吃草末->小动作首、小动作末->吃草首即循环处)各做20帧(约0.67秒)smoothstep过渡，过渡里每帧最大转角不超过原动画自身(18.2度，在吃草的耳朵动作上)；最后一帧=第一帧，循环无缝。脚本`Saved/CowAnimGen/bake_eat_idlebreak.py`(无界面编辑器跑，编辑器要关)。原地动画，没有根运动。
+- **空调外机**(2026-12-16，用户要求)：同农场，小屋背面墙外靠西角一台`AcOutdoor`(`AddDecoration`)，屋里的挂机由`room_ranch`摆。
 
 ## 依赖关系
 

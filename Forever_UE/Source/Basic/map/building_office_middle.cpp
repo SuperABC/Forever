@@ -111,8 +111,7 @@ void OfficeMiddleBuilding::Layout(int& direction, const Quad& quad,
 	// 1楼正中是门厅，没有房间。办公室按office tag逐间抽房间(退化成room_office)，每层一个component_office(componentId=层号)，
 	// 地下停车场归2楼那家(componentId 1)。
 	for (int level = 0; level < layers; level++) {
-		const char* tmpl = level == 0 ? (withParking ? "preset_common_tshape_fg+-" : "preset_common_tshape_fg+")
-			: level == layers - 1 ? "preset_common_tshape_fu-" : "preset_common_tshape_fu+-";
+		const char* tmpl = level == 0 ? (withParking ? "preset_common_tshape_fg+-" : "preset_common_tshape_fg+") : "preset_common_tshape_fu+-"; // 顶层的楼梯通屋顶
 		AssignFloor(level, tmpl, direction);
 		for (int row = 0; row < 6; row++) ArrangeRowTag(level, row, kOfficeTag, kOfficeAcreage, kOfficeRoom, kComponent, level);
 		if (level > 0) AssignRoomTag(level, 0, kOfficeTag, kOfficeRoom, kComponent, level);
@@ -127,6 +126,12 @@ void OfficeMiddleBuilding::Layout(int& direction, const Quad& quad,
 	for (int elevator = 0; elevator < 2; elevator++) {
 		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
+	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
+	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
+	floorHeights.push_back(0.4f);
+	AssignFloor(layers, "preset_common_tshape_fr", direction);
+	for (int slot = 0; slot < 2; slot++) AssignRoomTag(layers, slot, "roof", "room_roof", "component_empty", 0);
+	layers++;
 }
 
 float OfficeMiddleBuilding::GetPower(AREA_TYPE area) {

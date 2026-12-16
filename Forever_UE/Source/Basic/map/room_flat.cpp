@@ -1,6 +1,7 @@
 #include "room_flat.h"
 
 #include "common/utility.h"
+#include "room_furnish.h"
 #include "room_furniture_catalog.h"
 
 #include <algorithm>
@@ -737,6 +738,7 @@ void FlatRoom::Layout(const RoomLayoutInfo& info) {
 		if (!roomy || best.size() >= kMinPieces) break;
 	}
 	const bool mirror = bestMirror;
+	furnish::Planner decor(info, S);
 
 	for (FurnitureSpec spec : best) {
 		if (mirror) {
@@ -745,6 +747,7 @@ void FlatRoom::Layout(const RoomLayoutInfo& info) {
 		}
 		spec.u *= S; spec.v *= S; spec.z *= S;
 		spec.scaleX *= S; spec.scaleY *= S; spec.scaleZ *= S;
+		decor.Occupy(spec);
 		if (spec.meshPath.find("/Bed_") != string::npos) {
 			// 床不当纯装饰：放成一件固定物品(没有AssetMod，只有网格+选项+脚本)，玩家走近弹"睡觉"，
 			// 见Resource/Story/fixture_bed.script。位置/朝向/缩放和它作为家具时完全一样。
@@ -759,4 +762,13 @@ void FlatRoom::Layout(const RoomLayoutInfo& info) {
 		}
 		AddFurniture(spec);
 	}
+
+	// 墙上的东西：空调挂机、窗帘、挂画。
+	const vector<furnish::Wall> walls = { furnish::Wall::Near, furnish::Wall::Far, furnish::Wall::Left, furnish::Wall::Right };
+	const float area = info.width * info.depth;
+	decor.hangMargin = 0.95f; // 和住宅"门窗两侧留空"的规则一致
+	for (int i = 0; i < (area > 90.f ? 2 : 1); i++) decor.HangAny(walls, "AcWall", min(2.75f, info.height - 0.7f));
+	for (int i = 0; i < (area < 40.f ? 1 : area < 150.f ? 2 : 4); i++) decor.HangAny(walls, furnish::Pick({ "WallArt_A", "WallArt_B", "WallArt_C", "WallArt_D" }), 1.4f);
+	decor.Curtains();
+	decor.Commit(*this);
 }

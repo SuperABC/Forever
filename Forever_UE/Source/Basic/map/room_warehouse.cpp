@@ -1,5 +1,10 @@
 #include "room_warehouse.h"
 
+#include "room_furnish.h"
+
+#include <algorithm>
+#include <cmath>
+
 using namespace std;
 
 int WarehouseRoom::count = 0;
@@ -38,4 +43,20 @@ void WarehouseRoom::Layout(const RoomLayoutInfo& info) {
 		burger.v = clampInside(info.depth * 0.5f + (static_cast<float>(i / columns) - (rows - 1) * 0.5f) * spacing, info.depth);
 		PlaceAsset(burger);
 	}
+
+	// ---- 家具 ----
+	// 后仓：靠墙重型货架和托盘，打包台、液压车、笼车。中间留给仓管员和原来的测试汉堡。
+	using namespace furnish;
+	Planner p(info);
+	p.Keep({ p.W * 0.5f - 2.6f, p.W * 0.5f + 2.6f, p.D * 0.5f - 1.6f, p.D * 0.5f + 1.6f });
+	p.Line(Wall::Far, { "PalletRack_A", "PalletRack_B" }, 0.4f, p.W - 0.4f, 0.04f);
+	p.Line(Wall::Left, { "PalletRack_B", "PalletRack_A" }, 2.6f, p.D - 2.2f, 0.04f);
+	p.Line(Wall::Right, { "PalletRack_A", "PalletRack_B" }, 2.6f, p.D - 2.2f, 0.04f);
+	p.Any({ Wall::Near, Wall::Left, Wall::Right }, "PackingTable");
+	p.Any({ Wall::Near, Wall::Left, Wall::Right }, "CageTrolley");
+	p.Any({ Wall::Near, Wall::Left, Wall::Right }, "CageTrolley");
+	p.Scatter({ 1.f, p.W - 1.f, 2.5f, p.D - 1.f }, { "PalletBoxes_A", "PalletBoxes_B", "PalletBoxes_C" }, p.W * p.D > 200.f ? 4 : 2, { 0, 90 });
+	p.Scatter({ 1.f, p.W - 1.f, 2.5f, p.D - 1.f }, { "HandPallet", "StepLadder" }, 2, { 0, 90, 180 });
+	FinishRoom(p, { false, true, false, false, true, true });
+	p.Commit(*this);
 }

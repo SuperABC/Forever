@@ -1,6 +1,15 @@
 #include "Element/FurnitureCollision.h"
 
-#include "Components/PrimitiveComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "PhysicsEngine/BodySetup.h"
+
+void FurnitureCollision::Apply(UStaticMeshComponent* component) {
+	if (!component || !component->GetStaticMesh()) return;
+	const UBodySetup* bodySetup = component->GetStaticMesh()->GetBodySetup();
+	if (bodySetup && bodySetup->AggGeom.GetElementCount() > 0) ApplyBlockingResponse(component);
+	else component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
 
 void FurnitureCollision::ApplyBlockingResponse(UPrimitiveComponent* component) {
 	if (!component) return;

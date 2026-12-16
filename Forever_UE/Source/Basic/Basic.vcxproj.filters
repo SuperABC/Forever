@@ -256,6 +256,42 @@
     <ClCompile Include="map\room_barber.cpp">
       <Filter>map</Filter>
     </ClCompile>
+    <ClCompile Include="map\room_furnish.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_terrace.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_roof.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_port.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_port_hall.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_airport_office.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_baggage.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_arrival.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_checkin.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_security.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_ticket_hall.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_station_lobby.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
     <ClCompile Include="map\room_beauty.cpp">
       <Filter>map</Filter>
     </ClCompile>
@@ -847,6 +883,42 @@
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\room_barber.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_furnish.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_terrace.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_roof.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_port.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_port_hall.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_airport_office.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_baggage.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_arrival.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_checkin.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_security.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_ticket_hall.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_station_lobby.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\room_beauty.h">

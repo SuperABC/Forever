@@ -4,6 +4,7 @@
 
 #include "Element/AnimatedDecoration.h"
 #include "Element/BuildingElement.h"
+#include "Element/FurnitureCollision.h"
 #include "Framework/ForeverFrameworkActor.h"
 
 #include "Engine/StaticMesh.h"
@@ -308,6 +309,18 @@ void UForeverBuildingFrameworkComponent::QueueShellWall(const FVector2D& cellPos
 	pool.pendingCustomData.Add(sinR);
 }
 
+void UForeverBuildingFrameworkComponent::QueueShellProp(const FVector2D& cellPos, const FTransform& transform, const FString& meshPath) {
+	FShellPropKey key;
+	key.cx = ShellCellOf(cellPos.X);
+	key.cy = ShellCellOf(cellPos.Y);
+	key.meshPath = meshPath;
+	FShellPool& pool = shellPropPools.FindOrAdd(key);
+	if (pool.pending.IsEmpty() && !pool.ism) ShellCellRange(key.cx, key.cy, pool.cellMin, pool.cellMax);
+	pool.pending.Add(transform);
+	pool.pendingCustomData.Add(1.f);
+	pool.pendingCustomData.Add(0.f);
+}
+
 void UForeverBuildingFrameworkComponent::NotifyShellBuilt() {
 	builtShellBuildings++;
 	if (!bShellFlushed && builtShellBuildings >= expectedShellBuildings) FlushShellInstances();
@@ -352,11 +365,21 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 			for (int32 i = 0; i < 5; i++) if (key.wall.slots[i]) ism->SetMaterial(i, key.wall.slots[i]);
 			});
 	}
+	for (auto& [key, pool] : shellPropPools) {
+		UStaticMesh* mesh = ResolveMesh(TCHAR_TO_UTF8(*key.meshPath), nullptr);
+		if (!mesh) {
+			UE_LOG(LogTemp, Warning, TEXT("Building shell: failed to load open-air furniture mesh %s"), *key.meshPath);
+			pool.pending.Empty();
+			pool.pendingCustomData.Empty();
+			continue;
+		}
+		commit(pool, mesh, [&](UInstancedStaticMeshComponent* ism) { FurnitureCollision::Apply(ism); });
+	}
 	if (shellCullDistance > 0.f && cubeMesh && cubeMesh->GetRenderData() && cubeMesh->GetRenderData()->HasValidNaniteData()) {
 		UE_LOG(LogTemp, Warning, TEXT("Building shell: Cube mesh still has Nanite enabled, shellCullDistance will not take effect."));
 	}
-	UE_LOG(LogTemp, Log, TEXT("Building shell merged (cell size %.0f): %d ISM components (%d cube pools, %d wall pools), %lld instances, %.0f ms"),
-		shellCellSize, poolCount, shellCubePools.Num(), shellWallPools.Num(), instanceCount,(FPlatformTime::Seconds() - startTime) * 1000.0);
+	UE_LOG(LogTemp, Log, TEXT("Building shell merged (cell size %.0f): %d ISM components (%d cube pools, %d wall pools, %d open-air furniture pools), %lld instances, %.0f ms"),
+		shellCellSize, poolCount, shellCubePools.Num(), shellWallPools.Num(), shellPropPools.Num(), instanceCount, (FPlatformTime::Seconds() - startTime) * 1000.0);
 	UpdateShellShadows();
 }
 
@@ -381,4 +404,5 @@ void UForeverBuildingFrameworkComponent::UpdateShellShadows() {
 	};
 	for (auto& [key, pool] : shellCubePools) update(pool);
 	for (auto& [key, pool] : shellWallPools) update(pool);
+	for (auto& [key, pool] : shellPropPools) update(pool);
 }

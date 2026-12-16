@@ -42,10 +42,10 @@
 #include "CollisionQueryParams.h"
 
 #define ASSET_WORLD_SCALE 1000.f
-// 固定物品的生成高度比地板高这么多(cm)，和房间家具的BUILDING_HEIGHT_EPSILON一致，避免和地板共面闪烁。
-#define ASSET_FIXTURE_HEIGHT_EPSILON 1.f
-// 布局摆的可移动物品(restOnBottom)：底面比给定高度再高这么多(cm)，靠重力落地，不嵌进地板。
-#define ASSET_REST_HEIGHT_EPSILON 2.f
+// 布局给的高度从层底起算，地板面比层底高20cm(ABuildingElement::GetFurnitureBaseZ)：固定物品抬这么多(cm)，和房间家具站在同一个面上。
+#define ASSET_FIXTURE_HEIGHT_EPSILON 20.f
+// 布局摆的可移动物品(restOnBottom)：底面再比地板面高2cm，靠重力落地，不嵌进地板。
+#define ASSET_REST_HEIGHT_EPSILON 22.f
 
 namespace {
 	// Core的地面摆位(地图单位、度) <-> UE世界坐标(cm、度)。

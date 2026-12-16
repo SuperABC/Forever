@@ -128,9 +128,13 @@ public:
 	// 调mod->Layout(BuildLayoutInfo())，把mod用AddFurniture摆的家具(房间局部米)换算成世界摆位存到这里；
 	// 随Room存档，读档不再重新Layout。UE层只读GetFurniture()。
 	void LayoutFurniture();
-	// 房间局部矩形(米)、层高和门窗洞(换算到房间局部系的墙)，见feature.h的RoomLayoutInfo。
+	// 房间局部矩形(米)、层高、门窗洞(换算到房间局部系的墙)和障碍区，见feature.h的RoomLayoutInfo。
 	RoomLayoutInfo BuildLayoutInfo() const;
 	const std::vector<DecorationInstance>& GetFurniture() const;
+	// 露天：房间中心上方没有天花板，也没有上面楼层的地板/天花板(屋顶、露台、没有顶的装卸场)。
+	// Building::ComputeOpenAir在建房间和读档时各算一次记下来，之后只读；不进存档。
+	bool IsOpenAir() const { return openAir; }
+	void SetOpenAir(bool value) { openAir = value; }
 	// 建筑mod用BuildingMod::AssignFurniture直接摆进这个房间的家具/固定物品(世界摆位由Building算好)，见building.md。
 	// 家具并进furniture(和房间mod自己摆的一起存档、一起显示)；固定物品先记着，等CreatePlacedAssets建成Asset。
 	struct AssignedFixture {
@@ -215,6 +219,7 @@ private:
 	std::string number;
 	std::string tag;
 	Node* navigationNode = nullptr;
+	bool openAir = false; // 见IsOpenAir
 	std::vector<ParkingSlot*> parkingSlots; // 持有所有权
 
 	std::vector<Door*> doorEntities;

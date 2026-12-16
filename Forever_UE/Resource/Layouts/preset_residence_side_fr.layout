@@ -1,0 +1,170 @@
+{
+	"ceilings": [
+		{"rect": [0.25, 0, 0.3, 0, 0.3, 0, 0.7, 0], "tag": "roof"},
+		{"rect": [0.7, 0, 0.3, 0, 0.75, 0, 0.7, 0], "tag": "roof"},
+	],
+	"grounds": [
+		{"rect": [0, 0, 0.1, 0, 1, 0, 0.3, 0], "tag": "roof"},
+		{"rect": [0, 0, 0.3, 0, 0.25, 0, 0.7, 0], "tag": "roof"},
+		{"rect": [0.3, 0, 0.3, 0, 0.7, 0, 0.7, 0], "tag": "roof"},
+		{"rect": [0.75, 0, 0.3, 0, 1, 0, 0.7, 0], "tag": "roof"},
+		{"rect": [0, 0, 0.7, 0, 1, 0, 0.9, 0], "tag": "roof"},
+		{"rect": [0.2, 0, 0.9, 0, 0.25, 0, 1, 0], "tag": "roof"},
+		{"rect": [0.75, 0, 0.9, 0, 0.8, 0, 1, 0], "tag": "roof"},
+		{"rect": [0.7, 0, 0.9, 0, 0.75, 0, 1, 0], "tag": "roof"},
+		{"rect": [0.25, 0, 0.9, 0, 0.3, 0, 1, 0], "tag": "roof"},
+	],
+	"corridors": [
+		{
+			"rect": [0.25, 0, 0.3, 0, 0.3, 0, 0.7, 0],
+			"walls": [0, 1, 2],
+			"wallTags": {"0": {"east": "outside_side", "south": "outside_side", "west": "outside_side", "north": "outside_side"}, "1": {"east": "outside_side", "south": "outside_side", "west": "outside_side", "north": "outside_side"}, "2": {"east": "outside_side", "south": "outside_side", "west": "outside_side", "north": "outside_side"}},
+		},
+		{
+			"rect": [0.7, 0, 0.3, 0, 0.75, 0, 0.7, 0],
+			"walls": [0, 1, 2],
+			"wallTags": {"0": {"east": "outside_side", "south": "outside_side", "west": "outside_side", "north": "outside_side"}, "1": {"east": "outside_side", "south": "outside_side", "west": "outside_side", "north": "outside_side"}, "2": {"east": "outside_side", "south": "outside_side", "west": "outside_side", "north": "outside_side"}},
+		},
+	],
+	"singles": [
+		{
+			"rect": [0, 0, 0.1, 0, 1, 0, 0.9, 0],
+			"direction": 2,
+			"wallTags": {"0": {"east": "outside_side", "south": "outside_side", "west": "outside_side", "north": "outside_side"}, "1": {"east": "outside_side", "south": "outside_side", "west": "outside_side", "north": "outside_side"}, "2": {"east": "outside_side", "south": "outside_side", "west": "outside_side", "north": "outside_side"}, "3": {"east": "outside_side", "south": "outside_side", "west": "outside_side", "north": "outside_side"}},
+			"windows": [
+				{
+					"direction": 0,
+					"positions": [
+						[0, 0, 0, 0, 1, 0, 1, -0.13],
+					],
+				},
+				{
+					"direction": 1,
+					"positions": [
+						[0, 0, 0, 0, 1, 0, 1, -0.13],
+					],
+				},
+				{
+					"direction": 2,
+					"positions": [
+						[0, 0, 0, 0, 1, 0, 1, -0.13],
+					],
+				},
+				{
+					"direction": 3,
+					"positions": [
+						[0, 0, 0, 0, 1, 0, 1, -0.13],
+					],
+				},
+			],
+		},
+	],
+	"pedestrianNavigation": {
+		"nodes": [
+			{
+				"position": [0.28, 0, 0.8, 0],
+			},
+			{
+				"position": [0.275, 0, 0.7, 0.14],
+			},
+			{
+				"position": [0.5, 0, 0.82, 0],
+			},
+			{
+				"position": [0.72, 0, 0.8, 0],
+			},
+			{
+				"position": [0.725, 0, 0.7, 0.14],
+			},
+			{
+				"position": [0.5, 0, 0.82, 0],
+			},
+		],
+		"lines": [],
+		"connections": [
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "downstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "node",
+					"idx": 1,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "node",
+					"idx": 2,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 2,
+				},
+				"end": {
+					"type": "single",
+					"idx": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 3,
+				},
+				"end": {
+					"type": "downstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 3,
+				},
+				"end": {
+					"type": "node",
+					"idx": 4,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 4,
+				},
+				"end": {
+					"type": "node",
+					"idx": 5,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 5,
+				},
+				"end": {
+					"type": "single",
+					"idx": 0,
+				},
+			},
+		],
+	},
+	"vehicleNavigation": {
+		"nodes": [],
+		"lines": [],
+		"connections": [],
+	},
+}

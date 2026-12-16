@@ -64,7 +64,7 @@ void CommerceHighBuilding::Layout(int& direction, const Quad& quad,
 
 void CommerceHighBuilding::LayoutMall(int direction) {
 	// 商场(preset_commerce_mall_*，2026-12-06)：地下固定3层(B3/B2停车场、B1餐厅)，地上5~8层随机；
-	// 1楼fg+-、顶层fu-、中间fu+-。
+	// 1楼fg+-、往上都是fu+-(顶层的楼梯通屋顶)，最上面再加一层屋面fr。
 	basements = 3;
 	layers = 5 + GetRandom(4);
 	floorHeights.clear();
@@ -100,7 +100,7 @@ void CommerceHighBuilding::LayoutMall(int direction) {
 	AssignFloor(-1, "preset_commerce_mall_bg+-", direction);
 	assignStores(-1, "restaurant", "room_restaurant", 11, 5, 6); // B1：外圈7排(第5、6排=西、东两侧浅铺) + 中间4排岛铺
 	for (int level = 1; level < layers; level++) {
-		AssignFloor(level, level == layers - 1 ? "preset_commerce_mall_fu-" : "preset_commerce_mall_fu+-", direction);
+		AssignFloor(level, "preset_commerce_mall_fu+-", direction);
 		assignStores(level, "shop", "room_shop", 7, -1, -1);
 	}
 
@@ -123,6 +123,12 @@ void CommerceHighBuilding::LayoutMall(int direction) {
 	for (int elevator = 0; elevator < 12; elevator++) {
 		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
+	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
+	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
+	floorHeights.push_back(0.4f);
+	AssignFloor(layers, "preset_commerce_mall_fr", direction);
+	AssignRoomTag(layers, 0, "roof", "room_roof", "component_empty", 0);
+	layers++;
 }
 
 void CommerceHighBuilding::LayoutCompact(int direction) {
@@ -136,7 +142,7 @@ void CommerceHighBuilding::LayoutCompact(int direction) {
 	constexpr float kShop = 300.f;
 	for (int level = 0; level < layers; level++) {
 		const bool ground = level == 0, top = level == layers - 1;
-		AssignFloor(level, ground ? "preset_commerce_twinlane_fg+" : top ? "preset_commerce_twinlane_fu-" : "preset_commerce_twinlane_fu+-", direction);
+		AssignFloor(level, ground ? "preset_commerce_twinlane_fg+" : "preset_commerce_twinlane_fu+-", direction);
 		const int rows = ground ? 7 : 6;
 		for (int row = 0; row < rows; row++) {
 			ArrangeRowTag(level, row, top ? "restaurant" : "shop", kShop, top ? "room_restaurant" : "room_shop");
@@ -146,6 +152,11 @@ void CommerceHighBuilding::LayoutCompact(int direction) {
 	for (int elevator = 0; elevator < 4; elevator++) {
 		AssignElevator(elevator, 0, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
+	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
+	floorHeights.push_back(0.4f);
+	AssignFloor(layers, "preset_commerce_twinlane_fr", direction);
+	AssignRoomTag(layers, 0, "roof", "room_roof", "component_empty", 0);
+	layers++;
 }
 
 void CommerceHighBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

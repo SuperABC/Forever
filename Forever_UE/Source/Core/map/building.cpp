@@ -1048,6 +1048,53 @@ void Building::BuildAssignedFurniture() {
 	}
 }
 
+bool Building::ComputeOpenAir(const Room& room) const {
+	const int level = room.GetLayer();
+	const float x = room.GetPosX(), y = room.GetPosY();
+	auto covers = [&](const Quad& quad) {
+		return x > quad.GetLeft() && x < quad.GetRight() && y > quad.GetBottom() && y < quad.GetTop();
+		};
+	// 外壳由成品模型代替的楼层(buildShell=false)：模型有没有顶Core不知道，按室内算。
+	auto spec = floorSpecs.find(level);
+	if (spec != floorSpecs.end() && !spec->second.assets.buildShell) return false;
+	for (int upper = level; upper < layers; upper++) {
+		const Floor* floor = GetFloor(upper);
+		if (!floor) continue;
+		for (const Ceiling& ceiling : floor->GetCeilings()) if (covers(ceiling)) return false;
+		if (upper == level) continue;
+		for (const Ground& ground : floor->GetGrounds()) if (covers(ground)) return false;
+	}
+	return true;
+}
+
+vector<array<float, 4>> Building::CollectRoomObstacles(const Room& room) const {
+	vector<array<float, 4>> result;
+	const float x0 = room.GetPosX() - room.GetSizeX() * 0.5f, x1 = room.GetPosX() + room.GetSizeX() * 0.5f;
+	const float y0 = room.GetPosY() - room.GetSizeY() * 0.5f, y1 = room.GetPosY() + room.GetSizeY() * 0.5f;
+	const float kTouch = 0.01f; // 只是贴着边(10cm以内)的不算伸进房间
+	auto add = [&](const auto& quads) {
+		for (const Quad& quad : quads) {
+			const float left = std::max(x0, quad.GetPosX() - quad.GetSizeX() * 0.5f), right = std::min(x1, quad.GetPosX() + quad.GetSizeX() * 0.5f);
+			const float bottom = std::max(y0, quad.GetPosY() - quad.GetSizeY() * 0.5f), top = std::min(y1, quad.GetPosY() + quad.GetSizeY() * 0.5f);
+			if (right - left > kTouch && top - bottom > kTouch) result.push_back({ left, bottom, right, top });
+		}
+		};
+	if (const Floor* floor = GetFloor(room.GetLayer())) {
+		add(floor->GetStairs());
+		add(floor->GetElevators());
+		add(floor->GetRamps());
+		add(floor->GetCorridors());
+		add(floor->GetHatches());
+		add(floor->GetParkings());
+	}
+	// 下一层的楼梯/坡道在这一层的地板上开着洞。
+	if (const Floor* below = GetFloor(room.GetLayer() - 1)) {
+		add(below->GetStairs());
+		add(below->GetRamps());
+	}
+	return result;
+}
+
 void Building::BuildParkingSlots() {
 	for (auto& [key, specs] : mod->parkings) {
 		int level = key.first, slot = key.second;
@@ -1196,6 +1243,7 @@ void Building::AssignRoom(int level, int slot, const string& roomType, Component
 	room->SetWindows(single.GetWindows());
 	for (int dir = 0; dir < 4; dir++) room->SetWallStyle(dir, single.GetWallStyle(dir));
 	room->SetNumber(level, floors[idx].AssignNumber());
+	room->SetOpenAir(ComputeOpenAir(*room));
 	room->LayoutFurniture();
 	component->AddRoom(room);
 
@@ -1256,6 +1304,7 @@ void Building::ArrangeRow(int level, int slot, const string& roomType, float acr
 		}
 		room->SetNumber(level, floors[idx].AssignNumber());
 		if (tagSpec) room->SetTag(tagSpec->tag);
+		room->SetOpenAir(ComputeOpenAir(*room));
 		room->LayoutFurniture();
 		owner->AddRoom(room);
 

@@ -79,6 +79,7 @@ namespace villa_furnish {
 			default: return; // 车库：整间是一个车位，不摆
 			}
 			Fill(kind);
+			Decor(kind);
 		}
 
 		// 放大回真实尺寸的结果。
@@ -452,6 +453,50 @@ namespace villa_furnish {
 				const int variants = base == "Wardrobe" ? 3 : 2;
 				WallPlace(Variant(base.c_str(), variants));
 			}
+		}
+
+		// 墙上的东西：空调挂机、挂画、窗帘。不占地，只要不盖住门窗、不和别的挂件重叠、背后没有比它高的家具。
+		bool HangOnWall(int wall, const std::string& name, float along, float z, bool curtain = false) {
+			const RoomFurnitureDims* dims = Dims(name);
+			if (!dims) return false;
+			float x, y;
+			FrontPoint(wall, along, 0.055f + dims->depth * 0.5f, x, y);
+			const bool sideways = wall == NORTH || wall == SOUTH;
+			const float ex = (sideways ? dims->width : dims->depth) * 0.5f, ey = (sideways ? dims->depth : dims->width) * 0.5f;
+			const Box box{ x - ex, y - ey, x + ex, y + ey };
+			if (box.x0 < 0.02f || box.y0 < 0.02f || box.x1 > W - 0.02f || box.y1 > D - 0.02f) return false;
+			for (const Box& zone : doorZones) if (box.Overlaps(zone)) return false;
+			if (!curtain) for (const Box& zone : windowZones) if (box.Overlaps(zone)) return false;
+			for (const Box& other : overhead) if (box.Overlaps(other)) return false;
+			for (const Piece& piece : out) {
+				const RoomFurnitureDims* other = Dims(piece.name);
+				if (!other || piece.z + other->height * piece.scale < z) continue;
+				const bool side = std::fabs(piece.yaw - 90.f) < 1.f || std::fabs(piece.yaw - 270.f) < 1.f;
+				const float px = (side ? other->width : other->depth) * 0.5f, py = (side ? other->depth : other->width) * 0.5f;
+				if (other->height > 0.05f && box.Overlaps({ piece.x - px, piece.y - py, piece.x + px, piece.y + py })) return false;
+			}
+			overhead.push_back(box);
+			Piece piece;
+			piece.name = name; piece.x = x; piece.y = y; piece.z = z; piece.yaw = FacingYaw(wall);
+			out.push_back(piece);
+			return true;
+		}
+		void HangSomewhere(const std::string& name, float z) {
+			const float w = WidthOf(name);
+			for (int wall : Walls()) for (float along : Alongs(wall, w * 0.5f)) if (HangOnWall(wall, name, along, z)) return;
+		}
+		void Decor(VillaRoomKind kind) {
+			const bool lived = kind == VILLA_ROOM_LIVING || kind == VILLA_ROOM_FAMILY || kind == VILLA_ROOM_MASTER || kind == VILLA_ROOM_BEDROOM || kind == VILLA_ROOM_STUDY
+				|| kind == VILLA_ROOM_TEA || kind == VILLA_ROOM_STUDIO || kind == VILLA_ROOM_VIEW || kind == VILLA_ROOM_DINING || kind == VILLA_ROOM_KITCHEN_DINING;
+			if (!lived) return;
+			HangSomewhere("AcWall", 1.85f);
+			const std::string curtain = Variant("Curtain", 2);
+			for (const Opening& window : windows) {
+				HangOnWall(window.wall, curtain, window.a0 - WidthOf(curtain) * 0.5f - 0.02f, 0.02f, true);
+				HangOnWall(window.wall, curtain, window.a1 + WidthOf(curtain) * 0.5f + 0.02f, 0.02f, true);
+			}
+			const int pictures = Area() < 12.f ? 1 : Area() < 40.f ? 2 : 3;
+			for (int i = 0; i < pictures; i++) HangSomewhere(Variant("WallArt", 4), 0.95f);
 		}
 
 		// ---- 各种房间 ----

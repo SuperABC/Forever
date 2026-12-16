@@ -35,6 +35,7 @@
 - **每个mod单独一组`.h/.cpp/.md`，文件名=mod id**(如`building_residence_high.*`、`zone_residence.*`、`room_shop.*`)，放在对应domain目录下。只有占位mod用`<concept>_basic`(`script_basic`/`scheduler_basic`)。mod id不能等于`<concept>_factory`(如曾经的`component_factory`，后来改名`component_manufacture`/`organization_manufacture`，2026-12-08又按农场/牧场/汉堡厂拆成`component_farm`等)，否则`basic.cpp`里`#include "map/component_factory.h"`会优先命中同目录的这个mod头文件、而不是Dependence的Factory头文件。多个mod共用的辅助函数放`<concept>_common.h/.cpp`(`route_common`/`station_common`/`organization_common`/`service_common`)；各mod自己的`#define`测试配置不共用，各存一份(如`ZONE_KIT_*`在三个园区文件里各一份)，以后各自改。
 - **creator是无捕获lambda**(转成裸函数指针)，deleter同理，见`Dependence/*/*_factory.md`的跨DLL约束。
 - 新增一个默认mod要改这里三处：依赖表(如有)、`GetMod<Concepts>`列表、`RegisterMod<Concepts>`；还要在`config.json`对应的`<concept>_mods`数组里启用。载具的完整流程见`Forever_UE/Tools/Internal/VehicleRig/README.md`。
+- **房间内饰**(2026-12-16)：除`room_villa`外每个房间mod都有`Layout()`，公共房间共用布局库`map/room_furnish.*`(不是mod)，尺寸表`map/room_furniture_catalog.h`由`Tools/Internal/Furniture`生成。新增11个房间：`room_station_lobby`/`room_ticket_hall`/`room_security`/`room_checkin`/`room_arrival`/`room_baggage`/`room_airport_office`/`room_port_hall`/`room_port`/`room_roof`/`room_terrace`，车站、机场、港口、办公楼不再用一堆`room_empty`占位；住宅(别墅除外)、办公、商业楼加了屋顶房间。
 
 ## 依赖关系
 

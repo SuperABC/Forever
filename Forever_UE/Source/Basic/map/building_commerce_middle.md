@@ -39,6 +39,8 @@
 - **露台**：退台2楼的露台、错位叠盒的露台是corridor元素，临空的边是栏板(整面墙只留下面1.1m)；退台3楼和错位叠盒的露台有行人导航点，能走上去；退台2楼的露台只挨着店的外墙，走不上去。
 - **生成**：14个模板由一次性脚本生成(不在仓库里，备份在`Saved/CommerceMiddleLayoutGen/`：`gen_cm.py`生成、`check_cm.py`在多种楼体尺寸×层数下核对几何/楼板/门/行人连通/导航线穿墙、`sheet.py`出图)；墙的标签、外墙窗、走廊临外的墙、楼板、天花板的`roof`都按几何自动推。用户之后在编辑器里手改的话以手改为准，别整套重新生成。
 - **验证**：游戏配置里启用了`building_commerce_middle`(2026-12-07加的)，`small.roadnet`两个种子各7栋，三种布局都出现，route套件0孤立房间。
+- **屋顶房间**(2026-12-16)：三种布局都有，最高的一层换成带上行楼梯的模板，上面再加一层屋面(`preset_commerce_{twinlane,terrace,stack_east,stack_west}_fr`，层高0.4)：四面整面开洞、留约1.1m女儿墙的single(`roof` tag，退化成`room_roof`，component用占位的`component_empty`——用`component_office`会被视频公司当空壳公司认领)，楼梯出口是corridor三面墙加顶的小屋，导航`downstair→小屋门口→房间`接上。`layers`含这一层，电梯只到它下面那层。模板由一次性脚本从标准层推出来，之后以手改的为准。
+- **露台**(2026-12-16，用户要求做成带桌椅、可晒太阳的)：退台2、3楼和错位叠盒2楼起，伸出来的那块由corridor改成single 0，放`room_terrace`(`terrace` tag，`component_empty`)。退台2楼的露台原来走不到，现在联排西端让出4m宽的通道接过去。退台顶层模板由`fu-`换成`fu+`(能上屋顶)。叠盒里被上面盒子盖住的露台不算露天。
 
 ## 依赖关系
 

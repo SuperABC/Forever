@@ -12,6 +12,7 @@
 - **材质(2026-12-09)**：两层layout的tag由`Saved/StationLayoutTags/tag_stations.py`按几何自动打(规则见`building_train_station.md`)：地上外墙`outside_port`、地下那圈墙的外侧`outside_base`、内墙`inside`、一楼天花板`roof`、伸进水里的4条栈桥地面`pier`。`Layout()`配成Megascans材质：地上外墙金属板/红砖/光面混凝土三选一、地下墙长青苔的混凝土、内墙光面混凝土、室内地面(`floorMaterial`)污渍混凝土、屋顶粗混凝土、栈桥木地板。
 - 没有`stationMod`(没有公交船/航线，暂时不建站点)。
 - `config.json`的`building_mods`里要有`"building_port"`才启用；没启用时预设只占位并打警告。
+- **房间**(2026-12-16用户定，以前全是`room_empty`)：0通栈桥的横厅=候船厅`room_port`(船位归入它)，1西北角=售票厅`room_ticket_hall`，3临街主厅=大屏和安检`room_port_hall`，2东北角=超市`room_market`，4=从东北角靠外8m切出来的后仓`room_warehouse`(库存在后仓)，超市和后仓共用一个`component_market`。两个角房和主厅之间的窗改成了门，导航接上。
 
 ## 依赖关系
 

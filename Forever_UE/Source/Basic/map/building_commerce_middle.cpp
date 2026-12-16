@@ -52,26 +52,21 @@ namespace {
 	struct FloorTemplate { const char* name; int rows; };
 	constexpr FloorTemplate kTwinlaneGround{ "preset_commerce_twinlane_fg+", 7 };   // 1楼：北排被入口大厅分成两段
 	constexpr FloorTemplate kTwinlaneMiddle{ "preset_commerce_twinlane_fu+-", 6 };
-	constexpr FloorTemplate kTwinlaneTop{ "preset_commerce_twinlane_fu-", 6 };
 	constexpr FloorTemplate kTerraceFloors[3] = {
-		{ "preset_commerce_terrace_fg+", 7 }, { "preset_commerce_terrace_fu+-", 2 }, { "preset_commerce_terrace_fu-", 1 } };
+		{ "preset_commerce_terrace_fg+", 7 }, { "preset_commerce_terrace_fu+-", 2 }, { "preset_commerce_terrace_fu+", 1 } };
 	constexpr FloorTemplate kStackGround{ "preset_commerce_stack_fg+", 4 };         // 1楼是西盒
 	constexpr FloorTemplate kStackEastMiddle{ "preset_commerce_stack_east_fu+-", 3 };
 	constexpr FloorTemplate kStackWestMiddle{ "preset_commerce_stack_west_fu+-", 3 };
-	constexpr FloorTemplate kStackEastTop{ "preset_commerce_stack_east_fu-", 3 };
-	constexpr FloorTemplate kStackWestTop{ "preset_commerce_stack_west_fu-", 3 };
 
-	FloorTemplate PickTemplate(int plan, int level, int layers) {
-		const bool top = level == layers - 1;
+	FloorTemplate PickTemplate(int plan, int level) {
 		if (plan == PLAN_TERRACE) return kTerraceFloors[level];
 		if (plan == PLAN_STACK) {
 			if (level == 0) return kStackGround;
 			const bool east = level % 2 == 1; // 2、4楼靠东，3、5楼靠西
-			if (top) return east ? kStackEastTop : kStackWestTop;
 			return east ? kStackEastMiddle : kStackWestMiddle;
 		}
 		if (level == 0) return kTwinlaneGround;
-		return top ? kTwinlaneTop : kTwinlaneMiddle;
+		return kTwinlaneMiddle;
 	}
 }
 
@@ -118,7 +113,7 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 	}
 	// 材质：外墙每栋随机两种不一样的，临街立面(outside_*_front)用点缀、其余用主体；地面全用同一种——没标签的室内地面走楼层资产floorMaterial，
 	// 露台(terrace)、错位叠盒1楼悬挑下的人行地面(pavement)走标签，楼体四周的空地(gapMaterial)也是它。
-	// 室内墙(inside_*)和天花板(roof和没标签的)不登记，退回默认材质。
+	// 室内墙(inside_*)和没标签的天花板不登记，退回默认材质；屋面(roof)和地面同一种。
 	const int mainIndex = GetRandom(kWallMaterialCount);
 	const int accentIndex = (mainIndex + 1 + GetRandom(kWallMaterialCount - 1)) % kWallMaterialCount;
 	const std::string mainMaterial = MegascansMaterial(kWallMaterials[mainIndex]);
@@ -148,16 +143,26 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 
 	// 店铺按tag分配(2026-12-09)，每间各自抽、用抽到的房间自己的component(每间一家店)：顶层是餐厅(restaurant tag)，其余是商店(shop tag)。
 	for (int level = 0; level < layers; level++) {
-		const FloorTemplate floor = PickTemplate(plan, level, layers);
+		const FloorTemplate floor = PickTemplate(plan, level);
 		AssignFloor(level, floor.name, direction, assets);
 		const bool restaurant = level == layers - 1;
 		for (int row = 0; row < floor.rows; row++) {
 			ArrangeRowTag(level, row, restaurant ? "restaurant" : "shop", kShopAcreage, restaurant ? "room_restaurant" : "room_shop");
 		}
+		// 退台2、3楼和错位叠盒2楼起，伸出来的那块露台是single 0：桌椅躺椅，喝茶晒太阳。
+		if (level > 0 && plan != PLAN_TWINLANE) AssignRoomTag(level, 0, "terrace", "room_terrace", "component_empty", 0);
 	}
 	for (int shaft = 0; shaft < kElevatorShafts; shaft++) {
 		AssignElevator(shaft, 0, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
+	SetSurfaceMaterial("roof", floorMaterial);
+	const char* roofTemplate = plan == PLAN_TERRACE ? "preset_commerce_terrace_fr" : plan == PLAN_TWINLANE ? "preset_commerce_twinlane_fr"
+		: (layers - 1) % 2 == 1 ? "preset_commerce_stack_east_fr" : "preset_commerce_stack_west_fr"; // 叠盒：看最上面那个盒子靠哪边
+	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
+	floorHeights.push_back(0.4f);
+	AssignFloor(layers, roofTemplate, direction, assets);
+	AssignRoomTag(layers, 0, "roof", "room_roof", "component_empty", 0);
+	layers++;
 }
 
 void CommerceMiddleBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

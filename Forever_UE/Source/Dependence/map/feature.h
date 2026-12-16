@@ -178,6 +178,11 @@ struct RoomOpening {
 	std::string tag; // 门洞的tag(如"home")，窗为空
 };
 
+// 房间局部系里的一块矩形(米)。
+struct RoomArea {
+	float u0 = 0.f, u1 = 0.f, v0 = 0.f, v1 = 0.f;
+};
+
 // Core在调RoomMod::Layout时交给房间mod的几何信息(米)：房间局部矩形width(u轴)x depth(v轴)，层高，门窗洞。
 struct RoomLayoutInfo {
 	float width = 0.f;  // u轴长(米)
@@ -185,6 +190,10 @@ struct RoomLayoutInfo {
 	float height = 0.f; // 层高(米)
 	std::vector<RoomOpening> doors;
 	std::vector<RoomOpening> windows;
+	// 房间范围里不能摆东西的地方：楼梯/电梯/坡道(本层的，以及下一层通上来的楼梯/坡道洞口)、地板洞口、停车位、
+	// 夹在房间里的走廊(比如屋顶上的楼梯间)。已裁到房间范围内，可能互相重叠。
+	std::vector<RoomArea> blocked;
+	bool openAir = false; // 露天(屋顶、露台)：头顶没有天花板，家具可以高过height
 };
 
 // 房间mod放置的一件家具(RoomMod::AddFurniture记录)，位置是房间局部系(米，原点在房间角上)，

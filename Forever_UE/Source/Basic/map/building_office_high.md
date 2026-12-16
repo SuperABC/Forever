@@ -28,6 +28,8 @@
 - 面积/`GetPower`不变(8000~16000，只在`AREA_OFFICE_HIGH`)。
 
 - **办公室按office tag分配(2026-12-09)**：所有办公室用`AssignRoomTag`/`ArrangeRowTag`按`office` tag逐间抽房间(退化成`room_office`)，**每层一个`component_office`**(componentId=层号)，一层的各种办公房间归同一家公司；组织按`roomTag`认它们(见`organization_video_company.md`)。地下停车场归最低一层有办公室的那家(L型1楼id 0、T型和中密度2楼id 1)。
+- **屋顶房间**(2026-12-16)：最高的一层换成带上行楼梯的模板，上面再加一层屋面(`preset_common_lshape_fr、preset_office_t_fr`，层高0.4)：四面整面开洞、留约1.1m女儿墙的single(`roof` tag，退化成`room_roof`，component用占位的`component_empty`——用`component_office`会被视频公司当空壳公司认领)，楼梯出口是corridor三面墙加顶的小屋，导航`downstair→小屋门口→房间`接上。`layers`含这一层，电梯只到它下面那层。模板由一次性脚本从标准层推出来，之后以手改的为准。
+  L型的`fr`保留原来的方框，加了三间：方框底下的转角(有顶，不算露天)、北翼、西翼；底座塔楼核心筒在正中，分南北两间。顶层由`fu-`换成`fu+-`。塔楼2楼外圈的低屋顶没做。
 
 ## 依赖关系
 

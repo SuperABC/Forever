@@ -60,17 +60,19 @@ void TrainStationBuilding::Layout(int& direction, const Quad& quad,
 	SetSurfaceMaterial("floor", MegascansMaterial(kFloor));
 	SetSurfaceMaterial("roof", MegascansMaterial(kRoof));
 	SetSurfaceMaterial("pavement", MegascansMaterial(kPavement));
-	// 1楼大厅fg+(4间空房)+2楼fl+-+3楼fu-(南北两间候车室)，三层各有4台电梯，没有地下层
+	// 1楼大厅fg+(东翼超市+后仓、西翼售票厅、南北门厅安检、正中大堂)+2楼fl+-+3楼fu-(南北两间候车厅)，三层各有4台电梯，没有地下层
 	AssignFloor(0, "preset_station_train_fg+", direction, assets);
 	AssignFloor(1, "preset_station_train_fl+-", direction, assets);
 	AssignFloor(2, "preset_station_train_fu-", direction, assets);
-	AssignRoom(0, 0, "room_empty", kComponent, kComponentId);
-	AssignRoom(0, 1, "room_empty", kComponent, kComponentId);
-	AssignRoom(0, 2, "room_empty", kComponent, kComponentId);
-	AssignRoom(0, 3, "room_empty", kComponent, kComponentId);
+	AssignRoom(0, 0, "room_market", "component_market", 0);       // 东翼：超市，后仓是single 5(库存在后仓，没有它就没货卖)
+	AssignRoom(0, 5, "room_warehouse", "component_market", 0);
+	AssignRoom(0, 1, "room_ticket_hall", kComponent, kComponentId);
+	AssignRoom(0, 2, "room_security", kComponent, kComponentId);
+	AssignRoom(0, 3, "room_security", kComponent, kComponentId);
+	AssignRoom(0, 4, "room_station_lobby", kComponent, kComponentId);
 	// 3楼南北两个大厅是候车室(2026-12-11从corridor改成single)，新手教学导航到这里(地址后缀" 20000"=3楼第一间)。
-	AssignRoom(2, 0, "room_empty", kComponent, kComponentId);
-	AssignRoom(2, 1, "room_empty", kComponent, kComponentId);
+	AssignRoom(2, 0, "room_train_station", kComponent, kComponentId);
+	AssignRoom(2, 1, "room_train_station", kComponent, kComponentId);
 	AssignElevator(0, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	AssignElevator(1, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	AssignElevator(2, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });

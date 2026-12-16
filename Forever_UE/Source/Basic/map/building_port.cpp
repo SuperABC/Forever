@@ -10,7 +10,6 @@ namespace {
 	// preset_station_ship_fg.layout里船位(parkings)的个数。
 	constexpr int kBoatSlotCount = 8;
 	// preset_station_ship_fg.layout里single(房间)的个数。
-	constexpr int kSingleCount = 4;
 
 	// 材质(2026-12-09)：layout的tag由Saved/StationLayoutTags/tag_stations.py按几何自动打。地上外墙(outside_port)随机一种，
 	// 地下插进水里那一圈墙(outside_base)长青苔的混凝土；内墙(inside)光面混凝土；室内地面污渍混凝土；屋顶(roof)粗混凝土；
@@ -63,10 +62,13 @@ void PortBuilding::Layout(int& direction, const Quad& quad,
 	SetSurfaceMaterial("pier", MegascansMaterial(kPier));
 	AssignFloor(-1, "preset_station_ship_bg", direction, assets);
 	AssignFloor(0, "preset_station_ship_fg", direction, assets);
-	// 一楼4个single(preset_station_ship_fg的singles 0~3)都是空房间；船位归入0号。
-	for (int singleIndex = 0; singleIndex < kSingleCount; singleIndex++) {
-		AssignRoom(0, singleIndex, "room_empty", kComponent, kComponentId);
-	}
+	// 一楼5个single(preset_station_ship_fg)：0通栈桥的横厅=候船厅(船位归入它)、1西北角=售票厅、3临街主厅=大屏和安检、
+	// 2东北角=超市、4是它的后仓(库存在后仓，没有它就没货卖)。
+	AssignRoom(0, 0, "room_port", kComponent, kComponentId);
+	AssignRoom(0, 1, "room_ticket_hall", kComponent, kComponentId);
+	AssignRoom(0, 3, "room_port_hall", kComponent, kComponentId);
+	AssignRoom(0, 2, "room_market", "component_market", 0);
+	AssignRoom(0, 4, "room_warehouse", "component_market", 0);
 	// 8个船位(fg layout的parkings 0~7)都归入这间小房；stocked：开局每个船位停一艘船(船没有主人，不走grant_vehicle)。
 	// spacing=-1=整个矩形一个船位，矩形多大都只停一艘。offRoad：船位在水里，不接公路(layout里没有车行连接)。
 	for (int parkingIndex = 0; parkingIndex < kBoatSlotCount; parkingIndex++) {

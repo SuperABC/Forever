@@ -114,6 +114,15 @@ void FarmBuilding::Layout(int& direction, const Quad& quad,
 	assets.wallMaterial = "/Game/Asset/Building/Material/White.White";
 	AssignFloor(0, kHutLayout, direction, assets);
 	AssignRoom(0, 0, kFarmRoom, kComponent, kComponentId);
+
+	// 空调外机：贴着小屋背面(南墙)外侧、靠西角，坐在室外地面上(空地的板比层底高2cm单位=20cm)。屋里的挂机由房间mod摆。
+	DecorationSpec outdoor;
+	outdoor.meshPath = "/Game/Asset/Room/Mesh/AcOutdoor.AcOutdoor";
+	outdoor.position = PointParams{ 0.f, 0.13f, 1.f, 0.034f };
+	outdoor.z = 0.02f;
+	outdoor.yaw = 90.f; // 正面朝南(离开墙)
+	outdoor.scaleX = outdoor.scaleY = outdoor.scaleZ = 1.5f;
+	AddDecoration(outdoor);
 }
 
 void FarmBuilding::LayoutTrees(const Quad& quad, const std::unordered_map<int, Road*>& boundaryRoads) {

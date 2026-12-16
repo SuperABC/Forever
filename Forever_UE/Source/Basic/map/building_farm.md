@@ -15,6 +15,7 @@
 - **材质**：外墙(`outside_hut`)在`Mud_Wall`/`Old_Plaster_Wall`/`Roughcast_Wall`/`Stucco`四种Megascans/Building里随机一种，屋顶固定`Rough_Concrete`。小屋以外的室外地面(`gapMaterial`)铺`Soil_ompjR0`(2026-12-08用户下载补齐)。
 - **灌木田**(`LayoutTrees`)：用`Layout`存下的`facing`和小屋矩形(朝北坐标系，植被进存档、读档不再调`LayoutTrees`，所以不用存)。每个农场整块田只种一种变体(A~J随机)；田离地块边`kFieldMargin=0.3`，离小屋`kHutClearance=0.3`。行方向随机(沿街或垂直于街)，株距=`max(冠径*1.1, 0.1)`，行距=株距+`kRowPath=0.1`，行在田里居中；和小屋避让区相交的行切成两段。每段一个`AddTreeLine`，Core的`Vegetation`给每株随机朝向和缩放抖动。
 - **灌木资产**：`/Game/3rdParty/European_Spindle_wk1ncbxja/Low/wk1ncbxja_tier_3/StaticMeshes/SM_wk1ncbxja_Var{A..J}`。2026-12-08原地减面：A B C D E J 用资产自带的LOD1当唯一一级，F G H I 只留LOD0，然后开Nanite(保持面积)。材质：原`MI_wk1ncbxja`挂在Fab插件的`/Fab/Materials/Standard/M_MS_Foliage`上(没开Nanite/ISM使用标记、插件目录存不进去，游戏里显示不出材质)，改挂项目里新建的`Materials/M_wk1ncbxja_Foliage`(遮罩+双面植被，`BaseColorTexture`底色×`Tint`，`Mask`=ORT：R不透明度遮罩/G粗糙度/B透射×`TranslucencyStrength`；风摆读苔藓树同一张`MPC_Wind`，按离根高度`saturate(h/WindHeight=150cm)^2`加权，幅度=`WindStrength×WindScale(0.25)`，参数都能在MI里调)；网格第二个槽(原广告牌LOD用的`MI_wk1ncbxja_Billboard`)也指向`MI_wk1ncbxja`，广告牌MI和贴图现在没人用。`kPlants`里的半径是各变体包围盒XY半长的较大值(地图单位)，换资产要跟着改。渲染设置(剔除距离/投影/碰撞)由UE植被组件按网格大小统一定，见`Source/Forever/Framework/ForeverVegetationFrameworkComponent.md`。
+- **空调外机**(2026-12-16，用户要求)：小屋背面墙外靠西角放一台`AcOutdoor`(`AddDecoration`)，屋里的挂机由`room_farm`摆。
 
 ## 依赖关系
 

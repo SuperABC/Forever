@@ -61,6 +61,9 @@
 // 才能在被推出房间时收到EndOverlap。和下一层房间盒顶面(缩了ROOM_COLLISION_MARGIN)之间仍隔着6cm。
 #define ROOM_FLOOR_MARGIN_CM 1.f
 
+// 地板/天花板slab的厚度(地图单位，照抄老工程Ceiling/Ground的0.02f)。铺slab、坡道的摆放高度、家具落在地板面上都要用。
+static constexpr float kSlabThickness = 0.02f;
+
 using namespace std;
 
 namespace {
@@ -273,6 +276,7 @@ void ABuildingElement::EndPlay(const EEndPlayReason::Type EndPlayReason) {
 void ABuildingElement::BuildShell() {
 	// 整栋楼所有楼层一次建完，实例都排进框架组件合并的ISM；全城最后一栋建完时框架一次性提交。
 	for (int32 i = 0; i < nearFloorCount; i++) BuildFloorSection(i, /*shell=*/true, /*extras=*/false);
+	BuildOpenAirFurniture();
 	if (framework.IsValid()) framework->NotifyShellBuilt();
 }
 
@@ -689,9 +693,6 @@ void ABuildingElement::BuildFloorSection(int32 floorIndex, bool shell, bool extr
 	float rotation = building->GetRotation();
 	auto& slot = nearComponentsByFloor[floorIndex];
 	if (extras) BuildRoomCollisionBoxes(level);
-
-	// 地板/天花板slab的厚度(地图单位，照抄老工程Ceiling/Ground的0.02f)。坡道的摆放高度和下面铺slab都要用。
-	constexpr float kSlabThickness = 0.02f;
 
 	// 楼梯/坡道：井道墙体(和corridor/single/row同一套BuildWallsForElement，属于外壳)+按该层资产指定的
 	// 3D网格摆一个实体(extras，只近处)；电梯只有井道墙体，不摆网格(轿厢和门口触发盒单独由BuildElevatorsForBuilding
@@ -1152,20 +1153,45 @@ void ABuildingElement::ClearNearSections() {
 	nearFurnitureISM.Empty();
 }
 
+float ABuildingElement::GetFurnitureBaseZ(int32 level) const {
+	// Core的家具z从层底起算；地板slab的上表面比层底高出板厚减去下移量，建了外壳的楼层要抬这么多，家具才站在地板上。
+	const FloorLayoutSpec* spec = building ? building->GetFloorSpec(level) : nullptr;
+	const bool hasSlab = !spec || spec->assets.buildShell;
+	return BUILDING_HEIGHT_EPSILON + (hasSlab ? kSlabThickness * BUILDING_WORLD_SCALE - BUILDING_SLAB_Z_SHIFT : 0.f);
+}
+
+FTransform ABuildingElement::FurnitureTransform(const DecorationInstance& item, float baseZ) {
+	return FTransform(FRotator(item.pitch, FMath::RadiansToDegrees(item.yaw), item.roll),
+		FVector(item.x * BUILDING_WORLD_SCALE, item.y * BUILDING_WORLD_SCALE, baseZ + item.z * BUILDING_WORLD_SCALE),
+		FVector(item.scaleX, item.scaleY, item.scaleZ));
+}
+
+void ABuildingElement::BuildOpenAirFurniture() {
+	if (!building || !framework.IsValid()) return;
+	const FVector2D cell(building->GetPosX(), building->GetPosY());
+	for (Room* room : building->GetRooms()) {
+		if (!room || !room->IsOpenAir()) continue;
+		const float baseZ = GetFurnitureBaseZ(room->GetLayer());
+		for (const DecorationInstance& item : room->GetFurniture()) {
+			framework->QueueShellProp(cell, FurnitureTransform(item, baseZ), UTF8_TO_TCHAR(item.meshPath.c_str()));
+		}
+	}
+}
+
 void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 	if (!building || !framework.IsValid()) return;
 	const int32 level = floorIndex - building->GetBasementCount();
+	const float baseZ = GetFurnitureBaseZ(level);
 
 	// 先按mesh聚合这一层所有房间的家具，再每种mesh一次AddInstances(批量，只重建一次树)。
 	TMap<FString, TArray<FTransform>> transformsByMesh;
 	for (Room* room : building->GetRooms()) {
 		if (!room || room->GetLayer() != level) continue;
-		for (const DecorationInstance& item : room->GetFurniture()) {
-			transformsByMesh.FindOrAdd(UTF8_TO_TCHAR(item.meshPath.c_str())).Add(FTransform(
-				FRotator(item.pitch, FMath::RadiansToDegrees(item.yaw), item.roll),
-				FVector(item.x * BUILDING_WORLD_SCALE, item.y * BUILDING_WORLD_SCALE,
-					BUILDING_HEIGHT_EPSILON + item.z * BUILDING_WORLD_SCALE),
-				FVector(item.scaleX, item.scaleY, item.scaleZ)));
+		// 露天房间的家具跟外壳一起常驻(BuildOpenAirFurniture)，不在近处LOD里。
+		if (!room->IsOpenAir()) {
+			for (const DecorationInstance& item : room->GetFurniture()) {
+				transformsByMesh.FindOrAdd(UTF8_TO_TCHAR(item.meshPath.c_str())).Add(FurnitureTransform(item, baseZ));
+			}
 		}
 		// 固定物品(床之类，没有AssetMod、不会被捡走/销毁)：显示和阻挡跟家具一起建，地面摆位是世界坐标(地图单位、度)。
 		// 弹选项的触发盒不在这里，进了这个房间才由物品组件挂上(UForeverAssetFrameworkComponent)。
@@ -1176,8 +1202,7 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 			asset->GetMeshScale3(scaleX, scaleY, scaleZ);
 			transformsByMesh.FindOrAdd(UTF8_TO_TCHAR(asset->GetMeshPath().c_str())).Add(FTransform(
 				FRotator(ground.pitch, ground.yaw, ground.roll),
-				FVector(ground.x * BUILDING_WORLD_SCALE, ground.y * BUILDING_WORLD_SCALE,
-					BUILDING_HEIGHT_EPSILON + ground.z * BUILDING_WORLD_SCALE),
+				FVector(ground.x * BUILDING_WORLD_SCALE, ground.y * BUILDING_WORLD_SCALE, baseZ + ground.z * BUILDING_WORLD_SCALE),
 				FVector(scaleX, scaleY, scaleZ)));
 		}
 	}
@@ -1197,11 +1222,9 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 			ism->SetMobility(EComponentMobility::Static);
 			// 碰撞存在网格资产里(简单碰撞的Box，Tools/Internal/Furniture/make_furniture.py里和外形一起定、import_furniture.py写进资产)，
 			// 每个实例各自带着资产的盒子挡人。资产里没有碰撞盒的(地毯这类薄片)不开碰撞。
-			const UBodySetup* bodySetup = mesh->GetBodySetup();
-			if (bodySetup && bodySetup->AggGeom.GetElementCount() > 0) FurnitureCollision::ApplyBlockingResponse(ism); // 挡人/物理物体/射线/相机
-			else ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			FurnitureCollision::Apply(ism); // 挡人/物理物体/射线/相机
 			ism->SetGenerateOverlapEvents(false);
-			ism->SetCastShadow(false); // 室内小件，省阴影开销
+			ism->SetCastShadow(framework->GetIndoorFurnitureShadow());
 			ism->RegisterComponent();
 			AddInstanceComponent(ism);
 			nearFurnitureISM.Add(pair.Key, ism);
@@ -1333,7 +1356,7 @@ void ABuildingElement::Tick(float DeltaTime) {
 				if (!room) continue;
 				bool hasFixture = false;
 				for (const auto& [name, asset] : room->GetAssets()) hasFixture |= asset && asset->IsFixture() && !asset->GetMeshPath().empty();
-				if (!room->GetFurniture().empty() || hasFixture) levelsWithFurniture.Add(room->GetLayer());
+				if ((!room->GetFurniture().empty() && !room->IsOpenAir()) || hasFixture) levelsWithFurniture.Add(room->GetLayer());
 			}
 			for (int32 i = 0; i < nearFloorCount; i++) {
 				if (levelsWithFurniture.Contains(i - building->GetBasementCount())) {

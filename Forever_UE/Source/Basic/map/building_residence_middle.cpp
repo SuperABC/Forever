@@ -93,6 +93,7 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 
 	// side各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
 	SetSurfaceMaterial("outside_side", MegascansMaterial("Mud_Wall_tiikebxn"));
+	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
 	SetSurfaceMaterial("outside_gate", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
 	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
 	SetSurfaceMaterial("pavement", MegascansMaterial("Old_Road_pkigU0"));
@@ -103,11 +104,11 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 	const int copies = doubled ? 2 : 1;
 	const std::string prefix = doubled ? "preset_residence_side2_" : "preset_residence_side_";
 
-	// 1楼fg+，顶层fu-，中间fu+-；每份8个single、4个电梯井道，电梯贯穿全楼。
+	// 1楼fg+，往上都是fu+-(顶层的楼梯通屋顶)；每份8个single、4个电梯井道，电梯贯穿全楼。
 	FloorAssetSpec assets;
 	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line"; // 直跑楼梯，不用默认的Stair_Return
 	for (int level = 0; level < layers; level++) {
-		const char* suffix = level == 0 ? "fg+" : level == layers - 1 ? "fu-" : "fu+-";
+		const char* suffix = level == 0 ? "fg+" : "fu+-";
 		AssignFloor(level, prefix + suffix, direction, assets);
 		for (int slot = 0; slot < 8 * copies; slot++) {
 			AssignRoomTag(level, slot, "flat", "room_flat", kComponent, kComponentId);
@@ -116,6 +117,11 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 	for (int elevator = 0; elevator < 4 * copies; elevator++) {
 		AssignElevator(elevator, 0, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
+	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
+	floorHeights.push_back(0.4f);
+	AssignFloor(layers, prefix + "fr", direction, assets);
+	AssignRoomTag(layers, 0, "roof", "room_roof", "component_empty", 0);
+	layers++;
 }
 
 void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
@@ -155,6 +161,7 @@ void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
 
 	// nshape各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
 	SetSurfaceMaterial("outside_periphery", MegascansMaterial("Thai_Brick_Wall_tgshdjwk"));
+	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
 	SetSurfaceMaterial("outside_entrance", MegascansMaterial("Red_Brick_Wall_tgzpcj3bw"));
 	SetSurfaceMaterial("outside_stair", MegascansMaterial("Old_Plaster_Wall_tihgbicfw"));
 	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Old_Plaster_Wall_tihgbicfw"));
@@ -181,6 +188,11 @@ void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
 	for (int elevator = 0; elevator < 2; elevator++) {
 		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
+	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
+	floorHeights.push_back(0.4f);
+	AssignFloor(layers, "preset_residence_nshape_fr", direction);
+	for (int slot = 0; slot < 3; slot++) AssignRoomTag(layers, slot, "roof", "room_roof", "component_empty", 0);
+	layers++;
 }
 
 void ResidenceMiddleBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

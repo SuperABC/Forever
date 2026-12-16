@@ -77,6 +77,7 @@
 ## Tick
 
 生成完成之后每帧：`player->Tick`推进全局时钟 → `UpdateSystemTime`写系统变量 → 左上角固定key=9000显示游戏时间 → `UpdateSky` → 天气(先`ConsumeChanged`广播`weather_change`，再`UpdateWeather`，
+- **露天房间照样淋雨**(2026-12-16)：判断玩家在不在室内用"当前房间存在且`!Room::IsOpenAir()`"，屋顶、露台、没有顶的装卸场算室外。
 **必须在`UpdateWind`之前**，风的倍数由它写入) → `UpdateWind` → `UpdateLamps` → 调度。
 
 调度：`crossedDay = bIsFirstTick || player->CrossDay()`(开局当天时钟刚设好，不会天然跨天，第一帧强制当作跨天，否则第一天的Job/Organization调度表永远生成不出来)。

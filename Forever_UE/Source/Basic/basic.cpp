@@ -166,6 +166,17 @@
 #include "society/organization_market.h"
 #include "society/job_market_saler.h"
 #include "map/room_barber.h"
+#include "map/room_terrace.h"
+#include "map/room_roof.h"
+#include "map/room_port.h"
+#include "map/room_port_hall.h"
+#include "map/room_airport_office.h"
+#include "map/room_baggage.h"
+#include "map/room_arrival.h"
+#include "map/room_checkin.h"
+#include "map/room_security.h"
+#include "map/room_ticket_hall.h"
+#include "map/room_station_lobby.h"
 #include "map/component_barber.h"
 #include "society/organization_barber.h"
 #include "society/job_barber.h"
@@ -234,22 +245,22 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 
 		// 按tag分配的房间(2026-12-09)：抽到的房间不算依赖，只依赖每个tag的退化房间(flat→room_flat、shop→room_shop、restaurant→room_restaurant、
 		// stall→room_stall、office→room_office)；不给component时用的是房间自带的component，由房间自己声明依赖。
-		{ ResidenceHighBuilding::GetId(), { ResidenceComponent::GetId(), MeetingComponent::GetId(), FlatRoom::GetId(), RestaurantRoom::GetId(), MeetingRoom::GetId(), ParkingRoom::GetId(), BalconyRoom::GetId() } }, // flat/restaurant tag；地下室停车库；twin的1/2楼single是党派会议室；array的4~7号single是阳台
-		{ ResidenceMiddleBuilding::GetId(), { ResidenceComponent::GetId(), FlatRoom::GetId() } }, // side/nshape
+		{ ResidenceHighBuilding::GetId(), { ResidenceComponent::GetId(), MeetingComponent::GetId(), FlatRoom::GetId(), RestaurantRoom::GetId(), MeetingRoom::GetId(), ParkingRoom::GetId(), BalconyRoom::GetId(), RoofRoom::GetId(), kComponentEmpty } }, // flat/restaurant tag；地下室停车库；twin的1/2楼single是党派会议室；array的4~7号single是阳台
+		{ ResidenceMiddleBuilding::GetId(), { ResidenceComponent::GetId(), FlatRoom::GetId(), RoofRoom::GetId(), kComponentEmpty } }, // side/nshape，屋顶一间设备房(挂占位component)
 		{ ResidenceLowBuilding::GetId(), { ResidenceComponent::GetId(), VillaRoom::GetId(), kRoomEmpty } }, // 八套别墅选一套，客厅是room_villa(住人)，其余房间(含车库)是空房
-		{ CommerceHighBuilding::GetId(), { ShopRoom::GetId(), RestaurantRoom::GetId(), ParkingRoom::GetId(), kComponentEmpty } }, // 商场(shop/restaurant tag，B1餐厅；地下停车挂占位component)；放不下商场时的双内街小楼也只用商店和餐厅
-		{ CommerceMiddleBuilding::GetId(), { ShopRoom::GetId(), RestaurantRoom::GetId() } }, // 双内街/退台/错位叠盒(shop/restaurant tag)，顶层餐厅
+		{ CommerceHighBuilding::GetId(), { ShopRoom::GetId(), RestaurantRoom::GetId(), ParkingRoom::GetId(), kComponentEmpty, RoofRoom::GetId() } }, // 商场(shop/restaurant tag，B1餐厅；地下停车挂占位component)；放不下商场时的双内街小楼也只用商店和餐厅
+		{ CommerceMiddleBuilding::GetId(), { ShopRoom::GetId(), RestaurantRoom::GetId(), RoofRoom::GetId(), TerraceRoom::GetId(), kComponentEmpty } }, // 双内街/退台/错位叠盒(shop/restaurant tag)，顶层餐厅
 		{ CommerceLowBuilding::GetId(), { MarketComponent::GetId(), MarketRoom::GetId(), WarehouseRoom::GetId(), ParkingRoom::GetId(), StallRoom::GetId() } }, // 超市(room_market+仓库+地下停车，整栋一个component_shop)/路边摊(stall tag)
 		{ FarmBuilding::GetId(), { FarmComponent::GetId(), FarmRoom::GetId() } },
 		{ RanchBuilding::GetId(), { RanchComponent::GetId(), RanchRoom::GetId() } },
 		{ StorageSolidBuilding::GetId(), { StorageComponent::GetId(), SolidStorageRoom::GetId(), kRoomEmpty } }, // 固体仓库：一排库房+装卸场货车车位挂在没墙的空房上(2026-12-08)
 		{ BurgerFactoryBuilding::GetId(), { BurgerFactoryComponent::GetId(), BurgerFactoryRoom::GetId(), ParkingRoom::GetId() } }, // 汉堡厂：地下车库+地上2~4层车间(2026-12-08)
-		{ OfficeLowBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId(), kRoomEmpty } }, // 地下室停车库；占位房间槽
-		{ OfficeHighBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId() } }, // L型/底座塔楼，地下停车库(2026-12-08)
-		{ OfficeMiddleBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId() } }, // 通用T型楼，放得下就带地下停车场(2026-12-08)
-		{ TrainStationBuilding::GetId(), { TrainStationComponent::GetId(), TrainStationRoom::GetId(), kRoomEmpty } }, // 占位房间槽
-		{ AirportBuilding::GetId(), { AirportComponent::GetId(), kRoomEmpty } }, // 房间先全是空房(room_airport暂不用)
-		{ PortBuilding::GetId(), { PortComponent::GetId(), kRoomEmpty } }, // 港口：一间小空房，船位见building_port.cpp
+		{ OfficeLowBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId(), kRoomEmpty, TerraceRoom::GetId(), kComponentEmpty } }, // 地下室停车库；两个门厅是空房；屋顶是露台
+		{ OfficeHighBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId(), RoofRoom::GetId(), kComponentEmpty } }, // L型/底座塔楼，地下停车库(2026-12-08)
+		{ OfficeMiddleBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId(), RoofRoom::GetId(), kComponentEmpty } }, // 通用T型楼，放得下就带地下停车场(2026-12-08)
+		{ TrainStationBuilding::GetId(), { TrainStationComponent::GetId(), TrainStationRoom::GetId(), StationLobbyRoom::GetId(), TicketHallRoom::GetId(), SecurityRoom::GetId(), MarketComponent::GetId(), MarketRoom::GetId(), WarehouseRoom::GetId() } }, // 候车厅、大堂、售票厅、安检、东翼超市(带后仓)
+		{ AirportBuilding::GetId(), { AirportComponent::GetId(), AirportRoom::GetId(), CheckinRoom::GetId(), SecurityRoom::GetId(), ArrivalRoom::GetId(), BaggageRoom::GetId(), AirportOfficeRoom::GetId(), kRoomEmpty } }, // 候机厅、值机、安检、出站口、行李提取、员工办公室；停机库和过渡区是空房
+		{ PortBuilding::GetId(), { PortComponent::GetId(), PortRoom::GetId(), PortHallRoom::GetId(), TicketHallRoom::GetId(), MarketComponent::GetId(), MarketRoom::GetId(), WarehouseRoom::GetId() } }, // 候船厅、主厅、售票厅、超市(带后仓)，船位见building_port.cpp
 
 
 		// 带tag的房间：被建筑按tag抽中、建筑又没给component时，用房间自己声明的component，缺了就建不出来。
@@ -667,7 +678,8 @@ extern "C" __declspec(dllexport) void* GetModRooms() {
 	static vector<string> mods = {
 		FlatRoom::GetId(), OfficeRoom::GetId(), ShopRoom::GetId(), RestaurantRoom::GetId(), WarehouseRoom::GetId(), SolidStorageRoom::GetId(), ParkingRoom::GetId(),
 		FarmRoom::GetId(), RanchRoom::GetId(), BurgerFactoryRoom::GetId(),
-		TrainStationRoom::GetId(), AirportRoom::GetId(), MeetingRoom::GetId(), BalconyRoom::GetId(), VillaRoom::GetId(), MarketRoom::GetId(), StallRoom::GetId(), BarberRoom::GetId(), BeautyRoom::GetId(), PhotoRoom::GetId(), PhoneRoom::GetId(), MassageRoom::GetId(), BookstoreRoom::GetId(), CheapClothingRoom::GetId(), LuxuryClothingRoom::GetId() };
+		TrainStationRoom::GetId(), AirportRoom::GetId(), MeetingRoom::GetId(), BalconyRoom::GetId(), VillaRoom::GetId(), MarketRoom::GetId(), StallRoom::GetId(), BarberRoom::GetId(), BeautyRoom::GetId(), PhotoRoom::GetId(), PhoneRoom::GetId(), MassageRoom::GetId(), BookstoreRoom::GetId(), CheapClothingRoom::GetId(), LuxuryClothingRoom::GetId(), StationLobbyRoom::GetId(),
+		TicketHallRoom::GetId(), SecurityRoom::GetId(), CheckinRoom::GetId(), ArrivalRoom::GetId(), BaggageRoom::GetId(), AirportOfficeRoom::GetId(), PortHallRoom::GetId(), PortRoom::GetId(), RoofRoom::GetId(), TerraceRoom::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModRooms(RoomFactory* factory) {
@@ -727,6 +739,41 @@ extern "C" __declspec(dllexport) void RegisterModRooms(RoomFactory* factory) {
 		[](const std::string&) -> RoomMod* { return new StallRoom(); },
 		[](RoomMod* m) { delete m; },
 		&StallRoom::GetTags, &StallRoom::GetComponent);
+	factory->RegisterRoom(StationLobbyRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new StationLobbyRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(TicketHallRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new TicketHallRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(SecurityRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new SecurityRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(CheckinRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new CheckinRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(ArrivalRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new ArrivalRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(BaggageRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new BaggageRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(AirportOfficeRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new AirportOfficeRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(PortHallRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new PortHallRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(PortRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new PortRoom(); },
+		[](RoomMod* m) { delete m; });
+	factory->RegisterRoom(RoofRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new RoofRoom(); },
+		[](RoomMod* m) { delete m; },
+		&RoofRoom::GetTags, nullptr);
+	factory->RegisterRoom(TerraceRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new TerraceRoom(); },
+		[](RoomMod* m) { delete m; },
+		&TerraceRoom::GetTags, nullptr);
 	factory->RegisterRoom(BarberRoom::GetId(),
 		[](const std::string&) -> RoomMod* { return new BarberRoom(); },
 		[](RoomMod* m) { delete m; },

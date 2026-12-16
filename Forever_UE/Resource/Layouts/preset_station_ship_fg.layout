@@ -9,149 +9,166 @@
 		{"rect": [0.6, -0.2, 0.5, 0, 0.6, 0.2, 1, 0], "tag": "pier"},
 		{"rect": [0.8, -0.2, 0.5, 0, 0.8, 0.2, 1, 0], "tag": "pier"},
 	],
-	"singles": [{
-		"rect": [0, 0, 0.3, 0, 1, 0, 0.5, 0],
-		"direction": 2,
-		"wallTags": {"0":{"east":"inside","south":"outside_port","west":"outside_port","north":"outside_port"},"1":{"east":"outside_port","south":"outside_port","west":"inside","north":"outside_port"},"2":{"east":"inside","south":"inside","west":"inside","north":"inside"},"3":{"east":"outside_port","south":"outside_port","west":"outside_port","north":"inside"}},
-		"doors": [
-			{
-				"direction": 2,
-				"positions": [
-					[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
-				],
-			},
-			{
-				"direction": 3,
-				"positions": [
-					[0.2, -0.2, 0, 0.1, 0.2, 0.2, 1, 0],
-					[0.4, -0.2, 0, 0.1, 0.4, 0.2, 1, 0],
-					[0.6, -0.2, 0, 0.1, 0.6, 0.2, 1, 0],
-					[0.8, -0.2, 0, 0.1, 0.8, 0.2, 1, 0],
-				],
-			},
-		],
-		"windows": [
-			{
-				"direction": 0,
-				"positions": [
-					[0.3, 0, 0, 0.1, 0.7, 0, 1, -0.1],
-				],
-			},
-			{
-				"direction": 1,
-				"positions": [
-					[0.3, 0, 0, 0.1, 0.7, 0, 1, -0.1],
-				],
-			},
-		],
-	},
-	{
-		"rect": [0, 0, 0, 0, 0.2, 0, 0.3, 0],
-		"direction": 1,
-		"wallTags": {"0":{"east":"inside","south":"outside_port","west":"outside_port","north":"outside_port"},"1":{"east":"inside","south":"inside","west":"inside","north":"inside"},"2":{"east":"outside_port","south":"inside","west":"outside_port","north":"outside_port"},"3":{"east":"inside","south":"inside","west":"inside","north":"inside"}},
-		"doors": [
-			{
-				"direction": 2,
-				"positions": [
-					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
-				],
-			},
-		],
-		"windows": [
-			{
-				"direction": 1,
-				"positions": [
-					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
-				],
-			},
-		],
-	},
-	{
-		"rect": [0.8, 0, 0, 0, 1, 0, 0.3, 0],
-		"direction": 0,
-		"wallTags": {"0":{"east":"inside","south":"inside","west":"inside","north":"inside"},"1":{"east":"outside_port","south":"outside_port","west":"inside","north":"outside_port"},"2":{"east":"outside_port","south":"inside","west":"outside_port","north":"outside_port"},"3":{"east":"inside","south":"inside","west":"inside","north":"inside"}},
-		"doors": [
-			{
-				"direction": 2,
-				"positions": [
-					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
-				],
-			},
-		],
-		"windows": [
-			{
-				"direction": 0,
-				"positions": [
-					[0.2, 0, 0, 0.1, 0.7, 0, 1, -0.1],
-				],
-			},
-		],
-	},
-	{
-		"rect": [0.2, 0, 0, 0, 0.8, 0, 0.3, 0],
-		"direction": 2,
-		"wallTags": {"0":{"east":"inside","south":"inside","west":"inside","north":"inside"},"1":{"east":"inside","south":"inside","west":"inside","north":"inside"},"2":{"east":"outside_port","south":"inside","west":"outside_port","north":"outside_port"},"3":{"east":"inside","south":"inside","west":"inside","north":"inside"}},
-		"doors": [
-			{
-				"direction": 3,
-				"positions": [
-					[0.25, 0, 0, 0.1, 0.75, 0, 1, 0],
-				],
-			},
-			{
-				"direction": 2,
-				"positions": [
-					[0.2, 0, 0, 0.1, 0.8, 0, 1, 0],
-				],
-			},
-		],
-		"windows": [
-			{
-				"direction": 0,
-				"positions": [
-					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
-				],
-			},
-			{
-				"direction": 1,
-				"positions": [
-					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
-				],
-			},
-		],
-	}],
-	"parkings": [{
-		"rect": [0.1, 0, 0.5, 0, 0.2, 0, 1, 0],
-		"direction": 3,
-	},
-	{
-		"rect": [0.2, 0, 0.5, 0, 0.3, 0, 1, 0],
-		"direction": 3,
-	},
-	{
-		"rect": [0.3, 0, 0.5, 0, 0.4, 0, 1, 0],
-		"direction": 3,
-	},
-	{
-		"rect": [0.4, 0, 0.5, 0, 0.5, 0, 1, 0],
-		"direction": 3,
-	},
-	{
-		"rect": [0.5, 0, 0.5, 0, 0.6, 0, 1, 0],
-		"direction": 3,
-	},
-	{
-		"rect": [0.6, 0, 0.5, 0, 0.7, 0, 1, 0],
-		"direction": 3,
-	},
-	{
-		"rect": [0.7, 0, 0.5, 0, 0.8, 0, 1, 0],
-		"direction": 3,
-	},
-	{
-		"rect": [0.8, 0, 0.5, 0, 0.9, 0, 1, 0],
-		"direction": 3,
-	}],
+	"singles": [
+		{
+			"rect": [0, 0, 0.3, 0, 1, 0, 0.5, 0],
+			"direction": 2,
+			"wallTags": {"0": {"east": "inside", "south": "outside_port", "west": "outside_port", "north": "outside_port"}, "1": {"east": "outside_port", "south": "outside_port", "west": "inside", "north": "outside_port"}, "2": {"east": "inside", "south": "inside", "west": "inside", "north": "inside"}, "3": {"east": "outside_port", "south": "outside_port", "west": "outside_port", "north": "inside"}},
+			"doors": [
+				{
+					"direction": 2,
+					"positions": [
+						[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
+					],
+				},
+				{
+					"direction": 3,
+					"positions": [
+						[0.2, -0.2, 0, 0.1, 0.2, 0.2, 1, 0],
+						[0.4, -0.2, 0, 0.1, 0.4, 0.2, 1, 0],
+						[0.6, -0.2, 0, 0.1, 0.6, 0.2, 1, 0],
+						[0.8, -0.2, 0, 0.1, 0.8, 0.2, 1, 0],
+					],
+				},
+			],
+			"windows": [
+				{
+					"direction": 0,
+					"positions": [
+						[0.3, 0, 0, 0.1, 0.7, 0, 1, -0.1],
+					],
+				},
+				{
+					"direction": 1,
+					"positions": [
+						[0.3, 0, 0, 0.1, 0.7, 0, 1, -0.1],
+					],
+				},
+			],
+		},
+		{
+			"rect": [0, 0, 0, 0, 0.2, 0, 0.3, 0],
+			"direction": 1,
+			"wallTags": {"0": {"east": "inside", "south": "outside_port", "west": "outside_port", "north": "outside_port"}, "1": {"east": "inside", "south": "inside", "west": "inside", "north": "inside"}, "2": {"east": "outside_port", "south": "inside", "west": "outside_port", "north": "outside_port"}, "3": {"east": "inside", "south": "inside", "west": "inside", "north": "inside"}},
+			"doors": [
+				{
+					"direction": 2,
+					"positions": [
+						[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
+					],
+				},
+				{
+					"direction": 1,
+					"positions": [
+						[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
+					],
+				},
+			],
+		},
+		{
+			"rect": [0.8, 0, 0, 0, 1, -0.8, 0.3, 0],
+			"direction": 0,
+			"wallTags": {"0": {"east": "inside", "south": "inside", "west": "inside", "north": "inside"}, "1": {"east": "outside_port", "south": "outside_port", "west": "inside", "north": "outside_port"}, "2": {"east": "outside_port", "south": "inside", "west": "outside_port", "north": "outside_port"}, "3": {"east": "inside", "south": "inside", "west": "inside", "north": "inside"}},
+			"doors": [
+				{
+					"direction": 2,
+					"positions": [
+						[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
+					],
+				},
+				{
+					"direction": 0,
+					"positions": [
+						[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
+					],
+				},
+				{
+					"direction": 1,
+					"positions": [
+						[0.5, -0.2, 0, 0.2, 0.5, 0.2, 1, 0],
+					],
+				},
+			],
+		},
+		{
+			"rect": [0.2, 0, 0, 0, 0.8, 0, 0.3, 0],
+			"direction": 2,
+			"wallTags": {"0": {"east": "inside", "south": "inside", "west": "inside", "north": "inside"}, "1": {"east": "inside", "south": "inside", "west": "inside", "north": "inside"}, "2": {"east": "outside_port", "south": "inside", "west": "outside_port", "north": "outside_port"}, "3": {"east": "inside", "south": "inside", "west": "inside", "north": "inside"}},
+			"doors": [
+				{
+					"direction": 3,
+					"positions": [
+						[0.25, 0, 0, 0.1, 0.75, 0, 1, 0],
+					],
+				},
+				{
+					"direction": 2,
+					"positions": [
+						[0.2, 0, 0, 0.1, 0.8, 0, 1, 0],
+					],
+				},
+				{
+					"direction": 0,
+					"positions": [
+						[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
+					],
+				},
+				{
+					"direction": 1,
+					"positions": [
+						[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
+					],
+				},
+			],
+		},
+		{
+			"rect": [1, -0.8, 0, 0, 1, 0, 0.3, 0],
+			"direction": 0,
+			"doors": [
+				{
+					"direction": 0,
+					"positions": [
+						[0.5, -0.2, 0, 0.2, 0.5, 0.2, 1, 0],
+					],
+				},
+			],
+			"wallTags": {"1": {"east": "outside_port", "south": "outside_port", "west": "inside", "north": "outside_port"}, "2": {"east": "outside_port", "south": "inside", "west": "outside_port", "north": "outside_port"}, "3": {"east": "inside", "south": "inside", "west": "inside", "north": "inside"}},
+		},
+	],
+	"parkings": [
+		{
+			"rect": [0.1, 0, 0.5, 0, 0.2, 0, 1, 0],
+			"direction": 3,
+		},
+		{
+			"rect": [0.2, 0, 0.5, 0, 0.3, 0, 1, 0],
+			"direction": 3,
+		},
+		{
+			"rect": [0.3, 0, 0.5, 0, 0.4, 0, 1, 0],
+			"direction": 3,
+		},
+		{
+			"rect": [0.4, 0, 0.5, 0, 0.5, 0, 1, 0],
+			"direction": 3,
+		},
+		{
+			"rect": [0.5, 0, 0.5, 0, 0.6, 0, 1, 0],
+			"direction": 3,
+		},
+		{
+			"rect": [0.6, 0, 0.5, 0, 0.7, 0, 1, 0],
+			"direction": 3,
+		},
+		{
+			"rect": [0.7, 0, 0.5, 0, 0.8, 0, 1, 0],
+			"direction": 3,
+		},
+		{
+			"rect": [0.8, 0, 0.5, 0, 0.9, 0, 1, 0],
+			"direction": 3,
+		},
+	],
 	"pedestrianNavigation": {
 		"nodes": [
 			{
@@ -161,7 +178,7 @@
 				"position": [0.1, 0, 0, 0],
 			},
 			{
-				"position": [0.9, 0, 0, 0],
+				"position": [0.9, -0.4, 0, 0],
 			},
 		],
 		"lines": [],
@@ -233,11 +250,41 @@
 					"idx": 0,
 				},
 			},
+			{
+				"begin": {
+					"type": "single",
+					"idx": 1,
+				},
+				"end": {
+					"type": "single",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "single",
+					"idx": 2,
+				},
+				"end": {
+					"type": "single",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "single",
+					"idx": 2,
+				},
+				"end": {
+					"type": "single",
+					"idx": 4,
+				},
+			},
 		],
 	},
 	"vehicleNavigation": {
 		"nodes": [],
 		"lines": [],
 		"connections": [],
-	}
+	},
 }

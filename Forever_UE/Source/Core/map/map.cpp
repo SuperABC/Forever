@@ -6027,6 +6027,7 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 			}
 			room->stated = r.U8() != 0;
 		}
+		for (Room* room : building->rooms) room->SetOpenAir(building->ComputeOpenAir(*room)); // 露天标记不存档，按读回来的楼层重新算一次
 
 		auto roomAt = [&](int index) -> Room* {
 			return (index >= 0 && index < static_cast<int>(building->rooms.size())) ? building->rooms[index] : nullptr;

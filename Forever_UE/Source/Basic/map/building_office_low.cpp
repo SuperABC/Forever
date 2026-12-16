@@ -97,20 +97,27 @@ void OfficeLowBuilding::Layout(int& direction, const Quad& quad,
 	AssignRoom(-1, 0, "room_parking", kComponent, kComponentId);
 	AssignParking(-1, 0, 0, 0.4f, { "car" });
 	AssignParking(-1, 0, 1, 0.4f, { "car" });
-	AssignFloor(0, "preset_office_circle_fg+-", direction); // 4个single(1、2是empty) + 6个row
+	// 1楼：4个single——0、1是西、东两个门厅(有楼梯，空着)，2、3是西北、东北角房；6排联排。
+	AssignFloor(0, "preset_office_circle_fg+-", direction);
 	for (int slot = 0; slot < 4; slot++) {
-		AssignRoom(0, slot, slot == 1 || slot == 2 ? "room_empty" : "room_office", kComponent, kComponentId);
+		AssignRoom(0, slot, slot < 2 ? "room_empty" : "room_office", kComponent, kComponentId);
 	}
 	for (int row = 0; row < 6; row++) {
 		ArrangeRow(0, row, "room_office", size, kComponent, kComponentId);
 	}
-	AssignFloor(1, "preset_office_circle_fu+-", direction); // 5个single(1、2是empty) + 7个row
+	AssignFloor(1, "preset_office_circle_fu+-", direction); // 5个single + 7个row，全是办公室
 	for (int slot = 0; slot < 5; slot++) {
-		AssignRoom(1, slot, slot == 1 || slot == 2 ? "room_empty" : "room_office", kComponent, kComponentId);
+		AssignRoom(1, slot, "room_office", kComponent, kComponentId);
 	}
 	for (int row = 0; row < 7; row++) {
 		ArrangeRow(1, row, "room_office", size, kComponent, kComponentId);
 	}
+	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
+	// 屋顶：只有两层的矮楼，屋面一圈(4间)做成喝茶晒太阳的露台。
+	floorHeights.push_back(0.4f);
+	AssignFloor(layers, "preset_office_circle_fr", direction);
+	for (int slot = 0; slot < 4; slot++) AssignRoomTag(layers, slot, "terrace", "room_terrace", "component_empty", 0);
+	layers++;
 }
 
 float OfficeLowBuilding::GetPower(AREA_TYPE area) {
