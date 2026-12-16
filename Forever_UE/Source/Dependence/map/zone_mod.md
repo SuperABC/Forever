@@ -25,7 +25,7 @@
 - **`stateOwnedChance`**(默认0.2)：被政府拥有的概率，`Map::Checkin`读取。**`scriptModName`/`milestoneNames`**：园区自己的Script，非空才创建，进出事件只发给它，见`map.md`"实体脚本"。
 - **自定义模型和树**：`AddDecoration(DecorationSpec)`在`Layout()`里调用；园区没有footprint，`position`是相对园区quad(原点西北角，+X东+Y南)的`PointParams`，按"朝北"(大门在北)定义，Core按大门方向用`InversePoint`旋转，yaw叠加`FaceYawDegrees`和园区自身旋转(`Zone::NorthPointToWorld`/`NorthYawToWorld`)，常驻显示(园区没有LOD)。`LayoutTrees(direction, quad, boundaryRoads)`(默认空)由`Map::InitVegetation`调一次，用`AddTreeSingle/Line/Area`提交请求；坐标同样按朝北写，mod只写一份就适配四个朝向(建筑的`AddTreeArea`则不做朝向旋转)。
 - 带存档钩子，默认不存任何东西，见`common/mod.md`。
-- `Residence{High,Middle,Low}Zone`(`Source/Basic`)是用这些字段搭的围墙+大门+内部道路测试场景：大门开口两端内侧各放一个急救包(`ZONE_KIT_*`)；沿四面栅栏内侧`ZONE_TREE_INSET`处每`ZONE_TREE_SPACING`种一棵Mossy_Tree，西/东边含两个角，南/北边各收一个间距避开角，北边(大门边)分两段、大门开口两侧各让出半个间距(与行道树避让开口同规则)。
+- `Residence{High,Middle,Low}Zone`(`Source/Basic`)是用这些字段搭的围墙+大门+内部道路测试场景：沿四面栅栏内侧`ZONE_TREE_INSET`处每`ZONE_TREE_SPACING`种一棵Mossy_Tree，西/东边含两个角，南/北边各收一个间距避开角，北边(大门边)分两段、大门开口两侧各让出半个间距(与行道树避让开口同规则)。
 
 ## 依赖关系
 

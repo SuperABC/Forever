@@ -7,14 +7,8 @@
 
 using namespace std;
 
-// 园区自定义模型/树的测试配置(先给默认值，看过效果再调)。坐标都按"朝北"(大门在北边、quad
-// 局部y=0那条边)写，Core按园区实际大门方向旋转，见feature.h的DecorationSpec/TreeRequests。
-// 急救包：大门开口两端各一个，离北边ZONE_KIT_INSET(在0.2厚的栅栏内侧)。
-#define ZONE_KIT_MESH_PATH "/Game/3rdParty/Individual_First_Aid_Kit__IFAK_Black_color_/StaticMeshes/individual_first_aid_kit_ifakblack_color.individual_first_aid_kit_ifakblack_color"
-#define ZONE_KIT_INSET 0.3f
-#define ZONE_KIT_SCALE 1.f
-#define ZONE_KIT_YAW 0.f
-
+// 园区树的配置(先给默认值，看过效果再调)。坐标都按"朝北"(大门在北边、quad
+// 局部y=0那条边)写，Core按园区实际大门方向旋转，见feature.h的TreeRequests。
 // 树：沿四面栅栏内侧ZONE_TREE_INSET处每ZONE_TREE_SPACING一棵，大门开口两侧各再让出半个间距。
 #define ZONE_TREE_MESH_PATH "/Game/3rdParty/Mossy_Tree/StaticMeshes/mossy-tree.mossy-tree"
 #define ZONE_TREE_SCALE 0.6f
@@ -221,17 +215,6 @@ void ResidenceZone::Layout(int direction, const Quad& quad,
 	internalBuildings.push_back(buildingA);
 	internalBuildings.push_back(buildingB);
 
-	// 急救包(测试园区放置mesh)：按朝北坐标写，大门在北边正中间、开口宽GATE_WIDTH，
-	// 两个急救包放在开口两端(x=0.5∓开口半宽)、离北边ZONE_KIT_INSET的园区内侧。
-	decorations.clear();
-	for (float sign : { -1.f, 1.f }) {
-		DecorationSpec kit;
-		kit.meshPath = ZONE_KIT_MESH_PATH;
-		kit.position = { 0.5f, sign * GATE_WIDTH * 0.5f, 0.f, ZONE_KIT_INSET };
-		kit.scaleX = kit.scaleY = kit.scaleZ = ZONE_KIT_SCALE;
-		kit.yaw = ZONE_KIT_YAW;
-		AddDecoration(kit);
-	}
 }
 
 void ResidenceZone::LayoutTrees(int direction, const Quad& quad,

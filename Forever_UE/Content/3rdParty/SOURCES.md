@@ -21,7 +21,6 @@ mod 自己带的第三方资产不记在这里，记在那个 mod 的插件内�
 | European_Spindle_wk1ncbxja | European Spindle（Megascans ID wk1ncbxja，Fab 链接待补；2026-12-08 农场灌木用，网格已原地减面+开Nanite） | Quixel Megascans | Fab 标准（个人，待核对） | 可以 |
 | Generic_Sedan_Car | [Generic Sedan Car](https://www.fab.com/listings/427e19dd-ca86-47cd-b1b2-0b0fd01d8853)（按材质/贴图和商品描述对应，Fab 上还有一个同名的 Leon Media Store 商品） | MMCWorks | CC-BY（2026-12-12 按商品页记，库记录待核对） | 可以，需署名 |
 | Historic_Medieval_Church_Ruin_Gate_Metal_Fence_01_xjurfet | [Historic Medieval Church Ruin Gate Metal Fence 01](https://www.fab.com/listings/7fbe46b7-0501-4932-9621-155d1bcb629c) | Quixel Megascans | Fab 标准（个人） | 可以 |
-| Individual_First_Aid_Kit__IFAK_Black_color_ | [Individual First Aid Kit (IFAK,Black color)](https://www.fab.com/listings/6870c563-f3c8-4f19-805b-f4ba9b536559) | Barnus Model's | CC-BY | 可以，需署名 |
 | Low-poly_Airplane | [Low-poly Airplane](https://www.fab.com/listings/8ee27feb-43c9-4885-b12d-c32a37b76d72) | Max3d | Fab 标准（个人） | 可以 |
 | Megascans | 见下方"Megascans" | Quixel Megascans | Fab 标准（个人） | 可以 |
 | Mossy_Tree | [Mossy Tree](https://www.fab.com/listings/a0036f6b-139f-4d75-adb1-c814d28d4c5e) | Ryoto Rio | CC-BY | 可以，需署名 |
@@ -59,7 +58,6 @@ mod 自己带的第三方资产不记在这里，记在那个 mod 的插件内�
 - "Cicada - Retro Cartoon Car" by RCC Design, https://www.fab.com/listings/b511b6c7-1495-4f53-8432-ed04cb8ff750 , CC BY 4.0（已修改：重做骨架、去掉地面阴影片）
 - "Door with Cardreader" by Surkee, https://www.fab.com/listings/472c1dfc-ed79-4717-83ba-d8e2873e2efc , CC BY 4.0
 - "Generic Sedan Car" by MMCWorks, https://www.fab.com/listings/427e19dd-ca86-47cd-b1b2-0b0fd01d8853 , CC BY 4.0（已修改：前轮回正、重做骨架、调低材质反射）
-- "Individual First Aid Kit (IFAK,Black color)" by Barnus Model's, https://www.fab.com/listings/6870c563-f3c8-4f19-805b-f4ba9b536559 , CC BY 4.0
 - "Mossy Tree" by Ryoto Rio, https://www.fab.com/listings/a0036f6b-139f-4d75-adb1-c814d28d4c5e , CC BY 4.0
 - "PAZ-652" by Romunql, https://www.fab.com/listings/aef21118-043a-4221-a954-06c598337d4e , CC BY 4.0
 - "Retro Traffic Light" by Sssb, https://www.fab.com/listings/07da7b39-d24e-4ed1-bb69-0e91a486121a , CC BY 4.0

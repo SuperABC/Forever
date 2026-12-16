@@ -11,11 +11,10 @@
 - **`Layout`/`LayoutTrees` 按 quad 的实际尺寸排布**(不再假设正方形)：大门所在边长度、两个方向的半长、内部建筑沿路/垂直方向的尺寸、树线长度都从 `quad.GetSizeX/Y()` 取(大门朝西/东时北边长度取 Y)。
 - **`Layout`**：大门放在`direction`这条边正中间(滑动双开门)，该边大门以外和其余3条边整段铺围墙(围墙进深`WALL_DEPTH`=0.2、大门开口宽固定`GATE_WIDTH`=0.8地图单位(8米，高度缩放`heightScale`=2.0，不再随园区边长变化)；大门用xjurfet双开门骨骼网格`SKM_Gate`+`ABP_Gate`(两扇拼成一个骨骼网格，需在UE里制作))；垂直于大门所在边的一条人行内部道路过大门贯穿到对面，把园区分成两半，每半一栋`building_residence_middle`。
 - **`LayoutTrees`**：沿四面栅栏内侧每隔一段种一棵树，大门那一段让出来。坐标按"朝北"写，Core按大门方向旋转。西/东边从北角种到南角，南边各往里收一个间距避开已种的角，北边(大门边)分成大门两侧两段，开口两侧各再让出半个间距。
-- **自定义模型/树的测试配置**用`#define`(`ZONE_KIT_*`急救包、`ZONE_TREE_*`树的网格路径/缩放/间距/内缩)，先给默认值，看过效果再调。
+- **树的配置**用`#define`(`ZONE_TREE_*`网格路径/缩放/间距/内缩)，先给默认值，看过效果再调。
 - 挂示例脚本`entity_event`(进出事件只发给这个实体自己的`Script`)，见`Resource/Story/entity_event.script`。
 - `gapMaterial`是Megascans的`Old_Road_pkigU0`(和中密度住宅的`pavement`一致，2026-12-05)：园区里建筑quad之外的区域铺这块地面。
 - **内部布局细节**：两栋内部建筑沿内部道路两侧各占一半，沿路方向长`0.6*side`、垂直方向深`0.6*(side/2)`，不贴围墙/内部道路；`roadIndices`记它贴着`internalRoads[0]`的哪一面，两半相反。
-- **急救包装饰**(`ZONE_KIT_*`)：大门开口两端各一个，离北边`ZONE_KIT_INSET`。
 
 ## 依赖关系
 
