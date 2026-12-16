@@ -1,5 +1,7 @@
 #include "building_storage_solid.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -25,19 +27,14 @@ namespace {
 	constexpr int kMinBays = 2;
 	constexpr float kFloorHeight = 0.8f;    // 单层8m高
 
-	// 材质：外墙四种工业墙面随机一种；库房内墙、库房地面、屋顶固定；装卸场和楼体空隙铺沥青。都是Megascans/Building下的素材文件夹。
-	const char* const kOutsideWalls[] = { "Rusty_Boat_Hull_tdhidh0n", "Smooth_Concrete_Wall_uhnlfbvn", "Rough_Concrete_tjznfbrcw", "Mossy_Shuttered_Concrete_Wall_uitmebudy" };
-	constexpr const char* kInsideWall = "Smooth_Concrete_Wall_uhnlfbvn";
-	constexpr const char* kHallFloor = "Stained_Concrete_Floor_ukfpacjcw";
-	constexpr const char* kRoof = "Rough_Concrete_tjznfbrcw";
-	constexpr const char* kYard = "Damaged_Asphalt_vb1jcedg";
+	// 外墙每栋随机一种，屋面、装卸场固定。
+	const std::initializer_list<building_style::Scheme> kSchemes = {
+		{ { "storage", "SteelBlue" } },
+		{ { "storage", "SteelWhite" } },
+		{ { "storage", "SteelGrey" } },
+		{ { "storage", "BrickRed" } },
+	};
 
-	template <size_t N>
-	const char* Pick(const char* const (&pool)[N]) { return pool[GetRandom(static_cast<int>(N))]; }
-
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
 }
 
 int StorageSolidBuilding::count = 0;
@@ -83,16 +80,13 @@ void StorageSolidBuilding::Layout(int& direction, const Quad& quad,
 	floorHeights.assign(1, kFloorHeight);
 	footprint = BuildingFootprintSpec{ 0.5f, 0.5f, 1.f - 2.f * kSideGap / quad.GetSizeX(), 1.f - 2.f * kSideGap / quad.GetSizeY() };
 
-	SetSurfaceMaterial("outside_storage", MegascansMaterial(Pick(kOutsideWalls)));
-	SetSurfaceMaterial("inside_storage", MegascansMaterial(kInsideWall));
-	SetSurfaceMaterial("hall", MegascansMaterial(kHallFloor));
-	SetSurfaceMaterial("roof", MegascansMaterial(kRoof));
-	SetSurfaceMaterial("yard", MegascansMaterial(kYard));
-	gapMaterial = MegascansMaterial(kYard);
-
-	FloorAssetSpec assets;
-	assets.wallMaterial = "/Game/Asset/Building/Material/White.White";
-	AssignFloor(0, kLayout, direction, assets);
+	building_style::ApplyInterior(*this, building_style::Interior::Industry);
+	building_style::ApplyScheme(*this, kSchemes);
+	building_style::Set(*this, "roof", "RoofGrey");
+	building_style::Set(*this, "yard", "OutdoorConcrete");
+	gapMaterial = building_style::Material("OutdoorConcrete");
+	AssignFloor(0, kLayout, direction);
+	yard::Decorate(*this, quad, direction, kLayout, yard::Style::Industry, 0.7f);
 	// 库房一整排按面积切：每间开间约kBayWidth，整栋一个仓储组件(一家仓储公司经营)。
 	ArrangeRow(0, 0, kStorageRoom, kBayWidth * hallDepth * 100.f, kComponent, kComponentId);
 	AssignRoom(0, 0, kParkingRoom, kComponent, kComponentId);

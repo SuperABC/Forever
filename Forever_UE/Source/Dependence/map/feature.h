@@ -132,6 +132,7 @@ struct DecorationSpec {
 	float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f; // 资产原尺寸的倍数(不做包围盒拟合)
 	float yaw = 0.f, pitch = 0.f, roll = 0.f;    // 度；yaw按face=2定义，会叠加朝向和建筑旋转
 	std::string animationPath;                   // 动画序列软路径，空=静态模型；非空=骨骼网格循环播放(随机起始时间)
+	bool outdoor = false;                        // 室外常驻的静态摆件(花坛、长椅)：不随近处LOD拆掉，远处也看得见；只对静态模型有效
 };
 
 // DecorationSpec换算后的世界摆位(Core算好,UE层只读):x/y/z地图单位,yaw弧度(已叠加朝向和宿主旋转),
@@ -139,6 +140,7 @@ struct DecorationSpec {
 struct DecorationInstance {
 	std::string meshPath;
 	std::string animationPath;                   // 同DecorationSpec，空=静态模型
+	bool outdoor = false;                        // 同DecorationSpec
 	float x = 0.f, y = 0.f, z = 0.f;
 	float yaw = 0.f;
 	float pitch = 0.f, roll = 0.f;

@@ -15,6 +15,7 @@ Room域的默认实现。`SetProperty()`里按类型声明房间的功能属性(
 
 - **tag(2026-12-09)**：`GetTags()`声明tag `restaurant`(权重1，2026-12-09从food改名)，也是restaurant tag的退化房间，自带component `component_restaurant`(`GetComponent()`)，注册时交给RoomFactory；建筑可以用`AssignRoomTag`/`ArrangeRowTag`按tag抽到它。自带component写进了它的存在依赖(`basic.cpp`)。
 - **内饰**(2026-12-16)：餐厅：里面一排后厨，吧台隔开，前厅桌椅和靠墙卡座。`Layout()`用共用布局库摆，见`room_furnish.md`；全是静态网格，没有选项和脚本。
+- **墙地面材质**：墙用白砖`BrickWhite`，地面用米色地砖`FloorTileBeige`；天花板用楼的默认。`Layout()`里用`SetSurfaceMaterial`指定，盖过楼的室内默认，见`building_style.md`。
 
 ## 依赖关系
 

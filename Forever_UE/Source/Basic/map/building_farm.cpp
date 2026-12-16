@@ -1,5 +1,7 @@
 #include "building_farm.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -36,17 +38,9 @@ namespace {
 		return "/Game/3rdParty/European_Spindle_wk1ncbxja/Low/wk1ncbxja_tier_3/StaticMeshes/" + asset + "." + asset;
 	}
 
-	// 小屋外墙随机一种(乡土墙面)，屋顶固定。都是Megascans/Building下的素材文件夹。
-	const char* const kHutWalls[] = { "Mud_Wall_tiikebxn", "Old_Plaster_Wall_tihgbicfw", "Roughcast_Wall_ulmkcf3g", "Stucco_pgcffjp0" };
-	constexpr const char* kHutRoof = "Rough_Concrete_tjznfbrcw";
-	constexpr const char* kFieldGround = "Soil_ompjR0";   // 小屋以外的室外地面(楼体空隙)
-
-	template <size_t N>
-	const char* Pick(const char* const (&pool)[N]) { return pool[GetRandom(static_cast<int>(N))]; }
-
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
+	// 小屋外墙和屋面成套，每栋随机一套。
+	struct HutStyle { const char* wall; const char* roof; };
+	const HutStyle kHutStyles[] = { { "Mud", "WoodSlatDark" }, { "WoodSlat", "SteelGrey" }, { "Rubble", "Slate" }, { "BrickWhite", "SteelBlue" } };
 
 	PointParams NorthPoint(float x, float y) { return { 0.f, x, 0.f, y }; }
 
@@ -106,13 +100,13 @@ void FarmBuilding::Layout(int& direction, const Quad& quad,
 	layers = 1;
 	floorHeights.assign(1, kHutFloorHeight);
 
-	SetSurfaceMaterial("outside_hut", MegascansMaterial(Pick(kHutWalls)));
-	SetSurfaceMaterial("roof", MegascansMaterial(kHutRoof));
-	gapMaterial = MegascansMaterial(kFieldGround); // 小屋以外整块铺土壤，上面种灌木
-
-	FloorAssetSpec assets;
-	assets.wallMaterial = "/Game/Asset/Building/Material/White.White";
-	AssignFloor(0, kHutLayout, direction, assets);
+	building_style::ApplyInterior(*this, building_style::Interior::Residence);
+	const HutStyle& style = kHutStyles[GetRandom(static_cast<int>(sizeof(kHutStyles) / sizeof(kHutStyles[0])))];
+	building_style::Set(*this, "outside_hut", style.wall);
+	building_style::Set(*this, "roof", style.roof);
+	building_style::Set(*this, "floor_room", "FloorOak");
+	gapMaterial = building_style::Material("Dirt"); // 小屋以外整块地，上面种灌木
+	AssignFloor(0, kHutLayout, direction);
 	AssignRoom(0, 0, kFarmRoom, kComponent, kComponentId);
 
 	// 空调外机：贴着小屋背面(南墙)外侧、靠西角，坐在室外地面上(空地的板比层底高2cm单位=20cm)。屋里的挂机由房间mod摆。
@@ -123,6 +117,7 @@ void FarmBuilding::Layout(int& direction, const Quad& quad,
 	outdoor.yaw = 90.f; // 正面朝南(离开墙)
 	outdoor.scaleX = outdoor.scaleY = outdoor.scaleZ = 1.5f;
 	AddDecoration(outdoor);
+	yard::Decorate(*this, quad, facing, kHutLayout, yard::Style::Garden, 0.6f, kHutClearance); // 只在小屋周围一圈
 }
 
 void FarmBuilding::LayoutTrees(const Quad& quad, const std::unordered_map<int, Road*>& boundaryRoads) {

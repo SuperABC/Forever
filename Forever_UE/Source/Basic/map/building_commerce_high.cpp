@@ -1,5 +1,7 @@
 #include "building_commerce_high.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -14,10 +16,20 @@ namespace {
 	// 楼体(footprint)的开间/进深小于这两个值(地图单位)就退回LayoutCompact(双内街小楼)。
 	constexpr float kMallMinFrontage = 9.f;
 	constexpr float kMallMinDepth = 5.f;
-	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
+	// 成套外墙配色，每栋随机一套；结构划分见building_commerce_high.md"外观"。
+	// 商场：主盒、正中门厅、三个楼梯塔
+	const std::initializer_list<building_style::Scheme> kMallSchemes = {
+		{ { "shop", "StoneBeige" }, { "gate", "GlassNavy" }, { "tower", "AluDark" } },
+		{ { "shop", "PorcelainLight" }, { "gate", "GlassGreen" }, { "tower", "StoneDark" } },
+		{ { "shop", "AluWhite" }, { "gate", "PorcelainDark" }, { "tower", "AluChampagne" } },
+	};
+	// 双内街小楼：主盒(连同两端核心筒)、门厅
+	const std::initializer_list<building_style::Scheme> kLaneSchemes = {
+		{ { "main", "BrickRed" }, { "gate", "AluDark" } },
+		{ { "main", "StoneBeige" }, { "gate", "GlassNavy" } },
+		{ { "main", "TileWhite" }, { "gate", "TileTeal" } },
+		{ { "main", "ConcreteBoard" }, { "gate", "WoodSlat" } },
+	};
 }
 
 int CommerceHighBuilding::count = 0;
@@ -58,8 +70,12 @@ void CommerceHighBuilding::Layout(int& direction, const Quad& quad,
 	const bool depthAlongX = direction == FACE_WEST || direction == FACE_EAST;
 	const float bodyX = footprint.sizeRatioX * quadX, bodyY = footprint.sizeRatioY * quadY;
 	const float frontage = depthAlongX ? bodyY : bodyX, depth = depthAlongX ? bodyX : bodyY;
-	if (frontage >= kMallMinFrontage && depth >= kMallMinDepth) LayoutMall(direction);
+	building_style::ApplyInterior(*this, building_style::Interior::Commerce);
+	building_style::SetPavement(*this, "PaverGrey");
+	const bool mall = frontage >= kMallMinFrontage && depth >= kMallMinDepth;
+	if (mall) LayoutMall(direction);
 	else LayoutCompact(direction);
+	yard::Decorate(*this, quad, direction, mall ? "preset_commerce_mall_fg+-" : "preset_commerce_twinlane_fg+", yard::Style::Plaza);
 }
 
 void CommerceHighBuilding::LayoutMall(int direction) {
@@ -75,13 +91,7 @@ void CommerceHighBuilding::LayoutMall(int direction) {
 		floorHeights.push_back(0.5f);
 	}
 
-	// 商场各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。楼体与建筑范围之间的空隙和pavement一致。
-	SetSurfaceMaterial("outside_shop", MegascansMaterial("Decorative_Stone_Tiles_vctnaiwo"));
-	SetSurfaceMaterial("outside_gate", MegascansMaterial("Decorative_Stone_Tiles_vctnaiwo"));
-	SetSurfaceMaterial("outside_stair", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
-	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
-	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg"));
-	gapMaterial = MegascansMaterial("Damaged_Asphalt_vb1jcedg"); // 和pavement一致
+	building_style::ApplyScheme(*this, kMallSchemes);
 
 	constexpr float kShop = 300.f;  // 一间店的面积
 	constexpr float kKiosk = 300.f; // 让出车道的那排浅铺(2026-12-07用户让联排面积全都改成300，和普通铺一样了)
@@ -123,7 +133,6 @@ void CommerceHighBuilding::LayoutMall(int direction) {
 	for (int elevator = 0; elevator < 12; elevator++) {
 		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
-	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
 	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
 	floorHeights.push_back(0.4f);
 	AssignFloor(layers, "preset_commerce_mall_fr", direction);
@@ -135,7 +144,7 @@ void CommerceHighBuilding::LayoutCompact(int direction) {
 	// 放不下商场时的小楼：和中密度商业的"双内街"同一套模板(preset_commerce_twinlane_*，2026-12-07，原来是common_tshape)，
 	// 没有地下室，地上3~5层随机，层高0.4；房间全是联排，顶层整层是餐厅、其余楼层是商店，每间店各自一个component。
 	// 模板设计见building_commerce_middle.md"三种布局"；每层row的个数(1楼7、其余6)要和模板一致。
-	// 材质：模板里只有标签(outside_shop等)，这里没登记材质，退回默认(gapMaterial也没设)。
+	building_style::ApplyScheme(*this, kLaneSchemes);
 	basements = 0;
 	layers = 3 + GetRandom(3);
 	floorHeights.assign(layers, 0.4f);

@@ -36,6 +36,7 @@
 - **creator是无捕获lambda**(转成裸函数指针)，deleter同理，见`Dependence/*/*_factory.md`的跨DLL约束。
 - 新增一个默认mod要改这里三处：依赖表(如有)、`GetMod<Concepts>`列表、`RegisterMod<Concepts>`；还要在`config.json`对应的`<concept>_mods`数组里启用。载具的完整流程见`Forever_UE/Tools/Internal/VehicleRig/README.md`。
 - **房间内饰**(2026-12-16)：除`room_villa`外每个房间mod都有`Layout()`，公共房间共用布局库`map/room_furnish.*`(不是mod)，尺寸表`map/room_furniture_catalog.h`由`Tools/Internal/Furniture`生成。新增11个房间：`room_station_lobby`/`room_ticket_hall`/`room_security`/`room_checkin`/`room_arrival`/`room_baggage`/`room_airport_office`/`room_port_hall`/`room_port`/`room_roof`/`room_terrace`，车站、机场、港口、办公楼不再用一堆`room_empty`占位；住宅(别墅除外)、办公、商业楼加了屋顶房间。
+- **建筑外观**：建筑mod共用两个库(都不是mod)：`map/building_style.*`登记自制材质、成套外墙配色和室内默认材质，`map/building_yard.*`在室外空地摆花坛、长椅等(园区也用；机场、港口不摆)。`map/building_yard_paths.h`是室外摆件要避开的占地和通路表，由`Tools/Internal/Building/yard_paths.py`从一楼模板生成，不要手改。材质清单和模板标签规则见`Tools/Internal/Building/README.md`。
 
 ## 依赖关系
 

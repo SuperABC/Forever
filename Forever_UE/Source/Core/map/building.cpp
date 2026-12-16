@@ -119,11 +119,11 @@ void Stair::AddWall(int dir) {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Stair wall direction out of range [0,3].\n");
 	walls[dir] = true;
 }
-const WallStyle& Stair::GetWallStyle(int dir) const {
+const SurfaceStyle& Stair::GetWallStyle(int dir) const {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Stair wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
-WallStyle& Stair::MutableWallStyle(int dir) {
+SurfaceStyle& Stair::MutableWallStyle(int dir) {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Stair wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
@@ -144,11 +144,11 @@ void Elevator::AddWall(int dir) {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Elevator wall direction out of range [0,3].\n");
 	walls[dir] = true;
 }
-const WallStyle& Elevator::GetWallStyle(int dir) const {
+const SurfaceStyle& Elevator::GetWallStyle(int dir) const {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Elevator wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
-WallStyle& Elevator::MutableWallStyle(int dir) {
+SurfaceStyle& Elevator::MutableWallStyle(int dir) {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Elevator wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
@@ -169,11 +169,11 @@ void Ramp::AddWall(int dir) {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Ramp wall direction out of range [0,3].\n");
 	walls[dir] = true;
 }
-const WallStyle& Ramp::GetWallStyle(int dir) const {
+const SurfaceStyle& Ramp::GetWallStyle(int dir) const {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Ramp wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
-WallStyle& Ramp::MutableWallStyle(int dir) {
+SurfaceStyle& Ramp::MutableWallStyle(int dir) {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Ramp wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
@@ -229,11 +229,11 @@ const WallHole& Corridor::GetWindows() const { return windows; }
 void Corridor::AddWindow(int dir, vector<RectParams> positions) {
 	for (auto& p : positions) windows[dir].push_back(p);
 }
-const WallStyle& Corridor::GetWallStyle(int dir) const {
+const SurfaceStyle& Corridor::GetWallStyle(int dir) const {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Corridor wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
-WallStyle& Corridor::MutableWallStyle(int dir) {
+SurfaceStyle& Corridor::MutableWallStyle(int dir) {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Corridor wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
@@ -258,11 +258,11 @@ const WallHole& Single::GetWindows() const { return windows; }
 void Single::AddWindow(int dir, vector<RectParams> positions) {
 	for (auto& p : positions) windows[dir].push_back(p);
 }
-const WallStyle& Single::GetWallStyle(int dir) const {
+const SurfaceStyle& Single::GetWallStyle(int dir) const {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Single wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
-WallStyle& Single::MutableWallStyle(int dir) {
+SurfaceStyle& Single::MutableWallStyle(int dir) {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Single wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
@@ -296,11 +296,11 @@ const WallHole& Row::GetWindows() const { return windows; }
 void Row::AddWindow(int dir, vector<RectParams> positions) {
 	for (auto& p : positions) windows[dir].push_back(p);
 }
-const WallStyle& Row::GetWallStyle(int dir) const {
+const SurfaceStyle& Row::GetWallStyle(int dir) const {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Row wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
-WallStyle& Row::MutableWallStyle(int dir) {
+SurfaceStyle& Row::MutableWallStyle(int dir) {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Row wall direction out of range [0,3].\n");
 	return wallStyles[dir];
 }
@@ -336,6 +336,38 @@ void Floor::AddSingle(Single single) { singles.push_back(std::move(single)); }
 void Floor::AddRow(Row row) { rows.push_back(std::move(row)); }
 void Floor::AddHatch(Hatch hatch) { hatches.push_back(std::move(hatch)); }
 void Floor::AddParking(Parking parking) { parkings.push_back(std::move(parking)); }
+namespace {
+	// 板和area的交集切成单独一块换上材质，剩下的部分最多再切成四块，材质不变。
+	template <class T>
+	void OverrideSlabs(vector<T>& slabs, const Quad& area, int side, const string& material) {
+		constexpr float kMin = 1e-4f; // 地图单位(1毫米)：比它还窄的不切
+		const uint16_t id = SurfaceNames::Intern(material);
+		vector<T> result;
+		result.reserve(slabs.size() + 4);
+		for (const T& slab : slabs) {
+			const float l = slab.GetLeft(), r = slab.GetRight(), b = slab.GetBottom(), t = slab.GetTop();
+			const float il = max(l, area.GetLeft()), ir = min(r, area.GetRight()), ib = max(b, area.GetBottom()), it = min(t, area.GetTop());
+			if (ir - il <= kMin || it - ib <= kMin) { result.push_back(slab); continue; }
+			auto piece = [&](float x0, float x1, float y0, float y1, bool changed) {
+				if (x1 - x0 <= kMin || y1 - y0 <= kMin) return;
+				T part = slab;
+				part.SetVertices(x0, y0, x1, y1);
+				if (changed) part.MutableStyle().materials[side] = id;
+				result.push_back(part);
+			};
+			piece(il, ir, ib, it, true);
+			piece(l, il, b, t, false);
+			piece(ir, r, b, t, false);
+			piece(il, ir, b, ib, false);
+			piece(il, ir, it, t, false);
+		}
+		slabs = std::move(result);
+	}
+}
+
+void Floor::OverrideGround(const Quad& area, const string& material) { OverrideSlabs(grounds, area, SURFACE_UP, material); }
+void Floor::OverrideCeiling(const Quad& area, const string& material) { OverrideSlabs(ceilings, area, SURFACE_DOWN, material); }
+
 int Floor::AssignNumber() { return number++; }
 
 // ===== BuildingLayoutLibrary =====
@@ -453,22 +485,41 @@ namespace {
 		return params;
 	}
 
-	// 解析元素上可选的"wallTags"：{"<墙朝向0-3>":{"east":"tag","south":..,"west":..,"north":..}}。
-	// face是模板旋转版本，外层墙朝向和内层侧面方向都经InverseDirection换算(和walls/doors一致)；
-	// 结果按旋转后的墙朝向写进elem的WallStyle，tags下标同样是旋转后的侧面方向(FACE_DIRECTION)。
+	// 一组面标签：{"west":..,"east":..,"north":..,"south":..,"up":..,"down":..}，缺的面不动。
+	// face是模板旋转版本，四个水平面的方向经InverseDirection换算，上下不转。
+	void ReadFaceTags(const JsonValue& sides, int face, SurfaceStyle& style) {
+		static const char* const sideNames[SURFACE_SIDE_COUNT] = { "west", "east", "north", "south", "up", "down" }; // 下标=SURFACE_SIDE
+		for (int side = 0; side < SURFACE_SIDE_COUNT; side++) {
+			if (!sides.ValidMember(sideNames[side])) continue;
+			const int turned = side < 4 ? BuildingLayoutLibrary::InverseDirection(side, face) : side;
+			style.tags[turned] = SurfaceNames::Intern(sides[sideNames[side]].AsString());
+		}
+	}
+
+	// 解析元素上可选的"wallTags"：{"<墙朝向0-3>":{一组面标签}}。外层墙朝向同样经InverseDirection换算(和walls/doors一致)。
 	template <class T>
 	void ReadWallTags(const JsonValue& node, int face, T& elem) {
 		if (!node.ValidMember("wallTags")) return;
 		const JsonValue& wallTags = node["wallTags"];
-		static const char* const sideNames[4] = { "west", "east", "north", "south" }; // 下标=FACE_DIRECTION
 		for (int wall = 0; wall < 4; wall++) {
 			string key = std::to_string(wall);
 			if (!wallTags.ValidMember(key)) continue;
-			const JsonValue& sides = wallTags[key];
-			WallStyle& style = elem.MutableWallStyle(BuildingLayoutLibrary::InverseDirection(wall, face));
-			for (int side = 0; side < 4; side++) {
-				if (!sides.ValidMember(sideNames[side])) continue;
-				style.tags[BuildingLayoutLibrary::InverseDirection(side, face)] = sides[sideNames[side]].AsString();
+			ReadFaceTags(wallTags[key], face, elem.MutableWallStyle(BuildingLayoutLibrary::InverseDirection(wall, face)));
+		}
+	}
+
+	// 地板/天花板条目：纯8数组(无标签)，或{"rect":[...], "tag":"六面同一个标签", "tags":{一组面标签，覆盖个别面}}，后两个都可省。
+	template <class T>
+	void ReadSlabs(const JsonValue& list, array<vector<T>, 4>& out) {
+		for (auto& e : list) {
+			RectParams rect = ReadRectParams(e.IsObject() ? e["rect"] : e);
+			for (int i = 0; i < 4; i++) {
+				T slab(BuildingLayoutLibrary::InverseParams(rect, i));
+				if (e.IsObject()) {
+					if (e.ValidMember("tag")) slab.MutableStyle().SetAllTags(e["tag"].AsString());
+					if (e.ValidMember("tags")) ReadFaceTags(e["tags"], i, slab.MutableStyle());
+				}
+				out[i].push_back(slab);
 			}
 		}
 	}
@@ -618,26 +669,11 @@ void BuildingLayoutLibrary::ReadTemplates(const vector<string>& paths) {
 		rampTemplates[basename] = std::move(ramps4);
 
 		array<vector<Ceiling>, 4> ceilings4;
-		for (auto& c : root["ceilings"]) {
-			// 条目是纯8数组(无标签)或{"rect":[...], "tag":"..."}。
-			RectParams rect = ReadRectParams(c.IsObject() ? c["rect"] : c);
-			string tag = c.IsObject() && !c["tag"].IsNull() ? c["tag"].AsString() : "";
-			for (int i = 0; i < 4; i++) {
-				ceilings4[i].emplace_back(InverseParams(rect, i));
-				ceilings4[i].back().SetTag(tag);
-			}
-		}
+		ReadSlabs(root["ceilings"], ceilings4);
 		ceilingTemplates[basename] = std::move(ceilings4);
 
 		array<vector<Ground>, 4> grounds4;
-		for (auto& g : root["grounds"]) {
-			RectParams rect = ReadRectParams(g.IsObject() ? g["rect"] : g);
-			string tag = g.IsObject() && !g["tag"].IsNull() ? g["tag"].AsString() : "";
-			for (int i = 0; i < 4; i++) {
-				grounds4[i].emplace_back(InverseParams(rect, i));
-				grounds4[i].back().SetTag(tag);
-			}
-		}
+		ReadSlabs(root["grounds"], grounds4);
 		groundTemplates[basename] = std::move(grounds4);
 
 		array<vector<Hatch>, 4> hatches4;
@@ -890,6 +926,7 @@ void Building::Layout(int inputDirection, const BuildingLayoutLibrary& library,
 			DecorationInstance decoration;
 			decoration.meshPath = spec.meshPath;
 			decoration.animationPath = spec.animationPath;
+			decoration.outdoor = spec.outdoor;
 			decoration.x = worldX;
 			decoration.y = worldY;
 			decoration.z = GetGroundZ() + spec.z;
@@ -1155,18 +1192,17 @@ void Building::ReadFloor(int level, int face, const string& templateName, const 
 	float width = bodySizeX, height = bodySizeY;
 	Floor floor(level, width, height);
 
-	// 带标签的地板/天花板按mod登记的标签->材质表抄上材质路径，没有标签或没登记就留空(渲染层用白色)。
-	auto surfaceMaterial = [&](const string& tag) {
-		if (tag.empty() || !mod) return string();
-		auto found = mod->surfaceMaterials.find(tag);
-		return found != mod->surfaceMaterials.end() ? found->second : string();
-		};
-	// 元素每面墙每个侧面的标签同样查表得到材质(同一张表，标签命名空间和地板/天花板共用)。
-	auto resolveWalls = [&](auto& element) {
-		for (int dir = 0; dir < 4; dir++) {
-			WallStyle& style = element.MutableWallStyle(dir);
-			for (int side = 0; side < 4; side++) style.materials[side] = surfaceMaterial(style.tags[side]);
+	// 每个面按mod登记的标签->材质表抄上材质，没有标签或没登记就留空(渲染层退回这一层的默认材质)。
+	auto resolveStyle = [&](SurfaceStyle& style) {
+		for (int side = 0; side < SURFACE_SIDE_COUNT; side++) {
+			style.materials[side] = 0;
+			if (!style.tags[side] || !mod) continue;
+			auto found = mod->surfaceMaterials.find(style.GetTag(side));
+			if (found != mod->surfaceMaterials.end()) style.materials[side] = SurfaceNames::Intern(found->second);
 		}
+		};
+	auto resolveWalls = [&](auto& element) {
+		for (int dir = 0; dir < 4; dir++) resolveStyle(element.MutableWallStyle(dir));
 		};
 	for (Stair stair : library.GetStairs(templateName, face)) {
 		stair.InstanciateQuad(width, height);
@@ -1185,12 +1221,12 @@ void Building::ReadFloor(int level, int face, const string& templateName, const 
 	}
 	for (Ceiling ceiling : library.GetCeilings(templateName, face)) {
 		ceiling.InstanciateQuad(width, height);
-		ceiling.SetMaterial(surfaceMaterial(ceiling.GetTag()));
+		resolveStyle(ceiling.MutableStyle());
 		floor.AddCeiling(ceiling);
 	}
 	for (Ground ground : library.GetGrounds(templateName, face)) {
 		ground.InstanciateQuad(width, height);
-		ground.SetMaterial(surfaceMaterial(ground.GetTag()));
+		resolveStyle(ground.MutableStyle());
 		floor.AddGround(ground);
 	}
 	for (Corridor corridor : library.GetCorridors(templateName, face)) {
@@ -1245,6 +1281,7 @@ void Building::AssignRoom(int level, int slot, const string& roomType, Component
 	room->SetNumber(level, floors[idx].AssignNumber());
 	room->SetOpenAir(ComputeOpenAir(*room));
 	room->LayoutFurniture();
+	ApplyRoomSurfaces(*room);
 	component->AddRoom(room);
 
 	rooms.push_back(room);
@@ -1295,22 +1332,49 @@ void Building::ArrangeRow(int level, int slot, const string& roomType, float acr
 		room->SetDirection(row.GetDirection());
 		room->SetDoors(row.GetDoors(), row.GetDoorTags());
 		room->SetWindows(row.GetWindows());
-		// 只继承落在联排外边界上的墙；房间之间的隔墙不带标签。
+		// 落在联排外边界上的墙原样继承；房间之间的隔墙六个面都用对面那堵外墙朝屋里一侧的样式(两间共用，没有朝外的面)。
 		for (int dir = 0; dir < 4; dir++) {
 			bool outer;
 			if (alongY) outer = (dir == FACE_WEST || dir == FACE_EAST) || (dir == FACE_NORTH && i == 0) || (dir == FACE_SOUTH && i == count - 1);
 			else outer = (dir == FACE_NORTH || dir == FACE_SOUTH) || (dir == FACE_WEST && i == 0) || (dir == FACE_EAST && i == count - 1);
-			if (outer) room->SetWallStyle(dir, row.GetWallStyle(dir));
+			SurfaceStyle style = row.GetWallStyle(dir);
+			if (!outer) {
+				const int inner = OppositeFace(dir);
+				for (int side = 0; side < SURFACE_SIDE_COUNT; side++) {
+					style.tags[side] = style.tags[inner];
+					style.materials[side] = style.materials[inner];
+				}
+			}
+			room->SetWallStyle(dir, style);
 		}
 		room->SetNumber(level, floors[idx].AssignNumber());
 		if (tagSpec) room->SetTag(tagSpec->tag);
 		room->SetOpenAir(ComputeOpenAir(*room));
 		room->LayoutFurniture();
+		ApplyRoomSurfaces(*room);
 		owner->AddRoom(room);
 
 		rooms.push_back(room);
 		rowRoomBySlot[level][slot].push_back(room);
 	}
+}
+
+void Building::ApplyRoomSurfaces(Room& room) {
+	const RoomMod* roomMod = room.GetMod();
+	const int idx = basements + room.GetLayer();
+	if (!roomMod || idx < 0 || idx >= static_cast<int>(floors.size())) return;
+	const string& wall = roomMod->surfaceMaterials[ROOM_SURFACE_WALL];
+	if (!wall.empty()) {
+		for (int dir = 0; dir < 4; dir++) {
+			SurfaceStyle style = room.GetWallStyle(dir);
+			style.OverrideLike(OppositeFace(dir), wall);
+			room.SetWallStyle(dir, style);
+		}
+	}
+	const string& ground = roomMod->surfaceMaterials[ROOM_SURFACE_FLOOR];
+	if (!ground.empty()) floors[idx].OverrideGround(room, ground);
+	const string& ceiling = roomMod->surfaceMaterials[ROOM_SURFACE_CEILING];
+	if (!ceiling.empty()) floors[idx].OverrideCeiling(room, ceiling);
 }
 
 Component* Building::ResolveRoomComponent(const string& roomType, int level, int slot,

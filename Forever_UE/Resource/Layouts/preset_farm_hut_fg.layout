@@ -1,14 +1,14 @@
 {
 	"ceilings": [
-		{"rect": [0, 0, 0, 0, 1, 0, 1, 0], "tag": "roof"},
+		{"rect": [0, 0, 0, 0, 1, 0, 1, 0], "tag": "ceiling_room", "tags": {"up":"roof"}},
 	],
 	"grounds": [
-		[0, 0, 0, 0, 1, 0, 1, 0],
+		{"rect": [0, 0, 0, 0, 1, 0, 1, 0], "tag": "floor_room"},
 	],
 	"singles": [{
 		"rect": [0, 0, 0, 0, 1, 0, 1, 0],
 		"direction": 2,
-		"wallTags": {"0":{"east":"inside_hut","south":"outside_hut","west":"outside_hut","north":"outside_hut"},"1":{"east":"outside_hut","south":"outside_hut","west":"inside_hut","north":"outside_hut"},"2":{"east":"outside_hut","south":"inside_hut","west":"outside_hut","north":"outside_hut"},"3":{"east":"outside_hut","south":"outside_hut","west":"outside_hut","north":"inside_hut"}},
+		"wallTags": {"0":{"west":"outside_hut","east":"inside_room","north":"outside_hut","south":"outside_hut","up":"outside_hut","down":"outside_hut"},"1":{"west":"inside_room","east":"outside_hut","north":"outside_hut","south":"outside_hut","up":"outside_hut","down":"outside_hut"},"2":{"west":"outside_hut","east":"outside_hut","north":"outside_hut","south":"inside_room","up":"outside_hut","down":"outside_hut"},"3":{"west":"outside_hut","east":"outside_hut","north":"inside_room","south":"outside_hut","up":"outside_hut","down":"outside_hut"}},
 		"doors": [
 			{
 				"direction": 2,

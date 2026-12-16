@@ -332,8 +332,10 @@ UE 控制台命令 `Forever.SaveRoundTrip`：当前地图写段 → 读回成一
 
 `scriptMilestones`之后、`floors`之前：`U32 count`+每项`I32 锚点id`（`Building::outsideNodes`，没登记进锚点表的丢掉），读档用`LoadTables::AnchorAt`。未加版本号，旧存档读不了。
 
-### 墙样式
-Stair/Elevator/Ramp/Corridor/Single/Row 以及 Room 在原有字段之后各多存 `WallStyle[4]`（每面墙 4 个侧面各 tag+material 两个字符串，`WriteWallStyles/ReadWallStyles`）。没升存档版本号，旧存档读不了。
+### 六面材质
+每层的地板、天花板，以及 Stair/Elevator/Ramp/Corridor/Single/Row 和 Room 的每面墙，各存六个面的材质。材质路径先写成一张表，面上只存表里的序号（`SurfaceWriter/SurfaceReader`，每层一张、每间房一张），相同样式不重复写。标签不存：读档后不再需要。没升存档版本号，旧存档读不了。
+
+装饰（建筑和园区）多存一个 `outdoor` 标记。
 
 Building 在 `floorHeights` 之后存一个字符串 `gapMaterialPath`（楼体空隙填充材质，没升存档版本号）。原来排在它前面的 `lodMaterialPath` 已经删掉（没有任何读取方），同样没升版本号，旧存档读不了。
 

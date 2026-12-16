@@ -32,6 +32,12 @@ UForeverBuildingFrameworkComponent::UForeverBuildingFrameworkComponent() {
 		buildingBaseMaterial = buildingFinder.Object;
 	}
 
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> whiteFinder(
+		TEXT("/Game/Asset/Building/Material/White.White"));
+	if (whiteFinder.Succeeded()) {
+		whiteMaterial = whiteFinder.Object;
+	}
+
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> cubeFinder(
 		TEXT("/Game/Asset/Common/Mesh/Cube.Cube"));
 	if (cubeFinder.Succeeded()) {
@@ -71,10 +77,10 @@ void UForeverBuildingFrameworkComponent::GenerateBuildings(Map* inMap) {
 	if (!GetOwner()) return;
 
 	if (buildingBaseMaterial) {
-		defaultWallMaterial = UMaterialInstanceDynamic::Create(buildingBaseMaterial, this);
+		defaultWallMaterial = UMaterialInstanceDynamic::Create(whiteMaterial ? whiteMaterial.Get() : buildingBaseMaterial.Get(), this);
 		defaultFloorMaterial = UMaterialInstanceDynamic::Create(buildingBaseMaterial, this);
 		defaultCeilingMaterial = UMaterialInstanceDynamic::Create(buildingBaseMaterial, this);
-		// 墙/地/顶默认都是白色(Pure材质本身默认色)，不分内外墙，只有一份默认墙体材质。
+		// 墙/地/顶默认都是白色：只有没打标签、或标签没登记材质的面才会用到(比如外部mod自带的布局)。
 	}
 
 	// 独立建筑和园区内部建筑一视同仁，都在这里统一创建Element；LOD/电梯轿厢全部由Element自己管理。
@@ -108,6 +114,22 @@ UMaterialInstanceDynamic* UForeverBuildingFrameworkComponent::ResolveMaterial(co
 	UMaterialInstanceDynamic* mid = UMaterialInstanceDynamic::Create(base, this);
 	materialCache.Add(key, mid);
 	return mid;
+}
+
+UMaterialInstanceDynamic* UForeverBuildingFrameworkComponent::ResolveSurface(uint16 id, UMaterialInstanceDynamic* fallback) {
+	if (id == 0) return fallback;
+	if (id >= surfaceMaterialCache.Num()) {
+		surfaceMaterialCache.SetNumZeroed(id + 1);
+		surfaceMaterialTried.SetNum(id + 1, false);
+	}
+	if (!surfaceMaterialTried[id]) {
+		surfaceMaterialTried[id] = true;
+		surfaceMaterialCache[id] = ResolveMaterial(SurfaceNames::Get(id), nullptr);
+		if (!surfaceMaterialCache[id]) {
+			UE_LOG(LogTemp, Warning, TEXT("Building shell: failed to load material %s"), UTF8_TO_TCHAR(SurfaceNames::Get(id).c_str()));
+		}
+	}
+	return surfaceMaterialCache[id] ? surfaceMaterialCache[id] : fallback;
 }
 
 UStaticMesh* UForeverBuildingFrameworkComponent::ResolveMesh(const string& softPath, UStaticMesh* fallback) {
@@ -163,7 +185,7 @@ void UForeverBuildingFrameworkComponent::TickComponent(float DeltaTime, ELevelTi
 void UForeverBuildingFrameworkComponent::PrewarmMeshes() {
 	bMeshesPrewarmed = true;
 	const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(GetOwner());
-	TSet<FString> paths = { TEXT("/Game/Asset/Building/Mesh/Wall.Wall") };
+	TSet<FString> paths = { TEXT("/Game/Asset/Building/Mesh/Box.Box") };
 	if (frameworkActor && frameworkActor->GetMap()) {
 		for (const auto& [name, building] : frameworkActor->GetMap()->GetBuildings()) {
 			if (!building) continue;
@@ -277,14 +299,14 @@ UInstancedStaticMeshComponent* UForeverBuildingFrameworkComponent::CreateShellIS
 	ism->SetMobility(EComponentMobility::Static);
 	ism->SetCollisionProfileName(TEXT("BlockAll"));
 	ism->SetGenerateOverlapEvents(false);
-	// 每实例自定义数据：[0]=cos [1]=sin，建筑朝向的水平单位向量，材质里用PerInstanceCustomData读。
-	ism->NumCustomDataFloats = 2;
+	// 每实例自定义数据见FShellFrame，材质里用PerInstanceCustomData读。
+	ism->NumCustomDataFloats = FShellFrame::kFloats;
 	ism->SetCastShadow(false); // 提交后由UpdateShellShadows按距离开
 	return ism;
 }
 
 void UForeverBuildingFrameworkComponent::QueueShellCube(const FVector2D& cellPos, const FTransform& transform,
-	float cosR, float sinR, UMaterialInterface* material) {
+	const FShellFrame& frame, UMaterialInterface* material) {
 	FShellCubeKey key;
 	key.cx = ShellCellOf(cellPos.X);
 	key.cy = ShellCellOf(cellPos.Y);
@@ -292,21 +314,40 @@ void UForeverBuildingFrameworkComponent::QueueShellCube(const FVector2D& cellPos
 	FShellPool& pool = shellCubePools.FindOrAdd(key);
 	if (pool.pending.IsEmpty() && !pool.ism) ShellCellRange(key.cx, key.cy, pool.cellMin, pool.cellMax);
 	pool.pending.Add(transform);
-	pool.pendingCustomData.Add(cosR);
-	pool.pendingCustomData.Add(sinR);
+	frame.Append(pool.pendingCustomData);
 }
 
-void UForeverBuildingFrameworkComponent::QueueShellWall(const FVector2D& cellPos, const FTransform& transform,
-	float cosR, float sinR, const FWallMaterialKey& wall) {
-	FShellWallKey key;
+void UForeverBuildingFrameworkComponent::QueueShellBox(const FVector2D& cellPos, const FTransform& transform,
+	const FShellFrame& frame, const FBoxMaterialKey& source) {
+	// 同样的六种材质、只是朝向不同的盒子(东墙和西墙)转90°的整数倍就是同一组：取四个转法里排最前的那个当组名，
+	// 实例跟着转、长宽对调。贴图按世界坐标和建筑朝向铺，转网格不影响花纹。
+	static constexpr int32 kTurned[4][4] = { { 0, 1, 2, 3 }, { 2, 3, 1, 0 }, { 1, 0, 3, 2 }, { 3, 2, 0, 1 } }; // [转了几个90°][槽位 西东北南] -> 朝向
+	FBoxMaterialKey box = source;
+	int32 turn = 0;
+	for (int32 k = 1; k < 4; k++) {
+		FBoxMaterialKey candidate = source;
+		for (int32 slot = 0; slot < 4; slot++) candidate.slots[slot] = source.slots[kTurned[k][slot]];
+		if (candidate < box) {
+			box = candidate;
+			turn = k;
+		}
+	}
+	FTransform turned = transform;
+	if (turn != 0) {
+		turned.SetRotation(transform.GetRotation() * FQuat(FVector::UpVector, HALF_PI * turn));
+		if (turn & 1) {
+			const FVector scale = transform.GetScale3D();
+			turned.SetScale3D(FVector(scale.Y, scale.X, scale.Z));
+		}
+	}
+	FShellBoxKey key;
 	key.cx = ShellCellOf(cellPos.X);
 	key.cy = ShellCellOf(cellPos.Y);
-	key.wall = wall;
-	FShellPool& pool = shellWallPools.FindOrAdd(key);
+	key.box = box;
+	FShellPool& pool = shellBoxPools.FindOrAdd(key);
 	if (pool.pending.IsEmpty() && !pool.ism) ShellCellRange(key.cx, key.cy, pool.cellMin, pool.cellMax);
-	pool.pending.Add(transform);
-	pool.pendingCustomData.Add(cosR);
-	pool.pendingCustomData.Add(sinR);
+	pool.pending.Add(turned);
+	frame.Append(pool.pendingCustomData);
 }
 
 void UForeverBuildingFrameworkComponent::QueueShellProp(const FVector2D& cellPos, const FTransform& transform, const FString& meshPath) {
@@ -317,8 +358,7 @@ void UForeverBuildingFrameworkComponent::QueueShellProp(const FVector2D& cellPos
 	FShellPool& pool = shellPropPools.FindOrAdd(key);
 	if (pool.pending.IsEmpty() && !pool.ism) ShellCellRange(key.cx, key.cy, pool.cellMin, pool.cellMax);
 	pool.pending.Add(transform);
-	pool.pendingCustomData.Add(1.f);
-	pool.pendingCustomData.Add(0.f);
+	FShellFrame().Append(pool.pendingCustomData);
 }
 
 void UForeverBuildingFrameworkComponent::NotifyShellBuilt() {
@@ -359,10 +399,10 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 	for (auto& [key, pool] : shellCubePools) {
 		commit(pool, cubeMesh, [&](UInstancedStaticMeshComponent* ism) { if (key.material) ism->SetMaterial(0, key.material); });
 	}
-	UStaticMesh* wallMesh = shellWallPools.IsEmpty() ? nullptr : ResolveMesh("/Game/Asset/Building/Mesh/Wall.Wall", nullptr);
-	for (auto& [key, pool] : shellWallPools) {
-		commit(pool, wallMesh, [&](UInstancedStaticMeshComponent* ism) {
-			for (int32 i = 0; i < 5; i++) if (key.wall.slots[i]) ism->SetMaterial(i, key.wall.slots[i]);
+	UStaticMesh* boxMesh = shellBoxPools.IsEmpty() ? nullptr : ResolveMesh("/Game/Asset/Building/Mesh/Box.Box", nullptr);
+	for (auto& [key, pool] : shellBoxPools) {
+		commit(pool, boxMesh, [&](UInstancedStaticMeshComponent* ism) {
+			for (int32 i = 0; i < 6; i++) if (key.box.slots[i]) ism->SetMaterial(i, key.box.slots[i]);
 			});
 	}
 	for (auto& [key, pool] : shellPropPools) {
@@ -378,8 +418,8 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 	if (shellCullDistance > 0.f && cubeMesh && cubeMesh->GetRenderData() && cubeMesh->GetRenderData()->HasValidNaniteData()) {
 		UE_LOG(LogTemp, Warning, TEXT("Building shell: Cube mesh still has Nanite enabled, shellCullDistance will not take effect."));
 	}
-	UE_LOG(LogTemp, Log, TEXT("Building shell merged (cell size %.0f): %d ISM components (%d cube pools, %d wall pools, %d open-air furniture pools), %lld instances, %.0f ms"),
-		shellCellSize, poolCount, shellCubePools.Num(), shellWallPools.Num(), shellPropPools.Num(), instanceCount, (FPlatformTime::Seconds() - startTime) * 1000.0);
+	UE_LOG(LogTemp, Log, TEXT("Building shell merged (cell size %.0f): %d ISM components (%d cube pools, %d box pools, %d open-air furniture pools), %lld instances, %.0f ms"),
+		shellCellSize, poolCount, shellCubePools.Num(), shellBoxPools.Num(), shellPropPools.Num(), instanceCount, (FPlatformTime::Seconds() - startTime) * 1000.0);
 	UpdateShellShadows();
 }
 
@@ -403,6 +443,6 @@ void UForeverBuildingFrameworkComponent::UpdateShellShadows() {
 
 	};
 	for (auto& [key, pool] : shellCubePools) update(pool);
-	for (auto& [key, pool] : shellWallPools) update(pool);
+	for (auto& [key, pool] : shellBoxPools) update(pool);
 	for (auto& [key, pool] : shellPropPools) update(pool);
 }

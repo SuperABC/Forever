@@ -14,7 +14,7 @@
 - **`ArrangeRowEach`**(非虚helper)：同`ArrangeRow`，但切出的每个Room各自独立一个Component(类型由参数`component`指定，不带id)；记进`eachRows`，`Building::Layout()`里逐个房间创建Component。用于"每间房一个组织"的场景(如餐厅)。
 - **`AssignFloor`/`AssignFloors`(x2)/`AssignRoom`/`ArrangeRow`**：把调用记录进`floors`(key=人类直觉层号，0=1楼，负数=地下室，同一层重复调用覆盖)、`singles`/`rows`(key=`(component名字,id)`，`BuildingComponentKeyHash`；同一key下的Room归到同一个Component，哪怕分布在不同楼层)。`AssignFloors`向量版按最深地下室到最高层排列，多出的条目忽略，不够的层不赋值。容器增长全发生在mod自己编译的代码里，`Building::Layout()`只读。
 - **`ElevatorSpec`/`AssignElevator`**：一台电梯由轿厢和门口两个实体组成。`shaftIndex`是每层`.layout`模板`elevators`数组里的下标，**不从几何位置反推**，要求mod保证模板里elevator条目顺序跨楼层一致。同一口井可按楼层分段声明多台(范围不能重叠，重叠的后一条被跳过)。`cabinScriptModName`/`cabinMilestoneNames`指定轿厢的Script，`frontScriptModName`/`frontMilestoneNames`指定门口的Script，里程碑留空就不建那一份Script(没有选项)。Basic里的楼用`elevator_cabin_basic`/`elevator_front_basic`。`Building::Layout()`把`elevators`快照下来创建电梯实体`ElevatorCabin`/`ElevatorFront`，见`Source/Core/map/cabin.md`/`front.md`。
-- **`SetSurfaceMaterial(tag, materialPath)`/`surfaceMaterials`**：地板/天花板标签->材质实例软路径。`.layout`的`ceilings`/`grounds`条目可写成`{"rect":[8个数], "tag":"roof"}`(旧的纯数组写法仍可用，无标签)；`Building::ReadFloor`实例化时按标签查这张表，把路径抄到每块`Ceiling`/`Ground`上(随存档保存)，Forever层渲染时用它，没有标签、标签没登记、或材质加载失败都退回楼层`FloorAssetSpec`指定的材质/框架默认的白色。在`Layout()`里调用。
+- **`SetSurfaceMaterial(tag, materialPath)`/`surfaceMaterials`**：面的标签->材质实例软路径，在`Layout()`里填。墙、地板、天花板共用这一张表，见下面“面的标签”。
 - **`doorSpecs`**：tag->`DoorSpec`，负责非single/row元素(目前只有corridor)上的门；layout里门洞带的tag查不到、或查到但mesh为空，就只是个洞(见`feature.md`/`Source/Core/map/door.md`)。
 - **长短边朝向偏好**：`BuildingMod::ResolvePreferredDirection(preferred, boundaryRoads)`(静态非虚工具)——`preferred`是偏好边(西/东或北/南成对)随机抽到的一侧，该侧有真实路就用它，没有就换同一对的另一侧(`preferred^1`，同样是长边)，两侧都没路返回-1(调用方保留原`direction`)。住宅/商业/办公/工厂各high/middle/low的`Layout()`统一用它，避免只有随机到的那侧没路就退回短边。
 - **树**：`LayoutTrees(quad, boundaryRoads)`(默认空)在整张地图生成完后由`Map::InitVegetation`对每栋building调用一次，mod里调`AddTreeSingle/AddTreeLine/AddTreeArea`只记请求进`trees`(`TreeRequests`，见`feature.md`)。参考系是整块建筑quad(不是楼体footprint)，按朝北写，Core按建筑朝向换算。
@@ -34,8 +34,10 @@
 - 依赖：`map/feature.h`(`DoorSpec`/`DecorationSpec`/`TreeRequests`)、`map/geometry.h`(`Quad`/`Road`/`AREA_TYPE`/`PlacementEmitFunc`)、`common/mod.h`。
 - 被谁依赖：`building_factory.h`、`Source/Core/map/building.h`/`.cpp`(`Building::Layout()`读取`floors`/`singles`/`rows`/`elevators`/`doorSpecs`/`decorations`/`stationMod`)、各具体`XxxBuilding`子类(`Source/Basic/map/`)与外部Mod。
 
-## 墙面标签
-`SetSurfaceMaterial(tag, path)` 的标签表同时服务地板/天花板和墙的四个侧面（`.layout` 里 `wallTags`），标签命名空间共用。没有标签或没登记就不指定该侧面材质。
+## 面的标签
+`.layout` 里墙、地板、天花板的六个面各有标签，`SetSurfaceMaterial(tag, path)` 给标签登记材质，命名空间共用。
+没有标签、没登记、或材质加载失败的面，退回这一层 `FloorAssetSpec` 的材质，再退回框架默认（墙是 `Asset/Building/Material/White`）。
+写法见 `Core/map/building.md`“六面标签”，标签命名规则见 `Tools/Internal/Building/README.md`。单间房要换材质用 `RoomMod::SetSurfaceMaterial`。
 
 ## 楼体空隙填充（gapMaterial）
 `std::string gapMaterial`：building 整块 quad 与楼体(body)之间空隙的地面材质软路径，空=不填充（默认）。Core 在 `Building::Layout` 拷贝成快照 `gapMaterialPath`（进存档）。

@@ -256,6 +256,12 @@
     <ClCompile Include="map\room_barber.cpp">
       <Filter>map</Filter>
     </ClCompile>
+    <ClCompile Include="map\building_style.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_yard.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
     <ClCompile Include="map\room_furnish.cpp">
       <Filter>map</Filter>
     </ClCompile>
@@ -883,6 +889,15 @@
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\room_barber.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_style.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_yard.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_yard_paths.h">
       <Filter>map</Filter>
     </ClInclude>
     <ClInclude Include="map\room_furnish.h">

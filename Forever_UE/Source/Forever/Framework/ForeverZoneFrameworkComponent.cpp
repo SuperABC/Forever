@@ -8,6 +8,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Engine.h"
@@ -89,6 +90,11 @@ void UForeverZoneFrameworkComponent::BuildGround(const Zone& zone) {
 	const float halfX = zone.GetSizeX() * 0.5f, halfY = zone.GetSizeY() * 0.5f;
 	const float zoneRot = zone.GetRotation();
 	const float cosZ = FMath::Cos(zoneRot), sinZ = FMath::Sin(zoneRot);
+	// 铺地纹理顺着园区的朝向：程序化网格没有每实例数据，用材质参数Frame(cos, sin)给，见Tools/Internal/Building/README.md。
+	if (UMaterialInstanceDynamic* aligned = UMaterialInstanceDynamic::Create(material, owner)) {
+		aligned->SetVectorParameterValue(TEXT("Frame"), FLinearColor(cosZ, sinZ, 0.f, 0.f));
+		material = aligned;
+	}
 	auto worldToLocal = [&](float wx, float wy) -> FVector2D {
 		float dx = wx - zone.GetPosX(), dy = wy - zone.GetPosY();
 		return FVector2D(dx * cosZ + dy * sinZ, -dx * sinZ + dy * cosZ);

@@ -112,8 +112,8 @@
 - **存档**：`map.cpp`房间段在`wallStyles`之后写读`furniture`(`WriteDecorations`/`ReadDecorations`)，读档**不重新布局**(否则读档会改摆放)；没升版本号，旧存档不兼容。
 
 ## 墙样式（wallStyles）
-`Room::GetWallStyle(dir)/SetWallStyle`/`GetWallStyles()`：按墙朝向存四个侧面的标签与材质路径，来源见 building.md"墙的侧面标签"。
-存档随 Room 写读（没升版本号）。
+`Room::GetWallStyle(dir)/SetWallStyle/GetWallStyles()`：按墙朝向存六个面的材质（`SurfaceStyle`，见 surface.md），来源见 building.md“六面标签”。
+房间 mod 可以改自己的墙、地、顶，见 building.md“房间自己的墙地顶材质”。存档随 Room 写读（没升版本号）。
 
 ## 停车位 `ParkingSlot`
 

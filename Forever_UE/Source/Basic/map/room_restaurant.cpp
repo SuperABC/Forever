@@ -1,5 +1,6 @@
 #include "room_restaurant.h"
 
+#include "building_style.h"
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -31,6 +32,9 @@ void RestaurantRoom::SetProperty() {
 // 餐厅：里面一排后厨，吧台隔开，前厅桌椅和靠墙卡座。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。
 void RestaurantRoom::Layout(const RoomLayoutInfo& info) {
 	using namespace furnish;
+	// 餐厅：刷白砖墙、米色地砖。
+	SetSurfaceMaterial(ROOM_SURFACE_WALL, building_style::Material("BrickWhite"));
+	SetSurfaceMaterial(ROOM_SURFACE_FLOOR, building_style::Material("FloorTileBeige"));
 	Planner p(info);
 	const float kitchen = p.D > 11.f ? 3.9f : 3.1f; // 后厨进深
 	vector<string> line = { "FridgeDouble", "DishSink", "PrepTable", "StoveRange", "StoveRange", "PrepTable", "FridgeDouble" };

@@ -10,7 +10,7 @@
 | `prints.py` | 5 张图集(1K)：商品包装、书、海报挂画、屏幕画面、标牌。名字都是编的，没有真实品牌 |
 | `materials.py` | 材质实例表：名字 → 贴图套 + 颜色和调节项。Blender 预览和 UE 导入读同一张表 |
 | `flib.py` | 建模公共库：倒角盒、车削、扫掠、软垫、枕头、布料模拟、叶片、印刷品、柜门拉手、碰撞体；收尾时烘遮蔽和棱边磨损到顶点色 |
-| `fam_*.py` | 各类家具：home 住宅、common 通用、office 办公、shop 店铺、food 餐饮、storage 超市仓库、industry 农牧工厂、station 车站、roof 屋顶露台 |
+| `fam_*.py` | 各类家具：home 住宅、common 通用、office 办公、shop 店铺、food 餐饮、storage 超市仓库、industry 农牧工厂、station 车站、roof 屋顶露台、yard 室外院子 |
 | `make_furniture.py` | 主程序：生成 glb、`furniture.json`、布局用的尺寸表头文件、预览图 |
 | `contact.py` | 把预览图拼成总览 |
 | `import_furniture.py` | 导入 UE：贴图、主材质、材质实例、网格(一律开 Nanite)、简单碰撞 |

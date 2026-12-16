@@ -7,21 +7,26 @@
 		"rect": [0, 0, 0, 0, 0, 0.8, 0.4, 0],
 		"direction": 3,
 		"walls": [1],
+		"wallTags": {"1":{"west":"inside_garage","east":"inside_garage","north":"inside_garage","south":"inside_garage","up":"inside_garage","down":"inside_garage"}},
 	},
 	{
 		"rect": [1, -0.8, 0, 0, 1, 0, 0.4, 0],
 		"direction": 3,
 		"walls": [0],
+		"wallTags": {"0":{"west":"inside_garage","east":"inside_garage","north":"inside_garage","south":"inside_garage","up":"inside_garage","down":"inside_garage"}},
 	}],
 	"ceilings": [
-		[0, 0.8, 0, 0, 0.5, -0.2, 1, 0],
-		[0.5, 0.2, 0, 0, 1, -0.8, 1, 0],
-		[0, 0, 0.5, 0, 0, 0.8, 1, 0],
-		[1, -0.8, 0.5, 0, 1, 0, 1, 0],
-		[0.5, -0.2, 0, 0, 0.5, 0.2, 1, -0.8],
+		{"rect": [0, 0.8, 0, 0, 0.5, -0.2, 1, 0], "tag": "ceiling_garage"},
+		{"rect": [0.5, 0.2, 0, 0, 1, -0.8, 1, 0], "tag": "ceiling_garage"},
+		{"rect": [0, 0, 0.5, 0, 0, 0.8, 1, 0], "tag": "ceiling_garage"},
+		{"rect": [1, -0.8, 0.5, 0, 1, 0, 1, 0], "tag": "ceiling_garage"},
+		{"rect": [0.5, -0.2, 0, 0, 0.5, 0.2, 1, -0.8], "tag": "ceiling_garage"},
 	],
 	"grounds": [
-		[0, 0, 0, 0, 1, 0, 1, 0],
+		{"rect": [0, 0, 0, 0, 0.5, -0.2, 1, 0], "tag": "floor_garage"},
+		{"rect": [0.5, -0.2, 0, 0, 0.5, 0.2, 1, -0.8], "tag": "floor_garage"},
+		{"rect": [0.5, -0.2, 1, -0.8, 0.5, 0.2, 1, 0], "tag": "floor_stair"},
+		{"rect": [0.5, 0.2, 0, 0, 1, 0, 1, 0], "tag": "floor_garage"},
 	],
 	"hatches": [
 		[0.5, -0.2, 1, -0.8, 0.5, 0.2, 1, 0],
@@ -31,6 +36,7 @@
 	"singles": [{
 		"rect": [0, 0, 0, 0, 1, 0, 1, 0],
 		"direction": 2,
+		"wallTags": {"0":{"west":"outside_base","east":"inside_garage","north":"outside_base","south":"outside_base","up":"outside_base","down":"outside_base"},"1":{"west":"inside_garage","east":"outside_base","north":"outside_base","south":"outside_base","up":"outside_base","down":"outside_base"},"2":{"west":"outside_base","east":"outside_base","north":"outside_base","south":"inside_garage","up":"outside_base","down":"outside_base"},"3":{"west":"outside_base","east":"outside_base","north":"inside_garage","south":"outside_base","up":"outside_base","down":"outside_base"}},
 	}],
 	"parkings": [{
 		"rect": [0.2, 0, 0, 0, 0.8, 0, 0.2, 0],

@@ -488,21 +488,42 @@ void ABuildingElement::AddCubeInstance(float centerX, float centerY, float cente
 		FVector(centerX, centerY, centerZ),
 		FVector(sizeX / BUILDING_CUBE_MESH_SIZE, sizeY / BUILDING_CUBE_MESH_SIZE,
 			sizeZ / BUILDING_CUBE_MESH_SIZE));
-	framework->QueueShellCube(FVector2D(building->GetPosX(), building->GetPosY()), worldTransform,
-		FMath::Cos(rotation), FMath::Sin(rotation), material);
+	framework->QueueShellCube(FVector2D(building->GetPosX(), building->GetPosY()), worldTransform, ShellFrame(rotation), material);
 }
 
-void ABuildingElement::AddWallInstance(float centerX, float centerY, float centerZ,
-	float sizeX, float sizeY, float sizeZ, float rotation, const FWallMaterialKey& key) {
+void ABuildingElement::AddBoxInstance(float centerX, float centerY, float centerZ,
+	float sizeX, float sizeY, float sizeZ, float rotation, const FBoxMaterialKey& key) {
+	// 六面同一种材质的走单材质Cube：池子少、绘制段少。
+	if (key.IsUniform()) {
+		AddCubeInstance(centerX, centerY, centerZ, sizeX, sizeY, sizeZ, rotation, key.slots[0]);
+		return;
+	}
 	if (!framework.IsValid() || !building) return;
-	// 同AddCubeInstance。Wall同样约定边长BUILDING_CUBE_MESH_SIZE。
+	// 同AddCubeInstance。Box同样约定边长BUILDING_CUBE_MESH_SIZE。
 	FTransform worldTransform(
 		FRotator(0.f, FMath::RadiansToDegrees(rotation), 0.f),
 		FVector(centerX, centerY, centerZ),
 		FVector(sizeX / BUILDING_CUBE_MESH_SIZE, sizeY / BUILDING_CUBE_MESH_SIZE,
 			sizeZ / BUILDING_CUBE_MESH_SIZE));
-	framework->QueueShellWall(FVector2D(building->GetPosX(), building->GetPosY()), worldTransform,
-		FMath::Cos(rotation), FMath::Sin(rotation), key);
+	framework->QueueShellBox(FVector2D(building->GetPosX(), building->GetPosY()), worldTransform, ShellFrame(rotation), key);
+}
+
+FBoxMaterialKey ABuildingElement::ResolveBox(const SurfaceStyle* style, UMaterialInstanceDynamic* fallback) const {
+	FBoxMaterialKey key;
+	for (int32 side = 0; side < SURFACE_SIDE_COUNT; side++) {
+		key.slots[side] = style ? framework->ResolveSurface(style->materials[side], fallback) : fallback;
+	}
+	return key;
+}
+
+FShellFrame ABuildingElement::ShellFrame(float rotation) const {
+	FShellFrame frame;
+	frame.cosR = FMath::Cos(rotation);
+	frame.sinR = FMath::Sin(rotation);
+	float wx, wy;
+	ComputeWorldPosition(*building, 0.f, 0.f, wx, wy);
+	frame.origin = FVector(wx, wy, BUILDING_HEIGHT_EPSILON + building->GetGroundZ() * BUILDING_WORLD_SCALE);
+	return frame;
 }
 
 UStaticMeshComponent* ABuildingElement::SpawnMesh(float centerX, float centerY, float centerZ,
@@ -536,7 +557,7 @@ void ABuildingElement::BuildWallsForElement(float floorBaseZ, float floorHeight,
 	bool wallWest, bool wallEast, bool wallNorth, bool wallSouth,
 	const unordered_map<int, vector<array<float, 8>>>& doors,
 	const unordered_map<int, vector<array<float, 8>>>& windows,
-	UMaterialInterface* wallMaterial, const WallStyle* styles) {
+	UMaterialInstanceDynamic* wallMaterial, const SurfaceStyle* styles) {
 	// floorBaseZ是Building::GetFloorWorldZ(level)的值：地图单位、含地块平台高度(GetGroundZ)的楼层底部
 	// 高度(basements为负、地上楼层为正，见building.h)，不含BUILDING_HEIGHT_EPSILON这个纯
 	// 渲染层的"避免和地形共面z-fighting"偏移——这里换算世界Z时要把grade偏移加回来，和
@@ -576,28 +597,8 @@ void ABuildingElement::BuildWallsForElement(float floorBaseZ, float floorHeight,
 		// 按沿墙方向的localX/localY(alongY决定跨墙坐标固定用acrossFixed，沿墙坐标用segCenter)
 		// 生成一段墙体cube，zBot/zTop是世界坐标——照抄老工程BuildingBase.cpp::ConstructQuad
 		// 的makePos/makeSize思路，只是这次每段都是独立组件，不是往同一个PMC里追加顶点。
-		// 这面墙有标签对应的材质就走Wall(东南西北四个侧面各自的材质，没配的侧面退回这层墙材质，上下固定白色)，
-		// Wall资产还不存在时退回普通Cube；整面墙共用同一个key，门窗洞口切出的每一段都继承它。
-		FWallMaterialKey wallKey;
-		bool useWallMesh = false;
-		if (styles && styles[face.dir].HasMaterial()) {
-			// Wall网格(框架缓存，没做出来就是nullptr，退回普通Cube)。
-			UStaticMesh* wallMesh = framework->ResolveMesh("/Game/Asset/Building/Mesh/Wall.Wall", nullptr);
-			if (wallMesh) {
-				const WallStyle& style = styles[face.dir];
-				// Wall槽位 0东 1南 2西 3北 对应WallStyle下标(FACE_DIRECTION) 1东 3南 0西 2北。
-				static const int32 kSideOfSlot[4] = { FACE_EAST, FACE_SOUTH, FACE_WEST, FACE_NORTH };
-				auto resolve = [&](const std::string& path) -> UMaterialInterface* {
-					UMaterialInterface* found = framework->ResolveMaterial(path, nullptr);
-					return found ? found : wallMaterial;
-				};
-				for (int32 slot = 0; slot < 4; slot++) {
-					wallKey.slots[slot] = resolve(style.materials[kSideOfSlot[slot]]);
-				}
-				wallKey.slots[4] = resolve("/Game/Asset/Building/Material/White.White");
-				useWallMesh = true;
-			}
-		}
+		// 六个面各自的材质，整面墙共用同一份：门窗洞口切出的每一段(过梁、窗台)都继承它。
+		const FBoxMaterialKey wallKey = ResolveBox(styles ? &styles[face.dir] : nullptr, wallMaterial);
 
 		auto spawnWallBox = [&](float segStart, float segEnd, float zBot, float zTop) {
 			if (segEnd <= segStart || zTop <= zBot) return;
@@ -615,8 +616,7 @@ void ABuildingElement::BuildWallsForElement(float floorBaseZ, float floorHeight,
 			float sizeYWorld = (face.alongY ? segLen : BUILDING_WALL_THICKNESS) * BUILDING_WORLD_SCALE;
 			float wz = (zBot + zTop) * 0.5f;
 			float sizeZWorld = zTop - zBot;
-			if (useWallMesh) AddWallInstance(wx, wy, wz, sizeXWorld, sizeYWorld, sizeZWorld, rotation, wallKey);
-			else AddCubeInstance(wx, wy, wz, sizeXWorld, sizeYWorld, sizeZWorld, rotation, wallMaterial);
+			AddBoxInstance(wx, wy, wz, sizeXWorld, sizeYWorld, sizeZWorld, rotation, wallKey);
 			};
 
 		if (openings.empty()) {
@@ -778,8 +778,7 @@ void ABuildingElement::BuildFloorSection(int32 floorIndex, bool shell, bool extr
 		float sizeX = ground.GetSizeX() * BUILDING_WORLD_SCALE, sizeY = ground.GetSizeY() * BUILDING_WORLD_SCALE;
 		float sizeZ = kSlabThickness * BUILDING_WORLD_SCALE;
 		if (sizeX <= kMinSlabSize || sizeY <= kMinSlabSize) continue; // 零宽/零高的矩形不摆：缩放为0的BlockAll cube会留下看不见却挡路的薄片
-		// 带标签的地板用mod登记的材质实例，没有/加载失败退回这一层的地板材质(默认白色)。
-		AddCubeInstance(wx, wy, wz, sizeX, sizeY, sizeZ, rotation, framework->ResolveMaterial(ground.GetMaterial(), floorMaterial));
+		AddBoxInstance(wx, wy, wz, sizeX, sizeY, sizeZ, rotation, ResolveBox(&ground.GetStyle(), floorMaterial));
 	}
 	if (buildWalls) for (const Ceiling& ceiling : floor->GetCeilings()) {
 		float wx, wy;
@@ -788,7 +787,7 @@ void ABuildingElement::BuildFloorSection(int32 floorIndex, bool shell, bool extr
 		float sizeX = ceiling.GetSizeX() * BUILDING_WORLD_SCALE, sizeY = ceiling.GetSizeY() * BUILDING_WORLD_SCALE;
 		float sizeZ = kSlabThickness * BUILDING_WORLD_SCALE;
 		if (sizeX <= kMinSlabSize || sizeY <= kMinSlabSize) continue; // 同地板
-		AddCubeInstance(wx, wy, wz, sizeX, sizeY, sizeZ, rotation, framework->ResolveMaterial(ceiling.GetMaterial(), ceilingMaterial));
+		AddBoxInstance(wx, wy, wz, sizeX, sizeY, sizeZ, rotation, ResolveBox(&ceiling.GetStyle(), ceilingMaterial));
 	}
 
 	// 1楼：把楼体(body)与building整块quad之间的回形空隙用4块cube铺上mod指定的材质，高度/厚度同1楼地面。
@@ -1176,6 +1175,14 @@ void ABuildingElement::BuildOpenAirFurniture() {
 			framework->QueueShellProp(cell, FurnitureTransform(item, baseZ), UTF8_TO_TCHAR(item.meshPath.c_str()));
 		}
 	}
+	// 室外常驻摆件(DecorationSpec::outdoor：花坛、长椅)：同样跟外壳一起合并、一直显示。站在1楼地面/空隙铺地的上表面上。
+	const float raise = kSlabThickness * BUILDING_WORLD_SCALE - BUILDING_SLAB_Z_SHIFT;
+	for (const DecorationInstance& item : building->GetDecorations()) {
+		if (!item.outdoor || !item.animationPath.empty() || item.meshPath.empty()) continue;
+		framework->QueueShellProp(cell, FTransform(FRotator(item.pitch, FMath::RadiansToDegrees(item.yaw), item.roll),
+			FVector(item.x * BUILDING_WORLD_SCALE, item.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + raise + item.z * BUILDING_WORLD_SCALE),
+			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.meshPath.c_str()));
+	}
 }
 
 void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
@@ -1236,6 +1243,7 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 void ABuildingElement::BuildDecorations() {
 	if (!building || !framework.IsValid()) return;
 	for (const DecorationInstance& decoration : building->GetDecorations()) {
+		if (decoration.outdoor && decoration.animationPath.empty()) continue; // 室外常驻的跟外壳一起建，见BuildOpenAirFurniture
 		const FTransform worldTransform(FRotator(decoration.pitch, FMath::RadiansToDegrees(decoration.yaw), decoration.roll),
 			FVector(decoration.x * BUILDING_WORLD_SCALE, decoration.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + decoration.z * BUILDING_WORLD_SCALE),
 			FVector(decoration.scaleX, decoration.scaleY, decoration.scaleZ));

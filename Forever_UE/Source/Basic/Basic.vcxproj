@@ -165,6 +165,8 @@
     <ClCompile Include="society\service_video.cpp" />
     <ClCompile Include="map\component_market.cpp" />
     <ClCompile Include="map\room_barber.cpp" />
+    <ClCompile Include="map\building_style.cpp" />
+    <ClCompile Include="map\building_yard.cpp" />
     <ClCompile Include="map\room_furnish.cpp" />
     <ClCompile Include="map\room_terrace.cpp" />
     <ClCompile Include="map\room_roof.cpp" />
@@ -376,6 +378,9 @@
     <ClInclude Include="society\service_video.h" />
     <ClInclude Include="map\component_market.h" />
     <ClInclude Include="map\room_barber.h" />
+    <ClInclude Include="map\building_style.h" />
+    <ClInclude Include="map\building_yard.h" />
+    <ClInclude Include="map\building_yard_paths.h" />
     <ClInclude Include="map\room_furnish.h" />
     <ClInclude Include="map\room_terrace.h" />
     <ClInclude Include="map\room_roof.h" />

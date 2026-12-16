@@ -1,5 +1,7 @@
 #include "building_residence_high.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -34,10 +36,28 @@ namespace {
 	constexpr float kArrayDoubleRatio = 4.f;
 	constexpr const char* kComponent = "component_residence";
 	constexpr int kComponentId = 0;
-	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
+
+	// 成套外墙配色，每栋随机一套；结构划分见building_residence_high.md"外观"。
+	// wing：两翼、中央核心、一二层门厅、顶部退台层
+	const std::initializer_list<building_style::Scheme> kWingSchemes = {
+		{ { "wing", "RenderWhite" }, { "center", "PorcelainDark" }, { "gate", "StoneLight" }, { "top", "WoodSlat" } },
+		{ { "wing", "RenderCream" }, { "center", "BrickBrown" }, { "gate", "StoneBeige" }, { "top", "RenderWhite" } },
+		{ { "wing", "PorcelainBeige" }, { "center", "RenderClay" }, { "gate", "StoneDark" }, { "top", "RenderWhite" } },
+		{ { "wing", "RenderBlue" }, { "center", "RenderWhite" }, { "gate", "StoneLight" }, { "top", "AluSilver" } },
+	};
+	// twin：两层裙房、东西两塔、空中连廊
+	const std::initializer_list<building_style::Scheme> kTwinSchemes = {
+		{ { "podium", "StoneLight" }, { "west", "TileBrick" }, { "east", "TileBrick" }, { "bridge", "AluDark" } },
+		{ { "podium", "StoneDark" }, { "west", "RenderWhite" }, { "east", "RenderWhite" }, { "bridge", "AluSilver" } },
+		{ { "podium", "StoneBeige" }, { "west", "RenderCream" }, { "east", "RenderClay" }, { "bridge", "AluDark" } },
+	};
+	// array：首层基座、主体、阳台竖条、后部楼梯电梯塔
+	const std::initializer_list<building_style::Scheme> kArraySchemes = {
+		{ { "base", "StoneLight" }, { "main", "RenderCream" }, { "balcony", "RenderWhite" }, { "tower", "BrickGrey" } },
+		{ { "base", "StoneDark" }, { "main", "RenderWhite" }, { "balcony", "AluDark" }, { "tower", "RenderGrey" } },
+		{ { "base", "StoneBeige" }, { "main", "RenderSage" }, { "balcony", "RenderWhite" }, { "tower", "PorcelainDark" } },
+		{ { "base", "RoughcastGrey" }, { "main", "RenderClay" }, { "balcony", "RenderWhite" }, { "tower", "BrickWhite" } },
+	};
 }
 
 int ResidenceHighBuilding::count = 0;
@@ -72,14 +92,16 @@ void ResidenceHighBuilding::Layout(int& direction, const Quad& quad,
 	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
 	if (resolvedDirection >= 0) direction = resolvedDirection;
 
-	// 标签->材质在LayoutWing/LayoutTwin/LayoutArray里各自登记。楼体与建筑范围之间的空隙铺人行道材质(三种布局共用)。
-	gapMaterial = MegascansMaterial("Damaged_Asphalt_vb1jcedg"); // 和wing/twin的pavement一致
+	// 室内、屋面、铺地三种布局共用；外墙配色在LayoutWing/LayoutTwin/LayoutArray里各自选。
+	building_style::ApplyInterior(*this, building_style::Interior::Residence);
+	building_style::SetPavement(*this, "PaverGrey");
 
 	// wing/twin/array三种布局，等概率选(side/nshape归中密度住宅，见building_residence_middle)。
 	const int pick = GetRandom(3);
 	if (pick == 0) LayoutWing(direction, quad);
 	else if (pick == 1) LayoutTwin(direction, quad);
 	else LayoutArray(direction, quad);
+	yard::Decorate(*this, quad, direction, groundTemplate, yard::Style::Garden);
 }
 
 void ResidenceHighBuilding::LayoutWing(int direction, const Quad& quad) {
@@ -93,19 +115,15 @@ void ResidenceHighBuilding::LayoutWing(int direction, const Quad& quad) {
 	constexpr float size = 300.f; // 房间面积
 	footprint = DepthLimitedFootprint(direction, quad, 4.f);
 
-	// wing各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
-	SetSurfaceMaterial("outside_center", MegascansMaterial("Stucco_pgcffjp0"));
-	SetSurfaceMaterial("outside_gate", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
-	SetSurfaceMaterial("outside_wing", MegascansMaterial("Rough_Painted_Surface_sbzkzsp0"));
-	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg"));
-	SetSurfaceMaterial("roof", MegascansMaterial("Roughcast_Wall_ulmkcf3g"));
+	building_style::ApplyScheme(*this, kWingSchemes);
 
 	// 地下1层pg+(停车库)，1楼fg+-，2楼fl+-，3楼及以上fu+-。
 	AssignFloor(-1, "preset_residence_wing_pg+", direction);
 	AssignRoom(-1, 0, "room_parking", kComponent, kComponentId);
 	AssignParking(-1, 0, 0, 0.4f, { "car" });
 	AssignParking(-1, 0, 1, 0.4f, { "car" });
-	AssignFloor(0, "preset_residence_wing_fg+-", direction);
+	groundTemplate = "preset_residence_wing_fg+-";
+	AssignFloor(0, groundTemplate, direction);
 	AssignFloor(1, "preset_residence_wing_fl+-", direction);
 	for (int level = 2; level < layers; level++) {
 		// 最顶上是屋面层fr(女儿墙、楼梯间，一间屋顶房放设备)；其下一层(最高住人层)换成fr+-(四周退进、有楼梯上屋顶)，single/row数量与fu+-一致。
@@ -140,15 +158,10 @@ void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 	constexpr float lowSize = 400.f; // 1、2楼联排房间面积
 	footprint = DepthLimitedFootprint(direction, quad, 4.f);
 
-	// twin各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。corridor是fe+-里中间走廊那块地面。
-	SetSurfaceMaterial("outside_base", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
-	SetSurfaceMaterial("outside_stick", MegascansMaterial("Granite_Tiles_Facade_ukfkbbvfw"));
-	SetSurfaceMaterial("outside_corridor", MegascansMaterial("Dirty_Concrete_Floor_tjencicew"));
-	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg"));
-	SetSurfaceMaterial("corridor", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
-	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
+	building_style::ApplyScheme(*this, kTwinSchemes);
 
 	// 地下1层停车库pg+；1楼fg+-、2楼fl+-各2个single(room_meeting党派会议室)+1个row(row切成400㎡的房间，1楼的row是餐厅，每个房间独立一个component_restaurant)；3楼起奇数楼fo+-、偶数楼fe+-，各4个row(联排)。电梯贯穿地下到顶层。
+	groundTemplate = "preset_residence_twin_fg+-";
 	AssignFloor(-1, "preset_residence_twin_pg+", direction); // 楼梯用默认的Stair_Return
 	AssignRoom(-1, 0, "room_parking", kComponent, kComponentId);
 	AssignParking(-1, 0, 0, 0.4f, { "car" });
@@ -194,13 +207,7 @@ void ResidenceHighBuilding::LayoutArray(int direction, const Quad& quad) {
 	// 和wing/twin一样进深≤4、居中，开间两侧各留0.2。
 	footprint = DepthLimitedFootprint(direction, quad, 4.f);
 
-	// array各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
-	SetSurfaceMaterial("outside_base", MegascansMaterial("Smooth_Concrete_Wall_uhnlfbvn"));
-	SetSurfaceMaterial("outside_balcony", MegascansMaterial("Mud_Wall_tiikebxn"));
-	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
-	SetSurfaceMaterial("outside_stair", MegascansMaterial("Stucco_pgcffjp0"));
-	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Stucco_pgcffjp0"));
-	SetSurfaceMaterial("pavement", MegascansMaterial("Damaged_Asphalt_vb1jcedg")); // 和gap一致
+	building_style::ApplyScheme(*this, kArraySchemes);
 
 	// 算完进深之后楼体开间/进深比大于kArrayDoubleRatio：改用array2(array横向压缩一半+右半边镜像)。
 	// array2里元素的序号是"原来的在前、镜像的在后"：single/车位矩形/电梯的第i个，镜像是i+原数量。
@@ -210,6 +217,7 @@ void ResidenceHighBuilding::LayoutArray(int direction, const Quad& quad) {
 
 	// 两层停车库：每份1个single(room_parking)，这一份的停车位矩形都归入它：地下2层pu+每份4个，
 	// 地下1层pg+-每份2个。楼梯用默认的Stair_Return。
+	groundTemplate = prefix + "fg+-";
 	AssignFloor(-2, prefix + "pu+", direction);
 	AssignFloor(-1, prefix + "pg+-", direction);
 	for (int level = -2; level <= -1; level++) {

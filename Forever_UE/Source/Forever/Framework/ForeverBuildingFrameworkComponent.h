@@ -14,18 +14,35 @@ class UMaterialInstanceDynamic;
 class Map;
 class Building;
 
-// 五材质槽Wall网格的ISM池key：东南西北四个侧面的材质+上下面材质。
-struct FWallMaterialKey {
-	UMaterialInterface* slots[5] = { nullptr, nullptr, nullptr, nullptr, nullptr };
-	bool operator==(const FWallMaterialKey& other) const {
-		for (int32 i = 0; i < 5; i++) if (slots[i] != other.slots[i]) return false;
+// 六材质槽Box网格的ISM池key：每个面一种材质，下标=Core的SURFACE_SIDE(西东北南上下)，和Box网格的槽位顺序一致。
+struct FBoxMaterialKey {
+	UMaterialInterface* slots[6] = {};
+	bool operator==(const FBoxMaterialKey& other) const {
+		for (int32 i = 0; i < 6; i++) if (slots[i] != other.slots[i]) return false;
 		return true;
 	}
-	friend uint32 GetTypeHash(const FWallMaterialKey& key) {
+	bool operator<(const FBoxMaterialKey& other) const {
+		for (int32 i = 0; i < 6; i++) if (slots[i] != other.slots[i]) return slots[i] < other.slots[i];
+		return false;
+	}
+	bool IsUniform() const {
+		for (int32 i = 1; i < 6; i++) if (slots[i] != slots[0]) return false;
+		return true;
+	}
+	friend uint32 GetTypeHash(const FBoxMaterialKey& key) {
 		uint32 hash = 0;
-		for (int32 i = 0; i < 5; i++) hash = HashCombine(hash, GetTypeHash(key.slots[i]));
+		for (int32 i = 0; i < 6; i++) hash = HashCombine(hash, GetTypeHash(key.slots[i]));
 		return hash;
 	}
+};
+
+// 外壳实例的贴图坐标系：建筑的朝向(水平单位向量)和楼体角点(世界坐标，cm，Z=地坪)。写进每实例自定义数据[0..4]，
+// 建筑母材质M_Building按它铺贴图，砖缝/面板缝从墙角和地坪开始、整栋楼连续。
+struct FShellFrame {
+	float cosR = 1.f, sinR = 0.f;
+	FVector origin = FVector::ZeroVector;
+	static constexpr int32 kFloats = 5;
+	void Append(TArray<float>& out) const { out.Append({ cosR, sinR, static_cast<float>(origin.X), static_cast<float>(origin.Y), static_cast<float>(origin.Z) }); }
 };
 
 // 每栋Building各有一个专属ABuildingElement(Source/Forever/Element/BuildingElement.h)，两级LOD
@@ -58,6 +75,8 @@ public:
 	// 失败时回退到调用方传入的fallback(通常是下面几个Get默认值)。按软路径缓存，避免同一个
 	// 软路径被不同building各自重复LoadObject。
 	UMaterialInstanceDynamic* ResolveMaterial(const std::string& softPath, UMaterialInstanceDynamic* fallback);
+	// 同上，按Core的材质编号(SurfaceStyle::materials，0=没指定)查：外壳有几十万个面，不能每个面都拼一次路径字符串。
+	UMaterialInstanceDynamic* ResolveSurface(uint16 id, UMaterialInstanceDynamic* fallback);
 	UStaticMesh* ResolveMesh(const std::string& softPath, UStaticMesh* fallback);
 
 	// 加载界面的"预热建筑"阶段：把所有建筑的自定义模型(BuildingMod::AddDecoration，如Mohar整栋楼的成品模型)提前同步加载好
@@ -104,9 +123,9 @@ public:
 	// 挂在框架Actor上。Element建外壳时只把实例排进来(QueueShell*)，全部建筑建完(NotifyShellBuilt数到
 	// RegisterShellBuilding登记的数量)后一次性提交。网格单元是为了按距离开关阴影(ISM的阴影是组件级的)：
 	// 只有离玩家近的单元投射阴影，见shellCellSize/UpdateShellShadows。
-	// cellPos=这栋建筑的中心(地图单位)，决定放进哪个单元。transform是世界空间，cosR/sinR写进每实例自定义数据。
-	void QueueShellCube(const FVector2D& cellPos, const FTransform& transform, float cosR, float sinR, UMaterialInterface* material);
-	void QueueShellWall(const FVector2D& cellPos, const FTransform& transform, float cosR, float sinR, const FWallMaterialKey& key);
+	// cellPos=这栋建筑的中心(地图单位)，决定放进哪个单元。transform是世界空间，frame写进每实例自定义数据。
+	void QueueShellCube(const FVector2D& cellPos, const FTransform& transform, const FShellFrame& frame, UMaterialInterface* material);
+	void QueueShellBox(const FVector2D& cellPos, const FTransform& transform, const FShellFrame& frame, const FBoxMaterialKey& key);
 	// 常驻的整件模型(露天房间的家具：屋顶设备、露台桌椅)：和外壳同一套分单元合并、按距离投影，一直显示。碰撞用资产自带的。
 	void QueueShellProp(const FVector2D& cellPos, const FTransform& transform, const FString& meshPath);
 	void RegisterShellBuilding() { expectedShellBuildings++; }
@@ -148,11 +167,11 @@ private:
 		bool operator==(const FShellCubeKey& o) const { return cx == o.cx && cy == o.cy && material == o.material; }
 		friend uint32 GetTypeHash(const FShellCubeKey& k) { return HashCombine(HashCombine(::GetTypeHash(k.cx), ::GetTypeHash(k.cy)), ::GetTypeHash(k.material)); }
 	};
-	struct FShellWallKey {
+	struct FShellBoxKey {
 		int32 cx = 0, cy = 0;
-		FWallMaterialKey wall;
-		bool operator==(const FShellWallKey& o) const { return cx == o.cx && cy == o.cy && wall == o.wall; }
-		friend uint32 GetTypeHash(const FShellWallKey& k) { return HashCombine(HashCombine(::GetTypeHash(k.cx), ::GetTypeHash(k.cy)), GetTypeHash(k.wall)); }
+		FBoxMaterialKey box;
+		bool operator==(const FShellBoxKey& o) const { return cx == o.cx && cy == o.cy && box == o.box; }
+		friend uint32 GetTypeHash(const FShellBoxKey& k) { return HashCombine(HashCombine(::GetTypeHash(k.cx), ::GetTypeHash(k.cy)), GetTypeHash(k.box)); }
 	};
 	struct FShellPropKey {
 		int32 cx = 0, cy = 0;
@@ -163,7 +182,7 @@ private:
 	struct FShellPool {
 		UInstancedStaticMeshComponent* ism = nullptr;
 		TArray<FTransform> pending;
-		TArray<float> pendingCustomData; // 每实例(cos, sin)
+		TArray<float> pendingCustomData; // 每实例FShellFrame::kFloats个
 		bool casting = false;
 		FVector2D cellMin, cellMax; // 这个单元的范围(地图单位)，按距离开阴影用
 	};
@@ -173,7 +192,7 @@ private:
 	void FlushShellInstances();
 	void UpdateShellShadows();
 	TMap<FShellCubeKey, FShellPool> shellCubePools;
-	TMap<FShellWallKey, FShellPool> shellWallPools;
+	TMap<FShellBoxKey, FShellPool> shellBoxPools;
 	TMap<FShellPropKey, FShellPool> shellPropPools;
 	int32 expectedShellBuildings = 0;
 	int32 builtShellBuildings = 0;
@@ -193,18 +212,24 @@ private:
 	float shellShadowDistance = 64.f;
 
 	// 外壳ISM的整组件最大绘制距离(地图单位，1单位=10米)，走引擎SetCullDistance，<=0不剔除(默认关)。
-	// 要求外壳网格(Cube/Wall)关掉Nanite，但实测关Nanite后整体性能比开Nanite画全图更差，所以默认不用。
+	// 要求外壳网格(Cube/Box)关掉Nanite，但实测关Nanite后整体性能比开Nanite画全图更差，所以默认不用。
 	UPROPERTY(EditDefaultsOnly, Category = "Building")
 	float shellCullDistance = 0.f;
 
 	UPROPERTY()
-	TObjectPtr<UMaterialInstanceDynamic> defaultWallMaterial; // 近处墙体默认白色(这次不分内外墙)
+	TObjectPtr<UMaterialInstanceDynamic> defaultWallMaterial; // 没指定材质的墙：White(/Game/Asset/Building/Material/White)
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> defaultFloorMaterial; // 近处地板默认白色
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> defaultCeilingMaterial; // 近处天花板默认白色
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> whiteMaterial; // defaultWallMaterial的底
+
+	TArray<UMaterialInstanceDynamic*> surfaceMaterialCache; // 下标=材质编号，强引用在materialCache里
+	TBitArray<> surfaceMaterialTried; // 查过的编号(加载失败的也记下，不反复LoadObject)
 
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> defaultStairMesh; // 默认楼梯网格(/Game/Asset/Building/Mesh/Stair_Return.Stair_Return)

@@ -25,7 +25,7 @@ class UMaterialInstanceDynamic;
 class Building;
 class Floor;
 class Room;
-struct WallStyle;
+struct SurfaceStyle;
 struct FHitResult;
 class UForeverBuildingFrameworkComponent;
 
@@ -203,8 +203,12 @@ private:
 	// (UForeverBuildingFrameworkComponent::QueueShellCube/QueueShellWall)，见BuildingElement.md。
 	void AddCubeInstance(float centerX, float centerY, float centerZ,
 		float sizeX, float sizeY, float sizeZ, float rotation, UMaterialInterface* material);
-	void AddWallInstance(float centerX, float centerY, float centerZ,
-		float sizeX, float sizeY, float sizeZ, float rotation, const FWallMaterialKey& key);
+	void AddBoxInstance(float centerX, float centerY, float centerZ,
+		float sizeX, float sizeY, float sizeZ, float rotation, const FBoxMaterialKey& key);
+	// 一个盒子六个面的材质：面上没指定的用fallback。
+	FBoxMaterialKey ResolveBox(const SurfaceStyle* style, UMaterialInstanceDynamic* fallback) const;
+	// 这栋楼的贴图坐标系(朝向+楼体角点)，写进外壳实例的自定义数据。
+	FShellFrame ShellFrame(float rotation) const;
 
 	// 按目标尺寸缩放摆放一个网格实体，供楼梯/坡道/电梯轿厢这类有真实3D资产的元素用。isMovable
 	// 只有电梯轿厢会传true。
@@ -212,13 +216,13 @@ private:
 		float sizeX, float sizeY, float sizeZ, float rotation, UStaticMesh* mesh, UMaterialInterface* material,
 		bool isMovable = false);
 
-	// 逐段生成墙体cube，门/窗开口处不生成任何东西。styles是4项(下标=墙朝向)的WallStyle，可为nullptr(=都没标签)。
+	// 逐段生成墙体cube，门/窗开口处不生成任何东西。styles是4项(下标=墙朝向)的SurfaceStyle，可为nullptr(=都没标签)。
 	void BuildWallsForElement(float floorBaseZ, float floorHeight,
 		float elemCenterX, float elemCenterY, float elemSizeX, float elemSizeY,
 		bool wallWest, bool wallEast, bool wallNorth, bool wallSouth,
 		const std::unordered_map<int, std::vector<std::array<float, 8>>>& doors,
 		const std::unordered_map<int, std::vector<std::array<float, 8>>>& windows,
-		UMaterialInterface* wallMaterial, const WallStyle* styles = nullptr);
+		UMaterialInstanceDynamic* wallMaterial, const SurfaceStyle* styles = nullptr);
 
 	Building* building = nullptr;
 	TWeakObjectPtr<UForeverBuildingFrameworkComponent> framework;

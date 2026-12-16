@@ -1,5 +1,7 @@
 #include "building_burger_factory.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -27,17 +29,14 @@ namespace {
 	constexpr float kFloorHeight = 2.0f;          // 地上一整层车间，层高20m(2026-12-09，原来2~4层、每层6m)
 	constexpr float kParkingSpacing = 0.5f;       // 车位5m宽，小车和货车都能停
 
-	// 材质：外墙四种随机一种，室外车道(pavement)和楼体空隙铺沥青，屋顶粗混凝土。都是Megascans/Building下的素材文件夹。
-	const char* const kWalls[] = { "Red_Brick_Wall_tgzpcj3bw", "Building_Wall_Brick_Yellow_thklcbdk", "Smooth_Concrete_Wall_uhnlfbvn", "Rough_Concrete_tjznfbrcw" };
-	constexpr const char* kPavement = "Damaged_Asphalt_vb1jcedg";
-	constexpr const char* kRoof = "Rough_Concrete_tjznfbrcw";
+	// 外墙每栋随机一种；室内是食品车间：白色彩钢板墙、绿色环氧地坪。
+	const std::initializer_list<building_style::Scheme> kSchemes = {
+		{ { "main", "SteelWhite" } },
+		{ { "main", "SteelGrey" } },
+		{ { "main", "BrickRed" } },
+		{ { "main", "AluWhite" } },
+	};
 
-	template <size_t N>
-	const char* Pick(const char* const (&pool)[N]) { return pool[GetRandom(static_cast<int>(N))]; }
-
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
 }
 
 int BurgerFactoryBuilding::count = 0;
@@ -79,19 +78,19 @@ void BurgerFactoryBuilding::Layout(int& direction, const Quad& quad,
 	layers = 1;
 	floorHeights = { kBasementHeight, kFloorHeight };
 
-	FloorAssetSpec assets;
-	assets.wallMaterial = MegascansMaterial(Pick(kWalls));
-	SetSurfaceMaterial("pavement", MegascansMaterial(kPavement));
-	SetSurfaceMaterial("roof", MegascansMaterial(kRoof));
-	gapMaterial = MegascansMaterial(kPavement);
+	building_style::ApplyInterior(*this, building_style::Interior::Industry);
+	building_style::ApplyScheme(*this, kSchemes);
+	building_style::Set(*this, "roof", "RoofLight");
+	building_style::SetPavement(*this, "Asphalt");
 
 	// B1车库：整层一个停车房间，3块停车位都归它，小车和货车都能停。
-	AssignFloor(-1, kBasement, direction, assets);
+	AssignFloor(-1, kBasement, direction);
 	AssignRoom(-1, 0, kParkingRoom, kComponent, kComponentId);
 	for (int rect = 0; rect < kParkingRects; rect++) AssignParking(-1, 0, rect, kParkingSpacing, { "car", "truck" });
 
 	// 地上一整间汉堡车间(一条汉堡产线，见room_burger_factory)。
-	AssignFloor(0, kGround, direction, assets);
+	AssignFloor(0, kGround, direction);
+	yard::Decorate(*this, quad, direction, kGround, yard::Style::Industry, 0.7f);
 	AssignRoom(0, 0, kFactoryRoom, kComponent, kComponentId);
 }
 

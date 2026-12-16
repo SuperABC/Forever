@@ -5,6 +5,7 @@
 #include "map/room_mod.h"
 #include "map/room_factory.h"
 #include "map/geometry.h"
+#include "map/surface.h"
 
 #include <cstdint>
 #include <string>
@@ -87,9 +88,9 @@ public:
 	void SetDoors(WallHole doors, DoorTags tags = {});
 	void SetWindows(WallHole windows);
 	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，由Building::AssignRoom/ArrangeRow从槽位继承。
-	const WallStyle& GetWallStyle(int direction) const;
-	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
-	void SetWallStyle(int direction, const WallStyle& style);
+	const SurfaceStyle& GetWallStyle(int direction) const;
+	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
+	void SetWallStyle(int direction, const SurfaceStyle& style);
 
 	// Building::BuildDoors()创建的房间门登记在这里，由Room持有生命周期
 	void AddDoorEntity(Door* door);
@@ -215,7 +216,7 @@ private:
 	WallHole doors;
 	DoorTags doorTags;
 	WallHole windows;
-	WallStyle wallStyles[4];
+	SurfaceStyle wallStyles[4];
 	std::string number;
 	std::string tag;
 	Node* navigationNode = nullptr;

@@ -2,6 +2,8 @@
 
 #include "building_residence_low_furnish.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -48,24 +50,16 @@ namespace {
 	}
 	constexpr const char* kComponent = "component_residence";
 
-	// 墙面材质池(Megascans/Building下的素材文件夹名)：每栋别墅从里面随机挑两种不一样的，一种给主体、一种给点缀。
-	const char* const kWallMaterials[] = {
-		"Thai_Brick_Wall_tgshdjwk", "Red_Brick_Wall_tgzpcj3bw", "Slate_Stone_Wall_vixiefh",
-		"Building_Wall_Brick_Yellow_thklcbdk", "Smooth_Concrete_Wall_uhnlfbvn", "Stained_Concrete_Floor_ukfpacjcw",
-		"Cracked_Mud_Wall_th5kfeedy", "Roughcast_Wall_ulmkcf3g", "Rough_Painted_Surface_sbzkzsp0",
-		"Flaked_Painted_Green_Wall_tkxkafjaw", "Fresh_Wall_Plaster_wi0oadulw",
+	// 成套外墙配色，每栋随机一套。main=主楼，wing=伸出来的翼，box=悬挑出去的盒子，porch=门廊和上面的露台，column=柱子。
+	// 每套别墅只用到其中几个；哪块是哪个结构见building_residence_low.md"外观"。
+	const std::initializer_list<building_style::Scheme> kSchemes = {
+		{ { "main", "RenderWhite" }, { "wing", "StoneBeige" }, { "box", "WoodSlat" }, { "porch", "WoodSlatDark" }, { "column", "WoodSlatDark" } },
+		{ { "main", "RenderCream" }, { "wing", "BrickRed" }, { "box", "RenderWhite" }, { "porch", "RenderWhite" }, { "column", "RenderWhite" } },
+		{ { "main", "RenderGrey" }, { "wing", "WoodSlat" }, { "box", "PorcelainDark" }, { "porch", "ConcreteFair" }, { "column", "ConcreteFair" } },
+		{ { "main", "BrickWhite" }, { "wing", "Slate" }, { "box", "WoodSlatDark" }, { "porch", "RenderWhite" }, { "column", "RenderWhite" } },
+		{ { "main", "RenderClay" }, { "wing", "RenderWhite" }, { "box", "Rubble" }, { "porch", "Rubble" }, { "column", "Rubble" } },
+		{ { "main", "RenderSage" }, { "wing", "BrickBrown" }, { "box", "RenderWhite" }, { "porch", "WoodSlat" }, { "column", "WoodSlat" } },
 	};
-	constexpr int kWallMaterialCount = sizeof(kWallMaterials) / sizeof(kWallMaterials[0]);
-	constexpr const char* kPavementMaterial = "Stained_Concrete_Floor_ukfpacjcw"; // 一楼人行铺地(入户路、门廊、院子)
-	constexpr const char* kDrivewayMaterial = "Damaged_Asphalt_vb1jcedg";         // 车库门口的车道
-	// 一楼其余的室外地面(模板里的yard)和楼体外的gap用同一种，每栋从这两种里挑一种。
-	const char* const kYardMaterials[] = { "Old_Road_pkigU0", "Old_Road_pbjgt0" };
-	constexpr int kYardMaterialCount = sizeof(kYardMaterials) / sizeof(kYardMaterials[0]);
-
-	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
 	constexpr int kComponentId = 0;
 }
 
@@ -122,23 +116,14 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	layers = villa.layers;
 	floorHeights.assign(layers, kFloorHeight);
 
-	// 材质(模板里的标签 -> Megascans材质实例)。
-	// 墙：每栋随机挑两种不一样的。模板里外墙面只有outside_main/outside_accent两个标签，按体块打(不按房间类型)：
-	// 同一个体块从一楼到屋顶露台的栏板、连同撑着它的柱子都是同一个标签，两种标签只在转角处相接，
-	// 每套别墅哪块是main哪块是accent见building_residence_low.md。室内墙面(inside_room/stair/garage)不登记，退回默认材质(白墙)。
-	const int mainIndex = GetRandom(kWallMaterialCount);
-	const int accentIndex = (mainIndex + 1 + GetRandom(kWallMaterialCount - 1)) % kWallMaterialCount;
-	const std::string mainMaterial = MegascansMaterial(kWallMaterials[mainIndex]);
-	const std::string accentMaterial = MegascansMaterial(kWallMaterials[accentIndex]);
-	SetSurfaceMaterial("outside_main", mainMaterial);
-	SetSurfaceMaterial("outside_accent", accentMaterial);
-	// 一楼室外地面：pavement=人行铺地，driveway=车库门口的车道，yard=楼体范围内其余没盖东西的地面；gap和yard同一种。
-	const std::string yardMaterial = MegascansMaterial(kYardMaterials[GetRandom(kYardMaterialCount)]);
-	SetSurfaceMaterial("pavement", MegascansMaterial(kPavementMaterial));
-	SetSurfaceMaterial("driveway", MegascansMaterial(kDrivewayMaterial));
-	SetSurfaceMaterial("yard", yardMaterial);
-	gapMaterial = yardMaterial;
-	// 还没指定(用默认材质)的标签：地面terrace(楼上露台)/garage(车库地面)，天花板roof(露在外面的屋顶)，以及没带标签的室内地面和天花板。
+	// 外墙按体块配色，从一楼到屋顶露台的栏板同一种；一楼室外地面：pavement=入户路和门廊，driveway=车库门口的车道，yard=院子，gap和院子同一种。
+	building_style::ApplyInterior(*this, building_style::Interior::Residence);
+	building_style::ApplyScheme(*this, kSchemes);
+	building_style::Set(*this, "pavement", "Flagstone");
+	building_style::Set(*this, "driveway", "OutdoorConcrete");
+	building_style::Set(*this, "yard", "Grass");
+	gapMaterial = building_style::Material("Grass");
+	building_style::Set(*this, "terrace", "Deck");
 	// 门洞标签(给以后配门用)：entrance(入户门) / garage(车库门) / terrace(通露台的门) / room(房间门)。
 	FloorAssetSpec assets;
 	if (villa.lineStair) assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line";
@@ -180,6 +165,7 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 		}
 		AssignFurniture(placed.level, placed.slot, spec);
 	}
+	yard::Decorate(*this, quad, face, string("preset_villa_") + villa.key + "_f1", yard::Style::Garden, 0.8f);
 }
 
 void ResidenceLowBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

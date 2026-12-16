@@ -1,5 +1,7 @@
 #include "building_residence_middle.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -36,10 +38,22 @@ namespace {
 	constexpr float kNshapeMinDepth = 4.f;
 	constexpr const char* kComponent = "component_residence";
 	constexpr int kComponentId = 0;
-	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
+
+	// 成套外墙配色，每栋随机一套；结构划分见building_residence_middle.md"外观"。
+	// side：主体、两条门厅竖条、后凸的电梯间
+	const std::initializer_list<building_style::Scheme> kSideSchemes = {
+		{ { "main", "BrickRed" }, { "gate", "BrickWhite" }, { "elevator", "RenderDark" } },
+		{ { "main", "RenderWhite" }, { "gate", "BrickBrown" }, { "elevator", "RenderGrey" } },
+		{ { "main", "BrickYellow" }, { "gate", "RenderWhite" }, { "elevator", "BrickGrey" } },
+		{ { "main", "RoughcastBeige" }, { "gate", "StoneDark" }, { "elevator", "RenderClay" } },
+	};
+	// nshape：前排中段、两翼、后凸的楼梯电梯、门廊
+	const std::initializer_list<building_style::Scheme> kNshapeSchemes = {
+		{ { "front", "BrickBrown" }, { "wing", "RenderWhite" }, { "stair", "RenderBlue" }, { "porch", "StoneLight" } },
+		{ { "front", "BrickRed" }, { "wing", "RenderCream" }, { "stair", "RenderGrey" }, { "porch", "StoneBeige" } },
+		{ { "front", "RenderWhite" }, { "wing", "BrickGrey" }, { "stair", "RenderDark" }, { "porch", "WoodSlat" } },
+		{ { "front", "TileTeal" }, { "wing", "RenderWhite" }, { "stair", "RenderDark" }, { "porch", "StoneLight" } },
+	};
 }
 
 int ResidenceMiddleBuilding::count = 0;
@@ -74,12 +88,14 @@ void ResidenceMiddleBuilding::Layout(int& direction, const Quad& quad,
 	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
 	if (resolvedDirection >= 0) direction = resolvedDirection;
 
-	// 标签->材质在LayoutSide/LayoutNshape里各自登记(两者的outside_elevator材质不同)。楼体与建筑范围之间的空隙铺人行道材质。
-	gapMaterial = MegascansMaterial("Old_Road_pkigU0"); // 和side/nshape的pavement一致
+	// 室内、屋面、铺地两种布局共用；外墙配色在LayoutSide/LayoutNshape里各自选。
+	building_style::ApplyInterior(*this, building_style::Interior::Residence);
+	building_style::SetPavement(*this, "PaverRed");
 
 	// 只有side/nshape两种布局，等概率选(原来在高密度住宅里，2026-12-05挪过来)。
 	if (GetRandom(2) == 0) LayoutSide(direction, quad);
 	else LayoutNshape(direction, quad);
+	if (layers > 0) yard::Decorate(*this, quad, direction, groundTemplate, yard::Style::Garden);
 }
 
 void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
@@ -91,12 +107,7 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 	}
 	footprint = DepthLimitedFootprint(direction, quad, 3.f);
 
-	// side各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
-	SetSurfaceMaterial("outside_side", MegascansMaterial("Mud_Wall_tiikebxn"));
-	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
-	SetSurfaceMaterial("outside_gate", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
-	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Building_Wall_Brick_Yellow_thklcbdk"));
-	SetSurfaceMaterial("pavement", MegascansMaterial("Old_Road_pkigU0"));
+	building_style::ApplyScheme(*this, kSideSchemes);
 
 	// 算完进深之后楼体开间/进深比大于kSideDoubleRatio：改用side2(side横向压缩一半+右半边镜像)。
 	// side2里元素的序号是"原来的在前、镜像的在后"，single和电梯的数量都翻倍。
@@ -105,6 +116,7 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 	const std::string prefix = doubled ? "preset_residence_side2_" : "preset_residence_side_";
 
 	// 1楼fg+，往上都是fu+-(顶层的楼梯通屋顶)；每份8个single、4个电梯井道，电梯贯穿全楼。
+	groundTemplate = prefix + "fg+";
 	FloorAssetSpec assets;
 	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line"; // 直跑楼梯，不用默认的Stair_Return
 	for (int level = 0; level < layers; level++) {
@@ -159,15 +171,10 @@ void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
 	}
 	constexpr float size = 300.f; // 联排房间面积
 
-	// nshape各层layout里的标签 -> Megascans材质实例；inside_*不登记，退回默认材质。
-	SetSurfaceMaterial("outside_periphery", MegascansMaterial("Thai_Brick_Wall_tgshdjwk"));
-	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
-	SetSurfaceMaterial("outside_entrance", MegascansMaterial("Red_Brick_Wall_tgzpcj3bw"));
-	SetSurfaceMaterial("outside_stair", MegascansMaterial("Old_Plaster_Wall_tihgbicfw"));
-	SetSurfaceMaterial("outside_elevator", MegascansMaterial("Old_Plaster_Wall_tihgbicfw"));
-	SetSurfaceMaterial("pavement", MegascansMaterial("Old_Road_pkigU0"));
+	building_style::ApplyScheme(*this, kNshapeSchemes);
 
 	// 地下1层bg+(4个single、3个row)；1楼fg+-(4个single、4个row)；2楼起fu+-(4个single、3个row)。
+	groundTemplate = "preset_residence_nshape_fg+-";
 	AssignFloor(-1, "preset_residence_nshape_bg+", direction);
 	for (int slot = 0; slot < 4; slot++) {
 		AssignRoomTag(-1, slot, "flat", "room_flat", kComponent, kComponentId);
@@ -191,7 +198,7 @@ void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
 	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
 	floorHeights.push_back(0.4f);
 	AssignFloor(layers, "preset_residence_nshape_fr", direction);
-	for (int slot = 0; slot < 3; slot++) AssignRoomTag(layers, slot, "roof", "room_roof", "component_empty", 0);
+	for (int slot = 0; slot < 5; slot++) AssignRoomTag(layers, slot, "roof", "room_roof", "component_empty", 0);
 	layers++;
 }
 

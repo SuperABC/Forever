@@ -3,32 +3,39 @@
 		"rect": [0.5, 0, 0.8, 0, 0.6, 0, 0.9, 0],
 		"direction": 1,
 		"walls": [0, 2, 3],
+		"wallTags": {"0":{"west":"inside_elevator","east":"inside_elevator","north":"inside_elevator","south":"inside_elevator","up":"inside_elevator","down":"inside_elevator"},"2":{"west":"outside_hall","east":"outside_hall","north":"outside_hall","south":"inside_elevator","up":"outside_hall","down":"outside_hall"},"3":{"west":"outside_hall","east":"outside_hall","north":"inside_elevator","south":"outside_hall","up":"outside_hall","down":"outside_hall"}},
 	},
 	{
 		"rect": [0.4, 0, 0.8, 0, 0.5, 0, 0.9, 0],
 		"direction": 0,
 		"walls": [1, 2, 3],
+		"wallTags": {"1":{"west":"inside_elevator","east":"inside_elevator","north":"inside_elevator","south":"inside_elevator","up":"inside_elevator","down":"inside_elevator"},"2":{"west":"outside_hall","east":"outside_hall","north":"outside_hall","south":"inside_elevator","up":"outside_hall","down":"outside_hall"},"3":{"west":"outside_hall","east":"outside_hall","north":"inside_elevator","south":"outside_hall","up":"outside_hall","down":"outside_hall"}},
 	}],
 	"ceilings": [
-		[0, 0, 0, 0, 1, 0, 0.4, 0],
-		[0.4, 0, 0.8, 0, 0.6, 0, 0.9, 0],
+		{"rect": [0, 0, 0, 0, 0.2, 0, 0.4, 0], "tag": "ceiling_room", "tags": {"up":"roof"}},
+		{"rect": [0.2, 0, 0, 0, 0.8, 0, 0.4, 0], "tag": "ceiling_corridor", "tags": {"up":"roof"}},
+		{"rect": [0.8, 0, 0, 0, 1, 0, 0.4, 0], "tag": "ceiling_room", "tags": {"up":"roof"}},
+		{"rect": [0.4, 0, 0.8, 0, 0.6, 0, 0.9, 0], "tag": "ceiling_elevator", "tags": {"west":"outside_hall","east":"outside_hall","up":"roof"}},
 	],
 	"grounds": [
-		[0, 0, 0, 0, 0.3, 0, 0.4, 0],
-		[0.7, 0, 0, 0, 1, 0, 0.4, 0],
-		[0.3, 0, 0, 0, 0.7, 0, 0.2, 0],
-		[0.4, 0, 0.2, 0, 0.6, 0, 0.4, 0],
-		[0.3, 0, 0.8, 0, 0.4, 0, 0.9, 0],
-		[0.6, 0, 0.8, 0, 0.7, 0, 0.9, 0],
-		[0, 0, 0.4, 0, 1, 0, 0.5, 0],
-		[0, 0, 0.7, 0, 1, 0, 0.8, 0],
-		[0, 0, 0.8, 0, 0.1, 0, 0.9, 0],
-		[0.9, 0, 0.8, 0, 1, 0, 0.9, 0],
-		[0, 0, 0.9, 0, 1, 0, 1, 0],
+		{"rect": [0, 0, 0, 0, 0.2, 0, 0.4, 0], "tag": "floor_room"},
+		{"rect": [0.2, 0, 0, 0, 0.3, 0, 0.4, 0], "tag": "floor_corridor"},
+		{"rect": [0.7, 0, 0, 0, 0.8, 0, 0.4, 0], "tag": "floor_corridor"},
+		{"rect": [0.8, 0, 0, 0, 1, 0, 0.4, 0], "tag": "floor_room"},
+		{"rect": [0.3, 0, 0, 0, 0.7, 0, 0.2, 0], "tag": "floor_corridor"},
+		{"rect": [0.4, 0, 0.2, 0, 0.6, 0, 0.4, 0], "tag": "floor_corridor"},
+		{"rect": [0.3, 0, 0.8, 0, 0.4, 0, 0.9, 0], "tag": "pavement"},
+		{"rect": [0.6, 0, 0.8, 0, 0.7, 0, 0.9, 0], "tag": "pavement"},
+		{"rect": [0, 0, 0.4, 0, 1, 0, 0.5, 0], "tag": "pavement"},
+		{"rect": [0, 0, 0.7, 0, 1, 0, 0.8, 0], "tag": "pavement"},
+		{"rect": [0, 0, 0.8, 0, 0.1, 0, 0.9, 0], "tag": "pavement"},
+		{"rect": [0.9, 0, 0.8, 0, 1, 0, 0.9, 0], "tag": "pavement"},
+		{"rect": [0, 0, 0.9, 0, 1, 0, 1, 0], "tag": "pavement"},
 	],
 	"corridors": [{
 		"rect": [0.2, 0, 0, 0, 0.8, 0, 0.4, 0],
 		"walls": [2, 3],
+		"wallTags": {"2":{"west":"outside_hall","east":"outside_hall","north":"outside_hall","south":"inside_corridor","up":"outside_hall","down":"outside_hall"},"3":{"west":"outside_hall","east":"outside_hall","north":"inside_corridor","south":"outside_hall","up":"outside_hall","down":"outside_hall"}},
 		"doors": [
 			{
 				"direction": 2,
@@ -56,6 +63,7 @@
 	"singles": [{
 		"rect": [0, 0, 0, 0, 0.2, 0, 0.4, 0],
 		"direction": 1,
+		"wallTags": {"0":{"west":"outside_west","east":"inside_room","north":"outside_west","south":"outside_west","up":"outside_west","down":"outside_west"},"1":{"west":"inside_room","east":"inside_corridor","north":"inside_room","south":"inside_room","up":"inside_room","down":"inside_room"},"2":{"west":"outside_west","east":"outside_west","north":"outside_west","south":"inside_room","up":"outside_west","down":"outside_west"},"3":{"west":"outside_west","east":"outside_west","north":"inside_room","south":"outside_west","up":"outside_west","down":"outside_west"}},
 		"doors": [
 			{
 				"direction": 1,
@@ -88,6 +96,7 @@
 	{
 		"rect": [0.8, 0, 0, 0, 1, 0, 0.4, 0],
 		"direction": 0,
+		"wallTags": {"0":{"west":"inside_corridor","east":"inside_room","north":"inside_room","south":"inside_room","up":"inside_room","down":"inside_room"},"1":{"west":"inside_room","east":"outside_east","north":"outside_east","south":"outside_east","up":"outside_east","down":"outside_east"},"2":{"west":"outside_east","east":"outside_east","north":"outside_east","south":"inside_room","up":"outside_east","down":"outside_east"},"3":{"west":"outside_east","east":"outside_east","north":"inside_room","south":"outside_east","up":"outside_east","down":"outside_east"}},
 		"doors": [
 			{
 				"direction": 0,

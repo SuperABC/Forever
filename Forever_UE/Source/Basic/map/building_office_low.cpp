@@ -1,5 +1,7 @@
 #include "building_office_low.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -12,16 +14,14 @@ namespace {
 	constexpr const char* kComponent = "component_residence";
 	constexpr int kComponentId = 0;
 
-	// 材质(2026-12-07用户给的清单)：外墙(模板里所有outside_*标签)每栋从池子里随机挑一种，室内墙面/地面不登记(默认白)；
-	// 铺地pavement和楼体与地块之间的空隙用Old_Road。
-	const char* const kWalls[] = { "Rough_Concrete_tjznfbrcw", "Thai_Brick_Wall_tgshdjwk", "Building_Wall_Brick_Yellow_thklcbdk",
-		"Cracked_Mud_Wall_th5kfeedy", "Cast_In_Situ_Concrete_sdmicisb" };
-	const char* const kWallTags[] = { "outside_periphery", "outside_yard", "outside_gate", "outside_stair" };
-	constexpr const char* kGroundMaterial = "Old_Road_pkigU0";
-
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
+	// 成套外墙配色，每栋随机一套；结构划分见building_office_low.md"外观"。
+	// 外环、朝中庭的内环、两个门厅、中庭里的楼梯
+	const std::initializer_list<building_style::Scheme> kSchemes = {
+		{ { "outer", "ConcreteFair" }, { "court", "WoodSlat" }, { "gate", "StoneLight" }, { "stair", "RenderGrey" } },
+		{ { "outer", "BrickRed" }, { "court", "RenderWhite" }, { "gate", "ConcreteBoard" }, { "stair", "RenderDark" } },
+		{ { "outer", "LongBrickDark" }, { "court", "RenderCream" }, { "gate", "StoneBeige" }, { "stair", "RenderClay" } },
+		{ { "outer", "RenderWhite" }, { "court", "WoodSlatDark" }, { "gate", "Slate" }, { "stair", "RenderGrey" } },
+	};
 }
 
 int OfficeLowBuilding::count = 0;
@@ -81,13 +81,9 @@ void OfficeLowBuilding::Layout(int& direction, const Quad& quad,
 	for (int i = 0; i < layers; i++) {
 		floorHeights.push_back(0.4f);
 	}
-	const std::string wallMaterial = MegascansMaterial(kWalls[GetRandom(static_cast<int>(sizeof(kWalls) / sizeof(kWalls[0])))]);
-	for (const char* tag : kWallTags) {
-		SetSurfaceMaterial(tag, wallMaterial);
-	}
-	SetSurfaceMaterial("pavement", MegascansMaterial(kGroundMaterial));
-	// 楼体与建筑范围之间的空隙也铺Old_Road。
-	gapMaterial = MegascansMaterial(kGroundMaterial);
+	building_style::ApplyInterior(*this, building_style::Interior::Office);
+	building_style::ApplyScheme(*this, kSchemes);
+	building_style::SetPavement(*this, "PaverGrey");
 
 	constexpr const char* kComponent = "component_office";
 	constexpr int kComponentId = 0;
@@ -112,12 +108,12 @@ void OfficeLowBuilding::Layout(int& direction, const Quad& quad,
 	for (int row = 0; row < 7; row++) {
 		ArrangeRow(1, row, "room_office", size, kComponent, kComponentId);
 	}
-	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
 	// 屋顶：只有两层的矮楼，屋面一圈(4间)做成喝茶晒太阳的露台。
 	floorHeights.push_back(0.4f);
 	AssignFloor(layers, "preset_office_circle_fr", direction);
 	for (int slot = 0; slot < 4; slot++) AssignRoomTag(layers, slot, "terrace", "room_terrace", "component_empty", 0);
 	layers++;
+	yard::Decorate(*this, quad, direction, "preset_office_circle_fg+-", yard::Style::Office);
 }
 
 float OfficeLowBuilding::GetPower(AREA_TYPE area) {

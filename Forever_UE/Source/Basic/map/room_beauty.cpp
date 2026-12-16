@@ -1,5 +1,6 @@
 #include "room_beauty.h"
 
+#include "building_style.h"
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -31,6 +32,9 @@ void BeautyRoom::SetProperty() {
 // 美容院：里面几张美容床用屏风隔开，一侧梳妆镜台，门口接待。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。
 void BeautyRoom::Layout(const RoomLayoutInfo& info) {
 	using namespace furnish;
+	// 美容院：粉灰漆、浅木地板。
+	SetSurfaceMaterial(ROOM_SURFACE_WALL, building_style::Material("WallRose"));
+	SetSurfaceMaterial(ROOM_SURFACE_FLOOR, building_style::Material("FloorOak"));
 	Planner p(info);
 	const bool left = Chance(50);
 	const Wall mirror = left ? Wall::Left : Wall::Right, lounge = left ? Wall::Right : Wall::Left;

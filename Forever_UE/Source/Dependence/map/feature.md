@@ -105,6 +105,7 @@ Core的`Lamps`展开成一盏盏灯(见`Source/Core/map/lamp.md`)，UE层逐盏�
   `Building::Layout()`里按建筑最终`direction`调`BuildingLayoutLibrary::InversePoint`换算——和
   .layout模板里的楼梯/房间用的是同一个函数，所以模型和楼层布局永远一起转。yaw按同一个旋转叠加
   (face0=+270°、face1=+90°、face2=0、face3=+180°)，再叠加建筑自身的世界旋转。
+- `outdoor=true`：室外常驻的静态摆件(花坛、长椅)，并进外壳一样的常驻合批，远处也看得见、有碰撞；默认 false=随近处LOD出现和拆除。
 - `z`/`scale*`/`pitch`/`roll`不随朝向变化；缩放是资产原尺寸的倍数，不像楼梯那样按包围盒拟合。
 - **带动画的模型(2026-12-08)**：`animationPath`(动画序列软路径，放在结构体最后)非空时`meshPath`是**骨骼网格**，UE层用单段动画模式循环播放这段动画(随机起始时间，见`Source/Forever/Element/AnimatedDecoration.md`)；为空=原来的静态模型。建筑和园区支持，绿化区(全走ISM)跳过并打Warning。第一个用的是牧场的奶牛(`Source/Basic/map/building_ranch.md`)。加这个字段时`FOREVER_DEPENDENCE_VERSION`升到7。
 - 只在建筑近处LOD显示，见`Source/Forever/Element/BuildingElement.md`。

@@ -9,6 +9,7 @@
 #include "map/geometry.h"
 #include "map/cabin.h"
 #include "map/front.h"
+#include "map/surface.h"
 
 #include <string>
 #include <unordered_map>
@@ -29,16 +30,16 @@ public:
 	void SetDirection(int direction);
 	bool GetWall(int direction) const;
 	void AddWall(int direction);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
-	const WallStyle& GetWallStyle(int direction) const;
-	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
-	WallStyle& MutableWallStyle(int direction);
+	// 每面墙(按墙朝向FACE_DIRECTION)六个面的标签/材质，见surface.h。
+	const SurfaceStyle& GetWallStyle(int direction) const;
+	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
+	SurfaceStyle& MutableWallStyle(int direction);
 	void InstanciateQuad(float width, float height);
 
 private:
 	int direction = FACE_WEST;
 	bool walls[4] = { false, false, false, false };
-	WallStyle wallStyles[4];
+	SurfaceStyle wallStyles[4];
 	RectParams params;
 };
 
@@ -52,16 +53,16 @@ public:
 	void SetDirection(int direction);
 	bool GetWall(int direction) const;
 	void AddWall(int direction);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
-	const WallStyle& GetWallStyle(int direction) const;
-	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
-	WallStyle& MutableWallStyle(int direction);
+	// 每面墙(按墙朝向FACE_DIRECTION)六个面的标签/材质，见surface.h。
+	const SurfaceStyle& GetWallStyle(int direction) const;
+	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
+	SurfaceStyle& MutableWallStyle(int direction);
 	void InstanciateQuad(float width, float height);
 
 private:
 	int direction = FACE_WEST;
 	bool walls[4] = { false, false, false, false };
-	WallStyle wallStyles[4];
+	SurfaceStyle wallStyles[4];
 	RectParams params;
 };
 
@@ -75,16 +76,16 @@ public:
 	void SetDirection(int direction);
 	bool GetWall(int direction) const;
 	void AddWall(int direction);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
-	const WallStyle& GetWallStyle(int direction) const;
-	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
-	WallStyle& MutableWallStyle(int direction);
+	// 每面墙(按墙朝向FACE_DIRECTION)六个面的标签/材质，见surface.h。
+	const SurfaceStyle& GetWallStyle(int direction) const;
+	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
+	SurfaceStyle& MutableWallStyle(int direction);
 	void InstanciateQuad(float width, float height);
 
 private:
 	int direction = FACE_WEST;
 	bool walls[4] = { false, false, false, false };
-	WallStyle wallStyles[4];
+	SurfaceStyle wallStyles[4];
 	RectParams params;
 };
 
@@ -97,16 +98,13 @@ public:
 	explicit Ceiling(RectParams params);
 	void InstanciateQuad(float width, float height);
 
-	// .layout里的标签和mod(BuildingMod::SetSurfaceMaterial)按标签查到的材质实例软路径，都可为空(空=白色默认)。
-	const std::string& GetTag() const { return tag; }
-	void SetTag(std::string value) { tag = std::move(value); }
-	const std::string& GetMaterial() const { return material; }
-	void SetMaterial(std::string value) { material = std::move(value); }
+	// 六个面各自的.layout标签和mod(BuildingMod::SetSurfaceMaterial)按标签查到的材质，都可为空(空=这一层的默认材质)。
+	const SurfaceStyle& GetStyle() const { return style; }
+	SurfaceStyle& MutableStyle() { return style; }
 
 private:
 	RectParams params;
-	std::string tag;
-	std::string material;
+	SurfaceStyle style;
 };
 
 class Ground : public Quad {
@@ -117,15 +115,12 @@ public:
 	void InstanciateQuad(float width, float height);
 
 	// 同Ceiling。
-	const std::string& GetTag() const { return tag; }
-	void SetTag(std::string value) { tag = std::move(value); }
-	const std::string& GetMaterial() const { return material; }
-	void SetMaterial(std::string value) { material = std::move(value); }
+	const SurfaceStyle& GetStyle() const { return style; }
+	SurfaceStyle& MutableStyle() { return style; }
 
 private:
 	RectParams params;
-	std::string tag;
-	std::string material;
+	SurfaceStyle style;
 };
 
 // 地板/天花板洞口：只有位置矩形。只有地下一层(离地表最近的basement)的Hatch会被Map转发进Map::AddHatch挖世界地形，见building.md
@@ -172,10 +167,10 @@ public:
 	void AddDoor(int direction, std::vector<RectParams> positions, std::string tag = "");
 	const WallHole& GetWindows() const;
 	void AddWindow(int direction, std::vector<RectParams> positions);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
-	const WallStyle& GetWallStyle(int direction) const;
-	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
-	WallStyle& MutableWallStyle(int direction);
+	// 每面墙(按墙朝向FACE_DIRECTION)六个面的标签/材质，见surface.h。
+	const SurfaceStyle& GetWallStyle(int direction) const;
+	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
+	SurfaceStyle& MutableWallStyle(int direction);
 	void InstanciateQuad(float width, float height);
 
 private:
@@ -183,7 +178,7 @@ private:
 	WallHole doors;
 	DoorTags doorTags;
 	WallHole windows;
-	WallStyle wallStyles[4];
+	SurfaceStyle wallStyles[4];
 	RectParams params;
 };
 
@@ -202,10 +197,10 @@ public:
 	void AddDoor(int direction, std::vector<RectParams> positions, std::string tag = "");
 	const WallHole& GetWindows() const;
 	void AddWindow(int direction, std::vector<RectParams> positions);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
-	const WallStyle& GetWallStyle(int direction) const;
-	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
-	WallStyle& MutableWallStyle(int direction);
+	// 每面墙(按墙朝向FACE_DIRECTION)六个面的标签/材质，见surface.h。
+	const SurfaceStyle& GetWallStyle(int direction) const;
+	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
+	SurfaceStyle& MutableWallStyle(int direction);
 	void InstanciateQuad(float width, float height);
 
 private:
@@ -213,7 +208,7 @@ private:
 	WallHole doors;
 	DoorTags doorTags;
 	WallHole windows;
-	WallStyle wallStyles[4];
+	SurfaceStyle wallStyles[4];
 	RectParams params;
 };
 
@@ -231,10 +226,10 @@ public:
 	void AddDoor(int direction, std::vector<RectParams> positions, std::string tag = "");
 	const WallHole& GetWindows() const;
 	void AddWindow(int direction, std::vector<RectParams> positions);
-	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，见geometry.h WallStyle。
-	const WallStyle& GetWallStyle(int direction) const;
-	const WallStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
-	WallStyle& MutableWallStyle(int direction);
+	// 每面墙(按墙朝向FACE_DIRECTION)六个面的标签/材质，见surface.h。
+	const SurfaceStyle& GetWallStyle(int direction) const;
+	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
+	SurfaceStyle& MutableWallStyle(int direction);
 	void InstanciateQuad(float width, float height);
 
 private:
@@ -242,7 +237,7 @@ private:
 	WallHole doors;
 	DoorTags doorTags;
 	WallHole windows;
-	WallStyle wallStyles[4];
+	SurfaceStyle wallStyles[4];
 	RectParams params;
 };
 
@@ -278,6 +273,9 @@ public:
 	void AddRow(Row row);
 	void AddHatch(Hatch hatch);
 	void AddParking(Parking parking);
+	// 把矩形(楼体局部坐标)范围内的地板顶面/天花板底面换成material：和它相交的板沿矩形边切开，只换切出来的那块。
+	void OverrideGround(const Quad& area, const std::string& material);
+	void OverrideCeiling(const Quad& area, const std::string& material);
 
 	// 分配并返回下一个房间门牌序号(照抄老工程Floor::AssignNumber，每层楼独立计数)。
 	int AssignNumber();
@@ -530,6 +528,8 @@ private:
 	// 房间没声明/那个component没启用都抛ModException(level/slot只用于报错信息)。
 	Component* ResolveRoomComponent(const std::string& roomType, int level, int slot,
 		RoomFactory& roomFactory, ComponentFactory& componentFactory);
+	// 房间mod在Layout里指定的内墙/地面/天花板材质(RoomMod::SetSurfaceMaterial)落到这间房的墙和它占的那块板上。
+	void ApplyRoomSurfaces(Room& room);
 
 public:
 	// 按tag在已启用的房间里按权重(RoomFactory::GetTagCandidates)随机挑一个房间id，用调用方当前的随机流；

@@ -1,5 +1,6 @@
 #include "room_bookstore.h"
 
+#include "building_style.h"
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -34,6 +35,9 @@ void BookstoreRoom::SetProperty() {
 // 书店：四面高书架，中间书台和背靠背书架，窗边阅读椅。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。
 void BookstoreRoom::Layout(const RoomLayoutInfo& info) {
 	using namespace furnish;
+	// 书店：米色漆、胡桃木地板。
+	SetSurfaceMaterial(ROOM_SURFACE_WALL, building_style::Material("WallCream"));
+	SetSurfaceMaterial(ROOM_SURFACE_FLOOR, building_style::Material("FloorWalnut"));
 	Planner p(info);
 	const bool left = Chance(50);
 	p.Against(Wall::Near, "CashierCounter", left ? 1.7f : p.W - 1.7f, 1.2f);

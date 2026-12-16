@@ -10,6 +10,14 @@
 #include <vector>
 
 
+// RoomMod::SetSurfaceMaterial能指定的三种面。
+enum ROOM_SURFACE : int {
+	ROOM_SURFACE_WALL = 0,    // 四面墙朝屋里的那一面(连同跟着它走的门洞侧壁)
+	ROOM_SURFACE_FLOOR = 1,
+	ROOM_SURFACE_CEILING = 2,
+	ROOM_SURFACE_COUNT = 3,
+};
+
 // 设计见room_mod.md。
 class RoomMod {
 public:
@@ -40,6 +48,13 @@ public:
 	void PlaceFixture(const RoomFixtureSpec& spec) { if (!spec.type.empty() && !spec.meshPath.empty()) placedFixtures.push_back(spec); }
 	std::vector<RoomAssetSpec> placedAssets;
 	std::vector<RoomFixtureSpec> placedFixtures;
+
+	// 在Layout里给自己这间房的内墙面/地面/天花板指定材质实例软路径(非虚helper，同AddFurniture)，见room_mod.md。
+	// 没指定的用建筑给的默认。surface取ROOM_SURFACE。
+	void SetSurfaceMaterial(int surface, const std::string& materialPath) {
+		if (surface >= 0 && surface < ROOM_SURFACE_COUNT) surfaceMaterials[surface] = materialPath;
+	}
+	std::string surfaceMaterials[ROOM_SURFACE_COUNT];
 
 	// 能力声明,各域按这些字段消费,见room_mod.md。
 	bool isResidence = false;

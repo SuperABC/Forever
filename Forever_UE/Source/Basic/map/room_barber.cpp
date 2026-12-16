@@ -1,5 +1,6 @@
 #include "room_barber.h"
 
+#include "building_style.h"
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -31,6 +32,9 @@ void BarberRoom::SetProperty() {
 // 理发店：两侧镜台配理发椅，里面洗头床，门口等候区和收银。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。
 void BarberRoom::Layout(const RoomLayoutInfo& info) {
 	using namespace furnish;
+	// 理发店：白墙砖、黑白格地砖。
+	SetSurfaceMaterial(ROOM_SURFACE_WALL, building_style::Material("WallTileWhite"));
+	SetSurfaceMaterial(ROOM_SURFACE_FLOOR, building_style::Material("FloorChecker"));
 	Planner p(info);
 	const bool left = Chance(50);
 	p.Against(Wall::Near, "CashierCounter", left ? 1.6f : p.W - 1.6f, 1.1f);

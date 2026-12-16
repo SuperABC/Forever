@@ -1,5 +1,6 @@
 #include "room_phone.h"
 
+#include "building_style.h"
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -31,6 +32,10 @@ void PhoneRoom::SetProperty() {
 // 手机店：中间展示桌，两侧玻璃柜和配件墙，里面维修台。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。
 void PhoneRoom::Layout(const RoomLayoutInfo& info) {
 	using namespace furnish;
+	// 手机店：白漆、灰色大砖、平顶。
+	SetSurfaceMaterial(ROOM_SURFACE_WALL, building_style::Material("WallWhite"));
+	SetSurfaceMaterial(ROOM_SURFACE_FLOOR, building_style::Material("FloorTileGrey"));
+	SetSurfaceMaterial(ROOM_SURFACE_CEILING, building_style::Material("CeilingWhite"));
 	Planner p(info);
 	const bool left = Chance(50);
 	p.Line(Wall::Far, { "RepairBench" }, left ? 0.5f : p.W * 0.45f, left ? p.W * 0.55f : p.W, 0.4f, 3);

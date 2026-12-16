@@ -35,7 +35,7 @@
   `WallHole`(`unordered_map<int,vector<RectParams>>`，key是`FACE_DIRECTION`)描述一面墙上的
   门/窗开口列表。
 - **`Stair`/`Elevator`/`Ramp`/`Ceiling`/`Ground`/`Corridor`/`Hatch`/`Single`/`Row`九个元素类
-  - **地板/天花板标签与材质**：`.layout`的`ceilings`/`grounds`条目可写成`{"rect":[8个数], "tag":"roof"}`(纯数组写法仍可用，无标签)；`Ceiling`/`Ground`多存`tag`和`material`(材质实例软路径)，`Building::ReadFloor`实例化时按tag查`mod->surfaceMaterials`(`BuildingMod::SetSurfaceMaterial`)抄上，没有tag或没登记就留空，Forever层渲染时空=退回白色默认。两个字段随存档保存(`map`的ceilings/grounds多写两个字符串，没升存档版本)。
+  - **地板/天花板标签与材质**：每块`Ceiling`/`Ground`有六个面的标签和材质(`SurfaceStyle`)，写法见下面“六面标签”。
   +`Floor`+`BuildingLayoutLibrary`**：九个元素类都是`Quad`的子类，构造时只存一份`RectParams`，
   调`InstanciateQuad(width,height)`才按楼层实际宽高换算出绝对`Quad`(局部坐标，原点在楼体
   左下角，未旋转)。`Floor`是一层楼实例化完的完整数据(9个vector)。`BuildingLayoutLibrary`
@@ -218,15 +218,31 @@ debugf警告）。车行导航**不再支持`outside`**（出现会被忽略并�
 双向**，entrance/exit/outside这类标记端点不受影响。`Tools/LayoutEditor/layout_editor.html`在车行导航模式的连接/路径面板里有
 "顺/逆"两个勾选，画布上用箭头显示方向。
 
-## 墙的侧面标签（wallTags）
-`.layout` 里 stairs/elevators/ramps/corridors/singles/rows 可选 `"wallTags": {"<墙朝向0-3>": {"east":"tag","south":..,"west":..,"north":..}}`：
-外层键是墙所在的边（FACE_DIRECTION 0西 1东 2北 3南），内层是这面墙四个侧面朝向的标签，缺省=无标签。
-模板旋转时外层键和内层方位都经 `InverseDirection` 换算（`ReadWallTags`，与 `walls`/`doors` 一致）。
+## 六面标签
 
-每个元素带 `WallStyle wallStyles[4]`（`geometry.h`，下标=墙朝向，`tags[4]`/`materials[4]` 下标=侧面方向）。
-`Building::ReadFloor` 用 `mod->surfaceMaterials`（和地板/天花板同一张 `SetSurfaceMaterial` 表）把标签翻成材质路径填进 `materials`。
-每一面墙单独设置，不合并相邻元素共用的边、不去重；门窗把墙切成多段时每段沿用这面墙的设置。
-`AssignRoom` 把 single 的 4 面全部继承给 Room；`ArrangeRow` 只继承落在联排外边界上的面（房间之间的隔墙不带标签）。
+墙、地板、天花板都是薄盒子，六个面（`SURFACE_SIDE`：西东北南上下）各有自己的标签和材质。
+
+`.layout` 里的写法：
+
+- 墙：stairs/elevators/ramps/corridors/singles/rows 可选 `"wallTags": {"<墙朝向0-3>": {"west":..,"east":..,"north":..,"south":..,"up":..,"down":..}}`。
+  外层键是墙所在的边，内层是这面墙六个面的标签，缺省=无标签。
+- 地板/天花板条目：纯 8 数组（无标签），或 `{"rect":[..], "tag":"六面共用", "tags":{覆盖个别面}}`，后两个都可省。
+- 模板旋转时墙的朝向和四个水平面都经 `InverseDirection` 换算，上下不转（`ReadWallTags`/`ReadSlabs`/`ReadFaceTags`）。
+
+`Building::ReadFloor` 用 `mod->surfaceMaterials` 把标签翻成材质路径。没标签或没登记的面留空，渲染层退回这一层的默认材质。
+每一面墙单独设置，不合并相邻元素共用的边；门窗把墙切成多段时每段沿用这面墙的设置。
+`AssignRoom` 把 single 的四面墙全部继承给 Room；`ArrangeRow` 外边界上的墙继承各自的样式，房间之间的隔墙用联排朝屋里那一面的样式。
+
+标签由 `Tools/Internal/Building/tag_layouts.py` 按建筑结构统一打，规则见那里的 README。
+
+## 房间自己的墙地顶材质
+
+房间 mod 在 `Layout()` 里用 `RoomMod::SetSurfaceMaterial` 指定时，`Building::ApplyRoomSurfaces`：
+
+- 把这间房四面墙里跟着屋里走的面换成它给的材质（朝外、朝走廊的面不动）；
+- 把它占的那块地板/天花板从大矩形里切出来单独给材质（`Floor::OverrideGround/OverrideCeiling`），其余部分拆成几块保持原样。
+
+结果写在楼层和房间自己身上，随存档保存，读档不重新算。
 
 ## 楼体空隙填充
 `Building::GetGapMaterialPath()` 是 `mod->gapMaterial` 的快照（`map` 随 Building 写读，没升版本号）。渲染层据此在 1 楼把 quad 与楼体之间的回形空隙铺成地面，见 BuildingElement.md。

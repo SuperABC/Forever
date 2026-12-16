@@ -15,7 +15,7 @@ import traceback
 
 import flib
 
-FAMILIES = ["fam_home", "fam_common", "fam_office", "fam_shop", "fam_food", "fam_storage", "fam_industry", "fam_station", "fam_roof"]
+FAMILIES = ["fam_home", "fam_common", "fam_office", "fam_shop", "fam_food", "fam_storage", "fam_industry", "fam_station", "fam_roof", "fam_yard"]
 
 # 布局时按多大占地算(米，进深/宽)，和网格包围盒不一样的：遮阳伞的伞面在头顶，椅子摆在伞下，只按桌子算。
 FOOTPRINT = {"ParasolTable": (1.0, 1.0)}

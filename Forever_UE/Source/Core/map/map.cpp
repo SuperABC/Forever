@@ -4562,23 +4562,41 @@ namespace {
 		return tags;
 	}
 
-	// 元素/房间每面墙四个侧面的标签+材质路径(没升存档版本号，旧存档读不了)。
-	void WriteWallStyles(const WallStyle* styles, ByteWriter& w) {
-		for (int dir = 0; dir < 4; dir++) {
-			for (int side = 0; side < 4; side++) {
-				w.Str(styles[dir].tags[side]);
-				w.Str(styles[dir].materials[side]);
+	// 面的材质：同一段(一层楼/一间房)里每种路径第一次出现时写字符串，之后只写编号。标签只在生成时用，不存。
+	class SurfaceWriter {
+	public:
+		explicit SurfaceWriter(ByteWriter& writer) : w(writer) {}
+		void Style(const SurfaceStyle& style) {
+			for (uint16_t material : style.materials) {
+				if (!material) { w.U8(0); continue; }
+				auto [it, fresh] = ids.emplace(material, static_cast<uint32_t>(ids.size() + 1));
+				// 1~253直接一个字节；254=后面跟U32编号；255=新路径，后面跟字符串。
+				if (fresh) { w.U8(255); w.Str(SurfaceNames::Get(material)); }
+				else if (it->second < 254) w.U8(static_cast<uint8_t>(it->second));
+				else { w.U8(254); w.U32(it->second); }
 			}
 		}
-	}
-	void ReadWallStyles(WallStyle* styles, ByteReader& r) {
-		for (int dir = 0; dir < 4; dir++) {
-			for (int side = 0; side < 4; side++) {
-				styles[dir].tags[side] = r.Str();
-				styles[dir].materials[side] = r.Str();
+		void Walls(const SurfaceStyle* styles) { for (int dir = 0; dir < 4; dir++) Style(styles[dir]); }
+	private:
+		ByteWriter& w;
+		unordered_map<uint16_t, uint32_t> ids;
+	};
+	class SurfaceReader {
+	public:
+		explicit SurfaceReader(ByteReader& reader) : r(reader) {}
+		void Style(SurfaceStyle& style) {
+			for (uint16_t& material : style.materials) {
+				uint32_t index = r.U8();
+				if (index == 255) { names.push_back(SurfaceNames::Intern(r.Str())); material = names.back(); continue; }
+				if (index == 254) index = r.U32();
+				material = index > 0 && index <= names.size() ? names[index - 1] : 0;
 			}
 		}
-	}
+		void Walls(SurfaceStyle* styles) { for (int dir = 0; dir < 4; dir++) Style(styles[dir]); }
+	private:
+		ByteReader& r;
+		vector<uint16_t> names;
+	};
 
 	void WriteDoorSpec(const DoorSpec& s, ByteWriter& w) {
 		w.Str(s.mesh); w.Str(s.animClass); w.Str(s.name); w.Str(s.scriptModName);
@@ -4600,6 +4618,7 @@ namespace {
 		for (const DecorationInstance& d : v) {
 			w.Str(d.meshPath);
 			w.Str(d.animationPath);
+			w.U8(d.outdoor ? 1 : 0);
 			w.F32(d.x); w.F32(d.y); w.F32(d.z);
 			w.F32(d.yaw); w.F32(d.pitch); w.F32(d.roll);
 			w.F32(d.scaleX); w.F32(d.scaleY); w.F32(d.scaleZ);
@@ -4610,6 +4629,7 @@ namespace {
 		for (DecorationInstance& d : v) {
 			d.meshPath = r.Str();
 			d.animationPath = r.Str();
+			d.outdoor = r.U8() != 0;
 			d.x = r.F32(); d.y = r.F32(); d.z = r.F32();
 			d.yaw = r.F32(); d.pitch = r.F32(); d.roll = r.F32();
 			d.scaleX = r.F32(); d.scaleY = r.F32(); d.scaleZ = r.F32();
@@ -5395,6 +5415,7 @@ bool MapSaveCodec::ReadRoadnet(Map& map, LoadTables& t, ByteReader& r, string& e
 // ======== 楼层 ========
 
 void MapSaveCodec::WriteFloor(const Floor& floor, ByteWriter& w) {
+	SurfaceWriter surfaces(w);
 	w.I32(floor.level);
 	WriteQuad(floor, w);
 	w.I32(floor.number);
@@ -5406,7 +5427,7 @@ void MapSaveCodec::WriteFloor(const Floor& floor, ByteWriter& w) {
 			WriteQuad(e, w);
 			w.I32(e.direction);
 			for (bool wall : e.walls) w.U8(wall ? 1 : 0);
-			WriteWallStyles(e.wallStyles, w);
+			surfaces.Walls(e.wallStyles);
 		}
 		};
 	auto writePlain = [&](const auto& list) {
@@ -5424,7 +5445,7 @@ void MapSaveCodec::WriteFloor(const Floor& floor, ByteWriter& w) {
 			WriteWallHole(e.doors, w);
 			WriteDoorTags(e.doorTags, w);
 			WriteWallHole(e.windows, w);
-			WriteWallStyles(e.wallStyles, w);
+			surfaces.Walls(e.wallStyles);
 			(void)hasWalls;
 		}
 		};
@@ -5432,14 +5453,13 @@ void MapSaveCodec::WriteFloor(const Floor& floor, ByteWriter& w) {
 	writeDirWalls(floor.stairs);
 	writeDirWalls(floor.elevators);
 	writeDirWalls(floor.ramps);
-	// 地板/天花板在普通矩形之外多存标签和材质路径(没升存档版本号，旧存档读不了)。
+	// 地板/天花板在普通矩形之外多存六个面的材质。
 	auto writeSurfaces = [&](const auto& list) {
 		w.U32(static_cast<uint32_t>(list.size()));
 		for (const auto& e : list) {
 			WriteFloats(e.params, w);
 			WriteQuad(e, w);
-			w.Str(e.tag);
-			w.Str(e.material);
+			surfaces.Style(e.style);
 		}
 		};
 	writeSurfaces(floor.ceilings);
@@ -5457,6 +5477,7 @@ void MapSaveCodec::WriteFloor(const Floor& floor, ByteWriter& w) {
 }
 
 void MapSaveCodec::ReadFloor(Floor& floor, ByteReader& r) {
+	SurfaceReader surfaces(r);
 	floor.level = r.I32();
 	ReadQuad(floor, r);
 	floor.number = r.I32();
@@ -5471,7 +5492,7 @@ void MapSaveCodec::ReadFloor(Floor& floor, ByteReader& r) {
 			ReadQuad(e, r);
 			e.direction = r.I32();
 			for (bool& wall : e.walls) wall = r.U8() != 0;
-			ReadWallStyles(e.wallStyles, r);
+			surfaces.Walls(e.wallStyles);
 			list.push_back(e);
 		}
 		};
@@ -5497,7 +5518,7 @@ void MapSaveCodec::ReadFloor(Floor& floor, ByteReader& r) {
 			e.doors = ReadWallHole(r);
 			e.doorTags = ReadDoorTags(r);
 			e.windows = ReadWallHole(r);
-			ReadWallStyles(e.wallStyles, r);
+			surfaces.Walls(e.wallStyles);
 			list.push_back(e);
 		}
 		};
@@ -5513,8 +5534,7 @@ void MapSaveCodec::ReadFloor(Floor& floor, ByteReader& r) {
 			ReadFloats(params, r);
 			T e(params);
 			ReadQuad(e, r);
-			e.tag = r.Str();
-			e.material = r.Str();
+			surfaces.Style(e.style);
 			list.push_back(e);
 		}
 		};
@@ -5675,7 +5695,7 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 			WriteWallHole(room->doors, w);
 			WriteDoorTags(room->doorTags, w);
 			WriteWallHole(room->windows, w);
-		WriteWallStyles(room->wallStyles, w);
+		SurfaceWriter(w).Walls(room->wallStyles);
 			WriteDecorations(room->furniture, w);
 			w.Str(room->number);
 			w.Str(room->tag);
@@ -5993,7 +6013,7 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 			room->doors = ReadWallHole(r);
 			room->doorTags = ReadDoorTags(r);
 			room->windows = ReadWallHole(r);
-			ReadWallStyles(room->wallStyles, r);
+			SurfaceReader(r).Walls(room->wallStyles);
 			room->furniture = ReadDecorations(r);
 			room->number = r.Str();
 			room->tag = r.Str();

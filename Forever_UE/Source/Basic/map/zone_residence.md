@@ -13,8 +13,13 @@
 - **`LayoutTrees`**：沿四面栅栏内侧每隔一段种一棵树，大门那一段让出来。坐标按"朝北"写，Core按大门方向旋转。西/东边从北角种到南角，南边各往里收一个间距避开已种的角，北边(大门边)分成大门两侧两段，开口两侧各再让出半个间距。
 - **树的配置**用`#define`(`ZONE_TREE_*`网格路径/缩放/间距/内缩)，先给默认值，看过效果再调。
 - 挂示例脚本`entity_event`(进出事件只发给这个实体自己的`Script`)，见`Resource/Story/entity_event.script`。
-- `gapMaterial`是Megascans的`Old_Road_pkigU0`(和中密度住宅的`pavement`一致，2026-12-05)：园区里建筑quad之外的区域铺这块地面。
 - **内部布局细节**：两栋内部建筑沿内部道路两侧各占一半，沿路方向长`0.6*side`、垂直方向深`0.6*(side/2)`，不贴围墙/内部道路；`roadIndices`记它贴着`internalRoads[0]`的哪一面，两半相反。
+
+## 外观
+
+- **铺地**：园区里建筑quad之外的地面(`gapMaterial`)是`PaverRed`，和中密度住宅的铺地一致。材质路径由`building_style::Material`拼，见`building_style.md`。
+- **楼**：两栋内部建筑的外墙、室内由`building_residence_middle`自己配，见`building_residence_middle.md`。
+- **室外布置**：住宅花园(`yard::Style::Garden`)，用`yard::Decorate`的园区重载。不能摆的范围：四周围墙和树、正中的人行路、两栋楼以及楼之间进出楼门的空地。见`building_yard.md`。
 
 ## 依赖关系
 

@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "../common/utility.h"
 #include "../common/error.h"
@@ -479,21 +479,6 @@ using WallHole = std::unordered_map<int, std::vector<RectParams>>;
 // 每个门洞的layout标签,下标与WallHole一一对应(同一次AddDoor追加的position/tag配对)。
 // 无标签=空字符串,ResolveDoorSpec据此判定"只是个洞",见Core/map/door.h。
 using DoorTags = std::unordered_map<int, std::vector<std::string>>;
-
-// 一面墙(某元素的某个朝向)四个侧面的layout标签与材质实例软路径,下标按FACE_DIRECTION
-// (0西 1东 2北 3南)=该侧面朝向的方向。材质由Core按BuildingMod::surfaceMaterials查标签填入,空=未指定。
-struct WallStyle {
-	std::string tags[4];
-	std::string materials[4];
-	bool HasTag() const {
-		for (int i = 0; i < 4; i++) if (!tags[i].empty()) return true;
-		return false;
-	}
-	bool HasMaterial() const {
-		for (int i = 0; i < 4; i++) if (!materials[i].empty()) return true;
-		return false;
-	}
-};
 
 // Building楼层导航模板里的一个固定锚点(和Stair/Row这类槽位无关，模板作者自己在画布上点出来
 // 的点，比如走廊拐角)。

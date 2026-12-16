@@ -1,5 +1,6 @@
 #include "room_photo.h"
 
+#include "building_style.h"
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -31,6 +32,9 @@ void PhotoRoom::SetProperty() {
 // 照相馆：里面拍摄区(背景纸、柔光灯、相机)，旁边化妆和服装，门口接待选片。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。
 void PhotoRoom::Layout(const RoomLayoutInfo& info) {
 	using namespace furnish;
+	// 照相馆：深灰漆、固化混凝土。
+	SetSurfaceMaterial(ROOM_SURFACE_WALL, building_style::Material("WallCharcoal"));
+	SetSurfaceMaterial(ROOM_SURFACE_FLOOR, building_style::Material("FloorConcrete"));
 	Planner p(info);
 	const bool left = Chance(50);
 	const float deep = p.Deep("PhotoBackdrop");

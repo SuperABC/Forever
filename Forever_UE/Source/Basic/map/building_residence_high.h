@@ -31,6 +31,7 @@ private:
 	void LayoutWing(int direction, const Quad& quad);
 	void LayoutTwin(int direction, const Quad& quad);
 	void LayoutArray(int direction, const Quad& quad);
+	std::string groundTemplate; // 这一栋一楼用的模板，Layout*里写，室外布置用
 
 	static int count;
 	int id;

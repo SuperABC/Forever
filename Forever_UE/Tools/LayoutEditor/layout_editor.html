@@ -23,6 +23,13 @@ canvas { display: block; cursor: crosshair; border: 1px solid #333; margin: auto
 .resizer { flex: 0 0 5px; cursor: col-resize; background: #333; }
 .resizer:hover, .resizer.dragging { background: #4488aa; }
 #view-bar { display: flex; align-items: center; gap: 8px; width: 100%; color: #aaa; font-size: 12px; white-space: nowrap; }
+#legend3d { position: absolute; right: 6px; top: 6px; max-height: calc(100% - 12px); max-width: 45%; overflow-y: auto; z-index: 2;
+            background: rgba(30,30,30,0.85); border: 1px solid #444; padding: 6px; font-size: 11px; color: #bbb; }
+#legend3d .l3-row { display: flex; align-items: center; gap: 6px; padding: 2px 4px; cursor: pointer; white-space: nowrap; }
+#legend3d .l3-row:hover { background: #383838; }
+#legend3d .l3-row.active { background: #1a3040; color: #fff; outline: 1px solid #4488aa; }
+#legend3d .l3-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#legend3d .l3-count { color: #888; }
 #view3d .hint3d { position: absolute; left: 6px; bottom: 4px; color: #777; font-size: 11px; pointer-events: none; }
 #view-bar button.active { background: #4488aa; color: #fff; border-color: #4488aa; }
 #view-bar .p3 { display: none; align-items: center; gap: 4px; }
@@ -50,6 +57,14 @@ input[type=number] { width: 72px; background: #333; color: #eee; border: 1px sol
                      padding: 2px 4px; font-family: monospace; font-size: 12px; }
 input[type=number].sm { width: 56px; }
 input[type=number].full { width: 100%; }
+input[type=text] { background: #333; color: #eee; border: 1px solid #555;
+                   padding: 2px 4px; font-family: monospace; font-size: 12px; min-width: 0; }
+input[type=text]::placeholder { color: #777; }
+
+/* face-tag editor: swatch | face name | note (朝外/朝内..) | tag input | clear button */
+.faces { display: grid; grid-template-columns: 12px auto auto minmax(60px, 1fr) auto; gap: 3px 6px; align-items: center; margin-bottom: 6px; }
+.faces .note { color: #77bbdd; font-size: 11px; }
+.faces .swatch { width: 12px; height: 12px; border-radius: 2px; border: 1px solid #555; }
 
 select { background: #333; color: #eee; border: 1px solid #555; padding: 3px 4px;
          font-family: monospace; font-size: 12px; cursor: pointer; }
@@ -149,18 +164,20 @@ hr { border: none; border-top: 1px solid #3a3a3a; margin: 6px 0; }
       <button id="vb-3d" onclick="setViewMode('3d')">3D</button>
       <span class="p3" id="p3-box">
         <label>层高</label><input type="number" id="p3-floor" class="sm" step="0.05" min="0.05" value="0.4">
-        <label>墙厚</label><input type="number" id="p3-wall" class="sm" step="0.005" min="0.001" value="0.02">
+        <label>墙厚</label><input type="number" id="p3-wall" class="sm" step="0.005" min="0.001" value="0.01">
+        <label>天花板</label><select id="p3-ceil"><option value="half">半透明</option><option value="solid">不透明</option><option value="hide">隐藏</option></select>
       </span>
       <div style="flex:1"></div>
       <button onclick="refreshView()" title="重置视图(平面:缩放/平移复位；3D:相机复位)并重新读取磁盘上的当前文件。平面:滚轮缩放 右键拖拽平移">重置视图并重读</button>
     </div>
     <div id="canvas-scroll"><canvas id="c" width="600" height="600"></canvas></div>
-    <div id="view3d"><div class="hint3d">左键旋转 右键平移 滚轮缩放 WASD移动 Q/E升降 Shift加速</div></div>
+    <div id="view3d"><div class="hint3d">左键旋转 右键平移 滚轮缩放 WASD移动 Q/E升降 Shift加速</div><div id="legend3d"></div></div>
     <div id="legend"></div>
   </div>
   <div class="resizer" id="rs-panel" title="拖拽调整属性面板宽度"></div>
   <div id="panel"></div>
 </div>
+<datalist id="tag-list"></datalist>
 <!-- Hidden file picker for load; onchange fires after user picks a file -->
 <input type="file" id="finput" accept=".layout" multiple style="display:none" onchange="onFileChosen(event)">
 
@@ -269,16 +286,24 @@ hr { border: none; border-top: 1px solid #3a3a3a; margin: 6px 0; }
 // ═══════════════════════════════════════════════════════════════════════════════
 //
 // Simple  (stored as bare [8] arrays in JSON):
-//   ceilings, grounds, hatches
+//   hatches
+//
+// Slabs (ceilings, grounds): bare [8] array when no face has a tag, otherwise
+//   {rect:[8], tag?:"all six faces", tags?:{west|east|north|south|up|down:".."}}   (tags override tag per face)
+//   In memory always {rect, tags?}: `tags` holds only the tagged faces and `tag` never appears, see slabFromFile / slabToFile.
 //
 // Complex (stored as {rect:[8], ...} in JSON):
-//   stairs, ramps, elevators  --> {rect, direction, walls:[int]}
-//   corridors                 --> {rect, walls:[int], doors:[...], windows:[...]}
-//   singles, rows             --> {rect, direction, doors:[...], windows:[...]}
+//   stairs, ramps, elevators  --> {rect, direction, walls:[int], wallTags?}
+//   corridors                 --> {rect, walls:[int], wallTags?, doors:[...], windows:[...]}
+//   singles, rows             --> {rect, direction, wallTags?, doors:[...], windows:[...]}
+//   wallTags = {"<wall direction 0-3>": {west|east|north|south|up|down:".."}}, absent face = no tag
 //   parkings                  --> {rect, direction}  停车位矩形，direction=车位开口朝向(朝通道)；在"车辆导航"模式里编辑，
 //                                 矩形中心是一个车辆导航端点 {type:'parking', idx}，Core按停车间距把矩形切成多个车位
 //
 // Singles and rows always have all 4 walls; no "walls" field appears in the file.
+//
+// Fields the editor does not know (top level, navigation layers, elements, doors/windows) are kept in memory and
+// written back unchanged; line endings, key order and inline-JSON spacing of the file are kept too (see readFileMeta).
 //
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -326,13 +351,14 @@ const MODE_TYPES = {
 
 // Capability sets for geometry element types
 const SIMPLE   = new Set(['hatches']);
-// 天花板/地板内部是{rect, tag?}对象(tag可选，对应mod里登记的材质)；没有tag时仍按旧格式输出裸8数组。
+// 天花板/地板内部统一成{rect, tags?}，tags只含有标签的面(标签对应mod里登记的材质)；读写换算见slabFromFile/slabToFile。
 const TAGGED   = new Set(['ceilings', 'grounds']);
 const HAS_DIR  = new Set(['stairs', 'ramps', 'elevators', 'singles', 'rows', 'parkings']);
 const HAS_WALL = new Set(['stairs', 'ramps', 'elevators', 'corridors']);
 const HAS_DOOR = new Set(['corridors', 'singles', 'rows']);
 const HAS_WIN  = new Set(['corridors', 'singles', 'rows']);
 
+const NAV_KEYS = ['pedestrianNavigation', 'vehicleNavigation'];
 const ALL_KEYS = ['stairs', 'elevators', 'ramps', 'ceilings', 'grounds', 'hatches', 'corridors', 'singles', 'rows', 'parkings'];
 
 // Navigation mode: colors for outer connection rings drawn around nodes
@@ -378,7 +404,7 @@ const S = {
   pedestrianNav: { nodes: [], lines: [], connections: [] },
   vehicleNav:    { nodes: [], lines: [], connections: [] },
   navSel: null,   // nav selection: {kind:'node'|'line'|'conn', idx:N} or null
-  wallSel: null,  // wall-mode selection: {type, idx, dir} (dir 0西 1东 2北 3南) or null
+  wallSels: [],   // wall-mode selection: [{type, idx, dir}] (dir 0西 1东 2北 3南), may be stale after undo: read via wallTargets()
 };
 
 // ── File Tab System ───────────────────────────────────────────────────────────
@@ -434,6 +460,7 @@ function makeBlankEntry(name) {
     name,
     handle: null,
     data, pedestrianNav, vehicleNav,
+    meta: defaultMeta(),   // unknown top-level fields and formatting of the source file
     sel: null, navSel: null, multiSel: [],
     undoStack: [], redoStack: [],
     // Snapshot of {data, pedestrianNav, vehicleNav} as of the last load/save — used to detect unsaved changes.
@@ -504,6 +531,7 @@ function applyEntry(idx) {
   S.sel     = f.sel;
   S.navSel  = f.navSel;
   S.multiSel = f.multiSel ? f.multiSel.slice() : [];
+  S.wallSels = [];
   undoStack.splice(0, undoStack.length, ...f.undoStack);
   redoStack.splice(0, redoStack.length, ...f.redoStack);
   document.getElementById('fname').textContent = f.name;
@@ -658,7 +686,6 @@ function hitTest(lx, ly, params, W, H) {
 
 // ── Wall Mode Helpers ─────────────────────────────────────────────────────────
 
-const WALL_SIDES = [['east', '东'], ['south', '南'], ['west', '西'], ['north', '北']];
 const WALL_INSET_PX = 4;  // wall line is drawn this many px inside the element edge
 
 // Walls of an element: stairs/ramps/elevators/corridors use item.walls, singles/rows have all four.
@@ -682,7 +709,7 @@ function wallTagsOf(item, dir) {
   return (item.wallTags && item.wallTags[dir]) || {};
 }
 function wallHasTag(item, dir) {
-  return Object.values(wallTagsOf(item, dir)).some(v => v);
+  return FACES.some(f => wallTagsOf(item, dir)[f]);
 }
 
 function wallHitTest(canvX, canvY) {
@@ -699,63 +726,276 @@ function wallHitTest(canvX, canvY) {
   return best;
 }
 
-// Returns the selected wall's element or null (selection may be stale after undo / file switch).
-function wallSelItem() {
-  const w = S.wallSel;
-  if (!w) return null;
-  const item = (S.data[w.type] || [])[w.idx];
-  if (!item || !wallDirsOf(w.type, item).includes(w.dir)) return null;
-  return item;
+// The selected walls as [{item, type, idx, dir}], skipping entries gone stale after undo / delete.
+function wallTargets() {
+  return S.wallSels.map(w => ({ ...w, item: (S.data[w.type] || [])[w.idx] }))
+    .filter(t => t.item && wallDirsOf(t.type, t.item).includes(t.dir));
+}
+function isWallSelected(type, idx, dir) {
+  return S.wallSels.some(w => w.type === type && w.idx === idx && w.dir === dir);
+}
+function toggleWallSel(w) {
+  const i = S.wallSels.findIndex(s => s.type === w.type && s.idx === w.idx && s.dir === w.dir);
+  if (i >= 0) S.wallSels.splice(i, 1); else S.wallSels.push(w);
+}
+
+// Calls fn({type, idx, dir, item}) for every wall of the layout.
+function forEachWall(fn) {
+  for (const type of MODE_TYPES.walls) {
+    (S.data[type] || []).forEach((item, idx) => wallDirsOf(type, item).forEach(dir => fn({ type, idx, dir, item })));
+  }
+}
+
+// Walls facing the outside: more than half of 9 sample points just outside the wall are not covered by an element.
+// Corridors with an unwalled edge that itself faces the outside (porch, balcony) and grounds (terrace, yard) do not cover.
+// Depends on the W / H set in the top bar.
+function outerWalls() {
+  const boxes = [], eps = 0.005, samples = 9;
+  for (const type of MODE_TYPES.walls) {
+    (S.data[type] || []).forEach((item, idx) => {
+      const r = evalRect(item.rect, S.W, S.H);
+      boxes.push({ type, idx, walls: wallDirsOf(type, item),
+                   x1: Math.min(r.x1, r.x2) * S.W, x2: Math.max(r.x1, r.x2) * S.W,
+                   y1: Math.min(r.y1, r.y2) * S.H, y2: Math.max(r.y1, r.y2) * S.H });
+    });
+  }
+  const facesOutside = (b, dir, covers) => {
+    let free = 0;
+    for (let i = 0; i < samples; i++) {
+      const t = (i + 0.5) / samples;
+      const x = dir === 0 ? b.x1 - eps : dir === 1 ? b.x2 + eps : b.x1 + (b.x2 - b.x1) * t;
+      const y = dir === 2 ? b.y1 - eps : dir === 3 ? b.y2 + eps : b.y1 + (b.y2 - b.y1) * t;
+      if (!covers.some(o => o !== b && x > o.x1 && x < o.x2 && y > o.y1 && y < o.y2)) free++;
+    }
+    return free * 2 > samples;
+  };
+  const indoor = boxes.filter(b => b.type !== 'corridors' || ![0, 1, 2, 3].some(d => !b.walls.includes(d) && facesOutside(b, d, boxes)));
+  return boxes.flatMap(b => b.walls.filter(dir => facesOutside(b, dir, indoor)).map(dir => ({ type: b.type, idx: b.idx, dir })));
 }
 
 function drawWallOverlay() {
-  for (const type of MODE_TYPES.walls) {
-    (S.data[type] || []).forEach((item, idx) => {
-      for (const dir of wallDirsOf(type, item)) {
-        const [ax, ay, bx, by] = wallSegment(type, item, dir);
-        const sel = S.wallSel && S.wallSel.type === type && S.wallSel.idx === idx && S.wallSel.dir === dir;
-        ctx.save();
-        ctx.strokeStyle = sel ? '#ffffff' : (wallHasTag(item, dir) ? '#ffa040' : '#7a7a7a');
-        ctx.lineWidth = sel ? 4 : 2;
-        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-        ctx.restore();
-      }
-    });
+  forEachWall(({ type, idx, dir, item }) => {
+    const [ax, ay, bx, by] = wallSegment(type, item, dir);
+    const sel = isWallSelected(type, idx, dir);
+    ctx.save();
+    ctx.strokeStyle = sel ? '#ffffff' : (wallHasTag(item, dir) ? '#ffa040' : '#7a7a7a');
+    ctx.lineWidth = sel ? 4 : 2;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.restore();
+  });
+}
+
+// ── Face Tags (walls, ceilings, grounds) ──────────────────────────────────────
+//
+// A "face target" is {item, dir}: one wall of an element (dir 0-3) or a whole slab (dir undefined).
+// Both store their tags as a map holding only the tagged faces; see the header comment for the file format.
+
+const FACES      = ['west', 'east', 'north', 'south', 'up', 'down'];  // the first four match the direction numbers 0-3
+const FACE_LABEL = { west: '西', east: '东', north: '北', south: '南', up: '上', down: '下' };
+const outwardFace = dir => FACES[dir];       // the face of wall `dir` looking away from the element
+const inwardFace  = dir => FACES[dir ^ 1];
+const endFaces    = dir => dir < 2 ? ['north', 'south'] : ['west', 'east'];
+
+function faceTagsOf(t) {
+  return (t.dir === undefined ? t.item.tags : wallTagsOf(t.item, t.dir)) || {};
+}
+
+// patch = {face: tag}, empty tag = remove. Returns true if something changed.
+function patchFaceTags(t, patch) {
+  const old = faceTagsOf(t);
+  if (!Object.keys(patch).some(f => (old[f] || '') !== patch[f])) return false;
+  const next = { ...old };
+  for (const f in patch) { if (patch[f]) next[f] = patch[f]; else delete next[f]; }
+  const empty = Object.keys(next).length === 0;
+  if (t.dir === undefined) {
+    if (empty) delete t.item.tags; else insertField(t.item, 'tags', next, SLAB_FIELDS);
+  } else {
+    const all = t.item.wallTags || {};
+    if (empty) delete all[t.dir]; else all[t.dir] = next;
+    if (Object.keys(all).length === 0) delete t.item.wallTags;
+    else insertField(t.item, 'wallTags', all, ELEMENT_FIELDS);
   }
+  return true;
+}
+
+// Apply patchOf(target) -> patch to every target as one undo step.
+function editFaceTags(targets, patchOf) {
+  const before = snapshotState();
+  let changed = false;
+  targets.forEach(t => { if (patchFaceTags(t, patchOf(t))) changed = true; });
+  if (!changed) return;
+  undoStack.push(before);
+  if (undoStack.length > MAX_HISTORY) undoStack.shift();
+  redoStack.length = 0;
+  refreshTagList();
+  redraw();
+}
+const allFacesPatch = tag => Object.fromEntries(FACES.map(f => [f, tag]));
+
+// Number of faces per tag ('' = untagged) over every wall and slab of the current file.
+function countFaceTags() {
+  const counts = new Map();
+  const add = tags => FACES.forEach(f => counts.set(tags[f] || '', (counts.get(tags[f] || '') || 0) + 1));
+  forEachWall(w => add(wallTagsOf(w.item, w.dir)));
+  TAGGED.forEach(type => (S.data[type] || []).forEach(item => add(item.tags || {})));
+  return counts;
+}
+
+// Colour per tag, unique within the file: the name hashes to one of 54 hue/lightness slots, collisions move on to
+// another slot. Most tags therefore also keep their colour across files.
+const UNTAGGED_COLOR = '#c8c8c8';
+function tagColors(counts) {
+  const HUES = 18, LIGHT = [58, 42, 74], slots = HUES * LIGHT.length, used = new Set(), colors = new Map([['', UNTAGGED_COLOR]]);
+  for (const tag of Array.from(counts.keys()).filter(Boolean).sort()) {
+    let h = 0;
+    for (let i = 0; i < tag.length; i++) h = (h * 31 + tag.charCodeAt(i)) >>> 0;
+    h %= slots;
+    // keep clear of neighbouring hues of the same lightness while there is room, then take any free slot
+    const near = n => { const row = Math.floor(n / HUES) * HUES, hue = n % HUES; return used.has(row + (hue + 1) % HUES) || used.has(row + (hue + HUES - 1) % HUES); };
+    const probe = Array.from({ length: slots }, (_, i) => (h + i * 7) % slots);
+    h = probe.find(n => !used.has(n) && !near(n)) ?? probe.find(n => !used.has(n)) ?? h;
+    used.add(h);
+    colors.set(tag, `hsl(${(h % HUES) * (360 / HUES)}, 70%, ${LIGHT[Math.floor(h / HUES)]}%)`);
+  }
+  return colors;
+}
+
+// Completion list of every tag input: the tags used in the current file, most used first.
+function refreshTagList() {
+  const list = document.getElementById('tag-list');
+  list.innerHTML = '';
+  Array.from(countFaceTags()).filter(([tag]) => tag).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).forEach(([tag, n]) => {
+    const opt = document.createElement('option');
+    opt.value = tag; opt.label = `${n} 面`;
+    list.appendChild(opt);
+  });
+}
+function makeTagInput(placeholder) {
+  const input = Object.assign(document.createElement('input'), { type: 'text', placeholder: placeholder || '' });
+  input.setAttribute('list', 'tag-list');
+  return input;
+}
+
+// Panel block editing the tags of one or more targets. Rows are updated in place (never rebuilt) so Tab keeps working.
+function makeFaceEditor(targets) {
+  const isWall = targets[0].dir !== undefined;
+  const sameDir = targets.every(t => t.dir === targets[0].dir);
+  const wrap = div('');
+  const rows = [];   // {facesOf(target) -> [face], input, swatch}
+
+  const sync = () => {
+    const colors = tagColors(countFaceTags());
+    for (const r of rows) {
+      const values = new Set(targets.flatMap(t => r.facesOf(t).map(f => faceTagsOf(t)[f] || '')));
+      const single = values.size === 1 ? values.values().next().value : null;
+      r.input.value = single || '';
+      r.input.placeholder = single === null ? '(多个值)' : '无标签';
+      r.input.title = single === null ? Array.from(values, v => v || '(无标签)').join('\n') : '';
+      r.swatch.style.background = single === null ? 'transparent' : colors.get(single) || UNTAGGED_COLOR;
+    }
+  };
+  const apply = patchOf => { editFaceTags(targets, patchOf); sync(); };
+
+  const addRows = (title, defs) => {
+    if (title) wrap.appendChild(div('field-title', title));
+    const grid = div('faces');
+    for (const [name, note, facesOf] of defs) {
+      const input = makeTagInput(), swatch = div('swatch');
+      const set = v => apply(t => Object.fromEntries(facesOf(t).map(f => [f, v])));
+      input.addEventListener('change', () => set(input.value.trim()));
+      const clear = btn('×', 'sm', () => set(''));
+      clear.title = '清空';
+      clear.tabIndex = -1;
+      grid.append(swatch, lbl(name), div('note', note), input, clear);
+      rows.push({ facesOf, input, swatch });
+    }
+    wrap.appendChild(grid);
+  };
+  const noteOf = f => !isWall || !sameDir ? '' : f === outwardFace(targets[0].dir) ? '朝外' : f === inwardFace(targets[0].dir) ? '朝内'
+    : f === 'up' || f === 'down' ? '' : '端面';
+
+  if (isWall && targets.length > 1) {
+    addRows('按内外侧', [
+      ['朝外', '', t => [outwardFace(t.dir)]],
+      ['朝内', '', t => [inwardFace(t.dir)]],
+      ['两端', '', t => endFaces(t.dir)],
+    ]);
+    addRows('按方位', FACES.map(f => [FACE_LABEL[f], noteOf(f), () => [f]]));
+  } else {
+    addRows('', FACES.map(f => [FACE_LABEL[f], noteOf(f), () => [f]]));
+  }
+
+  // Quick fills. An empty "fill with" box takes the tag from the target itself.
+  const source = t => isWall ? faceTagsOf(t)[outwardFace(t.dir)] || '' : FACES.map((_, i) => faceTagsOf(t)[FACES[(i + 4) % 6]]).find(Boolean) || '';
+  const fillInput = makeTagInput(isWall ? '留空=用朝外面的标签' : '留空=用上面(没有则首个有标签的面)');
+  fillInput.style.flex = '1';
+  wrap.appendChild(div('row', btn('六面相同', 'primary', () => {
+    const tag = fillInput.value.trim();
+    apply(t => { const v = tag || source(t); return v ? allFacesPatch(v) : {}; });
+  }), fillInput));
+  const row = div('row');
+  if (isWall) {
+    const follow = btn('两端和上下跟外侧走', 'primary', () => apply(t => {
+      const v = faceTagsOf(t)[outwardFace(t.dir)] || '';
+      return Object.fromEntries([...endFaces(t.dir), 'up', 'down'].map(f => [f, v]));
+    }));
+    follow.title = '两个端面和上下面改成和朝外面一样，朝内面不动';
+    row.appendChild(follow);
+  }
+  row.appendChild(btn('清空六面', 'danger', () => apply(() => allFacesPatch(''))));
+  wrap.appendChild(row);
+  refreshTagList();
+  sync();
+  return wrap;
+}
+
+function countByType(list) {
+  const n = {};
+  list.forEach(({ type }) => { n[type] = (n[type] || 0) + 1; });
+  return Object.keys(n).map(type => `${TYPE_LABEL[type]} ${n[type]}`).join('、');
 }
 
 function renderWallPanel(panel) {
-  const item = wallSelItem();
+  const targets = wallTargets();
   const sec = div('sec');
-  if (!item) {
+  if (targets.length === 0) {
     sec.appendChild(div('sec-title', '墙'));
-    sec.appendChild(div('field-title', '点击画布上的一面墙，设置它东/南/西/北四个侧面的标签'));
-    panel.appendChild(sec);
-    return;
-  }
-  const { type, idx, dir } = S.wallSel;
-  sec.appendChild(div('sec-title', `${TYPE_LABEL[type]} #${idx}  ${DIR_LABELS[dir]} 墙`));
-  sec.appendChild(div('field-title', '侧面标签 (留空=不指定，对应mod里SetSurfaceMaterial登记的材质)'));
-  const cur = wallTagsOf(item, dir);
-  for (const [key, label] of WALL_SIDES) {
-    const input = Object.assign(document.createElement('input'), {
-      type: 'text', value: cur[key] || '', placeholder: '如 brick'
-    });
-    input.addEventListener('change', () => {
-      snapshot();
-      const v = input.value.trim();
-      if (!item.wallTags) item.wallTags = {};
-      if (!item.wallTags[dir]) item.wallTags[dir] = {};
-      if (v) item.wallTags[dir][key] = v; else delete item.wallTags[dir][key];
-      if (Object.keys(item.wallTags[dir]).length === 0) delete item.wallTags[dir];
-      if (Object.keys(item.wallTags).length === 0) delete item.wallTags;
-      redraw();
-    });
-    const lab = document.createElement('label');
-    lab.textContent = label;
-    sec.appendChild(div('row', lab, input));
+    sec.appendChild(div('field-title', '点击一面墙设置它六个面的标签；Shift/Ctrl 点选加选，拖框选中碰到的墙(Shift 拖框=追加，Ctrl 拖框=反选)'));
+  } else {
+    if (targets.length === 1) {
+      sec.appendChild(div('sec-title', `${TYPE_LABEL[targets[0].type]} #${targets[0].idx}  ${DIR_LABELS[targets[0].dir]} 墙`));
+    } else {
+      sec.appendChild(div('sec-title', `已选中 ${targets.length} 面墙`));
+      sec.appendChild(div('field-title', countByType(targets)));
+    }
+    sec.appendChild(div('field-title', '面标签 (留空=不指定，对应mod里SetSurfaceMaterial登记的材质)'));
+    sec.appendChild(makeFaceEditor(targets));
   }
   panel.appendChild(sec);
+
+  const quick = div('sec');
+  quick.appendChild(div('sec-title', '快捷选择 (按住 Shift=追加)'));
+  const row = div('row');
+  const pick = (text, title, list) => {
+    const b = btn(text, '', e => {
+      const found = list();
+      if (!e.shiftKey) S.wallSels = [];
+      found.forEach(({ type, idx, dir }) => { if (!isWallSelected(type, idx, dir)) S.wallSels.push({ type, idx, dir }); });
+      redraw(); renderPanel();
+    });
+    b.title = title;
+    row.appendChild(b);
+  };
+  const ofTypes = (...types) => () => { const a = []; forEachWall(w => { if (types.includes(w.type)) a.push(w); }); return a; };
+  pick('全部房间墙', '独立房间和联排房间的墙', ofTypes('singles', 'rows'));
+  pick('走廊墙', '', ofTypes('corridors'));
+  pick('楼梯墙', '', ofTypes('stairs'));
+  pick('电梯墙', '', ofTypes('elevators'));
+  pick('斜坡墙', '', ofTypes('ramps'));
+  pick('朝外的墙', '外侧大半没有被别的走廊/房间/楼梯/电梯/斜坡挡住的墙；敞开的走廊(门廊、阳台)和地板(露台、院子)不算挡住。按右上角当前的 W/H 判断', outerWalls);
+  pick('全部墙', '', ofTypes(...MODE_TYPES.walls));
+  quick.appendChild(row);
+  panel.appendChild(quick);
 }
 
 // ── Navigation Helpers ────────────────────────────────────────────────────────
@@ -1384,7 +1624,9 @@ function autoDeleteZeroArea() {
 function performClick(canvX, canvY, ctrlKey) {
   if (S.mode === 'walls') {
     S.multiSel = []; S.sel = null; S.navSel = null;
-    S.wallSel = wallHitTest(canvX, canvY);
+    const hit = wallHitTest(canvX, canvY);
+    if (!ctrlKey) S.wallSels = hit ? [hit] : [];
+    else if (hit) toggleWallSel(hit);
     return;
   }
   if (isNavMode(S.mode)) {
@@ -1428,8 +1670,17 @@ function performClick(canvX, canvY, ctrlKey) {
   }
 }
 
+// ctrl: toggle the elements inside the box; otherwise add them (a plain drag starts from an empty selection, Shift keeps it).
 function performRectSelect(cx1, cy1, cx2, cy2, ctrl) {
-  if (S.mode === 'walls') return;  // walls are selected one at a time by clicking
+  if (S.mode === 'walls') {
+    forEachWall(({ type, idx, dir, item }) => {
+      const [ax, ay, bx, by] = wallSegment(type, item, dir);
+      if (bx < cx1 || ax > cx2 || by < cy1 || ay > cy2) return;
+      if (ctrl) toggleWallSel({ type, idx, dir });
+      else if (!isWallSelected(type, idx, dir)) S.wallSels.push({ type, idx, dir });
+    });
+    return;
+  }
   if (isNavMode(S.mode)) {
     S.navSel = null;
     const nav = activeNav();
@@ -1550,14 +1801,24 @@ canvas.addEventListener('wheel', e => {
   wrap.scrollTop  += b.top  + toCanvasY(ly) * (b.height / canvas.height) - e.clientY;
 }, { passive: false });
 
+// Text inputs apply their value on `change` (focus loss). Selecting something else on the canvas rebuilds the panel and
+// saving reads the data right away, so the value being typed is committed first.
+function commitPendingInput() {
+  const el = document.activeElement;
+  if (!el || el.tagName !== 'INPUT' || !document.getElementById('panel').contains(el)) return null;
+  el.blur();
+  return el;
+}
+document.getElementById('canvas-wrap').addEventListener('mousedown', commitPendingInput, true);
+
 canvas.addEventListener('mousedown', e => {
   if (e.button !== 0) return;   // right button pans (see above), middle does nothing
   const { canvX, canvY } = getCanvasCoords(e);
   _dragStart   = { canvX, canvY };
   _dragCurrent = { canvX, canvY };
   _isDragging  = false;
-  if (!(e.ctrlKey || e.metaKey)) {
-    S.sel = null; S.navSel = null; S.multiSel = [];
+  if (!(e.ctrlKey || e.metaKey || e.shiftKey)) {
+    S.sel = null; S.navSel = null; S.multiSel = []; S.wallSels = [];
     redraw(); renderPanel();
   }
 });
@@ -1591,15 +1852,15 @@ setupResizer('rs-panel', 'panel', '--panel-w', -1);
 document.getElementById('canvas-scroll').addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   if (e.target !== e.currentTarget || e.offsetX > e.currentTarget.clientWidth || e.offsetY > e.currentTarget.clientHeight) return;
-  if (e.ctrlKey || e.metaKey) return;
-  S.sel = null; S.navSel = null; S.multiSel = []; S.wallSel = null;
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+  S.sel = null; S.navSel = null; S.multiSel = []; S.wallSels = [];
   redraw(); renderPanel();
 });
 document.getElementById('canvas-wrap').addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   if (e.target !== e.currentTarget || view3dOn) return;
-  if (e.ctrlKey || e.metaKey) return;
-  S.sel = null; S.navSel = null; S.multiSel = []; S.wallSel = null;
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+  S.sel = null; S.navSel = null; S.multiSel = []; S.wallSels = [];
   redraw(); renderPanel();
 });
 
@@ -1623,7 +1884,7 @@ canvas.addEventListener('mouseup', e => {
       ctrl
     );
   } else {
-    performClick(canvX, canvY, ctrl);
+    performClick(canvX, canvY, ctrl || e.shiftKey);
   }
   _dragStart = null; _dragCurrent = null; _isDragging = false;
   redraw(); renderPanel();
@@ -1740,6 +2001,13 @@ function renderPanel() {
       btn('删除', 'danger',  () => deleteSelected()),
     ));
     panel.appendChild(multiSec);
+    const slabs = S.multiSel.filter(s => TAGGED.has(s.type) && S.data[s.type][s.idx]);
+    if (slabs.length > 0) {
+      const tagSec = div('sec');
+      tagSec.appendChild(div('sec-title', `批量改面标签: ${countByType(slabs)}`));
+      tagSec.appendChild(makeFaceEditor(slabs.map(s => ({ item: S.data[s.type][s.idx] }))));
+      panel.appendChild(tagSec);
+    }
     return;
   }
 
@@ -1754,7 +2022,7 @@ function renderPanel() {
     return;
   }
 
-  // ── Wall mode: tag editor for the selected wall ──
+  // ── Wall mode: tag editor for the selected walls, quick selection ──
   if (S.mode === 'walls') {
     renderWallPanel(panel);
     return;
@@ -2062,17 +2330,8 @@ function makeSelSec() {
 
   if (TAGGED.has(type)) {
     sec.appendChild(document.createElement('hr'));
-    sec.appendChild(div('field-title', '标签 (留空=白色默认)'));
-    const tagInput = Object.assign(document.createElement('input'), {
-      type: 'text', value: item.tag || '', placeholder: '如 roof'
-    });
-    tagInput.addEventListener('change', () => {
-      snapshot();
-      const v = tagInput.value.trim();
-      if (v) item.tag = v; else delete item.tag;
-      redraw();
-    });
-    sec.appendChild(div('row', tagInput));
+    sec.appendChild(div('field-title', '面标签 (留空=不指定，用默认材质；对应mod里SetSurfaceMaterial登记的材质)'));
+    sec.appendChild(makeFaceEditor([{ item }]));
   }
 
   if (HAS_DIR.has(type)) {
@@ -2085,7 +2344,7 @@ function makeSelSec() {
   }
 
   if (HAS_WALL.has(type)) {
-    if (!item.walls) item.walls = [];
+    if (!item.walls) insertField(item, 'walls', [], ELEMENT_FIELDS);
     sec.appendChild(document.createElement('hr'));
     sec.appendChild(div('field-title', '墙'));
     const wallRow = div('row');
@@ -2102,13 +2361,13 @@ function makeSelSec() {
   }
 
   if (HAS_DOOR.has(type)) {
-    if (!item.doors) item.doors = [];
+    if (!item.doors) insertField(item, 'doors', [], ELEMENT_FIELDS);
     sec.appendChild(document.createElement('hr'));
     sec.appendChild(makeOpeningList(item, 'doors', '门'));
   }
 
   if (HAS_WIN.has(type)) {
-    if (!item.windows) item.windows = [];
+    if (!item.windows) insertField(item, 'windows', [], ELEMENT_FIELDS);
     sec.appendChild(document.createElement('hr'));
     sec.appendChild(makeOpeningList(item, 'windows', '窗'));
   }
@@ -2174,7 +2433,7 @@ function makeOpeningList(item, fieldName, label) {
         });
         tagInput.addEventListener('change', () => {
           const v = tagInput.value.trim();
-          if (v) entry.tag = v; else delete entry.tag;
+          if (v) insertField(entry, 'tag', v, OPENING_FIELDS); else delete entry.tag;
         });
         hdr.appendChild(tagInput);
       }
@@ -2313,13 +2572,23 @@ function deleteSelected() {
 // ── Clipboard Copy / Paste ────────────────────────────────────────────────────
 
 // Payload format: { type, element } for geometry, { navKind, element } for nav.
+// Slabs go through the file form ({rect, tag?, tags?}) so text copied by older versions of the editor pastes too.
+function elementToClip(type, item) {
+  if (!TAGGED.has(type)) return item;
+  const e = slabToFile(item);
+  return Array.isArray(e) ? { rect: e } : e;
+}
+function elementFromClip(type, element) {
+  const e = JSON.parse(JSON.stringify(element));
+  return TAGGED.has(type) ? slabFromFile(e) : e;
+}
 
 function copySelected() {
   if (S.multiSel.length > 0) {
     let elements;
     if (!isNavMode(S.mode)) {
       elements = S.multiSel
-        .map(({ type, idx }) => { const e = S.data[type]?.[idx]; return e ? { type, element: e } : null; })
+        .map(({ type, idx }) => { const e = S.data[type]?.[idx]; return e ? { type, element: elementToClip(type, e) } : null; })
         .filter(Boolean);
     } else {
       const nav = activeNav();
@@ -2343,7 +2612,7 @@ function copySelected() {
   if (!isNavMode(S.mode) && S.sel) {
     const { type, idx } = S.sel;
     const item = S.data[type]?.[idx];
-    if (item) payload = { type, element: item };
+    if (item) payload = { type, element: elementToClip(type, item) };
   } else if (isNavMode(S.mode) && S.navSel) {
     const { kind, idx } = S.navSel;
     const nav = activeNav();
@@ -2377,7 +2646,7 @@ async function pasteElement() {
     if (first && first.type && !p.elements.some(e => e.navKind)) {
       p.elements.forEach(({ type, element }) => {
         if (!type || S.data[type] === undefined || !element) return;
-        S.data[type].push(JSON.parse(JSON.stringify(element)));
+        S.data[type].push(elementFromClip(type, element));
         S.multiSel.push({ type, idx: S.data[type].length - 1 });
       });
       S.mode = typeToMode(first.type) || S.mode;
@@ -2409,7 +2678,7 @@ async function pasteElement() {
     if (!mode) return;
     snapshot();
     const arr = S.data[p.type];
-    arr.push(JSON.parse(JSON.stringify(p.element)));
+    arr.push(elementFromClip(p.type, p.element));
     S.mode   = mode;
     S.sel    = { type: p.type, idx: arr.length - 1 };
     S.navSel = null;
@@ -2482,21 +2751,90 @@ function stripJsonComments(text) {
   return out;
 }
 
+// Field order used when the editor adds a field to an object (fields already there keep their place).
+const ELEMENT_FIELDS = ['rect', 'direction', 'walls', 'wallTags', 'doors', 'windows'];
+const SLAB_FIELDS    = ['rect', 'tag', 'tags'];
+const OPENING_FIELDS = ['direction', 'tag', 'positions'];
+function insertField(obj, key, value, order) {
+  if (key in obj) { obj[key] = value; return; }
+  const later = Object.keys(obj).filter(k => order.indexOf(k) > order.indexOf(key));
+  obj[key] = value;
+  later.forEach(k => { const v = obj[k]; delete obj[k]; obj[k] = v; });
+}
+
+// Slab entry of the file -> {rect, tags?, ...unknown fields}; `tags` lists the tagged faces only.
+function slabFromFile(entry) {
+  if (Array.isArray(entry)) return { rect: entry };
+  const { tag, tags, ...item } = entry;
+  const faces = { ...(tags || {}) };
+  if (tag) FACES.forEach(f => { if (!(f in faces)) faces[f] = tag; });
+  FACES.forEach(f => { if (!faces[f]) delete faces[f]; });
+  if (Object.keys(faces).length) insertField(item, 'tags', faces, SLAB_FIELDS);
+  return item;
+}
+// Back to the shortest file form: no tag -> bare array; six equal faces -> `tag`; otherwise `tag` = most frequent tag and
+// `tags` = the faces that differ. `tag` would also cover untagged faces, so it is left out when a face has no tag.
+function slabToFile(item) {
+  const { tags: faces, rect, ...rest } = item;
+  const out = { rect };
+  if (faces) {
+    let tags = { ...faces };
+    if (FACES.every(f => faces[f])) {
+      const n = {};
+      FACES.forEach(f => { n[faces[f]] = (n[faces[f]] || 0) + 1; });
+      out.tag = FACES.map(f => faces[f]).reduce((a, b) => n[b] > n[a] ? b : a);
+      FACES.forEach(f => { if (tags[f] === out.tag) delete tags[f]; });
+    }
+    if (Object.keys(tags).length) out.tags = tags;
+  }
+  Object.assign(out, rest);
+  return Object.keys(out).length === 1 ? rect : out;
+}
+// Drop empty face tags / walls left without any tag.
+function cleanWallTags(item) {
+  if (!item.wallTags) return;
+  for (const dir of Object.keys(item.wallTags)) {
+    const tags = item.wallTags[dir];
+    if (tags && typeof tags === 'object') FACES.forEach(f => { if (f in tags && !tags[f]) delete tags[f]; });
+    if (!tags || Object.keys(tags).length === 0) delete item.wallTags[dir];
+  }
+  if (Object.keys(item.wallTags).length === 0) delete item.wallTags;
+}
+
+// What the editor keeps of a file besides its data: unknown top-level fields, key order, line endings, spacing of inline JSON.
+function defaultMeta() {
+  return { order: [], extra: {}, eol: '\n', tail: '', lastComma: false, elementsOnOwnLine: false, wallTagsSpaced: false, slabTagsSpaced: true };
+}
+function readFileMeta(text, parsed) {
+  const meta = defaultMeta();
+  meta.order = Object.keys(parsed);
+  const known = new Set([...ALL_KEYS, ...NAV_KEYS]);
+  if (!parsed.pedestrianNavigation) known.add('navigation');  // legacy alias, saved as pedestrianNavigation
+  for (const k of meta.order) if (!known.has(k)) meta.extra[k] = parsed[k];
+  if (text.includes('\r\n')) meta.eol = '\r\n';
+  meta.tail = /\s*$/.exec(text)[0];
+  meta.lastComma = /,\s*\}\s*$/.test(text);
+  meta.elementsOnOwnLine = /^\t"\w+": \[\r?\n\t\t\{\r?\n/m.test(text);   // "corridors": [<newline>{ instead of [{
+  meta.wallTagsSpaced = /"wallTags"\s*:\s*\{\s*"[^"]*":\s/.test(text);
+  meta.slabTagsSpaced = !/"tags"\s*:\s*\{"[^"]*":"/.test(text);
+  return meta;
+}
+
+function navFromFile(raw) {
+  return { ...(raw || {}), nodes: raw?.nodes || [], lines: raw?.lines || [], connections: raw?.connections || [] };
+}
+
 function fillEntryFromText(entry, text) {
     let src = stripJsonComments(text).replace(/,(\s*[}\]])/g, '$1');  // strip comments, then trailing commas
     const parsed = JSON.parse(src);
     ALL_KEYS.forEach(k => { entry.data[k] = parsed[k] || []; });
-    TAGGED.forEach(k => { entry.data[k] = entry.data[k].map(it => Array.isArray(it) ? { rect: it } : it); });
+    TAGGED.forEach(k => { entry.data[k] = entry.data[k].map(slabFromFile); });
+    MODE_TYPES.walls.forEach(k => entry.data[k].forEach(cleanWallTags));
     // Legacy (pre-migration) files stored the pedestrian layer under the bare
     // "navigation" key — accept it as a fallback alias so old files still load.
-    const rawPedNav = parsed.pedestrianNavigation || parsed.navigation;
-    entry.pedestrianNav = rawPedNav
-      ? { nodes: rawPedNav.nodes || [], lines: rawPedNav.lines || [], connections: rawPedNav.connections || [] }
-      : { nodes: [], lines: [], connections: [] };
-    const rawVehNav = parsed.vehicleNavigation;
-    entry.vehicleNav = rawVehNav
-      ? { nodes: rawVehNav.nodes || [], lines: rawVehNav.lines || [], connections: rawVehNav.connections || [] }
-      : { nodes: [], lines: [], connections: [] };
+    entry.pedestrianNav = navFromFile(parsed.pedestrianNavigation || parsed.navigation);
+    entry.vehicleNav    = navFromFile(parsed.vehicleNavigation);
+    entry.meta = readFileMeta(text, parsed);
     entry.savedSnapshot = JSON.stringify({ data: entry.data, pedestrianNav: entry.pedestrianNav, vehicleNav: entry.vehicleNav });
 }
 
@@ -2554,6 +2892,7 @@ async function onFileChosen(e) {
 }
 
 async function saveFileAs() {
+  commitPendingInput()?.focus();
   const content    = serializeLayout();
   const curEntry   = files[activeFileIdx];
   const fileName   = curEntry ? curEntry.name : 'untitled.layout';
@@ -2572,6 +2911,7 @@ async function saveFileAs() {
       saveCurrentToEntry();
       const copy = makeBlankEntry(handle.name);
       copy.handle = handle;
+      copy.meta = curEntry.meta;
       copy.data = JSON.parse(JSON.stringify(curEntry.data));
       copy.pedestrianNav = JSON.parse(JSON.stringify(curEntry.pedestrianNav));
       copy.vehicleNav = JSON.parse(JSON.stringify(curEntry.vehicleNav));
@@ -2597,6 +2937,7 @@ async function saveFileAs() {
 }
 
 async function saveFile() {
+  commitPendingInput()?.focus();
   const content  = serializeLayout();
   const curEntry = files[activeFileIdx];
   const fileName = curEntry ? curEntry.name : 'untitled.layout';
@@ -2638,6 +2979,7 @@ async function saveFile() {
 //   - Tab indentation
 //   - Trailing comma after every value/entry
 //   - 8-element (or any) pure-number arrays on a single line
+// Objects are written in their own key order; fields the editor does not know are written as they are.
 
 function fmtNum(n) {
   if (Number.isInteger(n)) return String(n);
@@ -2645,63 +2987,81 @@ function fmtNum(n) {
 }
 function fmt8(arr) { return '[' + arr.map(fmtNum).join(', ') + ']'; }
 
-function serializeLayout() {
-  const lines       = ['{'];
-  const presentKeys = ALL_KEYS.filter(k => S.data[k] && S.data[k].length > 0);
-
-  presentKeys.forEach(key => {
-    const elemArray = S.data[key];
-    if (SIMPLE.has(key)) {
-      lines.push(`\t"${key}": [`);
-      elemArray.forEach(item => lines.push(`\t\t${fmt8(item)},`));
-      lines.push(`\t],`);
-    } else if (TAGGED.has(key)) {
-      lines.push(`	"${key}": [`);
-      elemArray.forEach(item => lines.push(item.tag
-        ? `		{"rect": ${fmt8(item.rect)}, "tag": ${JSON.stringify(item.tag)}},`
-        : `		${fmt8(item.rect)},`));
-      lines.push(`	],`);
-    } else {
-      const serializedItems = elemArray.map(obj => serializeObj(obj, '\t\t'));
-      lines.push(`\t"${key}": [${serializedItems.join(',\n\t')}],`);
-    }
-  });
-
-  // Pedestrian and vehicle navigation layers are always written, even when
-  // empty, so downstream C++ parsing doesn't need to special-case a missing key.
-  lines.push(`\t"pedestrianNavigation": ${serializeValue(S.pedestrianNav, '\t')},`);
-  lines.push(`\t"vehicleNavigation": ${serializeValue(S.vehicleNav, '\t')}`);
-
-  lines.push('}');
-  return lines.join('\n');
+// One-line JSON, `{"a": 1}` (spaced) or `{"a":1}`.
+function inlineJson(v, spaced) {
+  if (!spaced || v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(x => inlineJson(x, true)).join(', ') + ']';
+  return '{' + Object.keys(v).map(k => JSON.stringify(k) + ': ' + inlineJson(v[k], true)).join(', ') + '}';
 }
 
-function serializeObj(obj, indent) {
+// Top-level keys to write: the order of the source file, keys it did not have inserted at their usual place.
+function topLevelOrder(meta) {
+  const usual = [...ALL_KEYS, ...NAV_KEYS];
+  const keys = meta.order.filter(k => usual.includes(k) || k in meta.extra);
+  usual.forEach((k, rank) => {
+    if (keys.includes(k)) return;
+    const at = keys.findIndex(o => usual.indexOf(o) > rank);
+    keys.splice(at < 0 ? keys.length : at, 0, k);
+  });
+  // Pedestrian and vehicle navigation layers are always written, even when
+  // empty, so downstream C++ parsing doesn't need to special-case a missing key.
+  return keys.filter(k => k in meta.extra || NAV_KEYS.includes(k) || (S.data[k] && S.data[k].length > 0));
+}
+
+function serializeLayout() {
+  const meta = (files[activeFileIdx] && files[activeFileIdx].meta) || defaultMeta();
+  const blocks = topLevelOrder(meta).map(key => {
+    const head = `\t${JSON.stringify(key)}: `;
+    if (key in meta.extra) return head + serializeValue(meta.extra[key], '\t', JSON.stringify);
+    if (key === 'pedestrianNavigation') return head + serializeValue(S.pedestrianNav, '\t');
+    if (key === 'vehicleNavigation')    return head + serializeValue(S.vehicleNav, '\t');
+    const elemArray = S.data[key];
+    if (SIMPLE.has(key)) return head + '[\n' + elemArray.map(item => `\t\t${fmt8(item)},\n`).join('') + '\t]';
+    if (TAGGED.has(key)) return head + '[\n' + elemArray.map(item => `\t\t${serializeSlab(item, meta)},\n`).join('') + '\t]';
+    if (meta.elementsOnOwnLine) return head + '[\n' + elemArray.map(obj => `\t\t${serializeObj(obj, '\t\t\t', meta)},\n`).join('') + '\t]';
+    return head + `[${elemArray.map(obj => serializeObj(obj, '\t\t', meta)).join(',\n\t')}]`;
+  });
+  return ('{\n' + blocks.join(',\n') + (meta.lastComma ? ',' : '') + '\n}' + meta.tail.replace(/\r/g, '')).replace(/\n/g, meta.eol);
+}
+
+function serializeSlab(item, meta) {
+  const e = slabToFile(item);
+  if (Array.isArray(e)) return fmt8(e);
+  return '{' + Object.keys(e).map(k => JSON.stringify(k) + ': ' + (k === 'rect' ? fmt8(e.rect) : inlineJson(e[k], k !== 'tags' || meta.slabTagsSpaced))).join(', ') + '}';
+}
+
+function serializeObj(obj, indent, meta) {
   let s = '{\n';
-  if (obj.rect      !== undefined) s += `${indent}"rect": ${fmt8(obj.rect)},\n`;
-  if (obj.direction !== undefined) s += `${indent}"direction": ${obj.direction},\n`;
-  if (obj.walls && obj.walls.length > 0) s += `${indent}"walls": [${obj.walls.join(', ')}],\n`;
-  if (obj.wallTags && Object.keys(obj.wallTags).length > 0) s += `${indent}"wallTags": ${JSON.stringify(obj.wallTags)},\n`;
-  if (obj.doors   && obj.doors.length   > 0) s += serializeOpenings(obj.doors,   'doors',   indent);
-  if (obj.windows && obj.windows.length > 0) s += serializeOpenings(obj.windows, 'windows', indent);
+  for (const key of Object.keys(obj)) {
+    const v = obj[key];
+    if (v === undefined) continue;
+    const head = `${indent}${JSON.stringify(key)}: `;
+    if (key === 'rect') s += `${head}${fmt8(v)},\n`;
+    else if (key === 'walls') { if (v && v.length > 0) s += `${head}[${v.join(', ')}],\n`; }
+    else if (key === 'wallTags') { if (v && Object.keys(v).length > 0) s += `${head}${inlineJson(v, meta.wallTagsSpaced)},\n`; }
+    else if (key === 'doors' || key === 'windows') { if (v && v.length > 0) s += serializeOpenings(v, key, indent); }
+    else s += `${head}${serializeValue(v, indent, JSON.stringify)},\n`;   // direction and unknown fields
+  }
   s += indent.slice(1) + '}';
   return s;
 }
 
 function serializeOpenings(openingList, fieldName, indent) {
   let s = `${indent}"${fieldName}": [\n`;
+  const ind = `${indent}\t\t`;
   openingList.forEach(entry => {
     s += `${indent}\t{\n`;
-    s += `${indent}\t\t"direction": ${entry.direction},\n`;
-    // entry.tag只对门(doors)有意义，且只在非空时才写出——没有这个字段=没有标签=纯门洞，
-    // 和旧格式(没有tag字段)保持兼容。见上面makeOpeningList的编辑UI。
-    if (entry.tag) s += `${indent}\t\t"tag": ${JSON.stringify(entry.tag)},\n`;
-    if (entry.positions && entry.positions.length > 0) {
-      s += `${indent}\t\t"positions": [\n`;
-      entry.positions.forEach(pos => { s += `${indent}\t\t\t${fmt8(pos)},\n`; });
-      s += `${indent}\t\t],\n`;
-    } else {
-      s += `${indent}\t\t"positions": [],\n`;
+    for (const key of Object.keys('positions' in entry ? entry : { ...entry, positions: [] })) {
+      const v = entry[key], head = `${ind}${JSON.stringify(key)}: `;
+      if (key === 'positions') {
+        s += v && v.length > 0 ? `${head}[\n${v.map(pos => `${ind}\t${fmt8(pos)},\n`).join('')}${ind}],\n` : `${head}[],\n`;
+      } else if (key === 'tag') {
+        // entry.tag只对门(doors)有意义，且只在非空时才写出——没有这个字段=没有标签=纯门洞，
+        // 和旧格式(没有tag字段)保持兼容。见上面makeOpeningList的编辑UI。
+        if (v) s += `${head}${JSON.stringify(v)},\n`;
+      } else if (v !== undefined) {
+        s += `${head}${serializeValue(v, ind, JSON.stringify)},\n`;
+      }
     }
     s += `${indent}\t},\n`;
   });
@@ -2711,24 +3071,25 @@ function serializeOpenings(openingList, fieldName, indent) {
 
 // Generic recursive serializer for the navigation objects and any future arbitrary fields.
 // Pure-number arrays (e.g. 4-element point params) are always written on a single line.
-function serializeValue(val, ind) {
+// fmt formats numbers; fields the editor does not know pass JSON.stringify to keep them exact.
+function serializeValue(val, ind, fmt = fmtNum) {
   if (val === null || val === undefined) return 'null';
-  if (typeof val === 'number')  return fmtNum(val);
+  if (typeof val === 'number')  return fmt(val);
   if (typeof val === 'string')  return JSON.stringify(val);
   if (typeof val === 'boolean') return String(val);
   if (Array.isArray(val)) {
     if (val.length === 0) return '[]';
     if (val.every(v => typeof v === 'number'))
-      return '[' + val.map(fmtNum).join(', ') + ']';
+      return '[' + val.map(v => fmt(v)).join(', ') + ']';
     const ni = ind + '\t';
-    const inner = val.map(v => ni + serializeValue(v, ni)).join(',\n') + ',';
+    const inner = val.map(v => ni + serializeValue(v, ni, fmt)).join(',\n') + ',';
     return '[\n' + inner + '\n' + ind + ']';
   }
   if (typeof val === 'object') {
     const keys = Object.keys(val);
     if (keys.length === 0) return '{}';
     const ni = ind + '\t';
-    const inner = keys.map(k => ni + JSON.stringify(k) + ': ' + serializeValue(val[k], ni)).join(',\n') + ',';
+    const inner = keys.map(k => ni + JSON.stringify(k) + ': ' + serializeValue(val[k], ni, fmt)).join(',\n') + ',';
     return '{\n' + inner + '\n' + ind + '}';
   }
   return String(val);
@@ -2786,7 +3147,7 @@ function renderLegend() {
 document.getElementById('global-mode').addEventListener('change', e => {
   autoDeleteZeroArea();
   S.mode = e.target.value;
-  S.sel = null; S.navSel = null; S.multiSel = []; S.wallSel = null;
+  S.sel = null; S.navSel = null; S.multiSel = []; S.wallSels = [];
   redraw(); renderLegend(); renderPanel();
 });
 
@@ -2807,17 +3168,22 @@ document.getElementById('global-mode').addEventListener('change', e => {
 // World mapping: plane x -> three x, plane y (down) -> three z, height -> three y,
 // so a top-down camera looks exactly like the plane view. Units are the layout world units (S.W / S.H).
 // Floor height and wall thickness are editor-only parameters (not stored in .layout).
+// Walls and slabs are boxes whose six faces are coloured by their own tag (tagColors). All boxes of a layer go into one
+// mesh with one geometry group and one material per tag, so a full mall floor stays a handful of draw calls.
 // Doors / windows are not drawn as models: their positions cut holes in the walls (horizontal span along the wall,
 // vertical span y1/y2 = ratio*floorH + offset measured DOWN from the ceiling, same as Core BuildDoorsForElement).
 
 var view3dOn = false;
 var _3d = null;            // { renderer, scene, camera, root, cam:{yaw,pitch,dist,target}, raf, rebuildPending }
 var _3dKeys = new Set();
+var _3dTag = null;         // tag highlighted from the legend ('' = untagged faces), null = none
+const SLAB_THICK = 0.02;   // 20cm, kSlabThickness in BuildingElement.cpp
+const SLAB_SHIFT = 0.001;  // slabs stick out of the storey by this much, as in game, so they never z-fight with walls
 
 function params3D() {
   const f = parseFloat(document.getElementById('p3-floor').value);
   const w = parseFloat(document.getElementById('p3-wall').value);
-  return { floorH: f > 0 ? f : 0.4, wallT: w > 0 ? w : 0.02 };
+  return { floorH: f > 0 ? f : 0.4, wallT: w > 0 ? w : 0.01, ceiling: document.getElementById('p3-ceil').value };
 }
 
 function setViewMode(mode) {
@@ -2865,8 +3231,8 @@ function init3D() {
   renderer.setClearColor(0x1a1a1a);
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x555566, 0.9));
-  const sun = new THREE.DirectionalLight(0xffffff, 0.6);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x999999, 0.85));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.3);
   sun.position.set(-1, 2, 1.5);
   scene.add(sun);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 1000);
@@ -2973,18 +3339,78 @@ function stop3DLoop() {
   _3dKeys.clear();
 }
 
-function tagColor3D(tag) {
-  let h = 0;
-  for (let i = 0; i < tag.length; i++) h = (h * 31 + tag.charCodeAt(i)) >>> 0;
-  return new THREE.Color().setHSL((h % 360) / 360, 0.55, 0.55);
-}
-
 function clear3DGroup(g) {
   while (g.children.length) {
     const o = g.children.pop();
     if (o.geometry) o.geometry.dispose();
-    if (o.material) o.material.dispose();
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) m.dispose();
   }
+}
+
+// Collects boxes and turns them into one mesh: positions / normals bucketed by the tag of each face.
+function makeBoxLayer() {
+  const buckets = new Map();   // tag -> {pos:[], nor:[], box:THREE.Box3}
+  const quad = (tag, n, a, b, c, d) => {
+    let k = buckets.get(tag);
+    if (!k) buckets.set(tag, k = { pos: [], nor: [], box: new THREE.Box3() });
+    k.pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (let i = 0; i < 6; i++) k.nor.push(...n);
+    k.box.expandByPoint(new THREE.Vector3(...a)).expandByPoint(new THREE.Vector3(...c));
+  };
+  return {
+    buckets,
+    add(x1, x2, y1, y2, z1, z2, tags) {
+      if (x2 - x1 <= 1e-6 || y2 - y1 <= 1e-6 || z2 - z1 <= 1e-6) return;
+      quad(tags.west  || '', [-1, 0, 0], [x1, y1, z1], [x1, y1, z2], [x1, y2, z2], [x1, y2, z1]);
+      quad(tags.east  || '', [ 1, 0, 0], [x2, y1, z2], [x2, y1, z1], [x2, y2, z1], [x2, y2, z2]);
+      quad(tags.north || '', [0, 0, -1], [x2, y1, z1], [x1, y1, z1], [x1, y2, z1], [x2, y2, z1]);
+      quad(tags.south || '', [0, 0,  1], [x1, y1, z2], [x2, y1, z2], [x2, y2, z2], [x1, y2, z2]);
+      quad(tags.up    || '', [0,  1, 0], [x1, y2, z2], [x2, y2, z2], [x2, y2, z1], [x1, y2, z1]);
+      quad(tags.down  || '', [0, -1, 0], [x1, y1, z1], [x2, y1, z1], [x2, y1, z2], [x1, y1, z2]);
+    },
+    // materialOf(tag) -> material; groups follow the order of the material array
+    mesh(materialOf) {
+      const geo = new THREE.BufferGeometry(), pos = [], nor = [], mats = [];
+      for (const [tag, k] of buckets) {
+        geo.addGroup(pos.length / 3, k.pos.length / 3, mats.length);
+        for (const v of k.pos) pos.push(v);
+        for (const v of k.nor) nor.push(v);
+        mats.push(materialOf(tag));
+      }
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      return new THREE.Mesh(geo, mats);
+    },
+  };
+}
+
+// Tag legend over the 3D view: colour, name, number of faces. Clicking a row keeps only the faces with that tag bright and
+// moves the camera to them; clicking it again turns the highlight off.
+function renderLegend3D(counts, colors) {
+  const el = document.getElementById('legend3d'), scroll = el.scrollTop;
+  el.innerHTML = '';
+  el.appendChild(div('sec-title', '标签 / 面数 (点击高亮定位)'));
+  Array.from(counts).sort((a, b) => (a[0] === '') - (b[0] === '') || b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).forEach(([tag, n]) => {
+    const swatch = div('legend-swatch');
+    swatch.style.background = colors.get(tag);
+    const row = div('l3-row' + (_3dTag === tag ? ' active' : ''), swatch, div('l3-name', tag || '(无标签)'), div('l3-count', String(n)));
+    row.title = tag || '没有标签的面';
+    row.onclick = () => {
+      _3dTag = _3dTag === tag ? null : tag;
+      rebuild3D();
+      if (_3dTag !== null) focusBox3D(_3d.tagBoxes.get(tag));
+    };
+    el.appendChild(row);
+  });
+  el.scrollTop = scroll;
+}
+
+// Point the camera at a box and back off until it fits.
+function focusBox3D(box) {
+  if (!box || box.isEmpty()) return;
+  const size = box.getSize(new THREE.Vector3()), c = _3d.cam;
+  box.getCenter(c.target);
+  c.dist = Math.max(size.length() * 1.2, 1);
 }
 
 // Wall openings (doors + windows of this wall direction) as {a,b,lo,hi}: a/b = span along the wall in world units
@@ -3031,7 +3457,7 @@ function wallPieces3D(holes, wallLen, floorH) {
 
 function rebuild3D() {
   if (!_3d) return;
-  const { floorH, wallT } = params3D();
+  const { floorH, wallT, ceiling } = params3D();
   const g = _3d.root;
   clear3DGroup(g);
   const W = S.W, H = S.H;
@@ -3040,13 +3466,19 @@ function rebuild3D() {
     return { x1: Math.min(r.x1, r.x2) * W, x2: Math.max(r.x1, r.x2) * W,
              z1: Math.min(r.y1, r.y2) * H, z2: Math.max(r.y1, r.y2) * H };
   };
-  const addBox = (x1, x2, y1, y2, z1, z2, color) => {
-    if (x2 - x1 <= 1e-6 || y2 - y1 <= 1e-6 || z2 - z1 <= 1e-6) return;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1, y2 - y1, z2 - z1),
-      new THREE.MeshLambertMaterial({ color }));
-    m.position.set((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2);
-    g.add(m);
+  const counts = countFaceTags(), colors = tagColors(counts);
+  if (_3dTag !== null && !counts.has(_3dTag)) _3dTag = null;
+
+  // Boxes go to a layer; boxes of selected elements also get their edges drawn on top, so the face colours stay visible.
+  const selEdges = { wall: [], elem: [], tag: [] };
+  const addBox = (layer, x1, x2, y1, y2, z1, z2, tags, edges) => {
+    layer.add(x1, x2, y1, y2, z1, z2, tags);
+    if (!edges) return;
+    for (const a of [x1, x2]) for (const b of [y1, y2]) edges.push(a, b, z1, a, b, z2);
+    for (const a of [x1, x2]) for (const b of [z1, z2]) edges.push(a, y1, b, a, y2, b);
+    for (const a of [y1, y2]) for (const b of [z1, z2]) edges.push(x1, a, b, x2, a, b);
   };
+  const layers = { walls: makeBoxLayer(), grounds: makeBoxLayer(), ceilings: makeBoxLayer() };
   const addPlane = (r, y, color, opacity) => {
     if (r.x2 - r.x1 <= 1e-6 || r.z2 - r.z1 <= 1e-6) return;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(r.x2 - r.x1, r.z2 - r.z1),
@@ -3057,37 +3489,67 @@ function rebuild3D() {
   };
   const isSel = (type, idx) => (S.sel && S.sel.type === type && S.sel.idx === idx) || isGeoMultiSelected(type, idx);
 
-  // floor / ceiling / hatch planes
-  const planeOf = (type, y, opacity, baseColor) => (S.data[type] || []).forEach((item, i) => {
-    const color = isSel(type, i) ? new THREE.Color(0x66ccff)
-      : (item && item.tag ? tagColor3D(item.tag) : new THREE.Color(baseColor));
-    addPlane(world(getParams(type, item)), y, color, opacity);
+  // slabs: both lie inside the storey (ground on its bottom, ceiling under its top), as in game
+  const addSlabs = (type, y) => (S.data[type] || []).forEach((item, i) => {
+    const r = world(item.rect);
+    addBox(layers[type], r.x1, r.x2, y, y + SLAB_THICK, r.z1, r.z2, item.tags || {}, isSel(type, i) && selEdges.elem);
   });
-  planeOf('grounds', 0, 1, 0x8a8a8a);
-  planeOf('ceilings', floorH, 0.35, 0xbbbbbb);
-  planeOf('hatches', floorH, 0.5, 0x4488ff);
-  planeOf('parkings', 0.004, 0.6, 0x22bbaa);
+  addSlabs('grounds', -SLAB_SHIFT);
+  if (ceiling !== 'hide') addSlabs('ceilings', floorH - SLAB_THICK + SLAB_SHIFT);
+
+  // hatch / parking planes
+  const planeOf = (type, y, opacity, baseColor) => (S.data[type] || []).forEach((item, i) => {
+    addPlane(world(getParams(type, item)), y, new THREE.Color(isSel(type, i) ? 0x66ccff : baseColor), opacity);
+  });
+  planeOf('hatches', floorH + 0.004, 0.5, 0x4488ff);
+  planeOf('parkings', SLAB_THICK + 0.004, 0.6, 0x22bbaa);
 
   // walls (stairs / ramps / elevators contribute only their walls)
-  for (const type of ['corridors', 'singles', 'rows', 'elevators', 'stairs', 'ramps']) {
-    (S.data[type] || []).forEach((item, idx) => {
-      const r = world(getParams(type, item));
-      const t = Math.min(wallT, (r.x2 - r.x1) / 2, (r.z2 - r.z1) / 2);
-      for (const dir of wallDirsOf(type, item)) {
-        const alongX = dir === 2 || dir === 3;
-        const from = alongX ? r.x1 : r.z1, len = (alongX ? r.x2 - r.x1 : r.z2 - r.z1);
-        const tagged = wallHasTag(item, dir);
-        const wsel = S.wallSel && S.wallSel.type === type && S.wallSel.idx === idx && S.wallSel.dir === dir;
-        const color = wsel ? 0xffffff : isSel(type, idx) ? 0x66ccff : tagged ? 0xffa040 : 0xb0b0b0;
-        for (const [s0, s1, y0, y1] of wallPieces3D(wallOpenings3D(item, dir, len, floorH), len, floorH)) {
-          if (dir === 0)      addBox(r.x1, r.x1 + t, y0, y1, from + s0, from + s1, color);
-          else if (dir === 1) addBox(r.x2 - t, r.x2, y0, y1, from + s0, from + s1, color);
-          else if (dir === 2) addBox(from + s0, from + s1, y0, y1, r.z1, r.z1 + t, color);
-          else                addBox(from + s0, from + s1, y0, y1, r.z2 - t, r.z2, color);
-        }
-      }
+  forEachWall(({ type, idx, dir, item }) => {
+    const r = world(getParams(type, item));
+    const t = Math.min(wallT, (r.x2 - r.x1) / 2, (r.z2 - r.z1) / 2);
+    const alongX = dir === 2 || dir === 3;
+    const from = alongX ? r.x1 : r.z1, len = (alongX ? r.x2 - r.x1 : r.z2 - r.z1);
+    const tags = wallTagsOf(item, dir);
+    const edges = isWallSelected(type, idx, dir) ? selEdges.wall : isSel(type, idx) && selEdges.elem;
+    for (const [s0, s1, y0, y1] of wallPieces3D(wallOpenings3D(item, dir, len, floorH), len, floorH)) {
+      if (dir === 0)      addBox(layers.walls, r.x1, r.x1 + t, y0, y1, from + s0, from + s1, tags, edges);
+      else if (dir === 1) addBox(layers.walls, r.x2 - t, r.x2, y0, y1, from + s0, from + s1, tags, edges);
+      else if (dir === 2) addBox(layers.walls, from + s0, from + s1, y0, y1, r.z1, r.z1 + t, tags, edges);
+      else                addBox(layers.walls, from + s0, from + s1, y0, y1, r.z2 - t, r.z2, tags, edges);
+    }
+  });
+
+  // one mesh per layer; slabs are pushed back a little where their sides are flush with a wall
+  _3d.tagBoxes = new Map();
+  for (const [name, layer] of Object.entries(layers)) {
+    if (!layer.buckets.size) continue;
+    for (const [tag, k] of layer.buckets) {
+      if (!_3d.tagBoxes.has(tag)) _3d.tagBoxes.set(tag, new THREE.Box3());
+      _3d.tagBoxes.get(tag).union(k.box);
+      if (tag !== _3dTag) continue;
+      const v = i => k.pos.slice(i * 3, i * 3 + 3);   // outline every highlighted face (a quad is a b c a c d) so thin ones are found
+      for (let i = 0; i < k.pos.length / 3; i += 6) selEdges.tag.push(...v(i), ...v(i + 1), ...v(i + 1), ...v(i + 2), ...v(i + 2), ...v(i + 5), ...v(i + 5), ...v(i));
+    }
+    const mesh = layer.mesh(tag => {
+      const lit = _3dTag === tag, dim = _3dTag !== null && !lit;
+      const opacity = dim ? 0.08 : name === 'ceilings' && ceiling === 'half' && !lit ? 0.2 : 1;
+      return new THREE.MeshLambertMaterial({ color: new THREE.Color(colors.get(tag)), opacity, transparent: opacity < 1, depthWrite: opacity >= 1,
+        polygonOffset: name !== 'walls', polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     });
+    g.add(mesh);
   }
+  for (const [edges, color] of [[selEdges.tag, _3dTag !== null && colors.get(_3dTag)], [selEdges.elem, 0x66ccff], [selEdges.wall, 0xffffff]]) {
+    if (!edges.length) continue;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
+    const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, depthTest: false }));
+    lines.renderOrder = 10;
+    g.add(lines);
+  }
+  renderLegend3D(counts, colors);
+
+  if (_3dTag !== null) return;   // navigation would only cover the highlighted faces
 
   // navigation: nodes as spheres, lines / connections as line segments, just above the floor
   const navY = Math.min(floorH * 0.1, 0.05) + 0.01;
@@ -3133,7 +3595,7 @@ function rebuild3D() {
   drawNav3D(S.vehicleNav, 0x44ddff);
 }
 
-['p3-floor', 'p3-wall'].forEach(id => {
+['p3-floor', 'p3-wall', 'p3-ceil'].forEach(id => {
   document.getElementById(id).addEventListener('change', e => {
     try { localStorage.setItem('le3d_' + id, e.target.value); } catch (err) {}
     if (view3dOn) rebuild3D();

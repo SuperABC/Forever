@@ -90,6 +90,7 @@ void Zone::Layout(int inDirection) {
 		DecorationInstance decoration;
 		decoration.meshPath = spec.meshPath;
 		decoration.animationPath = spec.animationPath;
+		decoration.outdoor = spec.outdoor;
 		decoration.x = worldX;
 		decoration.y = worldY;
 		decoration.z = GetGroundZ() + spec.z;

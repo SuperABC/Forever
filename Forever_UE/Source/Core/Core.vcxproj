@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -134,6 +134,7 @@
     <ClCompile Include="map\green.cpp" />
     <ClCompile Include="map\building.cpp" />
     <ClCompile Include="map\room.cpp" />
+    <ClCompile Include="map\surface.cpp" />
     <ClCompile Include="map\component.cpp" />
     <ClCompile Include="map\door.cpp" />
     <ClCompile Include="map\cabin.cpp" />
@@ -205,6 +206,7 @@
     <ClInclude Include="map\green.h" />
     <ClInclude Include="map\building.h" />
     <ClInclude Include="map\room.h" />
+    <ClInclude Include="map\surface.h" />
     <ClInclude Include="map\component.h" />
     <ClInclude Include="map\door.h" />
     <ClInclude Include="map\cabin.h" />

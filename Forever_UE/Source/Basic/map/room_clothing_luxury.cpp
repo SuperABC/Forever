@@ -1,5 +1,6 @@
 #include "room_clothing_luxury.h"
 
+#include "building_style.h"
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -34,6 +35,10 @@ void LuxuryClothingRoom::SetProperty() {
 // 高档服装：墙面壁龛包架，大理石中岛，少量挂架和模特，中间沙发地毯。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。
 void LuxuryClothingRoom::Layout(const RoomLayoutInfo& info) {
 	using namespace furnish;
+	// 高档服装：米色大理石墙、白大理石地、平顶。
+	SetSurfaceMaterial(ROOM_SURFACE_WALL, building_style::Material("MarbleBeige"));
+	SetSurfaceMaterial(ROOM_SURFACE_FLOOR, building_style::Material("MarbleWhite"));
+	SetSurfaceMaterial(ROOM_SURFACE_CEILING, building_style::Material("CeilingWhite"));
 	Planner p(info, kScale);
 	const bool left = Chance(50);
 	p.Line(Wall::Left, { "BagShelf" }, 3.4f, p.D - 2.4f, 0.9f, 4);

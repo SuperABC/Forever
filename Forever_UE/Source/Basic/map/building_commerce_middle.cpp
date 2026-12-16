@@ -1,5 +1,7 @@
 #include "building_commerce_middle.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -24,27 +26,26 @@ namespace {
 	constexpr float kStackMaxDepth = 10.f;
 	constexpr float kStackMinFrontage = 4.8f;
 	constexpr float kFallbackLaneMinDepth = 3.5f;
-	// 材质(2026-12-07用户给的清单，都是Megascans/Building下的素材文件夹)：外墙每栋从池子里随机挑两种不一样的，
-	// 临街立面(朝北的墙，模板标签带_front)用点缀、另外三个朝向用主体——按朝向分，两种只在楼角相接；
-	// 室内墙不登记(白墙)。地面统一一种。
-	const char* const kWallMaterials[] = {
-		"Stucco_pgcffjp0", "Rusty_Boat_Hull_tdhidh0n", "Stone_Wall_vknfbie", "Purple_Fleck_Wall_ue3pfinfw", "Cracked_Mud_Wall_th5kfeedy",
-		"Juparana_Brown_Granite_thekdavv", "Military_Old_Bunker_Tunnel_Floor_Concrete_03_xfkrejp", "Old_Plaster_Wall_tihgbicfw",
-		"Rosso_Levanto_Marble_tgfwfcsc",
+	// 成套外墙配色，每栋随机一套；结构划分见building_commerce_middle.md"外观"。
+	// 双内街：主盒(连同两端核心筒)、门厅
+	const std::initializer_list<building_style::Scheme> kLaneSchemes = {
+		{ { "main", "BrickRed" }, { "gate", "AluDark" } },
+		{ { "main", "StoneBeige" }, { "gate", "GlassNavy" } },
+		{ { "main", "TileWhite" }, { "gate", "TileTeal" } },
+		{ { "main", "ConcreteBoard" }, { "gate", "WoodSlat" } },
 	};
-	constexpr int kWallMaterialCount = sizeof(kWallMaterials) / sizeof(kWallMaterials[0]);
-	constexpr const char* kFloorMaterial = "Concrete_Floor_Tiles_vl0mfjzfw";
-	// 模板里外墙面的标签(gen_cm.py按几何自动打的)：店、走廊尽头、电梯厅、入口大厅、贴外墙的楼梯/电梯井、露台栏板；
-	// 朝北(临街)的那面墙在后面加"_front"(现在模板里出现的是shop/gate/parapet三种)。
-	const char* const kOutsideWallTags[] = {
-		"outside_shop", "outside_corridor", "outside_lobby", "outside_gate", "outside_stair", "outside_elevator", "outside_parapet",
+	// 退台：三级盒子由下到上(各自的女儿墙和露台边同色)、门厅
+	const std::initializer_list<building_style::Scheme> kTerraceSchemes = {
+		{ { "first", "BrickGrey" }, { "second", "BrickYellow" }, { "third", "RenderWhite" }, { "gate", "AluDark" } },
+		{ { "first", "Slate" }, { "second", "PorcelainBeige" }, { "third", "WoodSlat" }, { "gate", "AluDark" } },
+		{ { "first", "StoneDark" }, { "second", "StoneLight" }, { "third", "RenderWhite" }, { "gate", "GlassNavy" } },
 	};
-	constexpr int kOutsideWallTagCount = sizeof(kOutsideWallTags) / sizeof(kOutsideWallTags[0]);
-
-	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
+	// 错位叠盒：东盒、西盒、首层门厅
+	const std::initializer_list<building_style::Scheme> kStackSchemes = {
+		{ { "east", "WoodSlat" }, { "west", "PorcelainLight" }, { "gate", "StoneDark" } },
+		{ { "east", "BrickBrown" }, { "west", "RenderWhite" }, { "gate", "AluDark" } },
+		{ { "east", "AluChampagne" }, { "west", "ConcreteFair" }, { "gate", "GlassGreen" } },
+	};
 
 	constexpr int kElevatorShafts = 4;      // 每个模板都是两个核心筒、各两台电梯(井道0~3)，所有层位置一样
 
@@ -111,23 +112,8 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 		const float bodyX = depthAlongX ? depth : frontage, bodyY = depthAlongX ? frontage : depth;
 		footprint = BuildingFootprintSpec{ 0.5f, 0.5f, bodyX / quadX, bodyY / quadY };
 	}
-	// 材质：外墙每栋随机两种不一样的，临街立面(outside_*_front)用点缀、其余用主体；地面全用同一种——没标签的室内地面走楼层资产floorMaterial，
-	// 露台(terrace)、错位叠盒1楼悬挑下的人行地面(pavement)走标签，楼体四周的空地(gapMaterial)也是它。
-	// 室内墙(inside_*)和没标签的天花板不登记，退回默认材质；屋面(roof)和地面同一种。
-	const int mainIndex = GetRandom(kWallMaterialCount);
-	const int accentIndex = (mainIndex + 1 + GetRandom(kWallMaterialCount - 1)) % kWallMaterialCount;
-	const std::string mainMaterial = MegascansMaterial(kWallMaterials[mainIndex]);
-	const std::string accentMaterial = MegascansMaterial(kWallMaterials[accentIndex]);
-	for (int i = 0; i < kOutsideWallTagCount; i++) {
-		SetSurfaceMaterial(kOutsideWallTags[i], mainMaterial);
-		SetSurfaceMaterial(std::string(kOutsideWallTags[i]) + "_front", accentMaterial);
-	}
-	const std::string floorMaterial = MegascansMaterial(kFloorMaterial);
-	SetSurfaceMaterial("terrace", floorMaterial);
-	SetSurfaceMaterial("pavement", floorMaterial);
-	gapMaterial = floorMaterial;
-	FloorAssetSpec assets;
-	assets.floorMaterial = floorMaterial;
+	building_style::ApplyInterior(*this, building_style::Interior::Commerce);
+	building_style::SetPavement(*this, GetRandom(2) == 0 ? "PaverGrey" : "PaverRed");
 
 	// 按楼体的开间/进深在能用的布局里随机挑一种。
 	std::vector<int> plans;
@@ -135,6 +121,7 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 	if (depth <= kStackMaxDepth && frontage >= kStackMinFrontage) plans.push_back(PLAN_STACK);
 	const int plan = !plans.empty() ? plans[GetRandom(static_cast<int>(plans.size()))]
 		: depth >= kFallbackLaneMinDepth ? PLAN_TWINLANE : PLAN_STACK;
+	building_style::ApplyScheme(*this, plan == PLAN_TWINLANE ? kLaneSchemes : plan == PLAN_TERRACE ? kTerraceSchemes : kStackSchemes);
 
 	// 退台固定3层，另两种3~5层；没有地下室。
 	basements = 0;
@@ -144,7 +131,7 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 	// 店铺按tag分配(2026-12-09)，每间各自抽、用抽到的房间自己的component(每间一家店)：顶层是餐厅(restaurant tag)，其余是商店(shop tag)。
 	for (int level = 0; level < layers; level++) {
 		const FloorTemplate floor = PickTemplate(plan, level);
-		AssignFloor(level, floor.name, direction, assets);
+		AssignFloor(level, floor.name, direction);
 		const bool restaurant = level == layers - 1;
 		for (int row = 0; row < floor.rows; row++) {
 			ArrangeRowTag(level, row, restaurant ? "restaurant" : "shop", kShopAcreage, restaurant ? "room_restaurant" : "room_shop");
@@ -155,14 +142,14 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 	for (int shaft = 0; shaft < kElevatorShafts; shaft++) {
 		AssignElevator(shaft, 0, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
-	SetSurfaceMaterial("roof", floorMaterial);
 	const char* roofTemplate = plan == PLAN_TERRACE ? "preset_commerce_terrace_fr" : plan == PLAN_TWINLANE ? "preset_commerce_twinlane_fr"
 		: (layers - 1) % 2 == 1 ? "preset_commerce_stack_east_fr" : "preset_commerce_stack_west_fr"; // 叠盒：看最上面那个盒子靠哪边
 	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
 	floorHeights.push_back(0.4f);
-	AssignFloor(layers, roofTemplate, direction, assets);
+	AssignFloor(layers, roofTemplate, direction);
 	AssignRoomTag(layers, 0, "roof", "room_roof", "component_empty", 0);
 	layers++;
+	yard::Decorate(*this, quad, direction, PickTemplate(plan, 0).name, yard::Style::Plaza);
 }
 
 void CommerceMiddleBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

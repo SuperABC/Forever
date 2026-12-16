@@ -208,9 +208,9 @@ public:
 	// (level, single槽位) -> [家具],AssignFurniture记录。
 	std::map<std::pair<int, int>, std::vector<BuildingFurnitureSpec>> furniture;
 
-	// 地板/天花板标签->材质实例软路径(如"roof"->"/Game/Asset/Building/Material/Black.Black"),在Layout()里用
-	// SetSurfaceMaterial填写。.layout里ceilings/grounds条目带"tag"才会查这张表;没有标签、或标签没登记,
-	// 退回楼层资产/框架默认的白色。Core在Building::ReadFloor实例化地板/天花板时把路径抄到每块上。
+	// 面的标签->材质实例软路径(如"roof"->"/Game/Asset/Building/Material/RoofGrey.RoofGrey"),在Layout()里用
+	// SetSurfaceMaterial填写。墙、地板、天花板的六个面在.layout里各有标签,共用这一张表;没有标签、或标签没登记的面,
+	// 退回楼层资产(FloorAssetSpec)/框架默认的白色。Core在Building::ReadFloor实例化每层时把材质抄到每个面上。
 	void SetSurfaceMaterial(const std::string& tag, const std::string& materialPath);
 	std::unordered_map<std::string, std::string> surfaceMaterials;
 

@@ -1,5 +1,7 @@
 #include "zone_residence.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -85,7 +87,7 @@ void ResidenceZone::Layout(int direction, const Quad& quad,
 	// 挂示例脚本entity_event(进出事件只发给这个实体自己的Script)，见Resource/Story/entity_event.script。
 	milestoneNames = { "entity_event" };
 	// 园区地面铺人行道材质。
-	gapMaterial = "/Game/3rdParty/Megascans/Building/Old_Road_pkigU0/Old_Road_pkigU0.Old_Road_pkigU0"; // 和中密度住宅的pavement一致
+	gapMaterial = building_style::Material("PaverRed"); // 和中密度住宅的pavement一致
 	// 目标面积换算成近似正方形的边长；围墙进深、大门宽度占边长的比例。
 	constexpr float TARGET_ACREAGE = 20000.f;
 	constexpr float WALL_DEPTH = 0.2f;
@@ -215,6 +217,14 @@ void ResidenceZone::Layout(int direction, const Quad& quad,
 	internalBuildings.push_back(buildingA);
 	internalBuildings.push_back(buildingB);
 
+	// 室外：朝北坐标(大门在北边)里，两栋楼在左右四分之一处。两栋楼之间整块留给进出楼门的人，四周让开围墙和树。
+	const float width = side, depth = alongY ? quad.GetSizeX() : quad.GetSizeY();
+	const float turn = buildingA.relativeRotation, across = buildingAcross * cosf(turn) + buildingAlong * sinf(turn), along = buildingAlong * cosf(turn) + buildingAcross * sinf(turn);
+	const float edge = ZONE_TREE_INSET + 0.2f, road2 = GATE_WIDTH * 0.5f + 0.1f;
+	const float y0 = (depth - along) * 0.5f - 0.1f, y1 = (depth + along) * 0.5f + 0.1f, margin = (width * 0.5f - across) * 0.5f - 0.1f;
+	yard::Decorate(*this, width, depth, {
+		{ 0.f, 0.f, width, edge }, { 0.f, depth - edge, width, depth }, { 0.f, 0.f, edge, depth }, { width - edge, 0.f, width, depth },
+		{ width * 0.5f - road2, 0.f, width * 0.5f + road2, depth }, { margin, y0, width - margin, y1 } }, yard::Style::Garden);
 }
 
 void ResidenceZone::LayoutTrees(int direction, const Quad& quad,

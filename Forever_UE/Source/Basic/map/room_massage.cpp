@@ -1,5 +1,6 @@
 #include "room_massage.h"
 
+#include "building_style.h"
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -31,6 +32,9 @@ void MassageRoom::SetProperty() {
 // 按摩店：两侧按摩床用屏风隔开，里面一排足浴椅，门口接待。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。
 void MassageRoom::Layout(const RoomLayoutInfo& info) {
 	using namespace furnish;
+	// 按摩店：木饰面、胡桃木地板。
+	SetSurfaceMaterial(ROOM_SURFACE_WALL, building_style::Material("WallWood"));
+	SetSurfaceMaterial(ROOM_SURFACE_FLOOR, building_style::Material("FloorWalnut"));
 	Planner p(info);
 	p.Against(Wall::Near, "ReceptionDesk", Chance(50) ? 2.6f : p.W - 2.6f, 1.2f);
 	// 足浴椅沿里面那面墙排；那面墙有窗就往前挪，别挡窗。

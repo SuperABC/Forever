@@ -1,5 +1,7 @@
 #include "building_office_high.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -34,25 +36,21 @@ namespace {
 		mod.AssignParking(level, slot, parkingIndex, kParkingSpacing, { "car" });
 	}
 
-	// 材质(2026-12-08用户给的清单，都是Megascans/Building下的素材文件夹)：
-	// L型：方框固定一种；楼体外墙每栋从三种里随机一种。
-	constexpr const char* kFrameMaterial = "Stone_Wall_vknfbie";
-	const char* const kLWalls[] = { "Rough_Concrete_tjznfbrcw", "Building_Wall_Brick_Yellow_thklcbdk", "Mud_Wall_tiikebxn" };
-	// L型模板外墙的标签：联排、走廊(翼端/楼上转角)、1楼门厅、露在外面的楼梯电梯、坡道口顶棚(两面都算)。
-	const char* const kLWallTags[] = { "outside_room", "outside_corridor", "outside_lobby", "outside_stair", "outside_elevator", "outside_canopy", "inside_canopy" };
-	// 塔楼：底座(1、2楼，外墙标签outside_podium)和塔(3楼以上，outside_tower)各自随机一种。
-	const char* const kPodiumWalls[] = { "Red_Brick_Wall_tgzpcj3bw", "Building_Wall_Brick_Yellow_thklcbdk", "Decorative_Stone_Tiles_vctnaiwo", "Thai_Brick_Wall_tgshdjwk", "Slate_Stone_Wall_vixiefh" };
-	const char* const kTowerWalls[] = { "Military_Old_Bunker_Tunnel_Floor_Concrete_03_xfkrejp", "Old_Plaster_Wall_tihgbicfw", "Cracked_Mud_Wall_th5kfeedy", "Granite_Tiles_Facade_ukfkbbvfw" };
-	// 室外地面(L型院子/车道的pavement、两种布局楼体四周的空隙)：每栋随机一种。
-	const char* const kGrounds[] = { "Concrete_Floor_Tiles_vl0mfjzfw", "Damaged_Asphalt_vb1jcedg" };
-
-	template <size_t N>
-	const char* Pick(const char* const (&pool)[N]) { return pool[GetRandom(static_cast<int>(N))]; }
-
-	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
+	// 成套外墙配色，每栋随机一套；结构划分见building_office_high.md"外观"。
+	// L型：转角块、北翼、西翼、外围方框、坡道口顶棚
+	const std::initializer_list<building_style::Scheme> kLSchemes = {
+		{ { "corner", "GlassNavy" }, { "north", "StoneLight" }, { "west", "StoneLight" }, { "frame", "ConcreteFair" }, { "canopy", "AluSilver" } },
+		{ { "corner", "GlassGreen" }, { "north", "PorcelainDark" }, { "west", "PorcelainDark" }, { "frame", "ConcreteFair" }, { "canopy", "AluDark" } },
+		{ { "corner", "StoneDark" }, { "north", "LongBrickBeige" }, { "west", "LongBrickBeige" }, { "frame", "AluWhite" }, { "canopy", "AluWhite" } },
+		{ { "corner", "AluChampagne" }, { "north", "PorcelainBeige" }, { "west", "StoneBeige" }, { "frame", "ConcreteBoard" }, { "canopy", "AluChampagne" } },
+	};
+	// 塔楼：两层底座、塔身、屋顶的核心筒小屋
+	const std::initializer_list<building_style::Scheme> kTowerSchemes = {
+		{ { "podium", "StoneDark" }, { "tower", "GlassNavy" }, { "core", "AluDark" } },
+		{ { "podium", "StoneLight" }, { "tower", "AluSilver" }, { "core", "RenderGrey" } },
+		{ { "podium", "MarbleBlack" }, { "tower", "GlassGreen" }, { "core", "AluDark" } },
+		{ { "podium", "PorcelainBeige" }, { "tower", "AluChampagne" }, { "core", "RenderWhite" } },
+	};
 
 	// 模板朝向face时，模板西边落在哪个世界方向(BuildingLayoutLibrary::InverseDirection(FACE_WEST, face))。
 	// L型的西翼要对着第二条路，所以挑方向时要看这一边。
@@ -132,15 +130,15 @@ void OfficeHighBuilding::Layout(int& direction, const Quad& quad,
 	}
 	if (!lCorner.empty()) lFaces = lCorner;
 
-	const std::string ground = MegascansMaterial(Pick(kGrounds));
-	SetSurfaceMaterial("pavement", ground);
-	gapMaterial = ground;
+	building_style::ApplyInterior(*this, building_style::Interior::Office);
+	building_style::SetPavement(*this, GetRandom(2) == 0 ? "PaverGrey" : "OutdoorConcrete");
 
 	basements = 2 + GetRandom(3);                  // 地下2~4层
 	const int officeFloors = 8 + GetRandom(15);    // 地上8~22层
 	if (!lFaces.empty() && GetRandom(2) == 0) {
 		direction = lFaces[GetRandom(static_cast<int>(lFaces.size()))];
 		LayoutL(direction, officeFloors);
+		yard::Decorate(*this, quad, direction, "preset_common_lshape_fg+-", yard::Style::Office);
 		return;
 	}
 	// 底座塔楼：短边朝路(2026-12-08用户改，原来长边朝路)，只有那条边确实有路时才采用。
@@ -148,17 +146,13 @@ void OfficeHighBuilding::Layout(int& direction, const Quad& quad,
 	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
 	if (resolvedDirection >= 0) direction = resolvedDirection;
 	LayoutTower(direction, officeFloors);
+	yard::Decorate(*this, quad, direction, "preset_office_t_fg+-", yard::Style::Office);
 }
 
 void OfficeHighBuilding::LayoutL(int direction, int officeFloors) {
 	// 地上officeFloors层办公 + 顶上多加一层屋面(fr：方框、女儿墙、楼梯间，3间屋顶房：转角、北翼、西翼)，所以layers比办公层多1。
 	layers = officeFloors + 1;
-	const std::string frame = MegascansMaterial(kFrameMaterial);
-	SetSurfaceMaterial("outside_frame", frame);
-	SetSurfaceMaterial("inside_frame", frame);
-	SetSurfaceMaterial("frame", frame);                              // 方框梁顶、顶上那层方框范围的屋顶
-	const std::string wall = MegascansMaterial(Pick(kLWalls));
-	for (const char* tag : kLWallTags) SetSurfaceMaterial(tag, wall);
+	building_style::ApplyScheme(*this, kLSchemes);
 	floorHeights.clear();
 	for (int k = 0; k < basements; k++) floorHeights.push_back(0.4f);
 	floorHeights.push_back(0.5f);                                    // 1楼门厅
@@ -186,8 +180,7 @@ void OfficeHighBuilding::LayoutL(int direction, int officeFloors) {
 
 void OfficeHighBuilding::LayoutTower(int direction, int officeFloors) {
 	layers = officeFloors;
-	SetSurfaceMaterial("outside_podium", MegascansMaterial(Pick(kPodiumWalls)));
-	SetSurfaceMaterial("outside_tower", MegascansMaterial(Pick(kTowerWalls)));
+	building_style::ApplyScheme(*this, kTowerSchemes);
 	floorHeights.clear();
 	for (int k = 0; k < basements; k++) floorHeights.push_back(0.4f);
 	floorHeights.push_back(0.6f);                                    // 1楼大厅(北侧和2楼挑空连成两层高)
@@ -217,7 +210,6 @@ void OfficeHighBuilding::LayoutTower(int direction, int officeFloors) {
 	for (int elevator = 0; elevator < kTowerElevators; elevator++) {
 		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
-	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
 	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。核心筒在正中，分成南北两间屋顶房。
 	floorHeights.push_back(0.4f);
 	AssignFloor(layers, "preset_office_t_fr", direction);

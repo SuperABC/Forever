@@ -1,10 +1,10 @@
 {
 	"ceilings": [
-		{"rect": [0, 0, 0, 2, 1, 0, 1, 0], "tag": "roof"},
+		{"rect": [0, 0, 0, 2, 1, 0, 1, 0], "tag": "ceiling_warehouse", "tags": {"up":"roof"}},
 	],
 	"grounds": [
 		{"rect": [0, 0, 0, 0, 1, 0, 0, 2], "tag": "yard"},
-		{"rect": [0, 0, 0, 2, 1, 0, 1, 0], "tag": "hall"},
+		{"rect": [0, 0, 0, 2, 1, 0, 1, 0], "tag": "floor_warehouse"},
 	],
 	"singles": [{
 		"rect": [0.2, 0, 0, 0, 0.8, 0, 0, 0.8],
@@ -39,7 +39,7 @@
 	"rows": [{
 		"rect": [0, 0, 0, 2, 1, 0, 1, 0],
 		"direction": 2,
-		"wallTags": {"0":{"east":"inside_storage","south":"outside_storage","west":"outside_storage","north":"outside_storage"},"1":{"east":"outside_storage","south":"outside_storage","west":"inside_storage","north":"outside_storage"},"2":{"east":"outside_storage","south":"inside_storage","west":"outside_storage","north":"outside_storage"},"3":{"east":"outside_storage","south":"outside_storage","west":"outside_storage","north":"inside_storage"}},
+		"wallTags": {"0":{"west":"outside_storage","east":"inside_warehouse","north":"outside_storage","south":"outside_storage","up":"outside_storage","down":"outside_storage"},"1":{"west":"inside_warehouse","east":"outside_storage","north":"outside_storage","south":"outside_storage","up":"outside_storage","down":"outside_storage"},"2":{"west":"outside_storage","east":"outside_storage","north":"outside_storage","south":"inside_warehouse","up":"outside_storage","down":"outside_storage"},"3":{"west":"outside_storage","east":"outside_storage","north":"inside_warehouse","south":"outside_storage","up":"outside_storage","down":"outside_storage"}},
 		"doors": [
 			{
 				"direction": 2,

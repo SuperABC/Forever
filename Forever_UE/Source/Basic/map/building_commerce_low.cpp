@@ -1,5 +1,7 @@
 #include "building_commerce_low.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 #include "common/error.h"
 
@@ -34,26 +36,19 @@ namespace {
 	constexpr float kGuaranteedMarketDepth = 6.f;
 	bool forceMarket = false;
 
-	// 材质(2026-12-07用户给的清单，都是Megascans/Building下的素材文件夹)。
-	// 超市：外墙每栋从池子里随机挑两种不一样的，入口门厅(outside_gate*)一种、其余主体(超市、仓库、走廊，含临街立面_front)另一种(用户定)。
-	const char* const kMarketWalls[] = {
-		"Red_Brick_Wall_tgzpcj3bw", "Old_Plaster_Wall_tihgbicfw", "Stone_Wall_vknfbie", "Decorative_Stone_Tiles_vctnaiwo", "Slate_Stone_Wall_vixiefh",
+	// 成套外墙配色，每栋随机一套；结构划分见building_commerce_low.md"外观"。
+	// 超市：卖场主厅、凸出的门厅、后排仓库
+	const std::initializer_list<building_style::Scheme> kMarketSchemes = {
+		{ { "hall", "AluWhite" }, { "gate", "AluRed" }, { "store", "SteelWhite" } },
+		{ { "hall", "SteelWhite" }, { "gate", "AluGreen" }, { "store", "SteelGrey" } },
+		{ { "hall", "BrickYellow" }, { "gate", "AluRed" }, { "store", "SteelGrey" } },
 	};
-	constexpr int kMarketWallCount = sizeof(kMarketWalls) / sizeof(kMarketWalls[0]);
-	const char* const kMarketWallTags[] = { "outside_market", "outside_warehouse", "outside_corridor" };
-	// 路边摊：每栋随机一种，柱子和背靠背那面墙(摊位里看到的那面是inside_stall)都用它。(Rosso_Levanto_Marble用户嫌不好看，去掉了)
-	const char* const kStallWalls[] = { "Smooth_Concrete_Wall_uhnlfbvn", "Cracked_Mud_Wall_th5kfeedy" };
-	constexpr int kStallWallCount = sizeof(kStallWalls) / sizeof(kStallWalls[0]);
-	const char* const kStallWallTags[] = {
-		"outside_pillar", "outside_pillar_front", "inside_pillar", "inside_pillar_front", "outside_stall", "inside_stall",
+	// 路边摊：背墙、柱子、棚子檐口
+	const std::initializer_list<building_style::Scheme> kStallSchemes = {
+		{ { "stall", "BrickWhite" }, { "pillar", "WoodSlat" }, { "canopy", "SteelBlue" } },
+		{ { "stall", "RenderCream" }, { "pillar", "WoodSlatDark" }, { "canopy", "SteelGrey" } },
+		{ { "stall", "BrickRed" }, { "pillar", "RenderWhite" }, { "canopy", "SteelWhite" } },
 	};
-	// 地面(两种布局所有楼层)和楼体四周的空隙。
-	constexpr const char* kFloorMaterial = "Concrete_Floor_Tiles_vl0mfjzfw";
-
-	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
 }
 
 int CommerceLowBuilding::count = 0;
@@ -104,36 +99,25 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 		forceMarket = false;
 	}
 
-	// 地面：没标签的地面走楼层资产floorMaterial，铺地(pavement)走标签，空隙也是它；天花板/屋顶不登记。
-	// 超市室内地面(没标签的，含地下停车场)不登记，保持默认白色(用户2026-12-07)；路边摊没有室内，照铺。
-	const std::string floorMaterial = MegascansMaterial(kFloorMaterial);
-	FloorAssetSpec assets;
-	if (plan != PLAN_MARKET) assets.floorMaterial = floorMaterial;
-	SetSurfaceMaterial("pavement", floorMaterial);
-	gapMaterial = floorMaterial;
+	building_style::ApplyInterior(*this, building_style::Interior::Commerce);
+	building_style::SetPavement(*this, "PaverGrey");
 
 	if (plan == PLAN_MARKET) {
 		// 地下一层停车场(层高4m) + 1楼超市(层高6m)，整栋一个component(超市、仓库、停车场都归这家店)。
 		basements = 1;
 		layers = 1;
 		floorHeights = { 0.4f, 0.6f };
-		const int mainIndex = GetRandom(kMarketWallCount);
-		const int accentIndex = (mainIndex + 1 + GetRandom(kMarketWallCount - 1)) % kMarketWallCount;
-		for (const char* tag : kMarketWallTags) {
-			SetSurfaceMaterial(tag, MegascansMaterial(kMarketWalls[mainIndex]));
-			SetSurfaceMaterial(std::string(tag) + "_front", MegascansMaterial(kMarketWalls[mainIndex]));
-		}
-		SetSurfaceMaterial("outside_gate", MegascansMaterial(kMarketWalls[accentIndex]));
-		SetSurfaceMaterial("outside_gate_front", MegascansMaterial(kMarketWalls[accentIndex]));
-		AssignFloor(-1, "preset_commerce_market_pg+", direction, assets);
+		building_style::ApplyScheme(*this, kMarketSchemes);
+		AssignFloor(-1, "preset_commerce_market_pg+", direction);
 		AssignRoom(-1, 0, "room_parking", kComponent, 0);
 		// 南北两段车位(对称，各一整排，横向是除去两部楼梯以后的宽度)，同common_single：5m一个、小汽车和卡车都能停。
 		for (int parking = 0; parking < 2; parking++) {
 			AssignParking(-1, 0, parking, 0.5f, { "truck", "car" });
 		}
-		AssignFloor(0, "preset_commerce_market_fg-", direction, assets);
+		AssignFloor(0, "preset_commerce_market_fg-", direction);
 		AssignRoom(0, 0, "room_market", kComponent, 0);               // 超市：一个大房间(room_market，不按tag)
 		ArrangeRow(0, 0, "room_warehouse", 300.f, kComponent, 0);   // 后排仓库
+		yard::Decorate(*this, quad, direction, "preset_commerce_market_fg-", yard::Style::Plaza);
 		return;
 	}
 
@@ -142,9 +126,13 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 	basements = 0;
 	layers = 1;
 	floorHeights = { 0.4f };
-	const std::string stallWall = MegascansMaterial(kStallWalls[GetRandom(kStallWallCount)]);
-	for (const char* tag : kStallWallTags) SetSurfaceMaterial(tag, stallWall);
-	AssignFloor(0, "preset_commerce_stalls_" + std::to_string(stalls), direction, assets);
+	building_style::ApplyScheme(*this, kStallSchemes);
+	SetSurfaceMaterial("roof", surfaceMaterials["outside_canopy"]);   // 棚顶和檐口同一种钢板
+	building_style::Set(*this, "floor_stall", "TerrazzoGrey");
+	building_style::Set(*this, "soffit", "SteelWhite");
+	const string groundTemplate = "preset_commerce_stalls_" + std::to_string(stalls);
+	AssignFloor(0, groundTemplate, direction);
+	yard::Decorate(*this, quad, direction, groundTemplate, yard::Style::Plaza);
 	for (int slot = 0; slot < 2 * stalls; slot++) {
 		AssignRoomTag(0, slot, "stall", "room_stall");
 	}

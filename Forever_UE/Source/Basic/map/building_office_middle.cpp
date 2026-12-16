@@ -1,5 +1,7 @@
 #include "building_office_middle.h"
 
+#include "building_style.h"
+#include "building_yard.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -22,19 +24,15 @@ namespace {
 	constexpr float kParkingMinFrontage = 5.5f, kParkingMinDepth = 4.9f;   // 带地下停车场
 	constexpr float kPlainMinFrontage = 4.f, kPlainMinDepth = 2.5f;        // 没有地下室
 
-	// 材质(2026-12-08用户：仿照高密度办公)：横杠外墙(outside_front)用塔楼底座那五种、竖杠外墙(outside_end)用塔楼塔身那四种，
-	// 每栋各随机一种；室外地面(院子pavement、楼体空隙)两种里随机一种。都是Megascans/Building下的素材文件夹。
-	const char* const kFrontWalls[] = { "Red_Brick_Wall_tgzpcj3bw", "Building_Wall_Brick_Yellow_thklcbdk", "Decorative_Stone_Tiles_vctnaiwo", "Thai_Brick_Wall_tgshdjwk", "Slate_Stone_Wall_vixiefh" };
-	const char* const kEndWalls[] = { "Military_Old_Bunker_Tunnel_Floor_Concrete_03_xfkrejp", "Old_Plaster_Wall_tihgbicfw", "Cracked_Mud_Wall_th5kfeedy", "Granite_Tiles_Facade_ukfkbbvfw" };
-	const char* const kGrounds[] = { "Concrete_Floor_Tiles_vl0mfjzfw", "Damaged_Asphalt_vb1jcedg" };
+	// 成套外墙配色，每栋随机一套；结构划分见building_office_middle.md"外观"。
+	// 横杠、竖杠、坡道出口
+	const std::initializer_list<building_style::Scheme> kSchemes = {
+		{ { "front", "PorcelainLight" }, { "end", "LongBrickDark" }, { "ramp", "ConcreteFair" } },
+		{ { "front", "PorcelainDark" }, { "end", "LongBrickBeige" }, { "ramp", "ConcreteFair" } },
+		{ { "front", "BrickRed" }, { "end", "ConcreteFair" }, { "ramp", "ConcreteFair" } },
+		{ { "front", "AluSilver" }, { "end", "StoneDark" }, { "ramp", "StoneDark" } },
+	};
 
-	template <size_t N>
-	const char* Pick(const char* const (&pool)[N]) { return pool[GetRandom(static_cast<int>(N))]; }
-
-	// Megascans/Building下某个素材文件夹里和文件夹同名的材质实例(1K贴图)的软路径。
-	std::string MegascansMaterial(const char* folder) {
-		return std::string("/Game/3rdParty/Megascans/Building/") + folder + "/" + folder + "." + folder;
-	}
 }
 
 int OfficeMiddleBuilding::count = 0;
@@ -97,11 +95,9 @@ void OfficeMiddleBuilding::Layout(int& direction, const Quad& quad,
 		floorHeights.clear();
 		return;
 	}
-	SetSurfaceMaterial("outside_front", MegascansMaterial(Pick(kFrontWalls)));
-	SetSurfaceMaterial("outside_end", MegascansMaterial(Pick(kEndWalls)));
-	const std::string ground = MegascansMaterial(Pick(kGrounds));
-	SetSurfaceMaterial("pavement", ground);
-	gapMaterial = ground;
+	building_style::ApplyInterior(*this, building_style::Interior::Office);
+	building_style::ApplyScheme(*this, kSchemes);
+	building_style::SetPavement(*this, GetRandom(2) == 0 ? "PaverGrey" : "OutdoorConcrete");
 
 	basements = withParking ? 1 : 0;
 	layers = kMinLayers + GetRandom(kMaxLayers - kMinLayers + 1);
@@ -126,12 +122,12 @@ void OfficeMiddleBuilding::Layout(int& direction, const Quad& quad,
 	for (int elevator = 0; elevator < 2; elevator++) {
 		AssignElevator(elevator, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	}
-	SetSurfaceMaterial("roof", MegascansMaterial("Rough_Concrete_Floor_vknhaf3"));
 	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
 	floorHeights.push_back(0.4f);
 	AssignFloor(layers, "preset_common_tshape_fr", direction);
 	for (int slot = 0; slot < 2; slot++) AssignRoomTag(layers, slot, "roof", "room_roof", "component_empty", 0);
 	layers++;
+	yard::Decorate(*this, quad, direction, withParking ? "preset_common_tshape_fg+-" : "preset_common_tshape_fg+", yard::Style::Office);
 }
 
 float OfficeMiddleBuilding::GetPower(AREA_TYPE area) {

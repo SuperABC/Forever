@@ -34,13 +34,56 @@
   阈值是生成脚本的检查脚本里各尺寸跑出来的：错位叠盒开间4.8(48m)时中间只剩一间4m宽的店，再窄两个核心筒就把中间半段占满了；双内街进深不到约31m时电梯厅会被挤没。
   面积函数用户同日改成`RandomAcreage()=8000+8000*rand`(8000~16000线性随机，min 8000、max 16000)，见下面的验证数字。
 - **模板里每层row的个数**写死在`building_commerce_middle.cpp`的`FloorTemplate`常量里(双内街7/6/6，退台7/2/1，错位叠盒1楼4、其余3)，改模板要同步。
-- **标签**：外墙`outside_shop`(店)、`outside_corridor`(走廊尽头)、`outside_lobby`(电梯厅)、`outside_gate`(入口大厅)、`outside_stair`/`outside_elevator`(贴外墙的井道)、`outside_parapet`(露台栏板)，朝里的那面是对应的`inside_*`；**朝北(临街)的那面墙标签再加`_front`后缀**(2026-12-07，现在出现的是`outside_shop_front`/`outside_gate_front`/`outside_parapet_front`和对应的`inside_*_front`)；地面`terrace`(露台)、`pavement`(错位叠盒1楼悬挑下)；天花板`roof`(上面没盖楼的部分，顶层整个都是)。
-- **材质**(2026-12-07用户给的清单，都是`/Game/3rdParty/Megascans/Building/<名字>/<名字>`)：外墙池子9种(Stucco、Rusty_Boat_Hull、Stone_Wall_vknfbie、Purple_Fleck_Wall、Cracked_Mud_Wall、Juparana_Brown_Granite、Military_Old_Bunker_Tunnel_Floor_Concrete_03、Old_Plaster_Wall、Rosso_Levanto_Marble)，**每栋随机挑两种不一样的：临街立面(`outside_*_front`)用点缀，另外三个朝向的外墙用主体**(用户要主次两种；按朝向分是我定的——两种材质只在楼角相接，不会在一面平齐的墙上换，退台/错位叠盒退出来的那一层层朝北的墙和朝北的露台栏板也都算临街立面)。地面统一`Concrete_Floor_Tiles_vl0mfjzfw`：没标签的室内地面走`AssignFloor`的`FloorAssetSpec::floorMaterial`，`terrace`/`pavement`走标签，楼体四周的空地`gapMaterial`也是它。室内墙(`inside_*`)和天花板不登记，退回默认(白)。
 - **露台**：退台2楼的露台、错位叠盒的露台是corridor元素，临空的边是栏板(整面墙只留下面1.1m)；退台3楼和错位叠盒的露台有行人导航点，能走上去；退台2楼的露台只挨着店的外墙，走不上去。
-- **生成**：14个模板由一次性脚本生成(不在仓库里，备份在`Saved/CommerceMiddleLayoutGen/`：`gen_cm.py`生成、`check_cm.py`在多种楼体尺寸×层数下核对几何/楼板/门/行人连通/导航线穿墙、`sheet.py`出图)；墙的标签、外墙窗、走廊临外的墙、楼板、天花板的`roof`都按几何自动推。用户之后在编辑器里手改的话以手改为准，别整套重新生成。
+- **生成**：14个模板由一次性脚本生成(不在仓库里，备份在`Saved/CommerceMiddleLayoutGen/`：`gen_cm.py`生成、`check_cm.py`在多种楼体尺寸×层数下核对几何/楼板/门/行人连通/导航线穿墙、`sheet.py`出图)；外墙窗、走廊临外的墙、楼板都按几何自动推。标签由`Tools/Internal/Building/tag_layouts.py`打。用户之后在编辑器里手改的话以手改为准，别整套重新生成。
 - **验证**：游戏配置里启用了`building_commerce_middle`(2026-12-07加的)，`small.roadnet`两个种子各7栋，三种布局都出现，route套件0孤立房间。
-- **屋顶房间**(2026-12-16)：三种布局都有，最高的一层换成带上行楼梯的模板，上面再加一层屋面(`preset_commerce_{twinlane,terrace,stack_east,stack_west}_fr`，层高0.4)：四面整面开洞、留约1.1m女儿墙的single(`roof` tag，退化成`room_roof`，component用占位的`component_empty`——用`component_office`会被视频公司当空壳公司认领)，楼梯出口是corridor三面墙加顶的小屋，导航`downstair→小屋门口→房间`接上。`layers`含这一层，电梯只到它下面那层。模板由一次性脚本从标准层推出来，之后以手改的为准。
+- **屋顶房间**(2026-12-16)：三种布局都有，最高的一层换成带上行楼梯的模板，上面再加一层屋面(`preset_commerce_{twinlane,terrace,stack_east,stack_west}_fr`，层高0.4)：四面整面开洞、留约1.1m女儿墙的single(`roof` tag，退化成`room_roof`，component用占位的`component_empty`——用`component_office`会被视频公司当空壳公司认领)，楼梯出口是corridor三面墙加顶的小屋，导航`downstair→小屋门口→房间`接上。`layers`含这一层，电梯只到它下面那层。模板由一次性脚本从标准层推出来，之后以手改的为准。退台、叠盒的楼梯小屋贴着屋面南边，女儿墙在小屋那一段断开。
 - **露台**(2026-12-16，用户要求做成带桌椅、可晒太阳的)：退台2、3楼和错位叠盒2楼起，伸出来的那块由corridor改成single 0，放`room_terrace`(`terrace` tag，`component_empty`)。退台2楼的露台原来走不到，现在联排西端让出4m宽的通道接过去。退台顶层模板由`fu-`换成`fu+`(能上屋顶)。叠盒里被上面盒子盖住的露台不算露天。
+
+## 外观
+
+外墙标签是`outside_<结构>`，由`Tools/Internal/Building/tag_layouts.py`按`structures.py`里的矩形打(规则见`Tools/Internal/Building/README.md`)。每栋从成套配色里随机选一套，材质名见同目录的`materials.py`，共用部分见`building_style.md`。
+
+**双内街**(`kLaneSchemes`)：
+
+- `main`：整个主盒，连同两头的核心筒、女儿墙和楼梯小屋。
+- `gate`：1楼北排中间的入口大厅。
+
+| `main` 主盒 | `gate` 入口大厅 |
+|---|---|
+| BrickRed | AluDark |
+| StoneBeige | GlassNavy |
+| TileWhite | TileTeal |
+| ConcreteBoard | WoodSlat |
+
+**退台**(`kTerraceSchemes`)：三级盒子一级一种，露台栏板跟它下面那一级走。
+
+- `first`：1楼，连同2楼露台的栏板。
+- `second`：2楼，连同3楼露台的栏板。
+- `third`：3楼，连同女儿墙和楼梯小屋。
+- `gate`：1楼的入口大厅。
+
+| `first` 1楼 | `second` 2楼 | `third` 3楼 | `gate` 入口大厅 |
+|---|---|---|---|
+| BrickGrey | BrickYellow | RenderWhite | AluDark |
+| Slate | PorcelainBeige | WoodSlat | AluDark |
+| StoneDark | StoneLight | RenderWhite | GlassNavy |
+
+**错位叠盒**(`kStackSchemes`)：东西两种盒子各一种，露台栏板跟它下面那个盒子走，女儿墙和楼梯小屋跟最上面那个盒子走。
+
+- `west`：靠西的盒子(1、3、5楼)。
+- `east`：靠东的盒子(2、4楼)。
+- `gate`：1楼的入口大厅。
+
+| `east` 东盒 | `west` 西盒 | `gate` 入口大厅 |
+|---|---|---|
+| WoodSlat | PorcelainLight | StoneDark |
+| BrickBrown | RenderWhite | AluDark |
+| AluChampagne | ConcreteFair | GlassGreen |
+
+- **铺地**：`pavement`(叠盒1楼悬挑下面)和楼体四周空地同一种，每栋在`PaverGrey`/`PaverRed`里随机；露台`terrace`是石板`Flagstone`。
+- **室内**：商业类默认(`Interior::Commerce`)，屋面、压顶、楼梯间也由它登记；各种店自己的墙地面由房间mod改。
+- **室外布置**：商业广场(`yard::Style::Plaza`)，见`building_yard.md`。
 
 ## 依赖关系
 

@@ -1,5 +1,6 @@
 #include "room_clothing_cheap.h"
 
+#include "building_style.h"
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -34,6 +35,9 @@ void CheapClothingRoom::SetProperty() {
 // 平价服装：成排挂衣架、圆架、叠衣台，里面试衣间，门口模特。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。
 void CheapClothingRoom::Layout(const RoomLayoutInfo& info) {
 	using namespace furnish;
+	// 平价服装：白漆、橡木地板。
+	SetSurfaceMaterial(ROOM_SURFACE_WALL, building_style::Material("WallWhite"));
+	SetSurfaceMaterial(ROOM_SURFACE_FLOOR, building_style::Material("FloorOak"));
 	Planner p(info);
 	const bool left = Chance(50);
 	p.Against(Wall::Near, "CashierCounter", left ? 1.7f : p.W - 1.7f, 1.2f);
