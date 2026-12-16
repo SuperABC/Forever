@@ -87,9 +87,10 @@ public:
 	// 全地图共用的默认资产——ABuildingElement在没有mod覆盖时用这些做ResolveMaterial/
 	// ResolveMesh的fallback参数。
 	UStaticMesh* GetCubeMesh() const { return cubeMesh; }
-	UStaticMesh* GetDefaultStairMesh() const { return defaultStairMesh; }
-	UStaticMesh* GetDefaultRampMesh() const { return defaultRampMesh; }
-	UStaticMesh* GetDefaultCabinMesh() const { return defaultCabinMesh; }
+	// 第一次用到时才加载(不在构造函数里，见cpp)。
+	UStaticMesh* GetDefaultStairMesh();
+	UStaticMesh* GetDefaultRampMesh();
+	UStaticMesh* GetDefaultCabinMesh();
 	UMaterialInstanceDynamic* GetDefaultWallMaterial() const { return defaultWallMaterial; }
 	UMaterialInstanceDynamic* GetDefaultFloorMaterial() const { return defaultFloorMaterial; }
 	UMaterialInstanceDynamic* GetDefaultCeilingMaterial() const { return defaultCeilingMaterial; }
@@ -232,10 +233,10 @@ private:
 	TBitArray<> surfaceMaterialTried; // 查过的编号(加载失败的也记下，不反复LoadObject)
 
 	UPROPERTY()
-	TObjectPtr<UStaticMesh> defaultStairMesh; // 默认楼梯网格(/Game/Asset/Building/Mesh/Stair_Return.Stair_Return)
+	TObjectPtr<UStaticMesh> defaultStairMesh; // 默认楼梯网格(/Game/Asset/Building/Mesh/SM_Stair_Return_Residence_22，GetDefaultStairMesh第一次用到时加载)
 
 	UPROPERTY()
-	TObjectPtr<UStaticMesh> defaultRampMesh; // 默认坡道网格(/Game/Asset/Building/Mesh/Ramp.Ramp)
+	TObjectPtr<UStaticMesh> defaultRampMesh; // 默认坡道网格(/Game/Asset/Building/Mesh/SM_Ramp_Concrete)
 
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> cubeMesh; // 单位立方体网格(/Game/Asset/Common/Mesh/Cube.Cube)，SpawnCube用
@@ -244,7 +245,7 @@ private:
 	TArray<TObjectPtr<UObject>> animatedDecorationAssets; // 带动画的自定义模型用到的骨骼网格/动画，WarmUpDecorations预加载后持有防GC
 
 	UPROPERTY()
-	TObjectPtr<UStaticMesh> defaultCabinMesh; // 默认电梯轿厢网格(/Game/Asset/Building/Mesh/Elevator.Elevator)
+	TObjectPtr<UStaticMesh> defaultCabinMesh; // 默认电梯轿厢网格(/Game/Asset/Building/Mesh/SM_Cabin_Residence)
 
 	UPROPERTY()
 	TMap<FString, TObjectPtr<UMaterialInstanceDynamic>> materialCache; // 按软路径缓存MID(墙/地/顶/空隙填充材质共用一份缓存)

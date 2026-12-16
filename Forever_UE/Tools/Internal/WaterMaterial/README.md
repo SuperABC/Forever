@@ -1,6 +1,6 @@
 # WaterMaterial
 
-用编辑器 Python 生成 `Content/Asset/Water/` 下的 `MPC_Water`、`M_WaterSurface`、`PP_Underwater`。波浪公式读自 `Source/Forever/Water/WaterWave.inc` 并内联进 Custom 节点。
+用编辑器 Python 生成 `Content/Asset/Terrain/Water/` 下的 `MPC_Water`、`M_WaterSurface`、`PP_Underwater`。波浪公式读自 `Source/Forever/Water/WaterWave.inc` 并内联进 Custom 节点。
 
 ## 运行（编辑器必须关闭）
 ```

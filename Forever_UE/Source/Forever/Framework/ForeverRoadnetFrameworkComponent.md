@@ -19,7 +19,7 @@ mesh生成，以及可开关的导航图调试可视化。模式上参照`Foreve
   按分段结果摆放`mesh`资产实例，同时满足"沿路线分隔mesh元素"+"曲线道路"两点。
 - **每条唯一的mesh资产路径对应一个共享的`UInstancedStaticMeshComponent`**（`GetOrCreateRoadISM`
   按路径查/建），不是每条Road各自一个ISM——车道配置相同的Road共用同一个资产，
-  用到几种资产(不同车道配置、隧道`_T`、无人行道变体)就建几个ISM。ISM不产生重叠事件(`SetGenerateOverlapEvents(false)`，同灯/绿化/建筑)：
+  用到几种资产(不同车道配置、隧道`_t`、桥梁`_b`、无人行道变体)就建几个ISM。ISM不产生重叠事件(`SetGenerateOverlapEvents(false)`，同灯/绿化/建筑)：
   否则载具和市民的触发盒沿路扫过一个个实例，每帧都在开始/结束重叠(2026-12-13 traffic 实测)。
 - **曲线上的节间补缝**：每节是刚性的直段，曲线上相邻两节朝向差`delta`，外侧会张开楔形缝（内侧重叠）。`BuildRoadInstances`把内部接缝处每节的两端各沿自身轴向多伸`e=(W/2)·tan(delta/2)`（`W`=路总宽，`delta`取该节两端切线的水平夹角，`e`不超过节长一半），外侧的角正好碰上；这一段首尾（靠路口/开口）的那一端不伸。直路`delta=0`不变。内侧会有重叠，路面材质按世界坐标取样所以不闪。**头尾倾斜(2026-11-20)**：每节实例的头抬高、尾压低`ROAD_TILE_TILT`(1e-5地图单位=0.01cm，中心高度不变)，整节微微倾斜，内侧重叠处后一节的头压在前一节的尾上，避免共面z-fighting(开口旁的免人行道单段同样处理)；是权宜办法，要根治得用样条网格(`USplineMeshComponent`，弯路节用、直路仍ISM)或材质WPO形变。ISM是刚性实例，做不到像样条网格那样真正沿曲线弯曲，要彻底消除得改成CPU变形的程序网格。
 - **开口按侧处理**（`BuildRoadInstances`一并完成）：同一条路上重叠的`RoadOpening`先合并成一段
@@ -69,7 +69,7 @@ mesh生成，以及可开关的导航图调试可视化。模式上参照`Foreve
 - **和Terrain一样固定`worldScale=1000.f`（1地图单位=10m=1000cm）**，`Node`/`Connection`/
   `Road`等Core层几何类型的坐标都是地图单位，Forever层建mesh时统一在最后一步乘以这个系数转
   世界坐标，中间计算全部保持地图单位，避免在算式里混用两种单位。
-- **`BuildPiers`**（`GenerateRoadnet`末尾调用）：遍历`map->GetRoadPiers()`（公路桥桥墩，选位在Core，见`Core/map/pier.md`），每根一个ISM实例，复用`GetOrCreateRoadISM`；mesh空串用`/Game/Asset/Common/Mesh/Cylinder`。适配方式与`ForeverTrafficFrameworkComponent::BuildPiers`（火车桥墩）完全一致：墩底`Map::SampleHeight`贴地形，墩顶贴`topZ`，按mesh包围盒把水平直径缩放到`2*radius`、竖直撑满墩高。
+- **`BuildPiers`**（`GenerateRoadnet`末尾调用）：遍历`map->GetRoadPiers()`（公路桥桥墩，选位在Core，见`Core/map/pier.md`），每根一个ISM实例，复用`GetOrCreateRoadISM`；mesh空串用`/Game/Asset/Roadnet/Pier/Cylinder`。适配方式与`ForeverTrafficFrameworkComponent::BuildPiers`（火车桥墩）完全一致：墩底`Map::SampleHeight`贴地形，墩顶贴`topZ`，按mesh包围盒把水平直径缩放到`2*radius`、竖直撑满墩高。
 - **`BuildPathRoadMeshes`**：遍历`map->GetPathRoads()`（Zone/Building裁剪Lot自由空间时
   自动生成的小路），每条按起止点+`Road::GetTotalWidth()`生成一个贴材质的扁平ribbon，高度取两端节点的z
   (=所在地块的平台高度`Lot::GetZ()`，2026-11-29以前写死0，非0高度地块上的小路埋在平台里看不见)+`ROADNET_HEIGHT_EPSILON`，不接入
@@ -124,7 +124,7 @@ mesh生成，以及可开关的导航图调试可视化。模式上参照`Foreve
 
 ## 补充说明
 - **路面ISM的自定义数据**：`GetOrCreateRoadISM`给每个ISM设`NumCustomDataFloats=2`，`BuildRoadInstances`每加一个实例写入沿路方向的水平单位向量`(cos, sin)`(索引0/1)。材质里用`PerInstanceCustomData`读出来：沿路方向=`(c, s)`，横向=`(-s, c)`，与世界坐标XY点乘得到顺着路的UV(材质的`TransformVector`在ISM上不带实例旋转，不能用)。
-- **坡度+转弯时的接缝台阶与扭转系数（2026-11-25）**：路既转弯又有坡时，相邻两节(各自横轴水平的刚性平面)在接缝线上高度差为`s·delta·w`(`s`=坡度，`delta`=两节转角，`w`=离中轴的横向距离)，两侧符号相反，所以一侧前高后低、另一侧前低后高。**绕中轴线整体转一个角(roll)解决不了**：相邻两节转一样的角，高度差原样保留；要的是沿节长的扭转(z偏移 = `s·kappa·x·y`，x沿路、y横向，以节中心为原点，`kappa`=偏航角变化率，右转为正)。`BuildRoadInstances`算出`k = s·delta/弧长(cm)`写进路面ISM的自定义数据2(`NumCustomDataFloats`=3)，材质WPO里把`k · x · y`加到世界Z上即可：x=`dot(世界位置XY-(自定义数据3,4), (c,s))`、y=`dot(世界位置XY-(自定义数据3,4), (-s,c))`(自定义数据3/4是节中心世界XY；不能用Object Position，它在ISM上是组件原点，x、y会变成到原点的距离、偏移大几十米)，(c,s)是自定义数据0/1(沿路水平方向)，单位cm。材质(`Content/Asset/Roadnet/Default/Material`里的Road/Pavement等)没接这一项前行为不变。
+- **坡度+转弯时的接缝台阶与扭转系数（2026-11-25）**：路既转弯又有坡时，相邻两节(各自横轴水平的刚性平面)在接缝线上高度差为`s·delta·w`(`s`=坡度，`delta`=两节转角，`w`=离中轴的横向距离)，两侧符号相反，所以一侧前高后低、另一侧前低后高。**绕中轴线整体转一个角(roll)解决不了**：相邻两节转一样的角，高度差原样保留；要的是沿节长的扭转(z偏移 = `s·kappa·x·y`，x沿路、y横向，以节中心为原点，`kappa`=偏航角变化率，右转为正)。`BuildRoadInstances`算出`k = s·delta/弧长(cm)`写进路面ISM的自定义数据2(`NumCustomDataFloats`=3)，材质WPO里把`k · x · y`加到世界Z上即可：x=`dot(世界位置XY-(自定义数据3,4), (c,s))`、y=`dot(世界位置XY-(自定义数据3,4), (-s,c))`(自定义数据3/4是节中心世界XY；不能用Object Position，它在ISM上是组件原点，x、y会变成到原点的距离、偏移大几十米)，(c,s)是自定义数据0/1(沿路水平方向)，单位cm。现在的道路主材质是`Content/Asset/Roadnet/Unit/Material/M_RoadUnit`(`Tools/Internal/RoadUnit/import_road_units.py`生成，WPO再除以`max(1-曲率×y, 0.5)`)；贴图按(c,s)转成沿路坐标铺(同建筑的M_Building)，没有自定义数据的网格(路口、开口)取默认值(1,0,…)退化成世界坐标。
 - **扭转改成精确形式（2026-11-25）**：每节两端为补外侧楔形缝会伸出`e`，伸出的端头沿自己的平面延伸，和邻节穿插。点(沿路x，横向y)实际落在中轴线弧长`x/(1-kappa*y)`的截面上，所以WPO的Z偏移取`s*kappa*x*y/(1-kappa*y)`(自定义数据2=`s*kappa`、5=`kappa`，x用世界坐标量因此包含伸出部分)，伸出的端头被拉回真实路面。分母在材质里限幅到不小于0.5。不考虑上下曲率对伸出量的影响(顶棚高度未知，曲率大时伸出量会失控)。
 - **单节拉伸范围放宽到[0.75,1.5]*unit（2026-11-25）**：原来是[0.8,1.2]，unit=5m时6~8m(和小于4m)的一段放不下任何整数节，会退化成灰色`AppendFlatRoadCube`矩形。现在由`ROAD_TILE_SCALE_MIN/MAX`控制(unit=5m时每节3.75~7.5m)，能放下的长度区间从第一节起连续(n节可放长度[3.75n,7.5n]，n>=1时相邻区间首尾相接)，只有小于3.75m的一小段还会退化成平板。Core的`Map::LaneSplitKnots`镜像同一套规则，已同步。
 - **路口开口边对齐第一节路面（2026-11-27）**：Core的curb点是在缩进点按该点切线取垂线，而贴着路口的那一节路面是刚性实例，端边垂直于本节中点的切线；曲线路上两者差半节转角，路口多边形和路面之间会张开楔形缝(另一侧重叠)。现在`BuildRoadInstances`把贴着路口那一节朝路口的端边两个角点记进`junctionEdges`(键=(road, 是否起点端))，`BuildJunctionMeshes`优先用它们做开口边，没记录(这一端是开口、或这段铺不出单元退化成扁平cube)时仍用Core的curb点。只改路口的可见多边形，导航锚点不变。

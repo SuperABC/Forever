@@ -1,5 +1,5 @@
 # 车灯流程第 3 步(UE 无界面)：按 make_lamp_mesh.py 写的 Saved/VehicleLamps/<key>_lamps.json 建灯罩网格，再给载具蓝图加灯。
-#   - 有蓝图的车：建静态网格 lamp_mesh(VEHICLES[key]["lamp_mesh"]，槽 Head/Tail/Red/Green 用 /Game/Asset/Vehicle/MI_VehicleLamp_<槽>)，
+#   - 有蓝图的车：建静态网格 lamp_mesh(VEHICLES[key]["lamp_mesh"]，槽 Head/Tail/Red/Green 用 /Game/Asset/Vehicle/Material/MI_VehicleLamp_<槽>)，
 #     蓝图里加组件 Lamps(静态网格，挂 CarMesh，无碰撞、不投影)和 spots 里的 SpotLight(挂 CarMesh，默认隐藏、不投影)，
 #     事件图里实现 SetLightBrightness(主程序调，见 Source/Forever/Element/VehicleElement.md "车灯")：
 #         Lamps.SetCustomPrimitiveDataFloat(0, Brightness)；每个 SpotLight.SetVisibility(Brightness > 0 且 不是运动学)。
@@ -22,7 +22,7 @@ from vehicle_lamps import VEHICLES, TEST_CONTENT, out_dir
 
 eal = unreal.EditorAssetLibrary
 tools = unreal.ForeverBlueprintTools
-MATERIAL_FOLDER = "/Game/Asset/Vehicle/"
+MATERIAL_FOLDER = "/Game/Asset/Vehicle/Material/"
 LAMP_SLOT_PREFIX = "Lamp"
 
 

@@ -99,7 +99,7 @@ UE这边照常读`SampleHeight`。hatch只用来挖洞。
 
 - 依赖：`Source/Core/map/map.h`（`Map`，非拥有指针；`GetTerrainAppearances`、`GetWater`）、`Source/Core/map/terrain.h`（覆盖图烘焙、mip降采样，纯标准库）、
   UE的`ProceduralMeshComponent`/`Water`插件模块（见`Forever.Build.cs`）、`Content/Asset/Terrain/M_Terrain.uasset`(脚本生成)、
-  各地形mod声明的贴图(`Content/3rdParty/Megascans/Terrain/*`、`Content/Asset/Terrain/Plain/*`)。
+  各地形mod声明的贴图(`Content/Asset/Terrain/Mods/*`、`Content/Asset/Terrain/Plain/*`)。
 - 被谁依赖：`AForeverFrameworkActor`（`CreateDefaultSubobject`创建、`GenerateTerrainMesh()`里调用`GenerateTerrain`）、
   `AForeverPlayerGameMode`（`GetMapCenterWorldLocation()`算出生点）、`UForeverTrafficFrameworkComponent`（`IsInsideLodLevel`）。
 

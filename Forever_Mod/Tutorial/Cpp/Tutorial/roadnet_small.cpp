@@ -63,14 +63,22 @@ namespace {
 		return value.IsNumeric() ? value.AsFloat() : fallback;
 	}
 
-	// asset=车道资产名(.roadnet roads[].asset，缺省default)：资产在Content/Asset/Roadnet/<首字母大写的asset>/Mesh/<asset>_<车道类型>。
-	string MeshPathFor(const string& asset, const int lanes[6], bool tunnel) {
+	// asset=车道资产名(.roadnet roads[].asset，缺省default)：资产在Content/Asset/Roadnet/Unit/Mesh/<asset>_<车道类型>[_t|_b]。
+	// variant：""=平地，"t"=隧道(侧墙+顶棚)，"b"=桥梁(桥面板+两侧栏杆)。
+	string MeshPathFor(const string& asset, const int lanes[6], const string& variant) {
 		string suffix = to_string(lanes[0]) + "_" + to_string(lanes[1]) + "_" + to_string(lanes[2]) + "_"
 			+ to_string(lanes[3]) + "_" + to_string(lanes[4]) + "_" + to_string(lanes[5]);
-		if (tunnel) suffix += "_T";
-		string folder = asset;
-		if (!folder.empty()) folder[0] = static_cast<char>(toupper(static_cast<unsigned char>(folder[0])));
-		return "/Game/Asset/Roadnet/" + folder + "/Mesh/" + asset + "_" + suffix + "." + asset + "_" + suffix;
+		if (!variant.empty()) suffix += "_" + variant;
+		return "/Game/Asset/Roadnet/Unit/Mesh/" + asset + "_" + suffix + "." + asset + "_" + suffix;
+	}
+
+	// default资产(Tools/Internal/RoadUnit)支持的车道组合：每侧车行0~3、停车0/1、人行0/1，有停车道的一侧必须有车行道，两侧至少一侧有车行道。
+	bool SupportedLanes(const int lanes[6]) {
+		for (int side = 0; side < 2; side++) {
+			const int* l = lanes + side * 3;
+			if (l[0] > 3 || l[1] > 1 || l[2] > 1 || (l[1] > 0 && l[0] == 0)) return false;
+		}
+		return lanes[0] > 0 || lanes[3] > 0;
 	}
 
 	AREA_TYPE AreaFromName(const string& areaName) {
@@ -214,7 +222,12 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 		string roadName = entry["name"].IsString() ? entry["name"].AsString() : "road" + to_string(i);
 
 		string asset = entry["asset"].IsString() && !entry["asset"].AsString().empty() ? entry["asset"].AsString() : "default";
-		string meshPath = MeshPathFor(asset, lanes, kind == "tunnel");
+		if (asset == "default" && !SupportedLanes(lanes)) {
+			debugf(DebugLevel::Warning, "SmallRoadnet road %u has lanes %d_%d_%d_%d_%d_%d that the default road asset does not support; the road will be invisible.\n",
+				i, lanes[0], lanes[1], lanes[2], lanes[3], lanes[4], lanes[5]);
+		}
+		const string variant = kind == "tunnel" ? "t" : kind == "bridge" ? "b" : "";
+		string meshPath = MeshPathFor(asset, lanes, variant);
 		roads.emplace_back(roadName, fromIt->second, toIt->second, meshPath, MESH_UNIT);
 		Road& road = roads.back();
 		treeTags.push_back(entry["treeTag"].IsString() ? entry["treeTag"].AsString() : "");
@@ -237,10 +250,10 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 		for (int k = 0; k < lanes[4]; k++) road.AddParkingLane(1, LANE_WIDTH);
 		for (int k = 0; k < lanes[5]; k++) road.AddPedestrianLane(1, LANE_WIDTH);
 
-		// 开口落在某一侧时换用"该侧不含人行道"的资产；隧道内路面没有开口。
+		// 开口落在某一侧时换用"该侧不含人行道"的资产(同一版：平地/桥梁)；隧道内路面没有开口。
 		if (kind != "tunnel") {
-			if (lanes[2] > 0) { int l[6] = { lanes[0], lanes[1], 0, lanes[3], lanes[4], lanes[5] }; road.SetSidewalkFreeMesh(0, MeshPathFor(asset, l, false)); }
-			if (lanes[5] > 0) { int l[6] = { lanes[0], lanes[1], lanes[2], lanes[3], lanes[4], 0 }; road.SetSidewalkFreeMesh(1, MeshPathFor(asset, l, false)); }
+			if (lanes[2] > 0) { int l[6] = { lanes[0], lanes[1], 0, lanes[3], lanes[4], lanes[5] }; road.SetSidewalkFreeMesh(0, MeshPathFor(asset, l, variant)); }
+			if (lanes[5] > 0) { int l[6] = { lanes[0], lanes[1], lanes[2], lanes[3], lanes[4], 0 }; road.SetSidewalkFreeMesh(1, MeshPathFor(asset, l, variant)); }
 		}
 		if (kind == "mouth") {
 			// wallFrom/wallTo由编辑器写：这一端连着隧道(kind=tunnel的路)就加端墙(from=t1端/to=t2端)，和两端高度无关。

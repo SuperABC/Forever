@@ -71,7 +71,7 @@ Actor根组件下挂大量Static简单碰撞子组件"会做"焊接"（weld）�
 
 楼梯/坡道这类有真实3D资产的元素，和电梯轿厢(`isMovable=true`每帧播动画)、门
 (`UForeverDoorComponent`，独立开合动画)不纳入ISM，用`SpawnMesh`各自生成独立
-`UStaticMeshComponent`（不缩放，按网格自身大小摆放）——网格/材质/移动性各不相同、数量级
+`UStaticMeshComponent`（网格是边长100的单位方块，按layout矩形和层高非均匀缩放，见下面"每层网格"）——网格/材质/移动性各不相同、数量级
 也小，继续走独立组件路径(`nearComponentsByFloor`现在只记录这部分)。
 
 ### 墙体开洞分段算法（`BuildWallsForElement`，照抄老工程`ConstructQuad`::`processFace`）
@@ -112,7 +112,7 @@ processFace`的约定：`y1`是"开口顶到天花板"这段实心墙(过梁/门
 按`building->GetMod()->floors[level].assets`（`FloorAssetSpec`，`AssignFloor`时mod声明的）
 解析这一层的`wallMaterial`/`floorMaterial`/`ceilingMaterial`（`ResolveMaterial`，留空用
 组件默认，不分内外墙，统一一份默认墙体材质）+`stairMeshPath`/`rampMeshPath`
-（`ResolveMesh`，留空用组件默认的`Stair_Return.Stair_Return`/`Ramp.Ramp`(标准 100x100x100；2026-12-06 前是顶面在 102 的 `Ramp_2cm`，坡道改成抬到地板面摆放后不再需要，该资产已删除)）。地板/天花板两层独立薄slab
+（`ResolveMesh`，留空用组件默认的`SM_Stair_Return_Residence_22`/`SM_Ramp_Concrete`(标准 100x100x100，`Tools/Internal/Props/fam_parts.py`生成；Basic的建筑用`building_style::ApplyParts`按种类和层高选，见`Basic/map/building_style.md`)）。地板/天花板两层独立薄slab
 （`kSlabThickness=0.02f`地图单位，照抄老工程），贴地坪往上一点点/贴楼层顶往下一点点，中间
 留一条窄缝，和相邻楼层的对应slab不共面。
 
@@ -246,7 +246,7 @@ Overlap回调（`OnOverlapBegin/End`）只使用生成时预先烘焙好的名�
 - **近处LOD的表现**：远→近切换时在所有楼层的`BuildFloorSection`/`BuildRoomFurniture`之后跑`BuildElevatorCabins`
   (`BuildElevatorsForBuilding`)，近→远的`ClearNearSections`一并清空。对每台Core电梯：
   - 轿厢网格：用`minFloor`那一层模板的这口井定位/定尺寸(`ComputeDirectionalMeshTransform`，资产默认
-    `/Game/Asset/Building/Mesh/Elevator.Elevator`，Z缩放用`minFloor`的层高)，**从Core记录的当前高度生成**；
+    `/Game/Asset/Building/Mesh/SM_Cabin_Residence`，Z缩放用`minFloor`的层高；预加载`PrewarmMeshes`也会提前加载各台电梯的轿厢网格)，**从Core记录的当前高度生成**；
     `UpdateCabins`在近处每帧按Core高度摆放。
   - 交互触发盒(`SpawnElevatorTrigger`，Trigger碰撞预设)，轿厢和门口各自一套快照(`FElevatorCabin`/`FElevatorFront`，
     共用`FElevatorInteract`的交互名/选项/计数)、各自的Overlap回调：

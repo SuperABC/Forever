@@ -1,4 +1,4 @@
-# 生成 Basic 五把武器的 HUD 界面蓝图(父类主程序的 UWeaponHudWidget，见 Source/Forever/UI/WeaponHudWidget.md)，放在 /Game/Asset/UI/Weapon/：
+# 生成 Basic 五把武器的 HUD 界面蓝图(父类主程序的 UWeaponHudWidget，见 Source/Forever/UI/WeaponHudWidget.md)，放在 /Game/Blueprint/UI/Weapon/：
 #   WBP_PistolHud   小十字+中心点            WBP_RifleHud    中间留大空隙的十字
 #   WBP_ShotgunHud  圆环(散布范围)           WBP_SniperHud   全屏瞄准镜(镜外全黑，镜内细十字+密位点)
 #   WBP_CameraHud   四角取景框+中心对焦框，没有弹药/换弹；重写基类的开火回调 OnFire：开火那一帧隐藏手上的相机模型(照片里没有它，
@@ -19,7 +19,7 @@ import zlib
 import unreal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = '/Game/Asset/UI/Weapon'
+ROOT = '/Game/Blueprint/UI/Weapon'
 PNG_DIR = os.path.normpath(os.path.join(HERE, '..', '..', 'Saved', 'WeaponHud'))
 tools = unreal.ForeverBlueprintTools
 wtools = unreal.ForeverWidgetTools

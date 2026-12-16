@@ -26,7 +26,7 @@ HIDDEN_DATA_INDEX = 1  # 同 UStreamFadeComponent::kHiddenDataIndex
 COPIES = [
     ("Gltf", "/InterchangeAssets/gltf/M_Default", ("Opaque", "Opaque_DS", "Translucent", "Translucent_DS")),
     ("Mannequin", "/Game/Asset/Characters/Mannequins/Materials/M_Mannequin", ("Opaque",)),
-    ("VehicleLamp", "/Game/Asset/Vehicle/M_VehicleLamp", ("Opaque",)),
+    ("VehicleLamp", "/Game/Asset/Vehicle/Material/M_VehicleLamp", ("Opaque",)),
 ]
 
 # glTF 父材质的静态开关：几乎所有导入的材质都关掉这两项(运行时抄不了静态开关，模板照多数来)。其余"有没有某张贴图"的开关保持打开，

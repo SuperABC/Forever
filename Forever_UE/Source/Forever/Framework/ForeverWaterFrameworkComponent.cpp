@@ -20,8 +20,8 @@
 
 using namespace std;
 
-#define WATER_COLLECTION_PATH "/Game/Asset/Water/MPC_Water.MPC_Water"
-#define WATER_UNDERWATER_PATH "/Game/Asset/Water/PP_Underwater.PP_Underwater"
+#define WATER_COLLECTION_PATH "/Game/Asset/Terrain/Water/MPC_Water.MPC_Water"
+#define WATER_UNDERWATER_PATH "/Game/Asset/Terrain/Water/PP_Underwater.PP_Underwater"
 #define WATER_PLUGIN_MATERIAL_PATH "/Water/Materials/WaterSurface/Water_Material_CustomMesh.Water_Material_CustomMesh"
 
 namespace {

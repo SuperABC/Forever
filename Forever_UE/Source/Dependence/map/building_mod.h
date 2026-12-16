@@ -52,7 +52,7 @@ struct ElevatorSpec {
 	int shaftIndex = 0;
 	int minFloor = 0;  // 人类直觉层号(0=1楼，负数=地下)，含
 	int maxFloor = 0;  // 含
-	std::string cabinMeshPath; // 留空用组件默认Elevator mesh
+	std::string cabinMeshPath; // 留空用组件默认轿厢网格(SM_Cabin_Residence)
 	// 轿厢的Script：cabinMilestoneNames非空才创建,见Core/map/cabin.md。
 	std::string cabinScriptModName; // 空=脚本没有ScriptMod(逻辑全在里程碑文件里)
 	std::vector<std::string> cabinMilestoneNames;

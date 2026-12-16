@@ -1,4 +1,4 @@
-# 创建/重建水面相关资产(都在 /Game/Asset/Water/)：
+# 创建/重建水面相关资产(都在 /Game/Asset/Terrain/Water/)：
 #   MPC_Water       标量参数 WaterTime(世界时间，C++每帧写)、WaterBaseLevel(相机所在格水位，cm，C++写)、WaterLightScale(阳光下白色漫反射面的辐亮度=(太阳+环境lux)*0.5/π，C++写，雾色乘它)
 #   M_WaterSurface  水面材质：WPO=波浪高度(只加Z)，法线=对同一个高度表达式做有限差分
 #   PP_Underwater   水下后处理：逐像素重建世界坐标，按"视线在水面以下的路径长度"做吸收+雾
@@ -11,7 +11,7 @@ import os
 import re
 import unreal
 
-PACKAGE_DIR = "/Game/Asset/Water"
+PACKAGE_DIR = "/Game/Asset/Terrain/Water"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 INC_PATH = os.path.normpath(os.path.join(SCRIPT_DIR, "..", "..", "..", "Source", "Forever", "Water", "WaterWave.inc"))
 

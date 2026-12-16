@@ -67,14 +67,14 @@ void OceanTerrain::SetupTexture() {
 	// 岸边湿沙，水深10米起渐变、15米处完全变成水底波纹沙(水深编码上限20米，见TerrainMaterialBuilder.h)。
 	// 贴图是工程里的Megascans Surface资产(颜色/法线/ORM三张)，字段顺序：name, diffuse, normal, orm, roughness, tileMeters, triplanar。
 	const TerrainMaterialLayer wetSand{ "wet_sand",
-		"/Game/3rdParty/Megascans/Terrain/Wet_Sand_rldapzp0/Low/rldapzp0_tier_3/Textures/T_rldapzp0_1K_B.T_rldapzp0_1K_B",
-		"/Game/3rdParty/Megascans/Terrain/Wet_Sand_rldapzp0/Low/rldapzp0_tier_3/Textures/T_rldapzp0_1K_N.T_rldapzp0_1K_N",
-		"/Game/3rdParty/Megascans/Terrain/Wet_Sand_rldapzp0/Low/rldapzp0_tier_3/Textures/T_rldapzp0_1K_ORM.T_rldapzp0_1K_ORM",
+		"/Game/Asset/Terrain/Mods/Wet_Sand_rldapzp0/T_rldapzp0_1K_B.T_rldapzp0_1K_B",
+		"/Game/Asset/Terrain/Mods/Wet_Sand_rldapzp0/T_rldapzp0_1K_N.T_rldapzp0_1K_N",
+		"/Game/Asset/Terrain/Mods/Wet_Sand_rldapzp0/T_rldapzp0_1K_ORM.T_rldapzp0_1K_ORM",
 		"", 3.f, false };
 	const TerrainMaterialLayer seabed{ "seabed_sand",
-		"/Game/3rdParty/Megascans/Terrain/Rippled_Sand_vlziefgfw/Low/vlziefgfw_tier_3/Textures/T_vlziefgfw_1K_B.T_vlziefgfw_1K_B",
-		"/Game/3rdParty/Megascans/Terrain/Rippled_Sand_vlziefgfw/Low/vlziefgfw_tier_3/Textures/T_vlziefgfw_1K_N.T_vlziefgfw_1K_N",
-		"/Game/3rdParty/Megascans/Terrain/Rippled_Sand_vlziefgfw/Low/vlziefgfw_tier_3/Textures/T_vlziefgfw_1K_ORM.T_vlziefgfw_1K_ORM",
+		"/Game/Asset/Terrain/Mods/Rippled_Sand_vlziefgfw/T_vlziefgfw_1K_B.T_vlziefgfw_1K_B",
+		"/Game/Asset/Terrain/Mods/Rippled_Sand_vlziefgfw/T_vlziefgfw_1K_N.T_vlziefgfw_1K_N",
+		"/Game/Asset/Terrain/Mods/Rippled_Sand_vlziefgfw/T_vlziefgfw_1K_ORM.T_vlziefgfw_1K_ORM",
 		"", 3.f, false };
 	SetMaterial(wetSand, seabed, TerrainMaterialSelector::WaterDepth, 10.0f, 15.0f);
 }

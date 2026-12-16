@@ -81,14 +81,14 @@ void MountainTerrain::SetupTexture() {
 	// 平缓处是山地草，陡处是垂直岩壁(1-法线z在0.2~0.4即约37~52度之间过渡)。
 	// 贴图是工程里的Megascans Surface资产(颜色/法线/ORM三张)，字段顺序：name, diffuse, normal, orm, roughness, tileMeters, triplanar。
 	const TerrainMaterialLayer grass{ "wild_grass",
-		"/Game/3rdParty/Megascans/Terrain/Wild_Grass_pjvtR0/Low/pjvtR0_tier_3/Textures/T_pjvtR0_1K_B.T_pjvtR0_1K_B",
-		"/Game/3rdParty/Megascans/Terrain/Wild_Grass_pjvtR0/Low/pjvtR0_tier_3/Textures/T_pjvtR0_1K_N.T_pjvtR0_1K_N",
-		"/Game/3rdParty/Megascans/Terrain/Wild_Grass_pjvtR0/Low/pjvtR0_tier_3/Textures/T_pjvtR0_1K_ORM.T_pjvtR0_1K_ORM",
+		"/Game/Asset/Terrain/Mods/Wild_Grass_pjvtR0/T_pjvtR0_1K_B.T_pjvtR0_1K_B",
+		"/Game/Asset/Terrain/Mods/Wild_Grass_pjvtR0/T_pjvtR0_1K_N.T_pjvtR0_1K_N",
+		"/Game/Asset/Terrain/Mods/Wild_Grass_pjvtR0/T_pjvtR0_1K_ORM.T_pjvtR0_1K_ORM",
 		"", 4.f, false };
 	const TerrainMaterialLayer cliff{ "rock_cliff",
-		"/Game/3rdParty/Megascans/Terrain/Rough_Rock_Cliff_vl0fffao/Low/vl0fffao_tier_3/Textures/T_vl0fffao_1K_B.T_vl0fffao_1K_B",
-		"/Game/3rdParty/Megascans/Terrain/Rough_Rock_Cliff_vl0fffao/Low/vl0fffao_tier_3/Textures/T_vl0fffao_1K_N.T_vl0fffao_1K_N",
-		"/Game/3rdParty/Megascans/Terrain/Rough_Rock_Cliff_vl0fffao/Low/vl0fffao_tier_3/Textures/T_vl0fffao_1K_ORM.T_vl0fffao_1K_ORM",
+		"/Game/Asset/Terrain/Mods/Rough_Rock_Cliff_vl0fffao/T_vl0fffao_1K_B.T_vl0fffao_1K_B",
+		"/Game/Asset/Terrain/Mods/Rough_Rock_Cliff_vl0fffao/T_vl0fffao_1K_N.T_vl0fffao_1K_N",
+		"/Game/Asset/Terrain/Mods/Rough_Rock_Cliff_vl0fffao/T_vl0fffao_1K_ORM.T_vl0fffao_1K_ORM",
 		"", 4.f, true };
 	SetMaterial(grass, cliff, TerrainMaterialSelector::Slope, 0.05f, 0.4f);
 }

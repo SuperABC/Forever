@@ -35,14 +35,14 @@ void BeachTerrain::SetupTexture() {
 	// 高出水面0.4米以上是干沙，水线(深度0)处已是湿沙。
 	// 贴图是工程里的Megascans Surface资产(颜色/法线/ORM三张)，字段顺序：name, diffuse, normal, orm, roughness, tileMeters, triplanar。
 	const TerrainMaterialLayer drySand{ "dry_beach_sand",
-		"/Game/3rdParty/Megascans/Terrain/Trampled_Beach_Sand_vmghdejo/Low/vmghdejo_tier_3/Textures/T_vmghdejo_1K_B.T_vmghdejo_1K_B",
-		"/Game/3rdParty/Megascans/Terrain/Trampled_Beach_Sand_vmghdejo/Low/vmghdejo_tier_3/Textures/T_vmghdejo_1K_N.T_vmghdejo_1K_N",
-		"/Game/3rdParty/Megascans/Terrain/Trampled_Beach_Sand_vmghdejo/Low/vmghdejo_tier_3/Textures/T_vmghdejo_1K_ORM.T_vmghdejo_1K_ORM",
+		"/Game/Asset/Terrain/Mods/Trampled_Beach_Sand_vmghdejo/T_vmghdejo_1K_B.T_vmghdejo_1K_B",
+		"/Game/Asset/Terrain/Mods/Trampled_Beach_Sand_vmghdejo/T_vmghdejo_1K_N.T_vmghdejo_1K_N",
+		"/Game/Asset/Terrain/Mods/Trampled_Beach_Sand_vmghdejo/T_vmghdejo_1K_ORM.T_vmghdejo_1K_ORM",
 		"", 3.f, false };
 	const TerrainMaterialLayer wetSand{ "wet_sand",
-		"/Game/3rdParty/Megascans/Terrain/Wet_Sand_rldapzp0/Low/rldapzp0_tier_3/Textures/T_rldapzp0_1K_B.T_rldapzp0_1K_B",
-		"/Game/3rdParty/Megascans/Terrain/Wet_Sand_rldapzp0/Low/rldapzp0_tier_3/Textures/T_rldapzp0_1K_N.T_rldapzp0_1K_N",
-		"/Game/3rdParty/Megascans/Terrain/Wet_Sand_rldapzp0/Low/rldapzp0_tier_3/Textures/T_rldapzp0_1K_ORM.T_rldapzp0_1K_ORM",
+		"/Game/Asset/Terrain/Mods/Wet_Sand_rldapzp0/T_rldapzp0_1K_B.T_rldapzp0_1K_B",
+		"/Game/Asset/Terrain/Mods/Wet_Sand_rldapzp0/T_rldapzp0_1K_N.T_rldapzp0_1K_N",
+		"/Game/Asset/Terrain/Mods/Wet_Sand_rldapzp0/T_rldapzp0_1K_ORM.T_rldapzp0_1K_ORM",
 		"", 3.f, false };
 	SetMaterial(drySand, wetSand, TerrainMaterialSelector::WaterDepth, -0.4f, 0.0f);
 }

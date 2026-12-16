@@ -31,7 +31,7 @@
 			"goal": "",
 			"changes": [
 				{ "type": "sound_effect", "sound": "\"/Game/Asset/Sound/grenade\"" },
-				{ "type": "spawn_effect", "effect": "\"/Game/Asset/Effects/BP_GrenadeExplosion\"", "scale": "1" },
+				{ "type": "spawn_effect", "effect": "\"/Game/Asset/Effects/Weapon/BP_GrenadeExplosion\"", "scale": "1" },
 				{ "type": "area_damage", "radius": "500", "damage": "150", "occlusion": "true", "power": "1",
 					"source": "$$self.user.thrower", "weapon": "$$self.type" },
 				{ "type": "destroy_asset" }

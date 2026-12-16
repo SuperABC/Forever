@@ -33,7 +33,7 @@
 ## 蓝图(`WBP_Map`)
 
 - `DisplayImage`(Image，必须)：C++每帧把它铺满整个Canvas Panel，蓝图里怎么摆都行。
-- `PlayerMarker`(Image，必须)、`CloseButton`(Button，必须)：同以前。
+- `PlayerMarker`(Image，必须)、`CloseButton`(Button，必须)：同以前。玩家标记的贴图是`/Game/Blueprint/UI/Map/T_PlayerArrow`(橙色箭头+白描边+阴影，朝+X，`Tools/Internal/MapArrow`生成)，代码里固定成48像素(`kPlayerMarkerSize`)。
 - `ClearTargetButton`(Button，可选，2026-12-13新加)：清除导航目标。
 - `HomeButton`、`WorkplaceButton`(Button，可选，2026-12-15新加)：回家、去公司。
 - Class Defaults的`baseMapMaterial`照旧(只用来原样显示画面)。

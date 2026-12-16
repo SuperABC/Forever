@@ -40,14 +40,12 @@ void AirportBuilding::Layout(int& direction, const Quad& quad,
 
 	constexpr const char* kComponent = "component_airport";
 	constexpr int kComponentId = 0;
-	FloorAssetSpec assets;
-	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line";
 	building_style::ApplyInterior(*this, building_style::Interior::Station);
 	building_style::ApplyScheme(*this, kSchemes);
 	building_style::SetPavement(*this, "OutdoorConcrete");
 	// 1楼大厅airport_fg+(10间房+2个停机坪+2台电梯井+楼梯)，2楼airport_fu-(2间房+2台电梯井)。
-	AssignFloor(0, "preset_station_plane_fg+", direction, assets);
-	AssignFloor(1, "preset_station_plane_fu-", direction, assets);
+	AssignFloor(0, "preset_station_plane_fg+", direction);
+	AssignFloor(1, "preset_station_plane_fu-", direction);
 	// 1楼10个single：0、1停机库；2、3西北、东北角是员工办公室；临街一排 5出站口、7自助值机、9安检；
 	// 后排 4行李提取、6空着、8空着(安检之后上楼的地方)。2楼两间都是候机厅。
 	const char* kGroundRooms[10] = { "room_empty", "room_empty", "room_airport_office", "room_airport_office", "room_baggage",
@@ -69,6 +67,8 @@ void AirportBuilding::Layout(int& direction, const Quad& quad,
 	// 两层各2台电梯，3台电梯井编号同layout的elevators。
 	AssignElevator(0, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	AssignElevator(1, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
+	// 宽花岗岩直跑楼梯 + 加大不锈钢轿厢。
+	building_style::ApplyParts(*this, { building_style::Stair::Residence, building_style::LineStair::Public, building_style::Stair::Industrial, building_style::Ramp::Concrete, building_style::Cabin::Public });
 }
 
 void AirportBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

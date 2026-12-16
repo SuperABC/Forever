@@ -51,7 +51,7 @@ void RestaurantRoom::Layout(const RoomLayoutInfo& info) {
 		if (!p.Put("BarCounter", x, barY, 180)) continue;
 		for (float dx : { -1.1f, 0.f, 1.1f }) p.Put("BarStool", x + dx, barY - p.Deep("BarCounter") * 0.5f - 0.45f, 0);
 	}
-	if (p.H < 6.f) p.HangAt("MenuBoard", p.W * 0.5f, barY, 180, p.H - 0.25f - p.Tall("MenuBoard"));
+	if (p.H < 6.f) p.HangAt("MenuBoard", p.W * 0.5f, barY, 180, p.H - furnish::kCeilingGap - 0.06f - p.Tall("MenuBoard")); // 离天花板6厘米吊着
 	const float dine0 = 2.7f, dine1 = barY - 1.6f;
 	// 两侧卡座：座-桌-座一组，顺着墙排。
 	const float seat = p.Deep("BoothSofa"), table = p.Wide("TableSquare"), booth = p.Wide("BoothSofa");

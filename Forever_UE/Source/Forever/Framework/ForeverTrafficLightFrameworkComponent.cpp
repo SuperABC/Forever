@@ -24,8 +24,8 @@ namespace {
 	// 有人行道的一侧和行道树对齐：从人行道靠车道的内缘往外量人行道宽度的这个比例。
 	// 暂时照抄 Basic 路网 mod 的 TREE_SIDEWALK_RATIO(roadnet_checkboard/jing/file 都是0.25)，见 TODO.md。
 	constexpr float kSidewalkRatio = 0.25f;
-	// 模型原始尺寸太小，统一放大。
-	constexpr float kTrafficLightScale = 3.f;
+	// 模型按真实尺寸建(灯杆约4.4米，Tools/Internal/Props/fam_traffic.py)，不再放大。
+	constexpr float kTrafficLightScale = 1.f;
 	// 从和树对齐的那点沿道路往路口外(背离路口中心)挪这么多(地图单位，0.2=2米)，完全放在道路单元上，
 	// 不压在setback线上的人行横道上。
 	constexpr float kAwayFromJunction = 0.2f;

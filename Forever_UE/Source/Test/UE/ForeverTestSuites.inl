@@ -748,13 +748,13 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("player_sleep", true, [] { return new PlayerSleepChange("0"); });
 	Add("satisfy_service", true, [] { return new SatisfyServiceChange("", "\"food\"", "0.01"); }); // 空target=玩家当前操控的市民
 	// ---- 武器/特效/音效(脚本统一的开火和爆炸，见weapon_script_unification) ----
-	Add("spawn_effect", true, [&] { return new SpawnEffectChange(Q("/Game/Asset/Effects/BP_BulletImpact"), "1", "", Here); });
+	Add("spawn_effect", true, [&] { return new SpawnEffectChange(Q("/Game/Asset/Effects/Weapon/BP_BulletImpact"), "1", "", Here); });
 	Add("sound_effect", true, [&] { return new SoundEffectChange(Q("/Game/Asset/Sound/camera"), Here); });
 	// 找不到的界面类(主程序自己没有UModWidget蓝图)：只走"求值路径、加载类"的入口，打一条Warning，不显示。
 	Add("open_widget", false, [] { return new OpenWidgetChange(Q("/Game/changes_no_such_widget")); });
 	Add("close_widget", false, [] { return new CloseWidgetChange(Q("/Game/changes_no_such_widget")); });
 	// 主程序自带的蓝图Actor(枪击特效，自己会消失)；火箭弹蓝图2026-12-11搬进了Test mod，测试不依赖具体mod。
-	Add("spawn_actor", true, [&] { return new SpawnActorChange(Q("/Game/Asset/Effects/BP_BulletImpact"), Above, Q("(0, 0, 1)")); });
+	Add("spawn_actor", true, [&] { return new SpawnActorChange(Q("/Game/Asset/Effects/Weapon/BP_BulletImpact"), Above, Q("(0, 0, 1)")); });
 	Add("single_damage", Victim != "nobody", [&] { return new SingleDamageChange(Q(Victim), "1", "", "", Q("body")); });
 	Add("area_damage", true, [&] { return new AreaDamageChange(Here, "300", "1", "true", "1", "", ""); });
 	// 找不到的资产名：只走"查找并登记"的入口(真正销毁在下一帧)。

@@ -19,7 +19,7 @@ namespace {
 		const char* key;
 		int layers;       // 地上层数(3或4)，没有地下室
 		int rooms[4];     // 每层single槽位的个数(客厅是room_villa，其余是room_empty；带车库的，车库是一楼的第0个)
-		bool lineStair;   // 楼梯用直跑的Stair_Line，否则用默认的折返楼梯Stair_Return
+		bool lineStair;   // 楼梯用直跑楼梯，否则用折返楼梯(见building_style::ApplyParts)
 		bool garage;      // 一楼带车库：车库是一楼第0个single，一楼模板的parkings[0]是车库里唯一的车位
 	};
 
@@ -125,10 +125,8 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	gapMaterial = building_style::Material("Grass");
 	building_style::Set(*this, "terrace", "Deck");
 	// 门洞标签(给以后配门用)：entrance(入户门) / garage(车库门) / terrace(通露台的门) / room(房间门)。
-	FloorAssetSpec assets;
-	if (villa.lineStair) assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line";
 	for (int level = 0; level < layers; level++) {
-		AssignFloor(level, string("preset_villa_") + villa.key + "_f" + std::to_string(level + 1), face, assets);
+		AssignFloor(level, string("preset_villa_") + villa.key + "_f" + std::to_string(level + 1), face);
 		// 每栋只有客厅是room_villa(住宅，容量6，这栋楼住的人都记在它身上)，其余房间(车库也是)还是room_empty，
 		// 都挂在同一个component下。哪个槽位是客厅查户型表(building_residence_low_rooms.h)。
 		for (int slot = 0; slot < villa.rooms[level]; slot++) {
@@ -165,6 +163,8 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 		}
 		AssignFurniture(placed.level, placed.slot, spec);
 	}
+	// 木踏板楼梯(白色车木立柱/直跑的是玻璃栏板)。
+	building_style::ApplyParts(*this, { building_style::Stair::Villa, villa.lineStair ? building_style::LineStair::Villa : building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Concrete, building_style::Cabin::Residence });
 	yard::Decorate(*this, quad, face, string("preset_villa_") + villa.key + "_f1", yard::Style::Garden, 0.8f);
 }
 

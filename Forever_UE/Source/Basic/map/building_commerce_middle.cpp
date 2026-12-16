@@ -149,6 +149,8 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 	AssignFloor(layers, roofTemplate, direction);
 	AssignRoomTag(layers, 0, "roof", "room_roof", "component_empty", 0);
 	layers++;
+	// 米色石材折返楼梯 + 观光玻璃轿厢。
+	building_style::ApplyParts(*this, { building_style::Stair::Commerce, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Epoxy, building_style::Cabin::Glass });
 	yard::Decorate(*this, quad, direction, PickTemplate(plan, 0).name, yard::Style::Plaza);
 }
 

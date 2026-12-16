@@ -173,12 +173,12 @@ void JingRoadnet::DistributeRoadnet(int width, int height,
 		};
 
 	// 道路资产命名default_左车行_左停车_左人行_右车行_右停车_右人行，见roadnet_jing.md。
-	// tunnel=true加"_T"后缀(隧道内路面)，隧道口的引道/下坡仍用普通资产。
+	// tunnel=true加"_t"后缀(隧道内路面)，隧道口的引道/下坡仍用普通资产。
 	auto meshPathFor = [](int leftV, int leftP, int leftPd, int rightV, int rightP, int rightPd, bool tunnel = false) -> string {
 		string suffix = to_string(leftV) + "_" + to_string(leftP) + "_" + to_string(leftPd) + "_"
 			+ to_string(rightV) + "_" + to_string(rightP) + "_" + to_string(rightPd);
-		if (tunnel) suffix += "_T";
-		return "/Game/Asset/Roadnet/Default/Mesh/default_" + suffix + ".default_" + suffix;
+		if (tunnel) suffix += "_t";
+		return "/Game/Asset/Roadnet/Unit/Mesh/default_" + suffix + ".default_" + suffix;
 		};
 
 	// 控制点放在1/3、2/3处(不与端点重合)，保证节点处切线非零。控制点Z按节点坡度(startSlope/endSlope，

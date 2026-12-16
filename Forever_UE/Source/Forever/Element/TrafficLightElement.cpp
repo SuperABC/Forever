@@ -14,7 +14,7 @@ namespace {
 	// 实际写入的是 这个值 × brightnessScale(夜里按曝光缩小，见SetBrightnessScale)。
 	constexpr float kLampLitValue = 100.f;
 
-	// 模型由一次性工具 Tools/TrafficLight(2026-12-09 已删，见 git 历史)从 /Game/3rdParty/Retro_traffic_light 拆出来(框架+三个灯罩)，灯罩已经配好 MI_TrafficLamp_*。
+	// 模型由 Tools/Internal/Props(fam_traffic.py)程序建模(框架+三个灯片，共用灯杆底部中心为原点，真实尺寸)，灯片已经配好 MI_TrafficLamp_*。
 	UInstancedStaticMeshComponent* CreateLightMesh(AActor* owner, const TCHAR* name, UStaticMesh* mesh, bool bLamp) {
 		UInstancedStaticMeshComponent* component = owner->CreateDefaultSubobject<UInstancedStaticMeshComponent>(name);
 		component->SetupAttachment(owner->GetRootComponent());
@@ -40,10 +40,10 @@ ATrafficLightElement::ATrafficLightElement() {
 	USceneComponent* root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(root);
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> frameFinder(TEXT("/Game/Asset/TrafficLight/SM_TrafficLight_Frame.SM_TrafficLight_Frame"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> redFinder(TEXT("/Game/Asset/TrafficLight/SM_TrafficLight_Red.SM_TrafficLight_Red"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> yellowFinder(TEXT("/Game/Asset/TrafficLight/SM_TrafficLight_Yellow.SM_TrafficLight_Yellow"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> greenFinder(TEXT("/Game/Asset/TrafficLight/SM_TrafficLight_Green.SM_TrafficLight_Green"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> frameFinder(TEXT("/Game/Asset/Roadnet/Traffic/SM_TrafficLight_Frame.SM_TrafficLight_Frame"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> redFinder(TEXT("/Game/Asset/Roadnet/Traffic/SM_TrafficLight_Red.SM_TrafficLight_Red"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> yellowFinder(TEXT("/Game/Asset/Roadnet/Traffic/SM_TrafficLight_Yellow.SM_TrafficLight_Yellow"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> greenFinder(TEXT("/Game/Asset/Roadnet/Traffic/SM_TrafficLight_Green.SM_TrafficLight_Green"));
 	frameMesh = CreateLightMesh(this, TEXT("Frame"), frameFinder.Object, false);
 	redMesh = CreateLightMesh(this, TEXT("Red"), redFinder.Object, true);
 	yellowMesh = CreateLightMesh(this, TEXT("Yellow"), yellowFinder.Object, true);

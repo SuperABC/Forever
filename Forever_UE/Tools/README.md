@@ -37,10 +37,13 @@
 | MixamoRetarget | Mixamo 人形动画重定向到 Manny 的编辑器手工流程(含已建好的 `IK_XBot`/`IK_Mannequin`/`RTG_NewRetargeter` 资产清单，游泳动画就是这么做的) | 只有文档，见其 README |
 | JunctionTest | `Core/traffic/junction.h` 单测控制台程序，返回值=失败数 | `MSBuild Tools\Internal\JunctionTest\JunctionTest.vcxproj /p:Configuration=Release /p:Platform=x64`，运行 `x64\Release\JunctionTest.exe` |
 | RoadnetViz | 地形/路网/lot 渲染成 PNG 的可视化工具 | 自带 `Tools\Internal\RoadnetViz\RoadnetViz.sln`（含 Dependence/Core/Basic）：`MSBuild Tools\Internal\RoadnetViz\RoadnetViz.sln /p:Configuration=Release /p:Platform=x64` |
-| make_stairs.py | 重建楼梯网格 `/Game/Asset/Building/Mesh/{Stair_Return, Stair_Line}` 的几何(原地替换，资产路径/材质槽/Nanite 不变)。资产约定是边长 100 的单位立方体，开口在 y=-50。`Stair_Return`(折返)：两跑+中间平台，每跑级数 `RETURN_RISERS_PER_FLIGHT`(2026-12-06 从 5 改成 10，免得 5m 层高时一级 50cm 迈不上去)，简单碰撞=每块板一个 Box；`Stair_Line`(直跑)：20 级，碰撞沿用"复杂当简单"(2026-12-06 把最后一级伸到 y=55 的板子裁到 50，整体从 105 长修回 100)。注意引擎的 `UStaticMeshDescription::CreateCube` 在 Center≠0 时摆错位置，脚本里是原点建好再平移 | 环境变量 `STAIRS`=`Stair_Return,Stair_Line`(可只写一个，不设=都重建)；`UnrealEditor-Cmd.exe <uproject绝对路径> -ExecutePythonScript="<绝对路径>/Tools/Internal/make_stairs.py" -unattended -stdout -FullStdOutLogOutput`，编辑器须关闭；日志搜 `STAIRBUILD`，最后一行 `done ok` |
-| make_weapon_huds.py | 生成 Basic 五把武器的 HUD 界面蓝图 `/Game/Asset/UI/Weapon/WBP_<武器>Hud`(父类 `UWeaponHudWidget`：准星、右上角弹药、换弹进度条；狙击镜/霰弹圆环贴图用纯 Python 写 PNG 再导入)。Test 工程的 `make_rpg_hud.py` import 它复用。火箭筒相关的 split_rpg7/import_rpg7 2026-12-11 搬进了 Test 工程的 Scripts | `UnrealEditor-Cmd.exe <uproject绝对路径> -ExecutePythonScript="<绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志搜 `WEAPONHUD`，最后一行 `done ok` |
+| Props | 道具网格：住宅园区围栏、红绿灯、楼梯/坡道/电梯轿厢(复用 Furniture 的 bpy 建模库和贴图)，导入到 `Zone`、`Roadnet/Traffic`、`Building` | 见 `Tools\Internal\Props\README.md` |
+| RoadUnit | 道路单元网格(192 种车道组合 × 平地/隧道/桥梁)和道路材质 `M_RoadUnit`，导入到 `Roadnet/Unit` | 见 `Tools\Internal\RoadUnit\README.md` |
+| MiscMaterials | 只在一处用到的小材质：头像 `M_Avatar`、平原 `M_Plain` | 见 `Tools\Internal\MiscMaterials\README.md` |
+| MapArrow | M 地图上的玩家箭头贴图 `T_PlayerArrow` | 见 `Tools\Internal\MapArrow\README.md` |
+| make_weapon_huds.py | 生成 Basic 五把武器的 HUD 界面蓝图 `/Game/Blueprint/UI/Weapon/WBP_<武器>Hud`(父类 `UWeaponHudWidget`：准星、右上角弹药、换弹进度条；狙击镜/霰弹圆环贴图用纯 Python 写 PNG 再导入)。Test 工程的 `make_rpg_hud.py` import 它复用。火箭筒相关的 split_rpg7/import_rpg7 2026-12-11 搬进了 Test 工程的 Scripts | `UnrealEditor-Cmd.exe <uproject绝对路径> -ExecutePythonScript="<绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志搜 `WEAPONHUD`，最后一行 `done ok` |
 | make_effect_blueprints.py | 创建爆炸等特效蓝图 | 同上调用方式 |
-| make_boat_wake.py | 生成船尾水花的两个 Niagara 系统 `/Game/Asset/Effects/NS_BoatFoam`、`NS_BoatSpray`(从引擎模板 FountainLightweight 复制再改参数，`ABoatElement` 用，见 `BoatElement.md`"船尾水花") | `UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<make_boat_wake.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志最后一行 `BOATWAKE done ok` |
+| make_boat_wake.py | 生成船尾水花的两个 Niagara 系统 `/Game/Asset/Effects/Vehicle/NS_BoatFoam`、`NS_BoatSpray`(从引擎模板 FountainLightweight 复制再改参数，`ABoatElement` 用，见 `BoatElement.md`"船尾水花") | `UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<make_boat_wake.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志最后一行 `BOATWAKE done ok` |
 
 ## 相关
 

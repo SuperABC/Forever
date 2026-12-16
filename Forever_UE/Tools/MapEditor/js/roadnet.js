@@ -25,22 +25,36 @@
 	const NODE_EPS = 0.05;          // 判断"就在节点上"的距离
 	const SAME_LEVEL = 0.25;        // 交叉时两条路高度差小于这个才算同一层，才建路口
 
-	// 车道资产(road.asset)：资产名，资产文件是 <asset>_<车道类型id>(隧道内加_T)，目前游戏里只有 default。
+	// 车道资产(road.asset)：资产名，资产文件是 <asset>_<车道类型id>(隧道内加_t、桥上加_b)，目前游戏里只有 default。
 	const DEFAULT_ASSET = 'default';
 
-	// 车道类型(road.lanes = 左车行,左停车,左人行,右车行,右停车,右人行)，是 default 资产的全集：
-	// 每个类型都有对应的 default_<id> 资产、_T隧道资产和"无人行道"资产。
-	// 方向：车道数组的前三项是道路正向(起点a→终点b)那一侧，后三项是反向(b→a)那一侧；下拉里名字的"左x右y"是道路从下往上走(屏幕上)时左边/右边的车行道数，所以 右y=lanes[0](a→b)、左x=lanes[3](b→a)；
+	// 车道类型(road.lanes = 右车行,右停车,右人行,左车行,左停车,左人行)：default 资产支持每侧车行 0~3、停车 0/1、人行 0/1(有停车道的一侧
+	// 必须有车行道，两侧至少一侧有车行道，共 192 种，见 Tools/Internal/RoadUnit/make_road_units.py)；为了下拉不太长，编辑器只列两侧都有
+	// 人行道的 48 种(没有人行道的版本只给游戏里的开口用)。每个类型都有对应的 default_<id> 资产、_t隧道资产、_b桥梁资产和"无人行道"资产。
+	// 方向：车道数组的前三项是道路正向(起点a→终点b)那一侧，后三项是反向(b→a)那一侧；名字里的"左x右y"是道路从下往上走(屏幕上)时左边/右边的车行道数，所以 右y=lanes[0](a→b)、左x=lanes[3](b→a)；
 	// 车行道只在某一侧时就是单行道，通行方向由哪一侧有车行道决定(forward=a→b的车道数，backward=b→a的车道数)。
-	const LANE_PRESETS = [
-		{ id: '1_0_1_1_0_1', name: '双向2车道(左1右1)', lanes: [1, 0, 1, 1, 0, 1] },
-		{ id: '2_0_1_1_0_1', name: '3车道(左1右2)', lanes: [2, 0, 1, 1, 0, 1] },
-		{ id: '1_0_1_2_0_1', name: '3车道(左2右1)', lanes: [1, 0, 1, 2, 0, 1] },
-		{ id: '2_0_1_2_0_1', name: '双向4车道(左2右2)', lanes: [2, 0, 1, 2, 0, 1] },
-		{ id: '2_0_1_0_0_1', name: '单向2车道(左0右2)', lanes: [2, 0, 1, 0, 0, 1] },
-		{ id: '0_0_1_2_0_1', name: '单向2车道(左2右0)', lanes: [0, 0, 1, 2, 0, 1] },
-	];
-	for (const p of LANE_PRESETS) { p.forward = p.lanes[0]; p.backward = p.lanes[3]; }
+	// 排序：原来的 6 种排在最前(下标不变，0=默认的双向2车道)，其余先双向后单行、车道数从少到多。
+	const LANE_PRESETS = (() => {
+		const sides = [];
+		for (let d = 0; d <= 3; d++) for (let p = 0; p <= 1; p++) if (!(d === 0 && p === 1)) sides.push([d, p, 1]);
+		const all = [];
+		for (const a of sides) for (const b of sides) if (a[0] > 0 || b[0] > 0) all.push(a.concat(b));
+		const sideText = (r, l, word) => (r && l ? word + '两侧' : r ? word + '右侧' : l ? word + '左侧' : '无' + word);
+		const nameOf = (lanes) => {
+			const f = lanes[0], b = lanes[3];
+			const head = f && b ? `双向${f + b}车道(左${b}右${f})` : `单向${f + b}车道(${f ? 'a→b' : 'b→a'}，左${b}右${f})`;
+			return `${head} ${sideText(lanes[1], lanes[4], '停车')}`;
+		};
+		const first = ['1_0_1_1_0_1', '2_0_1_1_0_1', '1_0_1_2_0_1', '2_0_1_2_0_1', '2_0_1_0_0_1', '0_0_1_2_0_1'];
+		const key = (l) => [(l[0] && l[3]) ? 0 : 1, l[0] + l[3], l[3], l[0], l[1] + l[4], l[4], l[1]];
+		const rest = all.filter((l) => !first.includes(l.join('_'))).sort((x, y) => {
+			const a = key(x), b = key(y);
+			for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+			return 0;
+		});
+		return first.map((id) => id.split('_').map(Number)).concat(rest)
+			.map((lanes) => ({ id: lanes.join('_'), name: nameOf(lanes), lanes, forward: lanes[0], backward: lanes[3] }));
+	})();
 
 	function roadWidth(road) {
 		let n = 0;

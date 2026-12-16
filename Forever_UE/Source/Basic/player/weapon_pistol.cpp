@@ -51,5 +51,5 @@ void PistolWeapon::SetProperty() {
 
 	ammoType = "asset_ammo_pistol";
 	// 武器HUD(准星/弹药/换弹进度)，Tools/Internal/make_weapon_huds.py生成，见UI/WeaponHudWidget.md。
-	hudWidgetPath = "/Game/Asset/UI/Weapon/WBP_PistolHud";
+	hudWidgetPath = "/Game/Blueprint/UI/Weapon/WBP_PistolHud";
 }

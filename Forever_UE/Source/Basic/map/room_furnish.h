@@ -11,6 +11,9 @@
 namespace furnish {
 	// 家具整体放大倍数，和住宅的ROOM_FURNITURE_SCALE一致(游戏多是第三视角，原尺寸显得小)。
 	inline constexpr float kScale = 1.5f;
+	// 天花板底面离地板面的高度 = 层高H - kCeilingGap：家具z从地板面量(地板板厚0.19米)，天花板顶板底面又在层高-0.19米。
+	// 吸顶的东西摆在 H-kCeilingGap-件高；挂件顶部不许超过这里，否则会埋进顶板。
+	inline constexpr float kCeilingGap = 0.38f;
 
 	// "门朝向坐标系"里的四面墙：主门在Near墙(y=0)，Far是对面墙(y=D)，Left是x=0，Right是x=W。
 	enum class Wall { Near, Far, Left, Right };

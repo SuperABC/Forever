@@ -1,5 +1,5 @@
 # 建/重建载具车灯材质(不用开编辑器)：
-#   /Game/Asset/Vehicle/M_VehicleLamp  父材质：不透明、默认光照、双面。
+#   /Game/Asset/Vehicle/Material/M_VehicleLamp  父材质：不透明、默认光照、双面。
 #       BaseColor = Color*0.6
 #       Emissive  = Color * Strength * Lerp(1, Brightness, UseBrightness)
 #       Brightness 读网格组件的自定义图元数据第0位：载具蓝图在 SetLightBrightness 事件里用 SetCustomPrimitiveDataFloat(0, 亮度) 写，没写过是0=不亮。
@@ -22,7 +22,7 @@ import unreal
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
-FOLDER = "/Game/Asset/Vehicle"
+FOLDER = "/Game/Asset/Vehicle/Material"
 WHITE = unreal.LinearColor(1.0, 0.95, 0.85, 1.0)
 RED = unreal.LinearColor(1.0, 0.0, 0.0, 1.0)  # 不带绿：带一点绿，亮度一高色调映射就把它推成橙色(2026-12-13)
 GREEN = unreal.LinearColor(0.02, 1.0, 0.1, 1.0)

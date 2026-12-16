@@ -18,6 +18,48 @@ namespace {
 	}
 }
 
+namespace {
+	const char* StairName(building_style::Stair kind) {
+		using S = building_style::Stair;
+		switch (kind) {
+		case S::Office: return "Office";
+		case S::Commerce: return "Commerce";
+		case S::Villa: return "Villa";
+		case S::Industrial: return "Industrial";
+		default: return "Residence";
+		}
+	}
+	const char* LineName(building_style::LineStair kind) {
+		using L = building_style::LineStair;
+		return kind == L::Villa ? "Villa" : kind == L::Public ? "Public" : "Residence";
+	}
+	const char* CabinName(building_style::Cabin kind) {
+		using C = building_style::Cabin;
+		return kind == C::Office ? "Office" : kind == C::Glass ? "Glass" : kind == C::Public ? "Public" : "Residence";
+	}
+	// 层高(地图单位，1=10米) -> 楼梯级数档
+	const char* StairBand(float floorHeight) {
+		return floorHeight <= 0.45f ? "22" : floorHeight <= 0.65f ? "34" : "52";
+	}
+	std::string PartMesh(const std::string& name) {
+		return "/Game/Asset/Building/Mesh/" + name + "." + name;
+	}
+}
+
+void building_style::ApplyParts(BuildingMod& building, const Parts& parts) {
+	for (auto& [level, spec] : building.floors) {
+		const int index = level + building.basements;
+		const float height = index >= 0 && index < static_cast<int>(building.floorHeights.size()) ? building.floorHeights[index] : 0.4f;
+		const bool basement = level < 0;
+		const std::string band = StairBand(height);
+		spec.assets.stairMeshPath = (basement || parts.line == LineStair::None)
+			? PartMesh(std::string("SM_Stair_Return_") + StairName(basement ? parts.basement : parts.stair) + "_" + band)
+			: PartMesh(std::string("SM_Stair_Line_") + LineName(parts.line) + "_" + band);
+		spec.assets.rampMeshPath = PartMesh(parts.ramp == Ramp::Epoxy ? "SM_Ramp_Epoxy" : "SM_Ramp_Concrete");
+	}
+	for (ElevatorSpec& elevator : building.elevators) elevator.cabinMeshPath = PartMesh(std::string("SM_Cabin_") + CabinName(parts.cabin));
+}
+
 std::string building_style::Material(const std::string& name) {
 	return "/Game/Asset/Building/Material/" + name + "." + name;
 }

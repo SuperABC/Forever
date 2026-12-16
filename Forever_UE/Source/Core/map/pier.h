@@ -8,7 +8,8 @@
 
 class Map;
 
-// 桥墩：墩顶(x,y,topZ)是链上该点；墩底不存，UE画时贴当时的地形(水底)。mesh空串=默认圆柱。
+// 桥墩：墩顶topZ=链上该点再按墩半径内的桥面落差往下降(有坡度时墩顶边缘也不冒出路面)；墩底不存，
+// UE画时用PierPlacer::BaseZ按当时的地形算(地形贴合后高度变了也对得上)。mesh空串=默认圆柱。
 // 火车线路(Route)和公路(Roadnet)共用，选位算法见pier.md。
 struct Pier {
 	float x = 0.f, y = 0.f, topZ = 0.f, radius = 0.f;
@@ -28,6 +29,9 @@ namespace PierPlacer {
 
 	// (x,y)处半径radius的墩是否碰到这条障碍(到折线距离<radius+halfWidth)。
 	bool HitsObstacle(const Obstacle& obstacle, float x, float y, float radius);
+
+	// 墩底高度：墩一圈(8个点)和中心里最低的地形(水底)再往下埋1m，斜坡上墩底也整个插进地形。
+	float BaseZ(const Map* map, const Pier& pier);
 
 	// 沿chains(必须是调用方在Core里深拷贝出来的，不能直接用mod DLL分配的链，见Core/traffic/route.cpp的注释)里每条链放墩，
 	// 追加进out。blocked(x,y)返回候选点是否被障碍挡住：只有真的需要墩(墩顶离地>=PIER_MIN_HEIGHT)的点才判断。

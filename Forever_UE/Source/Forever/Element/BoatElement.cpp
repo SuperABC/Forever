@@ -47,8 +47,8 @@ ABoatElement::ABoatElement()
 	cameraBoom->SetRelativeLocation(FVector(0.f, 0.f, 300.f));
 
 	// 船尾水花的两个一次性粒子系统(蓝图里可换)。只记路径，BeginPlay再加载(见头文件)；/Game/Asset整个目录总会被cook(DefaultGame.ini)。
-	wakeFoamSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Asset/Effects/NS_BoatFoam.NS_BoatFoam")));
-	wakeSpraySystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Asset/Effects/NS_BoatSpray.NS_BoatSpray")));
+	wakeFoamSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Asset/Effects/Vehicle/NS_BoatFoam.NS_BoatFoam")));
+	wakeSpraySystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Asset/Effects/Vehicle/NS_BoatSpray.NS_BoatSpray")));
 }
 
 void ABoatElement::BeginPlay()

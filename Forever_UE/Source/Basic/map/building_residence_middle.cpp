@@ -117,11 +117,9 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 
 	// 1楼fg+，往上都是fu+-(顶层的楼梯通屋顶)；每份8个single、4个电梯井道，电梯贯穿全楼。
 	groundTemplate = prefix + "fg+";
-	FloorAssetSpec assets;
-	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line"; // 直跑楼梯，不用默认的Stair_Return
 	for (int level = 0; level < layers; level++) {
 		const char* suffix = level == 0 ? "fg+" : "fu+-";
-		AssignFloor(level, prefix + suffix, direction, assets);
+		AssignFloor(level, prefix + suffix, direction);
 		for (int slot = 0; slot < 8 * copies; slot++) {
 			AssignRoomTag(level, slot, "flat", "room_flat", kComponent, kComponentId);
 		}
@@ -131,9 +129,11 @@ void ResidenceMiddleBuilding::LayoutSide(int direction, const Quad& quad) {
 	}
 	// 屋顶：再加一层屋面(女儿墙、楼梯间、设备)，人走楼梯上去，电梯只到下面一层。模板的single都是屋顶房。
 	floorHeights.push_back(0.4f);
-	AssignFloor(layers, prefix + "fr", direction, assets);
+	AssignFloor(layers, prefix + "fr", direction);
 	AssignRoomTag(layers, 0, "roof", "room_roof", "component_empty", 0);
 	layers++;
+	// 直跑楼梯(混凝土贴砖、金属栏杆) + 拉丝不锈钢轿厢。
+	building_style::ApplyParts(*this, { building_style::Stair::Residence, building_style::LineStair::Residence, building_style::Stair::Industrial, building_style::Ramp::Concrete, building_style::Cabin::Residence });
 }
 
 void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
@@ -200,6 +200,8 @@ void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
 	AssignFloor(layers, "preset_residence_nshape_fr", direction);
 	for (int slot = 0; slot < 5; slot++) AssignRoomTag(layers, slot, "roof", "room_roof", "component_empty", 0);
 	layers++;
+	// 水磨石折返楼梯，地下车库用工业楼梯 + 拉丝不锈钢轿厢。
+	building_style::ApplyParts(*this, { building_style::Stair::Residence, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Concrete, building_style::Cabin::Residence });
 }
 
 void ResidenceMiddleBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

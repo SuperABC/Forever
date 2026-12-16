@@ -42,15 +42,13 @@ void TrainStationBuilding::Layout(int& direction, const Quad& quad,
 
 	constexpr const char* kComponent = "component_train_station";
 	constexpr int kComponentId = 0;
-	FloorAssetSpec assets;
-	assets.stairMeshPath = "/Game/Asset/Building/Mesh/Stair_Line.Stair_Line";
 	building_style::ApplyInterior(*this, building_style::Interior::Station);
 	building_style::ApplyScheme(*this, kSchemes);
 	building_style::SetPavement(*this, "PaverGrey");
 
-	AssignFloor(0, "preset_station_train_fg+", direction, assets);
-	AssignFloor(1, "preset_station_train_fl+-", direction, assets);
-	AssignFloor(2, "preset_station_train_fu-", direction, assets);
+	AssignFloor(0, "preset_station_train_fg+", direction);
+	AssignFloor(1, "preset_station_train_fl+-", direction);
+	AssignFloor(2, "preset_station_train_fu-", direction);
 	yard::Decorate(*this, quad, direction, "preset_station_train_fg+", yard::Style::Plaza);
 	AssignRoom(0, 0, "room_market", "component_market", 0);       // 东翼：超市，后仓是single 5(库存在后仓，没有它就没货卖)
 	AssignRoom(0, 5, "room_warehouse", "component_market", 0);
@@ -65,6 +63,8 @@ void TrainStationBuilding::Layout(int& direction, const Quad& quad,
 	AssignElevator(1, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	AssignElevator(2, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	AssignElevator(3, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
+	// 宽花岗岩直跑楼梯(层高高，自动用52级那档) + 加大不锈钢轿厢。
+	building_style::ApplyParts(*this, { building_style::Stair::Residence, building_style::LineStair::Public, building_style::Stair::Industrial, building_style::Ramp::Concrete, building_style::Cabin::Public });
 }
 
 void TrainStationBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

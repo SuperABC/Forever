@@ -80,12 +80,6 @@ namespace {
 UForeverRoadnetFrameworkComponent::UForeverRoadnetFrameworkComponent() {
 	PrimaryComponentTick.bCanEverTick = false;
 
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> roadPlainFinder(
-		TEXT("/Game/Asset/Roadnet/Default/Material/Road.Road"));
-	if (roadPlainFinder.Succeeded()) {
-		roadPlainBaseMaterial = roadPlainFinder.Object;
-	}
-
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> pureFinder(
 		TEXT("/Game/Asset/Common/Material/PureColor.PureColor"));
 	if (pureFinder.Succeeded()) {
@@ -100,6 +94,11 @@ void UForeverRoadnetFrameworkComponent::GenerateRoadnet(Map* inMap) {
 	AActor* owner = GetOwner();
 	if (!owner) return;
 
+	// 路口/开口用的沥青材质在这里(游戏开始后)才加载，不用ConstructorHelpers：构造函数里加载会让编辑器一启动就把它和
+	// 父材质M_RoadUnit钉成常驻对象，Tools/Internal/RoadUnit重建主材质时清节点会断言崩溃。/Game/Asset整个目录都会烘焙。
+	if (!roadPlainBaseMaterial) {
+		roadPlainBaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Asset/Roadnet/Unit/Material/MI_Road_Asphalt.MI_Road_Asphalt"));
+	}
 	if (roadPlainBaseMaterial) {
 		openingMaterial = UMaterialInstanceDynamic::Create(roadPlainBaseMaterial, this);
 		junctionMaterial = UMaterialInstanceDynamic::Create(roadPlainBaseMaterial, this);
@@ -153,13 +152,13 @@ void UForeverRoadnetFrameworkComponent::GenerateRoadnet(Map* inMap) {
 void UForeverRoadnetFrameworkComponent::BuildPiers() {
 	if (!map) return;
 
-	const string defaultMesh = "/Game/Asset/Common/Mesh/Cylinder.Cylinder";
+	const string defaultMesh = "/Game/Asset/Roadnet/Pier/Cylinder.Cylinder";
 	int32 pierCount = 0;
 	for (const Pier& pier : map->GetRoadPiers()) {
 		UInstancedStaticMeshComponent* ism = GetOrCreateRoadISM(pier.mesh.empty() ? defaultMesh : pier.mesh);
 		if (!ism || !ism->GetStaticMesh()) continue;
 
-		float baseZ = map->SampleHeight(pier.x, pier.y);
+		const float baseZ = PierPlacer::BaseZ(map, pier); // 墩一圈的最低地形再往下埋(Core/map/pier.h)
 		float height = (pier.topZ - baseZ) * ROAD_WORLD_SCALE;
 		if (height <= 0.f) continue;
 

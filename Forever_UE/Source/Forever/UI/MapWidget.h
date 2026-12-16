@@ -54,8 +54,9 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> DisplayImage;
 
-	// 玩家位置朝向标记(小箭头)，摆在跟DisplayImage同一个Canvas Panel里，每帧跟随玩家
-	// 移动/转向重新摆放，见UpdatePlayerMarker()。
+	// 玩家位置朝向标记(箭头贴图/Game/Blueprint/UI/Map/T_PlayerArrow，朝+X)，摆在跟DisplayImage同一个Canvas Panel里，
+	// 每帧跟随玩家移动/转向重新摆放，尺寸固定kPlayerMarkerSize像素，见UpdatePlayerMarker()。
+	static constexpr float kPlayerMarkerSize = 48.f;
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> PlayerMarker;
 

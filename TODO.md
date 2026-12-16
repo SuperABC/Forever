@@ -69,13 +69,11 @@
 - [ ] **烟雾弹效果**：烟雾弹落地后没有烟雾效果（`asset_smoke_grenade.md`、`ForeverThrowableComponent.md`）。
 - [ ] **投掷物mesh**：除手雷、烟雾弹、汉堡外，其余物品掉在地上仍是 Cube 占位，美术资产到了在各自的 `AssetMod` 里填 `meshPath`（`ForeverAssetFrameworkComponent.md`）。
 - [ ] **火车隧道资产**：隧道内没有专用的轨道资产（`route_train.md`、`ForeverTrafficFrameworkComponent.md`）。
-- [ ] **默认道路桥梁**：公路桥(`kind=bridge`)现在用的是平地的路面断面资产(`/Game/Asset/Roadnet/Default/Mesh/default_<lanes>`)，桥墩是默认圆柱(`/Game/Asset/Common/Mesh/Cylinder`)，没有桥梁专用的资产。要给 `default` 车道资产配一套桥梁版：带桥面厚度/梁底的断面、两侧护栏，以及配套的桥墩 mesh(含墩帽)，像隧道那样按 kind 换后缀（`Basic/map/roadnet_file.md`、`ForeverRoadnetFrameworkComponent.md`、`Core/map/pier.md`）。
 - [ ] **机场跑道**：没有专用的起飞/降落跑道，互联线路现在只用前两条跑道（`route_air.md`）。
 - [ ] **绿化区资产**：①`green_park` 的长椅、路灯等装饰还没放。②地形上的物件也由绿化区来摆，不给地形 mod 加接口：森林地形上的树、山体地形上的石头等，在绿化区范围内撒、避开路网和地块，远处走 HISM/LOD。现在地形只显示纹理(`TerrainMod::SetMaterial`)，上面没有任何摆放物；绿化 mod 已经能摆树(`AddTreeSingle`/`AddTreeLine`/`AddTreeArea` → Core Vegetation)和自定义模型(`AddDecoration`)（`green_park.md`、`Core/map/vegetation.md`、`ForeverTerrainFrameworkComponent.md`）。
 
 ## Bug
 
-- [ ] **斜坡上的桥墩穿模**：公路桥和火车桥的桥墩放在斜坡上时会穿模。现在墩底只在墩中心取一次 `Map::SampleHeight`、墩顶是链上该点的 `topZ`，圆柱整体是竖直的平头平底，所以地形倾斜时上坡一侧会插进地形、下坡一侧会悬空，桥面有坡度时墩顶也会和桥面互相穿插。可以考虑墩底取墩半径范围内的最低地形高度并往下埋一段、墩顶往桥面下方收一点（`Forever/Framework/ForeverRoadnetFrameworkComponent.md`、`ForeverTrafficFrameworkComponent.md` 的 `BuildPiers`，`Core/map/pier.md`）。
 - [ ] **玩家开走通勤中的私家车**：组织任务的车被玩家开走有 `OnTaskVehicleTaken` 处理，市民开车通勤没有对应处理，`ApplyEnterVehicle` 只清了车的导航指令（`ForeverTrafficFrameworkComponent.cpp` 的 `ApplyEnterVehicle`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"）。要改成：①主人已在车里(`CommutePhase::Driving`)：现在通勤行程不结束、也没有导航完成回调，主人永久卡在"在途无位置"、从地图消失。改成在载具的下车点(`VehicleMod` 的 `exitOffset`)把他放下来、结束行程，再给 scheduler 发一个"被抢车" event，由 scheduler 脚本决定他步行去公司、抢车还是别的行为。②主人还在走向车(`CommutePhase::WalkToCar`)：现在行程不取消，玩家下车把车丢在别处后，主人到原停车房"上车"，车会从玩家丢下的位置自己开去目的地(相当于瞬移进远处的车)。改成取消这次开车、直接改成走路去目的地，再给 scheduler 发一个"丢车" event。
 - [ ] **水下画面问题**：①**夜间水下后处理太亮**：夜里潜到水下，水下后处理的亮度和白天一样亮，没有随天色变暗（`Forever/Framework/ForeverWaterFrameworkComponent.md` 水下后处理，雾亮度取自 `ForeverSkyFrameworkComponent` 的太阳+环境光照度）。②**水下看船尾浪花效果错误**：在水下看船尾的浪花(Niagara 白沫和喷溅)，显示不对（`Forever/Element/BoatElement.md`"船尾水花"）。
 

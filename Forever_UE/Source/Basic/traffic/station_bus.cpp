@@ -92,10 +92,10 @@ void BusStation::AssignRoads(const vector<Road*>& roads, RoadStationEmitFunc emi
 		float length = road->CalcDistance();
 		if (length < kMinLength || length > kMaxLength) continue;
 
-		// 只放在平直的地面段：隧道(资产名以_T结尾，或端点在地面以下)、坡道(两端高度不同)不放。
+		// 只放在平直的地面段：隧道(资产名以_t结尾，或端点在地面以下)、坡道(两端高度不同)不放。
 		string mesh = road->GetMesh();
 		float zStart = road->GetPoint(0.f).GetZ(), zEnd = road->GetPoint(1.f).GetZ();
-		if ((mesh.size() >= 2 && mesh.compare(mesh.size() - 2, 2, "_T") == 0) || zStart < 0.f || zEnd < 0.f || fabsf(zStart - zEnd) > kFlatTolerance) continue;
+		if ((mesh.size() >= 2 && mesh.compare(mesh.size() - 2, 2, "_t") == 0) || zStart < 0.f || zEnd < 0.f || fabsf(zStart - zEnd) > kFlatTolerance) continue;
 
 		// 每侧单独找：被路口缩进和本侧车辆开口(含小路接入)切开后长度>2的路段里，离中点最近的位置。两侧都找到才放(成对才能掉头)。
 		float positions[2];

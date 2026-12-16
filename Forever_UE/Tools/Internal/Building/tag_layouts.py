@@ -204,9 +204,14 @@ class Template:
                 for q in w["positions"]:
                     hole = list(q)
                     for k in (0, 4):                        # 房间墙上的(比例, 偏移) -> 这面墙上的
-                        ratio = (q[k] * span + r[i] - c[i]) / own if abs(own) > 1e-9 else 0
-                        hole[k] = round(ratio, 5)
-                        hole[k + 1] = round(q[k] * span_off + q[k + 1] + r[i + 1] - c[i + 1] - ratio * own_off, 5)
+                        if abs(own) > 1e-9:
+                            ratio = (q[k] * span + r[i] - c[i]) / own
+                            hole[k] = round(ratio, 5)
+                            hole[k + 1] = round(q[k] * span_off + q[k + 1] + r[i + 1] - c[i + 1] - ratio * own_off, 5)
+                        else:                               # 这面墙长度是绝对值(比如楼梯井走廊)：按参考尺寸把房间的比例换成绝对偏移
+                            axis = size[0 if i == 0 else 1]
+                            hole[k] = 0
+                            hole[k + 1] = round((r[i] - c[i]) * axis + r[i + 1] - c[i + 1] + q[k] * (span * axis + span_off) + q[k + 1], 5)
                     length = own * size[0 if i == 0 else 1] + own_off
                     lo, hi = hole[0] * length + hole[1], hole[4] * length + hole[5]
                     if hi < 1e-3 or lo > length - 1e-3:

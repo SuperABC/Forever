@@ -9,7 +9,7 @@
 - 代码：`Forever_Mod/Test/Cpp/Test/building_mohar.{h,cpp}`，编进`Test.dll`；`mod_test.cpp`导出`GetModBuildings`/`RegisterModBuildings`/`FinishModBuildings`注册它，`GetModDependencies`声明依赖Basic的`component_residence`、`room_empty`(按id跨dll依赖)。
 - layout：`Forever_Mod/Test/Resource/3rdparty_mohar_{fg1,fu2,fu3,fu4}.layout`，靠`config.json`的`resource_paths`里有`Forever_Mod/Test/Resource`才找得到。
 - UE资产：Test迷你工程的插件`Forever_Mod/Test/UE/Test/Plugins/Test/Content/Mohar/{StaticMeshes,Materials,Textures}`，游戏里挂载成`/Test/Mohar/...`(编辑器/PIE直接挂插件目录，`resource_paths`里要有`Forever_Mod/Test/UE/Test`或它的`Plugins`；打包版用`pak.bat`打的`Test.pak`)。搬家脚本`Forever_Mod/Test/UE/Test/Scripts/move_mohar.py`，只读校验`verify_mohar.py`。
-- `MoharBase`的父材质`BasicAlign`仍在主工程`/Game/Asset/Common/Material/BasicAlign`，迷你工程`Content/Asset/Common/Material/`里放了一份拷贝只为编辑/cook时能解析，不进pak，运行时用主程序那份；主工程改了`BasicAlign`的参数/开关要把这份拷贝也更新。其余三个材质的父材质是引擎`InterchangeAssets`插件里的。
+- `MoharBase`的父材质是插件自己的`/Test/Mohar/Materials/M_MoharGround`(2026-12-16 起，原来借用主程序的`BasicAlign`)：只做顶面投影，世界XY按每实例数据0/1(地块旋转的cos/sin，同主程序外壳)转到地块方向，除以`TileSize`取UV，采样`Color`/`Normal`/`ORM`三个贴图参数。其余三个材质的父材质是引擎`InterchangeAssets`插件里的。
 
 ## MoharBuilding
 
@@ -35,7 +35,7 @@
 - **模板怎么生成的**：一次性脚本(不在仓库里)把模型的近水平面栅格化成"每格有哪些高度的面"、把墙/栏杆/门扇体素化当阻挡，从北侧地面按"台阶≤46cm、净高≥1.6m"泛洪出可达区域；房间和导航节点在资产坐标里手写，每条导航线每100单位采样一次，必须全部落在可达面上才输出。模型或房间划分要改时照这个思路重做。
 - **房间全是`room_empty`**，挂在同一个`component_residence`下：模型自带陈设，不让`room_flat`再摆家具；房间只划分范围(触发盒)、当导航终点。因此这栋楼不提供居住容量。
 - 每层的`FloorAssetSpec::buildShell`由`MOHAR_FLOOR1..4_BUILD_SHELL`控制，**都是false**(框架不画墙壁/地板/天花板，房间和Room碰撞盒照常生成)；核对某层范围时把那一层临时改成true。
-- **gap材质**：`MOHAR_GAP_MATERIAL`=`/Test/Mohar/Materials/MoharBase`(父`BasicAlign`，`TileSize`=3000)。贴图`T_MoharBase_{B,N,ORM}`(2048²)是从模型图集`mohar_texture_1/3/2`里底座顶面那块UV(列5168~6840、行2254~4264)的中间裁出世界里25000×25000资产单位的一块，缩到1024²再2×2镜像拼成无缝(法线镜像时对应通道取反)；一张贴图代表50000资产单位，0.06缩放下是30m。原图集的金属通道恒为255，铺石不该是金属，ORM的B通道置0。
+- **gap材质**：`MOHAR_GAP_MATERIAL`=`/Test/Mohar/Materials/MoharBase`(父`M_MoharGround`，`TileSize`=3000)。贴图`T_MoharBase_{B,N,ORM}`(2048²)是从模型图集`mohar_texture_1/3/2`里底座顶面那块UV(列5168~6840、行2254~4264)的中间裁出世界里25000×25000资产单位的一块，缩到1024²再2×2镜像拼成无缝(法线镜像时对应通道取反)；一张贴图代表50000资产单位，0.06缩放下是30m。原图集的金属通道恒为255，铺石不该是金属，ORM的B通道置0。
 
 - Mohar现在只有这一个建筑mod在用(2026-12-07)：低密度住宅`building_residence_low`原来拷贝了这份布局，已经换成别墅模板，不用再两边同步。
 

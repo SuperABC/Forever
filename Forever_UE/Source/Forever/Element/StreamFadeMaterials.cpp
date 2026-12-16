@@ -18,7 +18,7 @@ namespace {
 		static const TMap<FString, const TCHAR*> dedicated = {
 			{ TEXT("/InterchangeAssets/gltf/M_Default"), TEXT("Gltf") }, // 引擎导入glTF用的父材质
 			{ TEXT("/Game/Asset/Characters/Mannequins/Materials/M_Mannequin"), TEXT("Mannequin") },
-			{ TEXT("/Game/Asset/Vehicle/M_VehicleLamp"), TEXT("VehicleLamp") },
+			{ TEXT("/Game/Asset/Vehicle/Material/M_VehicleLamp"), TEXT("VehicleLamp") },
 		};
 		const TCHAR* const* found = dedicated.Find(basePackage);
 		return found ? *found : nullptr;

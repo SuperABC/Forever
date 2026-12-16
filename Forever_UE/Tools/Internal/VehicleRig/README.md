@@ -122,7 +122,7 @@ $env:VEHICLE_WHEEL_RADIUS = "34.4"
 
 主程序只在亮度变化时调载具蓝图的 `SetLightBrightness(Brightness, Kinematic)` 事件(夜里且车在用 = 1，否则 0；远处的线路车 Kinematic = true)，灯怎么亮全在蓝图里，和路灯一样。现有载具蓝图里的灯由下面的流程生成：
 
-- 组件 `Lamps`：灯罩静态网格，挂 `CarMesh`，无碰撞、不投影。网格是**从原模型里拆出来的灯罩面**(复制一份沿法线外推 0.5cm)，按用途分槽，材质 `/Game/Asset/Vehicle/MI_VehicleLamp_<Head|Tail|Red|Green>`，自发光 = 颜色 × 强度 × 自定义图元数据第 0 位。
+- 组件 `Lamps`：灯罩静态网格，挂 `CarMesh`，无碰撞、不投影。网格是**从原模型里拆出来的灯罩面**(复制一份沿法线外推 0.5cm)，按用途分槽，材质 `/Game/Asset/Vehicle/Material/MI_VehicleLamp_<Head|Tail|Red|Green>`，自发光 = 颜色 × 强度 × 自定义图元数据第 0 位。
 - 组件 `SpotLight`(前大灯/着陆灯/探照灯)：挂 `CarMesh`，默认隐藏、不投影。
 - 事件图：`SetLightBrightness` → `Lamps.SetCustomPrimitiveDataFloat(0, Brightness)` → 每个 SpotLight `SetVisibility(Brightness > 0 且 不是 Kinematic)`。没有刹车灯。
 - 只给网格的线路车(火车，mod 没给蓝图，主程序拼车，不调事件)：灯罩面直接并进那个网格，用常亮的 `MI_VehicleLamp_<槽>Always`，白天环境亮看不出来，晚上显出来。

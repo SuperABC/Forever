@@ -4,7 +4,7 @@
 
 ## 水面mesh
 - `GenerateWater(map)`（由`AForeverFrameworkActor`在地形生成后调用一次）：整张图一个`ProceduralMeshComponent`（`OceanMesh`），共享顶点网格`(w+1)*(h+1)`，`map->GetWater(x,y).first`的格子写4个角Z=水位×1000（相邻格水位不同时后写覆盖），河流水面会倾斜，所以法线按面法线面积加权累加到顶点。无碰撞、不投影。
-- 材质：引擎Water插件的`Water_Material_CustomMesh`（`LoadObject`+`MaterialInstanceDynamic`）。`Content/Asset/Water/M_WaterSurface`是之前自建的水面材质，当前**不使用**。
+- 材质：引擎Water插件的`Water_Material_CustomMesh`（`LoadObject`+`MaterialInstanceDynamic`）。`Content/Asset/Terrain/Water/M_WaterSurface`是之前自建的水面材质，当前**不使用**。
 
 ## 每帧（`UpdateWaterParameters`）
 - **相机在地形表面以下(海底隧道里)不算在水里**(`ForeverWater::IsBelowTerrain`，`Map::SampleHeight`含1/16细化高度)：不开水下后处理、不隐藏水面，和玩家游泳判定同一规则。

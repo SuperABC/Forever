@@ -99,7 +99,7 @@ void ResidenceZone::Layout(int direction, const Quad& quad,
 	const float side = alongY ? quad.GetSizeY() : quad.GetSizeX(); // 大门所在那条边的长度
 
 	// 围墙/大门/内部道路字段是ZoneMod级别的(见zone_mod.h)，布局见zone_residence.md。
-	const string wallMesh = "/Game/Asset/Zone/Default/Mesh/Fence.Fence";
+	const string wallMesh = "/Game/Asset/Zone/Mesh/SM_Fence_Residence.SM_Fence_Residence"; // 砖柱+矮墙+铁艺栏杆，Tools/Internal/Props/fam_fence.py
 	// wallUnit必须匹配Fence资产的实际长度——BuildWallSegment按这个值换算每段实例的缩放
 	// 倍数，估大了铺出来的实例之间会留出明显空当。
 	constexpr float wallUnit = 0.2f;

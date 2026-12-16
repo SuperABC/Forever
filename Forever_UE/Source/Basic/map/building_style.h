@@ -26,4 +26,20 @@ namespace building_style {
 	void SetPavement(BuildingMod& building, const char* material);
 	// 同时给几个标签登记同一种材质，标签用空格分开。
 	void Set(BuildingMod& building, const char* tags, const char* material);
+
+	// 楼梯、坡道、电梯轿厢网格(Content/Asset/Building/Mesh，Tools/Internal/Props/fam_parts.py 生成)。
+	enum class Stair { Residence, Office, Commerce, Villa, Industrial };   // 折返楼梯
+	enum class LineStair { None, Residence, Villa, Public };               // 直跑楼梯，None=用折返楼梯
+	enum class Ramp { Concrete, Epoxy };
+	enum class Cabin { Residence, Office, Glass, Public };
+	struct Parts {
+		Stair stair = Stair::Residence;       // 地上各层的折返楼梯
+		LineStair line = LineStair::None;     // 不是None时地上各层改用直跑楼梯
+		Stair basement = Stair::Industrial;   // 地下各层(车库)的楼梯
+		Ramp ramp = Ramp::Concrete;
+		Cabin cabin = Cabin::Residence;
+	};
+	// 在Layout最后调用(楼层模板、floorHeights、AssignElevator都设好以后)：填每层的stairMeshPath/rampMeshPath和每台
+	// 电梯的cabinMeshPath。楼梯按这一层的层高选级数档：≤4.5m 22级，4.5~6.5m 34级，再高52级(级高都在14~19cm)。
+	void ApplyParts(BuildingMod& building, const Parts& parts);
 }

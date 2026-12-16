@@ -138,6 +138,8 @@ void OfficeHighBuilding::Layout(int& direction, const Quad& quad,
 	if (!lFaces.empty() && GetRandom(2) == 0) {
 		direction = lFaces[GetRandom(static_cast<int>(lFaces.size()))];
 		LayoutL(direction, officeFloors);
+		// 花岗岩折返楼梯(玻璃栏板)，地下车库用工业楼梯、环氧坡道 + 木饰面轿厢。
+		building_style::ApplyParts(*this, { building_style::Stair::Office, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Epoxy, building_style::Cabin::Office });
 		yard::Decorate(*this, quad, direction, "preset_common_lshape_fg+-", yard::Style::Office);
 		return;
 	}
@@ -146,6 +148,8 @@ void OfficeHighBuilding::Layout(int& direction, const Quad& quad,
 	int resolvedDirection = ResolvePreferredDirection(preferredDirection, boundaryRoads);
 	if (resolvedDirection >= 0) direction = resolvedDirection;
 	LayoutTower(direction, officeFloors);
+	// 同上。
+	building_style::ApplyParts(*this, { building_style::Stair::Office, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Epoxy, building_style::Cabin::Office });
 	yard::Decorate(*this, quad, direction, "preset_office_t_fg+-", yard::Style::Office);
 }
 

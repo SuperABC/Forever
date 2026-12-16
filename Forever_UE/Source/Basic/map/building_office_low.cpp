@@ -113,6 +113,8 @@ void OfficeLowBuilding::Layout(int& direction, const Quad& quad,
 	AssignFloor(layers, "preset_office_circle_fr", direction);
 	for (int slot = 0; slot < 4; slot++) AssignRoomTag(layers, slot, "terrace", "room_terrace", "component_empty", 0);
 	layers++;
+	// 花岗岩折返楼梯(玻璃栏板)，地下车库用工业楼梯、环氧坡道(没有电梯)。
+	building_style::ApplyParts(*this, { building_style::Stair::Office, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Epoxy, building_style::Cabin::Office });
 	yard::Decorate(*this, quad, direction, "preset_office_circle_fg+-", yard::Style::Office);
 }
 

@@ -6,7 +6,7 @@
 
 - `prepare_terrain_textures.py`：把层贴图设成运行时能直接拼进数组的格式(最大1024、不流送、漫反射BC7/法线BC5/遮罩BC7)，并校验源图是方形2的幂且≥1024。已经符合的不会重新保存。
   按资产名后缀识别角色：`_B`/`_D`/`Diffuse` 漫反射，`_N`/`Normal` 法线，`_ORM`/`Roughness` 遮罩。用法见脚本头部，**各工程的 `pak.bat` 在 cook 前自动跑它**：
-  `Forever_UE/pak.bat` 处理 `/Game/3rdParty/Megascans/Terrain` 和 `/Game/Asset/Terrain/Plain`；`Forever_Mod/*/UE/*/pak.bat` 处理 `/<插件名>/TerrainLayers`(目录不存在就跳过)。
+  `Forever_UE/pak.bat` 处理 `/Game/Asset/Terrain/Mods` 和 `/Game/Asset/Terrain/Plain`；`Forever_Mod/*/UE/*/pak.bat` 处理 `/<插件名>/TerrainLayers`(目录不存在就跳过)。
   编辑器/PIE 不经过 pak.bat：`TerrainMaterialBuilder` 发现层贴图属性不对会在内存里按同样规则自动改(不存盘，打 `LogTerrainMaterial` Warning)——**规则在 `PrepareTextureInEditor`(TerrainMaterialBuilder.cpp)和本脚本各有一份，改一边要同步另一边**。
   新增地形层贴图：放进这些目录(或在 pak.bat 里加目录)，贴图名按后缀约定。注意 `-script="..."` 里的路径要用正斜杠(`\U` 会被当转义)。
 

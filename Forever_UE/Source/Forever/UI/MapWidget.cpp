@@ -762,8 +762,11 @@ void UMapWidget::UpdatePlayerMarker() {
 	const FVector2D markerPos = WorldToLocal(location.X, location.Y);
 
 	if (UCanvasPanelSlot* slot = Cast<UCanvasPanelSlot>(PlayerMarker->Slot)) {
-		// Alignment(0.5,0.5)：SetPosition摆的是标记自己的中心点。
+		// Alignment(0.5,0.5)：SetPosition摆的是标记自己的中心点。尺寸固定48像素(贴图T_PlayerArrow是128的，
+		// 箭头周围留了白描边和阴影)，不跟着设计器里的值走。
 		slot->SetAlignment(FVector2D(0.5f, 0.5f));
+		slot->SetAutoSize(false);
+		slot->SetSize(FVector2D(kPlayerMarkerSize, kPlayerMarkerSize));
 		slot->SetPosition(markerPos);
 	}
 	PlayerMarker->SetRenderTransformAngle(pawn->GetActorRotation().Yaw);

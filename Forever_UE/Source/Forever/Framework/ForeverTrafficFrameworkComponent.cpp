@@ -1599,7 +1599,7 @@ void UForeverTrafficFrameworkComponent::BuildPiers(Map* map, Traffic* traffic) {
 
 	// 桥墩和轨道共用trackMeshInstances(同一套ISM缓存)；清实例由BuildTracks开头统一做，所以必须在它之后调用。
 	// mesh空串=Asset/Common默认圆柱。
-	const std::string defaultMesh = "/Game/Asset/Common/Mesh/Cylinder.Cylinder";
+	const std::string defaultMesh = "/Game/Asset/Roadnet/Pier/Cylinder.Cylinder";
 	for (auto& [routeName, route] : traffic->GetRoutes()) {
 		if (!route) continue;
 		int32 pierCount = 0;
@@ -1608,7 +1608,7 @@ void UForeverTrafficFrameworkComponent::BuildPiers(Map* map, Traffic* traffic) {
 			if (!ism || !ism->GetStaticMesh()) continue;
 
 			// 墩底贴地形(水面不管，取到的就是水底)，墩顶贴请求点高度；太矮的Core已经过滤。
-			float baseZ = map->SampleHeight(pier.x, pier.y);
+			const float baseZ = PierPlacer::BaseZ(map, pier); // 墩一圈的最低地形再往下埋(Core/map/pier.h)
 			float height = (pier.topZ - baseZ) * TRAFFIC_WORLD_SCALE;
 			if (height <= 0.f) continue;
 

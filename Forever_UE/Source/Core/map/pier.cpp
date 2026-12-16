@@ -12,6 +12,8 @@ namespace {
 	// 桥墩选位参数(地图单位，1=10m)。
 	constexpr float PIER_SPACING_STEP = 0.5f;   // 墩距一档=5m
 	constexpr float PIER_MIN_HEIGHT = 0.05f;    // 墩顶离地不足0.5m(贴地/隧道内/过山抬升段)不放墩
+	constexpr float PIER_BURY = 0.1f;           // 墩底在最低地形下面再埋这么深(1m)
+	constexpr int PIER_GROUND_SAMPLES = 8;      // 墩底取墩一圈这么多个点加中心点的最低地形
 	constexpr float PIER_SAMPLE_STEP = 0.25f;   // 障碍线按这个间距采样成折线
 
 	float PointSegmentDistSq(float px, float py, float ax, float ay, float bx, float by) {
@@ -54,6 +56,15 @@ bool PierPlacer::HitsObstacle(const Obstacle& obstacle, float x, float y, float 
 	return false;
 }
 
+float PierPlacer::BaseZ(const Map* map, const Pier& pier) {
+	float ground = map->SampleHeight(pier.x, pier.y);
+	for (int k = 0; k < PIER_GROUND_SAMPLES; k++) {
+		float angle = 6.2831853f * k / PIER_GROUND_SAMPLES;
+		ground = min(ground, map->SampleHeight(pier.x + pier.radius * cos(angle), pier.y + pier.radius * sin(angle)));
+	}
+	return ground - PIER_BURY;
+}
+
 void PierPlacer::PlaceAlongChains(Map* map, const PierRequest& request, const vector<vector<Connection>>& chains,
 	const function<bool(float, float)>& blocked, vector<Pier>& out) {
 	float minSpacing = max(request.minSpacing, PIER_SPACING_STEP);
@@ -88,8 +99,17 @@ void PierPlacer::PlaceAlongChains(Map* map, const PierRequest& request, const ve
 				if (needPier && blocked(x, y)) continue;
 				if (needPier) {
 					Pier pier;
-					pier.x = x; pier.y = y; pier.topZ = z; pier.radius = request.radius; pier.mesh = request.mesh;
-					out.push_back(std::move(pier));
+					pier.x = x; pier.y = y; pier.radius = request.radius; pier.mesh = request.mesh;
+					// 墩顶：链上该点再减去墩半径内桥面的最大落差(平头墩顶在坡上，边缘也不冒出路面)。
+					float drop = 0.f;
+					for (float ds : { -request.radius, request.radius }) {
+						if (s + d + ds < 0.f || s + d + ds > total) continue;
+						float px, py, pz;
+						pointAt(s + d + ds, px, py, pz);
+						drop = max(drop, z - pz);
+					}
+					pier.topZ = z - drop;
+					if (pier.topZ > map->SampleHeight(x, y)) out.push_back(std::move(pier));
 				}
 				s += d;
 				found = true;

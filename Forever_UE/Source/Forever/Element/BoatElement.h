@@ -150,7 +150,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
 	float wakeSpread = 70.f;
 
-	// 两个粒子系统。默认是/Game/Asset/Effects/NS_BoatFoam、NS_BoatSpray，换别的船可以填自己的；留空=不出这一种。
+	// 两个粒子系统。默认是/Game/Asset/Effects/Vehicle/NS_BoatFoam、NS_BoatSpray，换别的船可以填自己的；留空=不出这一种。
 	// 软引用、BeginPlay时才加载：打包版里引擎初始化阶段(构造类默认对象时)加载轻量Niagara系统会崩(2026-12-10 实测)。
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
 	TSoftObjectPtr<UNiagaraSystem> wakeFoamSystem;

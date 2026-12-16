@@ -22,12 +22,11 @@ mod 自己带的第三方资产不记在这里，记在那个 mod 的插件内�
 | Generic_Sedan_Car | [Generic Sedan Car](https://www.fab.com/listings/427e19dd-ca86-47cd-b1b2-0b0fd01d8853)（按材质/贴图和商品描述对应，Fab 上还有一个同名的 Leon Media Store 商品） | MMCWorks | CC-BY（2026-12-12 按商品页记，库记录待核对） | 可以，需署名 |
 | Historic_Medieval_Church_Ruin_Gate_Metal_Fence_01_xjurfet | [Historic Medieval Church Ruin Gate Metal Fence 01](https://www.fab.com/listings/7fbe46b7-0501-4932-9621-155d1bcb629c) | Quixel Megascans | Fab 标准（个人） | 可以 |
 | Low-poly_Airplane | [Low-poly Airplane](https://www.fab.com/listings/8ee27feb-43c9-4885-b12d-c32a37b76d72) | Max3d | Fab 标准（个人） | 可以 |
-| Megascans | 见下方"Megascans" | Quixel Megascans | Fab 标准（个人） | 可以 |
+| （不在本目录）地形表面贴图 | 见下方"Megascans 地形贴图" | Quixel Megascans | Fab 标准（个人） | 可以 |
 | Mossy_Tree | [Mossy Tree](https://www.fab.com/listings/a0036f6b-139f-4d75-adb1-c814d28d4c5e) | Ryoto Rio | CC-BY | 可以，需署名 |
 | PAZ_652 | [PAZ-652](https://www.fab.com/listings/aef21118-043a-4221-a954-06c598337d4e) | Romunql | CC-BY | 可以，需署名 |
 | Pineapple_grenade | [Pineapple grenade](https://www.fab.com/listings/ec00fc6d-bd90-4b64-9d3a-c02cf8d246c1) | Sousinho Games | Fab 标准（个人） | 可以 |
 | Realistic_Cow | Realistic Cow（Fab 链接、作者、许可待补；2026-12-08 牧场奶牛用，骨骼网格+原地动画） | 待补 | 待补 | 待核对 |
-| Retro_traffic_light | [Retro Traffic Light](https://www.fab.com/listings/07da7b39-d24e-4ed1-bb69-0e91a486121a) | Sssb | CC-BY | 可以，需署名 |
 | SM_ufekaevdw_tier_3 | [Modular Railway Track](https://www.fab.com/listings/014934a2-1772-4077-aadb-4f7850b57b3e)（Megascans ID ufekaevdw） | Quixel Megascans | Fab 标准（个人） | 可以 |
 | SciFiTram | [Flying futuristic train with uncleaned graffiti](https://www.fab.com/listings/711ba0bc-e8da-4c60-bc3f-706c09578249)（按贴图名 `4k_SciFi_tram_*` 和库里排除法对应） | Aroba | CC-BY | 可以，需署名 |
 | Soda_Can | [Soda Can](https://www.fab.com/listings/685c71b6-e33d-4262-9149-0a01787e0d85) | Dkalq Studio | CC-BY | 可以，需署名 |
@@ -36,9 +35,9 @@ mod 自己带的第三方资产不记在这里，记在那个 mod 的插件内�
 | Weapons_Free | [Weapons FREE - Low Poly 3D Models Pack](https://www.fab.com/listings/9939041c-a505-47f5-a636-ee51381787ea) | ithappy | Fab 标准（个人） | 可以 |
 | ZIL_130__body____Lowpoly | [ZIL 130 (body) / Lowpoly](https://www.fab.com/listings/7f73e571-0674-487d-81ae-643792e01617) | Romunql | CC-BY | 可以，需署名 |
 
-### Megascans
+### Megascans 地形贴图
 
-`Megascans/Terrain` 下是 Megascans 这一类的表面材质，各自对应 Fab 上的一个商品（按文件夹名里的 Megascans ID 搜到的）。它们在 Fab 上是 0 元、Fab 标准许可，可以免费商用、不用署名。2026-12-05 已全部领取到 Fab 库（页面没有版本选择，库里记为个人版，权利和专业版相同）。
+这些不在 `3rdParty` 目录里（2026-12-16 整理资产时搬走）：`Content/Asset/Terrain/Mods/<下表文件夹>` 是 Basic 地形 mod 用的表面贴图，`Content/Asset/Terrain/Plain` 是平原贴图，都是 Megascans 的表面材质，各自对应 Fab 上的一个商品（按文件夹名里的 Megascans ID 搜到的）。它们在 Fab 上是 0 元、Fab 标准许可，可以免费商用、不用署名。2026-12-05 已全部领取到 Fab 库（页面没有版本选择，库里记为个人版，权利和专业版相同）。
 
 | 文件夹 | Fab 商品 |
 |---|---|
@@ -49,6 +48,7 @@ mod 自己带的第三方资产不记在这里，记在那个 mod 的插件内�
 | Trampled_Beach_Sand_vmghdejo | [Trampled Beach Sand](https://www.fab.com/listings/b5ca1ba6-bda6-4092-80f3-2314d736f4be) |
 | Wet_Sand_rldapzp0 | [Wet Sand](https://www.fab.com/listings/f04cc2c7-7f74-4bf6-a1d5-18985120df92) |
 | Wild_Grass_pjvtR0 | [Wild Grass](https://www.fab.com/listings/450b522f-d419-4584-b669-a3166697c4d1) |
+| Plain（`Content/Asset/Terrain/Plain` 的三张贴图） | Dry Trampled Soil（Megascans ID wcivbfb，2K；导入记录里的 Fab 下载目录是 `e9c8521d-0d32-46ee-8607-bca13605159a`，商品链接待核对） |
 
 ## 署名清单（CC-BY 4.0）
 
@@ -60,7 +60,6 @@ mod 自己带的第三方资产不记在这里，记在那个 mod 的插件内�
 - "Generic Sedan Car" by MMCWorks, https://www.fab.com/listings/427e19dd-ca86-47cd-b1b2-0b0fd01d8853 , CC BY 4.0（已修改：前轮回正、重做骨架、调低材质反射）
 - "Mossy Tree" by Ryoto Rio, https://www.fab.com/listings/a0036f6b-139f-4d75-adb1-c814d28d4c5e , CC BY 4.0
 - "PAZ-652" by Romunql, https://www.fab.com/listings/aef21118-043a-4221-a954-06c598337d4e , CC BY 4.0
-- "Retro Traffic Light" by Sssb, https://www.fab.com/listings/07da7b39-d24e-4ed1-bb69-0e91a486121a , CC BY 4.0
 - "Flying futuristic train with uncleaned graffiti" by Aroba, https://www.fab.com/listings/711ba0bc-e8da-4c60-bc3f-706c09578249 , CC BY 4.0
 - "Soda Can" by Dkalq Studio, https://www.fab.com/listings/685c71b6-e33d-4262-9149-0a01787e0d85 , CC BY 4.0
 - "Trawler" by Romain Ferre, https://www.fab.com/listings/d9f54015-6ca4-4a51-91d2-c80bb16316bf , CC BY 4.0

@@ -4,14 +4,14 @@
 
 ## 已有资产(可复用，以后重定向其他动画不用重做 2~4 步)
 
-都在 `Content/Asset/Animation/X_Bot/`：
+都在 `Content/Asset/Characters/Animation/X_Bot/`：
 
 - `X_Bot`/`X_Bot_Skeleton`：从 Mixamo 下载的 X Bot(**With Skin**)，骨骼名是 `mixamorig:` 风格。
 - `IK_XBot`：X Bot 的 IK Rig(源)。
 - `IK_Mannequin`：Manny 的 IK Rig(目标，运行在 `SKM_Manny_Simple` 上)。
 - `RTG_NewRetargeter`：源 `IK_XBot` → 目标 `IK_Mannequin`，**目标姿势已对齐成 T 字**。
 
-重定向好的动画放在 `Content/Asset/Animation/Swim/`。
+重定向好的动画放在 `Content/Asset/Characters/Animation/Swim/`。
 
 ## 流程
 

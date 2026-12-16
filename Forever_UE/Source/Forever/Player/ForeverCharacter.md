@@ -48,9 +48,8 @@
 (+X前+Y右+Z上)的微调(当前往下5cm盖住下巴，按骨骼参考姿势转回骨骼坐标再叠加)，`avatarSize`默认30cm；
 旋转按head骨骼的参考姿势(`FAnimationRuntime::GetComponentSpaceTransformRefPose`+mesh相对旋转)把骨骼
 自己的朝向抵消掉，`avatarRotation`就变成相对角色本身的旋转——0时方块+X面朝角色正前方(正面)、+Z朝上，
-之后仍跟着head骨骼的动画一起动。然后再用`/Game/Asset/Common/Material/TextureStatic`建动态材质实例，把`avatarTexture`(现在所有人
-都是硬编码的`/Game/Asset/Characters/Avatar/default`)设进`Texture`参数。TextureStatic材质需要在编辑器里
-手动建(一个TextureSampleParameter2D `Texture`连Base Color)；还没建时保留Cube自带材质。已知效果：
+之后仍跟着head骨骼的动画一起动。然后再用头像材质`/Game/Asset/Characters/Avatar/M_Avatar`建动态材质实例，把`avatarTexture`(现在所有人
+都是硬编码的`/Game/Asset/Characters/Avatar/default`)设进`Texture`参数。M_Avatar只有一个TextureSampleParameter2D `Texture`连Base Color、固定粗糙度0.8，由`Tools/Internal/MiscMaterials/build_misc_materials.py`生成；还没建时保留Cube自带材质。已知效果：
 Cube每个面都是0-1 UV，6个面都显示头像；第一人称相机在方块内部，Cube单面渲染、从里面看不到，不挡视线。
 
 **按角色换贴图**：`SetAvatarTexture(UTexture2D*)`把贴图存进`avatarTexture`(UPROPERTY，运行时建的贴图靠它存活)并更新动态材质的`Texture`参数；动态材质实例`avatarMaterial`只建一次，`PlaceAvatar`(换身体网格时重复调用)沿用它和当前贴图。市民的头像由`ACitizenElement::Init`通过`UForeverAvatarSubsystem`设置，见`ForeverAvatarSubsystem.md`。

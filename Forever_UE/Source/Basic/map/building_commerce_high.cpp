@@ -75,6 +75,8 @@ void CommerceHighBuilding::Layout(int& direction, const Quad& quad,
 	const bool mall = frontage >= kMallMinFrontage && depth >= kMallMinDepth;
 	if (mall) LayoutMall(direction);
 	else LayoutCompact(direction);
+	// 米色石材折返楼梯，地下车库用工业楼梯、环氧坡道 + 观光玻璃轿厢。
+	building_style::ApplyParts(*this, { building_style::Stair::Commerce, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Epoxy, building_style::Cabin::Glass });
 	yard::Decorate(*this, quad, direction, mall ? "preset_commerce_mall_fg+-" : "preset_commerce_twinlane_fg+", yard::Style::Plaza);
 }
 

@@ -176,11 +176,11 @@ void CheckboardRoadnet::DistributeRoadnet(int width, int height,
 			road.AddPedestrianLane(side, LANE_WIDTH);
 		}
 		};
-	// 资产命名default_左车行_左停车_左人行_右车行_右停车_右人行(隧道内加_T)，见roadnet_jing.md。
+	// 资产命名default_左车行_左停车_左人行_右车行_右停车_右人行(隧道内加_t)，见roadnet_jing.md。
 	auto meshPathFor = [&](bool tunnel) -> string {
 		string suffix = to_string(currentLanes) + "_0_1_" + to_string(currentLanes) + "_0_1";
-		if (tunnel) suffix += "_T";
-		return "/Game/Asset/Roadnet/Default/Mesh/default_" + suffix + ".default_" + suffix;
+		if (tunnel) suffix += "_t";
+		return "/Game/Asset/Roadnet/Unit/Mesh/default_" + suffix + ".default_" + suffix;
 		};
 
 	// 开口落在某一侧时，这侧换用"该侧不含人行道"的资产(另一侧不变)，见JingRoadnet的同名lambda。
@@ -189,8 +189,8 @@ void CheckboardRoadnet::DistributeRoadnet(int width, int height,
 		string side0 = "default_" + lanes + "_0_0_" + lanes + "_0_1";
 		string side1 = "default_" + lanes + "_0_1_" + lanes + "_0_0";
 		// 资产名的左三位对应side0、右三位对应side1(同configureLanes)。
-		road.SetSidewalkFreeMesh(0, "/Game/Asset/Roadnet/Default/Mesh/" + side0 + "." + side0);
-		road.SetSidewalkFreeMesh(1, "/Game/Asset/Roadnet/Default/Mesh/" + side1 + "." + side1);
+		road.SetSidewalkFreeMesh(0, "/Game/Asset/Roadnet/Unit/Mesh/" + side0 + "." + side0);
+		road.SetSidewalkFreeMesh(1, "/Game/Asset/Roadnet/Unit/Mesh/" + side1 + "." + side1);
 		};
 
 	auto addControls = [](Road& road, const Node& n1, const Node& n2, float startSlope = 0.f, float endSlope = 0.f) {

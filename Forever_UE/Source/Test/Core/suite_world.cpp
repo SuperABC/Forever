@@ -335,6 +335,29 @@ namespace {
 		run.Check(badEdge == 0, "SampleHeight is continuous across element edges", to_string(badEdge) + " cells");
 	}
 
+	// 桥墩(公路+火车)：墩底PierPlacer::BaseZ埋在墩一圈和中心的最低地形下面(斜坡上不悬空)，墩顶高于墩底。
+	void CheckPiers(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		vector<Pier> piers = world.map->GetRoadPiers();
+		for (const auto& [routeName, route] : world.traffic->GetRoutes()) {
+			if (route) piers.insert(piers.end(), route->GetPiers().begin(), route->GetPiers().end());
+		}
+		int floating = 0, inverted = 0;
+		for (const Pier& pier : piers) {
+			const float base = PierPlacer::BaseZ(world.map, pier);
+			float ground = world.map->SampleHeight(pier.x, pier.y);
+			for (int k = 0; k < 8; k++) {
+				const float angle = 6.2831853f * k / 8;
+				ground = min(ground, world.map->SampleHeight(pier.x + pier.radius * cosf(angle), pier.y + pier.radius * sinf(angle)));
+			}
+			if (base > ground - 0.05f) floating++;
+			if (pier.topZ <= base) inverted++;
+		}
+		run.Metric("piers", static_cast<double>(piers.size()), "");
+		run.Check(floating == 0, "every pier bottom is buried below the lowest ground around it", to_string(floating) + " of " + to_string(piers.size()));
+		run.Check(inverted == 0, "every pier top is above its bottom", to_string(inverted) + " of " + to_string(piers.size()));
+	}
+
 	void CheckBuildings(TestWorld& world) {
 		TestRun& run = TestRun::Get();
 		int badHeights = 0, roomsWithoutBuilding = 0, buildings = 0;
@@ -861,6 +884,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckBuildings(world);
 	CheckElevators(world);
 	CheckTerrainSampling(world);
+	CheckPiers(world);
 	CheckVehicleConnectivity(world);
 	CheckStockedSlots(world);
 	CheckVehicleEdgeGeometry(world);

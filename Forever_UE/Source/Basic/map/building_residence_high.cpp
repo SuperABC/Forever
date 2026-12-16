@@ -101,6 +101,8 @@ void ResidenceHighBuilding::Layout(int& direction, const Quad& quad,
 	if (pick == 0) LayoutWing(direction, quad);
 	else if (pick == 1) LayoutTwin(direction, quad);
 	else LayoutArray(direction, quad);
+	// 水磨石折返楼梯，地下车库用工业楼梯、混凝土坡道 + 拉丝不锈钢轿厢。
+	building_style::ApplyParts(*this, { building_style::Stair::Residence, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Concrete, building_style::Cabin::Residence });
 	yard::Decorate(*this, quad, direction, groundTemplate, yard::Style::Garden);
 }
 
@@ -162,7 +164,7 @@ void ResidenceHighBuilding::LayoutTwin(int direction, const Quad& quad) {
 
 	// 地下1层停车库pg+；1楼fg+-、2楼fl+-各2个single(room_meeting党派会议室)+1个row(row切成400㎡的房间，1楼的row是餐厅，每个房间独立一个component_restaurant)；3楼起奇数楼fo+-、偶数楼fe+-，各4个row(联排)。电梯贯穿地下到顶层。
 	groundTemplate = "preset_residence_twin_fg+-";
-	AssignFloor(-1, "preset_residence_twin_pg+", direction); // 楼梯用默认的Stair_Return
+	AssignFloor(-1, "preset_residence_twin_pg+", direction); // 楼梯由Layout最后的building_style::ApplyParts统一填
 	AssignRoom(-1, 0, "room_parking", kComponent, kComponentId);
 	AssignParking(-1, 0, 0, 0.4f, { "car" });
 	AssignParking(-1, 0, 1, 0.4f, { "car" });
@@ -216,7 +218,7 @@ void ResidenceHighBuilding::LayoutArray(int direction, const Quad& quad) {
 	const std::string prefix = doubled ? "preset_residence_array2_" : "preset_residence_array_";
 
 	// 两层停车库：每份1个single(room_parking)，这一份的停车位矩形都归入它：地下2层pu+每份4个，
-	// 地下1层pg+-每份2个。楼梯用默认的Stair_Return。
+	// 地下1层pg+-每份2个。楼梯由Layout最后的building_style::ApplyParts统一填。
 	groundTemplate = prefix + "fg+-";
 	AssignFloor(-2, prefix + "pu+", direction);
 	AssignFloor(-1, prefix + "pg+-", direction);

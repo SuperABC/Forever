@@ -38,7 +38,7 @@
 	{
 		"rect": [0.7, 0, 0.45, -0.2, 0.75, 0, 0.45, 0.2],
 		"walls": [0, 1, 2, 3],
-		"wallTags": {"0":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"},"1":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"},"2":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"},"3":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"}},
+		"wallTags": {"1":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"},"2":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"},"3":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"}},
 		"windows": [
 			{
 				"direction": 3,
@@ -61,7 +61,7 @@
 			{
 				"direction": 0,
 				"positions": [
-					[0, 0.2, 0, 0, 0, 0.2, 1, 0],
+					[0, 0, 0, 0, 1, 0, 1, 0],
 				],
 			},
 		],

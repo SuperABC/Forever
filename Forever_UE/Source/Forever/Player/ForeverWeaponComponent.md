@@ -31,7 +31,7 @@
 - `ApplyRecoil`一次开火只踢一次(下一发的朝向)。`fire`取`GetActiveMuzzleWorldLocation`(没有模型退回摄像机位置)，`asset`取`GetActiveWeaponWorldLocation`(武器模型位置，没有退回角色位置)。
 - 没有飞行弹道/曳光线，枪口到命中点的光线以后由脚本放特效Change实现。
 
-命中点特效不再由C++放：`Resource/Story/weapon_*.script`每次开火在`hit`处`spawn_effect`枪击特效蓝图(`/Game/Asset/Effects/BP_BulletImpact`)，打墙/地面/市民都放。目前没有枪口火光的真实VFX资产。
+命中点特效不再由C++放：`Resource/Story/weapon_*.script`每次开火在`hit`处`spawn_effect`枪击特效蓝图(`/Game/Asset/Effects/Weapon/BP_BulletImpact`)，打墙/地面/市民都放。目前没有枪口火光的真实VFX资产。
 
 ### 武器模型和摆放：交给ForeverWeaponVisualComponent
 这个组件不生成/挂载武器模型：模型的生成、背在背后、瞄准时举到枪口位置都在`UForeverWeaponVisualComponent`，见`ForeverWeaponVisualComponent.md`。`WeaponMod::attachOffsetX/Y/Z`的含义是"瞄准时枪口摆放的位置"(角色本地，X前/Y右/Z上，cm)。开火判定仍然只读摄像机，不受模型影响。

@@ -102,6 +102,7 @@ class Asset:
         self.wall = False          # 背面有没有墙
         self.cut = 0.16            # 大面按这个间距切开，给顶点遮蔽留采样点
         self.solid_default = True
+        self.keep_origin = False   # True=不按包围盒把XY居中(Tools/Internal/Props 的红绿灯以灯杆底部为原点)
         self.xf = [Matrix.Identity(4)]
 
     # ---------------------------------------------------------------- 变换栈
@@ -773,7 +774,8 @@ def finish(a, dims=None, ao_samples=48):
         scale = Vector([(dims[i] or want[i]) / want[i] for i in range(3)])
         if any(abs(s - 1) > 0.08 for s in scale):
             print("  WARN %s natural size (%.3f, %.3f, %.3f) wanted %s" % (a.name, size[0], size[1], hi[2], dims))
-    m = Matrix.Diagonal((*scale, 1)) @ Matrix.Translation((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, 0))
+    shift = (0, 0, 0) if a.keep_origin else (-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, 0)
+    m = Matrix.Diagonal((*scale, 1)) @ Matrix.Translation(shift)
     bm.transform(m)
     lay = a.sharp                                       # 硬边：两侧面的允许平滑角取小的
     for e in bm.edges:

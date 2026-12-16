@@ -351,9 +351,18 @@ console.log('test_roadnet OK');
 	assert.strictEqual(ME.migrateModel(m).roads[0].asset, 'default');
 	ME.roadOf(m, r.id).asset = 'city';
 	assert.strictEqual(ME.exportRoadnet(m, null).output.roads[0].asset, 'city');
-	// 每个车道类型的资产id和lanes一致，单行道一侧车道为0
+	// 每个车道类型的资产id和lanes一致；编辑器只列两侧都有人行道的48种(每侧车行0~3、停车0/1，有停车必有车行，至少一侧有车行)，不重复
 	for (const p of ME.LANE_PRESETS) assert.strictEqual(p.id, p.lanes.join('_'));
+	assert.strictEqual(ME.LANE_PRESETS.length, 48);
+	assert.strictEqual(new Set(ME.LANE_PRESETS.map((p) => p.id)).size, 48);
+	for (const p of ME.LANE_PRESETS) {
+		for (const side of [p.lanes.slice(0, 3), p.lanes.slice(3)]) assert.ok(side[0] <= 3 && side[1] <= 1 && side[2] === 1 && !(side[1] && !side[0]), p.id);
+		assert.ok(p.forward > 0 || p.backward > 0, p.id);
+	}
+	// 原来的6种下标不变(0=默认双向2车道，4/5=两个方向的单向2车道)
+	assert.strictEqual(ME.LANE_PRESETS[0].id, '1_0_1_1_0_1');
+	assert.strictEqual(ME.LANE_PRESETS[4].forward, 2);
+	assert.strictEqual(ME.LANE_PRESETS[5].backward, 2);
 	const oneWay = ME.LANE_PRESETS.filter((p) => p.forward === 0 || p.backward === 0);
-	assert.strictEqual(oneWay.length, 2);
-	assert.ok(oneWay.some((p) => p.forward === 2) && oneWay.some((p) => p.backward === 2));
+	assert.ok(oneWay.some((p) => p.forward === 3) && oneWay.some((p) => p.backward === 1));
 }

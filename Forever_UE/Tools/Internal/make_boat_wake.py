@@ -1,6 +1,6 @@
 # 生成船尾水花的两个 Niagara 系统(ABoatElement 用，见 Source/Forever/Element/BoatElement.md"船尾水花")：
-#   /Game/Asset/Effects/NS_BoatFoam    低速就有：船尾水面翻起来的一小团白沫，颗粒大、飞不高、慢慢变大淡掉
-#   /Game/Asset/Effects/NS_BoatSpray   开快了才有：往后上方甩出去的一小团水花，颗粒小、飞得高、落回水面
+#   /Game/Asset/Effects/Vehicle/NS_BoatFoam    低速就有：船尾水面翻起来的一小团白沫，颗粒大、飞不高、慢慢变大淡掉
+#   /Game/Asset/Effects/Vehicle/NS_BoatSpray   开快了才有：往后上方甩出去的一小团水花，颗粒小、飞得高、落回水面
 # 两个都是"一次性的一小团"：第 0 秒喷出几颗、不循环。船每开过一小段距离，C++ 就在船尾水面放一团，放下后留在原地
 # (轻量发射器的粒子只能跟着自己的组件走，一个一直挂在船上的组件拖不出尾迹)，所以开过去身后是一道，开得越快放得越密。
 # 做法和 Test 坦克的排气烟一样(Forever_Mod/Test/UE/Test/Scripts/make_tank_blueprints.py 的 make_effects)：从引擎模板
@@ -12,7 +12,7 @@ import traceback
 
 import unreal
 
-PACKAGE_DIR = '/Game/Asset/Effects'
+PACKAGE_DIR = '/Game/Asset/Effects/Vehicle'
 asset_tools = unreal.ForeverAssetTools
 
 

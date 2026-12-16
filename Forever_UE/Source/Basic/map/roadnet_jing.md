@@ -47,7 +47,7 @@
   山体实心地形完全挡住看不见；消费方`ForeverTerrainFrameworkComponent::BuildLevel`的挖洞条件是
   "这个格子有hatch(不论地形类型，不只认`construction`)"，见该文件`.md`。挖洞宽度直接取`roads.back().GetTotalWidth()`，
   跟着这条路实际配好的车道宽度走，不用固定常量。
-- **隧道内路面用`_T`资产**：两端Z都<0的路段（以及三段拆分里的第三段平路）的mesh路径在`default_x_x_x`后加`_T`后缀（`meshPathFor(..., tunnel=true)`，如`default_1_0_1_1_0_1_T`），隧道口的引道和下坡仍用普通资产。
+- **隧道内路面用`_t`资产**：两端Z都<0的路段（以及三段拆分里的第三段平路）的mesh路径在`default_x_x_x`后加`_t`后缀（`meshPathFor(..., tunnel=true)`，如`default_1_0_1_1_0_1_t`），隧道口的引道和下坡仍用普通资产。
 - **`addRoad`的地面↔隧道过渡拆成三段Connection**：①`groundNode→flatNode`(长
   `TUNNEL_FLAT_APPROACH_LENGTH=1.5`，两端Z相同，`addControls`在两端Z相同时产出的曲线严格
   保持水平)；②`flatNode→splitNode`(真正的S形下坡)；③`splitNode→隧道`(两端同高，不需要
@@ -86,7 +86,7 @@
     时的语义一致。
 - **道路3D资产命名规则按车道数编码**：`meshPathFor`拼出
   `default_左车行_左停车_左人行_右车行_右停车_右人行`(六个数字，和`configureLanesEx`的
-  六个参数一一对应)，比如默认对称配置对应`default_1_0_1_1_0_1`，单行配置如左0右2对应`default_0_0_1_2_0_1`，对应资产已经在`Content/Asset/Meshes/`按这套命名放好。
+  六个参数一一对应)，比如默认对称配置对应`default_1_0_1_1_0_1`，单行配置如左0右2对应`default_0_0_1_2_0_1`，对应资产在`Content/Asset/Roadnet/Unit/Mesh/`按这套命名放好(`Tools/Internal/RoadUnit`生成)。
   `meshUnit`固定`0.5f`不随配置变化(假设所有变体资产按同一个物理长度制作，是美术资产层面
   的约定)。
 - **`lots`的`emplace_back`里margin的`{...}`必须显式写成`vector<float>{...}`**，不能用裸
@@ -134,6 +134,6 @@
   `FinishModRoadnets`导出符号，注册`JingRoadnet`)。
 
 ## 补充说明
-- **开口用的无人行道资产**：`addRoad`（以及`roadnet_checkboard`的同名lambda）建路后调`Road::SetSidewalkFreeMesh`：某侧有人行道就配“该侧人行数为0、其余不变”的资产。资产名左三位=side0、右三位=side1，所以side0版是名字里左人行为0的文件（如`default_1_0_1_1_0_1`的side0版是`default_1_0_0_1_0_1`），side1版是右人行为0的文件（`default_1_0_1_1_0_0`）；资产几何上side0=本地+Y(沿路方向的右手边)，命名要和几何一致，隧道内路段不配。资产在`Content/Asset/Roadnet/Default/Mesh/`，原点在各自横断面中心，渲染端自己补偿偏移，见`ForeverRoadnetFrameworkComponent.md`。
+- **开口用的无人行道资产**：`addRoad`（以及`roadnet_checkboard`的同名lambda）建路后调`Road::SetSidewalkFreeMesh`：某侧有人行道就配“该侧人行数为0、其余不变”的资产。资产名左三位=side0、右三位=side1，所以side0版是名字里左人行为0的文件（如`default_1_0_1_1_0_1`的side0版是`default_1_0_0_1_0_1`），side1版是右人行为0的文件（`default_1_0_1_1_0_0`）；资产几何上side0=本地+Y(沿路方向的右手边)，命名要和几何一致，隧道内路段不配。资产在`Content/Asset/Roadnet/Unit/Mesh/`，原点在各自横断面中心，渲染端自己补偿偏移，见`ForeverRoadnetFrameworkComponent.md`。
 - 隧道端(第二段hatch的t2端)传`endWallBottom=隧道端路面高度+TUNNEL_ROOF_CLEARANCE`(1=10m，资产房顶)加端墙，jing/checkboard/火车(route_train)/file(mouth，由编辑器写的wallFrom/wallTo决定)同理。
 两条路的路口(拐角)的缩进见roadnet_file.md"两条路的路口"一条，jing/checkboard同一份逻辑。

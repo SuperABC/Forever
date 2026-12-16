@@ -225,7 +225,7 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 
 ## 用mod提供特效蓝图
 
-> **2026-11-17更新**：手雷爆炸和枪击特效的蓝图已搬回主工程(`/Game/Asset/Effects/BP_GrenadeExplosion`、`BP_BulletImpact`，由`Forever_UE/Tools/Internal/make_effect_blueprints.py`生成)，
+> **2026-11-17更新**：手雷爆炸和枪击特效的蓝图已搬回主工程(`/Game/Asset/Effects/Weapon/BP_GrenadeExplosion`、`BP_BulletImpact`，由`Forever_UE/Tools/Internal/make_effect_blueprints.py`生成)，
 > Test迷你工程里的`BP_GrenadeExplosion`已删除。下面的做法仍然成立：mod自己的特效/弹射物蓝图继承主程序里的C++类(`AForeverExplosionEffect`特效、
 > 弹射物命中桥`UForeverProjectileBridgeComponent`已在2026-12-10删除，蓝图改用`UForeverChangeLibrary`直接执行Change或给脚本发事件，见`Forever_UE/Source/Forever/Mod/ForeverChangeLibrary.md`)，迷你工程里的`Scripts/make_grenade_effect.py`保留当作建蓝图的范例。
 

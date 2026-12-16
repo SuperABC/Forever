@@ -90,6 +90,8 @@ void BurgerFactoryBuilding::Layout(int& direction, const Quad& quad,
 
 	// 地上一整间汉堡车间(一条汉堡产线，见room_burger_factory)。
 	AssignFloor(0, kGround, direction);
+	// 工业楼梯(混凝土踏步、黄色钢管栏杆) + 混凝土坡道。
+	building_style::ApplyParts(*this, { building_style::Stair::Industrial, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Concrete, building_style::Cabin::Residence });
 	yard::Decorate(*this, quad, direction, kGround, yard::Style::Industry, 0.7f);
 	AssignRoom(0, 0, kFactoryRoom, kComponent, kComponentId);
 }

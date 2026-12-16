@@ -67,7 +67,7 @@ using namespace std;
 #define MOHAR_FLOOR3_BUILD_SHELL false
 #define MOHAR_FLOOR4_BUILD_SHELL false
 
-// 楼体和地块之间空隙的地面材质：从模型底座顶面的铺石贴图裁出来的(BasicAlign材质实例)，见building_mohar.md。
+// 楼体和地块之间空隙的地面材质：从模型底座顶面的铺石贴图裁出来的(M_MoharGround材质实例)，见building_mohar.md。
 #define MOHAR_GAP_MATERIAL "/Test/Mohar/Materials/MoharBase.MoharBase"
 
 int MoharBuilding::count = 0;

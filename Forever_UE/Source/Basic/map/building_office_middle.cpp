@@ -127,6 +127,8 @@ void OfficeMiddleBuilding::Layout(int& direction, const Quad& quad,
 	AssignFloor(layers, "preset_common_tshape_fr", direction);
 	for (int slot = 0; slot < 2; slot++) AssignRoomTag(layers, slot, "roof", "room_roof", "component_empty", 0);
 	layers++;
+	// 花岗岩折返楼梯(玻璃栏板)，地下车库用工业楼梯、环氧坡道 + 木饰面轿厢。
+	building_style::ApplyParts(*this, { building_style::Stair::Office, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Epoxy, building_style::Cabin::Office });
 	yard::Decorate(*this, quad, direction, withParking ? "preset_common_tshape_fg+-" : "preset_common_tshape_fg+", yard::Style::Office);
 }
 

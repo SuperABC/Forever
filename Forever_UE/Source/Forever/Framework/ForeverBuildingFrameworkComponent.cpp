@@ -44,26 +44,25 @@ UForeverBuildingFrameworkComponent::UForeverBuildingFrameworkComponent() {
 		cubeMesh = cubeFinder.Object;
 	}
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> stairFinder(
-		TEXT("/Game/Asset/Building/Mesh/Stair_Return.Stair_Return"));
-	if (stairFinder.Succeeded()) {
-		defaultStairMesh = stairFinder.Object;
-	}
+	// 默认楼梯/坡道/轿厢不在构造函数里加载(见GetDefaultStairMesh)。窗户不加载网格：它只是墙上的一个几何缺口(见ABuildingElement::BuildWallsForElement)。
+}
 
-	// 标准的100x100x100坡道。以前用的Ramp_2cm顶面在102(多出2%去够上一层的地板面)，现在坡道整体抬到地板面摆放
-	// (见ABuildingElement::BuildFloorSection)，不需要再多出那一截(2026-12-06)。
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> rampFinder(
-		TEXT("/Game/Asset/Building/Mesh/Ramp.Ramp"));
-	if (rampFinder.Succeeded()) {
-		defaultRampMesh = rampFinder.Object;
-	}
-	// 窗户不加载网格：它只是墙上的一个几何缺口(见ABuildingElement::BuildWallsForElement)。
+// mod没指定时的默认楼梯/坡道/轿厢(Tools/Internal/Props/fam_parts.py 生成；Basic的建筑用building_style::ApplyParts按种类和层高选)。
+// 第一次用到时才加载，不用ConstructorHelpers：构造函数里加载会让编辑器一启动就把这几个网格钉成常驻对象，
+// Tools/Internal/Props重新导入时删不掉旧网格。/Game/Asset整个目录都会烘焙。坡道顶面正好在100(整体抬到地板面摆放，见ABuildingElement::BuildFloorSection)。
+UStaticMesh* UForeverBuildingFrameworkComponent::GetDefaultStairMesh() {
+	if (!defaultStairMesh) defaultStairMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Asset/Building/Mesh/SM_Stair_Return_Residence_22.SM_Stair_Return_Residence_22"));
+	return defaultStairMesh;
+}
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> cabinFinder(
-		TEXT("/Game/Asset/Building/Mesh/Elevator.Elevator"));
-	if (cabinFinder.Succeeded()) {
-		defaultCabinMesh = cabinFinder.Object;
-	}
+UStaticMesh* UForeverBuildingFrameworkComponent::GetDefaultRampMesh() {
+	if (!defaultRampMesh) defaultRampMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Asset/Building/Mesh/SM_Ramp_Concrete.SM_Ramp_Concrete"));
+	return defaultRampMesh;
+}
+
+UStaticMesh* UForeverBuildingFrameworkComponent::GetDefaultCabinMesh() {
+	if (!defaultCabinMesh) defaultCabinMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Asset/Building/Mesh/SM_Cabin_Residence.SM_Cabin_Residence"));
+	return defaultCabinMesh;
 }
 
 void UForeverBuildingFrameworkComponent::EndPlay(const EEndPlayReason::Type EndPlayReason) {
@@ -192,6 +191,9 @@ void UForeverBuildingFrameworkComponent::PrewarmMeshes() {
 			for (const auto& [level, spec] : building->GetFloorSpecs()) {
 				if (!spec.assets.stairMeshPath.empty()) paths.Add(UTF8_TO_TCHAR(spec.assets.stairMeshPath.c_str()));
 				if (!spec.assets.rampMeshPath.empty()) paths.Add(UTF8_TO_TCHAR(spec.assets.rampMeshPath.c_str()));
+			}
+			for (const ElevatorSpec& elevator : building->GetElevators()) {
+				if (!elevator.cabinMeshPath.empty()) paths.Add(UTF8_TO_TCHAR(elevator.cabinMeshPath.c_str()));
 			}
 		}
 	}

@@ -294,7 +294,7 @@ namespace furnish {
 		if (!Dims(name)) return false;
 		const Rect r = Footprint(name, x, y, yaw);
 		if (r.x0 < 0.02f || r.y0 < 0.02f || r.x1 > W - 0.02f || r.y1 > D - 0.02f) return false;
-		if (z + Tall(name) > H - 0.15f) return false;
+		if (z + Tall(name) > H - kCeilingGap + 0.005f) return false; // 不埋进天花板顶板
 		for (const Rect& o : hung) if (r.Overlaps(o)) return false;
 		for (const Opening& window : windows) {
 			if (z >= window.z1 || z + Tall(name) <= window.z0) continue;
@@ -491,7 +491,7 @@ namespace furnish {
 	}
 
 	bool CeilingSign(Planner& p, const string& name, float x, float y, int yaw) {
-		return p.H <= 6.5f && p.HangAt(name, x, y, yaw, p.H - 0.19f - p.Tall(name));
+		return p.H <= 6.5f && p.HangAt(name, x, y, yaw, p.H - kCeilingGap - p.Tall(name));
 	}
 
 	// ---------------------------------------------------------------- 收尾

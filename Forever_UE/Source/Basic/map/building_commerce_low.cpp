@@ -117,6 +117,8 @@ void CommerceLowBuilding::Layout(int& direction, const Quad& quad,
 		AssignFloor(0, "preset_commerce_market_fg-", direction);
 		AssignRoom(0, 0, "room_market", kComponent, 0);               // 超市：一个大房间(room_market，不按tag)
 		ArrangeRow(0, 0, "room_warehouse", 300.f, kComponent, 0);   // 后排仓库
+		// 米色石材折返楼梯，地下车库用工业楼梯、环氧坡道(超市没有电梯)。
+		building_style::ApplyParts(*this, { building_style::Stair::Commerce, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Epoxy, building_style::Cabin::Residence });
 		yard::Decorate(*this, quad, direction, "preset_commerce_market_fg-", yard::Style::Plaza);
 		return;
 	}

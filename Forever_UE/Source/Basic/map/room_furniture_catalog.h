@@ -191,6 +191,7 @@ static const RoomFurnitureDims kRoomFurnitureCatalog[] = {
 	{ "CoolingRack", 0.650f, 0.550f, 1.800f },
 	{ "FlourSilo", 1.600f, 1.600f, 4.000f },
 	{ "MeatCart", 0.800f, 0.700f, 0.850f },
+	{ "GarageLight", 0.400f, 1.600f, 0.080f },
 	{ "WaitSeat4", 0.680f, 2.400f, 0.880f },
 	{ "WaitSeat3", 0.680f, 1.800f, 0.880f },
 	{ "WaitSeatDouble", 1.280f, 2.400f, 0.880f },

@@ -15,7 +15,7 @@
 - **蓝图自己拉数据**：同载具HUD(`WBP_TankHud`)，在Tick里调上面的函数更新控件，不做数据绑定。
 - **谁来开关**：`UForeverWeaponComponent`(见`Player/ForeverWeaponComponent.md`"HUD")。装备时按路径加载类(`UModWidgetLibrary::LoadWidgetClass`)，每帧看"有武器且角色正被玩家操控"决定显示还是关掉，经`AForeverPlayerController::ShowModWidget`/`CloseModWidget`，所有者是角色、非独占(不碰输入)。路径对应的蓝图不是`UWeaponHudWidget`子类时照样显示，只打一条Warning(读数函数用不了)。
 - **准星不再由`AForeverHUD`画**：原来的固定白十字删了，没配HUD的武器瞄准时没有准星。
-- **现有的HUD**：Basic五把(`/Game/Asset/UI/Weapon/WBP_{Pistol,Rifle,Shotgun,Sniper,Camera}Hud`)由`Forever_UE/Tools/Internal/make_weapon_huds.py`生成；Test mod的火箭筒(`/Test/RPG7/UI/WBP_RpgHud`)由`Forever_Mod/Test/UE/Test/Scripts/make_rpg_hud.py`生成(复用前者)。布局约定：弹药文字在右上角(右下角是手机)，换弹进度条在屏幕中心下方，准星层铺满屏幕、只在瞄准时显示。
+- **现有的HUD**：Basic五把(`/Game/Blueprint/UI/Weapon/WBP_{Pistol,Rifle,Shotgun,Sniper,Camera}Hud`)由`Forever_UE/Tools/Internal/make_weapon_huds.py`生成；Test mod的火箭筒(`/Test/RPG7/UI/WBP_RpgHud`)由`Forever_Mod/Test/UE/Test/Scripts/make_rpg_hud.py`生成(复用前者)。布局约定：弹药文字在右上角(右下角是手机)，换弹进度条在屏幕中心下方，准星层铺满屏幕、只在瞄准时显示。
 - **相机HUD重写`OnFire`**(2026-12-11)：瞄准时相机模型正常显示，**开火那一帧隐藏手上的相机模型**(照片里没有它)，并让屏幕全白再渐隐(快门闪白)。
   - 找手上那件：手上的武器是挂在角色根组件上的独立Actor，背着的挂在骨骼上(`ForeverWeaponVisualComponent`)，所以遍历`GetAttachedActors`，挂接父组件是根组件的那件`SetActorHiddenInGame(true)`。武器Actor的Actor级隐藏别处不用，不会冲突。
   - 恢复：`OnFire`把`HideFrames`设成2，Tick每帧减1，减到0那一帧把挂着的全部取消隐藏；界面关掉(Destruct，切武器、上车)时也全部取消隐藏。截屏读的是开火那一帧的画面，场景在界面Tick之前就提交渲染了，所以同一帧恢复本来也拍不到，2帧是留余量，相机只消失1~2帧。

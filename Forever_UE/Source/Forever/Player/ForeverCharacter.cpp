@@ -131,7 +131,7 @@ AForeverCharacter::AForeverCharacter()
 	if (avatarCubeFinder.Succeeded()) {
 		avatarMesh->SetStaticMesh(avatarCubeFinder.Object);
 	}
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> avatarMaterialFinder(TEXT("/Game/Asset/Common/Material/TextureStatic.TextureStatic"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> avatarMaterialFinder(TEXT("/Game/Asset/Characters/Avatar/M_Avatar.M_Avatar"));
 	if (avatarMaterialFinder.Succeeded()) {
 		avatarBaseMaterial = avatarMaterialFinder.Object;
 	}
