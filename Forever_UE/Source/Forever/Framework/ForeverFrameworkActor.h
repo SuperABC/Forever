@@ -91,6 +91,10 @@ public:
 	// 地图中心、地形生成之前用的出生位置(GameMode找出生点时地形还没生成)，见ForeverPlayerGameMode.cpp。
 	static FVector GetDefaultSpawnLocation();
 
+	// 开新局时用的地图长宽(地图元素)：config.json的map_size，没配置/不是2的整数次幂就用默认1024x1024。
+	// 读档不用它(地图大小来自存档)。资源界面的地图长宽下拉框用它显示当前值。
+	static void GetNewMapSize(int& width, int& height);
+
 	// 以下Ensure*Generated都幂等(已存在直接返回),只保证自己那一个域,不会调别的域/步骤,
 	// 依赖顺序由BuildGenerationStages保证。读档时按存档恢复,失败退回重新生成。
 	// 人口:假定map已生成。

@@ -1748,6 +1748,11 @@ namespace {
 	}
 }
 
+void AForeverFrameworkActor::GetNewMapSize(int& width, int& height)
+{
+	ResolveMapSize(width, height);
+}
+
 FForeverPendingLoad* AForeverFrameworkActor::FetchActiveLoad()
 {
 	if (!bActiveLoadFetched) {

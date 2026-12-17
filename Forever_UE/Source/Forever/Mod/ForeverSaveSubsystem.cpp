@@ -16,6 +16,7 @@
 #include "story/script.h"
 #include "common/registry.h"
 #include "common/json.h"
+#include "common/config.h"
 #include "Element/CitizenElement.h"
 #include "Element/VehicleElement.h"
 #include "populace/citizen.h"
@@ -206,7 +207,9 @@ catch (...) {
 bool UForeverSaveSubsystem::SaveWithDialog(FString& OutError) {
 	OutError.Reset();
 	FString path;
-	if (!ForeverDialog::SaveFile(TEXT("保存游戏"), kSaveFileFilter, TEXT("save.fsav"), path)) return false;
+	// 对话框默认打开配置里的save_path(资源界面"默认存档路径")，没配置就由系统决定；实际存到哪由玩家选。
+	const FString defaultDir = UTF8_TO_TCHAR(Config::GetSavePath().c_str());
+	if (!ForeverDialog::SaveFile(TEXT("保存游戏"), kSaveFileFilter, TEXT("save.fsav"), path, defaultDir)) return false;
 	if (FPaths::GetExtension(path).IsEmpty()) path += TEXT(".fsav");
 	return SaveToFile(path, OutError);
 }

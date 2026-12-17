@@ -180,7 +180,8 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
 - `<concept>_mods`条目里的`--seed N`：该mod自己的随机流种子，如`"building_residence_high --seed 7"`；不写=随机。实际用到的种子在开局时打到日志(`Random: ...`)，想复现就把它填回去。
 
 ## 地图大小
-- 顶层`"map_size"`：新开局的地图边长(地图元素，1元素=10m)。写一个数=正方形(`"map_size": 256`)，写`[宽,高]`=长方形；不是正整数或格式不对就告警当没配置。`Config::GetMapSize`只做格式解析，"必须是2的整数次幂"由`AForeverFrameworkActor`校验(不满足告警并用默认1024)。读档时地图大小来自存档，不受它影响。`WriteConfig`会原样写回。
+- 顶层`"map_size"`：新开局的地图边长(地图元素，1元素=10m)。写一个数=正方形(`"map_size": 256`)，写`[宽,高]`=长方形；不是正整数或格式不对就告警当没配置。`Config::GetMapSize`只做格式解析，"必须是2的整数次幂"由`AForeverFrameworkActor`校验(不满足告警并用默认1024)。读档时地图大小来自存档，不受它影响。`WriteConfig`会原样写回。配置界面Resource screen的地图长宽下拉框经`SetMapSize`改它。
+- 顶层`"screenshot_path"`：拍照(截屏)存放的文件夹，不写=`<项目>/Saved/Photos`。顶层`"save_path"`：点保存游戏时文件对话框默认打开的文件夹，不写=系统对话框自己的默认位置；实际存到哪完全由玩家在对话框里决定。两者相对路径同样相对configDir解析，`Get/SetScreenshotPath`、`Get/SetSavePath`读写(设空串=恢复默认，`WriteConfig`不写这个键)。它们只属于当前配置：不进存档，读档不改它们，换一份配置读进来就跟新配置走。
 
 ## 参数字符串读写（GetModArgs / SetModArgs）
 `GetModArgs/SetModArgs(conceptKey, modId[, args])`读写某个mod的整串参数（如`--path=x --skip`）。已启用的mod读写`conceptMods`；**未启用的读写内存暂存表`stashedModArgs`**（key=jsonKey+'

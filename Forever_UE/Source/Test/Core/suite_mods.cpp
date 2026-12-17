@@ -111,6 +111,37 @@ void RunModsSuite(const TestOptions& options) {
 		break;
 	}
 
+	// 截屏路径/默认存档路径/地图长宽：配置界面改了内存里的Config，WriteConfig要写回；设空串=恢复默认，不写这个键。
+	{
+		const string oldShot = Config::GetScreenshotPath(), oldSave = Config::GetSavePath();
+		int oldW = 0, oldH = 0;
+		const bool hadSize = Config::GetMapSize(oldW, oldH);
+		std::filesystem::create_directories(options.outDir);
+		const string dir = Config::GetConfigDir();
+		Config::SetScreenshotPath(dir + "/_shots");
+		Config::SetSavePath(dir + "/sub/../_saves/");
+		Config::SetMapSize(512, 128);
+		int w = 0, h = 0;
+		run.Check(Config::GetMapSize(w, h) && w == 512 && h == 128, "config: SetMapSize is read back by GetMapSize");
+		run.Check(Config::GetSavePath().find("..") == string::npos && Config::GetSavePath().back() != '/', "config: save path is stored normalized", Config::GetSavePath());
+		const string tmp = options.outDir + "/_paths_test.json";
+		auto readText = [&]() { ifstream in(tmp); return string((istreambuf_iterator<char>(in)), istreambuf_iterator<char>()); };
+		Config::WriteConfig(tmp);
+		string text = readText();
+		run.Check(text.find("\"screenshot_path\"") != string::npos && text.find("_shots") != string::npos, "config: screenshot_path is written back");
+		run.Check(text.find("\"save_path\"") != string::npos && text.find("_saves") != string::npos, "config: save_path is written back");
+		run.Check(text.find("512") != string::npos && text.find("128") != string::npos, "config: map_size from SetMapSize is written back");
+		Config::SetScreenshotPath("");
+		Config::SetSavePath("");
+		Config::WriteConfig(tmp);
+		text = readText();
+		run.Check(text.find("screenshot_path") == string::npos && text.find("save_path") == string::npos, "config: empty screenshot/save path is not written (default)");
+		remove(tmp.c_str());
+		Config::SetScreenshotPath(oldShot);
+		Config::SetSavePath(oldSave);
+		if (hadSize) Config::SetMapSize(oldW, oldH);
+	}
+
 	// 路径规范化：同一个目录的不同写法(带".."、结尾带斜杠、反斜杠、盘符小写)只算一个根，不会多出一条。
 	// 配置里已有的根本身也必须是规范写法(没有".."、没有反斜杠、结尾不带斜杠)。
 	{

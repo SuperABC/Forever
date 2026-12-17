@@ -8,7 +8,7 @@
 
 - 对话框返回的路径统一转成绝对路径（可能是相对引擎 Binaries 的）。
 - 都用 `IDesktopPlatform`（`Forever.Build.cs` 已经依赖 `DesktopPlatform`）；没有活跃顶层窗口时父窗口传 nullptr。
-- `SaveFile` 不检查文件是否已存在，由系统对话框自己提示覆盖。
+- `SaveFile` 不检查文件是否已存在，由系统对话框自己提示覆盖。可选的`defaultPath`=对话框一打开所在的文件夹(保存游戏传config.json的`save_path`)，空=系统自己决定。
 
 ## 依赖关系
 

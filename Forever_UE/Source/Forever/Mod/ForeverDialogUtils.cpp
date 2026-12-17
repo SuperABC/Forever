@@ -30,13 +30,13 @@ bool ForeverDialog::OpenFile(const FString& title, const FString& fileFilter, FS
 	return false;
 }
 
-bool ForeverDialog::SaveFile(const FString& title, const FString& fileFilter, const FString& defaultFileName, FString& outPath) {
+bool ForeverDialog::SaveFile(const FString& title, const FString& fileFilter, const FString& defaultFileName, FString& outPath, const FString& defaultPath) {
 	IDesktopPlatform* desktopPlatform = FDesktopPlatformModule::Get();
 	if (!desktopPlatform) return false;
 
 	TArray<FString> selected;
 	bool success = desktopPlatform->SaveFileDialog(
-		GetParentWindowHandle(), title, TEXT(""), defaultFileName, fileFilter, 0, selected);
+		GetParentWindowHandle(), title, defaultPath, defaultFileName, fileFilter, 0, selected);
 	if (success && selected.Num() > 0) {
 		outPath = FPaths::ConvertRelativePathToFull(selected[0]);
 		return true;

@@ -36,6 +36,8 @@ unsigned long long Config::globalSeed = 0;
 bool Config::hasMapSize = false;
 int Config::mapWidth = 0;
 int Config::mapHeight = 0;
+string Config::screenshotPath = "";
+string Config::savePath = "";
 unordered_map<string, vector<pair<string, string>>> Config::conceptMods = {};
 unordered_map<string, string> Config::stashedModArgs = {};
 unordered_map<string, vector<pair<string, string>>> Config::dllConceptIds = {};
@@ -158,6 +160,8 @@ void Config::ClearState() {
 	globalSeed = 0;
 	hasMapSize = false;
 	mapWidth = mapHeight = 0;
+	screenshotPath.clear();
+	savePath.clear();
 	conceptMods.clear();
 	stashedModArgs.clear();
 	dllConceptIds.clear();
@@ -273,6 +277,17 @@ void Config::ReadConfigFile(const string& path) {
 			mapWidth = w;
 			mapHeight = h;
 		}
+	}
+
+	// screenshot_path/save_path：文件夹路径，相对路径同样相对configDir；不写或写空串=用默认。
+	for (auto [key, target] : { make_pair("screenshot_path", &screenshotPath), make_pair("save_path", &savePath) }) {
+		const string text = root[key].AsString();
+		if (text.empty()) continue;
+		filesystem::path resolved(text);
+		if (resolved.is_relative()) {
+			resolved = filesystem::path(configDir) / resolved;
+		}
+		*target = NormalizePath(ToForwardSlashes(resolved.string()));
 	}
 
 	for (const auto& scriptPath : root["story_scripts"]) {
@@ -651,6 +666,28 @@ bool Config::GetMapSize(int& width, int& height) {
 	return hasMapSize;
 }
 
+void Config::SetMapSize(int width, int height) {
+	hasMapSize = true;
+	mapWidth = width;
+	mapHeight = height;
+}
+
+string Config::GetScreenshotPath() {
+	return screenshotPath;
+}
+
+void Config::SetScreenshotPath(const string& path) {
+	screenshotPath = path.empty() ? string() : NormalizePath(path);
+}
+
+string Config::GetSavePath() {
+	return savePath;
+}
+
+void Config::SetSavePath(const string& path) {
+	savePath = path.empty() ? string() : NormalizePath(path);
+}
+
 string Config::GetMainStoryScriptModName() {
 	return mainStoryScriptModName;
 }
@@ -933,6 +970,8 @@ void Config::WriteConfig(const string& path) {
 		sizeArr.append(JsonValue(mapHeight));
 		root["map_size"] = sizeArr;
 	}
+	if (!screenshotPath.empty()) root["screenshot_path"] = JsonValue(screenshotPath);
+	if (!savePath.empty()) root["save_path"] = JsonValue(savePath);
 
 	JsonValue storyArr(DATA_ARRAY);
 	for (const string& script : storyScriptPaths) {

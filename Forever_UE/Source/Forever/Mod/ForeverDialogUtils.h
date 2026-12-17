@@ -12,6 +12,6 @@ namespace ForeverDialog {
 	// 打开文件对话框，选中一个文件返回true。fileFilter格式如"Forever Save (*.fsav)|*.fsav"。
 	bool OpenFile(const FString& title, const FString& fileFilter, FString& outPath);
 
-	// 保存文件对话框，选中/输入一个文件名返回true(不检查文件是否已存在)。
-	bool SaveFile(const FString& title, const FString& fileFilter, const FString& defaultFileName, FString& outPath);
+	// 保存文件对话框，选中/输入一个文件名返回true(不检查文件是否已存在)。defaultPath=对话框一打开所在的文件夹，空=系统自己决定。
+	bool SaveFile(const FString& title, const FString& fileFilter, const FString& defaultFileName, FString& outPath, const FString& defaultPath = FString());
 }

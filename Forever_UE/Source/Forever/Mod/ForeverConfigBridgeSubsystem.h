@@ -91,6 +91,26 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Config")
 	void RemoveResourcePath(const FString& Path);
 
+	// 截屏路径/默认存档路径(config.json的screenshot_path/save_path)：空=默认。不进存档，跟当前配置走。
+	UFUNCTION(BlueprintCallable, Category = "Config")
+	FString GetScreenshotPath() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Config")
+	void SetScreenshotPath(const FString& Path);
+
+	UFUNCTION(BlueprintCallable, Category = "Config")
+	FString GetSavePath() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Config")
+	void SetSavePath(const FString& Path);
+
+	// 新开局的地图长宽(config.json的map_size，没配置时是默认值)。只影响开始新游戏，读档用存档里的地图。
+	UFUNCTION(BlueprintCallable, Category = "Config")
+	void GetMapSize(int32& OutWidth, int32& OutHeight) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Config")
+	void SetMapSize(int32 Width, int32 Height);
+
 	// ---- Story screen ----
 
 	UFUNCTION(BlueprintCallable, Category = "Config")

@@ -64,6 +64,16 @@ public:
 	// 顶层"map_size"(新开局的地图边长，单位=地图元素，1元素=10m)：写一个数=正方形，写[宽,高]=长方形；
 	// 没配置/格式不对返回false(不兜底默认值，由调用方决定)。只做格式解析(正整数)，2的整数次幂等业务约束由调用方校验。
 	static bool GetMapSize(int& width, int& height);
+	// 资源界面的地图长宽下拉框用：设了之后GetMapSize返回true，WriteConfig写回"map_size"。
+	static void SetMapSize(int width, int height);
+
+	// 顶层"screenshot_path"：拍照(截屏)存到的文件夹；没配置返回空串，由调用方用默认目录。
+	// 顶层"save_path"：点保存游戏时文件对话框默认打开的文件夹，实际存到哪由玩家在对话框里选；没配置返回空串。
+	// 两个都只跟当前配置走(换一份配置读进来就换成新配置的)，不进存档。设空串=恢复默认(不写进config.json)。
+	static std::string GetScreenshotPath();
+	static void SetScreenshotPath(const std::string& path);
+	static std::string GetSavePath();
+	static void SetSavePath(const std::string& path);
 
 	// 主线脚本=Story screen的story_scripts列表(按顺序)。列表为空就是没有主线脚本，不兜底。
 	static std::vector<std::string> GetMainStoryScriptPaths();
@@ -190,6 +200,8 @@ private:
 	static unsigned long long globalSeed;
 
 	static bool hasMapSize;
+	static std::string screenshotPath;
+	static std::string savePath;
 	static int mapWidth;
 	static int mapHeight;
 
