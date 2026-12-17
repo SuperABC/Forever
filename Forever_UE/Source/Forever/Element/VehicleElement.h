@@ -328,6 +328,8 @@ private:
 	void InputMove(const FInputActionValue& value);
 	void InputMoveStop(const FInputActionValue& value);
 	void InputLook(const FInputActionValue& value);
+	// 鼠标视角：先按玩家设置的灵敏度/Y轴反转换算，再走InputLook。手柄视角不经过这里。
+	void InputMouseLook(const FInputActionValue& value);
 	void InputBrakePressed();
 	void InputBrakeReleased();
 	void InputPrimaryPressed();

@@ -52,6 +52,8 @@ protected:
 
 	void Move(const FInputActionValue& value);
 	void Look(const FInputActionValue& value);
+	// 鼠标视角：先按玩家设置的灵敏度/Y轴反转换算(UForeverGameUserSettings::ApplyMouseLook)，再走Look。手柄视角不经过这里。
+	void MouseLook(const FInputActionValue& value);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USpringArmComponent> cameraBoom;

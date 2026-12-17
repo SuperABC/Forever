@@ -2,74 +2,81 @@
 
 #include "Framework/CoreGuard.h"
 #include "Framework/ForeverFrameworkActor.h"
+#include "Player/ForeverAudioDecode.h"
 #include "Player/ForeverVoiceSubsystem.h"
+#include "Settings/ForeverGameUserSettings.h"
 
 #include "Async/Async.h"
 #include "Components/AudioComponent.h"
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundClass.h"
+#include "Sound/SoundMix.h"
 
 #include "player/music.h"
 #include "player/player.h"
 
-// ---- UForeverPcmSoundWave ----
+namespace {
+	// 音轨组件的声音分类(中性：不受"世界声音"混音影响)、世界声音分类(项目默认声音分类，DefaultEngine.ini)、调世界音量的混音。
+	// 运行时才加载(不在构造函数里用ConstructorHelpers：编辑器里会被常驻，生成工具没法重建这些资产)。
+	const TCHAR* kTrackSoundClassPath = TEXT("/Game/Asset/Sound/Class/SC_Track.SC_Track");
+	const TCHAR* kWorldSoundClassPath = TEXT("/Game/Asset/Sound/Class/SC_World.SC_World");
+	const TCHAR* kVolumeMixPath = TEXT("/Game/Asset/Sound/Class/SM_Volume.SM_Volume");
+}
 
-void UForeverPcmSoundWave::Setup(TSharedPtr<const FForeverDecodedAudio, ESPMode::ThreadSafe> inAudio, double startSeconds, bool bInLoop) {
-	audio = inAudio;
-	NumChannels = audio ? audio->channels : 1;
-	SetSampleRate(static_cast<uint32>(audio ? audio->sampleRate : 44100));
+// ---- UForeverStreamSoundWave ----
+
+void UForeverStreamSoundWave::Setup(FForeverAudioStreamPtr inStream, int64 startFrame, bool bInLoop) {
+	stream = inStream;
+	NumChannels = stream ? stream->GetChannels() : 1;
+	SetSampleRate(static_cast<uint32>(stream ? stream->GetSampleRate() : 44100));
 	// 时长交给音频组件就会按它自己算的播放时间停，跳转后从中间开始就对不上了：按无限长处理，停由组件这边管。
 	Duration = INDEFINITELY_LOOPING_DURATION;
 	bLooping = false;
 	SoundGroup = SOUNDGROUP_Music;
-	int64 start = 0;
-	if (audio && audio->channels > 0) {
-		start = static_cast<int64>(FMath::Max(0.0, startSeconds) * audio->sampleRate) * audio->channels;
-		start = FMath::Min(start, audio->NumSamples());
-	}
-	cursor.store(start);
+	frameCursor.store(stream ? FMath::Clamp<int64>(startFrame, 0, stream->GetTotalFrames()) : 0);
 	bLoopPlayback.store(bInLoop);
 	bFinished.store(false);
 }
 
-double UForeverPcmSoundWave::GetPositionSeconds() const {
-	if (!audio || audio->channels <= 0 || audio->sampleRate <= 0) return 0.0;
-	return static_cast<double>(cursor.load()) / (static_cast<double>(audio->channels) * audio->sampleRate);
+double UForeverStreamSoundWave::GetPositionSeconds() const {
+	if (!stream || stream->GetSampleRate() <= 0) return 0.0;
+	return static_cast<double>(frameCursor.load()) / stream->GetSampleRate();
 }
 
-int32 UForeverPcmSoundWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) {
+int32 UForeverStreamSoundWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) {
 	// 音频线程。返回0时引擎补静音。
-	if (!audio || audio->pcm.Num() < 2 || NumSamples <= 0) return 0;
-	const int64 total = audio->NumSamples();
-	const int32 channels = FMath::Max(1, audio->channels);
-	int32 want = NumSamples - NumSamples % channels;
-	if (want <= 0) want = NumSamples;
-	OutAudio.SetNumUninitialized(want * 2);
+	if (!stream || NumSamples <= 0 || bFinished.load()) return 0;
+	const int32 channels = FMath::Max(1, stream->GetChannels());
+	const int32 wantFrames = NumSamples / channels;
+	if (wantFrames <= 0) return 0;
+	OutAudio.SetNumUninitialized(wantFrames * channels * 2);
 	int16* dst = reinterpret_cast<int16*>(OutAudio.GetData());
-	const int16* src = reinterpret_cast<const int16*>(audio->pcm.GetData());
 	int32 written = 0;
-	int64 position = cursor.load();
-	while (written < want) {
-		if (position >= total) {
-			if (bLoopPlayback.load()) position = 0;
-			else {
-				bFinished.store(true);
-				break;
-			}
+	int64 cursor = frameCursor.load();
+	while (written < wantFrames) {
+		const int32 got = stream->Read(dst + written * channels, wantFrames - written);
+		written += got;
+		cursor += got;
+		if (got > 0) continue;
+		// 到结尾了：循环就跳回开头接着解，否则之后只喂静音。
+		if (!bLoopPlayback.load() || cursor == 0) {
+			bFinished.store(true);
+			break;
 		}
-		const int64 count = FMath::Min<int64>(want - written, total - position);
-		FMemory::Memcpy(dst + written, src + position, count * 2);
-		written += static_cast<int32>(count);
-		position += count;
+		stream->Seek(0);
+		cursor = 0;
 	}
-	cursor.store(position);
+	frameCursor.store(cursor);
 	if (written == 0) {
 		OutAudio.Reset();
 		return 0;
 	}
-	OutAudio.SetNum(written * 2, EAllowShrinking::No);
-	return written;
+	OutAudio.SetNum(written * channels * 2, EAllowShrinking::No);
+	return written * channels;
 }
 
 // ---- UForeverMusicFrameworkComponent ----
@@ -86,41 +93,40 @@ void UForeverMusicFrameworkComponent::EndPlay(const EEndPlayReason::Type endPlay
 	playing.Reset();
 	cache.Reset();
 	cachedBytes = 0;
-	decoding.Reset(); // 还没解完的任务各自持有自己的数据，结果没人要了就随它释放
+	opening.Reset(); // 还没打开完的任务各自持有自己的数据，结果没人要了就随它释放
 	Super::EndPlay(endPlayReason);
 }
 
-UForeverMusicFrameworkComponent::FAudioPtr UForeverMusicFrameworkComponent::FindCached(const FString& fullPath) {
-	FCached* hit = cache.Find(fullPath);
-	if (!hit) return nullptr;
-	if (hit->stamp != IFileManager::Get().GetTimeStamp(*fullPath)) { // 文件改过：重新解码
-		cachedBytes -= hit->audio ? hit->audio->pcm.Num() : 0;
-		cache.Remove(fullPath);
-		return nullptr;
+void UForeverMusicFrameworkComponent::SetupTrackComponent(UAudioComponent* component) {
+	if (!bSoundAssetsLoaded) {
+		bSoundAssetsLoaded = true;
+		trackSoundClass = LoadObject<USoundClass>(nullptr, kTrackSoundClassPath);
+		worldSoundClass = LoadObject<USoundClass>(nullptr, kWorldSoundClassPath);
+		volumeMix = LoadObject<USoundMix>(nullptr, kVolumeMixPath);
+		if (!trackSoundClass || !worldSoundClass || !volumeMix) {
+			UE_LOG(LogTemp, Warning, TEXT("音乐：声音分类/混音资产缺失(%s、%s、%s)，音量设置不完整。"), kTrackSoundClassPath, kWorldSoundClassPath, kVolumeMixPath);
+		}
 	}
-	hit->lastUsed = ++useCounter;
-	return hit->audio;
+	component->bIsUISound = true;
+	if (trackSoundClass) component->SoundClassOverride = trackSoundClass;
 }
 
-void UForeverMusicFrameworkComponent::AddToCache(const FString& fullPath, FAudioPtr audio) {
-	if (!audio) return;
-	if (FCached* old = cache.Find(fullPath)) cachedBytes -= old->audio ? old->audio->pcm.Num() : 0;
-	FCached entry;
-	entry.audio = audio;
-	entry.stamp = IFileManager::Get().GetTimeStamp(*fullPath);
-	entry.lastUsed = ++useCounter;
-	cache.Add(fullPath, entry);
-	cachedBytes += audio->pcm.Num();
-	// 淘汰最久没用的(正在放的音轨自己持有一份共享指针，淘汰了也照常放完)。
-	while (cachedBytes > maxCachedBytes && cache.Num() > 1) {
-		FString oldest;
-		uint64 oldestUse = MAX_uint64;
-		for (const auto& [path, cached] : cache) {
-			if (path != fullPath && cached.lastUsed < oldestUse) { oldest = path; oldestUse = cached.lastUsed; }
-		}
-		if (oldest.IsEmpty()) break;
-		cachedBytes -= cache[oldest].audio ? cache[oldest].audio->pcm.Num() : 0;
-		cache.Remove(oldest);
+void UForeverMusicFrameworkComponent::ApplyWorldVolume() {
+	const UForeverGameUserSettings* settings = UForeverGameUserSettings::Get();
+	const float volume = settings ? settings->GetSoundVolume(UForeverGameUserSettings::kWorld) : 1.f;
+	if (volume == appliedWorldVolume) return;
+	if (!bSoundAssetsLoaded) {
+		bSoundAssetsLoaded = true;
+		trackSoundClass = LoadObject<USoundClass>(nullptr, kTrackSoundClassPath);
+		worldSoundClass = LoadObject<USoundClass>(nullptr, kWorldSoundClassPath);
+		volumeMix = LoadObject<USoundMix>(nullptr, kVolumeMixPath);
+	}
+	appliedWorldVolume = volume;
+	if (!worldSoundClass || !volumeMix) return;
+	UGameplayStatics::SetSoundMixClassOverride(this, volumeMix, worldSoundClass, volume, 1.f, 0.f, true);
+	if (!bMixPushed) {
+		UGameplayStatics::PushSoundMixModifier(this, volumeMix);
+		bMixPushed = true;
 	}
 }
 
@@ -167,7 +173,7 @@ void UForeverMusicFrameworkComponent::Start(const FString& track, double startSe
 			entry.bError = true; // 没有音频设备(-nosound)
 			return;
 		}
-		component->bIsUISound = true;
+		SetupTrackComponent(component);
 		component->OnAudioPlaybackPercentNative.AddWeakLambda(this, [this, track](const UAudioComponent*, const USoundWave*, float percent) {
 			if (FPlaying* current = playing.Find(track)) current->assetPosition = percent * current->duration;
 		});
@@ -180,44 +186,87 @@ void UForeverMusicFrameworkComponent::Start(const FString& track, double startSe
 		return;
 	}
 
-	// 文件：resource_paths里按文件名找，解码过的直接放，没解过的扔进线程池解，状态先是加载中。
+	// 文件：resource_paths里按文件名找。线程池里读盘(缓存里有就不读)、打开流式解码器、跳到起始位置，状态先是加载中。
 	const FString fullPath = ForeverAudioDecode::ResolveResourceFile(asset);
 	if (fullPath.IsEmpty()) {
 		warnOnce(asset, FString::Printf(TEXT("resource_paths里找不到音乐文件 %s"), *asset));
 		entry.bError = true;
 		return;
 	}
-	if (FAudioPtr cached = FindCached(fullPath)) {
-		BeginFilePlayback(track, entry, cached);
-		return;
+	FForeverAudioBytes cachedBytesPtr;
+	int64 knownFrames = 0;
+	const FDateTime stamp = IFileManager::Get().GetTimeStamp(*fullPath);
+	if (FCached* hit = cache.Find(fullPath)) {
+		if (hit->stamp == stamp) {
+			cachedBytesPtr = hit->bytes;
+			knownFrames = hit->totalFrames;
+			hit->lastUsed = ++useCounter;
+		}
+		else { // 文件改过：重新读
+			cachedBytes -= hit->bytes ? hit->bytes->Num() : 0;
+			cache.Remove(fullPath);
+		}
 	}
 	entry.bLoading = true;
-	entry.loadingPath = fullPath;
-	if (!decoding.Contains(fullPath)) {
-		ForeverAudioDecode::EnsureDecodersLoaded(); // vorbis动态库要在游戏线程先加载
-		decoding.Add(fullPath, Async(EAsyncExecution::ThreadPool, [fullPath]() -> FAudioPtr {
-			TSharedPtr<FForeverDecodedAudio, ESPMode::ThreadSafe> decoded = MakeShared<FForeverDecodedAudio, ESPMode::ThreadSafe>();
-			FString error;
-			if (!ForeverAudioDecode::DecodeFile(fullPath, *decoded, error)) {
-				UE_LOG(LogTemp, Warning, TEXT("音乐：解码失败 %s：%s"), *fullPath, *error);
+	ForeverAudioDecode::EnsureDecodersLoaded(); // vorbis动态库要在游戏线程先加载
+	opening.Add(track, Async(EAsyncExecution::ThreadPool, [fullPath, stamp, cachedBytesPtr, knownFrames, startSeconds]() -> TSharedPtr<FOpened, ESPMode::ThreadSafe> {
+		FForeverAudioBytes bytes = cachedBytesPtr;
+		if (!bytes) {
+			TSharedPtr<TArray<uint8>, ESPMode::ThreadSafe> loaded = MakeShared<TArray<uint8>, ESPMode::ThreadSafe>();
+			if (!FFileHelper::LoadFileToArray(*loaded, *fullPath)) {
+				UE_LOG(LogTemp, Warning, TEXT("音乐：读不了文件 %s"), *fullPath);
 				return nullptr;
 			}
-			return decoded;
-		}));
-	}
+			bytes = loaded;
+		}
+		FString error;
+		FForeverAudioStreamPtr stream = FForeverAudioStream::Open(bytes, FPaths::GetExtension(fullPath), knownFrames, error);
+		if (!stream) {
+			UE_LOG(LogTemp, Warning, TEXT("音乐：解码失败 %s：%s"), *fullPath, *error);
+			return nullptr;
+		}
+		stream->Seek(static_cast<int64>(FMath::Max(0.0, startSeconds) * stream->GetSampleRate()));
+		TSharedPtr<FOpened, ESPMode::ThreadSafe> opened = MakeShared<FOpened, ESPMode::ThreadSafe>();
+		opened->stream = stream;
+		opened->bytes = bytes;
+		opened->fullPath = fullPath;
+		opened->stamp = stamp;
+		opened->totalFrames = stream->GetTotalFrames();
+		return opened;
+	}));
 }
 
-void UForeverMusicFrameworkComponent::BeginFilePlayback(const FString& track, FPlaying& entry, FAudioPtr audio) {
+void UForeverMusicFrameworkComponent::BeginFilePlayback(const FString& track, FPlaying& entry, const FOpened& opened) {
 	entry.bLoading = false;
-	entry.duration = audio->duration;
-	UForeverPcmSoundWave* wave = NewObject<UForeverPcmSoundWave>(this);
-	wave->Setup(audio, entry.startSeconds, entry.bLoop);
+	entry.duration = opened.stream->GetDuration();
+	// 压缩文件进缓存(总帧数一起记下)，超了按最近使用淘汰(正在放的音轨自己的解码器持有一份，淘汰了也照常放完)。
+	if (FCached* old = cache.Find(opened.fullPath)) cachedBytes -= old->bytes ? old->bytes->Num() : 0;
+	FCached cached;
+	cached.bytes = opened.bytes;
+	cached.stamp = opened.stamp;
+	cached.totalFrames = opened.totalFrames;
+	cached.lastUsed = ++useCounter;
+	cache.Add(opened.fullPath, cached);
+	cachedBytes += opened.bytes->Num();
+	while (cachedBytes > maxCachedBytes && cache.Num() > 1) {
+		FString oldest;
+		uint64 oldestUse = MAX_uint64;
+		for (const auto& [path, item] : cache) {
+			if (path != opened.fullPath && item.lastUsed < oldestUse) { oldest = path; oldestUse = item.lastUsed; }
+		}
+		if (oldest.IsEmpty()) break;
+		cachedBytes -= cache[oldest].bytes ? cache[oldest].bytes->Num() : 0;
+		cache.Remove(oldest);
+	}
+
+	UForeverStreamSoundWave* wave = NewObject<UForeverStreamSoundWave>(this);
+	wave->Setup(opened.stream, static_cast<int64>(FMath::Max(0.0, entry.startSeconds) * opened.stream->GetSampleRate()), entry.bLoop);
 	UAudioComponent* component = UGameplayStatics::CreateSound2D(this, wave, 1.f, 1.f, 0.f, nullptr, false, false);
 	if (!component) {
 		entry.bError = true; // 没有音频设备(-nosound)
 		return;
 	}
-	component->bIsUISound = true;
+	SetupTrackComponent(component);
 	component->Play();
 	entry.bPausedApplied = false;
 	audioComponents.Add(track, component);
@@ -230,15 +279,8 @@ void UForeverMusicFrameworkComponent::TickComponent(float deltaTime, ELevelTick 
 	Player* player = framework ? framework->GetPlayer() : nullptr;
 	if (!player) return;
 	MusicTracks& music = player->GetMusic();
-
-	// 解完的文件放进缓存。
-	for (auto it = decoding.CreateIterator(); it; ++it) {
-		if (!it->Value.IsReady()) continue;
-		FAudioPtr decoded = it->Value.Get();
-		if (decoded) AddToCache(it->Key, decoded);
-		else warned.Add(it->Key);
-		it.RemoveCurrent();
-	}
+	ApplyWorldVolume();
+	const UForeverGameUserSettings* settings = UForeverGameUserSettings::Get();
 
 	// Core里已经没有的轨道(stop了)：停掉。
 	TArray<FString> names;
@@ -247,6 +289,7 @@ void UForeverMusicFrameworkComponent::TickComponent(float deltaTime, ELevelTick 
 		if (!music.Find(TCHAR_TO_UTF8(*name))) {
 			StopAudio(name);
 			playing.Remove(name);
+			opening.Remove(name);
 		}
 	}
 
@@ -258,17 +301,29 @@ void UForeverMusicFrameworkComponent::TickComponent(float deltaTime, ELevelTick 
 			entry = playing.Find(name);
 		}
 		if (!entry) continue;
+		entry->category = UTF8_TO_TCHAR(track.category.c_str());
 
-		// 在等异步解码的：解完(进了缓存)就开始放；解码失败就是出错。
-		if (entry->bLoading && !decoding.Contains(entry->loadingPath)) {
-			if (FAudioPtr cached = FindCached(entry->loadingPath)) BeginFilePlayback(name, *entry, cached);
-			else {
+		// 在等线程池打开解码器的：好了就开始放；打开失败就是出错。
+		if (entry->bLoading) {
+			TFuture<TSharedPtr<FOpened, ESPMode::ThreadSafe>>* future = opening.Find(name);
+			if (!future) {
 				entry->bLoading = false;
 				entry->bError = true;
+			}
+			else if (future->IsReady()) {
+				TSharedPtr<FOpened, ESPMode::ThreadSafe> opened = future->Get();
+				opening.Remove(name);
+				if (opened) BeginFilePlayback(name, *entry, *opened);
+				else {
+					entry->bLoading = false;
+					entry->bError = true;
+				}
 			}
 		}
 
 		UAudioComponent* component = audioComponents.FindRef(name);
+		// 音量：按音轨的声音类别从玩家设置里取，每帧设，拖音量条正在放的歌马上变。
+		if (component) component->SetVolumeMultiplier(settings ? settings->GetSoundVolume(entry->category) : 1.f);
 		if (component && !entry->bEnded && entry->bPausedApplied != track.paused) {
 			component->SetPaused(track.paused);
 			entry->bPausedApplied = track.paused;
@@ -279,7 +334,7 @@ void UForeverMusicFrameworkComponent::TickComponent(float deltaTime, ELevelTick 
 		if (entry->bError) status = MusicTracks::Status::Error;
 		else if (entry->bLoading) status = MusicTracks::Status::Loading;
 		else if (!entry->bEnded && !entry->bAssetSound) {
-			UForeverPcmSoundWave* wave = component ? Cast<UForeverPcmSoundWave>(component->Sound) : nullptr;
+			UForeverStreamSoundWave* wave = component ? Cast<UForeverStreamSoundWave>(component->Sound) : nullptr;
 			if (wave) position = wave->GetPositionSeconds();
 			if (wave && wave->IsFinished()) entry->bEnded = true;
 		}

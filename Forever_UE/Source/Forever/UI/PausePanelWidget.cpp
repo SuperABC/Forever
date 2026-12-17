@@ -4,6 +4,7 @@
 #include "Framework/CoreGuard.h"
 
 #include "Input/ForeverKeyBindingSubsystem.h"
+#include "UI/Settings/SettingsWidget.h"
 #include "Mod/ForeverSaveSubsystem.h"
 #include "Mod/ForeverModSubsystem.h"
 #include "Framework/ForeverFrameworkActor.h"
@@ -35,6 +36,7 @@ void UPausePanelWidget::NativeConstruct() {
 	if (LoadButton) LoadButton->OnClicked.AddDynamic(this, &UPausePanelWidget::HandleLoadClicked);
 	if (CloseButton) CloseButton->OnClicked.AddDynamic(this, &UPausePanelWidget::HandleCloseClicked);
 	if (ExitButton) ExitButton->OnClicked.AddDynamic(this, &UPausePanelWidget::HandleExitClicked);
+	if (SettingsButton) SettingsButton->OnClicked.AddDynamic(this, &UPausePanelWidget::HandleSettingsClicked);
 	if (MessageText) MessageText->SetVisibility(ESlateVisibility::Collapsed);
 }
 
@@ -152,6 +154,13 @@ void UPausePanelWidget::HandleSaveClicked() {
 	if (ok) ShowMessage(TEXT("已保存"), false);
 	else if (!error.IsEmpty()) ShowMessage(error, true);
 	// 取消对话框：什么都不提示。
+}
+
+void UPausePanelWidget::HandleSettingsClicked() {
+	// 游戏保持暂停；设置界面关掉后焦点回到暂停界面(它自己的开关键/Esc判断靠键盘焦点)。
+	USettingsWidget::Open(this, SettingsWidgetClass, [weakThis = TWeakObjectPtr<UPausePanelWidget>(this)]() {
+		if (UPausePanelWidget* panel = weakThis.Get()) panel->RefocusSelf();
+	});
 }
 
 void UPausePanelWidget::HandleLoadClicked() {

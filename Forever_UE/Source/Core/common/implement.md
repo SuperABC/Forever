@@ -75,8 +75,11 @@ type必须是两个小写英文词、同一个资源查和改同名，CoreTest(s
 - 不是单例，按需现场构造，构造函数直接收7个域指针(可以为空，缺的请求返回503)，只活一次调用。其中`society`/`story`/`traffic`目前没有请求用到，
   是预留的(以后查组织、线路之类的请求要用)，所以不从构造函数里删，免得那时UE层各构造点再改一遍：UE层的事件广播、`WorldStep::Step`、
   手机/小游戏界面每帧各自构造一个，见`Forever/Framework/ForeverStoryFrameworkComponent.md`等。
-- `SetScreenshotHandler`：Core看不到UE，截屏由`UForeverWeaponComponent`在相机开火时注入(`FScreenshotRequest`，存到`Config::GetScreenshotPath()`，没配置是`<项目>/Saved/Photos/`)。
+- `SetScreenshotHandler`：Core看不到UE，截屏由`UForeverWeaponComponent`在相机开火时注入(`FScreenshotRequest`，存到玩家设置里的截屏文件夹，没设置是`<项目Saved>/Photos/`，见`Forever/Settings/ForeverGameUserSettings.md`)。
 - `GetResponse()`返回成员的引用(跨DLL约定，见`handle.md`)，下一次请求之前有效。
+- **请求来源**(2026-12-17)：`RequestContext::source`，空=世界。`RequestSourceScope(request, 来源)`在一段作用域里给这个请求对象标上来源，
+  离开作用域(包括异常)恢复。现在只有`Phone::Loop`/`LoopHidden`用它把手机调app期间标成`kRequestSourcePhone`，放歌请求据此把音轨记成手机声音
+  (`Core/player/music.md`"声音类别")。直接收`RequestImplement*`：对象在没开RTTI的UE模块里构造，不能从`RequestHandle*`做`dynamic_cast`。
 
 ## 依赖关系
 

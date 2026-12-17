@@ -75,3 +75,7 @@ Cube每个面都是0-1 UV，6个面都显示头像；第一人称相机在方块
   控制旋转俯仰压到`deathCameraPitch`(-35°)、偏航按`deathOrbitSpeed`(10°/秒)绕圈，第三人称相机后处理饱和度在`deathDesaturateDuration`(2.5秒)内降到`deathSaturation`(0.15)。
   不可逆，这个Actor随后被撤掉，所以不做还原。参数都在`Death`分类里。
 - **入水阻力**：引擎Flying模式摩擦很小，冲刺入水(速度可达几千厘米/秒)会滑很久。游泳状态下水平速度超过`MaxFlySpeed`的部分按`swimOverspeedDecay`(默认8/秒，指数衰减)快速衰减，约半秒回到游泳速度。
+
+## 鼠标视角(2026-12-17)
+
+鼠标视角动作(`IA_MouseLook`)单独绑到`MouseLook`：先按玩家设置的灵敏度和Y轴反转换算(`UForeverGameUserSettings::ApplyMouseLook`)，再走原来的`Look`。手柄视角不经过它。见`Settings/ForeverGameUserSettings.md`。

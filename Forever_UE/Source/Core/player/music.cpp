@@ -5,13 +5,14 @@
 
 using namespace std;
 
-string MusicTracks::Play(const string& track, const string& asset, bool loop) {
+string MusicTracks::Play(const string& track, const string& asset, bool loop, const string& category) {
 	if (track.empty()) return "music: track name is empty";
 	if (asset.empty()) return "music: play needs an asset";
 	Track& entry = tracks[track];
 	entry = Track();
 	entry.asset = asset;
 	entry.loop = loop;
+	entry.category = category;
 	entry.generation = nextGeneration++;
 	return "";
 }
@@ -46,8 +47,8 @@ string MusicTracks::Seek(const string& track, double seconds) {
 	return "";
 }
 
-string MusicTracks::Apply(const string& op, const string& track, const string& asset, bool loop, double position) {
-	if (op == "play") return Play(track, asset, loop);
+string MusicTracks::Apply(const string& op, const string& track, const string& asset, bool loop, double position, const string& category) {
+	if (op == "play") return Play(track, asset, loop, category);
 	if (op == "pause") return Pause(track);
 	if (op == "resume") return Resume(track);
 	if (op == "stop") return Stop(track);

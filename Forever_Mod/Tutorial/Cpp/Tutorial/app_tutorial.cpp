@@ -18,7 +18,7 @@ const char* TutorialApp::GetName() {
 }
 
 void TutorialApp::Init(Canvas* canvas, RequestHandle* request) {
-	// 按键取自UE层的默认按键(ForeverKeyBindingSubsystem/KeyBindings.ini)，改了默认键要同步这里。
+	// 按键取自UE层的默认按键(ForeverKeyBindingSubsystem的默认键表)，改了默认键要同步这里。
 	pages = {
 		{ "步行与视角",
 			"WASD：移动\n鼠标：转动视角\nShift(按住)：冲刺\n空格：跳跃\nV：切换第一/第三人称\n"

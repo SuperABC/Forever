@@ -1,4 +1,5 @@
 #include "Element/VehicleElement.h"
+#include "Settings/ForeverGameUserSettings.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -756,7 +757,7 @@ void AVehicleElement::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	enhancedInput->BindAction(moveAction, ETriggerEvent::Completed, this, &AVehicleElement::InputMoveStop);
 	enhancedInput->BindAction(moveAction, ETriggerEvent::Canceled, this, &AVehicleElement::InputMoveStop);
 	enhancedInput->BindAction(lookAction, ETriggerEvent::Triggered, this, &AVehicleElement::InputLook);
-	enhancedInput->BindAction(mouseLookAction, ETriggerEvent::Triggered, this, &AVehicleElement::InputLook);
+	enhancedInput->BindAction(mouseLookAction, ETriggerEvent::Triggered, this, &AVehicleElement::InputMouseLook);
 	BindExitInput(enhancedInput); // Q：短按下车，被挡住时长按强制下车
 
 	UGameInstance* gameInstance = GetGameInstance();
@@ -796,6 +797,11 @@ void AVehicleElement::InputMoveStop(const FInputActionValue& value)
 void AVehicleElement::InputLook(const FInputActionValue& value)
 {
 	ControlLook(value.Get<FVector2D>());
+}
+
+void AVehicleElement::InputMouseLook(const FInputActionValue& value)
+{
+	InputLook(FInputActionValue(UForeverGameUserSettings::ApplyMouseLook(value.Get<FVector2D>())));
 }
 
 void AVehicleElement::InputBrakePressed() { if (!bRideMode) ControlBrake(true); }

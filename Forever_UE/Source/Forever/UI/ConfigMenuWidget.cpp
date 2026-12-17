@@ -5,6 +5,7 @@
 #include "StoryPanelWidget.h"
 #include "ModPanelWidget.h"
 #include "ResourcePanelWidget.h"
+#include "UI/Settings/SettingsWidget.h"
 #include "Mod/ForeverConfigBridgeSubsystem.h"
 #include "Mod/ForeverSaveSubsystem.h"
 
@@ -31,6 +32,9 @@ void UConfigMenuWidget::NativeConstruct() {
 	}
 	if (SaveConfigButton) {
 		SaveConfigButton->OnClicked.AddDynamic(this, &UConfigMenuWidget::HandleSaveConfigClicked);
+	}
+	if (SettingsButton) {
+		SettingsButton->OnClicked.AddDynamic(this, &UConfigMenuWidget::HandleSettingsClicked);
 	}
 	if (LoadConfigButton) {
 		LoadConfigButton->OnClicked.AddDynamic(this, &UConfigMenuWidget::HandleLoadConfigClicked);
@@ -157,4 +161,8 @@ void UConfigMenuWidget::HandleLoadGameClicked() {
 			FailureMessage->SetVisibility(ESlateVisibility::Visible);
 		}
 	}
+}
+
+void UConfigMenuWidget::HandleSettingsClicked() {
+	USettingsWidget::Open(this, SettingsWidgetClass, nullptr);
 }

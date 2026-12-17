@@ -1,4 +1,5 @@
 #include "Player/ForeverWeaponComponent.h"
+#include "Settings/ForeverGameUserSettings.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -30,7 +31,6 @@
 #include "UnrealClient.h"
 
 #include "common/registry.h"
-#include "common/config.h"
 #include "common/implement.h"
 #include "player/weapon.h"
 #include "story/event.h"
@@ -266,14 +266,14 @@ void UForeverWeaponComponent::FireCustom(AForeverCharacter* character) {
 		framework ? framework->GetPlayer() : nullptr);
 
 	// Post "screen capture"请求的执行者：存到截屏文件夹/<name>_<时间戳>.png，FScreenshotRequest在本帧渲染结束后写盘。
-	// 截屏文件夹=配置里的screenshot_path(资源界面"截屏路径")，没配置就是<项目>/Saved/Photos；每次拍照时现读，跟当前配置走。
+	// 截屏文件夹=玩家设置里的截屏路径(设置界面"文件"页)，没设置就是<项目Saved>/Photos；每次拍照时现读。
 	// 截图读的是视口渲染结果，UMG(Slate，包括武器HUD/取景框)本来就不在里面，不用另外隐藏界面。
 	// (2026-12-11删了截屏这一帧临时关AHUD的逻辑：准星已改成武器HUD画，AHUD只剩左上角测试用的生命值，拍进去不管。)
 	request.SetScreenshotHandler([](const string& name) -> string {
 		FString fileName = FString::Printf(TEXT("%s_%s.png"), UTF8_TO_TCHAR(name.c_str()),
 			*FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
-		const FString folder = Config::GetScreenshotPath().empty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Photos"))
-			: FString(UTF8_TO_TCHAR(Config::GetScreenshotPath().c_str()));
+		const UForeverGameUserSettings* settings = UForeverGameUserSettings::Get();
+		const FString folder = settings ? settings->GetScreenshotFolder() : UForeverGameUserSettings::GetDefaultScreenshotFolder();
 		FString path = FPaths::ConvertRelativePathToFull(FPaths::Combine(folder, fileName));
 		// 引擎默认在游戏线程同步压PNG+写盘(约250ms，第一次更久)。这里订阅截屏回调接管：引擎只做GPU回读，
 		// 拿到像素后马上返回，PNG压缩和写盘丢到线程池。回调是一次性的，用完立刻退订，不影响别处的截屏。

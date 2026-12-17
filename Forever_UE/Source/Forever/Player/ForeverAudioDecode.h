@@ -15,11 +15,11 @@ struct FForeverDecodedAudio {
 
 namespace ForeverAudioDecode {
 	// OGG的vorbis在Windows上是动态库：第一次解码之前要在游戏线程加载一次。重复调用没有开销。
-	void EnsureDecodersLoaded();
+	FOREVER_API void EnsureDecodersLoaded();
 
 	// 按扩展名(.wav/.ogg/.mp3，不分大小写)解码整个文件；只支持单声道/立体声。失败返回false并给出原因。
 	bool DecodeFile(const FString& fullPath, FForeverDecodedAudio& out, FString& error);
-	bool DecodeBytes(const TArray<uint8>& bytes, const FString& extension, FForeverDecodedAudio& out, FString& error);
+	FOREVER_API bool DecodeBytes(const TArray<uint8>& bytes, const FString& extension, FForeverDecodedAudio& out, FString& error);
 
 	bool DecodeWav(const TArray<uint8>& bytes, FForeverDecodedAudio& out, FString& error); // 16位PCM
 	bool DecodeOgg(const TArray<uint8>& bytes, FForeverDecodedAudio& out, FString& error); // 引擎VorbisAudioDecoder

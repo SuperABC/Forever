@@ -79,3 +79,7 @@
 
 - 依赖：`Core/traffic/vehicle.h`(`Vehicle`，不持有所有权)、`ChaosVehicles` 模块、`VehicleWheelFront/Rear`、`VehicleWheelAnimInstance`、`Input/ForeverKeyBindingSubsystem`(`ExitVehicle`/`Handbrake`/`MeetOption*`)、`Content/Blueprint/Player/Input/{IA_Move,IA_Look,IA_MouseLook,IMC_Default,IMC_MouseLook}`(与 `AForeverCharacter` 共用)。不依赖任何具体车型的骨骼网格资产。
 - 被谁依赖：`VehicleMod::blueprintPath`(指向蓝图子类)、`UForeverTrafficFrameworkComponent`(`LoadClass`+`SpawnActor`+`Init`+上下车)、`AVehicleCommandController`、`APlaneElement`/`ABoatElement` 子类。
+
+## 鼠标视角(2026-12-17)
+
+鼠标视角动作(`IA_MouseLook`)单独绑到`InputMouseLook`：先按玩家设置的灵敏度和Y轴反转换算(`UForeverGameUserSettings::ApplyMouseLook`)，再走原来的`InputLook`。手柄视角不经过它。见`Settings/ForeverGameUserSettings.md`。

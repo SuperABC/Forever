@@ -28,8 +28,7 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
   **内容类型不对也一样**(例如`dll_paths`里混进一个数字，`AsString()`会抛数据错误)：`ReadConfig`在自己里面接住，整份配置清空(`ClearState`)而不是留下读到一半的半份，原因记在`GetLastReadError()`(单行文字，带类别和config路径)并打一条Error日志。调用方本来就按"读完是空的"判定配置无效。`AddResourcePath`扫描目录用带`error_code`的迭代器，无权限的子目录跳过而不是抛`filesystem_error`。
   打不开"（可能路径错了，也可能另一个进程正独占持有，比如正在`WriteConfig`）和"JSON语法
   错误"这两种根因不同的情况——否则排查"为什么回退扫描了默认目录"时无法区分。调用方
-  （`ForeverModSubsystem`）据此决定要不要回退扫描默认目录(和`UForeverKeyBindingSubsystem`
-  读`KeyBindings.ini`的容错风格一致)。
+  （`ForeverModSubsystem`）据此决定要不要回退扫描默认目录。
 - **`AddDllPath`先预筛、再加载**(2026-11-25)——递归扫到的每个dll先用`ProbeModDll`(`Dependence/common/mod.h`)只读文件
   看导出表：没有导出任何`GetMod<Concepts>`的不是mod，直接跳过，**不`LoadLibrary`**。以前是"加载→问→不是就卸载"，
   无关dll的`DllMain`和全局构造在"问"之前就已经跑过了，`dll_paths`配到范围大的目录时有风险。mod自己的dll仍然要加载
@@ -180,8 +179,7 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
 - `<concept>_mods`条目里的`--seed N`：该mod自己的随机流种子，如`"building_residence_high --seed 7"`；不写=随机。实际用到的种子在开局时打到日志(`Random: ...`)，想复现就把它填回去。
 
 ## 地图大小
-- 顶层`"map_size"`：新开局的地图边长(地图元素，1元素=10m)。写一个数=正方形(`"map_size": 256`)，写`[宽,高]`=长方形；不是正整数或格式不对就告警当没配置。`Config::GetMapSize`只做格式解析，"必须是2的整数次幂"由`AForeverFrameworkActor`校验(不满足告警并用默认1024)。读档时地图大小来自存档，不受它影响。`WriteConfig`会原样写回。配置界面Resource screen的地图长宽下拉框经`SetMapSize`改它。
-- 顶层`"screenshot_path"`：拍照(截屏)存放的文件夹，不写=`<项目>/Saved/Photos`。顶层`"save_path"`：点保存游戏时文件对话框默认打开的文件夹，不写=系统对话框自己的默认位置；实际存到哪完全由玩家在对话框里决定。两者相对路径同样相对configDir解析，`Get/SetScreenshotPath`、`Get/SetSavePath`读写(设空串=恢复默认，`WriteConfig`不写这个键)。它们只属于当前配置：不进存档，读档不改它们，换一份配置读进来就跟新配置走。
+- 顶层`"map_size"`：新开局的地图边长(地图元素，1元素=10m)。写一个数=正方形(`"map_size": 256`)，写`[宽,高]`=长方形；不是正整数或格式不对就告警当没配置。`Config::GetMapSize`只做格式解析，"必须是2的整数次幂"由`AForeverFrameworkActor`校验(不满足告警并用默认1024)。读档时地图大小来自存档，不受它影响。`WriteConfig`会原样写回。配置界面Resource screen的地图长宽下拉框经`SetMapSize`改它。截屏路径、默认存档路径不在配置里，是UE的玩家设置(`Forever/Settings/ForeverGameUserSettings.md`)。
 
 ## 参数字符串读写（GetModArgs / SetModArgs）
 `GetModArgs/SetModArgs(conceptKey, modId[, args])`读写某个mod的整串参数（如`--path=x --skip`）。已启用的mod读写`conceptMods`；**未启用的读写内存暂存表`stashedModArgs`**（key=jsonKey+'

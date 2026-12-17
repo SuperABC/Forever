@@ -1,4 +1,5 @@
 #include "ForeverCharacter.h"
+#include "Settings/ForeverGameUserSettings.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -364,7 +365,7 @@ void AForeverCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	if (UEnhancedInputComponent* enhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
 		enhancedInput->BindAction(moveAction, ETriggerEvent::Triggered, this, &AForeverCharacter::Move);
 		enhancedInput->BindAction(lookAction, ETriggerEvent::Triggered, this, &AForeverCharacter::Look);
-		enhancedInput->BindAction(mouseLookAction, ETriggerEvent::Triggered, this, &AForeverCharacter::Look);
+		enhancedInput->BindAction(mouseLookAction, ETriggerEvent::Triggered, this, &AForeverCharacter::MouseLook);
 
 		if (UGameInstance* gameInstance = GetGameInstance()) {
 			if (UForeverKeyBindingSubsystem* keyBindings = gameInstance->GetSubsystem<UForeverKeyBindingSubsystem>()) {
@@ -921,6 +922,11 @@ void AForeverCharacter::Look(const FInputActionValue& value)
 		AddControllerYawInput(look.X * fovRatio);
 		AddControllerPitchInput(look.Y * fovRatio);
 	}
+}
+
+void AForeverCharacter::MouseLook(const FInputActionValue& value)
+{
+	Look(FInputActionValue(UForeverGameUserSettings::ApplyMouseLook(value.Get<FVector2D>())));
 }
 
 void AForeverCharacter::RestoreWeaponState(int32 slot, int32 magazineAmmo)

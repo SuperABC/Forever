@@ -1,7 +1,7 @@
 # ForeverAudioDecode（运行时音频解码）
 
-把原始音频文件整个解成16位有符号PCM(声道交错，`FForeverDecodedAudio`)。对话语音(`UForeverVoiceSubsystem`)和音乐
-(`UForeverMusicFrameworkComponent`)共用。全是纯函数，可以在线程池里调。
+把原始音频文件整个解成16位有符号PCM(声道交错，`FForeverDecodedAudio`)。对话语音(`UForeverVoiceSubsystem`)用，全是纯函数，可以在线程池里调。
+音乐(`UForeverMusicFrameworkComponent`)改成了流式解码，见`ForeverAudioStream.md`(两者的格式支持一样)。
 
 | 格式 | 实现 | 说明 |
 |---|---|---|
@@ -14,4 +14,4 @@
 `ResolveResourceFile(name)`：UTF-8文件名(可以是中文) → `Config::GetResourceFilePath` → UE的`FString`完整路径，找不到返回空串。
 Config的文件名索引是UTF-8的(见`Core/common/config.md`)。
 
-内存：整首解码，一首3分钟44.1kHz立体声约35MB。语音和音乐各自有按字节数的LRU缓存。
+内存：整段解码，对话语音很短不要紧(一首3分钟44.1kHz立体声约35MB，所以音乐不用这里)。语音有按字节数的LRU缓存。

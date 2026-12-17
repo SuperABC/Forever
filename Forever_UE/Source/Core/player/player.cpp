@@ -747,11 +747,12 @@ void PlayerSaveCodec::Save(const Player& player, const Map& map, SaveArchive& ar
 	w.U8(static_cast<uint8_t>(player.weather.type));
 	w.F64(static_cast<double>(player.weather.remainingMs));
 
-	// 音乐音轨：轨道名、资产、循环、暂停、进度(UE回写的实际进度)。段尾后加的，更早的存档没有它。
+	// 音乐音轨：轨道名、资产、声音类别、循环、暂停、进度(UE回写的实际进度)。段尾后加的，更早的存档没有它。
 	w.U32(static_cast<uint32_t>(player.music.tracks.size()));
 	for (const auto& [name, track] : player.music.tracks) {
 		w.Str(name);
 		w.Str(track.asset);
+		w.Str(track.category);
 		w.U8(track.loop ? 1 : 0);
 		w.U8(track.paused ? 1 : 0);
 		w.F64(track.position);
@@ -867,6 +868,7 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 				string name = r.Str();
 				MusicTracks::Track track;
 				track.asset = r.Str();
+				track.category = r.Str();
 				track.loop = r.U8() != 0;
 				track.paused = r.U8() != 0;
 				track.position = r.F64();
@@ -965,10 +967,12 @@ namespace {
 		response["position"] = track->position;
 		response["duration"] = track->duration;
 		response["loop"] = track->loop;
+		response["category"] = track->category;
 		return RequestStatus::Ok;
 	}
 
 	// POST music track {track, op(play|pause|resume|stop|seek), asset?, loop?, position?}
+	// play时音轨的声音类别=这个请求的来源(手机调app期间是"phone"，见RequestSourceScope)，请求里不能自己指定。
 	RequestStatus PostMusicTrack(const RequestContext& context, const JsonValue& params, JsonValue& response) {
 		REQUIRE_DOMAIN(context.player, "player", response);
 		MusicTracks& music = context.player->GetMusic();
@@ -976,7 +980,8 @@ namespace {
 		const string track = params["track"].AsString();
 		if (op != "play" && !music.Find(track)) return Fail(response, RequestStatus::NotFound, "no track named \"" + track + "\"");
 		const string error = music.Apply(op, track, params["asset"].AsString(),
-			params["loop"].IsBool() && params["loop"].AsBool(), params["position"].IsNumeric() ? params["position"].AsDouble() : 0.0);
+			params["loop"].IsBool() && params["loop"].AsBool(), params["position"].IsNumeric() ? params["position"].AsDouble() : 0.0,
+			context.source);
 		if (!error.empty()) return Fail(response, RequestStatus::BadRequest, error);
 		return RequestStatus::Ok;
 	}

@@ -17,6 +17,8 @@
 // 生命周期：跟Puzzle不同，Phone需要跨越"开手机->关手机->再开手机"保持状态(多任务/最近
 // 任务要留着)，所以只在第一次打开手机时创建一次，此后由宿主Widget只切换可见性，不
 // delete/重建，见Source/Forever/UI/PhoneWidget.h。
+class RequestImplement; // Core的请求实现(common/implement.h)，这里只用指针，不引头文件(免得带进它的Fail等名字)
+
 class Phone {
 public:
 	Phone();
@@ -36,11 +38,13 @@ public:
 	// @return: 0表示继续，非0表示请求关闭整个手机UI(目前只有Home界面按ESC才会触发)
 	// 打开过(在最近任务里、还没被关掉)的App每帧都跑：前台那个用canvas画，其余的用一块关掉绘制的画布(hiddenCanvas)
 	// 只跑逻辑(比如Music app放完一首接下一首)。后台App没有输入。
-	int Loop(Canvas* canvas, int ms, RequestHandle* request);
+	// request是Core的RequestImplement(UE传的就是它；ModHost/ModWeb传继承shim里最小RequestImplement的StubRequest)：
+	// 调app期间给它标上来源kRequestSourcePhone，app在这期间发的请求(比如放歌)Core就知道是手机发的。
+	int Loop(Canvas* canvas, int ms, RequestImplement* request);
 
 	// 手机关着(宿主不显示)时每帧调用：所有打开过的App都用不绘制的画布只跑逻辑。开局手机还没创建、在任务列表里
 	// 关掉的App已经被delete，都不会跑。
-	void LoopHidden(int ms, RequestHandle* request);
+	void LoopHidden(int ms, RequestImplement* request); // 同Loop：期间的请求标成手机来源
 
 	// 桌面上的App类型(图标顺序)，Init之后有效。
 	const std::vector<std::string>& GetAppTypes() const { return appTypes; }

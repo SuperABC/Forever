@@ -129,22 +129,6 @@ void UForeverConfigBridgeSubsystem::RemoveResourcePath(const FString& Path) {
 	Config::RemoveResourcePath(TCHAR_TO_UTF8(*Path));
 }
 
-FString UForeverConfigBridgeSubsystem::GetScreenshotPath() const {
-	return UTF8_TO_TCHAR(Config::GetScreenshotPath().c_str());
-}
-
-void UForeverConfigBridgeSubsystem::SetScreenshotPath(const FString& Path) {
-	Config::SetScreenshotPath(TCHAR_TO_UTF8(*Path));
-}
-
-FString UForeverConfigBridgeSubsystem::GetSavePath() const {
-	return UTF8_TO_TCHAR(Config::GetSavePath().c_str());
-}
-
-void UForeverConfigBridgeSubsystem::SetSavePath(const FString& Path) {
-	Config::SetSavePath(TCHAR_TO_UTF8(*Path));
-}
-
 void UForeverConfigBridgeSubsystem::GetMapSize(int32& OutWidth, int32& OutHeight) const {
 	int width = 0, height = 0;
 	AForeverFrameworkActor::GetNewMapSize(width, height);

@@ -45,6 +45,7 @@
 | make_weapon_huds.py | 生成 Basic 五把武器的 HUD 界面蓝图 `/Game/Blueprint/UI/Weapon/WBP_<武器>Hud`(父类 `UWeaponHudWidget`：准星、右上角弹药、换弹进度条；狙击镜/霰弹圆环贴图用纯 Python 写 PNG 再导入)。Test 工程的 `make_rpg_hud.py` import 它复用。火箭筒相关的 split_rpg7/import_rpg7 2026-12-11 搬进了 Test 工程的 Scripts | `UnrealEditor-Cmd.exe <uproject绝对路径> -ExecutePythonScript="<绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志搜 `WEAPONHUD`，最后一行 `done ok` |
 | make_effect_blueprints.py | 创建爆炸等特效蓝图 | 同上调用方式 |
 | make_boat_wake.py | 生成船尾水花的两个 Niagara 系统 `/Game/Asset/Effects/Vehicle/NS_BoatFoam`、`NS_BoatSpray`(从引擎模板 FountainLightweight 复制再改参数，`ABoatElement` 用，见 `BoatElement.md`"船尾水花")和它们的粒子材质 `M_BoatWake`(水面以下透明，水下看不到插在水里的贴片) | `UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<make_boat_wake.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志最后一行 `BOATWAKE done ok` |
+| make_settings_assets.py | 设置界面相关资产：声音分类/混音(`/Game/Asset/Sound/Class`的`SC_World`/`SC_Track`/`SM_Volume`)、`IMC_Default`去掉键盘移动映射、设置界面三个WBP(`/Game/Blueprint/UI/Settings`，UE默认样式，见`Source/Forever/UI/Settings/SettingsWidget.md`) | 关编辑器后`UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<make_settings_assets.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，`SETTINGS_PART=sound,input,ui`只做其中几步；日志最后一行 `SETTINGS done ok`。重跑会覆盖WBP的手工改动 |
 
 ## 相关
 

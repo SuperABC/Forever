@@ -113,6 +113,79 @@ void UForeverTestSubsystem::RunComponentsSuite()
 		for (const auto& Pair : ModSubsystem->GetRejectedPaks()) Rejected += Pair.Value + TEXT("; ");
 		Check(ModSubsystem->GetRejectedPaks().Num() == 0, TEXT("components: no mod pak was rejected for its blueprint interface version"), Rejected);
 	}
+
+	// 玩家设置和键位：改一个键马上进映射、写进设置并能从盘上读回来；恢复默认回到默认键；移动的四个键映射到IA_Move；
+	// 声音类别按Core音轨的类别取音量(空和不认识的都是世界)。测完把玩家原来的设置原样还回去。
+	UForeverGameUserSettings* Settings = UForeverGameUserSettings::Get();
+	Check(Settings != nullptr, TEXT("settings: the project GameUserSettings class is UForeverGameUserSettings (DefaultEngine.ini)"));
+	UForeverKeyBindingSubsystem* Keys = GetGameInstance() ? GetGameInstance()->GetSubsystem<UForeverKeyBindingSubsystem>() : nullptr;
+	if (Settings && Keys && Keys->GetBindingContext()) {
+		auto MappedTo = [Keys](const UInputAction* Action, const FKey& Key) {
+			for (const FEnhancedActionKeyMapping& Mapping : Keys->GetBindingContext()->GetMappings()) {
+				if (Mapping.Action == Action && Mapping.Key == Key) return true;
+			}
+			return false;
+		};
+		const FName Jump(TEXT("Jump"));
+		const FKey Original = Keys->GetKey(Jump);
+		FKey Default = EKeys::Invalid;
+		for (const FForeverKeyBindingInfo& Info : Keys->GetBindings()) if (Info.name == Jump) Default = Info.defaultKey;
+		const FKey Probe = Original == EKeys::K ? EKeys::L : EKeys::K;
+		Keys->SetKey(Jump, Probe);
+		FKey Stored;
+		Check(Keys->GetKey(Jump) == Probe && MappedTo(Keys->GetAction(Jump), Probe) && !MappedTo(Keys->GetAction(Jump), Original),
+			TEXT("keys: a changed key replaces the old mapping right away"));
+		Settings->LoadSettings(true); // 从GameUserSettings.ini读回来
+		Check(Settings->FindKeyOverride(Jump, Stored) && Stored == Probe, TEXT("settings: a changed key is saved to disk and loads back"));
+		Keys->ResetKey(Jump);
+		Check(Keys->GetKey(Jump) == Default && !Settings->FindKeyOverride(Jump, Stored), TEXT("keys: reset restores the default key and drops the override"));
+		Keys->SetKey(Jump, Original); // 还原(原来是默认键就不留改动)
+		int32 MoveKeys = 0;
+		for (const FEnhancedActionKeyMapping& Mapping : Keys->GetBindingContext()->GetMappings()) {
+			if (Mapping.Action && Mapping.Action->GetName() == TEXT("IA_Move")) MoveKeys++;
+		}
+		Check(MoveKeys == 4, TEXT("keys: the four move keys are mapped to IA_Move"), FString::Printf(TEXT("%d"), MoveKeys));
+	}
+	if (Settings) {
+		const float WorldVolume = Settings->GetSoundVolume(UForeverGameUserSettings::kWorld);
+		const float PhoneVolume = Settings->GetSoundVolume(TEXT("phone"));
+		Settings->SetSoundVolume(TEXT("phone"), WorldVolume > 0.5f ? 0.25f : 0.75f);
+		Check(Settings->GetSoundVolume(TEXT("phone")) != WorldVolume && Settings->GetSoundVolume(TEXT("")) == WorldVolume
+			&& Settings->GetSoundVolume(TEXT("no_such_category")) == WorldVolume,
+			TEXT("settings: a track's category picks its volume; empty and unknown categories use the world volume"));
+		Settings->SetSoundVolume(TEXT("phone"), PhoneVolume);
+	}
+
+	// 音乐流式解码：资源里的一首音乐，流式解码的总帧数和整首解码一样；跳到中间读出来的和顺序读到那里的完全一样。
+	// 用工程自带的测试音乐(Forever_UE/Resource/Audio/Music)，不依赖配置的resource_paths。
+	TArray<FString> MusicFiles;
+	const FString MusicDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("Resource/Audio/Music")));
+	IFileManager::Get().FindFiles(MusicFiles, *FPaths::Combine(MusicDir, TEXT("*.mp3")), true, false);
+	Check(MusicFiles.Num() > 0, TEXT("audio stream: the project has test music under Resource/Audio/Music"), MusicDir);
+	if (MusicFiles.Num() > 0) {
+		const FString Path = FPaths::Combine(MusicDir, MusicFiles[0]);
+		TSharedPtr<TArray<uint8>, ESPMode::ThreadSafe> Bytes = MakeShared<TArray<uint8>, ESPMode::ThreadSafe>();
+		FFileHelper::LoadFileToArray(*Bytes, *Path);
+		ForeverAudioDecode::EnsureDecodersLoaded();
+		FString Error;
+		FForeverAudioStreamPtr Stream = FForeverAudioStream::Open(Bytes, FPaths::GetExtension(Path), 0, Error);
+		FForeverDecodedAudio Whole;
+		FString WholeError;
+		const bool bWhole = ForeverAudioDecode::DecodeBytes(*Bytes, FPaths::GetExtension(Path), Whole, WholeError);
+		Check(Stream.IsValid() && bWhole && Stream->GetTotalFrames() * Stream->GetChannels() == Whole.NumSamples(),
+			TEXT("audio stream: total frames match the whole-file decode"), Path + TEXT(" ") + Error + WholeError);
+		if (Stream.IsValid() && bWhole && Stream->GetTotalFrames() > 20000) {
+			const int64 At = Stream->GetTotalFrames() / 2;
+			const int32 Count = 4096, Channels = Stream->GetChannels();
+			TArray<int16> Read;
+			Read.SetNumZeroed(Count * Channels);
+			Stream->Seek(At);
+			const int32 Got = Stream->Read(Read.GetData(), Count);
+			const int16* Expected = reinterpret_cast<const int16*>(Whole.pcm.GetData()) + At * Channels;
+			Check(Got == Count && FMemory::Memcmp(Read.GetData(), Expected, Count * Channels * sizeof(int16)) == 0,
+				TEXT("audio stream: seeking to the middle reads the same samples as decoding up to there"), Path);
+		}
+	}
 }
 
 void UForeverTestSubsystem::RunSaveLoadSave()

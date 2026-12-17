@@ -6,6 +6,7 @@
 
 class UButton;
 class UTextBlock;
+class USettingsWidget;
 
 // 游戏内暂停界面：打开时全局时间缩放设0，提供保存/加载/退出，详见PausePanelWidget.md。
 UCLASS()
@@ -38,6 +39,10 @@ protected:
 	// 退出游戏：关掉暂停、销毁当前世界(AForeverFrameworkActor::EndPlay释放Core对象)，回到主菜单关卡。
 	// BindWidgetOptional：WBP_PausePanel里还没放这个按钮时不影响蓝图编译。
 	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UButton> ExitButton;
+	// 设置：弹出设置界面(USettingsWidget::Open)，关掉后焦点回到暂停界面。BindWidgetOptional：WBP里还没放时不影响编译。
+	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UButton> SettingsButton;
+	// 弹出的设置界面类，空=默认的/Game/Blueprint/UI/Settings/WBP_Settings。
+	UPROPERTY(EditDefaultsOnly, Category = "Settings") TSubclassOf<USettingsWidget> SettingsWidgetClass;
 
 	// 可选：显示保存成功/失败原因的文字。没放的话结果打在屏幕左上角的调试信息里。
 	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UTextBlock> MessageText;
@@ -52,6 +57,7 @@ protected:
 	UFUNCTION() void HandleLoadClicked();
 	UFUNCTION() void HandleCloseClicked();
 	UFUNCTION() void HandleExitClicked();
+	UFUNCTION() void HandleSettingsClicked();
 
 private:
 	// 打开时记下的全局时间膨胀，关闭时还原(打开时置0暂停世界)。

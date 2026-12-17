@@ -5,6 +5,7 @@
 #include "common/error.h"
 
 #include "common/registry.h"
+#include "common/implement.h"
 #include "common/json.h"
 
 #include "player/app.h"
@@ -51,7 +52,8 @@ void Phone::TickBackgroundApps(int ms, RequestHandle* request, const string& ski
 	}
 }
 
-void Phone::LoopHidden(int ms, RequestHandle* request) {
+void Phone::LoopHidden(int ms, RequestImplement* request) {
+	RequestSourceScope source(request, kRequestSourcePhone); // 后台app发的请求也算手机发的
 	TickBackgroundApps(ms, request, string());
 }
 
@@ -445,7 +447,9 @@ void Phone::RenderBottomBar(Canvas* canvas) {
 		tasksX + square / 2 + offset, centerY + square / 2 + offset, false);
 }
 
-int Phone::Loop(Canvas* canvas, int ms, RequestHandle* request) {
+int Phone::Loop(Canvas* canvas, int ms, RequestImplement* request) {
+	// 手机的总入口：app的所有调用(打开/每帧/返回/退出)都在这里面，期间发的请求都记成手机发的(比如放歌=手机声音)。
+	RequestSourceScope source(request, kRequestSourcePhone);
 	pendingClose = false;
 
 	switch (state) {

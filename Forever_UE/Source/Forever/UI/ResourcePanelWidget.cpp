@@ -5,8 +5,6 @@
 
 #include "Components/ScrollBox.h"
 #include "Components/Button.h"
-#include "Components/TextBlock.h"
-#include "Misc/Paths.h"
 #include "ScrollBoxUtils.h"
 
 using ScrollBoxUtils::AddChildWithGap;
@@ -39,18 +37,6 @@ void UResourcePanelWidget::NativeConstruct() {
 
 	if (AddResourceButton) {
 		AddResourceButton->OnClicked.AddDynamic(this, &UResourcePanelWidget::HandleAddResourceClicked);
-	}
-	if (PickScreenshotButton) {
-		PickScreenshotButton->OnClicked.AddDynamic(this, &UResourcePanelWidget::HandlePickScreenshotClicked);
-	}
-	if (ResetScreenshotButton) {
-		ResetScreenshotButton->OnClicked.AddDynamic(this, &UResourcePanelWidget::HandleResetScreenshotClicked);
-	}
-	if (PickSaveButton) {
-		PickSaveButton->OnClicked.AddDynamic(this, &UResourcePanelWidget::HandlePickSaveClicked);
-	}
-	if (ResetSaveButton) {
-		ResetSaveButton->OnClicked.AddDynamic(this, &UResourcePanelWidget::HandleResetSaveClicked);
 	}
 	if (MapWidthCombo) {
 		MapWidthCombo->OnSelectionChanged.AddDynamic(this, &UResourcePanelWidget::HandleMapSizeChanged);
@@ -100,17 +86,6 @@ void UResourcePanelWidget::RefreshSettings() {
 		return;
 	}
 
-	if (ScreenshotPathText) {
-		const FString path = bridge->GetScreenshotPath();
-		ScreenshotPathText->SetText(FText::FromString(path.IsEmpty()
-			? FString::Printf(TEXT("默认（%s）"), *FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Photos"))))
-			: path));
-	}
-	if (SavePathText) {
-		const FString path = bridge->GetSavePath();
-		SavePathText->SetText(FText::FromString(path.IsEmpty() ? FString(TEXT("未设置（由系统对话框决定）")) : path));
-	}
-
 	int32 width = 0, height = 0;
 	bridge->GetMapSize(width, height);
 	FillMapSizeCombo(MapWidthCombo, width);
@@ -127,38 +102,6 @@ void UResourcePanelWidget::HandleAddResourceClicked() {
 	if (bridge->SelectFolder(selected)) {
 		bridge->AddResourcePath(selected);
 		RefreshRows();
-	}
-}
-
-void UResourcePanelWidget::HandlePickScreenshotClicked() {
-	UForeverConfigBridgeSubsystem* bridge = GetBridge(this);
-	FString selected;
-	if (bridge && bridge->SelectFolder(selected)) {
-		bridge->SetScreenshotPath(selected);
-		RefreshSettings();
-	}
-}
-
-void UResourcePanelWidget::HandleResetScreenshotClicked() {
-	if (UForeverConfigBridgeSubsystem* bridge = GetBridge(this)) {
-		bridge->SetScreenshotPath(FString());
-		RefreshSettings();
-	}
-}
-
-void UResourcePanelWidget::HandlePickSaveClicked() {
-	UForeverConfigBridgeSubsystem* bridge = GetBridge(this);
-	FString selected;
-	if (bridge && bridge->SelectFolder(selected)) {
-		bridge->SetSavePath(selected);
-		RefreshSettings();
-	}
-}
-
-void UResourcePanelWidget::HandleResetSaveClicked() {
-	if (UForeverConfigBridgeSubsystem* bridge = GetBridge(this)) {
-		bridge->SetSavePath(FString());
-		RefreshSettings();
 	}
 }
 

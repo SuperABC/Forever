@@ -1,14 +1,18 @@
 # ForeverKeyBindingSubsystem
 
 ## 职责
-把单键触发的输入动作的按键绑定从C++/资源里解放出来,改为读取外部文本配置文件。覆盖跳跃/视角切换/冲刺/载具手刹&下车/MeetOption对话选项/武器/手机/背包/地图等全部单键动作。
+全部键盘/鼠标单键动作的按键：移动(前后左右)、跳跃/视角切换/冲刺/载具手刹&下车/MeetOption对话选项/武器/手机/背包/地图等。
+默认键写在本类的表里(`GetBindingDefinitions`，带中文名和分组，表的顺序=设置界面"操控"页的顺序)，玩家改过的存在玩家设置(`Settings/ForeverGameUserSettings.md`)里，
+设置界面(`UI/Settings/SettingsWidget.md`)用`GetBindings`/`SetKey`/`ResetKey`/`ResetAllKeys`改，改完马上写盘、重建映射，不用重启。
+2026-12-17之前读`Resource/Config/KeyBindings.ini`，已删。
 
 ## 关键设计
-- 只覆盖**数字单键动作**,不覆盖Move/Look这类模拟量+多按键组合映射(WASD四向、鼠标XY)——这类映射的Modifier/Trigger设置复杂,继续放在`IMC_Default`/`IMC_MouseLook`资源里由编辑器authored。没有做交互式设置UI。
-- 动作(`UInputAction`)和映射(`UInputMappingContext`)都是`NewObject`出来的**运行时对象**,不对应内容浏览器里的任何`.uasset`。好处是新增/修改按键不需要碰编辑器资源,坏处是这些动作在编辑器里不可见、不能被蓝图或Details面板直接引用,只能通过`GetAction(FName)`按名字取。`GetKey(FName)`返回某个绑定读配置后实际生效的按键,给UI Only模式下自己处理按键的Widget用。
-- 配置文件路径是`Forever_UE/Resource/Config/KeyBindings.ini`,不在UE标准`Project/Config`目录下,用`FConfigFile::Read`直接读文件内容,不走`GConfig`全局单例注册。
-- 键名解析用`FKey(FName(keyNameString))` + `IsValid()`校验;缺配置项或键名无效都静默回退到硬编码默认键并打`Warning`日志。
-- `UInputMappingContext::MapKey`每次调用都是"新增一条映射"而不是"查找并更新已有映射",所以在全新构造的`bindingContext`上直接为每个动作调用一次即可。
+- **移动**拆成`MoveForward`/`MoveBackward`/`MoveLeft`/`MoveRight`四个单键动作，映射到`/Game/Blueprint/Player/Input/Actions/IA_Move`(步行角色和载具都绑它)，
+  带和原来`IMC_Default`里WASD一样的修饰：前后`SwizzleAxis`(值放到Y轴)，后退/左移`Negate`。`IMC_Default`里键盘的移动映射(WASD、方向键)已删，只剩手柄
+  (`Tools/Internal/make_settings_assets.py`)。**视角**(鼠标XY)仍在`IMC_MouseLook`里，不能改键，灵敏度和Y轴反转在玩家设置里。
+- 动作(`UInputAction`)和映射(`UInputMappingContext`)都是`NewObject`出来的**运行时对象**,不对应内容浏览器里的任何`.uasset`,只能通过`GetAction(FName)`按名字取(移动键没有自己的动作，映射到`IA_Move`)。`GetKey(FName)`返回某个绑定现在生效的按键,给UI Only模式下自己处理按键的Widget用。
+- **改键**(`RebuildMappings`)：`bindingContext->UnmapAll()`后按"默认键+玩家设置里的改动"整个重新`MapKey`，再让每个本地玩家的`UEnhancedInputLocalPlayerSubsystem::RequestRebuildControlMappings`。
+  改回默认键时不在设置里留改动。
 - 同一个物理键可以映射到多个不同的`UInputAction`而不冲突(如`Jump`和`Handbrake`都默认绑空格键,分别只在`AForeverCharacter`/`AVehicleElement`各自的`SetupPlayerInputComponent`里绑定消费)。
 
 - `ThrowItem`(默认数字键3)：投掷物。动态Boolean Action没有Hold触发器，短按/长按由`AForeverCharacter`自己判断：`Started`记真实时间，`Tick`里按住超过`longPressThreshold`就弹出选择列表(长按)，没到就松开算短按切换(松开才触发，有一点延迟)。
@@ -16,7 +20,7 @@
 - `Identify`(默认鼠标中键)：识别模式，按住进入、松开退出，绑在`AForeverPlayerController`上，见`Player/ForeverIdentifyComponent.md`。
 
 ## 依赖关系
-- 依赖:`Forever_UE/Resource/Config/KeyBindings.ini`(找不到该文件时全部用硬编码默认值,不报错)。
+- 依赖:`Settings/ForeverGameUserSettings`(键位改动)、`IA_Move`资产(移动键)。
 - 被谁依赖:
   - `AForeverCharacter::SetupPlayerInputComponent`(`Jump`/`ToggleView`/`Sprint`/`MeetOptionUp`/`MeetOptionDown`/`MeetOptionSelect`/`FireWeapon`/`ReloadWeapon`/`SwitchWeapon1`/`SwitchWeapon2`/`AimWeapon`/`ThrowItem`)。
   - `AForeverPlayerController::BeginPlay`/`SetupInputComponent`(整份`GetBindingContext()`常驻加入Enhanced Input子系统;`TogglePhone`/`ToggleInventory`/`ToggleMap`/`CloseMap`/`TogglePause`/`ToggleDialogHistory`(H，2026-12-13)/`ShowCursor`(左Alt)绑定,见`Player/ForeverPlayerController.md`)。

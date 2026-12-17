@@ -106,6 +106,7 @@
     <ClInclude Include="host_core.h" />
     <ClInclude Include="png_writer.h" />
     <ClInclude Include="shim\common\registry.h" />
+    <ClInclude Include="shim\common\implement.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="README.md" />

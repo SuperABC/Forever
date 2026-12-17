@@ -587,6 +587,21 @@ namespace {
 		JsonValue seek(DATA_OBJECT);
 		seek["track"] = "coretest_post"; seek["op"] = "seek"; seek["position"] = 12.5;
 		run.Check(request.Post("music track", seek) == RequestStatus::Ok && player.GetMusic().Find("coretest_post")->position == 12.5, "music request: seek");
+		run.Check(player.GetMusic().Find("coretest_post")->category.empty() && request.GetResponse()["category"].AsString().empty(),
+			"music request: a track played outside the phone is a world sound (empty category)");
+		// 声音类别：手机调app期间(RequestSourceScope标成手机)发的play，音轨类别是phone；作用域结束后恢复成世界。
+		{
+			RequestSourceScope phoneScope(&request, kRequestSourcePhone);
+			JsonValue phonePlay(DATA_OBJECT);
+			phonePlay["track"] = "coretest_phone"; phonePlay["op"] = "play"; phonePlay["asset"] = "p.ogg";
+			run.Check(request.Post("music track", phonePlay) == RequestStatus::Ok && player.GetMusic().Find("coretest_phone")
+				&& player.GetMusic().Find("coretest_phone")->category == kRequestSourcePhone, "music request: a track played by the phone is a phone sound");
+		}
+		JsonValue worldPause(DATA_OBJECT);
+		worldPause["track"] = "coretest_phone"; worldPause["op"] = "pause";
+		run.Check(request.GetSource().empty() && request.Post("music track", worldPause) == RequestStatus::Ok
+			&& player.GetMusic().Find("coretest_phone")->category == kRequestSourcePhone,
+			"music request: the source scope ends with its block, and pausing does not change a track's category");
 		JsonValue bad(DATA_OBJECT);
 		bad["track"] = "coretest_none"; bad["op"] = "pause";
 		run.Check(request.Post("music track", bad) == RequestStatus::NotFound && !request.GetResponse()["error"].AsString().empty(),
@@ -617,6 +632,8 @@ namespace {
 			run.Check(back && original && back->asset == "x.ogg" && back->loop && back->paused && back->position == 12.5,
 				"music: a track survives the round trip (asset/loop/paused/position)");
 			run.Check(player2->GetMusic().GetTracks().size() == player.GetMusic().GetTracks().size(), "music: every track is saved");
+			const MusicTracks::Track* phoneBack = player2->GetMusic().Find("coretest_phone");
+			run.Check(phoneBack && phoneBack->category == kRequestSourcePhone && back && back->category.empty(), "music: a track's sound category survives the round trip");
 			SaveArchive again;
 			MapSaveCodec::Save(*loaded, again);
 			PlayerSaveCodec::Save(*player2, *loaded, again);
@@ -628,6 +645,7 @@ namespace {
 		delete loaded;
 		player.GetMusic().Stop("coretest_post");
 		player.GetMusic().Stop("coretest_change");
+		player.GetMusic().Stop("coretest_phone");
 
 		// resource_paths里的中文文件名(Forever_UE/Resource/Audio/Music下两首测试mp3)：列出来是UTF-8，按名字能找到真实文件。
 		const vector<string> files = Config::ListResourceFiles("Music", { "mp3", ".WAV", "ogg" });

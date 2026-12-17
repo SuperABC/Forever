@@ -4,6 +4,7 @@
 #include "player/puzzle_mod.h"
 #include "player/app_mod.h"
 #include "common/handle.h"
+#include "common/implement.h" // ModHost里是shim/common/implement.h(只有请求来源)
 #include "common/json.h"
 #include "player/sms.h"
 
@@ -20,7 +21,8 @@ class Phone;
 // 按帧驱动并接收输入。同一份代码被ModHost.exe(原生)和ModWeb(wasm)共用。
 // ModHost/ModWeb里的请求实现：和Core的RequestImplement同样的"两张路由表"结构，只登记界面验证用得到的几种
 // (resource path/files、music track、sms *、game time，音乐和短信是只记状态的假实现)，其余404。见README.md。
-class StubRequest : public RequestHandle {
+// 继承shim里最小的RequestImplement(只有请求来源)，这样能直接交给Core的Phone::Loop/LoopHidden。
+class StubRequest : public RequestImplement {
 public:
 	StubRequest();
 	using RequestHandle::Get;

@@ -34,7 +34,15 @@
 
 每次`play`/`seek`取一个新的全局递增值。UE侧只靠"和上次开始播时的generation是否相同"判断要不要重新开始，所以连续两次`play`同一首也会从头放。
 
+## 声音类别(2026-12-17)
+
+每条音轨有`category`：**Core自动分辨，谁都不能自己指定**。`play`时记成发请求的来源(`RequestContext::source`)：
+`Phone::Loop`/`LoopHidden`调app期间，请求对象被`RequestSourceScope`标成`kRequestSourcePhone`("phone")，所以手机app放的歌是`phone`；
+脚本的`music` change、其它地方发的请求都是空串=世界。`pause`/`resume`/`seek`不改类别；谁重新`play`这条音轨，类别就换成谁的来源。
+`Get "music track"`也返回`category`。UE按类别从玩家设置里取音量(`UForeverMusicFrameworkComponent`，每帧取，所以拖音量条正在放的歌马上变)，
+见`Forever/Settings/ForeverGameUserSettings.md`。以后别的来源(比如车载收音机)在它的入口同样标上来源，音轨和存档不用改。
+
 ## 存档
 
-追加在`world.player`段末尾(没升版本，旧档读到段尾就当没有音轨)：轨道数，然后每条 名字/asset/loop/paused/position。
+追加在`world.player`段末尾(没升版本，旧档读到段尾就当没有音轨)：轨道数，然后每条 名字/asset/声音类别/loop/paused/position。
 读档时每条都取新的generation，UE第一帧对照时就从存下来的进度接着放；状态先是默认的加载中，duration由UE回写。

@@ -5,6 +5,7 @@
 #include "ConfigMenuWidget.generated.h"
 
 class UButton;
+class USettingsWidget;
 class UTextBlock;
 class UStoryPanelWidget;
 class UModPanelWidget;
@@ -27,6 +28,7 @@ protected:
 	UFUNCTION() void HandleLoadGameClicked();
 	UFUNCTION() void HandleSaveConfigClicked();
 	UFUNCTION() void HandleLoadConfigClicked();
+	UFUNCTION() void HandleSettingsClicked();
 
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UStoryPanelWidget> StoryPanel;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UModPanelWidget> ModPanel;
@@ -45,6 +47,11 @@ protected:
 	// BindWidgetOptional：WBP_ConfigMenu里还没放按钮时不影响蓝图编译。
 	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UButton> SaveConfigButton;
 	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UButton> LoadConfigButton;
+
+	// 设置：弹出设置界面(USettingsWidget::Open)。BindWidgetOptional：WBP里还没放这个按钮时不影响蓝图编译。
+	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UButton> SettingsButton;
+	// 弹出的设置界面类，空=默认的/Game/Blueprint/UI/Settings/WBP_Settings。
+	UPROPERTY(EditDefaultsOnly, Category = "Settings") TSubclassOf<USettingsWidget> SettingsWidgetClass;
 
 	// 左上角失败提示，初始Collapsed，ValidateAndStartGame失败时显示拒绝原因。
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> FailureMessage;

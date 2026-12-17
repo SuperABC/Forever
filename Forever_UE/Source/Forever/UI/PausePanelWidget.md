@@ -1,9 +1,11 @@
 # PausePanelWidget
 
 ## 职责
-游戏内暂停界面：`Tab`(按键绑定`TogglePause`，可在`KeyBindings.ini`里改)打开/关闭，打开时把全局时间缩放设成0暂停世界，提供"保存""加载"两个按钮，各自弹出文件对话框，实际读写交给`UForeverSaveSubsystem`。存档系统总说明见`Source/Core/common/save.md`。
+游戏内暂停界面：`Tab`(按键绑定`TogglePause`，可在设置界面改)打开/关闭，打开时把全局时间缩放设成0暂停世界，提供"保存""加载"两个按钮，各自弹出文件对话框，实际读写交给`UForeverSaveSubsystem`。存档系统总说明见`Source/Core/common/save.md`。
 
 ## 关键设计
+- `SettingsButton`(可选绑定，2026-12-17)：弹出设置界面(`USettingsWidget::Open`，见`UI/Settings/SettingsWidget.md`)，游戏保持暂停，关掉后`RefocusSelf`把键盘焦点拿回来；
+  类默认值`SettingsWidgetClass`为空时用`/Game/Blueprint/UI/Settings/WBP_Settings`。
 - 由`AForeverPlayerController::InitializeOnce`常驻创建(`pauseWidgetClass`，`AddToViewport(10)`盖在其它常驻Widget上面)，`NativeConstruct`里默认`Collapsed`。
 - 暂停用全局时间缩放(打开时记下当前值并设0，关闭时还原成打开前的值)。建筑LOD冻结(`ForeverBuildingFrameworkComponent`)和谜题(`PuzzleWidget`)也用时间缩放=0，并且结束时会改回1，所以**时间缩放已经是0时不允许打开暂停界面**——否则它们结束时会意外解除暂停，关暂停界面时也会解除它们的冻结。UE会把时间缩放夹到WorldSettings的最小值(默认0.0001)，所以按`< 0.01`判断。
 - 输入模式切换照抄`UMapWidget`：打开时UI Only+显示鼠标+`SetKeyboardFocus`，关闭时`AForeverPlayerController::RestoreGameInputOf`(Game Only+`SetFocusToGameViewport`，有独占mod界面时回到它)。UI Only下Enhanced Input收不到按键，关闭键要在`NativeOnKeyDown`里自己拦：比对`UForeverKeyBindingSubsystem::GetKey("TogglePause")`(按配置，不写死Tab)，`Esc`固定也能关。

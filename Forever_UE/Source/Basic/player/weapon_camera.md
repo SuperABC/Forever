@@ -38,4 +38,4 @@
 
 ## CameraWeapon(相机)
 
-`weapon_camera`：`fireMode=Custom`、`magazineCapacity=0`(不用弹药)、无伤害/散射/后坐力，模型是`/Game/3rdParty/Digital_Camera_3D_Model_–_Low_Poly_DSLR/StaticMeshes/15_camera`(目录名里是en dash，镜头朝+X)。`modelScale`/`backOffset`等3D变换按模型实际大小调过。目前能背在身上、右键瞄准，开火走`OnFire`：向Core发`Post "screen capture" {"name":"photo"}`，截图存到截屏文件夹的`photo_<时间戳>.png`(config.json的`screenshot_path`，配置界面Resource screen里设；没设置是`<项目>/Saved/Photos`)，见`ForeverWeaponComponent.md`和`Core/common/implement.md`。
+`weapon_camera`：`fireMode=Custom`、`magazineCapacity=0`(不用弹药)、无伤害/散射/后坐力，模型是`/Game/3rdParty/Digital_Camera_3D_Model_–_Low_Poly_DSLR/StaticMeshes/15_camera`(目录名里是en dash，镜头朝+X)。`modelScale`/`backOffset`等3D变换按模型实际大小调过。目前能背在身上、右键瞄准，开火走`OnFire`：向Core发`Post "screen capture" {"name":"photo"}`，截图存到截屏文件夹的`photo_<时间戳>.png`(玩家设置里的截屏路径，设置界面"文件"页改；没设置是`<项目Saved>/Photos`)，见`ForeverWeaponComponent.md`和`Core/common/implement.md`。

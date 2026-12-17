@@ -3,7 +3,7 @@
 不依赖 UE、不链接 Core 的 puzzle / app 本地验证程序。加载 mod DLL(默认同目录的 `Basic.dll`),用和游戏里 `UPuzzleWidget` / `UPhoneWidget` 同样的方式驱动:
 
 - puzzle:`Puzzle`(Core 的薄包装)+ 一个 `Canvas`;
-- app:完整的 `Phone`(桌面、任务列表、底部 返回/Home/任务 三按钮),源码直接取自 `Source/Core/player/phone.cpp`,`common/registry.h` 由 `shim/` 提供最小垫片。
+- app:完整的 `Phone`(桌面、任务列表、底部 返回/Home/任务 三按钮),源码直接取自 `Source/Core/player/phone.cpp`,`common/registry.h`、`common/implement.h` 由 `shim/` 提供最小垫片(后者只有请求来源：`Phone::Loop` 收 `RequestImplement*`，调app期间标成手机来源，`StubRequest` 继承它)。
 
 ## 构建
 
