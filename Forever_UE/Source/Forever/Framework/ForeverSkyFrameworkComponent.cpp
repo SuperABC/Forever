@@ -10,12 +10,39 @@
 #include "Engine/ExponentialHeightFog.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/PostProcessVolume.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/DateTime.h"
 #include "Kismet/GameplayStatics.h"
 
 #include "common/utility.h"
 
 UForeverSkyFrameworkComponent::UForeverSkyFrameworkComponent() {
 	PrimaryComponentTick.bCanEverTick = false;
+}
+
+namespace {
+	const TCHAR* kSkyDomeMeshPath = TEXT("/Engine/EngineSky/SM_SkySphere.SM_SkySphere");
+	const TCHAR* kSkyDomeMaterialPath = TEXT("/Game/Asset/Sky/Material/M_NightSky.M_NightSky");
+	constexpr float kSkyDomeRadius = 5000000.f; // cm，50km
+	constexpr double kSynodicMonthDays = 29.530589;
+	constexpr double kTropicalYearDays = 365.2422;
+	// 2000-01-06 18:14(UTC)新月距公元元年的天数，FDateTime刻度。
+	const double kNewMoonEpochDays = FDateTime(2000, 1, 6, 18, 14).GetTicks() / static_cast<double>(ETimespan::TicksPerDay);
+	constexpr float kMoonOrbitTilt = 5.f; // 度
+
+	// 太阳方向光的俯仰角：每天从90度(0点，光朝上照=太阳在正下方)转到-270度，正午是-90度(光朝下照=太阳在天顶)。
+	float SunPitch(float chronode) {
+		return FMath::Lerp(90.0f, -270.0f, chronode);
+	}
+
+	float SmoothStep01(float x) {
+		x = FMath::Clamp(x, 0.f, 1.f);
+		return x * x * (3.f - 2.f * x);
+	}
 }
 
 void UForeverSkyFrameworkComponent::EnsureSkyGenerated() {
@@ -100,6 +127,39 @@ void UForeverSkyFrameworkComponent::EnsureSkyGenerated() {
 			settings.LumenFinalGatherLightingUpdateSpeed = lumenFinalGatherUpdateSpeed;
 		}
 	}
+	if (!skyDome && !bSkyDomeTried) {
+		// 天穹只试一次：资产缺了就警告并放弃，天空照旧由SkyAtmosphere直接画(只是没有星星月亮)。
+		bSkyDomeTried = true;
+		UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, kSkyDomeMeshPath);
+		UMaterialInterface* material = LoadObject<UMaterialInterface>(nullptr, kSkyDomeMaterialPath);
+		if (!mesh || !material) {
+			UE_LOG(LogTemp, Warning, TEXT("UForeverSkyFrameworkComponent: night sky assets missing (%s / %s), no stars or moon."),
+				kSkyDomeMeshPath, kSkyDomeMaterialPath);
+		}
+		else {
+			// 半径50km，放在原点就把整张地图(最大约10km见方)和云层都包在里面；方向相关的东西(大气、星星、月亮)
+			// 材质都按视线方向算，和天穹多大、在哪无关。
+			const float radius = FMath::Max(mesh->GetBounds().SphereRadius, 1.f);
+			FActorSpawnParameters params;
+			params.ObjectFlags |= RF_Transient;
+			skyDome = world->SpawnActor<AStaticMeshActor>(FVector::ZeroVector, FRotator::ZeroRotator, params);
+			if (skyDome) {
+				UStaticMeshComponent* dome = skyDome->GetStaticMeshComponent();
+				dome->SetMobility(EComponentMobility::Movable);
+				dome->SetStaticMesh(mesh);
+				skyDome->SetActorScale3D(FVector(kSkyDomeRadius / radius));
+				dome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				dome->SetCastShadow(false);
+				dome->bAffectDistanceFieldLighting = false;
+				dome->SetAffectDynamicIndirectLighting(false); // 不进Lumen场景
+				dome->SetVisibleInRayTracing(false);
+				dome->SetReceivesDecals(false);
+				dome->SetCanEverAffectNavigation(false);
+				skyDomeMaterial = UMaterialInstanceDynamic::Create(material, this);
+				for (int32 i = 0; i < FMath::Max(1, dome->GetNumMaterials()); i++) dome->SetMaterial(i, skyDomeMaterial);
+			}
+		}
+	}
 }
 
 void UForeverSkyFrameworkComponent::UpdateSky(const Time& currentTime) {
@@ -108,11 +168,27 @@ void UForeverSkyFrameworkComponent::UpdateSky(const Time& currentTime) {
 	float chronode = (currentTime.GetHour() * 3600.f + currentTime.GetMinute() * 60.f +
 		currentTime.GetSecond() + currentTime.GetMillisecond() / 1000.f) / (24.f * 3600.f);
 
+	// 日月星的位置全由游戏日期+时刻算出，不用存档。
+	// 天数：从公元元年起(FDateTime的刻度)，日期不合法时当0天。
+	double days = chronode;
+	if (FDateTime::Validate(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 0, 0, 0, 0)) {
+		days += static_cast<double>(FDateTime(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay()).GetTicks() / ETimespan::TicksPerDay);
+	}
+	// 月相：朔望月29.53天，以2000-01-06 18:14的新月为起点。
+	moonPhase = static_cast<float>(FMath::Frac((days - kNewMoonEpochDays) / kSynodicMonthDays));
+	// 太阳在这个游戏里每天绕Y轴转一圈(东升西落、正午过天顶)；月亮在同一个转动里落后太阳 月相×一圈(满月正好在对面)，
+	// 轨道再绕X轴倾斜5度，新月时不会正好挡住太阳。星空每天也绕Y轴转一圈，每年多转一圈(恒星日比太阳日短)。
+	sunDirection = -FRotator(SunPitch(chronode), 0.f, 0.f).Vector();
+	moonDirection = FQuat(FVector::XAxisVector, FMath::DegreesToRadians(kMoonOrbitTilt))
+		.RotateVector(-FRotator(SunPitch(chronode) + 360.f * moonPhase, 0.f, 0.f).Vector());
+	starAngle = 2.0 * PI * (FMath::Frac(chronode) + FMath::Frac(FMath::FloorToDouble(days) / kTropicalYearDays));
+
 	UpdateSunLight(chronode);
 	UpdateSkyAtmosphere(chronode);
 	UpdateHeightFog(chronode);
 	UpdatePostProcess(chronode);
 	UpdateAmbientLight(chronode);
+	UpdateNightSky(chronode);
 }
 
 namespace {
@@ -138,7 +214,22 @@ void UForeverSkyFrameworkComponent::UpdateSunLight(float chronode) {
 	UDirectionalLightComponent* sunComponent = Cast<UDirectionalLightComponent>(sunLight->GetLightComponent());
 	if (!sunComponent) return;
 
-	sunLight->SetActorRotation(FRotator(FMath::Lerp(90.0f, -270.0f, chronode), 0.0f, 0.0f));
+	// 太阳落到地平线以下，这盏灯改扮月光(不另加一盏投影方向光，阴影开销不翻倍)：朝向转到月亮，强度=月光照度×月相亮面比例
+	// ×月亮高度正弦×天气，颜色偏冷。月光在太阳落下去一点之后才渐入(nightWeight)，切换那一刻两边强度都是0，阴影方向不跳；
+	// 日出前反过来。大气和体积云跟着这盏灯，夜空和云被月光照成暗蓝色。
+	const float sunSinAlt = sunDirection.Z;
+	bMoonLight = sunSinAlt <= 0.f;
+	if (bMoonLight) {
+		// 亮面比例开平方：娥眉月、上下弦月也有明显的月光，只有新月前后几天真黑。
+		const float illuminated = FMath::Sqrt(0.5f * (1.f - FMath::Cos(2.f * PI * moonPhase)));
+		const float nightWeight = SmoothStep01(-sunSinAlt / 0.1f);
+		sunLight->SetActorRotation((-moonDirection).Rotation());
+		currentSunLux = moonLux * illuminated * FMath::Max(0.f, moonDirection.Z) * nightWeight * weatherLightScale;
+		sunComponent->SetIntensity(currentSunLux);
+		sunComponent->SetLightColor(moonLightColor);
+		return;
+	}
+	sunLight->SetActorRotation(FRotator(SunPitch(chronode), 0.0f, 0.0f));
 	currentSunLux = SunIntensityFactor(chronode) * kSunMaxIntensity * weatherLightScale;
 	sunComponent->SetIntensity(currentSunLux);
 
@@ -172,8 +263,8 @@ void UForeverSkyFrameworkComponent::UpdateSkyAtmosphere(float chronode) {
 
 	USkyAtmosphereComponent* atmosphereComponent = skyAtmosphere->GetComponent();
 	if (atmosphereComponent) {
-		float sunIntensity = SunIntensityFactor(chronode) * kSunMaxIntensity * weatherLightScale;
-		atmosphereComponent->SetMultiScatteringFactor(FMath::Clamp(sunIntensity / 50000.0f, 0.1f, 1.0f));
+		// 按这一帧sunLight的实际强度(夜里是月光)算，夜里落到下限0.1。
+		atmosphereComponent->SetMultiScatteringFactor(FMath::Clamp(currentSunLux / 50000.0f, 0.1f, 1.0f));
 	}
 }
 
@@ -199,6 +290,7 @@ void UForeverSkyFrameworkComponent::UpdatePostProcess(float chronode) {
 	if (!postProcessVolume) return;
 
 	const float t = DayFactor(chronode);
+	currentDayFactor = t;
 	FPostProcessSettings& settings = postProcessVolume->Settings;
 	settings.AutoExposureMinBrightness = FMath::Lerp(nightExposureEV, dayExposureMinEV, t);
 	settings.AutoExposureMaxBrightness = dayExposureMaxEV;
@@ -214,4 +306,19 @@ void UForeverSkyFrameworkComponent::UpdateAmbientLight(float chronode) {
 		currentAmbientLux = FMath::Lerp(nightAmbientLux, dayAmbientLux, DayFactor(chronode)) * FMath::Lerp(1.f, weatherLightScale, 0.5f);
 		ambientComponent->SetIntensity(currentAmbientLux);
 	}
+}
+
+void UForeverSkyFrameworkComponent::UpdateNightSky(float chronode) {
+	if (!skyDomeMaterial) return;
+
+	const float day = DayFactor(chronode);
+	skyDomeMaterial->SetScalarParameterValue(TEXT("NightFactor"), 1.f - day);
+	skyDomeMaterial->SetScalarParameterValue(TEXT("StarBrightness"), starBrightness);
+	skyDomeMaterial->SetScalarParameterValue(TEXT("StarRotation"), static_cast<float>(starAngle));
+	skyDomeMaterial->SetVectorParameterValue(TEXT("MoonDirection"), FLinearColor(moonDirection));
+	skyDomeMaterial->SetVectorParameterValue(TEXT("SunDirection"), FLinearColor(sunDirection));
+	skyDomeMaterial->SetScalarParameterValue(TEXT("MoonAngularRadius"), FMath::DegreesToRadians(moonAngularDiameter * 0.5f));
+	skyDomeMaterial->SetScalarParameterValue(TEXT("MoonBrightness"), FMath::Lerp(nightMoonBrightness, dayMoonBrightness, day));
+	// 夜里0号大气光是月光，它的圆盘会画在月亮位置，关掉，月亮由材质按月面贴图和月相画。
+	skyDomeMaterial->SetScalarParameterValue(TEXT("SunDiskScale"), bMoonLight ? 0.f : 1.f);
 }

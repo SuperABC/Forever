@@ -32,6 +32,7 @@
 | Furniture | 全部家具、设备和室外摆件(278件)：bpy程序建模+程序生成贴图+导入脚本，见`Internal/Furniture/README.md` |
 | Villa | 别墅(`building_residence_low`)的户型表：`make_villa_rooms.py`从`Resource/Layouts/preset_villa_<key>_f<n>.layout`读出每个single槽位的矩形和门窗洞，配上脚本里`KINDS`写的房间用途(顺序=模板里singles的顺序)，生成`Source/Basic/map/building_residence_low_rooms.h`，别墅建筑按它在各个房间里摆家具。**手改了别墅模板(挪墙、挪门窗、加减single)之后要重新跑一遍，再重编Basic**；加减single或想换房间用途就改`KINDS` | `python Tools/Internal/Villa/make_villa_rooms.py`(在`Forever_UE`目录下) |
 | WaterMaterial | 生成水面材质/后处理/MPC（波浪公式内联自 WaterWave.inc） | 关编辑器后跑 `UnrealEditor-Cmd.exe <uproject绝对路径> -run=pythonscript -script=<绝对路径>/Tools/Internal/WaterMaterial/build_water_assets.py ...`，详见其 README |
+| NightSky | 夜空：numpy生成星图(含银河)和月面贴图，无界面UE导入并生成天穹材质`/Game/Asset/Sky/Material/M_NightSky`(星空、月相、大气都在里面画，见`ForeverSkyFrameworkComponent.md`) | `python Tools/Internal/NightSky/make_night_sky.py <输出目录>`，再关编辑器跑`build_night_sky.py`，详见其 README |
 | StreamFade | 生成车和市民渐显渐隐用的模板材质 `/Game/Asset/Common/Material/Fade/*`(用法见 `Source/Forever/Element/StreamFadeMaterials.md`) | 关编辑器后跑 `UnrealEditor-Cmd.exe <uproject绝对路径> -ExecutePythonScript="<绝对路径>\Tools\Internal\StreamFade\build_fade_materials.py" -unattended -stdout -FullStdOutLogOutput -nosplash`，日志最后是 `done ok` 才算成功 |
 | VehicleRig | 新载具绑骨：FBX → 带轮子权重的 GLB（靠材质自动识别轮子/车头） | `python Tools/Internal/VehicleRig/make_vehicle_glb.py <fbx> <glb> --mesh ... --hub-mat ... --tire-mat ... --front-mats ...`，详见其 README |
 | MixamoRetarget | Mixamo 人形动画重定向到 Manny 的编辑器手工流程(含已建好的 `IK_XBot`/`IK_Mannequin`/`RTG_NewRetargeter` 资产清单，游泳动画就是这么做的) | 只有文档，见其 README |
@@ -43,7 +44,7 @@
 | MapArrow | M 地图上的玩家箭头贴图 `T_PlayerArrow` | 见 `Tools\Internal\MapArrow\README.md` |
 | make_weapon_huds.py | 生成 Basic 五把武器的 HUD 界面蓝图 `/Game/Blueprint/UI/Weapon/WBP_<武器>Hud`(父类 `UWeaponHudWidget`：准星、右上角弹药、换弹进度条；狙击镜/霰弹圆环贴图用纯 Python 写 PNG 再导入)。Test 工程的 `make_rpg_hud.py` import 它复用。火箭筒相关的 split_rpg7/import_rpg7 2026-12-11 搬进了 Test 工程的 Scripts | `UnrealEditor-Cmd.exe <uproject绝对路径> -ExecutePythonScript="<绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志搜 `WEAPONHUD`，最后一行 `done ok` |
 | make_effect_blueprints.py | 创建爆炸等特效蓝图 | 同上调用方式 |
-| make_boat_wake.py | 生成船尾水花的两个 Niagara 系统 `/Game/Asset/Effects/Vehicle/NS_BoatFoam`、`NS_BoatSpray`(从引擎模板 FountainLightweight 复制再改参数，`ABoatElement` 用，见 `BoatElement.md`"船尾水花") | `UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<make_boat_wake.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志最后一行 `BOATWAKE done ok` |
+| make_boat_wake.py | 生成船尾水花的两个 Niagara 系统 `/Game/Asset/Effects/Vehicle/NS_BoatFoam`、`NS_BoatSpray`(从引擎模板 FountainLightweight 复制再改参数，`ABoatElement` 用，见 `BoatElement.md`"船尾水花")和它们的粒子材质 `M_BoatWake`(水面以下透明，水下看不到插在水里的贴片) | `UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<make_boat_wake.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志最后一行 `BOATWAKE done ok` |
 
 ## 相关
 

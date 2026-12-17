@@ -38,7 +38,6 @@
 - [ ] **音频流式解码与音量控制**：文件音乐现在整首解码进内存（一首约 35MB，缓存上限 128MB），很长的音频要改成流式解码；没有全局/分轨音量设置（`Core/player/music.md`、`ForeverMusicFrameworkComponent.md`、`ForeverVoiceSubsystem.md`）。
 - [ ] **播放视频**：弹出一个 UI 播放视频(播放/暂停/跳过、播完自动关)。脚本用 change(新 ChangeKind) 触发，mod 和脚本也能用 Post 请求(RequestHandle，类型两个词，进 `Core/common/implement.md` 总表)触发和查询状态，做法参照音乐的 `music` change 和 `music track` 请求；视频来源规则同音乐/对话语音(/开头是 UE 资产，否则从 resource_paths 读文件)，播完/被跳过要发事件给脚本（`Core/player/music.md`、`ForeverMusicFrameworkComponent.md`、`Dependence/story/change.md`）。
 - [ ] **资源打包**：脚本、mod 图片、对话语音和音乐这些从 `resource_paths` 读的原始文件，现在靠 `pak.bat` 把 `Resource/` 做成 junction 指回开发目录才能读到，正式分发时要 stage 进包（`config.md`、`ForeverVoiceSubsystem.md`）。
-- [ ] **夜晚天空**：没有月光和星空（`ForeverSkyFrameworkComponent.md`）。
 - [ ] **夜间室内灯光**：建筑和房间里现在没有任何灯，天黑后室内全靠自动曝光拉亮；街上只有路灯(`ALampElement`)。要让夜里房间开灯：室内用灯光照明，从外面看窗户是亮的；开关按时间走，也可以按房间里有没有人。灯多了很费，实时光源只给玩家附近、已加载楼层的房间(跟楼层近 LOD 一起加载卸载)，远处的楼只用窗户自发光材质（`ForeverSkyFrameworkComponent.md` 的夜间曝光、`ForeverBuildingFrameworkComponent.md`、`Core/map/room.md`、`LampElement.md`）。
 - [ ] **天气音效**：雨雪音效、雷声没做，闪电也没有（`ForeverWeatherFrameworkComponent.md`）。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。
@@ -70,11 +69,11 @@
 - [ ] **火车隧道资产**：隧道内没有专用的轨道资产（`route_train.md`、`ForeverTrafficFrameworkComponent.md`）。
 - [ ] **机场跑道**：没有专用的起飞/降落跑道，互联线路现在只用前两条跑道（`route_air.md`）。
 - [ ] **绿化区资产**：①`green_park` 的长椅、路灯等装饰还没放。②地形上的物件也由绿化区来摆，不给地形 mod 加接口：森林地形上的树、山体地形上的石头等，在绿化区范围内撒、避开路网和地块，远处走 HISM/LOD。现在地形只显示纹理(`TerrainMod::SetMaterial`)，上面没有任何摆放物；绿化 mod 已经能摆树(`AddTreeSingle`/`AddTreeLine`/`AddTreeArea` → Core Vegetation)和自定义模型(`AddDecoration`)（`green_park.md`、`Core/map/vegetation.md`、`ForeverTerrainFrameworkComponent.md`）。
+- [ ] **重做水面和水下后处理**：现在效果太差，要整体重做。现状：水面是一整张平的网格配插件材质，波浪恒为0；水下是自写的后处理材质，雾亮度靠固定放大600倍再按昼夜系数压暗来凑，从水下往上看水面靠屏幕空间扰动，水面以上的物体被扭成锯齿状的深色碎块（`Forever/Framework/ForeverWaterFrameworkComponent.md`、`Tools/Internal/WaterMaterial/README.md`、`Forever/Water/WaterWave.md`）。
 
 ## Bug
 
 - [ ] **玩家开走通勤中的私家车**：组织任务的车被玩家开走有 `OnTaskVehicleTaken` 处理，市民开车通勤没有对应处理，`ApplyEnterVehicle` 只清了车的导航指令（`ForeverTrafficFrameworkComponent.cpp` 的 `ApplyEnterVehicle`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"）。要改成：①主人已在车里(`CommutePhase::Driving`)：现在通勤行程不结束、也没有导航完成回调，主人永久卡在"在途无位置"、从地图消失。改成在载具的下车点(`VehicleMod` 的 `exitOffset`)把他放下来、结束行程，再给 scheduler 发一个"被抢车" event，由 scheduler 脚本决定他步行去公司、抢车还是别的行为。②主人还在走向车(`CommutePhase::WalkToCar`)：现在行程不取消，玩家下车把车丢在别处后，主人到原停车房"上车"，车会从玩家丢下的位置自己开去目的地(相当于瞬移进远处的车)。改成取消这次开车、直接改成走路去目的地，再给 scheduler 发一个"丢车" event。
-- [ ] **水下画面问题**：①**夜间水下后处理太亮**：夜里潜到水下，水下后处理的亮度和白天一样亮，没有随天色变暗（`Forever/Framework/ForeverWaterFrameworkComponent.md` 水下后处理，雾亮度取自 `ForeverSkyFrameworkComponent` 的太阳+环境光照度）。②**水下看船尾浪花效果错误**：在水下看船尾的浪花(Niagara 白沫和喷溅)，显示不对（`Forever/Element/BoatElement.md`"船尾水花"）。
 
 ## 安全
 

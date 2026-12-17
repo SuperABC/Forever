@@ -8,11 +8,17 @@
 # 运行(关掉打开着的编辑器；可重复运行，已有的资产原地更新参数)：
 #   UnrealEditor-Cmd.exe <Forever_UE/Forever.uproject> -ExecutePythonScript="<本文件绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash
 # 日志前缀 BOATWAKE，最后一行 "done ok" 才算成功。
+# 两个系统的精灵渲染器都换成自己的材质 M_BoatWake(2026-12-17：引擎默认粒子材质从水下看是一排深色硬边半圆)：
+# 和默认材质一样不受光、叠加混合(颜色=粒子颜色，只加亮度；做成普通半透明会挡住更亮的水面变成暗色污迹)、圆形柔边、
+# 贴着船体按深度淡出，像素在水面以下(MPC_Water.WaterBaseLevel，相机所在格的水位)就完全透明——
+# 从水下只能隔着水面看到水面上那团白沫(水下后处理按穿出水面的像素画成一片亮斑)。
 import traceback
 
 import unreal
 
 PACKAGE_DIR = '/Game/Asset/Effects/Vehicle'
+WAKE_MATERIAL = PACKAGE_DIR + '/M_BoatWake'
+WATER_MPC = '/Game/Asset/Terrain/Water/MPC_Water'
 asset_tools = unreal.ForeverAssetTools
 
 
@@ -127,11 +133,74 @@ SPRAY = [
 ]
 
 
+WAKE_OPACITY_CODE = r"""
+float2 d = (UV - 0.5) * 2.0;
+float r = saturate(1.0 - dot(d, d));          // 圆形柔边：中心1，边上0
+float under = saturate((WorldZ - Base) / 15.0); // 水面以下(低于水位)透明，水面上15cm内渐出
+return saturate(Alpha) * r * r * under * Fade;
+"""
+
+
+def build_wake_material():
+    eal = unreal.EditorAssetLibrary
+    mel = unreal.MaterialEditingLibrary
+    if eal.does_asset_exist(WAKE_MATERIAL):
+        eal.delete_asset(WAKE_MATERIAL)
+    m = unreal.AssetToolsHelpers.get_asset_tools().create_asset('M_BoatWake', PACKAGE_DIR, unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_ADDITIVE)   # 同引擎默认粒子材质：只加亮度，不挡后面
+    m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property('used_with_niagara_sprites', True)
+
+    def node(cls, x, y):
+        return mel.create_material_expression(m, cls, x, y)
+
+    color = node(unreal.MaterialExpressionParticleColor, -800, 0)
+    uv = node(unreal.MaterialExpressionTextureCoordinate, -800, 200)
+    world = node(unreal.MaterialExpressionWorldPosition, -800, 300)
+    world_z = node(unreal.MaterialExpressionComponentMask, -600, 300)
+    world_z.set_editor_property('r', False)
+    world_z.set_editor_property('g', False)
+    world_z.set_editor_property('b', True)
+    mel.connect_material_expressions(world, '', world_z, '')
+    base = node(unreal.MaterialExpressionCollectionParameter, -800, 400)
+    base.set_editor_property('collection', need(unreal.load_asset(WATER_MPC), 'load ' + WATER_MPC))
+    base.set_editor_property('parameter_name', 'WaterBaseLevel')
+    fade = node(unreal.MaterialExpressionDepthFade, -600, 500)
+    fade.set_editor_property('fade_distance_default', 60.0)
+
+    custom = node(unreal.MaterialExpressionCustom, -300, 200)
+    custom.set_editor_property('code', WAKE_OPACITY_CODE)
+    custom.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    custom.set_editor_property('description', 'BoatWakeOpacity')
+    inputs = []
+    for n in ('UV', 'Alpha', 'WorldZ', 'Base', 'Fade'):
+        ci = unreal.CustomInput()
+        ci.set_editor_property('input_name', n)
+        inputs.append(ci)
+    custom.set_editor_property('inputs', inputs)
+    need(mel.connect_material_expressions(color, 'A', custom, 'Alpha'), 'connect Alpha')  # 粒子颜色节点默认输出是RGB，透明度走A引脚
+    for src, pin in ((uv, 'UV'), (world_z, 'WorldZ'), (base, 'Base'), (fade, 'Fade')):
+        need(mel.connect_material_expressions(src, '', custom, pin), 'connect ' + pin)
+
+    need(mel.connect_material_property(color, 'RGB', unreal.MaterialProperty.MP_EMISSIVE_COLOR), 'emissive')
+    need(mel.connect_material_property(custom, '', unreal.MaterialProperty.MP_OPACITY), 'opacity')
+    mel.recompile_material(m)
+    eal.save_loaded_asset(m, False)
+    log('built ' + WAKE_MATERIAL)
+    return m
+
+
 def main():
     unreal.EditorAssetLibrary.make_directory(PACKAGE_DIR)
+    build_wake_material()
+    material_text = "/Script/Engine.Material'%s.M_BoatWake'" % WAKE_MATERIAL
     for name, settings in (('NS_BoatFoam', FOAM), ('NS_BoatSpray', SPRAY)):
         system = copy_niagara('FountainLightweight', name)
         tune_niagara(system, settings)
+        renderers = [e.rsplit(' (', 1)[0] for e in asset_tools.list_subobjects(system, 'NiagaraSpriteRendererProperties') if e.endswith('(NiagaraSpriteRendererProperties)')]
+        need(len(renderers) == 1, 'one sprite renderer in ' + name)
+        need(asset_tools.set_subobject_property(system, renderers[0], 'Material', material_text), 'set renderer material ' + name)
+        unreal.EditorAssetLibrary.save_asset(system.get_path_name().split('.')[0], only_if_is_dirty=False)
         emitter = [e for e in asset_tools.list_subobjects(system, 'NiagaraStatelessEmitter') if e.endswith('(NiagaraStatelessEmitter)')][0].rsplit(' (', 1)[0]
         for line in asset_tools.dump_subobject(system, emitter):
             if line.startswith(('SpawnInfos=', 'EmitterState=')):

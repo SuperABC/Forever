@@ -25,6 +25,12 @@ class FOREVER_API UForeverWaterFrameworkComponent : public UForeverFrameworkComp
 public:
 	UForeverWaterFrameworkComponent();
 
+	// 夜里水下水色/雾亮度的系数(白天=1，按天空组件的白天系数过渡)。自动曝光在水下后处理之后才统计画面亮度，
+	// 雾亮度乘了很大的固定放大(FogRefScale×WaterColorScale)，夜里不压的话仍远高于夜间曝光下限，会被拉成和白天一样亮。
+	// 默认约1/40：夜里水色亮度和岸上同样光照下的浅色表面差不多。PIE里调。
+	UPROPERTY(EditAnywhere, Category = "Water|Underwater")
+	float nightUnderwaterScale = 0.025f;
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
 

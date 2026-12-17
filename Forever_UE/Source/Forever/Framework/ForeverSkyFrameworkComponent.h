@@ -9,6 +9,8 @@ class ASkyAtmosphere;
 class ASkyLight;
 class AExponentialHeightFog;
 class APostProcessVolume;
+class AStaticMeshActor;
+class UMaterialInstanceDynamic;
 class Time;
 
 // 昼夜循环：按游戏时钟驱动太阳/大气/雾/环境光/曝光，场景里没有对应Actor就程序化Spawn。
@@ -28,6 +30,8 @@ public:
 	// 世界空间的UI(比如识别名牌)乘的是固定亮度，要按曝光变化换算，见ForeverIdentifyComponent。
 	float GetCurrentExposureEV() const { return currentExposureEV; }
 	float GetReferenceDayEV() const { return referenceDayEV; }
+	// 当前白天系数(0=深夜，1=白天，黄昏黎明之间平滑过渡，见.cpp DayFactor)：水下后处理按它压暗夜里的水色。
+	float GetDayFactor() const { return currentDayFactor; }
 	// 当前太阳+环境光照度之和(lux)：水下后处理按它定雾的亮度，雾和阳光照亮的海底保持固定比例，夜里自然变暗。
 	float GetCurrentLightLux() const { return currentSunLux + currentAmbientLux; }
 
@@ -72,6 +76,31 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
 	float nightLocalShadowContrast = 1.0f;
 
+	// ---- 月亮和星空(见.md"夜空") ----
+
+	// 满月高悬时的月光照度(lux)，实际值再乘sqrt(月相亮面比例)、月亮高度正弦和天气。太阳落山后由sunLight那盏方向光扮演。
+	// 比真实月光(约0.3 lux)亮得多：夜里有2 lux环境光和曝光下限，真实值叠上去完全看不出来；12 lux时满月夜比无月夜亮约2~3档。
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	float moonLux = 12.f;
+
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	FLinearColor moonLightColor = FLinearColor(0.75f, 0.82f, 1.0f);
+
+	// 天上月亮圆盘的视直径(度)：真实约0.5度，游戏里放大一些更显眼。
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	float moonAngularDiameter = 1.5f;
+
+	// 月亮圆盘的亮度(材质MoonBrightness)：夜里/白天，按白天系数插值；白天要大得多才在亮天空上看得见。
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	float nightMoonBrightness = 20.f;
+
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	float dayMoonBrightness = 3000.f;
+
+	// 星星(含银河)亮度(材质StarBrightness)，乘夜晚系数(1-白天系数)，白天看不见。要和nightExposureEV一起调。
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	float starBrightness = 8.f;
+
 	// Lumen的光照刷新速度(引擎默认1，越大越快跟上昼夜/天气变化，也更费)。只管反应速度，不管漏光。
 	UPROPERTY(EditAnywhere, Category = "Sky|Lumen")
 	float lumenSceneLightingUpdateSpeed = 3.0f;
@@ -88,9 +117,19 @@ private:
 	void UpdateHeightFog(float chronode);
 	void UpdatePostProcess(float chronode);
 	void UpdateAmbientLight(float chronode);
+	// 天穹(星空+月亮+大气)：材质参数每帧按时刻、月相写入。
+	void UpdateNightSky(float chronode);
+
+	// 月相和日月方向，UpdateSky开头按游戏日期+时刻算好，几个Update*共用。
+	float moonPhase = 0.f;           // 0=新月，0.5=满月
+	FVector sunDirection = FVector::DownVector;  // 从地面指向太阳/月亮的单位向量
+	FVector moonDirection = FVector::UpVector;
+	double starAngle = 0.0;          // 星空绕Y轴转过的角度(弧度)
+	bool bMoonLight = false;         // 这一帧sunLight是不是在扮演月光
 
 	// 当前帧曝光EV，UpdatePostProcess写，GetCurrentExposureEV读。
 	float currentExposureEV = 15.f;
+	float currentDayFactor = 1.f;
 	float currentSunLux = 0.f;
 	float currentAmbientLux = 0.f;
 
@@ -116,4 +155,13 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<APostProcessVolume> postProcessVolume;
+
+	// 天穹：引擎自带天空球网格+M_NightSky(作为天空)。资产缺失时只警告一次，天空照旧由SkyAtmosphere直接画。
+	UPROPERTY()
+	TObjectPtr<AStaticMeshActor> skyDome;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> skyDomeMaterial;
+
+	bool bSkyDomeTried = false;
 };

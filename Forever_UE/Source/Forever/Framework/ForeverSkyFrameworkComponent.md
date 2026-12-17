@@ -2,15 +2,15 @@
 
 ## 职责
 
-昼夜循环：根据`Player::GetTime()`驱动场景里的太阳(`DirectionalLight`)、环境光(第二盏`DirectionalLight`)、`SkyAtmosphere`、
-`SkyLight`、`ExponentialHeightFog`、`PostProcessVolume`。不对应`ForeverFrameworkComponent.md`域对照表里的任何一个Framework Actor。
+昼夜循环：根据`Player::GetTime()`驱动场景里的太阳/月光(同一盏`DirectionalLight`)、环境光(第二盏`DirectionalLight`)、`SkyAtmosphere`、
+`SkyLight`、`ExponentialHeightFog`、`PostProcessVolume`，以及画星空和月亮的天穹。不对应`ForeverFrameworkComponent.md`域对照表里的任何一个Framework Actor。
 
 ## 关键设计
 
 1. **全部C++驱动，不开自己的Tick**：`AForeverFrameworkActor::Tick()`每帧调`UpdateSky(const Time&)`(见`ForeverFrameworkActor.md`"Tick"一节的规矩)。
-2. **程序化生成，不依赖手动摆放**：`EnsureSkyGenerated()`幂等，各个Actor先找关卡里现成的，找不到再`SpawnActor`(环境光总是新Spawn)。
+2. **程序化生成，不依赖手动摆放**：`EnsureSkyGenerated()`幂等，各个Actor先找关卡里现成的，找不到再`SpawnActor`(环境光、天穹总是新Spawn)。
 3. **每帧瞬时重算直接赋值，没有插值**——视觉平滑纯粹来自`chronode`连续变化(天气缩放的平滑在Weather组件里做)。
-4. **没有月亮/星星/`UCurveFloat`**，全部是硬编码的三角函数和关键帧。
+4. **没有`UCurveFloat`**，全部是硬编码的三角函数和关键帧。日月星的位置只由游戏日期+时刻算出，**不进存档**。
 
 ## 昼夜数学
 
@@ -33,6 +33,29 @@
 - `GetCurrentExposureEV()`/`GetReferenceDayEV()`(15)：识别名牌这类固定亮度的世界UI、红绿灯灯罩发光按它换算亮度(`ForeverIdentifyComponent`、`UForeverTrafficLightFrameworkComponent`)。室内夜里实际曝光在Min~Max之间浮动，名牌会偏暗一些。
 - `PostProcessVolume`：对找到/生成的体积总是设`bUnbound`、`Priority=100`、三个曝光`bOverride_*`和Lumen刷新速度(`lumenSceneLightingUpdateSpeed`/`lumenFinalGatherUpdateSpeed`，默认3)。
   override不开则赋值无效。夜里仍太亮时先查关卡里是否手放了别的后处理体积或相机后处理覆盖。
+
+## 夜空(月亮、月相、星空，2026-12-17)
+
+- **位置**(`UpdateSky`开头算好，几个`Update*`共用)：
+  - 太阳：这个游戏里太阳每天绕Y轴转一圈(-X升起、正午过天顶、+X落下)，`sunDirection`=从地面指向太阳。
+  - 月相`moonPhase`(0新月、0.5满月)：从2000-01-06 18:14的新月起按朔望月29.53天循环，日期用`FDateTime`换成天数。
+  - 月亮：在同一个转动里落后太阳`月相×一圈`(满月正好在太阳对面，上弦月傍晚在头顶)，轨道再绕X轴倾斜5度，新月时不会正好挡住太阳。
+  - 星空：和太阳同一个转轴同方向，每天一圈、每年多一圈(恒星日比太阳日短)，`starAngle`。
+- **月光=sunLight那盏灯**：太阳高度正弦≤0时转向月亮，强度`moonLux×sqrt(月相亮面比例)×月亮高度正弦×nightWeight×天气光照系数`，颜色`moonLightColor`。
+  `moonLux`默认12 lux，比真实月光亮得多：夜里有2 lux环境光和曝光下限`nightExposureEV`，真实的0.3 lux叠上去完全看不出来(2026-12-17用户反馈"完全没感受到月光")；
+  亮面比例开平方是为了娥眉月、上下弦月也有明显月光。新游戏开局2308-01-01是亮面约38%的娥眉月，傍晚在西边、半夜前落下。
+  `nightWeight`在太阳落到地平线下一点(高度正弦0~-0.1)里从0渐到1，切换那一刻两边强度都是0，阴影方向不跳；日出前反过来。
+  不另加投影方向光，阴影开销不翻倍；大气、体积云、SkyLight都跟着这盏灯，月夜的天空和云是暗蓝色。新月那几天没有月光，只剩环境光。
+  `currentSunLux`夜里是月光照度(水下后处理、大气多次散射都按它)。
+- **天穹**：`/Engine/EngineSky/SM_SkySphere`放大到半径50km放在原点(包住整张地图和云层)，材质`/Game/Asset/Sky/Material/M_NightSky`的动态实例，
+  不投影、不碰撞、不进Lumen场景/光线追踪。资产缺失只警告一次，天空照旧由SkyAtmosphere直接画(没有星星月亮)。
+  - 材质是"作为天空"(Is Sky)的不受光材质：天穹挡住了原来大气直接画天空的地方，所以材质里自己画大气(`SkyAtmosphereViewLuminance`)
+    和0号大气光的圆盘(`SunDiskScale`，夜里0号光是月光，圆盘关掉)，再加星星和月亮(自定义节点)。生成工具见`Tools/Internal/NightSky`。
+  - 星星：立方体星图(含银河)按`StarRotation`转回去取样，乘`starBrightness×(1-白天系数)`，贴近地平线变暗。体积云画在天穹前面，阴雨天被云挡住。
+  - 月亮：圆盘视直径`moonAngularDiameter`(默认1.5度，比真实大)，月面贴图给反照率，球面法线对太阳方向算明暗=月相；亮度`nightMoonBrightness`/
+    `dayMoonBrightness`按白天系数插值(白天天空亮，要大得多才看得见)。
+  - 高度雾本来就作用在天空像素上，换成天穹后效果一样。
+- **要在PIE里调的**：`starBrightness`(和`nightExposureEV`配合)、`moonLux`、`moonAngularDiameter`、`nightMoonBrightness`/`dayMoonBrightness`，都在`Sky|Night`分类。
 
 ## 天气缩放
 

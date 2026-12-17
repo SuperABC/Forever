@@ -165,7 +165,9 @@ void UForeverWaterFrameworkComponent::UpdateWaterParameters() {
 			// 雾就和"阳光下的海底"保持固定亮度比，和曝光无关；夜里照度低，水下自然变暗。后处理里再乘PreExposure换到预曝光空间。
 			const AForeverFrameworkActor* lightActor = Cast<AForeverFrameworkActor>(GetOwner());
 			const UForeverSkyFrameworkComponent* lightSky = lightActor ? lightActor->GetSkyFramework() : nullptr;
-			const float referenceRadiance = lightSky ? lightSky->GetCurrentLightLux() * 0.5f / UE_PI : 10000.f;
+			// 夜里再乘nightUnderwaterScale(按白天系数过渡)：自动曝光在这个后处理之后才算，不压的话夜里的水色仍被曝光拉成和白天一样亮。
+			const float nightScale = lightSky ? FMath::Lerp(nightUnderwaterScale, 1.f, lightSky->GetDayFactor()) : 1.f;
+			const float referenceRadiance = lightSky ? lightSky->GetCurrentLightLux() * 0.5f / UE_PI * nightScale : 10000.f;
 			ok &= instance->SetScalarParameterValue(TEXT("WaterLightScale"), referenceRadiance);
 			// 相机所在格没水时把水面基准高度设成极低(-1e9)：后处理判据"视线起点低于水面"永远不成立，
 			// 不会拿着上一次进过的水格的旧水位，在没水格的地下区域也画出水下效果(权重极小的预热阶段同理)。
