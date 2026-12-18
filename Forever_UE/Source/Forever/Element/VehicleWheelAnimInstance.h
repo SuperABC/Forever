@@ -58,12 +58,13 @@ struct FOREVER_API FVehicleWheelAnimInstanceProxy : public FAnimInstanceProxy
 	virtual bool Evaluate(FPoseContext& Output) override;
 
 	// 一直转的骨骼(螺旋桨之类)：owner是AVehicleElement时设置，PreUpdate问它AVehicleElement::GetSpinningBone，
-	// 有的话Evaluate叠加到那根骨骼上。这里不认识任何具体的载具子类。
+	// 有的话Evaluate叠加到那根骨骼上(名字后面带"_xxx"的同族骨骼一起转)。这里不认识任何具体的载具子类。
 	void SetSpinOwner(const AVehicleElement* InVehicle); // 实现在cpp：header里AVehicleElement只前向声明，TWeakObjectPtr赋值需要完整类型
 
 private:
 	TWeakObjectPtr<const AVehicleElement> SpinOwner;
-	FBoneReference SpinBone;
+	FName SpinBoneName;                // owner给的骨骼名
+	TArray<FBoneReference> SpinBones;  // 叫这个名字的骨骼，加上所有以"<名字>_"开头的(双发飞机的Propeller_L/Propeller_R)
 	float SpinAngle = 0.f;
 	FVector SpinAxis = FVector(1.f, 0.f, 0.f);
 	bool bHasSpinBone = false; // 这一帧owner有没有给出要转的骨骼(PreUpdate写，Evaluate读)

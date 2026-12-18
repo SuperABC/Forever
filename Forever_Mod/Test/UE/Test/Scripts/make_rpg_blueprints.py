@@ -22,6 +22,7 @@ import unreal
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONTENT = os.path.normpath(os.path.join(HERE, '..', 'Plugins', 'Test', 'Content')).replace('\\', '/')
 ROOT = '/Test/RPG7'
+ROCKET_MESH = '/Test/Model/Mesh/SM_Weapon_RpgRocket'   # 自己建的火箭弹(Forever_UE/Tools/Internal/Props/fam_weapon.py)
 tools = unreal.ForeverBlueprintTools
 asset_tools = unreal.ForeverAssetTools
 M = unreal.MathLibrary
@@ -196,7 +197,7 @@ def make_flight_attenuation():
 
 def make_rocket(smoke, flame):
     bp = need(tools.get_or_create_blueprint(ROOT + '/Actor/BP_RPG7Rocket', unreal.Actor), 'BP_RPG7Rocket')
-    rocket_mesh = need(unreal.EditorAssetLibrary.load_asset(ROOT + '/StaticMeshes/SM_RPG7_Rocket'), 'SM_RPG7_Rocket')
+    rocket_mesh = need(unreal.EditorAssetLibrary.load_asset(ROCKET_MESH), ROCKET_MESH)
     box = rocket_mesh.get_bounding_box()
     length = box.max.x - box.min.x
     radius = max(box.max.y - box.min.y, box.max.z - box.min.z) * 0.5
@@ -267,7 +268,7 @@ def make_rocket(smoke, flame):
 
 def main():
     need(asset_tools.mount_content('/Test/', CONTENT), 'mount ' + CONTENT)
-    need(unreal.EditorAssetLibrary.does_asset_exist(ROOT + '/StaticMeshes/SM_RPG7_Rocket'), 'run move_rpg7.py first')
+    need(unreal.EditorAssetLibrary.does_asset_exist(ROCKET_MESH), 'import the rocket mesh first (Tools/Internal/Props/import_props.py, PROPS_PROJECT=test)')
     smoke, flame = make_effects()
     dump = make_rocket(smoke, flame)
     log('---- BP_RPG7Rocket: %d nodes' % sum(1 for line in dump.splitlines() if line.startswith('[')))

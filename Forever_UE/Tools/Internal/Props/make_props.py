@@ -16,7 +16,12 @@ import props  # 先于 flib：把 Furniture 目录加进 sys.path
 import flib
 from mathutils import Matrix, Vector
 
-FAMILIES = ["fam_fence", "fam_traffic", "fam_parts"]
+HERE = os.path.dirname(os.path.abspath(__file__))
+# 目录里所有 mats_*.py(各类别自己登记的材质，纯 Python) 和 fam_*.py(建模)
+for _f in sorted(os.listdir(HERE)):
+    if _f.startswith("mats_") and _f.endswith(".py"):
+        importlib.import_module(_f[:-3])
+FAMILIES = ["fam_fence", "fam_traffic", "fam_parts"] + sorted(f[:-3] for f in os.listdir(HERE) if f.startswith("fam_") and f.endswith(".py") and f[:-3] not in ("fam_fence", "fam_traffic", "fam_parts"))
 
 
 def arg(name, default=None):
@@ -38,6 +43,44 @@ def to_unit(ob, hits, size):
     return v.min(0), v.max(0), out
 
 
+def plant_weights(ob):
+    """植物：顶点色B = 顶点高度 ÷ 整株高度(风摆权重，树根不动、树梢摆得最大)。"""
+    import numpy as np
+    mesh = ob.data
+    n = len(mesh.loops)
+    li = np.empty(n, np.int32)
+    mesh.loops.foreach_get("vertex_index", li)
+    z = flib.vertices(ob)[:, 2]
+    col = np.empty(n * 4, np.float32)
+    mesh.color_attributes["Col"].data.foreach_get("color", col)
+    col = col.reshape(-1, 4)
+    col[:, 2] = np.clip(z[li] / max(float(z.max()), 1e-3), 0, 1)
+    mesh.color_attributes["Col"].data.foreach_set("color", col.reshape(-1))
+
+
+def joint_bounds(ob, a):
+    """每根骨骼上绑的面的包围盒(UE轴向，米)：{骨骼名: [min3, max3]}，导入时给门扇做碰撞、核对用。"""
+    import numpy as np
+    mesh = ob.data
+    count = len(mesh.polygons)
+    bone = np.empty(count, np.int32)
+    mesh.attributes["bone"].data.foreach_get("value", bone)
+    start = np.empty(count, np.int32)
+    mesh.polygons.foreach_get("loop_start", start)
+    li = np.empty(len(mesh.loops), np.int32)
+    mesh.loops.foreach_get("vertex_index", li)
+    v = flib.vertices(ob)
+    out = {}
+    for i, (name, _, _) in enumerate(a.joints_out):
+        f = start[bone == i]
+        if len(f) == 0:
+            continue
+        p = v[li[(f[:, None] + np.arange(3)[None, :]).reshape(-1)]]
+        lo, hi = p.min(0), p.max(0)
+        out[name] = [[round(float(lo[0]), 4), round(float(-hi[1]), 4), round(float(lo[2]), 4)], [round(float(hi[0]), 4), round(float(-lo[1]), 4), round(float(hi[2]), 4)]]
+    return out
+
+
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
@@ -46,6 +89,8 @@ def main():
     preview = arg("--preview")
     order = []
     for fam in FAMILIES:
+        if wanted and fam not in wanted.split(","):
+            continue                                     # 只做指定的类别时不加载别的(别的脚本有错也不影响)
         before = set(flib.REGISTRY)
         importlib.import_module(fam)
         order += [(n, fam) for n in flib.REGISTRY if n not in before]
@@ -78,7 +123,12 @@ def main():
                 if max(abs(lo[0] + size[0] / 2), abs(hi[0] - size[0] / 2), abs(lo[1] + size[1] / 2), abs(hi[1] - size[1] / 2), abs(lo[2])) > 0.03:
                     raise RuntimeError("%s bounds %s..%s do not fit unit size %s" % (name, lo, hi, size))
                 lo, hi, hits = to_unit(ob, hits, size)
-            used, tris = flib.export_glb(ob, os.path.join(out, name + ".glb"), a.mats)
+            if props.KINDS[meta["kind"]]["master"] == "foliage":
+                plant_weights(ob)
+            skeletal = props.KINDS[meta["kind"]].get("skeletal", False)
+            bone_bounds = joint_bounds(ob, a) if skeletal else {}
+            assert skeletal or len(a.joints) == 1, name + ": joints on a static mesh (use a skeletal kind)"
+            used, tris = flib.export_glb(ob, os.path.join(out, name + ".glb"), a.mats, a.joints_out if skeletal else None)
         except Exception:
             traceback.print_exc()
             failed.append(name)
@@ -86,7 +136,10 @@ def main():
             continue
         report[name] = {"kind": meta["kind"], "unit": bool(meta["unit"]), "complex": meta["complex"], "nanite": meta["nanite"],
                         "min": [round(float(lo[0]), 4), round(float(-hi[1]), 4), round(float(lo[2]), 4)], "max": [round(float(hi[0]), 4), round(float(-lo[1]), 4), round(float(hi[2]), 4)],
-                        "triangles": tris, "materials": used, "collision": hits}
+                        "triangles": tris, "materials": used, "collision": hits, "skeletal": skeletal,
+                        "joints": [dict(name=n, parent=p, pos=[round(q[0], 4), round(-q[1], 4), round(q[2], 4)]) for n, p, q in a.joints_out] if skeletal else [],
+                        "bone_bounds": bone_bounds,
+                        "sockets": [dict(name=k["name"], pos=[round(k["pos"][0], 4), round(-k["pos"][1], 4), round(k["pos"][2], 4)], rot=k["rot"]) for k in a.sockets_out]}
         flib.clear_blocks()
         print("%-30s %-8s tris=%6d mats=%2d hits=%3d size=(%.2f, %.2f, %.2f) %.1fs" % (name, meta["kind"], tris, len(used), len(hits), hi[0] - lo[0], hi[1] - lo[1], hi[2], time.time() - t), flush=True)
         json.dump(report, open(path, "w"), indent=1, sort_keys=True)

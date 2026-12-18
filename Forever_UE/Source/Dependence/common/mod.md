@@ -100,7 +100,7 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 
 ### 约定参数(mod自己处理)
 
-- `--script a,b`：给这个mod挂额外的剧情脚本(脚本文件名，不带扩展名，按`resource_paths`查找)。**不是保留参数**，工厂和Core都不读它；支持它的mod在构造函数里`extraScripts = ModArgs(args).GetList("script")`，在设置`milestoneNames`的地方把`extraScripts`追加到后面，脚本照常由Core的`MakeScript`/`MakeEntityScript`创建。哪些mod支持写在各自的`.md`里(目前是`Basic`里的`asset_burger`/`asset_grenade`/`weapon_pistol`/`weapon_camera`/`vehicle_sedan_arcade`/`vehicle_sedan_cicada`/`vehicle_sedan_generic`/`vehicle_bus`/`vehicle_train`/`vehicle_boat`/`vehicle_plane`)，不支持的mod写了也被忽略。用途：比如新手教学给物品挂一个把`use_asset`转成`global_message`发给主线的中继脚本。
+- `--script a,b`：给这个mod挂额外的剧情脚本(脚本文件名，不带扩展名，按`resource_paths`查找)。**不是保留参数**，工厂和Core都不读它；支持它的mod在构造函数里`extraScripts = ModArgs(args).GetList("script")`，在设置`milestoneNames`的地方把`extraScripts`追加到后面，脚本照常由Core的`MakeScript`/`MakeEntityScript`创建。哪些mod支持写在各自的`.md`里(目前是`Basic`里的`asset_burger`/`asset_grenade`/`weapon_pistol`/`weapon_camera`/`vehicle_sedan`/`vehicle_hatchback`/`vehicle_suv`/`vehicle_bus`/`vehicle_train`/`vehicle_boat`/`vehicle_plane`)，不支持的mod写了也被忽略。用途：比如新手教学给物品挂一个把`use_asset`转成`global_message`发给主线的中继脚本。
 
 ## concept描述与宿主绑定
 

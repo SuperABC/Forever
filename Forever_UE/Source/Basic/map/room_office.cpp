@@ -1,5 +1,7 @@
 #include "room_office.h"
 
+#include "door_style.h"
+
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -22,8 +24,7 @@ void OfficeRoom::SetProperty() {
 	workspaceCapacity = 2;
 	rent = 1000; // 每日房租10元(2026-12-11从20元改)
 
-	doorSpecs["room"].mesh = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/SKM_door_with_cardreader.SKM_door_with_cardreader";
-	doorSpecs["room"].animClass = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/ABP_Door.ABP_Door_C";
+	door_style::Register(doorSpecs); // 门洞标签 -> 门，见door_style.h
 }
 
 // 开放办公：成排工位，靠墙文件柜、复印机、饮水机，大间加会议桌和白板。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。

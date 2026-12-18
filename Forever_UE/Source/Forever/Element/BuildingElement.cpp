@@ -1183,6 +1183,13 @@ void ABuildingElement::BuildOpenAirFurniture() {
 			FVector(item.x * BUILDING_WORLD_SCALE, item.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + raise + item.z * BUILDING_WORLD_SCALE),
 			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.meshPath.c_str()));
 	}
+	// 窗(Building::BuildWindows按模板里窗洞的标签和mod的windowSpecs算好了位置和缩放)：同样常驻，远处也看得见，碰撞用资产自带的。
+	for (const DecorationInstance& item : building->GetWindowInstances()) {
+		if (item.meshPath.empty()) continue;
+		framework->QueueShellProp(cell, FTransform(FRotator(0.f, FMath::RadiansToDegrees(item.yaw), 0.f),
+			FVector(item.x * BUILDING_WORLD_SCALE, item.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + item.z * BUILDING_WORLD_SCALE),
+			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.meshPath.c_str()));
+	}
 }
 
 void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {

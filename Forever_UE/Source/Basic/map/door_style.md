@@ -1,0 +1,29 @@
+# door_style：门的公共登记
+
+`door_style.h` 只有内联函数，建筑 mod 和房间 mod 都用它登记“门洞标签 → 门”，不再各写各的路径。
+
+- 住宅入户门`home`(2026-12-18)：网格只有门框加一扇门(建模 1.2×2.4 米)，`fixedWidth`=0.2、`fixedHeight`=0.3：门洞固定 2×3 米(用户 2026-12-18 定，模板里不是这个尺寸的也改成这样)，网格按门洞缩放。
+- 车库门的`DoorSpec::fixedWidth`=0.6(6米)：模板里车库开口有十几米宽，Core 按这个宽度在开口中间挖一个 6 米的门洞放门，两边补成墙(见`Source/Core/map/building.md`"门窗洞口")。
+- `Make(mesh, lift)`：`/Game/Asset/Door/Mesh/<mesh>` + 动画类 `/Script/Forever.DoorNativeAnimInstance`（不用动画蓝图，按骨骼名驱动，见 `Source/Forever/Element/DoorNativeAnimInstance.md`）。`lift=true` 是上掀门：厚度跟高度一起缩放，开门时间 1.6 秒。
+- `Register(specs)`：登记下表的全部标签。房间 mod 没登记的标签，Core 会退回建筑 mod 的登记（`Building::BuildDoors`）。
+- `Gate()`：园区大门。园区门没有洞高，高度跟宽度一起缩放。
+
+| 标签 | 网格 | 标称洞口(宽×高，米) | 骨骼 | 用在哪 |
+|---|---|---|---|---|
+| `home` | `SKM_Door_Home` | 2.0 × 3.0 | `leaf` | 住宅入户门（深色木门，两侧窄侧窗，上面亮子） |
+| `room` | `SKM_Door_Room` | 2.0 × 3.0 | `leaf` | 室内房门、店铺后门（浅色木门） |
+| `office` | `SKM_Door_Office` | 2.0 × 3.0 | `leaf` | 办公室门（木门带竖条视窗，磨砂侧窗） |
+| `terrace`、`exit` | `SKM_Door_Terrace` | 2.0 × 3.0 | `leaf` | 通露台的门、通室外的侧门（单开玻璃门） |
+| `entrance` | `SKM_Door_Entrance` | 4.0 × 3.0 | `leaf_l`、`leaf_r` | 建筑主入口（双开玻璃门） |
+| `garage` | `SKM_Door_Garage` | 4.0 × 3.0 | `panel` | 别墅车库（上掀门） |
+| 园区门 | `SKM_Door_Gate` | 8.0 × 2.6 | `leaf_l`、`leaf_r` | 铁艺双开大门 |
+
+- 门网格是骨骼网格，按洞口大小不等比缩放（见 `Source/Core/map/door.md`）。单开门的门扇在洞口正中，两侧是固定的侧板或侧窗；固定部分（侧板、亮子、门柱）在物理资产里有碰撞，门扇的碰撞跟着动画走。
+- 模型由 `Tools/Internal/Props/fam_door.py` 生成，`import_props.py`（材质）+ `import_rigs.py`（骨骼网格和物理资产）导入。
+- 哪个门洞打什么标签由 `Tools/Internal/Building/tag_layouts.py` 按几何决定（规则见该目录 `README.md` 的“门”）：通阳台、敞开店面、走廊之间、楼梯口不放门；装门的洞一律 3 米高。别墅的门是按户型手工定的。
+- 别墅入口比较窄，`building_residence_low` 把 `entrance` 改登记成 `SKM_Door_Home`。
+
+## 已知限制
+
+- 车库门只是绕顶边翻平，不会收到顶上。
+- 闭门器摇臂跟着门扇走，不连门框上的滑轨。

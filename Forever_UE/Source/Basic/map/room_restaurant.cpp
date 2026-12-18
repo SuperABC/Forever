@@ -1,5 +1,7 @@
 #include "room_restaurant.h"
 
+#include "door_style.h"
+
 #include "building_style.h"
 #include "room_furnish.h"
 
@@ -24,9 +26,7 @@ void RestaurantRoom::SetProperty() {
 	rent = 2000;
 	isStorage = true;
 	storageType = "storage_restaurant"; // 一点food库存，向汉堡厂拉货
-	// 门：twin布局一楼联排的门洞标签是"home"，和住宅一样用读卡器门(doorSpecs里没有对应标签的门洞不生成门)。
-	doorSpecs["home"].mesh = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/SKM_door_with_cardreader.SKM_door_with_cardreader";
-	doorSpecs["home"].animClass = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/ABP_Door.ABP_Door_C";
+	door_style::Register(doorSpecs); // 门洞标签 -> 门，见door_style.h
 }
 
 // 餐厅：里面一排后厨，吧台隔开，前厅桌椅和靠墙卡座。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。

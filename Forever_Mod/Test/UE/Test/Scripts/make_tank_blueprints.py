@@ -29,7 +29,7 @@ import unreal
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONTENT = os.path.normpath(os.path.join(HERE, '..', 'Plugins', 'Test', 'Content')).replace('\\', '/')
 ROOT = '/Test/T-34-85'
-RIG = os.path.normpath(os.path.join(HERE, '..', 'Saved', 'TankRig', 'rig.json'))
+RIG = os.environ.get('TANK_RIG', '') or os.path.normpath(os.path.join(HERE, '..', 'Saved', 'TankRig', 'rig.json'))   # Tools/Internal/Props/fam_tank.py 生成 glb 时一起写的 rig.json
 SOUND_DIR = os.path.normpath(os.path.join(HERE, '..', 'Saved', 'TankSound'))
 tools = unreal.ForeverBlueprintTools
 wtools = unreal.ForeverWidgetTools
@@ -80,7 +80,7 @@ WATER_TURN_GAIN = 3.0      # 1/秒
 WATER_MAX_TURN_ACCEL = 60.0  # 度/秒²
 CAMERA_ARM = 1100.0        # 平时相机离车的距离
 CAMERA_HEIGHT = 260.0      # 平时相机臂根部离车体原点的高度
-AIM_POSITION = (-37.0, 5.0, 345.0)   # 右键瞄准时相机的位置(车体坐标)：炮塔转轴正上方、炮塔顶上面一点，相机臂长收到 0
+AIM_POSITION = (20.0, 0.0, 300.0)   # 右键瞄准时相机的位置(车体坐标)：炮塔转轴正上方、炮塔顶上面一点，相机臂长收到 0
 AIM_SPEED = 8.0            # 瞄准镜头切换的快慢(越大越快)
 # 爆炸声的距离衰减(引擎 FSoundAttenuationSettings 的文本写法)：离爆心 20 米内原音量，之后按"自然声音"模型衰减，
 # 再远 400 米处降到 -50 分贝(基本听不见)。大致是：70 米处约一半响度，120 米处约四分之一。
@@ -92,8 +92,8 @@ SHELL_SPEED = 8000.0       # 炮弹蓝图自己的默认初速度(脚本里 spaw
 # 车灯(主程序在夜里、车在用时调 SetLightBrightness，见 Forever_UE/Source/Forever/Element/VehicleElement.md "车灯")：
 # 灯罩网格是从坦克模型里拆出来的车头大灯玻璃，由主工程的 Forever_UE/Tools/Internal/VehicleRig/set_vehicle_lights.py 建(要先跑它)；
 # 真实光源两盏，放在两个大灯玻璃前面一点，朝前稍微往下照；远处运动学(bKinematic)时不开。
-LAMP_MESH = ROOT + '/Models/SM_T34_Lamps'
-HEADLIGHTS = (('HeadLightL', (200.0, -51.0, 102.0)), ('HeadLightR', (200.0, 67.0, 103.0)))   # 车体坐标，厘米(车头 +X、右 +Y)
+LAMP_MESH = '/Test/Model/Mesh/SM_Tank_Medium_Lamps'
+HEADLIGHTS = (('HeadLightL', (272.0, -80.0, 132.0)), ('HeadLightR', (272.0, 80.0, 132.0)))   # 车体坐标，厘米(车头 +X、右 +Y)
 HEADLIGHT_PITCH = -6.0
 HEADLIGHT_INTENSITY = 3000.0   # 坎德拉
 HEADLIGHT_RADIUS = 3000.0      # 衰减半径，厘米
@@ -517,7 +517,7 @@ def make_tank(rig, wheel_class, exhaust_system, widgets):
     bp = need(tools.get_or_create_blueprint(ROOT + '/Actor/BP_TankElement', parent), 'BP_TankElement')
 
     # ---- 父类组件：骨骼网格、轮子、质量、相机 ----
-    mesh_asset = need(unreal.EditorAssetLibrary.load_asset(ROOT + '/Models/SK_T34'), 'SK_T34')
+    mesh_asset = need(unreal.EditorAssetLibrary.load_asset('/Test/Model/Mesh/SKM_Tank_Medium'), 'SKM_Tank_Medium (import_props.py + import_rigs.py, PROPS_PROJECT=test)')
     car_mesh = need(tools.get_inherited_component(bp, 'CarMesh'), 'CarMesh')
     car_mesh.set_editor_property('skeletal_mesh_asset', mesh_asset)
 
@@ -537,7 +537,7 @@ def make_tank(rig, wheel_class, exhaust_system, widgets):
     movement = need(tools.get_inherited_component(bp, 'VehicleMovement'), 'VehicleMovement')
     movement.set_editor_property('wheel_setups', setups)
     movement.set_editor_property('mass', MASS)
-    movement.set_editor_property('chassis_width', 330.0)
+    movement.set_editor_property('chassis_width', 320.0)
     movement.set_editor_property('chassis_height', 210.0)
 
     boom = need(tools.get_inherited_component(bp, 'CameraBoom'), 'CameraBoom')
@@ -545,8 +545,8 @@ def make_tank(rig, wheel_class, exhaust_system, widgets):
     boom.set_editor_property('relative_location', unreal.Vector(0.0, 0.0, CAMERA_HEIGHT))
 
     defaults = cdo(bp)
-    # 重心压低到轮轴附近(物理资产的车体盒中心在 z=119)，转向和过坎时不容易翻。
-    defaults.set_editor_property('center_of_mass_offset', unreal.Vector(0.0, 0.0, -60.0))
+    # 重心压低到轮轴附近并挪到负重轮组的中间(物理资产的车体盒中心在 x=-11、z=96，负重轮中心在 x=+8)，转向和过坎时不容易翻。
+    defaults.set_editor_property('center_of_mass_offset', unreal.Vector(19.0, 0.0, -37.0))
     defaults.set_editor_property('wheel_radius', 0.0)   # 半径在轮子蓝图里
     # 浮力和水阻(主程序通用水体受力的参数)
     defaults.set_editor_property('water_buoyancy_ratio', WATER_BUOYANCY)

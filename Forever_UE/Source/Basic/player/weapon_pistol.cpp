@@ -27,21 +27,21 @@ void PistolWeapon::SetProperty() {
 	magazineCapacity = 8;
 	reloadDuration = 2.f;
 
-	// 武器模型：Actor Blueprint类，路径以_C结尾，见weapon_mod.h/ForeverWeaponVisualComponent.md。
-	firstPersonMeshPath = "/Game/3rdParty/Weapons_Free/Meshes/Actors/AC_pistol_001.AC_pistol_001_C";
+	// 武器模型：自己建的静态网格(Tools/Internal/Props/fam_weapon.py)，带瞄具和sight/muzzle/grip插槽，见weapon_mod.h/ForeverWeaponVisualComponent.md。
+	firstPersonMeshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Pistol.SM_Weapon_Pistol";
 
-	// 资源包的手枪模型约97cm长，缩放到约24cm。
-	modelScale = 0.25f;
+	// 模型是真实尺寸(长20cm)，不缩放。
+	modelScale = 1.f;
 
 	// 瞄准锚点/背枪锚点(枪托)在Core给的基础位置上的微调(不填=基础位置)，见weapon_mod.h。
 	// 只调这两个，不用anchorOffset：手枪瞄准时更靠前+20(第一视角才看得到)。
-	attachOffsetX = 20.f;
-	attachOffsetZ = 8.f;
+	attachOffsetX = 19.3f;
+	attachOffsetZ = 12.f;
 	backOffsetX = -5.f;
-	backOffsetY = -4.f;
-	backOffsetZ = 10.f;
-	muzzleOffsetX = 10.f;
-	muzzleOffsetZ = 4.f;
+	backOffsetY = -8.f;
+	backOffsetZ = 6.5f;
+	muzzleOffsetX = 18.95f;
+	muzzleOffsetZ = 0.f;
 
 	// 后坐力比步枪轻——手枪单手持握，仿PUBG手枪的后坐力手感，垂直方向按范围随机取值。
 	recoilPitchMin = 1.2f;

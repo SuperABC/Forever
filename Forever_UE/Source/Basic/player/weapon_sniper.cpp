@@ -27,17 +27,17 @@ void SniperWeapon::SetProperty() {
 	magazineCapacity = 5;
 	reloadDuration = 3.f;
 
-	firstPersonMeshPath = "/Game/3rdParty/Weapons_Free/Meshes/Actors/AC_sniper_rifle_001.AC_sniper_rifle_001_C";
+	firstPersonMeshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Sniper.SM_Weapon_Sniper";
 
-	// 3D变换先全部沿用步枪的数值，后面按模型实际大小再调。
-	modelScale = 0.6f;
-	attachOffsetX = 0.f;
-	attachOffsetZ = 0.f;
-	backOffsetX = -5.f;
-	backOffsetY = 4.f;
-	backOffsetZ = 0.f;
-	muzzleOffsetX = 80.f;
-	muzzleOffsetZ = 14.f;
+	// 模型是真实尺寸，不缩放；挂载偏移是按新模型算的，没在游戏里调过。
+	modelScale = 1.f;
+	attachOffsetX = -32.2f;
+	attachOffsetZ = 4.2f;
+	backOffsetX = -7.9f;
+	backOffsetY = -0.5f;
+	backOffsetZ = -37.6f;
+	muzzleOffsetX = 120.f;
+	muzzleOffsetZ = 4.f;
 
 	// 单发后坐力很大、左右漂得少。
 	recoilPitchMin = 4.f;

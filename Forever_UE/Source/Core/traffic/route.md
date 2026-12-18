@@ -38,6 +38,8 @@ Core 对站/线的类型完全不关心，也不计算任何连线几何：几�
 - **每条线路的车辆数**：`RouteLine::vehicleCount`(`Assemble` 从 `mod->lineVehicleCounts[线路下标]` 填，没给就是 0)；`GetLineVehicleCount(lineIdx)` 取它，<=0 按 1 辆。`Traffic::InitTransitVehicles` 按它给每条线路创建车。不存档(读档时车辆按名字恢复)。
 - `Vehicle::IsPhysicsDriven()` 为真时 `Update` 跳过该车，时刻表相位照常累计。
 
+**多节车厢**(2026-12-18)：车型有`transitCars`时，`DriveVehicle`算完车头后，按车头在整条线路(一圈，runs首尾相接)上的弧长往后每节退`transitCarSpacing`，用`EvaluateLineArc`取位姿写进`Vehicle::SetCarPose`(跨run接缝、绕回一圈起点都行；俯仰规则和车头一样)。停站时车头停在停靠位，后面的车厢在进站那一段上。
+
 ## 物理接管支持
 
 - `QueryVehicleState`：线路下标、`legIndex`（run 下标）、是否停靠、剩余停靠（真实秒）、巡航速度（`normalSpeed*gameSecondsPerRealSecond`，缓动段不精确，仅供给物理车初速度）。时刻表按游戏秒算，这两个真实秒的量按调用方传入的实际倍率（`60*time_flow_ratio`，全局设置字典里的值）换算，不假定倍率是多少。

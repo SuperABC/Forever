@@ -8,10 +8,10 @@
 
 - **显示名**：`GetDisplay()`返回"船"，给玩家看(对话历史里option_dialog分组的标题，经`Vehicle::GetDisplayName`)。
 - 载具种类`boat`(`GetCategory()`)：港口的船位(`building_port`，`ParkingSlotSpec`里`categories={"boat"}`、`stocked=true`、`offRoad=true`)开局由`Traffic::InitStockedVehicles`各停一艘；普通车位不收`boat`。
-- `blueprintPath`=`/Game/3rdParty/Trawler/Actor/BP_BoatElement.BP_BoatElement_C`，蓝图继承`ABoatElement`(见`Forever/Element/BoatElement.md`)，由用户在UE里按文档做；蓝图没做好时`SpawnCar`的`LoadClass`失败只打警告，船不生成。
+- `blueprintPath`=`/Game/Asset/Vehicle/Actor/BP_Boat_Trawler.BP_Boat_Trawler_C`，蓝图继承`ABoatElement`(见`Forever/Element/BoatElement.md`)；模型是自己建的拖网渔船(`Tools/Internal/Props/fam_craft.py`，带驾驶室内饰和5个座位定位骨)，蓝图由`Tools/Internal/Props/make_vehicle_actors.py`生成；蓝图没做好时`SpawnCar`的`LoadClass`失败只打警告，船不生成。
 - 没有`transitMeshPath`/航线：`boardable=false`、`capacity=0`，暂时没有公交船。
 - 脚本：不指定`scriptModName`(脚本没有ScriptMod)，`milestoneNames={"vehicle_boat"}`(`Resource/Story/vehicle_boat.script`)，只有"驾驶"选项(进入`enter_vehicle`)。上船/下船走载具通用链路(`ApplyEnterVehicle`/`ExitVehicle`)，下船后船留在水上(`ParkPlayerVehicle`在不在房间里时是空操作)。
-- `size`=(2500,700,800)、`exitOffset`=(0,-500,300)(左舷外、抬高)都是占位估计值，按实际船调。
+- `size`=(2224,654,1092)(高度含桅杆)、`exitOffset`=(0,-450,300)(左舷外、抬高)。另一款船是快艇，见`vehicle_speedboat.md`。
 - `GetName()`必须全局唯一：static计数器+id+现拼，计数器存档见`Dependence/common/mod.md`。
 
 ## 参数

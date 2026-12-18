@@ -108,6 +108,11 @@
 				"direction": 2,
 				"positions": [
 					[0, 0, 0, 0, 0.5, 0, 1, 0],
+				],
+			},
+			{
+				"direction": 2,
+				"positions": [
 					[0.5, 0, 0, 0, 1, 0, 1, -0.11],
 				],
 			},
@@ -129,18 +134,21 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "small",
 				"positions": [
 					[0.171429, 0, 0, 0.04, 0.828571, 0, 1, -0.06],
 				],
 			},
 			{
 				"direction": 1,
+				"tag": "small",
 				"positions": [
 					[0.171429, 0, 0, 0.04, 0.828571, 0, 1, -0.06],
 				],
 			},
 			{
 				"direction": 2,
+				"tag": "sliding",
 				"positions": [
 					[0.2925, 0, 0, 0.04, 0.7075, 0, 1, -0.06],
 				],
@@ -163,12 +171,14 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "small",
 				"positions": [
 					[0.15, 0, 0, 0.04, 0.35, 0, 1, -0.06],
 				],
 			},
 			{
 				"direction": 3,
+				"tag": "small",
 				"positions": [
 					[0.12, 0, 0, 0.04, 0.88, 0, 1, -0.06],
 				],
@@ -191,12 +201,14 @@
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "small",
 				"positions": [
 					[0.15, 0, 0, 0.04, 0.35, 0, 1, -0.06],
 				],
 			},
 			{
 				"direction": 3,
+				"tag": "small",
 				"positions": [
 					[0.272727, 0, 0, 0.04, 0.727273, 0, 1, -0.06],
 				],

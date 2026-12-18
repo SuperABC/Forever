@@ -77,6 +77,9 @@ AForeverCharacter::AForeverCharacter()
 	cameraBoom->TargetArmLength = defaultArmLength;
 	cameraBoom->SocketOffset = defaultSocketOffset;
 	cameraBoom->bUsePawnControlRotation = true;
+	// 绝对朝向：弹簧臂每帧自己取控制朝向(只由鼠标决定)，不跟父组件(胶囊体)转。否则身体在弹簧臂算完之后才转(游泳转身在Tick里
+	// SetActorRotation)，那一帧相机被身体带着多转一下、下一帧又弹回(2026-12-18 实测转身时每帧偏9~10度)。
+	cameraBoom->SetUsingAbsoluteRotation(true);
 
 	followCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	followCamera->SetupAttachment(cameraBoom, USpringArmComponent::SocketName);

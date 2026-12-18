@@ -231,12 +231,17 @@
    "vehicle_mods": [
       "vehicle_plane --script tut_plane",
       "vehicle_boat --script tut_boat",
+      "vehicle_speedboat --script tut_boat",
       "vehicle_train --script tut_train",
       "vehicle_bus --script tut_bus",
-      "vehicle_truck",
-      "vehicle_sedan_arcade --script tut_car",
-      "vehicle_sedan_cicada --script tut_car",
-      "vehicle_sedan_generic --script tut_car"
+      "vehicle_truck_box",
+      "vehicle_truck_flatbed",
+      "vehicle_truck_dump",
+      "vehicle_truck_tanker",
+      "vehicle_truck_reefer",
+      "vehicle_sedan --script tut_car",
+      "vehicle_hatchback --script tut_car",
+      "vehicle_suv --script tut_car"
    ],
    "weapon_mods": [
       "weapon_pistol --script tut_weapon",

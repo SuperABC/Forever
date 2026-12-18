@@ -104,6 +104,11 @@ class Asset:
         self.solid_default = True
         self.keep_origin = False   # True=不按包围盒把XY居中(Tools/Internal/Props 的红绿灯以灯杆底部为原点)
         self.xf = [Matrix.Identity(4)]
+        # 骨骼(Tools/Internal/Props 的门、载具用)：每个面刚性绑在一根骨骼上，骨骼只有位置、不带旋转。第0根固定是root。
+        self.bone_layer = self.bm.faces.layers.int.new("bone")
+        self.joints = [("root", None, (0.0, 0.0, 0.0))]   # (名字, 父骨骼名, 位置)
+        self.cur_bone = [0]
+        self.sockets = []          # 插槽：(名字, 位置, (rx,ry,rz)度)，静态网格用
 
     # ---------------------------------------------------------------- 变换栈
     def at(self, loc=(0, 0, 0), rot=(0, 0, 0), scale=1.0):
@@ -120,6 +125,32 @@ class Asset:
                 owner.xf.pop()
         return Ctx()
 
+    # ---------------------------------------------------------------- 骨骼/插槽
+    def joint(self, name, pos=(0, 0, 0), parent="root"):
+        """登记一根骨骼(位置按当前变换栈换算)。没有部件绑它也可以：座位、枪口这类只当定位点用。"""
+        assert all(j[0] != name for j in self.joints), "duplicate joint " + name
+        assert any(j[0] == parent for j in self.joints), "unknown parent joint " + parent
+        self.joints.append((name, parent, tuple(self.xf[-1] @ Vector(pos))))
+        return name
+
+    def bone(self, name):
+        """with a.bone(名字): 里面加的部件都绑在这根骨骼上(先用joint登记)。"""
+        owner = self
+        index = [j[0] for j in self.joints].index(name)
+
+        class Ctx:
+            def __enter__(self):
+                owner.cur_bone.append(index)
+
+            def __exit__(self, *_):
+                owner.cur_bone.pop()
+        return Ctx()
+
+    def socket(self, name, pos=(0, 0, 0), rot=(0, 0, 0)):
+        """静态网格插槽(枪口、瞄准点、握把)。rot度，+X是插槽的朝前方向。"""
+        m = self.xf[-1] @ Matrix.Translation(pos) @ euler(rot)
+        self.sockets.append((name, tuple(m.to_translation()), tuple(math.degrees(v) for v in m.to_euler("XYZ"))))
+
     def mat_index(self, name):
         assert name in materials.M, "unknown material " + name
         if name not in self.mats:
@@ -134,9 +165,11 @@ class Asset:
         if m.determinant() < 0:
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
         lay = bm.faces.layers.float.get("smooth") or bm.faces.layers.float.new("smooth")
+        bone = bm.faces.layers.int.get("bone") or bm.faces.layers.int.new("bone")
         for f in bm.faces:
             f.smooth = True
             f[lay] = smooth
+            f[bone] = self.cur_bone[-1]
             f.material_index = idx
         tmp = bpy.data.meshes.new("tmp")
         bm.to_mesh(tmp)
@@ -806,6 +839,8 @@ def finish(a, dims=None, ao_samples=48):
             hits.append(dict(kind="capsule", p0=[float(x) for x in m @ Vector(h[1])], p1=[float(x) for x in m @ Vector(h[2])], r=float(h[3] * min(scale))))
     if not hits and a.solid_default and hi[2] - lo[2] > 0.08:
         hits.append(dict(kind="box", center=[float(x) for x in (lo + hi) / 2], size=[float(x) for x in hi - lo], rot=[0, 0, 0]))
+    a.joints_out = [(n, parent, [float(x) for x in m @ Vector(pos)]) for n, parent, pos in a.joints]
+    a.sockets_out = [dict(name=n, pos=[float(x) for x in m @ Vector(pos)], rot=[float(x) for x in rot]) for n, pos, rot in a.sockets]
     for h in hits:                                      # 没旋转的盒子不许伸出外形
         if h["kind"] == "box" and max(abs(r) for r in h["rot"]) < 0.01:
             for i in range(3):
@@ -912,8 +947,9 @@ def bake_vertex_colors(ob, a, samples):
     col.data.foreach_set("color", c.reshape(-1))
 
 
-def export_glb(ob, path, mats):
-    """写glb：每种材质一个primitive(UE里一个材质槽，槽名=材质名)。返回(用到的材质, 三角形数)。"""
+def export_glb(ob, path, mats, joints=None):
+    """写glb：每种材质一个primitive(UE里一个材质槽，槽名=材质名)。返回(用到的材质, 三角形数)。
+    joints=[(名字, 父名, 位置)](finish之后的a.joints_out)：写成骨骼网格，每个面100%绑在它的骨骼上，骨骼只有平移。"""
     mesh = ob.data
     n, np_ = len(mesh.loops), len(mesh.polygons)
 
@@ -927,6 +963,7 @@ def export_glb(ob, path, mats):
     cl = grab(mesh.color_attributes["Col"].data, "color", n, 4)
     mi = grab(mesh.polygons, "material_index", np_, 1, np.int32)
     ls = grab(mesh.polygons, "loop_start", np_, 1, np.int32)
+    pb = grab(mesh.attributes["bone"].data, "value", np_, 1, np.int32) if joints else None
     pos = vertices(ob)[li]
     pos = np.stack([pos[:, 0], pos[:, 2], -pos[:, 1]], 1)
     nrm = np.stack([nrm[:, 0], nrm[:, 2], -nrm[:, 1]], 1)
@@ -954,19 +991,53 @@ def export_glb(ob, path, mats):
         if len(f) == 0:
             continue
         corner = (f[:, None] + np.arange(3)[None, :]).reshape(-1)
-        key = np.concatenate([np.round(pos[corner] * 1e5), np.round(nrm[corner] * 200), np.round(uv[corner] * 1e4), col8[corner][:, :3].astype(np.float32)], axis=1).astype(np.int64)
+        cb = np.repeat(pb[mi == k], 3) if joints else np.zeros(len(corner), np.int32)
+        key = np.concatenate([np.round(pos[corner] * 1e5), np.round(nrm[corner] * 200), np.round(uv[corner] * 1e4), col8[corner][:, :3].astype(np.float32), cb[:, None].astype(np.float32)], axis=1).astype(np.int64)
         _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
         s = corner[first]
         tri = inv.reshape(-1, 3)
         tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
         used.append(name)
         tris += len(tri)
-        prims.append({"attributes": {"POSITION": add(pos[s].astype(np.float32), 5126, "VEC3", 34962, bounds=True), "NORMAL": add(nrm[s].astype(np.float32), 5126, "VEC3", 34962),
-                                     "TEXCOORD_0": add(uv[s].astype(np.float32), 5126, "VEC2", 34962), "COLOR_0": add(col8[s], 5121, "VEC4", 34962, True)},
-                      "indices": add(tri.reshape(-1).astype(np.uint32), 5125, "SCALAR", 34963), "material": len(used) - 1})
+        attrs = {"POSITION": add(pos[s].astype(np.float32), 5126, "VEC3", 34962, bounds=True), "NORMAL": add(nrm[s].astype(np.float32), 5126, "VEC3", 34962),
+                 "TEXCOORD_0": add(uv[s].astype(np.float32), 5126, "VEC2", 34962), "COLOR_0": add(col8[s], 5121, "VEC4", 34962, True)}
+        if joints:
+            first_bone = cb[first]
+            jt = np.zeros((len(s), 4), np.uint16)
+            jt[:, 0] = first_bone
+            wt = np.zeros((len(s), 4), np.float32)
+            wt[:, 0] = 1.0
+            attrs["JOINTS_0"] = add(jt, 5123, "VEC4", 34962)
+            attrs["WEIGHTS_0"] = add(wt, 5126, "VEC4", 34962)
+        prims.append({"attributes": attrs, "indices": add(tri.reshape(-1).astype(np.uint32), 5125, "SCALAR", 34963), "material": len(used) - 1})
     gltf = {"asset": {"version": "2.0", "generator": "forever furniture"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": ob.name}],
             "meshes": [{"name": ob.name, "primitives": prims}], "materials": [{"name": x, "pbrMetallicRoughness": {"metallicFactor": 0.0}} for x in used],
             "buffers": [{"byteLength": off}], "bufferViews": views, "accessors": accs}
+    if joints:
+        # 骨骼节点在前(下标=骨骼序号)，网格节点在最后；骨骼只写平移(glTF坐标=(x, z, -y))，逆绑定矩阵是纯平移。
+        names = [j[0] for j in joints]
+        world = [(p[0], p[2], -p[1]) for _, _, p in joints]
+        nodes = []
+        for i, (name, parent, _) in enumerate(joints):
+            base = world[names.index(parent)] if parent else (0.0, 0.0, 0.0)
+            nodes.append({"name": name, "translation": [world[i][c] - base[c] for c in range(3)]})
+        for i, (_, parent, _) in enumerate(joints):
+            if parent:
+                nodes[names.index(parent)].setdefault("children", []).append(i)
+        ibm = np.zeros((len(joints), 16), np.float32)
+        ibm[:, [0, 5, 10, 15]] = 1.0
+        ibm[:, 12:15] = -np.array(world, np.float32)
+        off_before = off
+        b = ibm.tobytes()
+        views.append({"buffer": 0, "byteOffset": off_before, "byteLength": len(b)})
+        accs.append({"bufferView": len(views) - 1, "componentType": 5126, "count": len(joints), "type": "MAT4"})
+        blobs.append(b)
+        off += len(b)
+        nodes.append({"mesh": 0, "skin": 0, "name": ob.name})
+        gltf["nodes"] = nodes
+        gltf["scenes"] = [{"nodes": [0, len(nodes) - 1]}]
+        gltf["skins"] = [{"joints": list(range(len(joints))), "inverseBindMatrices": len(accs) - 1, "skeleton": 0}]
+        gltf["buffers"] = [{"byteLength": off}]
     js = json.dumps(gltf).encode()
     js += b" " * ((4 - len(js) % 4) % 4)
     body = b"".join(blobs)

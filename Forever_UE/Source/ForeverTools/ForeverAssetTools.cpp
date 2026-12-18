@@ -65,6 +65,10 @@ UPhysicsAsset* UForeverAssetTools::BuildBoxPhysicsAsset(USkeletalMesh* mesh, con
 	asset->UpdateBodySetupIndexMap();
 	asset->PreviewSkeletalMesh = mesh;
 
+	// 一根骨骼只有一个body：同一骨骼上的多个盒子(车身+驾驶室、机身+机翼...)都加进这个body的AggGeom。
+	// CreateNewBody对已有body的骨骼返回原来那个；只在第一次清空，否则每个盒子都把前面的清掉，只剩最后一个
+	// (2026-12-18 修：船的重心落在最后一个盒子上翻船、飞机只剩平尾的碰撞)。
+	TSet<FName> filledBones;
 	for (const FForeverBoxBody& box : boxes) {
 		const int32 bodyIndex = FPhysicsAssetUtils::CreateNewBody(asset, box.bone, FPhysAssetCreateParams());
 		USkeletalBodySetup* body = asset->SkeletalBodySetups[bodyIndex];
@@ -76,7 +80,10 @@ UPhysicsAsset* UForeverAssetTools::BuildBoxPhysicsAsset(USkeletalMesh* mesh, con
 		elem.X = box.halfExtent.X * 2.f;
 		elem.Y = box.halfExtent.Y * 2.f;
 		elem.Z = box.halfExtent.Z * 2.f;
-		body->AggGeom.EmptyElements();
+		if (!filledBones.Contains(box.bone)) {
+			body->AggGeom.EmptyElements();
+			filledBones.Add(box.bone);
+		}
 		body->AggGeom.BoxElems.Add(elem);
 		body->PhysicsType = box.bFollowAnimation ? EPhysicsType::PhysType_Kinematic : EPhysicsType::PhysType_Default;
 		body->CollisionTraceFlag = CTF_UseSimpleAsComplex;

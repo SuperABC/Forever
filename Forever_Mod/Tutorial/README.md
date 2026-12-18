@@ -22,7 +22,7 @@
   |---|---|
   | `asset_burger --script tut_asset`、`asset_grenade --script tut_asset` | `asset_mods` |
   | `weapon_pistol --script tut_weapon`、`weapon_camera --script tut_weapon` | `weapon_mods` |
-  | `vehicle_sedan_arcade`/`vehicle_sedan_cicada`/`vehicle_sedan_generic --script tut_car`、`vehicle_bus --script tut_bus`、`vehicle_train --script tut_train`、`vehicle_boat --script tut_boat`、`vehicle_plane --script tut_plane` | `vehicle_mods` |
+  | `vehicle_sedan`/`vehicle_hatchback`/`vehicle_suv --script tut_car`、`vehicle_bus --script tut_bus`、`vehicle_train --script tut_train`、`vehicle_boat --script tut_boat`、`vehicle_plane --script tut_plane` | `vehicle_mods` |
 
   `--script`是这些Basic mod自己的参数，不是本组的；示例配置里已经写好。
 

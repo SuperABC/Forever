@@ -68,8 +68,22 @@ void TrainRoute::SetProperty() {
 namespace {
 	// 车站外(站间铁轨、站端连接、边界半圆)铺的轨道资产(带底座)：枢轴在中心、沿局部+X延伸，meshUnit必须等于模型沿X的实际长度(地图单位，1单位=10m)。
 	// 车站里的轨道用station_train.h的kTrainTrackMesh/kTrainTrackUnit。
-	constexpr const char* kTrainBridgeMesh = "/Game/3rdParty/SM_ufekaevdw_tier_3/StaticMeshes/TrackBridge.TrackBridge";
+	constexpr const char* kTrainBridgeMesh = "/Game/Asset/Roadnet/Track/SM_Track_Single.SM_Track_Single";
 	constexpr float kTrainBridgeUnit = 0.25f;
+	// 单线桥：车站两头收拢成单线的那几段(站端连接、边界半圆掉头)和手绘线路从站口连到线路节点的缺口连线，都是架空的。
+	constexpr const char* kTrackSingleBridgeMesh = "/Game/Asset/Roadnet/Track/SM_Track_Single_Bridge.SM_Track_Single_Bridge";
+	// 站外成对的两条平行铁轨(中轴线两侧各偏半个轨距=2.5米)铺双线轨道：只在右轨上铺一整块、偏到中轴线上(TrackSegment::meshOffset)，
+	// 左轨不铺。按这一段的位置选：地面(带道砟)、架空(桥面，离地超过kBridgeClearance)、隧道里(整体道床)。三种双线网格的线间距都是5米。
+	constexpr const char* kTrackDoubleMesh = "/Game/Asset/Roadnet/Track/SM_Track_Double.SM_Track_Double";
+	constexpr const char* kTrackDoubleBridgeMesh = "/Game/Asset/Roadnet/Track/SM_Track_Double_Bridge.SM_Track_Double_Bridge";
+	constexpr const char* kTrackDoubleTunnelMesh = "/Game/Asset/Roadnet/Track/SM_Track_Double_Tunnel.SM_Track_Double_Tunnel";
+	constexpr float kBridgeClearance = 0.1f; // 轨道基准面比地面高出这么多(1米)算架空，铺桥面
+	// 成对铁轨里右轨(沿中轴线方向走的那条)的一段铺哪种双线网格；左轨不铺。
+	void SetDoubleTrack(TrackSegment& seg, bool rightRail, const char* mesh, float halfGauge) {
+		seg.mesh = rightRail ? mesh : "";
+		seg.meshUnit = rightRail ? kTrainBridgeUnit : 0.f;
+		seg.meshOffset = rightRail ? -halfGauge : 0.f; // 右轨在中轴线右手侧，往左挪半个轨距回到中轴线
+	}
 	constexpr int kVehiclesPerTrainLine = 4; // 每条火车线路上的车辆数
 	constexpr float kTrackGauge = 0.5f;    // 中轴线两侧两条铁轨之间的距离(地图单位，1单位=10m)
 	constexpr float kStationExtend = 2.f;  // 车站端口向外直线延伸到轴点的距离
@@ -131,7 +145,7 @@ void TrainRoute::LayoutRoute(const vector<RouteStationInfo>& stationInfos, int s
 		RouteLinkSpec link;
 		link.from = from;
 		link.to = to;
-		for (TrackSegment& seg : segments) { seg.mesh = kTrainBridgeMesh; seg.meshUnit = kTrainBridgeUnit; }
+		for (TrackSegment& seg : segments) { seg.mesh = kTrackSingleBridgeMesh; seg.meshUnit = kTrainBridgeUnit; } // 自动线路：没被BuildTrack细分的段(站端连接、边界半圆)都在车站高度，架空
 		link.segments = std::move(segments);
 		links.push_back(std::move(link));
 	};
@@ -523,7 +537,7 @@ void TrainRoute::BuildTrack(const function<const string&(int, int)>& getTerrain,
 			// 采样点对应的中轴线弧长sMid；铁轨弧长比中轴线略长/短(弯道内外侧)，按比例换算。反向铁轨沿中轴线倒着走，深度导数反号。
 			const float dirSign = reversed ? -1.f : 1.f;
 			vector<float> z(count + 1), slope(count + 1, 0.f);
-			vector<char> raised(count + 1, 0), inTunnelLevel(count + 1, 0), inRamp(count + 1, 0);
+			vector<char> raised(count + 1, 0), inTunnelLevel(count + 1, 0), inRamp(count + 1, 0), elevated(count + 1, 0);
 			for (int i = 0; i <= count; i++) {
 				float fraction = arc[i] / totalLength;
 				float sMid = (reversed ? 1.f - fraction : fraction) * midLength;
@@ -543,6 +557,10 @@ void TrainRoute::BuildTrack(const function<const string&(int, int)>& getTerrain,
 					else if (depth > 0.f) inRamp[i] = 1;
 				}
 			}
+			// 架空：轨道基准面比地面高出kBridgeClearance(在隧道和坡道里的不算)，这一段铺双线桥面。
+			for (int i = 0; i <= count; i++) {
+				if (!inTunnelLevel[i] && !inRamp[i] && !raised[i] && z[i] - getHeight(sx[i], sy[i]) > kBridgeClearance) elevated[i] = 1;
+			}
 			// 抬升段的坡度取前后相邻点连线的坡度(Catmull-Rom)；山脚/平地/两端取0，不带着惯性冲到基准以下。
 			for (int i = 1; i < count; i++) {
 				if (!raised[i]) continue;
@@ -555,6 +573,7 @@ void TrainRoute::BuildTrack(const function<const string&(int, int)>& getTerrain,
 				if (inTunnelLevel[i] && inTunnelLevel[i + 1]) return 3;
 				if (raised[i] || raised[i + 1]) return 1;
 				if (inRamp[i] || inRamp[i + 1] || inTunnelLevel[i] || inTunnelLevel[i + 1]) return 2;
+				if (elevated[i] || elevated[i + 1]) return 4;
 				return 0;
 			};
 			auto isFlat = [&](int i) {
@@ -595,8 +614,8 @@ void TrainRoute::BuildTrack(const function<const string&(int, int)>& getTerrain,
 				}
 
 				TrackSegment seg = makeSegment(sx[i], sy[i], z[i], tanX[i], tanY[i], slope[i], sx[j], sy[j], z[j], tanX[j], tanY[j], slope[j]);
-				seg.mesh = base.mesh;
-				seg.meshUnit = base.meshUnit;
+				const int tag = segmentTag(i);
+				SetDoubleTrack(seg, !reversed, tag == 3 ? kTrackDoubleTunnelMesh : tag == 4 ? kTrackDoubleBridgeMesh : kTrackDoubleMesh, kTrackGauge * 0.5f);
 				out.push_back(seg);
 
 				// 抬升段(tag 1)贴地；隧道口的洞由中轴线统一挖(见下)，水平隧道段在山体里面不挖。
@@ -811,6 +830,10 @@ void TrainRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 		registerPort(conn.from, c, 1, leftRail.back(), true);    // 左轨到达from
 		int right = addLink(ExternOf(portGeo[{ conn.from, c, 0 }].name), ExternOf(portGeo[{ conn.to, c, 1 }].name), std::move(rightRail));
 		int left = addLink(ExternOf(portGeo[{ conn.to, c, 0 }].name), ExternOf(portGeo[{ conn.from, c, 1 }].name), std::move(leftRail));
+		// 双线：整条连线按编辑器给的类型选一种双线网格，铺在右轨上(偏到中轴线)，左轨不铺。
+		const char* doubleMesh = conn.kind == "tunnel" ? kTrackDoubleTunnelMesh : conn.kind == "bridge" ? kTrackDoubleBridgeMesh : kTrackDoubleMesh;
+		if (right >= 0) for (TrackSegment& seg : links[static_cast<size_t>(right)].segments) SetDoubleTrack(seg, true, doubleMesh, kHalfGauge);
+		if (left >= 0) for (TrackSegment& seg : links[static_cast<size_t>(left)].segments) SetDoubleTrack(seg, false, doubleMesh, kHalfGauge);
 		if (right >= 0 && left >= 0) manualPairs.push_back({ c, right, left, axis });
 	}
 
@@ -898,7 +921,10 @@ void TrainRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 		float chord = hypotf(to.x - from.x, to.y - from.y);
 		if (chord < 1e-3f) continue;
 		int index = addLink(from.endpoint, to.endpoint, { MakeBezierSegment(from.x, from.y, from.z, from.hx, from.hy, to.x, to.y, to.z, to.hx, to.hy, chord / 3.f) });
-		if (index >= 0) manualGapLinks.push_back(index);
+		if (index >= 0) {
+			manualGapLinks.push_back(index);
+			for (TrackSegment& seg : links[static_cast<size_t>(index)].segments) seg.mesh = kTrackSingleBridgeMesh; // 站口到节点：一律按桥处理(下面BuildManualTrack放桥墩)
+		}
 	}
 
 	// ---- 线路 ----

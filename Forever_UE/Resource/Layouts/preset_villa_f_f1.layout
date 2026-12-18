@@ -70,6 +70,7 @@
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "small",
 				"positions": [
 					[0.2, 0, 0, 0.04, 0.8, 0, 1, -0.06],
 				],
@@ -164,18 +165,21 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "sliding",
 				"positions": [
 					[0.2925, 0, 0, 0.04, 0.7075, 0, 1, -0.06],
 				],
 			},
 			{
 				"direction": 2,
+				"tag": "sliding",
 				"positions": [
 					[0.1, 0, 0, 0.04, 0.9, 0, 1, -0.06],
 				],
 			},
 			{
 				"direction": 3,
+				"tag": "sliding",
 				"positions": [
 					[0.1, 0, 0, 0.04, 0.9, 0, 1, -0.06],
 				],
@@ -204,18 +208,21 @@
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "small",
 				"positions": [
 					[0.86, 0, 0, 0.04, 0.94, 0, 1, -0.06],
 				],
 			},
 			{
 				"direction": 2,
+				"tag": "sliding",
 				"positions": [
 					[0.105263, 0, 0, 0.04, 0.894737, 0, 1, -0.06],
 				],
 			},
 			{
 				"direction": 3,
+				"tag": "sliding",
 				"positions": [
 					[0.105263, 0, 0, 0.04, 0.894737, 0, 1, -0.06],
 				],

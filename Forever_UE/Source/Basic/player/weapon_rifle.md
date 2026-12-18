@@ -19,7 +19,8 @@
 
 - **后坐力**逐枪调：手枪轻(俯仰1.2~2、左右+-1.2)，步枪连发时准心明显上爬(0.8~1.5、+-0.8)，霰弹枪单发大(3~4.5、+-1.5)，狙击枪单发很大、左右漂得少(4~6、+-0.8)，仿PUBG手感，具体数值留给PIE里试。
 
-- **模型**用`Weapons_Free`资源包的Actor Blueprint(`firstPersonMeshPath`以`_C`结尾)；资源包的模型比真实尺寸大得多，用`modelScale`缩放(手枪0.25、步枪/霰弹枪0.4、狙击枪0.6)。`attachOffset*`/`backOffset*`/`muzzleOffset*`是在Core基础位置上的微调；霰弹枪和狙击枪的3D变换先沿用步枪的数值，后面按模型实际大小再调。
+- **模型**是自己建的静态网格`/Game/Asset/Weapon/Mesh/SM_Weapon_Rifle`(`firstPersonMeshPath`，`fam_weapon.py`建模、`import_props.py`导入)，真实尺寸所以`modelScale=1`；网格上有`sight`/`muzzle`/`grip`三个插槽，带细致瞄具。`attachOffset*`/`backOffset*`/`muzzleOffset*`是在Core基础位置上的微调，按新模型算的，还没在游戏里调过。
+- **瞄具插槽**：网格上有`sight`插槽(红点镜前镜片后13厘米，眼睛该在的位置，+X沿瞄准线)，2026-12-18 试过把瞄准时的相机放上去、用户测好位置后改回腰射+UI准星；插槽一直留在网格里(`fam_weapon.py`)，以后要做光学瞄准直接用。
 
 - **`ammoType`**对应`Basic/player`里的备弹资产(`asset_ammo_pistol`/`rifle`/`shotgun`/`sniper`)，换弹时从背包按这个type扣减。
 

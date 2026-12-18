@@ -2,7 +2,7 @@
 
 UPlaneWheelNose::UPlaneWheelNose()
 {
-	WheelRadius = 25.f;
+	WheelRadius = 21.f; // 和模型的前轮一致(2026-12-18 飞机整体缩到0.7倍)
 	FrictionForceMultiplier = 3.f;
 	MaxSteerAngle = 40.f;
 	bAffectedBySteering = true;
@@ -16,7 +16,7 @@ UPlaneWheelNose::UPlaneWheelNose()
 
 UPlaneWheelMain::UPlaneWheelMain()
 {
-	WheelRadius = 30.f;
+	WheelRadius = 31.5f; // 和模型的主轮一致
 	FrictionForceMultiplier = 3.f;
 	MaxSteerAngle = 0.f;
 	bAffectedBySteering = false;

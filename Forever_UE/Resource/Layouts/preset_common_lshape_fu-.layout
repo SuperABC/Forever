@@ -80,6 +80,7 @@
 		"windows": [
 			{
 				"direction": 2,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -93,12 +94,14 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 2,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -115,6 +118,7 @@
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -128,6 +132,7 @@
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -275,14 +280,16 @@
 		"doors": [
 			{
 				"direction": 3,
+				"tag": "office",
 				"positions": [
-					[0.5, -0.08, 0, 0.1, 0.5, 0.08, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 2,
+				"tag": "office",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -296,14 +303,16 @@
 		"doors": [
 			{
 				"direction": 2,
+				"tag": "office",
 				"positions": [
-					[0.5, -0.08, 0, 0.1, 0.5, 0.08, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "office",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -317,14 +326,16 @@
 		"doors": [
 			{
 				"direction": 1,
+				"tag": "office",
 				"positions": [
-					[0.5, -0.08, 0, 0.1, 0.5, 0.08, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "office",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -338,14 +349,16 @@
 		"doors": [
 			{
 				"direction": 0,
+				"tag": "office",
 				"positions": [
-					[0.5, -0.08, 0, 0.1, 0.5, 0.08, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "office",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],

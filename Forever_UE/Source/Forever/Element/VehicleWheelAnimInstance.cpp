@@ -16,10 +16,10 @@ void FVehicleWheelAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, fl
 
 	bHasSpinBone = false;
 	if (const AVehicleElement* Vehicle = SpinOwner.Get()) {
-		FName SpinBoneName;
-		if (Vehicle->GetSpinningBone(SpinBoneName, SpinAxis, SpinAngle)) {
-			if (SpinBone.BoneName != SpinBoneName) {
-				SpinBone.BoneName = SpinBoneName;
+		FName Name;
+		if (Vehicle->GetSpinningBone(Name, SpinAxis, SpinAngle)) {
+			if (SpinBoneName != Name) {
+				SpinBoneName = Name;
 				bBoneReferencesInitialized = false;
 			}
 			bHasSpinBone = true;
@@ -103,7 +103,19 @@ bool FVehicleWheelAnimInstanceProxy::Evaluate(FPoseContext& Output)
 		for (FVehicleWheelPose& Pose : WheelPoses) {
 			Pose.BoneReference.Initialize(BoneContainer);
 		}
-		SpinBone.Initialize(BoneContainer);
+		// 叫SpinBoneName的骨骼，加上所有以"<名字>_"开头的同族骨骼。
+		SpinBones.Reset();
+		if (!SpinBoneName.IsNone()) {
+			const FReferenceSkeleton& RefSkeleton = BoneContainer.GetReferenceSkeleton();
+			const FString Exact = SpinBoneName.ToString(), Prefix = Exact + TEXT("_");
+			for (int32 i = 0; i < RefSkeleton.GetNum(); i++) {
+				const FString BoneName = RefSkeleton.GetBoneName(i).ToString();
+				if (!BoneName.Equals(Exact, ESearchCase::IgnoreCase) && !BoneName.StartsWith(Prefix, ESearchCase::IgnoreCase)) continue;
+				FBoneReference& Reference = SpinBones.AddDefaulted_GetRef();
+				Reference.BoneName = RefSkeleton.GetBoneName(i);
+				Reference.Initialize(BoneContainer);
+			}
+		}
 		for (FVehicleExtraBonePose& Extra : ExtraBones) {
 			Extra.BoneReference.Initialize(BoneContainer);
 		}
@@ -168,11 +180,13 @@ bool FVehicleWheelAnimInstanceProxy::Evaluate(FPoseContext& Output)
 	}
 
 	// 一直转的骨骼(螺旋桨之类)：同样后乘，绕骨骼自己的局部轴转(原因同上面车轮的说明)。
-	if (bHasSpinBone && SpinBone.IsValidToEvaluate(BoneContainer)) {
-		const FCompactPoseBoneIndex BoneIndex = SpinBone.GetCompactPoseIndex(BoneContainer);
-		FTransform& BoneTransform = Output.Pose[BoneIndex];
+	if (bHasSpinBone) {
 		const FQuat SpinQuat(SpinAxis.GetSafeNormal(), FMath::DegreesToRadians(SpinAngle));
-		BoneTransform.SetRotation(BoneTransform.GetRotation() * SpinQuat);
+		for (const FBoneReference& SpinBone : SpinBones) {
+			if (!SpinBone.IsValidToEvaluate(BoneContainer)) continue;
+			FTransform& BoneTransform = Output.Pose[SpinBone.GetCompactPoseIndex(BoneContainer)];
+			BoneTransform.SetRotation(BoneTransform.GetRotation() * SpinQuat);
+		}
 	}
 
 	return true;

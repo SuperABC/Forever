@@ -1,5 +1,8 @@
 #include "building_style.h"
 
+#include "door_style.h"
+#include "window_style.h"
+
 #include "common/utility.h"
 
 #include <sstream>
@@ -80,6 +83,9 @@ void building_style::ApplyScheme(BuildingMod& building, std::initializer_list<Sc
 }
 
 void building_style::ApplyInterior(BuildingMod& building, Interior interior) {
+	// 门：模板里门洞的标签 -> 门(房间mod没登记的标签也退回这里)。
+	door_style::Register(building.doorSpecs);
+	window_style::Register(building.windowSpecs);
 	// 各类建筑共用的：屋面、女儿墙压顶、挑檐底面、露台、楼梯间、电梯井、车库、阳台。
 	Set(building, "roof", Pick({ "RoofGrey", "RoofLight", "RoofGravel" }));
 	Set(building, "coping", "Coping");

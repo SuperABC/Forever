@@ -16,4 +16,7 @@ void WheatAsset::SetProperty() {
 	mobility = AssetMobility::Containee;
 	weight = 0.1f;
 	size = 0.1f;
+	// 掉在地上/摆在房间里时显示的网格：自己建的模型(真实尺寸)。
+	meshPath = "/Game/Asset/Item/Mesh/SM_Item_Wheat.SM_Item_Wheat";
+	meshScale = 1.f;
 }

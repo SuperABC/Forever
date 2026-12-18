@@ -7,6 +7,8 @@
 #   voids       {suffix: [(矩形, 空间)]}：室内空洞(中庭、楼梯井上空)，没有元素、但不是室外
 #   courts      中间有露天天井的suffix(不报“内部空洞”)
 #   below       {suffix: [它下面可能是哪几层的suffix]}：判断楼板的底面、顶面会不会被看见
+#   door        房间门的标签：home(住宅)、office(办公)，缺省 room
+#   keep_doors  不重打门洞标签(别墅的门是按户型手工定的)
 #   indoor      自动判成室外、其实是室内的元素
 #   pillars     四面有墙的小走廊是柱子，用这个结构名
 #   fascia      天花板外露的侧边用这个结构名(棚子的檐口)
@@ -27,40 +29,40 @@ def _floors(villa):
 
 FAMILIES = [
     # ------------------------------------------------------------------ 高密度住宅
-    dict(prefix="preset_residence_wing_", below={"fl+-": ["fg+-"], "fu+-": ["fl+-", "fu+-"], "fr+-": ["fu+-"], "fr": ["fr+-"]}, sizes=[(9.5, 4), (7, 4), (12, 4)],
+    dict(prefix="preset_residence_wing_", door="home", below={"fl+-": ["fg+-"], "fu+-": ["fl+-", "fu+-"], "fr+-": ["fu+-"], "fr": ["fr+-"]}, sizes=[(9.5, 4), (7, 4), (12, 4)],
          structures=[("gate", [0.4, -0.4, 0, 0, 0.6, 0.4, 0.3, 0], ("fg+-", "fl+-")),     # 一二层凸出的门厅
                      ("top", FULL, ("fr+-", "fr-", "fr")),                                # 退台的顶层和屋面
                      ("center", [0.4, -0.4, 0, 0, 0.6, 0.4, 1, 0]),
                      ("wing", FULL)],
          spaces={"fr": {"S0": "roof", "C0 C1": "stair"}, "fg+-": {"C0 C2 C3 C4 C7": "lobby"}, "fr+-": {"C4 C5": "stair"}}),
-    dict(prefix="preset_residence_twin_", below={"fl+-": ["fg+-"], "fo+-": ["fl+-", "fe+-"], "fe+-": ["fo+-"], "fr": ["fo+-", "fe+-"]}, sizes=[(10, 6), (11.8, 4), (8, 4)],
+    dict(prefix="preset_residence_twin_", door="home", below={"fl+-": ["fg+-"], "fo+-": ["fl+-", "fe+-"], "fe+-": ["fo+-"], "fr": ["fo+-", "fe+-"]}, sizes=[(10, 6), (11.8, 4), (8, 4)],
          structures=[("podium", FULL, ("fg+-", "fl+-", "pg+")),
                      ("bridge", [0.4, 0, 0, 0, 0.6, 0, 1, 0]), ("west", LEFT), ("east", RIGHT)],
          spaces={"fr": {"S0 S1": "roof", "C0 C1": "stair"}, "fg+-": {"C1 C2 C4": "lobby"}, "fe+-": {"C2": "terrace"}}),
-    dict(prefix="preset_residence_array_", below={"fg+-": ["pg+-"], "fu+-": ["fg+-", "fu+-"], "fr": ["fu+-"]}, sizes=[(10, 4), (7, 4), (12, 4)],
+    dict(prefix="preset_residence_array_", door="home", below={"fg+-": ["pg+-"], "fu+-": ["fg+-", "fu+-"], "fr": ["fu+-"]}, sizes=[(10, 4), (7, 4), (12, 4)],
          structures=[("tower", "E0+T0+C2", ("fg+-", "fu+-")), ("tower", "E1+T1+C3", ("fg+-", "fu+-")), ("tower", [0, 0, 0.8, 0, 1, 0, 1, 0]),
                      ("balcony", [0, 0, 0, 0, 1, 0, 0.1, 0]), ("base", FULL, ("fg+-",)), ("main", FULL)],
          spaces={"fr": {"S0": "roof", "C0 C1": "stair"}, "*": {"S4 S5 S6 S7": "balcony"}, "fg+-": {"C0 C1 C2 C3": "lobby"}}),
-    dict(prefix="preset_residence_array2_", below={"fg+-": ["pg+-"], "fu+-": ["fg+-", "fu+-"], "fr": ["fu+-"]}, sizes=[(17, 4), (20, 4)],
+    dict(prefix="preset_residence_array2_", door="home", below={"fg+-": ["pg+-"], "fu+-": ["fg+-", "fu+-"], "fr": ["fu+-"]}, sizes=[(17, 4), (20, 4)],
          structures=[("tower", "E0+T0+C2", ("fg+-", "fu+-")), ("tower", "E1+T1+C3", ("fg+-", "fu+-")), ("tower", "E2+T2+C7", ("fg+-",)), ("tower", "E3+T3+C8", ("fg+-",)), ("tower", "E2+T2+C6", ("fu+-",)), ("tower", "E3+T3+C7", ("fu+-",)),
                      ("tower", [0, 0, 0.8, 0, 1, 0, 1, 0]),
                      ("balcony", [0, 0, 0, 0, 1, 0, 0.1, 0]), ("base", FULL, ("fg+-",)), ("main", FULL)],
          spaces={"fr": {"S0": "roof", "C0 C1 C2 C3": "stair"}, "*": {"S4 S5 S6 S7 S12 S13 S14 S15": "balcony"}, "fg+-": {"C0 C1 C2 C3 C5 C6 C7 C8": "lobby"}}),
     # ------------------------------------------------------------------ 中密度住宅
-    dict(prefix="preset_residence_side_", below={"fu+-": ["fg+", "fu+-"], "fr": ["fu+-"]}, sizes=[(8, 3), (5.5, 3), (11, 3)],
+    dict(prefix="preset_residence_side_", door="home", below={"fu+-": ["fg+", "fu+-"], "fr": ["fu+-"]}, sizes=[(8, 3), (5.5, 3), (11, 3)],
          structures=[("elevator", [0, 0, 0.9, 0, 1, 0, 1, 0]), ("gate", [0.2, 0, 0, 0, 0.3, 0, 0.9, 0], ("fg+", "fu+-", "fu-")), ("gate", [0.7, 0, 0, 0, 0.8, 0, 0.9, 0], ("fg+", "fu+-", "fu-")), ("main", FULL)],
          voids={"fu-": [([0.25, 0, 0.3, 0, 0.3, 0, 0.7, 0], "stair"), ([0.7, 0, 0.3, 0, 0.75, 0, 0.7, 0], "stair")]},
          spaces={"fr": {"S0": "roof", "C0 C1": "stair"}, "fg+": {"C0 C1": "lobby"}}),
-    dict(prefix="preset_residence_side2_", below={"fu+-": ["fg+", "fu+-"], "fr": ["fu+-"]}, sizes=[(14.5, 3), (18, 3)],
+    dict(prefix="preset_residence_side2_", door="home", below={"fu+-": ["fg+", "fu+-"], "fr": ["fu+-"]}, sizes=[(14.5, 3), (18, 3)],
          structures=[("elevator", [0, 0, 0.9, 0, 1, 0, 1, 0])] + [("gate", [x, 0, 0, 0, x + 0.05, 0, 0.9, 0], ("fg+", "fu+-", "fu-")) for x in (0.1, 0.35, 0.6, 0.85)] + [("main", FULL)],
          voids={"fu-": [([x, 0, 0.3, 0, x + 0.025, 0, 0.7, 0], "stair") for x in (0.125, 0.35, 0.625, 0.85)]},
          spaces={"fr": {"S0": "roof", "C0 C1 C2 C3": "stair"}, "fg+": {"C0 C1 C5 C6": "lobby"}}),
-    dict(prefix="preset_residence_nshape_", below={"fg+-": ["bg+"], "fu+-": ["fg+-", "fu+-"], "fr": ["fu+-"]}, sizes=[(8, 6), (15.5, 5.3), (6, 6)],
+    dict(prefix="preset_residence_nshape_", door="home", below={"fg+-": ["bg+"], "fu+-": ["fg+-", "fu+-"], "fr": ["fu+-"]}, sizes=[(8, 6), (15.5, 5.3), (6, 6)],
          structures=[("porch", [0.4, 0, 0, 0, 0.6, 0, 0.1, 0]), ("stair", [0.4, 0, 0.3, 0.4, 0.6, 0, 0.3, 1.2]),
                      ("front", [0.2, 0, 0.1, 0, 0.8, 0, 0.3, 0.4]), ("wing", FULL)],
          spaces={"fr": {"S0 S1 S2 S3 S4": "roof", "C0": "stair"}, "fg+-": {"C4 C5 C6": "lobby"}}),
     # ------------------------------------------------------------------ 低密度住宅(八套别墅，模板里全是纯比例)
-    dict(prefix="preset_villa_", below={v + "_f%d" % n: [v + "_f%d" % (n - 1)] for v in "abcdefgh" for n in (2, 3, 4) if n < 4 or v in "dg"}, sizes=[(1.8, 1.4), (1.4, 1.8), (2.4, 1.3)],
+    dict(prefix="preset_villa_", keep_doors=True, below={v + "_f%d" % n: [v + "_f%d" % (n - 1)] for v in "abcdefgh" for n in (2, 3, 4) if n < 4 or v in "dg"}, sizes=[(1.8, 1.4), (1.4, 1.8), (2.4, 1.3)],
          structures=[("column", "C%d" % i, tuple(v + "_f1" for v in names)) for i, names in (
                          (4, "e"), (5, "acef"), (6, "acefh"), (7, "cfh"), (8, "cf"), (9, "cf"), (10, "cf"), (11, "f"))]
                     + [("porch", _box(0.38, 0.27, 0.77, 0.45), ("a_f1", "a_f2")), ("wing", _box(0, 0.14, 0.38, 0.95), _floors("a")),
@@ -78,7 +80,7 @@ FAMILIES = [
                  "e_f2": {"C2": "terrace"}, "e_f3": {"C1 C2": "terrace", "C3": "stair"}, "f_f3": {"C3 C4 C5 C6": "terrace", "C7": "stair"},
                  "g_f3": {"C4 C5": "terrace"}, "g_f4": {"C2 C3": "terrace", "C4": "stair"}, "h_f3": {"C1 C2": "terrace", "C3": "stair"}}),
     # ------------------------------------------------------------------ 办公
-    dict(prefix="preset_common_lshape_", below={"fu+-": ["fg+-", "fu+-"], "fr": ["fu+-"]}, courts=("fg+-", "fu+-", "fu-", "fr"), sizes=[(14.4, 8.9), (9, 9), (12, 15)],
+    dict(prefix="preset_common_lshape_", door="office", below={"fu+-": ["fg+-", "fu+-"], "fr": ["fu+-"]}, courts=("fg+-", "fu+-", "fu-", "fr"), sizes=[(14.4, 8.9), (9, 9), (12, 15)],
          structures=[("canopy", "C15", ("fg+-",)), ("canopy", "C16", ("fg+-",)),
                      ("frame", [0, 0, 0, 0, 0, 3, 0, 0.1]), ("frame", [0, 0, 0, 0, 0, 0.1, 0, 3]), ("frame", [0, 2.9, 0, 0, 0, 3, 0, 0.3]), ("frame", [0, 0, 0, 2.9, 0, 0.3, 0, 3]),
                      ("frame", [0, 2.9, 0, 2.7, 0, 3, 0, 3]), ("frame", [0, 2.7, 0, 2.9, 0, 3, 0, 3]),
@@ -86,14 +88,14 @@ FAMILIES = [
          spaces={"fr": {"S0 S1 S2": "roof", "C10 C11": "stair", "C0 C1 C2 C3 C4 C5 C6 C7 C8 C9": "open"},
                  "fg+-": {"C5 C6 C7 C8 C9 C10 C11 C12 C13 C14 C15 C16": "open", "C0 C1 C2": "lobby"},
                  "fu+-": {"C5 C6 C7 C8 C9 C10 C11 C12 C13 C14": "open"}, "fu-": {"C5 C6 C7 C8 C9 C10 C11 C12 C13 C14": "open"}}),
-    dict(prefix="preset_office_t_", below={"f2+-": ["fg+-"], "fu+-": ["f2+-", "fu+-"], "fr": ["fu+-"]}, sizes=[(6.8, 12.1), (6, 6), (10, 8)],
+    dict(prefix="preset_office_t_", door="office", below={"f2+-": ["fg+-"], "fu+-": ["f2+-", "fu+-"], "fr": ["fu+-"]}, sizes=[(6.8, 12.1), (6, 6), (10, 8)],
          structures=[("core", "C0+C1", ("fr",)), ("tower", FULL, ("fu+-", "fu-", "fr")), ("podium", FULL)],
          spaces={"fr": {"S0 S1": "roof", "C0 C1": "stair"}, "fg+-": {"C0 C1": "open", "C2 C3 C4 C5 C6 C7": "lobby"}, "f2+-": {"C0": "lobby"}}),
-    dict(prefix="preset_common_tshape_", below={"fu+-": ["fg+-", "fg+", "fu+-"], "fr": ["fu+-"]}, sizes=[(14.3, 6.3), (8, 6), (12, 10)],
+    dict(prefix="preset_common_tshape_", door="office", below={"fu+-": ["fg+-", "fg+", "fu+-"], "fr": ["fu+-"]}, sizes=[(14.3, 6.3), (8, 6), (12, 10)],
          structures=[("ramp", [0, 0, 0, 0, 0, 0.8, 0.1, 1.6], ("fg+-",)), ("ramp", [1, -0.8, 0, 0, 1, 0, 0.1, 1.6], ("fg+-",)),
                      ("front", [0, 0, 0, 0, 1, 0, 0.1, 1.2]), ("end", FULL)],
          spaces={"fr": {"S0 S1": "roof", "C0 C1": "stair"}, "fg+-": {"C3 C4": "open", "C0": "lobby"}, "fg+": {"C0": "lobby"}}),
-    dict(prefix="preset_office_circle_", below={"fg+-": ["pg+"], "fu+-": ["fg+-"], "fr": ["fu+-"]}, courts=("fr", "fu+-", "fg+-"), sizes=[(15.7, 8), (8, 8), (12, 6)],
+    dict(prefix="preset_office_circle_", door="office", below={"fg+-": ["pg+"], "fu+-": ["fg+-"], "fr": ["fu+-"]}, courts=("fr", "fu+-", "fg+-"), sizes=[(15.7, 8), (8, 8), (12, 6)],
          structures=[("stair", [0.2, 0.4, 0.1, 0.4, 0.8, -0.4, 0.1, 1.2]), ("court", [0.1, 0.4, 0.1, 0.4, 0.9, -0.4, 0.9, 0]), ("gate", [0.2, 0.4, 0, 0, 0.8, -0.4, 0.1, 0.4], ("fg+-",)), ("outer", FULL)],
          spaces={"fr": {"S0 S1 S2 S3": "terrace", "C0 C1": "stair"}, "fg+-": {"S0 S1 C5": "lobby", "C8 C9": "open"}, "pg+": {"C0 C1": "open"}}),
     # ------------------------------------------------------------------ 商业
@@ -119,7 +121,7 @@ FAMILIES = [
     dict(prefix="preset_commerce_stalls_", sizes=[(13.8, 3.5)], structures=[("stall", FULL)], auto_outdoor=False, ground=True, pillars="pillar", fascia="canopy",
          spaces={"*": {" ".join("S%d" % i for i in range(24)): "stall", " ".join("C%d" % i for i in range(60)): "open"}}),
     # ------------------------------------------------------------------ 工业
-    dict(prefix="preset_farm_hut_", sizes=[(1, 0.8)], structures=[("hut", FULL)]),
+    dict(prefix="preset_farm_hut_", door="home", sizes=[(1, 0.8)], structures=[("hut", FULL)]),
     dict(prefix="preset_storage_solid_", sizes=[(10.5, 8), (5, 6)], structures=[("storage", FULL)], spaces={"fg": {"S0": "yard", "R0": "warehouse"}}),
     dict(prefix="preset_common_single_", sizes=[(13.5, 4.8), (6, 6)], structures=[("main", FULL)]),
     # ------------------------------------------------------------------ 交通

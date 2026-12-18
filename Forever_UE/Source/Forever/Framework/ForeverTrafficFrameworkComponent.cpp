@@ -1573,18 +1573,31 @@ void UForeverTrafficFrameworkComponent::BuildTracks(Traffic* traffic) {
 				int n = (nLow <= nHigh && nLow > 0) ? FMath::Clamp(FMath::RoundToInt(segLen / unit), nLow, nHigh) : FMath::Max(1, FMath::RoundToInt(segLen / unit));
 				float scaleAlong = (segLen / n) / unit;
 
+				// 分块点；meshOffset(双线轨道偏到两轨中间)按每个分块点的水平切线往右手侧挪，块长按挪过之后的点重算，弯道内外侧不留缝。
+				TArray<FVector> points;
+				points.SetNum(n + 1);
+				for (int k = 0; k <= n; k++) {
+					Node point = conn->GetPoint(static_cast<float>(k) / n);
+					points[k] = FVector(point.GetX() * TRAFFIC_WORLD_SCALE, point.GetY() * TRAFFIC_WORLD_SCALE, point.GetZ() * TRAFFIC_WORLD_SCALE);
+				}
+				if (segment.meshOffset != 0.f) {
+					TArray<FVector> shifted = points;
+					for (int k = 0; k <= n; k++) {
+						FVector tangent = points[FMath::Min(k + 1, n)] - points[FMath::Max(k - 1, 0)];
+						tangent.Z = 0.f;
+						tangent = tangent.GetSafeNormal();
+						shifted[k] += FVector(-tangent.Y, tangent.X, 0.f) * (segment.meshOffset * TRAFFIC_WORLD_SCALE);
+					}
+					points = MoveTemp(shifted);
+				}
 				for (int k = 0; k < n; k++) {
-					float t0 = static_cast<float>(k) / n;
-					float t1 = static_cast<float>(k + 1) / n;
-					Node start = conn->GetPoint(t0);
-					Node end = conn->GetPoint(t1);
-					FVector startW(start.GetX() * TRAFFIC_WORLD_SCALE, start.GetY() * TRAFFIC_WORLD_SCALE, start.GetZ() * TRAFFIC_WORLD_SCALE);
-					FVector endW(end.GetX() * TRAFFIC_WORLD_SCALE, end.GetY() * TRAFFIC_WORLD_SCALE, end.GetZ() * TRAFFIC_WORLD_SCALE);
-
+					const FVector& startW = points[k];
+					const FVector& endW = points[k + 1];
 					// 轨道mesh沿局部+X延伸、轴心在中心：摆在块的中点，朝向取起点->终点的3D方向。
 					FVector fwd = (endW - startW).GetSafeNormal();
 					if (fwd.IsNearlyZero()) fwd = FVector::ForwardVector;
-					ism->AddInstance(FTransform(fwd.Rotation(), (startW + endW) * 0.5f, FVector(scaleAlong, 1.f, 1.f)));
+					const float pieceScale = segment.meshOffset != 0.f ? FVector::Dist(startW, endW) / (unit * TRAFFIC_WORLD_SCALE) : scaleAlong;
+					ism->AddInstance(FTransform(fwd.Rotation(), (startW + endW) * 0.5f, FVector(pieceScale, 1.f, 1.f)));
 					instanceCount++;
 				}
 			}

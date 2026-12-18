@@ -22,6 +22,8 @@
 - **`AssignFurniture(level, slot, spec)`/`furniture`**(2026-12-07，非虚成员，仿`AssignParking`)：往第`level`层第`slot`个single槽位的房间里直接摆一件家具或固定物品(`BuildingFurnitureSpec`，见`feature.md`"建筑摆进房间的家具")，给户型固定、不想经房间mod`Layout`的建筑用(别墅)。位置/yaw按face=2定义，`meshPath`为空忽略。`Building::Layout()`在房间都实例化之后读(`BuildAssignedFurniture`)。
 - **存档钩子**：`SaveState`/`LoadState`/`GetStateVersion`/`GetInstanceCounter`/`SetInstanceCounter`，默认什么都不存；公共声明字段由Core直接快照，只有mod私有数据走钩子，见`Source/Dependence/common/mod.md`。
 
+- **`windowSpecs`**(2026-12-17)：tag->`WindowSpec`，整栋楼(走廊和房间)的窗洞都查它；窗洞没有标签、查不到或`mesh`为空就只是个洞(见`feature.md`"窗")。房间mod没登记的门标签也退回本类的`doorSpecs`。
+
 ## 按tag分配 / 不给component(2026-12-09)
 
 - **`AssignRoomTag(level, slot, tag, fallbackRoom, component="", id=0)`/`ArrangeRowTag(level, slot, tag, acreage, fallbackRoom, component="", id=0)`**(非虚helper，记进`tagSingles`/`tagRows`)：不写死房间id，Core在已启用、声明了这个tag的房间里按权重随机挑(`RoomFactory::GetTagCandidates`)，row切出来的每一间各抽一次；一个候选都没有就用`fallbackRoom`。

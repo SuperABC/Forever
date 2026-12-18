@@ -1,11 +1,16 @@
 #include "map/building_factory.h"
+#include "map/component_factory.h"
+#include "map/room_factory.h"
 #include "story/script_factory.h"
 #include "traffic/vehicle_factory.h"
 #include "player/asset_factory.h"
 #include "player/weapon_factory.h"
 #include "common/mod.h"
 #include "script_test.h"
-#include "building_mohar.h"
+#include "building_church.h"
+#include "component_church.h"
+#include "room_church_hall.h"
+#include "room_church_office.h"
 #include "vehicle_tank.h"
 #include "weapon_rpg.h"
 #include "asset_rpg.h"
@@ -19,8 +24,11 @@ FOREVER_MOD_BIND_HOST
 extern "C" __declspec(dllexport) void* GetModDependencies() {
 	static std::vector<std::pair<std::string, std::vector<std::string>>> dependencies = {
 		{ TestScript::GetId(), {} },
-		// Mohar的房间全是Basic的空房，挂在Basic的住宅component下(外部mod按id声明对Basic的依赖)。
-		{ MoharBuilding::GetId(), { "component_residence", "room_empty" } },
+		// 教堂系列：建筑用同一个dll里的组合和两种房间。
+		{ ChurchBuilding::GetId(), { ChurchComponent::GetId(), ChurchHallRoom::GetId(), ChurchOfficeRoom::GetId() } },
+		{ ChurchComponent::GetId(), {} },
+		{ ChurchHallRoom::GetId(), {} },
+		{ ChurchOfficeRoom::GetId(), {} },
 		{ TankVehicle::GetId(), {} },
 		// 火箭筒(2026-12-11从Basic搬来，验证外部武器mod)：武器换弹要用弹药资产；肩上的武器资产激活时装备这把武器。
 		{ RpgWeapon::GetId(), { RpgAmmoAsset::GetId() } },
@@ -31,19 +39,50 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 }
 
 extern "C" __declspec(dllexport) void* GetModBuildings() {
-	static std::vector<std::string> mods = { MoharBuilding::GetId() };
+	static std::vector<std::string> mods = { ChurchBuilding::GetId() };
 	return (void*)&mods;
 }
 
 extern "C" __declspec(dllexport) void RegisterModBuildings(BuildingFactory* factory) {
-	factory->RegisterBuilding(MoharBuilding::GetId(),
-		[](const std::string&) -> BuildingMod* { return new MoharBuilding(); },
+	factory->RegisterBuilding(ChurchBuilding::GetId(),
+		[](const std::string&) -> BuildingMod* { return new ChurchBuilding(); },
 		[](BuildingMod* building) { delete building; },
-		&MoharBuilding::RandomAcreage, &MoharBuilding::GetAcreageMin,
-		&MoharBuilding::GetAcreageMax, &MoharBuilding::GetPower, &MoharBuilding::Assign);
+		&ChurchBuilding::RandomAcreage, &ChurchBuilding::GetAcreageMin,
+		&ChurchBuilding::GetAcreageMax, &ChurchBuilding::GetPower, &ChurchBuilding::Assign);
 }
 
 extern "C" __declspec(dllexport) void FinishModBuildings(BuildingFactory* factory) {
+}
+
+extern "C" __declspec(dllexport) void* GetModComponents() {
+	static std::vector<std::string> mods = { ChurchComponent::GetId() };
+	return (void*)&mods;
+}
+
+extern "C" __declspec(dllexport) void RegisterModComponents(ComponentFactory* factory) {
+	factory->RegisterComponent(ChurchComponent::GetId(),
+		[](const std::string&) -> ComponentMod* { return new ChurchComponent(); },
+		[](ComponentMod* component) { delete component; });
+}
+
+extern "C" __declspec(dllexport) void FinishModComponents(ComponentFactory* factory) {
+}
+
+extern "C" __declspec(dllexport) void* GetModRooms() {
+	static std::vector<std::string> mods = { ChurchHallRoom::GetId(), ChurchOfficeRoom::GetId() };
+	return (void*)&mods;
+}
+
+extern "C" __declspec(dllexport) void RegisterModRooms(RoomFactory* factory) {
+	factory->RegisterRoom(ChurchHallRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new ChurchHallRoom(); },
+		[](RoomMod* room) { delete room; });
+	factory->RegisterRoom(ChurchOfficeRoom::GetId(),
+		[](const std::string&) -> RoomMod* { return new ChurchOfficeRoom(); },
+		[](RoomMod* room) { delete room; });
+}
+
+extern "C" __declspec(dllexport) void FinishModRooms(RoomFactory* factory) {
 }
 
 extern "C" __declspec(dllexport) void* GetModScripts() {

@@ -22,14 +22,15 @@
 - [ ] **转账**：个人、组织、政府之间互相转账的 event 和 change（原来没实现的 `bank_transaction` change 和 `transaction_result` 事件已删）（`Core/society/ledger.md`、`event.md`、`change.md`）。
 - [ ] **市民坐公共交通通勤**：现在市民通勤只有走路和开自己的车(`Traffic::BeginCommute`)，公交、火车、飞机只有玩家能坐。要做：①让市民会坐公共载具通勤：走到站、等车、上车、到站下车、再走到目的地(含换乘)。②人在公共载具上的时候也能开始导航：从所在载具接下来的停靠站起算，到合适的站下车，再继续走。③玩家在载具上切换操控别的市民(`change_control`)时，原来的角色留在车上继续导航回家；现在是先强制下车，再从下车的地方走回家(`UForeverPopulaceFrameworkComponent::WalkHomeFromHere`)（`Core/traffic/traffic.md`、`Core/traffic/route.md`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"、`ForeverStoryFrameworkComponent.md`）。
 - [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorComponent.md`）。
-- [ ] **窗户 mesh**：窗户资产有问题已经去掉显示，现在门窗只是墙上的几何缺口（`building.md`、`ForeverBuildingFrameworkComponent.md`）。
-- [ ] **园区内部道路**：园区里的道路没有模型（`ForeverZoneFrameworkComponent.md`）。
+- [ ] **窗户可破坏和修复**：窗已经有模型和碰撞(`window_style.md`)，人和子弹都挡，但打不破。要做：武器(子弹、爆炸)能打破窗户，破了以后人和子弹能过；市民组织(物业、店主等)会主动把自己楼里破掉的窗修好（`building.md`、`ForeverDamage.md`）。
 - [ ] **原材料分配**：`StartProduce()` 的 `overallRatio` 按整个工坊统一限制，多条产线争同一种紧缺原料时怎么分要重新设计（`manufacture.md`）。
 - [ ] **火车驾驶**：线路车(火车)不能由玩家驾驶，`VehicleMod::drivable` 是预留的（`VehicleElement.md`"只给网格的线路车"）。
 - [ ] **路边停车位**：现在车位只在建筑 layout 的停车位矩形里(`parkings`→`AssignParking`→`ParkingSlot`)，路边没有车位。要在道路边上划出停车位，市民/玩家的车能停进停出(从车道切到车位、倒车出位)，并接进车位预定和按所有权分配。另外，玩家开车时切换操控别的市民(`change_control`)，原来的角色要继续开着这辆车导航回家，家所在的建筑里没有停车位就停在路边；现在是先强制下车，再从下车的地方走回家，车留在原地(`ForeverStoryFrameworkComponent.md`"开车/坐车中换人")（`Core/traffic/traffic.md`、`Core/map/roadnet.md`、`Basic/map/room_parking.md`）。
 - [ ] **线路载具倒车**：线路车(火车、公交)现在只会往前开，线路必须成环，到头靠几何掉头：火车在地图边界和掉头节点铺一段半圆轨道(`boundaryExtern`/`addUTurn`)，公交靠路口的 U 形连接回到对侧站。要让线路载具能倒着开，比如火车在尽头站停车后换向原路返回(不用铺半圆)，线路条目里要能表达"在这里换向"（`Dependence/traffic/route_mod.md`、`Basic/traffic/route_train.md`、`Core/traffic/route.md`、`Core/traffic/vehicle.md`、`VehicleElement.md`"线路车跟时刻表"）。
 - [ ] **路网自定义是否放置红绿灯**：现在多于两条路的路口全放，要能由路网(地图编辑器)指定哪些路口放（`junction.md`、`ForeverTrafficLightFrameworkComponent.md`）。
 - [ ] **载具细节**：①**损毁(通用)**：所有载具都能受伤害——子弹、爆炸(`single_damage`/`area_damage`)和碰撞都扣耐久，耐久见底就坏掉(开不动、冒烟/起火之类的表现)，不按载具种类写死，各车型在载具蓝图/mod 里只填参数；现在子弹、爆炸打不坏载具（`ForeverDamage.md`）。②**油量(通用)**：所有载具都有油量，开车消耗、耗尽开不动，加油的入口另定；不只是飞机。③飞机专有的：起落架收放、襟翼；轮子没刷权重时不随转动画（`PlaneElement.md`）。④HUD：载具自带 HUD 的入口已有（`VehicleElement.md` 的 `hudWidgetClass`），飞机/船/汽车自己的 HUD 还没做，耐久和油量做好后要显示在上面。
+- [ ] **司机和乘客坐进车里**：现在上车后人物直接隐藏。自制的载具模型都带内饰和座位定位骨(`seat_driver`、`seat_passenger_N`，公交另有站位 `stand_N`，火车车厢是同名插槽)，还差逻辑：上车后把玩家和市民摆到座位上、播坐姿，开车通勤的市民和线路车的乘客也显示出来（`VehicleElement.md`、`vehicle_sedan.md`）。
+- [ ] **火车后面的车厢也能上车**：现在上下车只认车头(触发盒只挂在车头上)，后面拖着的车厢(`VehicleMod::transitCars`)没有触发盒。要让每节车厢都能上车，上车后弹簧臂中心放在玩家上的那节车厢上，跟着那节车厢走（`VehicleElement.md`"多节车厢"、`route.md`）。
 - [ ] **市民反击**：市民被攻击时只会逃跑，不会反击；`Player::TakeDamage` 现在没有调用方，有会反击的市民或敌人时再接上（`ForeverWeaponComponent.md`）。
 - [ ] **播放视频**：弹出一个 UI 播放视频(播放/暂停/跳过、播完自动关)。脚本用 change(新 ChangeKind) 触发，mod 和脚本也能用 Post 请求(RequestHandle，类型两个词，进 `Core/common/implement.md` 总表)触发和查询状态，做法参照音乐的 `music` change 和 `music track` 请求；视频来源规则同音乐/对话语音(/开头是 UE 资产，否则从 resource_paths 读文件)，播完/被跳过要发事件给脚本（`Core/player/music.md`、`ForeverMusicFrameworkComponent.md`、`Dependence/story/change.md`）。
 - [ ] **资源打包**：脚本、mod 图片、对话语音和音乐这些从 `resource_paths` 读的原始文件，现在靠 `pak.bat` 把 `Resource/` 做成 junction 指回开发目录才能读到，正式分发时要 stage 进包（`config.md`、`ForeverVoiceSubsystem.md`）。
@@ -59,9 +60,6 @@
 
 ## 资产
 
-- [ ] **烟雾弹效果**：烟雾弹落地后没有烟雾效果（`asset_smoke_grenade.md`、`ForeverThrowableComponent.md`）。
-- [ ] **投掷物mesh**：除手雷、烟雾弹、汉堡外，其余物品掉在地上仍是 Cube 占位，美术资产到了在各自的 `AssetMod` 里填 `meshPath`（`ForeverAssetFrameworkComponent.md`）。
-- [ ] **火车隧道资产**：隧道内没有专用的轨道资产（`route_train.md`、`ForeverTrafficFrameworkComponent.md`）。
 - [ ] **机场跑道**：没有专用的起飞/降落跑道，互联线路现在只用前两条跑道（`route_air.md`）。
 - [ ] **绿化区资产**：①`green_park` 的长椅、路灯等装饰还没放。②地形上的物件也由绿化区来摆，不给地形 mod 加接口：森林地形上的树、山体地形上的石头等，在绿化区范围内撒、避开路网和地块，远处走 HISM/LOD。现在地形只显示纹理(`TerrainMod::SetMaterial`)，上面没有任何摆放物；绿化 mod 已经能摆树(`AddTreeSingle`/`AddTreeLine`/`AddTreeArea` → Core Vegetation)和自定义模型(`AddDecoration`)（`green_park.md`、`Core/map/vegetation.md`、`ForeverTerrainFrameworkComponent.md`）。
 - [ ] **重做水面和水下后处理**：现在效果太差，要整体重做。现状：水面是一整张平的网格配插件材质，波浪恒为0；水下是自写的后处理材质，雾亮度靠固定放大600倍再按昼夜系数压暗来凑，从水下往上看水面靠屏幕空间扰动，水面以上的物体被扭成锯齿状的深色碎块（`Forever/Framework/ForeverWaterFrameworkComponent.md`、`Tools/Internal/WaterMaterial/README.md`、`Forever/Water/WaterWave.md`）。

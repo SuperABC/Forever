@@ -17,6 +17,7 @@ struct FHitResult;
 
 // 园区(Zone)的围墙、大门、自定义模型和进出检测碰撞盒。围墙按ZoneMod声明的ZoneWallSpec沿边铺ISM实例；
 // 园区内部建筑不在这里画，由ForeverBuildingFrameworkComponent统一渲染。详见ForeverZoneFrameworkComponent.md。
+struct ZoneInternalRoadSpec;
 UCLASS()
 class FOREVER_API UForeverZoneFrameworkComponent : public UForeverFrameworkComponent
 {
@@ -39,6 +40,8 @@ private:
 	// 同款"n∈[len/1.2u,len/0.8u]取最接近len/u的整数"算法摆放ISM实例，每个实例沿长度轴缩放
 	// 到actualSegLen/unit。n<=0(这段长度连一节unit都铺不出来)这次先跳过，不做退化兜底。
 	void BuildWallSegment(const ZoneWallSpec& wall, const Zone& zone);
+	// 园区内部道路的路面：按ZoneMod::internalRoads每条的mesh/meshUnit/meshWidth沿路铺(和围墙共用ISM缓存)。
+	void BuildInternalRoad(const ZoneInternalRoadSpec& road, const Zone& zone);
 
 	// 进入/离开检测碰撞盒：水平=zone自己的Quad(不做尺寸调整，只有Room缩小/Building放大)，
 	// 垂直=zone内部所有building的Z范围并集(最深basement底部到最高楼层顶部)——没有内部

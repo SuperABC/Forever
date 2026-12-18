@@ -17,6 +17,7 @@
 - **Shift冲刺**(`StartSprint`/`StopSprint`,按住触发):`MaxWalkSpeed`在`walkSpeed`(默认180，市民脚本`speed`倍率1.0=按它走)和`walkSpeed * sprintSpeedMultiplier`(默认27.8，冲刺速度约5000)之间切换,冲刺速度是走路速度的倍数,改`walkSpeed`会联动。无专属冲刺动画,`BS_Idle_Walk_Run`按速度采样,超出原本"Run"档位设定的速度上限后画面会有轻微脚下打滑感,是动画资产本身的限制。
 - **瞄准**(`StartAim`/`StopAim`,默认右键):手上没有激活武器(`weaponComponent->HasWeapon()`为false)或Player的右手(`GetRightHand()`)正攥着背包物品时拒绝瞄准。复用`cameraBoom`(`USpringArmComponent`)现有插值,不新增第三个摄像机:瞄准目标`aimSocketOffset`/`aimArmLength`,取消瞄准回到`defaultSocketOffset`/`defaultArmLength`,`Tick()`里用`FMath::VInterpTo`/`FInterpTo`每帧推进(插值速度`aimTransitionSpeed`)保证过渡平滑。瞄准时角色朝向跟随摄像机而非移动方向:`UpdateRotationMode()`统一计算`bFaceCamera = bIsFirstPerson || bIsAiming`,`ToggleCameraView`/`StartAim`/`StopAim`都调用这个函数而非各自维护判断。
 - **数字键切枪**(`ActivateShoulderWeapon(slot)`):激活左肩(1)/右肩(2)当前挂着的武器Asset(若有),武器Asset本身留在肩膀槽位不动,`weaponComponent->EquipWeapon()`只是让组件额外持有一份"活的"`WeaponMod`副本用于开火/换弹模拟,两者互不删除/创建对方。切到的肩膀是空的则`weaponComponent->ClearWeapon()`清空手上武器,不会继续保留切换前那把。
+- **瞄准是腰射+UI准星**：2026-12-18 试过“相机放到枪的`sight`插槽上、用枪自己的瞄具瞄”，用户把各枪瞄具位置测好后要求改回腰射+准星；插槽留在武器网格里(`Tools/Internal/Props/fam_weapon.py`)，以后要做光学瞄准直接用。
 - **瞄准视野**(2026-12-11，`WeaponMod::aimFov`，狙击枪20度)：`BeginPlay`记下两个相机的默认视野；`Tick`里和弹簧臂一起插值`fovRatio`(目标=用武器瞄准且`aimFov>0`时`aimFov/默认第三人称视野`，否则1)，两个相机视野=各自默认值×`fovRatio`；`Look`的转视角输入也乘`fovRatio`，放大时转得同比变慢。切武器的左上角"当前武器"调试输出同日删了(HUD显示)。
 - `ACitizenElement`默认关闭Actor Tick,若被玩家占有且需要用到`AForeverCharacter::Tick()`(如瞄准插值),必须在`PossessedBy`里重新打开,且其自身`Tick()`不能在判定"无待处理路径点"时把Tick又关掉——已在`ACitizenElement::PossessedBy`/`Tick()`里用`IsPlayerControlled()`判断规避,见`CONVENTIONS.md`第11节、memory"Citizen Tick disabled by default"。此后任何打算在`AForeverCharacter`子类上使用原生`Tick()`的功能都要确认子类有没有类似的自我关闭逻辑。
 - **投掷物**(数字键3，`throwableComponent`)：短按3(松开时触发)`CycleThrowable()`切换；长按3(按住真实时间超过`longPressThreshold`，Tick里检测)弹出`UThrowListWidget`选择列表，见`UI/ThrowListWidget.md`。长按时间必须用`GetRealTimeSeconds`，列表打开时世界慢放到0.1倍，世界时间不可靠。`bSwallowThrowRelease`标记"这次按键已用来弹列表"，随后的松开不当作短按；UI Only下pawn的`Completed`不一定触发，所以该标记在下一次按下时重置，而不是只靠松开清掉。`UnPossessed`时会关闭列表。激活的投掷物与肩上的
@@ -79,3 +80,7 @@ Cube每个面都是0-1 UV，6个面都显示头像；第一人称相机在方块
 ## 鼠标视角(2026-12-17)
 
 鼠标视角动作(`IA_MouseLook`)单独绑到`MouseLook`：先按玩家设置的灵敏度和Y轴反转换算(`UForeverGameUserSettings::ApplyMouseLook`)，再走原来的`Look`。手柄视角不经过它。见`Settings/ForeverGameUserSettings.md`。
+
+## 弹簧臂绝对朝向(2026-12-18)
+
+`cameraBoom`用绝对朝向(`SetUsingAbsoluteRotation(true)`)：镜头朝向只由控制朝向(鼠标)决定。原来是相对朝向，游泳转身在`UpdateSwimBody`里`SetActorRotation`，发生在弹簧臂算完之后，转身那几帧相机被身体带偏9~10度又弹回，看起来是按方向键镜头一抖。

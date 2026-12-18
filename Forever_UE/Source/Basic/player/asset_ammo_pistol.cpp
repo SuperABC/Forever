@@ -16,4 +16,7 @@ void PistolAmmoAsset::SetProperty() {
 	mobility = AssetMobility::Containee;
 	weight = 0.01f;
 	size = 0.01f;
+	// 掉在地上/摆在房间里时显示的网格：自己建的模型(真实尺寸，放大2.0倍是为了第三人称看得清)。
+	meshPath = "/Game/Asset/Item/Mesh/SM_Item_AmmoPistol.SM_Item_AmmoPistol";
+	meshScale = 2.f;
 }

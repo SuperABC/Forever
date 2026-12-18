@@ -157,6 +157,7 @@ private:
 class Corridor : public Quad {
 	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
+	friend class Building; // FitOpenings改门窗洞口
 public:
 	explicit Corridor(RectParams params);
 
@@ -166,7 +167,8 @@ public:
 	const DoorTags& GetDoorTags() const;
 	void AddDoor(int direction, std::vector<RectParams> positions, std::string tag = "");
 	const WallHole& GetWindows() const;
-	void AddWindow(int direction, std::vector<RectParams> positions);
+	const DoorTags& GetWindowTags() const { return windowTags; } // 下标和GetWindows一一对应
+	void AddWindow(int direction, std::vector<RectParams> positions, std::string tag = "");
 	// 每面墙(按墙朝向FACE_DIRECTION)六个面的标签/材质，见surface.h。
 	const SurfaceStyle& GetWallStyle(int direction) const;
 	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
@@ -178,6 +180,7 @@ private:
 	WallHole doors;
 	DoorTags doorTags;
 	WallHole windows;
+	DoorTags windowTags;
 	SurfaceStyle wallStyles[4];
 	RectParams params;
 };
@@ -196,7 +199,8 @@ public:
 	const DoorTags& GetDoorTags() const;
 	void AddDoor(int direction, std::vector<RectParams> positions, std::string tag = "");
 	const WallHole& GetWindows() const;
-	void AddWindow(int direction, std::vector<RectParams> positions);
+	const DoorTags& GetWindowTags() const { return windowTags; } // 下标和GetWindows一一对应
+	void AddWindow(int direction, std::vector<RectParams> positions, std::string tag = "");
 	// 每面墙(按墙朝向FACE_DIRECTION)六个面的标签/材质，见surface.h。
 	const SurfaceStyle& GetWallStyle(int direction) const;
 	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
@@ -208,6 +212,7 @@ private:
 	WallHole doors;
 	DoorTags doorTags;
 	WallHole windows;
+	DoorTags windowTags;
 	SurfaceStyle wallStyles[4];
 	RectParams params;
 };
@@ -225,7 +230,8 @@ public:
 	const DoorTags& GetDoorTags() const;
 	void AddDoor(int direction, std::vector<RectParams> positions, std::string tag = "");
 	const WallHole& GetWindows() const;
-	void AddWindow(int direction, std::vector<RectParams> positions);
+	const DoorTags& GetWindowTags() const { return windowTags; } // 下标和GetWindows一一对应
+	void AddWindow(int direction, std::vector<RectParams> positions, std::string tag = "");
 	// 每面墙(按墙朝向FACE_DIRECTION)六个面的标签/材质，见surface.h。
 	const SurfaceStyle& GetWallStyle(int direction) const;
 	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
@@ -237,6 +243,7 @@ private:
 	WallHole doors;
 	DoorTags doorTags;
 	WallHole windows;
+	DoorTags windowTags;
 	SurfaceStyle wallStyles[4];
 	RectParams params;
 };
@@ -247,6 +254,7 @@ private:
 class Floor : public Quad {
 	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
+	friend class Building; // FitOpenings改门窗洞口
 public:
 	Floor(int level, float width, float height);
 
@@ -422,6 +430,8 @@ public:
 	// mod->decorations按最终朝向换算后的世界摆位(DecorationInstance见feature.h)，UE层只在
 	// 近处LOD按这份数据生成组件，见building.md"自定义模型"一节。
 	const std::vector<DecorationInstance>& GetDecorations() const;
+	// 窗洞里的窗(mod->windowSpecs按标签解析)，BuildWindows算好世界摆位和缩放，UE层跟外壳一起建、一直显示。
+	const std::vector<DecorationInstance>& GetWindowInstances() const { return windowInstances; }
 
 	// mod声明式字段在Layout()时拷贝下来的快照——UE层/Traffic读这几份，不直接读mod：读档时mod是
 	// 重新创建的空实例(Layout不会再跑，见map.md)，mod->floors/elevators/stationMod都是空的。
@@ -503,6 +513,10 @@ public:
 
 	// 建筑门(corridor门洞，登记进doorEntities)和房间门(登记进对应room)，见building.md"建筑门"
 	void BuildDoors(Map& map);
+	void BuildWindows();
+	// 门窗洞口落到墙上(BuildDoors开头调)：洞口裁到所在那面墙的长度以内；门的DoorSpec::fixedWidth>0时先按它改宽度。
+	// 改完的洞口写回走廊/房间(写成绝对偏移)，挖墙、放门、放窗、存档都用改过的，见building.md"门窗洞口"。
+	void FitOpenings();
 	const std::vector<Door*>& GetDoorEntities() const;
 
 	// 按GetElevators()逐条创建一对轿厢(ElevatorCabin)+门口(ElevatorFront)并互相关联，分别登记进
@@ -581,6 +595,7 @@ private:
 	std::vector<float> floorHeights;
 	std::string gapMaterialPath;
 	std::vector<DecorationInstance> decorations;
+	std::vector<DecorationInstance> windowInstances;
 	// mod->floors/elevators/stationMod的快照，见GetFloorSpec注释。
 	std::unordered_map<int, FloorLayoutSpec> floorSpecs;
 	std::vector<ElevatorSpec> elevators;

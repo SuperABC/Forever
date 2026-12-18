@@ -23,6 +23,13 @@ PROBE = 0.02                # 离墙线这么远取样(地图单位，20厘米)
 OPEN_SPACES = {"roof": "roof", "terrace": "terrace", "stall": "floor_stall", "yard": "yard", "open": None}     # 露天/敞开的空间 -> 地面标签(None=沿用原标签或pavement)
 
 
+WINDOW_TOP = 0.04     # 住宅小窗的窗顶离天花板的距离(地图单位，=0.4米；原来手搭的是1米)
+DOOR_HEIGHT = 0.3     # 门洞高(地图单位，=3米)：门网格按3米做，层高更高时不把门拉长
+# 带侧板/亮子的门(网格不是纯门板)：门洞固定成这么大(宽, 高；地图单位，1=10米)，以原洞口中心为中心改宽。用户 2026-12-18 定：
+# 单开(两侧有侧板)3米宽，双开4米宽，上面有亮子的一律4米高。纯门板的住宅门(home)和车库门不改。层高不够4米的Core会裁到天花板。
+DOOR_SIZE = {"room": (0.3, 0.4), "office": (0.3, 0.4), "terrace": (0.3, 0.4), "exit": (0.3, 0.4), "entrance": (0.4, 0.4)}
+
+
 class Element:
     def __init__(self, key, kind, index, data, garage):
         self.key, self.data, self.label = key, data, "%s%d" % (kind, index)
@@ -288,6 +295,207 @@ class Template:
                 box = (xs[min(i for i, _ in group)] / W, ys[min(j for _, j in group)] / H, xs[max(i for i, _ in group) + 1] / W, ys[max(j for _, j in group) + 1] / H)
                 self.problems.append("%s 内部空洞 x%.3f-%.3f y%.3f-%.3f" % (self.name, box[0], box[2], box[1], box[3]))
 
+    # ---------------------------------------------------------- 门
+    def door_tag(self, e, d, q):
+        """这个门洞放什么门(标签，对应 Source/Basic/map/door_style.h)；None=只是洞。规则见README.md"门"。"""
+        size = self.sizes[0]
+        r = self.rects[size][e.label]
+        lo, hi = (r[1], r[3]) if d < 2 else (r[0], r[2])
+        a, b = sorted((lo + q[0] * (hi - lo) + q[1], lo + q[4] * (hi - lo) + q[5]))
+        width, mid = (b - a) * 10.0, (a + b) / 2            # 米
+        if abs(q[6] - 1) > 1e-6 or abs(q[7]) > 1e-6:
+            return None                                     # 没开到地面，不是门
+        if e.key in ("stairs", "elevators", "ramps") or e.outdoor or e.space in ("balcony", "garage", "stall", "yard"):
+            return None
+        edge = {0: r[0], 1: r[2], 2: r[1], 3: r[3]}[d]
+        step = -PROBE if d in (0, 2) else PROBE
+        o = self.at(size, *((edge + step, mid) if d < 2 else (mid, edge + step)), skip=e)
+        if isinstance(o, Void):
+            return None
+        outside = o is None or o.outdoor
+        if o is not None and o.space == "balcony":
+            return None                                     # 阳台不装门
+        if outside and o is not None and o.space in ("terrace", "roof"):
+            return "terrace" if width <= 3.05 else None
+        public = e.key == "corridors" or e.space in ("lobby", "market")
+        if outside:
+            if public:
+                return "exit" if width <= 2.65 else "entrance" if width <= 6.05 else None
+            return self.family.get("door", "room") if width <= 2.65 else None
+        if e.key == "corridors":
+            return None                                     # 走廊之间、走廊通房间(门算房间的)
+        return self.family.get("door", "room") if width <= 2.65 else None
+
+    def inner_side(self, e, d, q):
+        """d 面上洞口 q 的中点往墙外探一点，另一侧是不是室内元素。"""
+        size = self.sizes[0]
+        r = self.rects[size][e.label]
+        lo, hi = (r[1], r[3]) if d < 2 else (r[0], r[2])
+        mid = (lo + q[0] * (hi - lo) + q[1] + lo + q[4] * (hi - lo) + q[5]) / 2
+        edge = {0: r[0], 1: r[2], 2: r[1], 3: r[3]}[d]
+        step = -PROBE if d in (0, 2) else PROBE
+        o = self.at(size, *((edge + step, mid) if d < 2 else (mid, edge + step)), skip=e)
+        return o is not None and not isinstance(o, Void) and not o.outdoor and o.space not in ("balcony", "terrace", "roof", "yard")
+
+    def hole_width(self, e, d, q):
+        """洞沿墙的宽度(地图单位，取第一个尺寸)。"""
+        r = self.rects[self.sizes[0]][e.label]
+        lo, hi = (r[1], r[3]) if d < 2 else (r[0], r[2])
+        return abs((q[4] - q[0]) * (hi - lo) + q[5] - q[1])
+
+    def resize_door(self, e, d, q, size, others):
+        """门洞以中心为中心改成 size=(宽, 高)：不碰同一面墙上别的洞；高从地板起。
+        放不下(会碰到别的洞)就只改高度。返回 (新q, 宽度是否改成了)。"""
+        q = list(q)
+        q[2:4] = [1, -size[1]]
+        # 中心=两端的平均(相对系数和绝对偏移各自平均，洞宽随模板尺寸变的也一样)，两边各伸出半宽(绝对值)。
+        r = self.rects[self.sizes[0]][e.label]
+        span = (r[3] - r[1]) if d < 2 else (r[2] - r[0])
+        sign = 1 if (q[4] - q[0]) * span + (q[5] - q[1]) >= 0 else -1
+        rel, off = round((q[0] + q[4]) / 2, 6), (q[1] + q[5]) / 2
+        wide = [rel, round(off - sign * size[0] / 2, 4)] + q[2:4] + [rel, round(off + sign * size[0] / 2, 4)] + q[6:]
+        for sz in self.sizes:
+            r = self.rects[sz][e.label]
+            lo, hi = (r[1], r[3]) if d < 2 else (r[0], r[2])
+            a, b = sorted((lo + wide[0] * (hi - lo) + wide[1], lo + wide[4] * (hi - lo) + wide[5]))
+            for o in others:
+                oa, ob = sorted((lo + o[0] * (hi - lo) + o[1], lo + o[4] * (hi - lo) + o[5]))
+                if a < ob - 1e-6 and oa < b - 1e-6:
+                    return q, False
+        return wide, True
+
+    def tag_doors(self):
+        counts = Counter()
+        if self.family.get("keep_doors"):
+            return counts
+        for e in self.elements:
+            entries = []
+            for entry in e.data.get("doors", []):
+                runs = []                                   # 同一条里标签不同的门洞拆开，保持原来的先后顺序
+                d = entry["direction"]
+                others = [o for w in list(e.data.get("doors", [])) + list(e.data.get("windows", [])) if w.get("direction") == d for o in w["positions"] if o is not None]
+                for q in entry["positions"]:
+                    orig = q
+                    tag = self.door_tag(e, d, q)
+                    prev = entry.get("tag")
+                    if prev in DOOR_SIZE and abs(q[0] - q[4]) < 1e-9 and abs(self.hole_width(e, d, q) - DOOR_SIZE[prev][0]) < 1e-4:
+                        tag = prev                          # 已经改成固定尺寸的门(比原来宽，按宽度判会认不出)：沿用原标签
+                    counts[tag] += 1
+                    if tag:
+                        q = list(q[:2]) + [1, -DOOR_HEIGHT] + list(q[4:])   # 装门的洞只开到3米高(从天花板往下量：层高-0.3)，上面是墙
+                    if tag in DOOR_SIZE:
+                        q, ok = self.resize_door(e, d, q, DOOR_SIZE[tag], [o for o in others if o is not orig])
+                        counts["门尺寸:" + ("改" if ok else "放不下")] += 1
+                        if not ok:
+                            print("  门洞放不下%s: %s %s 方向%d %s" % (tag, self.family["prefix"], e.label, d, orig))
+                    if runs and runs[-1][0] == tag:
+                        runs[-1][1].append(q)
+                    else:
+                        runs.append((tag, [q]))
+                for tag, positions in runs:
+                    fresh = {k: v for k, v in entry.items() if k not in ("tag", "positions")}
+                    if tag:
+                        fresh["tag"] = tag
+                    fresh["positions"] = positions
+                    entries.append(fresh)
+            if entries:
+                e.data["doors"] = entries
+        return counts
+
+    # ---------------------------------------------------------- 窗
+    def window_tag(self, e, d, q, width):
+        """这个窗洞装什么窗(标签，对应 Source/Basic/map/window_style.h)；None=只是洞。规则见README.md"窗"。"""
+        if e.outdoor or e.space in ("roof", "terrace", "open", "yard", "stall", "garage"):
+            return None                                     # 露台、屋顶女儿墙上的缺口不是窗
+        if abs(q[2]) < 1e-6 and abs(q[3]) < 1e-6 and not (abs(q[6] - 1) < 1e-6 and abs(q[7]) < 1e-6):
+            return None                                     # 只有下沿(顶到天花板)：是围栏式开口(商场走廊朝中庭、车站二楼大厅、外廊)，不装窗
+        if abs(q[6] - 1) < 1e-6 and abs(q[7]) < 1e-6 and self.inner_side(e, d, q):
+            return None                                     # 开到地面、另一侧是室内：是通道(比如车站走廊通售票厅)，不装玻璃
+        prefix = self.family["prefix"]
+        full = abs(q[2]) < 1e-6 and abs(q[3]) < 1e-6 and abs(q[6] - 1) < 1e-6 and abs(q[7]) < 1e-6
+        public = e.key == "corridors" or e.space in ("lobby", "stair")
+        if prefix.startswith("preset_station_"):
+            return "station" if public or e.space == "market" else "factory"
+        if prefix.startswith(("preset_farm_", "preset_storage_", "preset_factory_", "preset_burger_")):
+            return "factory"
+        if prefix.startswith("preset_commerce_"):
+            return "corridor" if public else "shop"
+        if prefix.startswith(("preset_office_", "preset_common_")):
+            if public:
+                return "corridor"
+            return "office" if width >= 3.0 else "small"
+        if full:
+            return "french"                                 # 住宅里落地的洞：落地推拉门
+        if e.space == "balcony":
+            return "balcony"
+        if public:
+            return "corridor" if width >= 3.5 else "small"
+        return "sliding" if width >= 2.6 else "small"
+
+    def widen_window(self, e, d, q, others):
+        """住宅里手搭的 2 米小窗放大：宽取墙长的 45%(2~3 米)，两侧至少留 0.8 米墙，不碰同一面墙上别的洞；窗顶抬到离天花板 0.4 米。
+        窗台高度不动(家具按它避让)。放不下就原样返回。"""
+        q = list(q)
+        if tuple(q[2:4]) == (0, 0.1):
+            q[2:4] = [0, WINDOW_TOP]
+        spans, walls = [], []
+        for size in self.sizes:
+            r = self.rects[size][e.label]
+            lo, hi = (r[1], r[3]) if d < 2 else (r[0], r[2])
+            spans.append((lo + q[0] * (hi - lo) + q[1], lo + q[4] * (hi - lo) + q[5], lo, hi))
+            walls.append(hi - lo)
+        if any(abs(abs(b - a) - 0.2) > 1e-4 for a, b, lo, hi in spans):
+            return q                                        # 只动 2 米宽的
+        want = min(0.3, max(0.2, round(min(walls) * 0.45, 2)))
+        grow = (want - 0.2) / 2
+        if grow < 0.005:
+            return q
+        sign = 1 if spans[0][1] > spans[0][0] else -1
+        wide = q[:1] + [round(q[1] - sign * grow, 4)] + q[2:5] + [round(q[5] + sign * grow, 4)] + q[6:]
+        for i, size in enumerate(self.sizes):
+            r = self.rects[size][e.label]
+            lo, hi = (r[1], r[3]) if d < 2 else (r[0], r[2])
+            a, b = sorted((lo + wide[0] * (hi - lo) + wide[1], lo + wide[4] * (hi - lo) + wide[5]))
+            if a < lo + 0.08 - 1e-6 or b > hi - 0.08 + 1e-6:
+                return q
+            for o in others:
+                oa, ob = sorted((lo + o[0] * (hi - lo) + o[1], lo + o[4] * (hi - lo) + o[5]))
+                if a < ob + 0.05 and oa < b + 0.05:
+                    return q
+        return wide
+
+    def tag_windows(self):
+        counts = Counter()
+        resident = self.family["prefix"].startswith("preset_residence_")
+        for e in self.elements:
+            entries = []
+            for entry in e.data.get("windows", []):
+                d = entry["direction"]
+                runs = []
+                for i, q in enumerate(entry["positions"]):
+                    if resident and not e.outdoor and e.space != "balcony":
+                        others = [o for w in list(e.data.get("windows", [])) + list(e.data.get("doors", [])) if w.get("direction") == d for o in w["positions"] if o is not q]
+                        q = self.widen_window(e, d, q, others)
+                    size = self.sizes[0]
+                    r = self.rects[size][e.label]
+                    lo, hi = (r[1], r[3]) if d < 2 else (r[0], r[2])
+                    width = abs((q[4] - q[0]) * (hi - lo) + q[5] - q[1]) * 10.0
+                    tag = self.window_tag(e, d, q, width)
+                    counts[tag] += 1
+                    if runs and runs[-1][0] == tag:
+                        runs[-1][1].append(q)
+                    else:
+                        runs.append((tag, [q]))
+                for tag, positions in runs:
+                    fresh = {k: v for k, v in entry.items() if k not in ("tag", "positions")}
+                    if tag:
+                        fresh["tag"] = tag
+                    fresh["positions"] = positions
+                    entries.append(fresh)
+            if entries:
+                e.data["windows"] = entries
+        return counts
+
     # ---------------------------------------------------------- 墙
     def tag_walls(self):
         for e in self.elements:
@@ -517,6 +725,8 @@ class Template:
         return faces
 
     def run(self):
+        self.door_counts = self.tag_doors()
+        self.window_counts = self.tag_windows()
         self.carve_parapets()
         self.close_shafts()
         self.check_voids()
@@ -583,6 +793,10 @@ def main():
                 for item in t.data.get(k, []):
                     bag.update(slab_faces(item).values())
             total["files"] += 1
+            for tag, n in t.door_counts.items():
+                total["门:%s" % tag] += n
+            for tag, n in t.window_counts.items():
+                total["窗:%s" % tag] += n
             if write:
                 save(t.path, dump(t.data))
     for prefix, bag in tags.items():

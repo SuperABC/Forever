@@ -21,6 +21,14 @@
 - **楼**：两栋内部建筑的外墙、室内由`building_residence_middle`自己配，见`building_residence_middle.md`。
 - **室外布置**：住宅花园(`yard::Style::Garden`)，用`yard::Decorate`的园区重载。不能摆的范围：四周围墙和树、正中的人行路、两栋楼以及楼之间进出楼门的空地。见`building_yard.md`。
 
+## 步道和装饰(2026-12-18)
+
+- 中间的人行内部道路宽 4 米(`PATH_WIDTH`)，路面用自制步道`SM_Zone_Path`(`ZoneInternalRoadSpec::mesh/meshUnit/meshWidth`，主程序沿路铺)。
+- 只铺园区 mod 声明的内部道路(中间的步道)，楼门口到步道不另铺路面(2026-12-18 用户定，原来两栋楼各有一条装饰支路)。
+- 大门里面、开口东侧一间门卫亭`SM_Zone_GateHouse`，门朝步道；围墙内侧那圈树在这一侧往后让开。
+- 步道两侧每 15 米交替一盏庭院灯`YardLamp`。
+- 这些都加进院子摆件(`yard::Decorate`)的避让区。道闸`SM_Zone_Barrier`没有用上：住宅园区只有人行出入口。
+
 ## 依赖关系
 
 - 依赖：`map/zone_mod.h`、`common/utility.h`(`GetRandom`)、`Lot`/`Quad`/`PlacementEmitFunc`(`geometry.h`)。

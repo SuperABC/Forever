@@ -23,24 +23,22 @@
 - **按网格大小的渲染设置**(2026-12-08，农场灌木用)——建ISM时看网格包围盒高度(cm，不含实例缩放)，不看mesh路径(组件不认识具体mod)：
   矮于`shrubHeight`(默认300)的当灌木：剔除距离=`max(shrubCullDistanceMin=12000, 高度×shrubCullDistancePerHeight=160)`(2026-12-08用户嫌近，从6000/80翻倍)(不超过`cullDistanceEnd`)、
   `NoCollision`、不影响导航、不进距离场、超过`shrubWpoDisableDistance`(4000)不算WPO；再矮于`noShadowHeight`(100)的关投影。
-  不矮于`shrubHeight`的(现在的苔藓树)保持上面的默认设置。都是`EditDefaultsOnly`，按观感调。灌木网格本身已开Nanite，减面见`Source/Basic/map/building_farm.md`。
+  不矮于`shrubHeight`的(比如行道树、银杏)保持上面的默认设置。都是`EditDefaultsOnly`，按观感调。灌木网格本身已开Nanite，减面见`Source/Basic/map/building_farm.md`。
 - 调用时机：`AForeverFrameworkActor::GenerateVegetationMesh`阶段，排在`GenerateBuildingMesh`之后(顺序见`BuildGenerationStages`)。
 
 ## 风(树随风摇摆)
 
-树的摇摆是材质里的World Position Offset(按顶点相对树根高度加权的正弦位移，相位加
-`PerInstanceRandom`)，参数全部来自`/Game/3rdParty/Mossy_Tree/Materials/MPC_Wind`
+树的摇摆是材质里的World Position Offset：整棵树同一个相位(`WindPhase`+`PerInstanceRandom`)，位移=风向×正弦×`WindStrength`×(离根高度/`SwayHeight`)²，
+树根不动、越高摆得越大，整株一起弯。离根高度=顶点世界Z−逐实例自定义数据0(树根Z，见下面"补充说明")。参数来自`/Game/Asset/Vegetation/Material/MPC_Wind`
 (`VEGETATION_WIND_COLLECTION_PATH`)：标量`WindPhase`、`WindStrength`，向量`WindDirection`(RG水平分量)。
-农场灌木的材质`M_wk1ncbxja_Foliage`(见`Source/Basic/map/building_farm.md`)也读这张表，同样用实例自定义数据0(树根Z)算离根高度，幅度另乘`WindScale`。
+植物材质`/Game/Asset/Vegetation/Material/M_Foliage`(行道树、观赏树、农场作物、牧场草都用它，清单见`Source/Basic/map/plant_style.md`)读这张表，
+`SwayHeight`是材质参数(默认800厘米：8米高的树梢摆幅正好是`WindStrength`，一两米的作物和草几乎不动)。相位里不能混进顶点坐标，否则同一棵树上下各处相位不同，看起来在扭(2026-12-18修过)。
 `UpdateWind(deltaTime)`由`AForeverFrameworkActor::Tick`每帧调用(在`UpdateSky`之后)，
 - **相位在C++里累加**(`windPhase += dt*windSpeed`，对2π取模)，材质只读相位；不让材质用`Time*速度`，
   是因为运行时改风速会让相位跳变、树突然抽一下。
 - `windSpeed`(默认1.5)/`windStrength`(cm，默认60)/`windDirection`(默认(1,0.4,0)，Z忽略、归一化)是
   `EditAnywhere`基准值；天气再乘上倍数(见下)，阵风以后可在这里叠噪声。
 - MPC加载失败/缺参数各只打一次Warning，不会每帧刷。
-- 材质高度遮罩=顶点`Absolute World Position`.Z − `Object Position`.Z(实例的树根)，再除以`TreeHeight`、
-  `Saturate`、`Power`，不需要每实例自定义数据。WPO链里遮罩和Sine必须用`Multiply`，不是`Add`。
-- 材质里的`TreeHeight`(树高，用于高度遮罩)是材质自己的ScalarParameter，不归C++管。
 
 ## 依赖关系
 
@@ -48,7 +46,7 @@
 - 被谁依赖：`AForeverFrameworkActor`。
 
 ## 补充说明
-**摇摆权重用每棵树的根高度（2026-11-25）**：材质(`Mossy_Tree/Materials/base`)里权重是`saturate((顶点世界Z-树根Z)/TreeHeight)^p`。原来树根Z用的`Object Position`，在ISM上是整个组件包围盒的中心而不是每棵树的根，所以高海拔处(如贴合路面抬高的地形)的树根权重不为0、树根也跟着摇。现在每个树ISM设`NumCustomDataFloats=1`，`GenerateVegetation`/`AddTree`把树根世界Z(cm)写进自定义数据0，材质的Subtract的B改接`PerInstanceCustomData[0]`(脚本改的，原材质备份过)。
+**摇摆权重用每棵树的根高度（2026-11-25）**：原来的苔藓树材质里权重是`saturate((顶点世界Z-树根Z)/TreeHeight)^p`。原来树根Z用的`Object Position`，在ISM上是整个组件包围盒的中心而不是每棵树的根，所以高海拔处(如贴合路面抬高的地形)的树根权重不为0、树根也跟着摇。现在每个树ISM设`NumCustomDataFloats=1`，`GenerateVegetation`/`AddTree`把树根世界Z(cm)写进自定义数据0，材质的Subtract的B改接`PerInstanceCustomData[0]`(脚本改的，原材质备份过)。苔藓树已经换成自制植物，现在的`M_Foliage`用顶点色B通道当摆动权重；`NumCustomDataFloats=1`和写树根Z的代码还在，材质是否还读它没核对。
 
 ## 天气对风的影响
 `SetWindScale(strengthScale, speedScale)`由`UForeverWeatherFrameworkComponent`每帧写入：`WindStrength`写MPC时乘`strengthScale`，相位累加乘`speedScale`。`GetWindDirection()`给雨雪粒子借用风向。1=微风基准。

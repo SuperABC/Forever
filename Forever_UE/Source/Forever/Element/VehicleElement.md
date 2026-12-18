@@ -55,7 +55,8 @@
   - **推人**：人物胶囊对载具是重叠，挡人全靠 `PushNearbyCharacters`。跟时刻表走时只在 `IsPlayerCharacterNear()`(玩家操控步行人物、在车身包围盒外扩 5m 内)时推，远处几十辆线路车不做重叠查询；推的时候附近的市民也一起挪出车身。2026-12-13 以前完全不推，停站的飞机/火车人能直接穿过去。
 
   交给控制器之后(物理段、或控制器自己的运动学段、脱离时刻表)照常写回。远近切换见 `Framework/ForeverTrafficFrameworkComponent.md`"线路车"。
-- **只给网格的线路车**(`SetupMeshOnly`，2026-12-13)：mod 没给载具蓝图、只给了 `transitMeshPath`(或什么都没给)时，交通组件用本类本身生成，在生成参数的 `CustomPreSpawnInitalization` 里(组件注册之前)调它：清空 `WheelSetups`、载具移动组件 `bAutoRegister=false`(不建 Chaos 载具：没有骨骼网格也没有轮子骨骼，建了只会报错)、车身不模拟物理、不受水；按 `transitMeshPath` 新建静态或骨骼网格子组件 `MeshOnlyBody` 挂在 `CarMesh` 下(无碰撞，`meshTransform` 的缩放和朝向修正加在子组件上，根组件朝向就是行驶方向)，没有网格就是按 `sizeX/Y/Z` 缩放的引擎立方体；相机臂挪到模型顶面中心、臂长按模型大小。触发盒取这个子组件在车身坐标系里的包围盒。之后一直是运动学(`ResumePhysics` 直接返回)。`IsMeshOnly()` 给测试和交通组件用。
+- **只给网格的线路车**(`SetupMeshOnly`，2026-12-13)：mod 没给载具蓝图、只给了 `transitMeshPath`(或什么都没给)时，交通组件用本类本身生成，在生成参数的 `CustomPreSpawnInitalization` 里(组件注册之前)调它：清空 `WheelSetups`、载具移动组件 `bAutoRegister=false`(不建 Chaos 载具：没有骨骼网格也没有轮子骨骼，建了只会报错)、车身不模拟物理、不受水；按 `transitMeshPath` 新建静态或骨骼网格子组件 `MeshOnlyBody` 挂在 `CarMesh` 下(`BlockAllDynamic`、只做查询碰撞：挡人、挡子弹，不参与物理模拟，2026-12-18 起；原来无碰撞，人能穿过停站的火车，`meshTransform` 的缩放和朝向修正加在子组件上，根组件朝向就是行驶方向)，没有网格就是按 `sizeX/Y/Z` 缩放的引擎立方体；相机臂挪到模型顶面中心、臂长按模型大小。触发盒取这个子组件在车身坐标系里的包围盒。之后一直是运动学(`ResumePhysics` 直接返回)。`IsMeshOnly()` 给测试和交通组件用。
+- **多节车厢**(2026-12-18)：`SetupMeshOnly`按`Vehicle::GetTransitCars`给每节车厢建一个只显示的静态网格组件(`carBodies`，绝对位置和朝向，不跟车头的变换)，`Tick`的远处线路车分支里每帧按`Vehicle::GetCarPoses`(Core沿线路往后量好的位姿)摆，掉头的车厢朝向加180度、俯仰取反(绕的是转过来的横轴；2026-12-19 修：最后一节上下坡时倾斜方向反了)。车厢和车头一样只做查询碰撞，没有触发盒，上下车仍只认车头(车厢可上车记在 TODO.md)。
 - **车灯**(2026-12-13，同路灯 `ALampElement::SetBrightness`)：主程序只调蓝图事件 `SetLightBrightness(brightness, bKinematic)`，灯怎么亮全在每种载具自己的蓝图里。
   - `brightness` = 路灯组件当前的昼夜亮度(`UForeverLampFrameworkComponent::GetBrightness`，夜里 1、白天 0，和路灯同一个时间段) × 在用(`IsInUse()`：玩家在开/搭乘；或有 `Route`(线路车)；或有控制器且没停在车位里——关卡里直接摆的车(没有 Core 车)有控制器就算)。
   - `bKinematic` = 现在是不是运动学(远处的线路车)，蓝图一般据此只亮灯罩、不开真实光源。

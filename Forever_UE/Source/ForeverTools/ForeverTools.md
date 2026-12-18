@@ -14,7 +14,7 @@
 - **Python 里的名字**：类 `unreal.ForeverAssetTools`，函数和属性是蛇形命名(`mount_content`、`build_box_physics_asset`、`unreal.ForeverBoxBody` 的 `bone`/`center`/`half_extent`/`follow_animation`)。
 - **`MountContent(rootPath, contentDir)`**：把磁盘上的一个内容目录挂成内容根路径(`FPackageName::RegisterMountPoint`)并扫描资产。用途是**在主工程的编辑器里制作、保存 mod 插件里的资产**：主工程有全部 C++ 类(载具基类等)，mod 的迷你工程没有。例如 `("/Test/", ".../Forever_Mod/Test/UE/Test/Plugins/Test/Content")`，之后脚本里 `/Test/...` 的资产可以正常加载和存盘，存到的就是插件目录。只在这次编辑器进程里有效。游戏运行时的挂载是 `UForeverModSubsystem::MountModContent` 做的，和这里无关。
 - **`BuildBoxPhysicsAsset(mesh, assetPath, boxes)`**：给骨骼网格建一个只由盒体组成的物理资产并设成它的物理资产。Python 改不了物理资产的碰撞体列表(`SkeletalBodySetups` 没暴露)，所以放在这里。
-  - 每条 `FForeverBoxBody` 一个碰撞体：`bone`、`center`/`halfExtent`(骨骼网格的组件空间，即参考姿势下的模型坐标，盒体的边和模型 xyz 轴对齐；函数内部换算到骨骼局部，骨骼在参考姿势下带旋转也对)、`bFollowAnimation`。
+  - 每条 `FForeverBoxBody` 一个盒子；一根骨骼只有一个 body，同一骨骼上的多个盒子都加进这个 body(只在第一次清空旧的；2026-12-18 修了每个盒子都把前面的清掉、只剩最后一个的 bug，船的重心因此落在船尾翻船、飞机只剩平尾碰撞)。盒子：`bone`、`center`/`halfExtent`(骨骼网格的组件空间，即参考姿势下的模型坐标，盒体的边和模型 xyz 轴对齐；函数内部换算到骨骼局部，骨骼在参考姿势下带旋转也对)、`bFollowAnimation`。
   - `bFollowAnimation=true` → `PhysType_Kinematic`：不参与模拟，每帧跟着骨骼的动画姿势走(炮塔、机械臂)；`false` → `PhysType_Default`：参与模拟(根骨上的车体)。
   - 碰撞体两两之间关掉碰撞(`DisableCollision`)：跟随动画的碰撞体否则会顶着参与模拟的车体乱跳。没有约束。
   - `assetPath` 已存在就原地清空重建，引用它的蓝图不受影响。物理资产和骨骼网格两个包都会存盘。失败返回空并打 `LogForeverTools` 的 Error。

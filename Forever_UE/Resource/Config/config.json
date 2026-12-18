@@ -39,9 +39,10 @@
       "building_port --skip",
       "building_residence_middle",
       "building_residence_low",
-      "building_mohar"
+      "building_church"
    ],
    "component_mods" : [
+      "component_church",
       "component_residence",
       "component_farm",
       "component_ranch",
@@ -135,6 +136,8 @@
       "roadnet_file --path=C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Mod/Basic/small.roadnet"
    ],
    "room_mods" : [
+      "room_church_hall",
+      "room_church_office",
       "room_empty",
       "room_parking",
       "room_flat",
@@ -212,12 +215,17 @@
       "vehicle_plane",
       "vehicle_train",
       "vehicle_bus",
-      "vehicle_truck",
+      "vehicle_truck_box",
+      "vehicle_truck_flatbed",
+      "vehicle_truck_dump",
+      "vehicle_truck_tanker",
+      "vehicle_truck_reefer",
       "vehicle_tank",
-      "vehicle_sedan_arcade",
-      "vehicle_sedan_cicada",
-      "vehicle_sedan_generic",
-      "vehicle_boat"
+      "vehicle_sedan",
+      "vehicle_hatchback",
+      "vehicle_suv",
+      "vehicle_boat",
+      "vehicle_speedboat"
    ],
    "weapon_mods" : [
       "weapon_pistol",

@@ -1,6 +1,7 @@
 #include "building_ranch.h"
 
 #include "building_style.h"
+#include "plant_style.h"
 #include "building_yard.h"
 #include "common/utility.h"
 
@@ -23,25 +24,16 @@ namespace {
 	// 四种矮丛按kPlants里的权重分配，在避开小屋的几个矩形里各自均匀随机散布(AddTreeArea)。
 	constexpr float kFieldMargin = 0.3f, kHutClearance = 0.3f;
 	constexpr float kPlantsPerSquareMeter = 2.f;
-	constexpr float kPlantScale = 1.f;
 
-	// 卫矛灌木最矮的四个变体(F 30cm、G 50cm、H 65cm、I 1.1m高)，资产说明见building_farm.md。
-	struct PlantVariant { const char* name; float weight; };
-	const PlantVariant kPlants[] = { { "F", 0.35f }, { "G", 0.3f }, { "H", 0.2f }, { "I", 0.15f } };
 
-	std::string PlantMesh(const char* variant) {
-		std::string asset = std::string("SM_wk1ncbxja_Var") + variant;
-		return "/Game/3rdParty/European_Spindle_wk1ncbxja/Low/wk1ncbxja_tier_3/StaticMeshes/" + asset + "." + asset;
-	}
-
-	// 奶牛(Realistic_Cow，骨骼网格+原地循环动画)：kCowCount头，离草场边kCowMargin、彼此至少kCowSpacing，
-	// 朝向随机，统一循环播放"吃草+待机小动作"组合动画(A_Cow_EatIdleBreak_01，2026-12-08用户要求只播这一段，
-	// 由A_Cow_Eating_01和A_Cow_IdleBreak_01首尾烘焙拼成，接缝处做了过渡)。资产原尺寸偏小(长2m高0.93m)，统一放大kCowScale。
+	// 奶牛(自己建的荷斯坦奶牛，Tools/Internal/Props/make_cow.py：骨骼网格+5段原地循环动画)：kCowCount头，离草场边kCowMargin、
+	// 彼此至少kCowSpacing，朝向随机，每头随机循环播一段(吃草/站着/张望/甩尾跺腿/反刍)。模型是真实尺寸(长2.6m、肩高1.45m)，不缩放。
 	constexpr int kCowCount = 2;
 	constexpr float kCowMargin = 0.3f, kCowSpacing = 0.4f;
-	constexpr float kCowScale = 2.f;   // 2026-12-08用户从1.3改
-	constexpr const char* kCowMesh = "/Game/3rdParty/Realistic_Cow/Models/Cow/SK_Cow_01.SK_Cow_01";
-	constexpr const char* kCowAnimation = "/Game/3rdParty/Realistic_Cow/Animations/Cow/A_Cow_EatIdleBreak_01.A_Cow_EatIdleBreak_01";
+	constexpr float kCowScale = 1.f;
+	constexpr const char* kCowMesh = "/Game/Asset/Animal/Cow/SKM_Cow.SKM_Cow";
+	constexpr const char* kCowAnimations[] = { "A_Cow_Graze", "A_Cow_Graze", "A_Cow_Idle", "A_Cow_LookAround", "A_Cow_TailSwish", "A_Cow_Chew" }; // 吃草多占一份
+	constexpr int kCowAnimationCount = sizeof(kCowAnimations) / sizeof(kCowAnimations[0]);
 
 	// 小屋外墙和屋面成套，每栋随机一套。
 	struct HutStyle { const char* wall; const char* roof; };
@@ -118,6 +110,7 @@ void RanchBuilding::Layout(int& direction, const Quad& quad,
 	basements = 0;
 	layers = 1;
 	floorHeights.assign(1, kHutFloorHeight);
+	trees = TreeRequests();
 
 	building_style::ApplyInterior(*this, building_style::Interior::Residence);
 	const HutStyle& style = kHutStyles[GetRandom(static_cast<int>(sizeof(kHutStyles) / sizeof(kHutStyles[0])))];
@@ -159,7 +152,8 @@ void RanchBuilding::Layout(int& direction, const Quad& quad,
 		cows.push_back({ x, y });
 		DecorationSpec cow;
 		cow.meshPath = kCowMesh;
-		cow.animationPath = kCowAnimation;
+		const char* animation = kCowAnimations[GetRandom(kCowAnimationCount)];
+		cow.animationPath = std::string("/Game/Asset/Animal/Cow/") + animation + "." + animation;
 		cow.position = NorthPoint(x - hutX0, y - hutY0);
 		cow.yaw = static_cast<float>(GetRandom(360));
 		cow.scaleX = cow.scaleY = cow.scaleZ = kCowScale;
@@ -168,7 +162,7 @@ void RanchBuilding::Layout(int& direction, const Quad& quad,
 }
 
 void RanchBuilding::LayoutTrees(const Quad& quad, const std::unordered_map<int, Road*>& boundaryRoads) {
-	trees = TreeRequests();
+	// 不清空trees：Layout()里小屋周围的布置可能已经种了树(building_yard)。
 	const bool swap = (facing == FACE_WEST || facing == FACE_EAST);
 	const float width = swap ? quad.GetSizeY() : quad.GetSizeX();
 	const float depth = swap ? quad.GetSizeX() : quad.GetSizeY();
@@ -176,9 +170,9 @@ void RanchBuilding::LayoutTrees(const Quad& quad, const std::unordered_map<int, 
 	// 每个矩形里每种矮丛各一个AddTreeArea，株数=面积(平方米)×密度×权重。
 	for (const Rect& r : FieldRects(width, depth, hutX0, hutX1, hutY0, hutY1)) {
 		const float squareMeters = (r.x1 - r.x0) * (r.y1 - r.y0) * 100.f;
-		for (const PlantVariant& plant : kPlants) {
+		for (const plant_style::Grass& plant : plant_style::kGrasses) {
 			const int num = static_cast<int>(squareMeters * kPlantsPerSquareMeter * plant.weight);
-			if (num > 0) AddTreeArea(NorthPoint(r.x0, r.y0), NorthPoint(r.x1, r.y1), num, kPlantScale, PlantMesh(plant.name));
+			if (num > 0) AddTreeArea(NorthPoint(r.x0, r.y0), NorthPoint(r.x1, r.y1), num, plant_style::kGrassScale, plant_style::Mesh(plant.name));
 		}
 	}
 }

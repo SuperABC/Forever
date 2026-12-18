@@ -19,4 +19,7 @@ void PistolWeaponAsset::SetProperty() {
 	weapon = true; // 能挂左肩/右肩；左右手拒绝武器(见AssetMod::weapon)
 	weaponType = "weapon_pistol";
 	milestoneNames = { "asset_test" }; // 测试脚本：捡起/获得/扣除/丢弃选项，见Resource/Story/asset_test.script
+	// 掉在地上/摆在房间里时显示的网格：武器自己的模型(真实尺寸)。
+	meshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Pistol.SM_Weapon_Pistol";
+	meshScale = 1.f;
 }

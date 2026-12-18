@@ -58,6 +58,16 @@ public:
 	};
 	VehicleMeshTransform meshTransform;
 
+	// 线路车(只给网格的，transitMeshPath)车头后面拖着的车厢，按从前往后的顺序；空=只有一节。每节一个网格，约定同transitMeshPath
+	// (原点在车厢中心线上、车头朝+X，缩放和朝向修正也用meshTransform)；reversed=掉头摆(尾车可以直接用车头的网格)。
+	// 相邻两节的原点沿轨道相距transitCarSpacing(地图单位)。Core沿线路往后量出每节的位置(Vehicle::GetCarPoses)，主程序每帧摆。
+	struct TransitCar {
+		std::string meshPath;
+		bool reversed = false;
+	};
+	std::vector<TransitCar> transitCars;
+	float transitCarSpacing = 0.f;
+
 	// ---- 存档(见common/mod.md) ----
 	virtual void SaveState(StateWriter&) const {}
 	virtual void LoadState(StateReader&) {}

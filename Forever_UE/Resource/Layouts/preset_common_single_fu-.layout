@@ -14,24 +14,28 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "office",
 				"positions": [
 					[0.3, 0, 0, 0.1, 0.7, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 1,
+				"tag": "office",
 				"positions": [
 					[0.3, 0, 0, 0.1, 0.7, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 2,
+				"tag": "office",
 				"positions": [
 					[0.3, 0, 0, 0.1, 0.7, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 3,
+				"tag": "office",
 				"positions": [
 					[0.3, 0, 0, 0.1, 0.7, 0, 1, -0.1],
 				],

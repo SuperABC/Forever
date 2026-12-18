@@ -22,7 +22,7 @@ Core: RouteStationInfo(站点位置+世界坐标端口)  ───┘
   - `externs`：`RouteExternNode{name,x,y,z,dirX,dirY}`，**route mod 告诉 Core 在哪放 extern node**（地图边界、天空点…）。extern 是没有 `Station` 的纯路径点：不停靠、不触发事件、不限速，只能被 links 当端点、被 lines 当必经点。名字在本 route 内唯一。
   - `links`：`RouteLinkSpec{from,to,withinStation,segments}`，**单向**站间连线。端点 `RouteEndpoint{kind(Outlet/Inlet/Extern),station,portIndex,externName}`；合法组合 Outlet→Inlet、Outlet→Extern、Extern→Inlet、Extern→Extern。`segments` 是按行驶顺序首尾相接的 `TrackSegment`（三次贝塞尔+`mesh`/`meshUnit`）。`withinStation=true` 表示同站内转场（如飞机从降落跑道滑行到起飞跑道），所在 run 按 `sameStationSpeed`。
   - `lines`：每条线路是成环的 `RouteLineEntry{name,stopIndex}` 数组。`stopIndex>=0`=在站 `name` 的第 `stopIndex` 个停靠位**停靠**；`stopIndex<0`=`name` 是 extern 名，只经过不停。**没有"相同站名相邻=折返"之类的隐含规则**：出图再回来/边界回转由 route 提供 extern 节点 + links 显式表达。线路可以跨过某站不停（不写那个站的 entry，Core 寻路时走它的站内直通连线）。
-- **`TrackSegment`**（定义在 `station_mod.h`，站内/站间连线共用）：`mesh` 是这一段铺的路线资产（空=不铺），`meshUnit` 是 mesh 沿弧长的重复单位，`terrainFollow` 仅给 mod 自己的 `BuildTrack` 看（Core 不读不存）。隧道段由 mod 直接把 `mesh` 换成隧道资产，没有 `tunnel` 标志。
+- **`TrackSegment`**（定义在 `station_mod.h`，站内/站间连线共用）：`mesh` 是这一段铺的路线资产（空=不铺），`meshUnit` 是 mesh 沿弧长的重复单位，`terrainFollow` 仅给 mod 自己的 `BuildTrack` 看（Core 不读不存）。隧道段由 mod 直接把 `mesh` 换成隧道资产，没有 `tunnel` 标志。 `meshOffset`(2026-12-18)：mesh 相对这段曲线的横向偏移(地图单位，沿行驶方向的右手侧为正)，双线轨道把整块双线网格铺在一条铁轨上、偏到两轨中间，另一条铁轨 mesh 留空；随存档。
 
 ## 选项（SetProperty 里填，Core 只读）
 

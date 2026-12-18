@@ -23,17 +23,34 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "Furniture"))
 import materials  # noqa: E402
 
-KINDS = {
-    "fence": ("/Game/Asset/Zone/Mesh", "/Game/Asset/Zone/Material", "MI_"),
-    "traffic": ("/Game/Asset/Roadnet/Traffic", "/Game/Asset/Roadnet/Traffic", "MI_"),
-    "part": ("/Game/Asset/Building/Mesh", "/Game/Asset/Building/Material", "MI_Part_"),
-}
-EXISTING = {"BrickRed": "/Game/Asset/Building/Material/BrickRed", "Coping": "/Game/Asset/Building/Material/Coping"}
-LAMPS = {"LampRed": (1.0, 0.04, 0.02), "LampYellow": (1.0, 0.55, 0.02), "LampGreen": (0.05, 1.0, 0.25)}
+sys.path.insert(0, HERE)
+import importlib  # noqa: E402
+import kinds      # noqa: E402
+
+sys.modules["props"] = kinds     # mats_*.py 里写的是 props.glass / props.glow；props.py 本身要 bpy，这里用不了
+for _f in sorted(os.listdir(HERE)):
+    if _f.startswith("mats_") and _f.endswith(".py"):
+        importlib.import_module(_f[:-3])
+TEST_PROJECT = os.environ.get("PROPS_PROJECT", "") == "test"    # 在 Test mod 的 UE 工程里导入 /Test 下的类别
+KINDS = {k: (v["folder"] + v["mesh"], v["folder"] + v["material"], v["prefix"]) for k, v in kinds.KINDS.items() if v["folder"].startswith("/Test") == TEST_PROJECT}
+MASTER_OF = {k: v["master"] for k, v in kinds.KINDS.items()}
+EXISTING, LAMPS, GLASS, GLOW = kinds.EXISTING, kinds.LAMPS, kinds.GLASS, kinds.GLOW
 EXTRA = {"EpoxyGrey": dict(tex="Gloss", tint="7f858b", rough=1.6), "EpoxyGreen": dict(tex="Gloss", tint="4e7a5e", rough=1.6)}
 ROOM_MAT, ROOM_TEX = "/Game/Asset/Room/Material", "/Game/Asset/Room/Texture"
 PART_MASTER = "/Game/Asset/Building/Material/M_BuildingPart"
 LAMP_MASTER = "/Game/Asset/Roadnet/Traffic/M_TrafficLamp"
+GLASS_MASTER = "/Game/Asset/Common/Material/M_Glass"              # 半透明玻璃(车窗、窗、门)
+GLOW_MASTER = "/Game/Asset/Roadnet/Lamp/M_LampGlow"               # 路灯灯头：发光 = Color × EmissiveStrength
+FOLIAGE_MASTER = "/Game/Asset/Vegetation/Material/M_Foliage"      # 植物：家具表面公式 + 双面 + 随风摆
+WIND_MPC = "/Game/Asset/Vegetation/Material/MPC_Wind"             # 风参数表，C++ 每帧写(ForeverVegetationFrameworkComponent)
+if TEST_PROJECT:
+    # Test mod 的资产放在它自己的插件里(/Test/Model)，在主工程的编辑器里导入：把插件内容目录挂成 /Test。
+    # mod 的资产不能硬引用主程序的 /Game 资产(mod 自己 cook 时是空引用，见 Forever_Mod/README.md)，所以主材质、贴图、车灯材质都在插件里另放一份。
+    TEST_CONTENT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "Forever_Mod", "Test", "UE", "Test", "Plugins", "Test", "Content")).replace("\\", "/")
+    unreal.ForeverAssetTools.mount_content("/Test/", TEST_CONTENT)
+    ROOM_MAT, ROOM_TEX = "/Test/Model/Material", "/Test/Model/Texture"
+    GLASS_MASTER, GLOW_MASTER, FOLIAGE_MASTER = "/Test/Model/Material/M_Glass", "/Test/Model/Material/M_LampGlow", "/Test/Model/Material/M_Foliage"
+    EXISTING = {k: v.replace("/Game/Asset/Vehicle/Material/", "/Test/Model/Material/") for k, v in EXISTING.items()}
 TEMP = "/Game/Asset/_props_import"
 SRC = os.environ.get("PROPS_DIR", ".")
 TEX_SRC = os.environ.get("FURN_TEX", "C:/Workspace/furn_work/Texture")
@@ -225,25 +242,165 @@ def build_lamp_master():
     return g.m
 
 
+def build_glass_master():
+    g = Graph(GLASS_MASTER)
+    g.m.set_editor_property("blend_mode", E.BlendMode.BLEND_TRANSLUCENT)
+    g.m.set_editor_property("translucency_lighting_mode", E.TranslucencyLightingMode.TLM_SURFACE)
+    g.m.set_editor_property("two_sided", True)
+    tint = g.node("VectorParameter", -600, 0, parameter_name="Tint", default_value=E.LinearColor(0.35, 0.45, 0.5, 1))
+    g.out(tint, "", "MP_BASE_COLOR")
+    g.out(g.node("Constant", -300, 150, r=0.06), "", "MP_ROUGHNESS")
+    g.out(g.node("Constant", -300, 230, r=0.9), "", "MP_SPECULAR")
+    # 斜着看更不透明(反光更强)
+    fres = g.node("Fresnel", -600, 320, exponent=3.0, base_reflect_fraction=0.04)
+    opac = g.node("LinearInterpolate", -300, 320, const_b=0.85)
+    g.link(g.scalar("Opacity", 0.28, -600, 480), "", opac, "A")
+    g.link(fres, "", opac, "Alpha")
+    g.out(opac, "", "MP_OPACITY")
+    g.m.set_editor_property("used_with_skeletal_mesh", True)
+    g.save(ism=True, nanite=False)
+    return g.m
+
+
+def build_glow_master():
+    g = Graph(GLOW_MASTER)
+    color = g.node("VectorParameter", -600, 0, parameter_name="Color", default_value=E.LinearColor(1, 0.9, 0.7, 1))
+    base = g.node("Multiply", -300, 0, const_b=0.6)
+    g.link(color, "", base, "A")
+    g.out(base, "", "MP_BASE_COLOR")
+    g.out(g.node("Constant", -300, 150, r=0.3), "", "MP_ROUGHNESS")
+    g.out(g.op("Multiply", -200, 300, color, g.scalar("EmissiveStrength", 0.0, -600, 300)), "", "MP_EMISSIVE_COLOR")
+    g.save(ism=True, nanite=True)
+    return g.m
+
+
+def build_wind_collection():
+    if eal.does_asset_exist(WIND_MPC):
+        return eal.load_asset(WIND_MPC)
+    folder, name = WIND_MPC.rsplit("/", 1)
+    mpc = tools.create_asset(name, folder, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    scalars = []
+    for pname, value in (("WindPhase", 0.0), ("WindStrength", 0.0)):
+        sp = unreal.CollectionScalarParameter()
+        sp.set_editor_property("parameter_name", pname)
+        sp.set_editor_property("default_value", value)
+        scalars.append(sp)
+    vp = unreal.CollectionVectorParameter()
+    vp.set_editor_property("parameter_name", "WindDirection")
+    vp.set_editor_property("default_value", E.LinearColor(1, 0, 0, 0))
+    mpc.set_editor_property("scalar_parameters", scalars)
+    mpc.set_editor_property("vector_parameters", [vp])
+    eal.save_loaded_asset(mpc, False)
+    return mpc
+
+
+def build_foliage_master():
+    """植物：表面同家具；双面；World Position Offset = 风向 × (sin(相位 + 每棵随机) + 0.25·sin(1.7·相位 + 每棵随机')) × 风力(厘米)
+    × saturate(离根高度 / SwayHeight)²。整棵树用同一个相位，只按离根高度的平方加权：树根不动、越高摆得越大，整株一起弯，不会扭。
+    (2026-12-18 改：原来相位里混了顶点的世界坐标，同一棵树上下左右相位不同，看起来在乱变形。)
+    根的世界高度是植被系统写的逐实例数据 0(ForeverVegetationFrameworkComponent)；SwayHeight 默认 800 厘米(8 米的树梢摆幅=风力)，
+    一两米高的作物和草几乎不动。风的三个参数读 MPC_Wind。"""
+    mpc = build_wind_collection()
+    g = Graph(FOLIAGE_MASTER)
+    g.m.set_editor_property("two_sided", True)
+    uv = g.node("TextureCoordinate", -1500, 0)
+    coord = g.op("Multiply", -1300, 0, uv, g.scalar("UVScale", 1.0, -1500, 120))
+    furniture_surface(g, coord)
+    params = {}
+    for i, pname in enumerate(("WindPhase", "WindStrength", "WindDirection")):
+        params[pname] = g.node("CollectionParameter", -1500, 1400 + i * 120, collection=mpc, parameter_name=pname)
+    sway = g.node("Custom", -900, 1400)
+    sway.set_editor_property("output_type", E.CustomMaterialOutputType.CMOT_FLOAT3)
+    sway.set_editor_property("description", "WindSway")
+    pins = []
+    for n in ("P", "Phase", "Strength", "Dir", "Height", "Rand", "RootZ"):
+        pin = E.CustomInput()
+        pin.set_editor_property("input_name", n)
+        pins.append(pin)
+    sway.set_editor_property("inputs", pins)
+    sway.set_editor_property("code", "float w = saturate((P.z - RootZ) / max(Height, 1.0));\n"
+                                     "w *= w;\n"
+                                     "float a = sin(Phase + Rand * 6.2832) + 0.25 * sin(Phase * 1.7 + Rand * 3.7);\n"
+                                     "return float3(Dir.xy * a, 0) * Strength * w;")
+    g.link(g.node("WorldPosition", -1500, 1300), "", sway, "P")
+    g.link(params["WindPhase"], "", sway, "Phase")
+    g.link(params["WindStrength"], "", sway, "Strength")
+    g.link(params["WindDirection"], "", sway, "Dir")
+    g.link(g.scalar("SwayHeight", 800.0, -1500, 1800), "", sway, "Height")
+    g.link(g.node("PerInstanceRandom", -1500, 1900), "", sway, "Rand")
+    g.link(g.node("PerInstanceCustomData", -1500, 2000, data_index=0, const_default_value=0.0), "", sway, "RootZ")
+    g.out(sway, "", "MP_WORLD_POSITION_OFFSET")
+    g.save(ism=True, nanite=True)
+    return g.m
+
+
+def test_masters():
+    """Test 插件里自己的一份家具主材质(M_Furniture、M_FurnitureGlass，节点图用 Furniture/import_furniture.py 的 build_master 现建)和车灯材质。"""
+    for d in (ROOM_MAT, ROOM_TEX):
+        eal.make_directory(d)
+    files = [(os.path.join(TEX_SRC, "T_Oak_%s.png" % k), "T_Oak_" + k) for k in ("D", "N", "ORM") if not eal.does_asset_exist(ROOM_TEX + "/T_Oak_" + k)]
+    if files:                                                # 主材质的默认贴图
+        import_files(files, ROOM_TEX)
+        for _, name in files:
+            t = eal.load_asset(ROOM_TEX + "/" + name)
+            kind = name.rsplit("_", 1)[1]
+            t.set_editor_property("srgb", kind == "D")
+            t.set_editor_property("compression_settings", {"D": E.TextureCompressionSettings.TC_DEFAULT, "N": E.TextureCompressionSettings.TC_NORMALMAP, "ORM": E.TextureCompressionSettings.TC_MASKS}[kind])
+            eal.save_loaded_asset(t, False)
+    src = open(os.path.join(HERE, "..", "Furniture", "import_furniture.py"), encoding="utf-8").read()
+    a = src.index("def build_master(name, glass):")
+    scope = dict(MATERIAL_DIR=ROOM_MAT, TEXTURE_DIR=ROOM_TEX, eal=eal, mel=mel, tools=tools, unreal=unreal, log=log)
+    exec(src[a:src.index("\ndef ", a + 10)], scope)
+    for name, glass in (("M_Furniture", False), ("M_FurnitureGlass", True)):
+        if not eal.does_asset_exist(ROOM_MAT + "/" + name):
+            scope["build_master"](name, glass)
+            log("built " + ROOM_MAT + "/" + name)
+    # 车灯：主材质和用到的实例各拷一份，实例改挂到插件里的主材质上
+    lamp_dir, lamp_master = "/Game/Asset/Vehicle/Material", ROOM_MAT + "/M_VehicleLamp"
+    if not eal.does_asset_exist(lamp_master):
+        eal.duplicate_asset(lamp_dir + "/M_VehicleLamp", lamp_master)
+        eal.save_asset(lamp_master, False)
+    for name in ("MI_VehicleLamp_Head", "MI_VehicleLamp_Tail", "MI_VehicleLamp_Red", "MI_VehicleLamp_Green"):
+        if not eal.does_asset_exist(ROOM_MAT + "/" + name) and eal.does_asset_exist(lamp_dir + "/" + name):
+            mi = eal.duplicate_asset(lamp_dir + "/" + name, ROOM_MAT + "/" + name)
+            mel.set_material_instance_parent(mi, eal.load_asset(lamp_master))
+            mel.update_material_instance(mi)
+            eal.save_loaded_asset(mi, False)
+
+
 def do_masters():
+    if TEST_PROJECT:
+        test_masters()
     # 主材质已经存在就不重建：M_BuildingPart 被组件默认楼梯网格、M_TrafficLamp 被红绿灯元素在构造函数里间接引用，
     # 编辑器进程里是常驻对象，清空节点会断言崩溃。真要改主材质：设 PROPS_REBUILD_MASTERS=1，并且先把那两处默认资产的
     # ConstructorHelpers 改成运行时加载(同 ForeverRoadnetFrameworkComponent::GenerateRoadnet 的做法)。
-    rebuild = os.environ.get("PROPS_REBUILD_MASTERS", "") not in ("", "0")
-    for path, fn in ((PART_MASTER, build_part_master), (LAMP_MASTER, build_lamp_master)):
-        if rebuild or not eal.does_asset_exist(path):
+    # PROPS_REBUILD_MASTERS=<主材质名字的一部分>(比如 M_Foliage)只重建名字里带它的那几个。
+    token = os.environ.get("PROPS_REBUILD_MASTERS", "")
+    rebuild = token == "1"
+    wanted = [(GLASS_MASTER, build_glass_master)]
+    if not TEST_PROJECT:                                     # Test 插件只要玻璃主材质(路灯发光、植物用不上)
+        wanted = [(PART_MASTER, build_part_master), (LAMP_MASTER, build_lamp_master)] + wanted + [(GLOW_MASTER, build_glow_master), (FOLIAGE_MASTER, build_foliage_master)]
+    for path, fn in wanted:
+        if rebuild or (token not in ("", "0", "1") and token.lower() in path.lower()) or not eal.does_asset_exist(path):
             fn()
         else:
             log("master exists, skipped " + path)
+    # 骨骼网格(门、载具)也用家具主材质：补上"用于骨骼网格"
+    for name in ("/M_Furniture", "/M_FurnitureGlass"):
+        furn = eal.load_asset(ROOM_MAT + name)
+        if furn and not furn.get_editor_property("used_with_skeletal_mesh"):
+            furn.set_editor_property("used_with_skeletal_mesh", True)
+            mel.recompile_material(furn)
+            eal.save_loaded_asset(furn, False)
     log("masters ok")
 
 
 # -------------------------------------------------------------------- 贴图和材质实例
 def do_textures():
-    sets = {spec(m)["tex"] for k, m in used() if m not in EXISTING and m not in LAMPS}
+    sets = {(spec(m)["tex"], bool(spec(m).get("atlas"))) for k, m in used() if m not in EXISTING and m not in LAMPS and m not in GLASS and m not in GLOW}
     files = []
-    for s in sorted(sets):
-        for k in ("D", "N", "ORM"):
+    for s, atlas in sorted(sets):
+        for k in (("D",) if atlas else ("D", "N", "ORM")):  # 图集(屏幕、印刷品)只有底色，法线和ORM借Gloss
             if not eal.does_asset_exist("%s/T_%s_%s" % (ROOM_TEX, s, k)):
                 files.append((os.path.join(TEX_SRC, "T_%s_%s.png" % (s, k)), "T_%s_%s" % (s, k)))
     if files:
@@ -275,6 +432,7 @@ def new_mi(path):
 def do_materials():
     part_master = eal.load_asset(PART_MASTER)
     lamp_master = eal.load_asset(LAMP_MASTER)
+    glass_master, glow_master, foliage_master = eal.load_asset(GLASS_MASTER), eal.load_asset(GLOW_MASTER), eal.load_asset(FOLIAGE_MASTER)
     furn, glass_m = eal.load_asset(ROOM_MAT + "/M_Furniture"), eal.load_asset(ROOM_MAT + "/M_FurnitureGlass")
     n = 0
     for kind, name in used():
@@ -287,18 +445,30 @@ def do_materials():
             mel.set_material_instance_parent(mi, lamp_master)
             c = LAMPS[name]
             mel.set_material_instance_vector_parameter_value(mi, "LampColor", unreal.LinearColor(c[0], c[1], c[2], 1))
+        elif name in GLASS:
+            mel.set_material_instance_parent(mi, glass_master)
+            c = lin(hex3(GLASS[name]["tint"]))
+            mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(c[0], c[1], c[2], 1))
+            mel.set_material_instance_scalar_parameter_value(mi, "Opacity", GLASS[name]["opacity"])
+        elif name in GLOW:
+            mel.set_material_instance_parent(mi, glow_master)
+            c = lin(hex3(GLOW[name]))
+            mel.set_material_instance_vector_parameter_value(mi, "Color", unreal.LinearColor(c[0], c[1], c[2], 1))
         else:
             s = spec(name)
             glass = s.get("glass") is not None
-            mel.set_material_instance_parent(mi, glass_m if glass else (part_master if kind == "part" else furn))
-            tex = s["tex"]
+            master = {"part": part_master, "foliage": foliage_master}.get(MASTER_OF[kind], furn)
+            mel.set_material_instance_parent(mi, glass_m if glass else master)
+            tex, atlas = s["tex"], bool(s.get("atlas"))
             info = tex_info.get(tex, {"size": 1.0, "mean": 1.0})
-            tint = [v / info["mean"] for v in lin(s["tint"])]
+            tint = [1.0, 1.0, 1.0] if atlas else [v / info["mean"] for v in lin(s["tint"])]
             mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(tint[0], tint[1], tint[2], 1))
             for p, k in (("BaseColorTexture", "D"), ("NormalTexture", "N"), ("ORMTexture", "ORM")):
-                mel.set_material_instance_texture_parameter_value(mi, p, eal.load_asset("%s/T_%s_%s" % (ROOM_TEX, tex, k)))
+                mel.set_material_instance_texture_parameter_value(mi, p, eal.load_asset("%s/T_%s_%s" % (ROOM_TEX, tex if k == "D" or not atlas else "Gloss", k)))
             values = {"UVScale": 1.0 / info["size"], "RoughMul": s.get("rough", 1.0), "RoughAdd": s.get("rough_add", 0.0),
                       "NormalStrength": s.get("normal", 1.0), "Wear": s.get("wear", 0.0), "Emissive": s.get("emissive", 0.0) * EMISSIVE_NITS}
+            if atlas:                                       # 和 Furniture/import_furniture.py 的图集分支一致
+                values.update(UVScale=1.0, RoughMul=0.0, RoughAdd=s.get("rough", 0.5), NormalStrength=0.0)
             if glass:
                 values["Opacity"] = s["glass"]
             for k, v in values.items():
@@ -351,7 +521,7 @@ def apply_collision(mesh, info):
 
 def do_meshes():
     sub = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    names = chosen()
+    names = [n for n in chosen() if not catalog[n].get("skeletal")]      # 骨骼网格由 import_rigs.py 导
     bad = []
     for start in range(0, len(names), 20):
         batch = names[start:start + 20]
@@ -383,6 +553,12 @@ def do_meshes():
                 settings.set_editor_property("fallback_relative_error", 0.0)
             sub.set_nanite_settings(mesh, settings, True)
             apply_collision(mesh, info)
+            for k in info.get("sockets", []):
+                socket = unreal.StaticMeshSocket(mesh)
+                socket.set_editor_property("socket_name", k["name"])
+                socket.set_editor_property("relative_location", unreal.Vector(k["pos"][0] * 100, k["pos"][1] * 100, k["pos"][2] * 100))
+                socket.set_editor_property("relative_rotation", to_ue_rot(k["rot"]))
+                mesh.add_socket(socket)
             eal.save_loaded_asset(mesh, False)
             check(name, mesh, bad)
         eal.delete_directory(TEMP)

@@ -29,17 +29,17 @@ void ShotgunWeapon::SetProperty() {
 	magazineCapacity = 6;
 	reloadDuration = 2.5f;
 
-	firstPersonMeshPath = "/Game/3rdParty/Weapons_Free/Meshes/Actors/AC_shotgun_001.AC_shotgun_001_C";
+	firstPersonMeshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Shotgun.SM_Weapon_Shotgun";
 
-	// 3D变换先全部沿用步枪的数值，后面按模型实际大小再调。
-	modelScale = 0.4f;
-	attachOffsetX = 0.f;
-	attachOffsetZ = 0.f;
-	backOffsetX = -5.f;
-	backOffsetY = 4.f;
-	backOffsetZ = 0.f;
-	muzzleOffsetX = 50.f;
-	muzzleOffsetZ = 12.f;
+	// 模型是真实尺寸，不缩放；挂载偏移是按新模型算的，没在游戏里调过。
+	modelScale = 1.f;
+	attachOffsetX = -18.2f;
+	attachOffsetZ = 4.9f;
+	backOffsetX = -7.4f;
+	backOffsetY = -1.1f;
+	backOffsetZ = -32.2f;
+	muzzleOffsetX = 97.5f;
+	muzzleOffsetZ = 4.5f;
 
 	// 单发后坐力大，范围比步枪宽。
 	recoilPitchMin = 3.f;

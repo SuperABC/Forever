@@ -5632,6 +5632,7 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 		WriteFloatVector(building->floorHeights, w);
 		w.Str(building->gapMaterialPath);
 		WriteDecorations(building->decorations, w);
+		WriteDecorations(building->windowInstances, w);
 		w.U32(static_cast<uint32_t>(building->floorSpecs.size()));
 		for (int level : SortedKeys(building->floorSpecs)) {
 			const FloorLayoutSpec& s = building->floorSpecs.at(level);
@@ -5928,6 +5929,7 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 		building->floorHeights = ReadFloatVector(r);
 		building->gapMaterialPath = r.Str();
 		building->decorations = ReadDecorations(r);
+		building->windowInstances = ReadDecorations(r);
 		uint32_t specCount = r.U32();
 		for (uint32_t j = 0; j < specCount && !r.Failed(); j++) {
 			int level = r.I32();

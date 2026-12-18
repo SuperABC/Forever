@@ -107,8 +107,8 @@
   语义一致)。
 - **行道树(`JingRoadnet::LayoutTrees`，粗估，待细调)**——地图全部生成完之后才调用，遍历Core
   传进来的大路(跳过小路；只放在平地和贴合地形(抬升山路)的路上——隧道口挖洞段和隧道内的段不放，和编辑器路网"只有ground/hug默认有树灯"一致；由`plantable`(和`roads`并行，建路时记)决定)，对每一侧有人行道的种一排：横向偏移沿用`Map::ComputeLaneAnchorPosition`的约定
-  (`perp0=(-dy,dx)`、`shift=(side0宽-side1宽)/2`)，从人行道内侧量起占人行道宽度的`TREE_SIDEWALK_RATIO`(0.25)处；间距`TREE_SPACING`(1格=10m)。mesh是`TREE_MESH_PATH`(Mossy_Tree测试
-  树)，scale=`TREE_SCALE`(0.6)。纵向让出的距离不用定值，统一规则是"缺口边缘之外再留半个间距"：
+  (`perp0=(-dy,dx)`、`shift=(side0宽-side1宽)/2`)，从人行道内侧量起占人行道宽度的`TREE_SIDEWALK_RATIO`(0.25)处；间距`TREE_SPACING`(1格=10m)。mesh是`TREE_MESH_PATH`(自制行道树`SM_Tree_Street`，高8米)，
+  scale=`TREE_SCALE`(1，按原尺寸种)。纵向让出的距离不用定值，统一规则是"缺口边缘之外再留半个间距"：
   - 端点是Intersection(按`this->intersections`的id判断，Core深拷贝保留id)：缺口=路口收缩距离，
     和`RoadJunction::Build`同一个定义(该路口所有连接大路`GetTotalWidth()`最大值的一半)，即这条
     路可见路面开始的位置；
@@ -120,7 +120,7 @@
 - **路灯(`JingRoadnet::LayoutLamps`，先随便摆，待用户看效果再调)**——和行道树共用私有的`LayoutRows(hostRoads, spacing,
   sidewalkRatio, emit)`（路口收缩距离、开口避让、每侧偏移都在这里，`emit`每次收到一段连续位置：side、起止点、盏数、沿路方向角）。
   灯行放在行道树**外侧**：`LAMP_SIDEWALK_RATIO`(0.9，树是0.25)，间距`LAMP_SPACING`(1.5格=15m)，蓝图路径`LAMP_BLUEPRINT_PATH`
-  (`/Game/3rdParty/Stylized_street_light/Actor/BP_StreetLight.BP_StreetLight_C`)。朝向=沿路方向角 + (side0:-90 / side1:+90) +
+  (`/Game/Asset/Roadnet/Lamp/BP_StreetLamp.BP_StreetLamp_C`)。朝向=沿路方向角 + (side0:-90 / side1:+90) +
   `LAMP_YAW_OFFSET`，所以两排自然差180度，两排都朝向路面；`LAMP_YAW_OFFSET`统一补偿蓝图里灯臂的初始朝向。
 - **路口缩进(`AssignJunctionSetbacks`，`DistributeRoadnet`最后调用，2026-11-25改写)**：所有路的车道配好之后，对每个Intersection的每条连接路，分别看它和左侧、右侧相邻路的夹角theta：
   theta<=直角时精确算缩进=`(对方半宽 + 本路半宽*cos(theta)) / sin(theta)`(本路和对方朝向对方那侧的路缘线交点沿本路中线的距离)；theta>直角时缩进=对方半宽；

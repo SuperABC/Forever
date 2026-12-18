@@ -30,6 +30,9 @@ vector<string> VehicleFactory::GetIdsByCategory(const string& category) const {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		if (entry.category == category) ids.push_back(id);
 	}
+	// registries是unordered_map，遍历顺序跟着哈希表的历史走(卸载重载mod后会变)；调用方按下标随机挑车型，所以这里排好序，
+	// 同一个种子挑到的车型才每次一样。
+	sort(ids.begin(), ids.end());
 	return ids;
 }
 

@@ -65,6 +65,7 @@
 		"windows": [
 			{
 				"direction": 2,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -78,6 +79,7 @@
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "corridor",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -97,15 +99,16 @@
 		"doors": [
 			{
 				"direction": 2,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[1, -0.3, 0, 0.1, 1, -0.1, 1, 0],
+					[1, -0.35, 1, -0.4, 1, -0.05, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -119,15 +122,16 @@
 		"doors": [
 			{
 				"direction": 2,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[0, 0.1, 0, 0.1, 0, 0.3, 1, 0],
+					[0, 0.05, 1, -0.4, 0, 0.35, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -141,21 +145,23 @@
 		"doors": [
 			{
 				"direction": 3,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[1, -0.3, 0, 0.1, 1, -0.1, 1, 0],
+					[1, -0.35, 1, -0.4, 1, -0.05, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 2,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
 			},
 			{
 				"direction": 0,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -169,21 +175,23 @@
 		"doors": [
 			{
 				"direction": 3,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[0, 0.1, 0, 0.1, 0, 0.3, 1, 0],
+					[0, 0.05, 1, -0.4, 0, 0.35, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 2,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
 			},
 			{
 				"direction": 1,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -197,15 +205,16 @@
 		"doors": [
 			{
 				"direction": 2,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -219,15 +228,16 @@
 		"doors": [
 			{
 				"direction": 1,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -241,15 +251,16 @@
 		"doors": [
 			{
 				"direction": 0,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -263,15 +274,16 @@
 		"doors": [
 			{
 				"direction": 0,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -285,15 +297,16 @@
 		"doors": [
 			{
 				"direction": 1,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -307,15 +320,16 @@
 		"doors": [
 			{
 				"direction": 2,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -329,15 +343,16 @@
 		"doors": [
 			{
 				"direction": 2,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],
@@ -351,15 +366,16 @@
 		"doors": [
 			{
 				"direction": 3,
-				"tag": "room",
+				"tag": "office",
 				"positions": [
-					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, 0],
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
 				],
 			},
 		],
 		"windows": [
 			{
 				"direction": 2,
+				"tag": "small",
 				"positions": [
 					[0.5, -0.1, 0, 0.1, 0.5, 0.1, 1, -0.1],
 				],

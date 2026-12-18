@@ -170,6 +170,30 @@
   `GetFloorSpec`/`GetFloorSpecs`/`GetElevators`/`GetStationMod`，不直接读mod——读档时mod是重新创建的空实例、`Layout`
   不会再跑，见`map.md`。以后新增"运行时要读的mod公共字段"也照这个做法加快照。
 
+### 门窗洞口(2026-12-18)
+
+`BuildDoors`开头先调`FitOpenings()`，把走廊和房间的门洞、窗洞落到墙上：
+- 洞口沿墙的范围裁到所在那面墙的长度以内(西/东墙按元素的`sizeY`，北/南墙按`sizeX`)。layout 里的洞口是比例+偏移写的，元素小的时候可能比墙还宽。
+- 门的`DoorSpec::fixedWidth`>0(`Dependence/map/feature.h`，比如车库门 6 米)：先以原洞口中心为中心改成这个宽度，再裁到墙内；查规格的顺序和放门一样(房间mod的`doorSpecs`，查不到用建筑mod的)。
+- 洞口高度裁到层高以内(2026-12-18)：从天花板往下量的那一端算出来是负的(洞顶高过天花板，比如模板里4米高的门洞在3.5米的地下室)就裁到天花板。
+- 门的`DoorSpec::fixedHeight`>0(比如住宅入户门 3 米)：开到地面的门洞改成从地板起这么高，上面补墙(门洞的高是从天花板往下量的，改的是没贴地的那一端)。
+- 改过的洞口写回走廊/房间(写成绝对偏移：比例0+偏移)，之后挖墙(Forever层`BuildWallsForElement`)、放门、放窗、存档都用改过的；原样就在墙内的不动。
+- 房间家具是在`AssignRoom`里摆的，用的还是改之前的洞口：只会让家具多避让一点，不会挡门。
+
+### 建筑窗(2026-12-17)
+
+layout里`windows`的每一项可以带`tag`(和门洞一样，没有标签的只是洞)。`Building::BuildWindows()`(在`BuildDoors`开头调，
+等房间都分好之后)按标签到建筑mod的`windowSpecs`里查`WindowSpec`(`Dependence/map/feature.md`)：查不到或`mesh`为空就不放。
+查到了就给这个窗洞生成摆位实例(`DecorationInstance`，`GetWindowInstances()`)：
+- 位置在窗洞底边中点、墙体厚度的中线上；朝向让网格的-Y对着墙的外法线(窗网格约定-Y是室外)。
+- 缩放：宽=洞宽/`spec.width`，高=洞高/`spec.height`，厚度不缩放。
+- `spec.tile`=true时沿墙拼接：块数=洞宽/`spec.width`四舍五入(至少1)，每块均分洞宽。
+- 走廊的窗读`Corridor::GetWindowTags()`，房间的窗读`Room::GetWindowTags()`(`AssignRoom`时和窗洞一起传进去)。
+- 窗实例随存档(`map.cpp`，接在装饰实例后面)；Forever层把它当成永久的外壳摆件画出来(`BuildingElement.cpp`)，碰撞用网格资产自带的，
+  所以人和子弹都被挡住。Core不认识任何具体的窗，标签叫什么、对应哪个网格全由mod定(Basic的登记见`Source/Basic/map/window_style.md`)。
+
+房间门的标签房间mod没登记时，退回建筑mod的`doorSpecs`(`BuildDoorsForElement`的`fallbackSpecs`)。
+
 ## 按tag分配房间(2026-12-09)
 
 - `Layout`在`singles`/`rows`/`eachRows`之后依次处理`mod->tagSingles`/`mod->tagRows`(`AssignRoomTag`/`ArrangeRowTag`)。房间类型由`PickTaggedRoom`挑：`RoomFactory::GetTagCandidates`(已按id排序)按权重抽，写法同`Map::PickRandomBuildingId`；这段跑在建筑mod实例自己的随机流里(`Layout`开头的`RandomScope`)，同种子可复现。没有候选用`fallbackRoom`，它也没启用就抛`ModException`。row每切一间抽一次。

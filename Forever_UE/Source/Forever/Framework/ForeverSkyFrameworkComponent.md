@@ -50,7 +50,7 @@
   - 星空：天球坐标系的三个轴(`starAxisX/Y/Z`，Z=北天极：正北方、仰角=纬度；X=赤经0点，时角=地方恒星时=太阳时角+太阳赤经)传给材质，
     星图绕北天极转，每天一圈、每年多一圈。
 - **月光=sunLight那盏灯**：太阳落到地平线下约6度以后转向月亮，强度`moonLux×sqrt(月相亮面比例)×月亮高度正弦×nightWeight×天气光照系数`，颜色`moonLightColor`。
-  `moonLux`默认12 lux，比真实月光亮得多：夜里有2 lux环境光和曝光下限`nightExposureEV`，真实的0.3 lux叠上去完全看不出来(2026-12-17用户反馈"完全没感受到月光")；
+  `moonLux`默认9 lux(2026-12-18 用户说偏亮，从12降下来)，比真实月光亮得多：夜里有2 lux环境光和曝光下限`nightExposureEV`，真实的0.3 lux叠上去完全看不出来(2026-12-17用户反馈"完全没感受到月光")；
   亮面比例开平方是为了娥眉月、上下弦月也有明显月光。新游戏开局2308-01-01是亮面约38%的娥眉月，傍晚在西边、半夜前落下。
   `nightWeight`在太阳高度正弦-0.1~-0.2(约地平线下6~11度)里从0渐到1；太阳在地平线下0~6度里强度渐到0，切换那一刻两边强度都是0，阴影方向不跳；日出前反过来。
   不另加投影方向光，阴影开销不翻倍；大气、体积云、SkyLight都跟着这盏灯，月夜的天空和云是暗蓝色。新月那几天没有月光，只剩环境光。
@@ -63,6 +63,7 @@
   - 月亮：圆盘视直径`moonAngularDiameter`(默认1.5度，比真实大)，月面贴图给反照率，球面法线对太阳方向算明暗=月相；亮度`nightMoonBrightness`/
     `dayMoonBrightness`按白天系数插值(白天天空亮，要大得多才看得见)。
   - 高度雾本来就作用在天空像素上，换成天穹后效果一样。
+- **2026-12-18 用户调过一次**：月亮圆盘`nightMoonBrightness` 20→12、`starBrightness` 8→4、`moonLux` 12→9(都说偏亮)。
 - **要在PIE里调的**：`starBrightness`(和`nightExposureEV`配合)、`moonLux`、`moonAngularDiameter`、`nightMoonBrightness`/`dayMoonBrightness`，都在`Sky|Night`分类。
 
 ## 天气缩放

@@ -21,7 +21,7 @@ void CheapClothesAsset::SetProperty() {
 	milestoneNames = { "asset_clothes_cheap" };
 	milestoneNames.insert(milestoneNames.end(), extraScripts.begin(), extraScripts.end()); // --script追加的脚本
 	productType = "product_clothes_cheap"; // 商店按这个Product的零售价卖
-	// 还没有廉价服装的模型，先用缩小的方块占位。
-	meshPath = "/Game/Asset/Common/Mesh/Cube.Cube";
-	meshScale = 0.4f;
+	// 掉在地上/摆在房间里时显示的网格：自己建的模型(真实尺寸，放大1.2倍是为了第三人称看得清)。
+	meshPath = "/Game/Asset/Item/Mesh/SM_Item_ClothesCheap.SM_Item_ClothesCheap";
+	meshScale = 1.2f;
 }

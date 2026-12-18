@@ -214,6 +214,9 @@ public:
 	void SetSurfaceMaterial(const std::string& tag, const std::string& materialPath);
 	std::unordered_map<std::string, std::string> surfaceMaterials;
 
+	// 窗：.layout里窗洞的标签 -> WindowSpec,在Layout()里填写。没有标签或没登记的窗洞只是洞,见feature.h。
+	std::unordered_map<std::string, WindowSpec> windowSpecs;
+
 	// 非single/row元素(目前只有corridor)上的门,tag->DoorSpec,在Layout()里填写,见feature.h/door.h。
 	std::unordered_map<std::string, DoorSpec> doorSpecs;
 

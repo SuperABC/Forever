@@ -1,5 +1,12 @@
 # 坦克(T-34-85)资产流程
 
+> **2026-12-18：坦克换成了自己建的模型**，下载的 T-34-85 已经从插件里删掉。现在的流程(都在主工程的编辑器里无界面跑，脚本自己把插件目录挂成 `/Test`)：
+> 1. 建模：`Forever_UE/Tools/Internal/Props/fam_tank.py`(`make_props.py <输出目录> --family fam_tank`)，输出 `SKM_Tank_Medium.glb`、`SM_Tank_Medium_Lamps.glb`、`props.json` 和 `rig.json`(骨骼位置、轮子、三个碰撞盒，格式同下文)。骨骼名和层级沿用下文的约定(`turret`/`gun`/`muzzle`、`wheel_l_0..6`/`wheel_r_0..6`、`track_l_00..71`/`track_r_00..71`、`exhaust_l/r`)，另加 4 根座位定位骨。
+> 2. 导入：环境变量 `PROPS_PROJECT=test`、`PROPS_DIR=<输出目录>`，先跑 `import_props.py`(材质、贴图、灯罩网格)，再跑 `import_rigs.py`(骨骼网格 `/Test/Model/Mesh/SKM_Tank_Medium` 和三盒体物理资产)。
+> 3. 蓝图：环境变量 `TANK_RIG=<输出目录>/rig.json`，跑本目录的 `make_tank_blueprints.py`(坦克、轮子、炮弹蓝图和特效，仍放在 `/Test/T-34-85/Actor`、`Effects`)。
+>
+> 下面第 1~7 步和 7.5 以前的内容讲的是怎么把下载的静态网格拼成带骨骼的整车，对应的脚本(`export_tank_parts.py`、`inspect_tank.py`、`match_tank_parts.py`、`make_tank_glb.py`、`import_tank.py`、`downsample_tank_textures.py`、`make_tank_physics.py`、`tank_geom.py`、`tank_texture_io.py`)现在没有输入了，留作参考；第 8 步(蓝图)和后面的操控、车灯、音效说明仍然有效，只是网格路径换成了上面的。火箭筒同理：`split_rpg7.py`、`import_rpg7.py` 是处理下载模型用的，现在发射器和火箭弹是 `fam_weapon.py` 建的 `SM_Weapon_Rpg`、`SM_Weapon_RpgRocket`。
+
 Fab 上下载的 T-34-85 是纯静态网格(一个整车网格 + 40 多个零件 + 一张把零件排开展示的演示地图)。这里的脚本把它做成一个带骨骼的整车 `/Test/T-34-85/Models/SK_T34`，并把贴图缩小。原始静态网格和演示地图已经删掉，只有 `Saved/TankRig/` 里留着导出的 FBX(不进 git)；要从头重做得重新从 Fab 下载。
 
 ## 步骤(迷你工程的编辑器要关着)

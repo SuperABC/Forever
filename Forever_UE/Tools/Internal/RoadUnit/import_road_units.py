@@ -42,6 +42,9 @@ MATS = {
 }
 # 自发光(乘在底色上，单位同家具的 EMISSIVE_NITS 约定)：隧道顶棚灯常亮
 EMISSIVE = {"TunnelLight": 400.0}
+# 水平面按世界坐标铺贴图(不按每节路的方向)：路口、开口、Core 加的小路是程序网格，没有每实例数据，本来就按世界坐标铺；
+# 沥青也这么铺，大路和它们接缝处的纹理才连得上(2026-12-18)。车道线、路缘石等有方向感的仍沿路铺。
+WORLD_FLAT = {"Asphalt"}
 
 # 和建筑主材质同一套局部坐标(Tools/Internal/Building/import_building.py 的 LOCAL/UV_CODE/NORMAL_CODE)：
 # 世界位置和法线按道路方向(C,S)转到沿路坐标，水平面 U=沿路、V=横向，竖面 U=水平、V=向下，单位米。
@@ -55,11 +58,12 @@ bool alongY = a.x > a.y;
 UV_CODE = LOCAL + """
 float3 d = P - O;
 float2 l = float2(d.x * c + d.y * s, -d.x * s + d.y * c);
-if (flat_) return l * 0.01;
+if (flat_) return W > 0.5 ? P.xy * 0.01 : l * 0.01;   // WorldFlat：水平面按世界坐标铺(和路口、开口、小路的程序网格一致，接缝处连续)
 return float2(alongY ? (n.x > 0 ? -l.y : l.y) : (n.y > 0 ? l.x : -l.x), -d.z) * 0.01;
 """
 NORMAL_CODE = LOCAL + """
 float3 t = float3(T.xy * K, T.z);
+if (flat_ && W > 0.5) return normalize(float3(t.x, t.y, 0) + t.z * N);
 float3 tu = flat_ ? float3(1, 0, 0) : (alongY ? float3(0, n.x > 0 ? -1 : 1, 0) : float3(n.y > 0 ? 1 : -1, 0, 0));
 float3 tv = flat_ ? float3(0, 1, 0) : float3(0, 0, -1);
 float3 m = t.x * tu + t.y * tv + t.z * float3(n, N.z);
@@ -125,7 +129,8 @@ def build_master():
     frame = node("VectorParameter", -2200, 600, parameter_name="Frame", default_value=E.LinearColor(1, 0, 0, 0))
     normal_ws = node("VertexNormalWS", -2200, 740)
     position = node("WorldPosition", -2200, -120)
-    common = {"N": (normal_ws, ""), "C": (data[0], ""), "S": (data[1], ""), "F": (frame, "")}
+    world_flat = node("ScalarParameter", -2200, 860, parameter_name="WorldFlat", default_value=0.0)
+    common = {"N": (normal_ws, ""), "C": (data[0], ""), "S": (data[1], ""), "F": (frame, ""), "W": (world_flat, "")}
     meters = custom("RoadUV", UV_CODE, "CMOT_FLOAT2", {"P": (position, ""), "O": (origin, ""), **common}, -1600, 0)
     uv = op("Divide", -1350, 0, meters, scalar("Size", 1.0, -1600, 160))
 
@@ -185,7 +190,7 @@ def do_materials():
             mel.set_material_instance_texture_parameter_value(mi, pname, t)
         mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*[c / s["mean"] for c in lin(tint)], 1))
         mel.set_material_instance_vector_parameter_value(mi, "JointTint", unreal.LinearColor(*lin(joint), 1))
-        for pname, value in dict(Size=s["size"], Metal=metal, RoughMul=rough, RoughAdd=rough_add, NormalStrength=normal, Macro=macro, Emissive=EMISSIVE.get(name, 0.0)).items():
+        for pname, value in dict(Size=s["size"], Metal=metal, RoughMul=rough, RoughAdd=rough_add, NormalStrength=normal, Macro=macro, Emissive=EMISSIVE.get(name, 0.0), WorldFlat=1.0 if name in WORLD_FLAT else 0.0).items():
             mel.set_material_instance_scalar_parameter_value(mi, pname, value)
         mel.update_material_instance(mi)
         eal.save_loaded_asset(mi, False)

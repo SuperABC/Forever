@@ -14,6 +14,10 @@ yard::Decorate(*this, quad, direction, "preset_office_t_fg+-", yard::Style::Offi
 - `density` 调疏密；`reach` 限制只摆在楼体周围多远以内（农场、牧场只摆小屋周围一圈）。
 - 园区用另一个重载，自己给出不能摆的矩形（建筑、路、围墙、树）。
 
+树池(名字以`TreePit`开头的摆件位)不再放带树的静态模型：`Planner`在这个位置调种树接口(`AddTreeSingle`，建筑版种到`building`、园区版种到`zone`)，
+每栋楼(每个园区)随机选一种观赏树(`plant_style.h`的`kOrnamentalTrees`)，这样院子里的树也随风摆、由植被系统统一合批。农场、牧场、园区的`LayoutTrees`
+因此不能再清空`trees`(院子的树在`Layout()`里已经种下)，清空挪到了各自`Layout()`开头。
+
 ## 怎么找空地
 
 1. 一楼模板里所有元素的矩形、没铺地板的洞（坡道口、水面）算占用；行人和车行导航的露天路段、从出入口直通地块外的延长线算通路，都不能摆。

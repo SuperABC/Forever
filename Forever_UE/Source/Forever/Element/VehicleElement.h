@@ -406,6 +406,11 @@ private:
 	// SetupMeshOnly挂的显示网格(静态或骨骼网格)，正常的载具蓝图为空。
 	UPROPERTY()
 	TObjectPtr<UPrimitiveComponent> meshOnlyBody;
+	// 车头后面拖着的车厢(VehicleMod::transitCars)，每节一个只显示的网格组件；位置每帧按Vehicle::GetCarPoses摆(世界坐标)。
+	UPROPERTY()
+	TArray<TObjectPtr<UPrimitiveComponent>> carBodies;
+	TArray<float> carYawOffsets; // 每节的朝向修正(meshTransform.yawOffsetDegrees，掉头的再加180)
+	TArray<bool> carReversed;    // 每节是不是掉头摆的(俯仰要取反)
 
 	// 上次传给SetLightBrightness的值；-1=还没调过。
 	float lightBrightness = -1.f;

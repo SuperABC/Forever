@@ -1,5 +1,7 @@
 #include "room_clothing_luxury.h"
 
+#include "door_style.h"
+
 #include "building_style.h"
 #include "room_furnish.h"
 
@@ -25,9 +27,7 @@ void LuxuryClothingRoom::SetProperty() {
 	isStorage = true;
 	storageType = "storage_clothing_luxury"; // 高档服装的库存，全靠进口补货
 
-	// 门同room_shop：有名字、挂door_shop_entrance脚本，可以交互("敲门")。
-	doorSpecs["room"].mesh = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/SKM_door_with_cardreader.SKM_door_with_cardreader";
-	doorSpecs["room"].animClass = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/ABP_Door.ABP_Door_C";
+	door_style::Register(doorSpecs); // 门洞标签 -> 门，见door_style.h
 	doorSpecs["room"].name = "高档服装店大门";
 	doorSpecs["room"].milestoneNames = { "door_shop_entrance" };
 }

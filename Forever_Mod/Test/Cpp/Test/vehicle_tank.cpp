@@ -14,10 +14,10 @@ const char* TankVehicle::GetName() {
 
 void TankVehicle::SetProperty() {
 	// UE单位。车体(不含伸出去的炮管)的实际包围盒，见UE/Test/Scripts/TANK.md。
-	sizeX = 672.f; sizeY = 338.f; sizeZ = 310.f;
+	sizeX = 634.f; sizeY = 320.f; sizeZ = 262.f;
 
 	// 驾驶蓝图在Test自己的UE插件里(父类是主程序的AVehicleElement)，由UE/Test/Scripts/make_tank_blueprints.py生成。
-	blueprintPath = "/Test/T-34-85/Actor/BP_TankElement.BP_TankElement_C";
+	blueprintPath = "/Test/T-34-85/Actor/BP_TankElement.BP_TankElement_C"; // 目录名是早先沿用下来的，模型已经换成自己建的中型坦克
 
 	// vehicle_basic：主程序自带的"上车"等选项；vehicle_tank：本mod的开炮脚本(Resource/vehicle_tank.script)。
 	milestoneNames = { "vehicle_basic", "vehicle_tank" };

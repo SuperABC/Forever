@@ -13,6 +13,7 @@ namespace {
 	constexpr float PIER_SPACING_STEP = 0.5f;   // 墩距一档=5m
 	constexpr float PIER_MIN_HEIGHT = 0.05f;    // 墩顶离地不足0.5m(贴地/隧道内/过山抬升段)不放墩
 	constexpr float PIER_BURY = 0.1f;           // 墩底在最低地形下面再埋这么深(1m)
+	constexpr float PIER_TOP_SINK = 0.01f;      // 墩顶比墩半径内最低的路面/轨道曲线再低这么多(0.1m)，藏进桥面里，从上面看不到
 	constexpr int PIER_GROUND_SAMPLES = 8;      // 墩底取墩一圈这么多个点加中心点的最低地形
 	constexpr float PIER_SAMPLE_STEP = 0.25f;   // 障碍线按这个间距采样成折线
 
@@ -100,7 +101,7 @@ void PierPlacer::PlaceAlongChains(Map* map, const PierRequest& request, const ve
 				if (needPier) {
 					Pier pier;
 					pier.x = x; pier.y = y; pier.radius = request.radius; pier.mesh = request.mesh;
-					// 墩顶：链上该点再减去墩半径内桥面的最大落差(平头墩顶在坡上，边缘也不冒出路面)。
+					// 墩顶：墩半径内曲线的最低点(平头墩顶在坡上，边缘也不冒出路面)再往下PIER_TOP_SINK。
 					float drop = 0.f;
 					for (float ds : { -request.radius, request.radius }) {
 						if (s + d + ds < 0.f || s + d + ds > total) continue;
@@ -108,7 +109,7 @@ void PierPlacer::PlaceAlongChains(Map* map, const PierRequest& request, const ve
 						pointAt(s + d + ds, px, py, pz);
 						drop = max(drop, z - pz);
 					}
-					pier.topZ = z - drop;
+					pier.topZ = z - drop - PIER_TOP_SINK;
 					if (pier.topZ > map->SampleHeight(x, y)) out.push_back(std::move(pier));
 				}
 				s += d;

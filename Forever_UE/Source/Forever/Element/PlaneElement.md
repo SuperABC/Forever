@@ -8,7 +8,7 @@
 
 - **继承`AVehicleElement`**：白拿Chaos轮子(转向/滚动/手刹)、骨骼网格+物理、`Init`、近身"驾驶"选项、`ExitVehicle`、`Tick`写回位置、`LoadClass<AVehicleElement>(blueprintPath)`那条生成/按距离流式链路，`ForeverTrafficFrameworkComponent`一行没改。构造函数里把轮子改成3个：`[0]鼻轮(UPlaneWheelNose，转向)`、`[1][2]主轮(UPlaneWheelMain，手刹/刹车)`——蓝图`WheelSetups`的`BoneName`按这个顺序填。轮子都不带动力(`bAffectedByEngine=false`)，Chaos油门恒为0；关掉了Chaos自带的`DragCoefficient/DownforceCoefficient`，免得和手写阻力叠加。
 - **输入**(2026-12-10 改)：按键由基类 `AVehicleElement` 统一注册，本类只重写用到的操控事件(`XXX_Implementation`，见 `VehicleElement.md`"统一操控")，不再有自己的 `SetupPlayerInputComponent`。`ControlMove`(WASD)：W=机头向下，S=机头抬升(`pitchCmd=-Y`)，D/A=向右/向左滚转(`rollCmd=X`)，**A/D同时**也给`SetSteeringInput`：地面轮子着地转向有效、滚转被忽略；空中轮子悬空转向无效、滚转有效，互不影响(`IsAirborne()`=没有任何轮子着地，轮子没配好时当作在空中)；松开时基类补发 (0,0) 归零。`ControlLook`=环视(镜头跟机身，不用控制器旋转)。`ControlWheel`(滚轮，每个有滚动的帧一次)=动力±`powerStep`(5)。`ControlBrake`(空格)=手刹，按下时还把动力`power`归零，防落地刹车后忘关动力溜车。`ControlFreeLook`(C)=自由环视。Q 下机(短按、被挡时长按强制)由基类处理。
-- **螺旋桨动画**：飞机骨骼网格有一根`Propeller`骨骼(用UE的Skeletal Mesh Editing Tools加的，只蒙螺旋桨顶点)。`Tick`里转速`propellerSpeed`以`propellerAccel`(1200度/秒²)向`|power|%*propellerMaxSpeed`(2400度/秒)靠拢，`propellerAngle`(度，BlueprintReadOnly)累加取模360；放在物理判断前，刚体没模拟时也转。**不需要动画蓝图**：和车轮同一个纯C++动画实例`UVehicleWheelAnimInstance`(见`VehicleWheelAnimInstance.md`)，它每帧在`PreUpdate`里问载具基类的虚函数`GetSpinningBone`(本类覆盖它，交出`propellerBoneName/propellerAxis/propellerAngle`；动画实例不认识本类)，`Evaluate`把骨骼局部旋转后乘一个绕`propellerAxis`(骨骼局部轴，默认(1,0,0)，转歪了在蓝图里改(0,1,0)/(0,0,1))转`propellerAngle`度的四元数。
+- **螺旋桨动画**：飞机骨骼网格有螺旋桨骨骼`Propeller`，或者`Propeller_L`/`Propeller_R`这样带后缀的几根(自制的双发飞机)，桨叶和桨帽只绑在它上面。`Tick`里转速`propellerSpeed`以`propellerAccel`(1200度/秒²)向`|power|%*propellerMaxSpeed`(2400度/秒)靠拢，`propellerAngle`(度，BlueprintReadOnly)累加取模360；放在物理判断前，刚体没模拟时也转。**不需要动画蓝图**：和车轮同一个纯C++动画实例`UVehicleWheelAnimInstance`(见`VehicleWheelAnimInstance.md`)，它每帧在`PreUpdate`里问载具基类的虚函数`GetSpinningBone`(本类覆盖它，交出`propellerBoneName/propellerAxis/propellerAngle`；动画实例不认识本类)，`Evaluate`把骨骼局部旋转后乘一个绕`propellerAxis`(骨骼局部轴，默认(1,0,0)，转歪了在蓝图里改(0,1,0)/(0,0,1))转`propellerAngle`度的四元数。
 - **飞行力学**(每帧`Tick`，对`carMesh`施加**加速度**：`AddForce/AddTorqueInRadians`的`bAccelChange=true`，忽略质量，系数和飞机质量无关，单位cm/s²与rad/s²)：
   - 推力：机头方向，大小`power/100*maxThrustAccel`；
   - 阻力：`-k|v|v`，`k=maxThrustAccel/topSpeed²`(满动力时推力=阻力，所以`topSpeed`就是满动力极速)；
@@ -25,14 +25,14 @@
 - **重心**：`centerOfMassOffset`(基类`AVehicleElement`的蓝图变量，Details的`Mass`，机体局部cm，+X=机头)由基类`BeginPlay`通过`SetCenterOfMass`叠加到物理资产算出的重心上，飞机构造函数里把默认值设成往机头方向300cm——重心靠后会把鼻轮翘起来。也可以直接在物理资产编辑器里选Root body，改Physics下的`COM Nudge`，两处别重复设置。
 - **`PlaneWheel`**：`UPlaneWheelNose`(半径25、转向40度)/`UPlaneWheelMain`(半径30、手刹/刹车)，半径是估值；改半径的办法是在编辑器里基于这两个类各建一个蓝图子类改`WheelRadius`，再填进飞机蓝图的`WheelSetups[i].WheelClass`。
 
-## 蓝图制作(UE5.7，不用Blender)
+## 蓝图制作(UE5.7)
 
-素材用主工程里的`Content/3rdParty/Low-poly_Airplane/StaticMeshes/low_poly_airplane`(不要用`/Test/Airplane`，那是独立mod插件的内容)。
+现在的飞机蓝图不用手工做：`/Game/Asset/Vehicle/Actor/BP_Plane_Prop`(网格`SKM_Plane_Prop`，双发螺旋桨，骨骼`Phys_Wheel_Nose/L/R`、`Propeller_L/R`)是`Tools/Internal/Props/make_vehicle_actors.py`从同类蓝图复制后换网格生成的(网格是自己建的，`import_rigs.py`导入)。下面的步骤是原理说明，自己做新飞机时参照(不要用`/Test/Airplane`，那是独立mod插件的内容)。
 1. 静态网格确认Nanite关闭，机头原本朝+Y；Modeling Mode→Xform→Transform烘焙：Rotation Z=-90、Uniform Scale=0.15(和路线飞机一致)，Accept。
 2. 右键静态网格→Convert to Skeletal Mesh(Skeleton选Create New，Root在包围盒中心)。
 3. 骨骼网格里启用Editing Tools，选Root按Ctrl+N新建三根骨并F2改名：`Phys_Wheel_Nose`、`Phys_Wheel_L`、`Phys_Wheel_R`，用Gizmo移到轮心(不刷权重也行，只是轮子模型不会转)。
 4. Create Physics Asset：基元类型盒体，**取消"默认禁用碰撞"**；只保留Root一个body，Physics Type=Simulated，质量约1500kg，阻尼0。
-5. 蓝图：`3rdParty/Low-poly_Airplane/Actor/BP_PlaneElement`，父类`PlaneElement`；`CarMesh`的Skeletal Mesh设为上面的骨骼网格(Anim Class不要改)；`Vehicle Movement`的`Wheel Setups`三项的`Bone Name`依次填鼻轮、左主轮、右主轮骨名；Details的`Plane|Flight`/`Plane|Control`分类调手感。路径要和`PlaneVehicle::blueprintPath`(`/Game/3rdParty/Low-poly_Airplane/Actor/BP_PlaneElement.BP_PlaneElement_C`)一致。
+5. 蓝图：`/Game/Asset/Vehicle/Actor/BP_Plane_Prop`，父类`PlaneElement`；`CarMesh`的Skeletal Mesh设为上面的骨骼网格(Anim Class不要改)；`Vehicle Movement`的`Wheel Setups`三项的`Bone Name`依次填鼻轮、左主轮、右主轮骨名；Details的`Plane|Flight`/`Plane|Control`分类调手感。路径要和`PlaneVehicle::blueprintPath`(`/Game/Asset/Vehicle/Actor/BP_Plane_Prop.BP_Plane_Prop_C`)一致。
 6. 蓝图没做好之前飞机不生成(`LoadClass`失败只打警告)，其余不受影响。
 
 - **不弹跳**：`BeginPlay`给`carMesh`设恢复系数0、合并模式Min的运行时物理材质；轮子`SuspensionDampingRatio=1.2`(过阻尼)，高空坠落不会被弹起。

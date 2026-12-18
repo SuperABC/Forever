@@ -88,7 +88,10 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="building_mohar.cpp" />
+    <ClCompile Include="building_church.cpp" />
+    <ClCompile Include="component_church.cpp" />
+    <ClCompile Include="room_church_hall.cpp" />
+    <ClCompile Include="room_church_office.cpp" />
     <ClCompile Include="mod_test.cpp" />
     <ClCompile Include="script_test.cpp" />
     <ClCompile Include="vehicle_tank.cpp" />
@@ -97,7 +100,10 @@
     <ClCompile Include="asset_ammo_rpg.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="building_mohar.h" />
+    <ClInclude Include="building_church.h" />
+    <ClInclude Include="component_church.h" />
+    <ClInclude Include="room_church_hall.h" />
+    <ClInclude Include="room_church_office.h" />
     <ClInclude Include="script_test.h" />
     <ClInclude Include="vehicle_tank.h" />
     <ClInclude Include="weapon_rpg.h" />

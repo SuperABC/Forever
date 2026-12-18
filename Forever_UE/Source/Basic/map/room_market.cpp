@@ -1,5 +1,7 @@
 #include "room_market.h"
 
+#include "door_style.h"
+
 #include "room_furnish.h"
 
 #include <algorithm>
@@ -22,8 +24,7 @@ void MarketRoom::SetProperty() {
 	workspaceCapacity = 2;
 	rent = 2000;
 
-	doorSpecs["room"].mesh = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/SKM_door_with_cardreader.SKM_door_with_cardreader";
-	doorSpecs["room"].animClass = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/ABP_Door.ABP_Door_C";
+	door_style::Register(doorSpecs); // 门洞标签 -> 门，见door_style.h
 	// 商店房间的门有名字、挂脚本，可以交互("敲门")。商店用的一楼模板(preset_lobby_linear_fg+/
 	// preset_circle_double_fg+-)里门标签全是"room"、没有"entrance"，ShopBuilding的
 	// doorSpecs["entrance"]对不上任何门，所以挂在这里，见Resource/Story/door_shop_entrance.script。

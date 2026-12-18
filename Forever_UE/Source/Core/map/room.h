@@ -86,7 +86,8 @@ public:
 	const DoorTags& GetDoorTags() const;
 	const WallHole& GetWindows() const;
 	void SetDoors(WallHole doors, DoorTags tags = {});
-	void SetWindows(WallHole windows);
+	void SetWindows(WallHole windows, DoorTags tags = {});
+	const DoorTags& GetWindowTags() const { return windowTags; } // 下标和GetWindows一一对应；不存档(窗的摆位在Building里)
 	// 每面墙(按墙朝向FACE_DIRECTION)四个侧面的标签/材质，由Building::AssignRoom/ArrangeRow从槽位继承。
 	const SurfaceStyle& GetWallStyle(int direction) const;
 	const SurfaceStyle* GetWallStyles() const { return wallStyles; } // 4项，下标=墙朝向
@@ -216,6 +217,7 @@ private:
 	WallHole doors;
 	DoorTags doorTags;
 	WallHole windows;
+	DoorTags windowTags;
 	SurfaceStyle wallStyles[4];
 	std::string number;
 	std::string tag;

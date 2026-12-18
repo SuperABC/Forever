@@ -36,6 +36,13 @@ struct DoorSpec {
 	// 厚度方向的缩放跟随谁：false=跟随宽度缩放(平开/推拉门，绕竖直轴转动时不会被拉变形)；
 	// true=跟随高度缩放(掀开的车库门，门板沿高度方向翻转)。
 	bool thicknessFollowsHeight = false;
+
+	// ---- 门洞尺寸 ----
+	// >0：门洞固定这么宽(地图单位，1=10米)，以layout里门洞的中心为中心改窄/改宽(挖墙和放门都按它)；0=沿用layout里的洞宽。
+	// 不管哪种，门洞都会被裁到所在那面墙的长度以内，见Source/Core/map/building.md"门窗洞口"。
+	float fixedWidth = 0.f;
+	// >0：门洞从地板起固定这么高(地图单位)，上面补成墙(只对开到地面的门洞生效)；0=沿用layout里的洞高。
+	float fixedHeight = 0.f;
 };
 
 // ---------------------------------------------------------------- 植被
@@ -119,6 +126,17 @@ struct LampRequests {
 	void AddSingle(const PointParams& position, float rotationDegrees, const std::string& blueprintPath);
 	void AddLine(const PointParams& from, const PointParams& to, int num, float rotationDegrees, const std::string& blueprintPath);
 	void AddArea(const PointParams& from, const PointParams& to, int num, float rotationDegrees, const std::string& blueprintPath);
+};
+
+// ---------------------------------------------------------------- 窗
+// 一种窗(BuildingMod::windowSpecs登记，标签 -> 窗)：窗洞里摆的静态网格。网格约定：洞口宽度沿X、墙厚沿Y(+Y是室外一侧)、
+// 高度沿Z，包围盒在X、Y上以原点为中心，底面z=0；按"标称洞口"建模，摆进实际洞口时宽、高分别缩放，厚度不变。
+// 详见feature.md"窗"。
+struct WindowSpec {
+	std::string mesh;       // StaticMesh资产软路径；空=只是洞
+	float width = 0.2f;     // 网格的标称洞口宽(地图单位，1=10米)
+	float height = 0.2f;    // 网格的标称洞口高
+	bool tile = false;      // true=可拼接的模数(橱窗、幕墙)：洞口比标称宽时沿墙重复摆，每块宽度取最接近标称的均分值
 };
 
 // ---------------------------------------------------------------- 建筑自定义模型

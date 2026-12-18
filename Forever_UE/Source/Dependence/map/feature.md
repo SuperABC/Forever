@@ -21,6 +21,8 @@ Dependence/map里所有"feature"的纯数据描述(spec)统一放在这一个文
   查到了但`mesh`为空，同样只是个洞。只有`mesh`非空才会真正创建Core的`Door`实例和UE的
   门组件，见`Core/map/door.h`的`ResolveDoorSpec`。
 - **门是骨骼动画**：`mesh`是骨骼网格软路径（含门框），`animClass`是动画蓝图类软路径（`…_C`，父类`UDoorAnimInstance`；空=基类，门不动）。Core/Forever层只把一个"开合度"(0~1，`openSeconds`秒走完)喂给动画蓝图，门怎么动完全由骨骼+动画蓝图决定，所以这里没有Slide/Swing/单双扇/开合幅度/随机朝向字段。
+- **门洞高度(2026-12-18)**：`fixedHeight`>0时开到地面的门洞从地板起固定这么高(地图单位)，上面补成墙；没开到地面的洞不改。
+- **门洞宽度(2026-12-18)**：`fixedWidth`>0时门洞固定这么宽(地图单位)，以 layout 门洞的中心为中心改宽度，挖墙和放门都按它；不管设没设，门洞都会被 Core 裁到所在那面墙的长度以内(`Source/Core/map/building.md`"门窗洞口")。
 - **门的缩放(2026-11-21)**：`widthScale`/`heightScale`/`thicknessFollowsHeight`控制Forever层怎么把骨骼网格缩放进门洞，缩放系数都是相对网格原始(ref-pose包围盒)尺寸的倍数。`widthScale`默认0=让包围盒宽度匹配门洞宽度，非0=直接用；`heightScale`默认0=建筑/房间门匹配门洞高度、园区门(没有门洞高度)跟随宽度缩放，非0=直接用；`thicknessFollowsHeight`默认false=厚度跟随宽度缩放(平开/推拉门绕竖直轴转动，XY等比才不会让转开的门扇变形)，true=厚度跟随高度缩放(掀开的车库门)。这三个字段随DoorSpec一起存档(`map`，没升版本)。
 - **`access`用`int`不用`DOOR_ACCESS_TYPE`枚举**：`DoorSpec`是纯数据配置（mod作者在`Layout()`/
   `SetProperty()`里手写的字面值），`DOOR_ACCESS_TYPE`枚举定义在`Core/map/door.h`——
@@ -39,6 +41,14 @@ Dependence/map里所有"feature"的纯数据描述(spec)统一放在这一个文
 ### 补充说明
 - `scriptModName`/`milestoneNames`只有`name`非空时才会被`Map::CreateDoor`读取，`name`
   为空的纯自动门这两个字段即使填了也不会生效，不是bug。
+
+## 窗(`WindowSpec`，2026-12-17)
+
+`WindowSpec{mesh, width, height, tile}`：一种窗"用哪个网格、标称多大"的纯数据描述，`BuildingMod::windowSpecs`按layout里窗洞的标签登记。
+- `mesh`：静态网格软路径，空=不放窗(只是洞)。约定网格原点在洞口底边中点、墙厚正中，宽沿X、高沿Z，-Y是室外。
+- `width`/`height`：网格的标称洞口(地图单位，1=10米)，Core按实际洞口算X、Z两个方向的缩放。
+- `tile`：沿墙按`width`拼接(连排窗、橱窗、幕墙)，块数取洞宽除以`width`四舍五入。
+- 怎么生成实例见`Source/Core/map/building.md`"建筑窗"。窗带网格自己的碰撞，人和子弹都挡。
 
 ## 植被(`TreeSingleSpec`/`TreeLineSpec`/`TreeAreaSpec`/`TreeRequests`)
 

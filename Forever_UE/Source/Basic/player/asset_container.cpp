@@ -18,4 +18,7 @@ void ContainerAsset::SetProperty() {
 	size = 5.0f;
 	volume = 80.0f;
 	backpack = true;
+	// 掉在地上/摆在房间里时显示的网格：自己建的模型(真实尺寸，放大1.5倍是为了第三人称看得清)。
+	meshPath = "/Game/Asset/Item/Mesh/SM_Item_Container.SM_Item_Container";
+	meshScale = 1.5f;
 }

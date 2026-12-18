@@ -13,8 +13,8 @@ public:
 	TankVehicle();
 
 	static const char* GetId() { return "vehicle_tank"; }
-	// 种类写truck：出现在卡车车位里，组织的送货卡车也可能抽到它(由AI驾驶)。
-	static const char* GetCategory() { return "truck"; }
+	// 种类是tank：现在没有收tank的车位，所以开局不会刷出来；等有了军事基地再往里放。
+	static const char* GetCategory() { return "tank"; }
 	virtual const char* GetType() const override { return "vehicle_tank"; }
 	virtual const char* GetName() override;
 	virtual const char* GetDisplay() override { return "坦克"; } // 给玩家看的名字(对话历史标题等)

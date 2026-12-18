@@ -8,7 +8,7 @@
 #include "map/map.h"
 
 #define VEGETATION_WORLD_SCALE 1000.f
-#define VEGETATION_WIND_COLLECTION_PATH "/Game/3rdParty/Mossy_Tree/Materials/MPC_Wind.MPC_Wind"
+#define VEGETATION_WIND_COLLECTION_PATH "/Game/Asset/Vegetation/Material/MPC_Wind.MPC_Wind"
 
 using namespace std;
 

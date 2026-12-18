@@ -35,14 +35,14 @@
 // 行道树(JingRoadnet::LayoutTrees，先粗估，后面再细调)：种在人行道内侧附近(TREE_SIDEWALK_
 // RATIO=从人行道内侧量起的比例)，沿路每TREE_SPACING一棵。路口/开口让出的距离都按实际几何
 // 算(路口收缩距离、开口宽度)，见JingRoadnet::LayoutTrees和roadnet_jing.md。
-#define TREE_MESH_PATH "/Game/3rdParty/Mossy_Tree/StaticMeshes/mossy-tree.mossy-tree"
-#define TREE_SCALE 0.6f
+#define TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Street.SM_Tree_Street" // 自制行道树(高8米)，见plant_style.h
+#define TREE_SCALE 1.f
 #define TREE_SPACING 1.f
 #define TREE_SIDEWALK_RATIO 0.25f
 // 路灯(JingRoadnet::LayoutLamps，先随便摆，后面看效果再调)：和行道树共用LayoutRows的几何，
 // 放在行道树外侧(LAMP_SIDEWALK_RATIO比树的TREE_SIDEWALK_RATIO大)，沿路每LAMP_SPACING(1.5格=15m)一盏。side0/side1的朝向
 // 自动差180度，LAMP_YAW_OFFSET(度)统一补偿蓝图里灯臂的初始朝向。
-#define LAMP_BLUEPRINT_PATH "/Game/3rdParty/Stylized_street_light/Actor/BP_StreetLight.BP_StreetLight_C"
+#define LAMP_BLUEPRINT_PATH "/Game/Asset/Roadnet/Lamp/BP_StreetLamp.BP_StreetLamp_C"
 #define LAMP_SPACING 1.5f
 #define LAMP_SIDEWALK_RATIO 0.9f
 #define LAMP_YAW_OFFSET 0.f

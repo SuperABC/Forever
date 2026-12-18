@@ -1,5 +1,7 @@
 #include "building.h"
 
+#include <functional>
+
 #include "common/random.h"
 #include "common/error.h"
 #include "common/json.h"
@@ -66,7 +68,8 @@ namespace {
 	void BuildDoorsForElement(Map& map, const WallHole& holes, const DoorTags& tags,
 		const unordered_map<string, DoorSpec>& doorSpecs, float centerX, float centerY,
 		float sizeX, float sizeY, float floorHeight, float floorBaseZ, int level,
-		DOOR_KIND_TYPE kind, Zone* zone, Building* building, Room* room, vector<Door*>& out) {
+		DOOR_KIND_TYPE kind, Zone* zone, Building* building, Room* room, vector<Door*>& out,
+		const unordered_map<string, DoorSpec>* fallbackSpecs = nullptr) {
 		array<DoorFaceInfo, 4> faces = ComputeDoorFaces(centerX, centerY, sizeX, sizeY);
 
 		for (const auto& [dir, positions] : holes) {
@@ -78,6 +81,7 @@ namespace {
 				bool hasTag = (tagIt != tags.end() && i < tagIt->second.size());
 				string tag = hasTag ? tagIt->second[i] : string();
 				const DoorSpec* spec = ResolveDoorSpec(doorSpecs, tag);
+				if (!spec && fallbackSpecs) spec = ResolveDoorSpec(*fallbackSpecs, tag); // 房间mod没登记这个标签：用建筑mod的
 				if (!spec) continue;
 
 				const RectParams& p = positions[i];
@@ -226,8 +230,11 @@ void Corridor::AddDoor(int dir, vector<RectParams> positions, string tag) {
 	}
 }
 const WallHole& Corridor::GetWindows() const { return windows; }
-void Corridor::AddWindow(int dir, vector<RectParams> positions) {
-	for (auto& p : positions) windows[dir].push_back(p);
+void Corridor::AddWindow(int dir, vector<RectParams> positions, string tag) {
+	for (auto& p : positions) {
+		windows[dir].push_back(p);
+		windowTags[dir].push_back(tag);
+	}
 }
 const SurfaceStyle& Corridor::GetWallStyle(int dir) const {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Corridor wall direction out of range [0,3].\n");
@@ -255,8 +262,11 @@ void Single::AddDoor(int dir, vector<RectParams> positions, string tag) {
 	}
 }
 const WallHole& Single::GetWindows() const { return windows; }
-void Single::AddWindow(int dir, vector<RectParams> positions) {
-	for (auto& p : positions) windows[dir].push_back(p);
+void Single::AddWindow(int dir, vector<RectParams> positions, string tag) {
+	for (auto& p : positions) {
+		windows[dir].push_back(p);
+		windowTags[dir].push_back(tag);
+	}
 }
 const SurfaceStyle& Single::GetWallStyle(int dir) const {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Single wall direction out of range [0,3].\n");
@@ -293,8 +303,11 @@ void Row::AddDoor(int dir, vector<RectParams> positions, string tag) {
 	}
 }
 const WallHole& Row::GetWindows() const { return windows; }
-void Row::AddWindow(int dir, vector<RectParams> positions) {
-	for (auto& p : positions) windows[dir].push_back(p);
+void Row::AddWindow(int dir, vector<RectParams> positions, string tag) {
+	for (auto& p : positions) {
+		windows[dir].push_back(p);
+		windowTags[dir].push_back(tag);
+	}
 }
 const SurfaceStyle& Row::GetWallStyle(int dir) const {
 	if (dir < 0 || dir >= 4) THROW_EXCEPTION(InternalException, "Row wall direction out of range [0,3].\n");
@@ -713,7 +726,7 @@ void BuildingLayoutLibrary::ReadTemplates(const vector<string>& paths) {
 					int origDir = window["direction"].AsInt();
 					vector<RectParams> positions;
 					for (auto& p : window["positions"]) positions.push_back(InverseWall(ReadRectParams(p), origDir, i));
-					corridor.AddWindow(InverseDirection(origDir, i), positions);
+					corridor.AddWindow(InverseDirection(origDir, i), positions, window["tag"].IsNull() ? "" : window["tag"].AsString());
 				}
 				corridors4[i].push_back(corridor);
 			}
@@ -739,7 +752,7 @@ void BuildingLayoutLibrary::ReadTemplates(const vector<string>& paths) {
 					int winDir = window["direction"].AsInt();
 					vector<RectParams> positions;
 					for (auto& p : window["positions"]) positions.push_back(InverseWall(ReadRectParams(p), winDir, i));
-					single.AddWindow(InverseDirection(winDir, i), positions);
+					single.AddWindow(InverseDirection(winDir, i), positions, window["tag"].IsNull() ? "" : window["tag"].AsString());
 				}
 				singles4[i].push_back(single);
 			}
@@ -765,7 +778,7 @@ void BuildingLayoutLibrary::ReadTemplates(const vector<string>& paths) {
 					int winDir = window["direction"].AsInt();
 					vector<RectParams> positions;
 					for (auto& p : window["positions"]) positions.push_back(InverseWall(ReadRectParams(p), winDir, i));
-					row.AddWindow(InverseDirection(winDir, i), positions);
+					row.AddWindow(InverseDirection(winDir, i), positions, window["tag"].IsNull() ? "" : window["tag"].AsString());
 				}
 				rows4[i].push_back(row);
 			}
@@ -1276,7 +1289,7 @@ void Building::AssignRoom(int level, int slot, const string& roomType, Component
 	room->SetPosition(single.GetPosX(), single.GetPosY(), single.GetSizeX(), single.GetSizeY());
 	room->SetDirection(single.GetDirection());
 	room->SetDoors(single.GetDoors(), single.GetDoorTags());
-	room->SetWindows(single.GetWindows());
+	room->SetWindows(single.GetWindows(), single.GetWindowTags());
 	for (int dir = 0; dir < 4; dir++) room->SetWallStyle(dir, single.GetWallStyle(dir));
 	room->SetNumber(level, floors[idx].AssignNumber());
 	room->SetOpenAir(ComputeOpenAir(*room));
@@ -1331,7 +1344,7 @@ void Building::ArrangeRow(int level, int slot, const string& roomType, float acr
 		}
 		room->SetDirection(row.GetDirection());
 		room->SetDoors(row.GetDoors(), row.GetDoorTags());
-		room->SetWindows(row.GetWindows());
+		room->SetWindows(row.GetWindows(), row.GetWindowTags());
 		// 落在联排外边界上的墙原样继承；房间之间的隔墙六个面都用对面那堵外墙朝屋里一侧的样式(两间共用，没有朝外的面)。
 		for (int dir = 0; dir < 4; dir++) {
 			bool outer;
@@ -1418,7 +1431,143 @@ string Building::PickTaggedRoom(const string& tag, const string& fallbackRoom, c
 	return candidates.back().first;
 }
 
+namespace {
+	// 一面墙上的开口沿墙的范围(从这面墙的起点量，地图单位)裁到[0, 墙长]；specOf给出某个标签的门规格(nullptr=不改尺寸)，
+	// 规格的fixedWidth>0改洞宽，fixedHeight>0把开到地面的洞改成从地板起这么高。
+	// 墙长和BuildDoorsForElement/ComputeDoorFaces一致：西/东墙沿Y(元素的sizeY)，北/南墙沿X(sizeX)。
+	// floorHeight：所在楼层层高，洞口从天花板往下量的那一端算出来是负的(洞顶高过天花板，比如4米的门洞在3.5米的地下室)就裁到天花板。
+	void FitHoles(WallHole& holes, const DoorTags& tags, float sizeX, float sizeY, float floorHeight, const std::function<const DoorSpec*(const string&)>& specOf) {
+		for (auto& [dir, list] : holes) {
+			if (dir < 0 || dir >= 4) continue;
+			const float span = (dir == FACE_WEST || dir == FACE_EAST) ? sizeY : sizeX;
+			if (span <= 0.f) continue;
+			auto tagIt = tags.find(dir);
+			for (size_t i = 0; i < list.size(); i++) {
+				RectParams& p = list[i];
+				const float a = p[0] * span + p[1], b = p[4] * span + p[5];
+				float lo = min(a, b), hi = max(a, b);
+				const string tag = (tagIt != tags.end() && i < tagIt->second.size()) ? tagIt->second[i] : string();
+				const DoorSpec* spec = (!tag.empty() && specOf) ? specOf(tag) : nullptr;
+				const float fixed = spec ? spec->fixedWidth : 0.f;
+				// 高度：y是从天花板往下量的(p[2]*层高+p[3])，开到地面的那一端是(1,0)；另一端改成(1,-fixedHeight)。
+				if (spec && spec->fixedHeight > 0.f) {
+					if (fabsf(p[6] - 1.f) < 1e-6f && fabsf(p[7]) < 1e-6f) { p[2] = 1.f; p[3] = -spec->fixedHeight; }
+					else if (fabsf(p[2] - 1.f) < 1e-6f && fabsf(p[3]) < 1e-6f) { p[6] = 1.f; p[7] = -spec->fixedHeight; }
+				}
+				if (floorHeight > 0.f) {
+					if (p[2] * floorHeight + p[3] < 0.f) { p[2] = 0.f; p[3] = 0.f; }
+					if (p[6] * floorHeight + p[7] < 0.f) { p[6] = 0.f; p[7] = 0.f; }
+				}
+				if (fixed > 0.f) {
+					const float center = (lo + hi) * 0.5f;
+					lo = center - fixed * 0.5f;
+					hi = center + fixed * 0.5f;
+				}
+				const float width = min(hi - lo, span);
+				if (lo < 0.f) { lo = 0.f; hi = width; }
+				if (hi > span) { hi = span; lo = span - width; }
+				if (fabsf(lo - min(a, b)) < 1e-5f && fabsf(hi - max(a, b)) < 1e-5f) continue; // 原样就在墙内
+				const bool flip = a > b;
+				p[0] = 0.f; p[1] = flip ? hi : lo;
+				p[4] = 0.f; p[5] = flip ? lo : hi;
+			}
+		}
+	}
+}
+
+void Building::FitOpenings() {
+	auto fixedOf = [](const unordered_map<string, DoorSpec>* specs, const unordered_map<string, DoorSpec>* fallback) {
+		return [specs, fallback](const string& tag) -> const DoorSpec* {
+			const DoorSpec* spec = specs ? ResolveDoorSpec(*specs, tag) : nullptr;
+			if (!spec && fallback) spec = ResolveDoorSpec(*fallback, tag);
+			return spec;
+		};
+	};
+	const std::function<const DoorSpec*(const string&)> none;
+	auto heightOf = [this](int level) {
+		const int index = basements + level;
+		return (index >= 0 && index < static_cast<int>(floorHeights.size())) ? floorHeights[index] : 0.f;
+	};
+	for (Floor& floor : floors) {
+		const float height = heightOf(floor.GetLevel());
+		for (Corridor& corridor : floor.corridors) {
+			FitHoles(corridor.doors, corridor.doorTags, corridor.GetSizeX(), corridor.GetSizeY(), height, fixedOf(&mod->doorSpecs, nullptr));
+			FitHoles(corridor.windows, corridor.windowTags, corridor.GetSizeX(), corridor.GetSizeY(), height, none);
+		}
+	}
+	for (Room* room : rooms) {
+		WallHole doors = room->GetDoors(), windows = room->GetWindows();
+		const float height = heightOf(room->GetLayer());
+		FitHoles(doors, room->GetDoorTags(), room->GetSizeX(), room->GetSizeY(), height, fixedOf(&room->GetMod()->doorSpecs, &mod->doorSpecs));
+		FitHoles(windows, room->GetWindowTags(), room->GetSizeX(), room->GetSizeY(), height, none);
+		room->SetDoors(std::move(doors), room->GetDoorTags());
+		room->SetWindows(std::move(windows), room->GetWindowTags());
+	}
+}
+
+void Building::BuildWindows() {
+	windowInstances.clear();
+	if (mod->windowSpecs.empty()) return;
+	constexpr float kWallInset = 0.0025f; // 墙体中心比元素边线往里偏2.5厘米(见BuildingElement.cpp的墙体偏移)
+	auto build = [&](const WallHole& holes, const DoorTags& tags, float centerX, float centerY, float sizeX, float sizeY, int level) {
+		int idx = basements + level;
+		if (idx < 0 || idx >= static_cast<int>(floorHeights.size())) return;
+		float floorHeight = floorHeights[idx];
+		float floorBaseZ = GetFloorWorldZ(level);
+		array<DoorFaceInfo, 4> faces = ComputeDoorFaces(centerX, centerY, sizeX, sizeY);
+		for (const auto& [dir, positions] : holes) {
+			if (dir < 0 || dir >= 4) continue;
+			const DoorFaceInfo& face = faces[dir];
+			auto tagIt = tags.find(dir);
+			for (size_t i = 0; i < positions.size(); i++) {
+				if (tagIt == tags.end() || i >= tagIt->second.size() || tagIt->second[i].empty()) continue;
+				auto specIt = mod->windowSpecs.find(tagIt->second[i]);
+				if (specIt == mod->windowSpecs.end() || specIt->second.mesh.empty()) continue;
+				const WindowSpec& spec = specIt->second;
+				if (spec.width <= 0.f || spec.height <= 0.f) continue;
+				const RectParams& p = positions[i];
+				float x1 = p[0] * face.horizSpan + p[1], x2 = p[4] * face.horizSpan + p[5];
+				float y1 = p[2] * floorHeight + p[3], y2 = p[6] * floorHeight + p[7];
+				float width = fabsf(x2 - x1), height = fabsf(y2 - y1);
+				if (width <= 0.001f || height <= 0.001f) continue;
+				// 可拼接的模数沿墙均分；否则一块撑满。
+				int count = spec.tile ? max(1, static_cast<int>(roundf(width / spec.width))) : 1;
+				float each = width / count;
+				// 窗的中心在墙体厚度的中线上：从元素边线沿外法线往回(往元素里)退kWallInset。
+				float normalX = cosf(face.normalYaw), normalY = sinf(face.normalYaw);
+				for (int k = 0; k < count; k++) {
+					float along = face.horizBase + min(x1, x2) + each * (k + 0.5f);
+					float localX = (face.alongY ? face.acrossFixed : along) - normalX * kWallInset;
+					float localY = (face.alongY ? along : face.acrossFixed) - normalY * kWallInset;
+					pair<float, float> world = LocalToWorld(localX, localY);
+					DecorationInstance window;
+					window.meshPath = spec.mesh;
+					window.outdoor = true;
+					window.x = world.first;
+					window.y = world.second;
+					window.z = floorBaseZ + (floorHeight - max(y1, y2));
+					// 网格的X沿墙，室外一侧是网格的-Y(资产导入时Y取反)：让它对着外法线。
+					window.yaw = face.normalYaw + GetRotation() + kPi * 0.5f;
+					window.scaleX = each / spec.width;
+					window.scaleZ = height / spec.height;
+					windowInstances.push_back(window);
+				}
+			}
+		}
+	};
+	for (Floor& floor : floors) {
+		for (const Corridor& corridor : floor.GetCorridors()) {
+			build(corridor.GetWindows(), corridor.GetWindowTags(), corridor.GetPosX(), corridor.GetPosY(), corridor.GetSizeX(), corridor.GetSizeY(), floor.GetLevel());
+		}
+	}
+	for (Room* room : rooms) {
+		build(room->GetWindows(), room->GetWindowTags(), room->GetPosX(), room->GetPosY(), room->GetSizeX(), room->GetSizeY(), room->GetLayer());
+	}
+}
+
 void Building::BuildDoors(Map& map) {
+	FitOpenings();  // 门窗洞口先裁到墙内、门按固定宽度改好(BuildWindows和下面放门都用改过的)
+	BuildWindows(); // 窗和门一样要等房间都分好
 	for (Floor& floor : floors) {
 		int level = floor.GetLevel();
 		int idx = basements + level;
@@ -1443,7 +1592,7 @@ void Building::BuildDoors(Map& map) {
 		vector<Door*> roomDoors;
 		BuildDoorsForElement(map, room->GetDoors(), room->GetDoorTags(), room->GetMod()->doorSpecs,
 			room->GetPosX(), room->GetPosY(), room->GetSizeX(), room->GetSizeY(),
-			floorHeight, floorBaseZ, level, DOOR_KIND_ROOM, nullptr, this, room, roomDoors);
+			floorHeight, floorBaseZ, level, DOOR_KIND_ROOM, nullptr, this, room, roomDoors, &mod->doorSpecs);
 		for (Door* door : roomDoors) room->AddDoorEntity(door);
 	}
 }

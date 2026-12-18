@@ -1,0 +1,76 @@
+{
+	"ceilings": [
+		[0, 0, 0, 0, 1, 0, 1, 0],
+	],
+	"grounds": [
+		[0, 0, 0, 0, 1, 0, 1, 0],
+	],
+	"singles": [{
+		"rect": [0, 0, 0, 0, 0.75, 0, 1, 0],
+		"direction": 2,
+	},
+	{
+		"rect": [0.75, 0, 0, 0, 1, 0, 1, 0],
+		"direction": 2,
+	}],
+	"pedestrianNavigation": {
+		"nodes": [
+			{
+				"position": [0.375, 0, 0.0, 0],
+				"height": 0.0,
+			},
+			{
+				"position": [0.375, 0, 0.06, 0],
+				"height": 0.03,
+			},
+			{
+				"position": [0.375, 0, 0.5, 0],
+				"height": 0.03,
+			},
+			{
+				"position": [0.708333, 0, 0.5, 0],
+				"height": 0.03,
+			},
+			{
+				"position": [0.8, 0, 0.5, 0],
+				"height": 0.03,
+			},
+		],
+		"lines": [],
+		"connections": [
+			{
+				"begin": { "type": "node", "idx": 0 },
+				"end": { "type": "outside" },
+			},
+			{
+				"begin": { "type": "node", "idx": 0 },
+				"end": { "type": "node", "idx": 1 },
+			},
+			{
+				"begin": { "type": "node", "idx": 1 },
+				"end": { "type": "node", "idx": 2 },
+			},
+			{
+				"begin": { "type": "node", "idx": 2 },
+				"end": { "type": "single", "idx": 0 },
+			},
+			{
+				"begin": { "type": "node", "idx": 2 },
+				"end": { "type": "node", "idx": 3 },
+			},
+			{
+				"begin": { "type": "node", "idx": 3 },
+				"end": { "type": "node", "idx": 4 },
+			},
+			{
+				"begin": { "type": "node", "idx": 4 },
+				"end": { "type": "single", "idx": 1 },
+			},
+		],
+	},
+	"vehicleNavigation": {
+		"nodes": [],
+		"lines": [],
+		"connections": [],
+	},
+}

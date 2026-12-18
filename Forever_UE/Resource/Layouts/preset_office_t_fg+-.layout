@@ -104,12 +104,14 @@
 		"windows": [
 			{
 				"direction": 2,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 3,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -123,12 +125,14 @@
 		"windows": [
 			{
 				"direction": 2,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 3,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -142,8 +146,9 @@
 		"doors": [
 			{
 				"direction": 2,
+				"tag": "entrance",
 				"positions": [
-					[0, 0.3, 0, 0.1, 0, 0.9, 1, 0],
+					[0, 0.4, 1, -0.4, 0, 0.8, 1, 0],
 				],
 			},
 		],
@@ -155,6 +160,7 @@
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -168,12 +174,14 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 3,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -187,12 +195,14 @@
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 3,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],

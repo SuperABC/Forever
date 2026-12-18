@@ -60,3 +60,7 @@
   `Components/BoxComponent.h`、`Kismet/GameplayStatics.h`、`Engine/Engine.h`。
 - 被谁依赖：`Source/Forever/Framework/ForeverFrameworkActor.h/.cpp`
   （`GenerateZoneMesh()`阶段排在`GenerateRoadnetMesh()`之后，调用一次`GenerateZones`）。
+
+## 内部道路路面(2026-12-18)
+
+`BuildInternalRoad`：`ZoneMod::internalRoads`里每条带`mesh`的路，沿两端点之间按`meshUnit`分块(每块长度夹在0.75~1.5倍之间，同围墙)，横向按`width/meshWidth`缩放，高度贴园区地坪，和围墙共用ISM缓存。`mesh`为空的路只有导航、不画。

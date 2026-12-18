@@ -70,6 +70,15 @@ const string& Vehicle::GetTransitMeshPath() const {
 
 float Vehicle::GetMeshScale() const { return mod ? mod->meshTransform.scale : 1.f; }
 float Vehicle::GetMeshYawOffsetDegrees() const { return mod ? mod->meshTransform.yawOffsetDegrees : 0.f; }
+const vector<VehicleMod::TransitCar>& Vehicle::GetTransitCars() const {
+	static const vector<VehicleMod::TransitCar> kNone;
+	return mod ? mod->transitCars : kNone;
+}
+float Vehicle::GetTransitCarSpacing() const { return mod ? mod->transitCarSpacing : 0.f; }
+void Vehicle::SetCarPose(size_t index, const CarPose& pose) {
+	if (carPoses.size() <= index) carPoses.resize(index + 1);
+	carPoses[index] = pose;
+}
 
 float Vehicle::GetExitOffsetX() const { return mod ? mod->exitOffsetX : 0.f; }
 float Vehicle::GetExitOffsetY() const { return mod ? mod->exitOffsetY : 0.f; }

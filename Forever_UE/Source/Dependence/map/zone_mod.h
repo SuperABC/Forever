@@ -43,6 +43,11 @@ struct ZoneInternalRoadSpec {
 	float x1 = 0.f, y1 = 0.f, x2 = 0.f, y2 = 0.f;
 	bool isVehicle = false;
 	float width = 0.f;
+	// 路面外观(主程序沿这条路铺静态网格，同围墙的铺法)：mesh沿局部+X延伸、原点在一块的中心地面；meshUnit=一块沿路的长度，
+	// meshWidth=一块的宽度(地图单位)，横向按width/meshWidth缩放。mesh为空=不铺(只有导航)。
+	std::string mesh;
+	float meshUnit = 0.f;
+	float meshWidth = 0.f;
 };
 
 // 园区内部建筑:x/y/sizeX/sizeY是局部坐标+尺寸,roadIndices是FACE_DIRECTION->internalRoads下标

@@ -92,12 +92,14 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 1,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -114,12 +116,14 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 1,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -133,6 +137,7 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -146,6 +151,7 @@
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "corridor",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -167,12 +173,14 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "shop",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 2,
+				"tag": "shop",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -194,12 +202,14 @@
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "shop",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
 			},
 			{
 				"direction": 2,
+				"tag": "shop",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -221,6 +231,7 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "shop",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -242,6 +253,7 @@
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "shop",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -263,6 +275,7 @@
 		"windows": [
 			{
 				"direction": 0,
+				"tag": "shop",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -284,6 +297,7 @@
 		"windows": [
 			{
 				"direction": 1,
+				"tag": "shop",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],
@@ -305,6 +319,7 @@
 		"windows": [
 			{
 				"direction": 3,
+				"tag": "shop",
 				"positions": [
 					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
 				],

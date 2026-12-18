@@ -1,6 +1,7 @@
 #include "building_farm.h"
 
 #include "building_style.h"
+#include "plant_style.h"
 #include "building_yard.h"
 #include "common/utility.h"
 
@@ -23,20 +24,7 @@ namespace {
 	// 行距=株距+kRowPath(行间留走道)。
 	constexpr float kFieldMargin = 0.3f, kHutClearance = 0.3f;
 	constexpr float kSpacingFactor = 1.1f, kMinSpacing = 0.1f, kRowPath = 0.1f;
-	constexpr float kPlantScale = 1.f;
 
-	// 卫矛灌木(European_Spindle_wk1ncbxja)十个变体和各自的水平半径(地图单位，取包围盒XY半长的较大值)。
-	// 2026-12-08已原地减面+开Nanite，见building_farm.md。每个农场整块田只种一种。
-	struct PlantVariant { const char* name; float radius; };
-	const PlantVariant kPlants[] = {
-		{ "A", 0.071f }, { "B", 0.096f }, { "C", 0.160f }, { "D", 0.149f }, { "E", 0.115f },
-		{ "F", 0.015f }, { "G", 0.027f }, { "H", 0.033f }, { "I", 0.053f }, { "J", 0.079f },
-	};
-
-	std::string PlantMesh(const char* variant) {
-		std::string asset = std::string("SM_wk1ncbxja_Var") + variant;
-		return "/Game/3rdParty/European_Spindle_wk1ncbxja/Low/wk1ncbxja_tier_3/StaticMeshes/" + asset + "." + asset;
-	}
 
 	// 小屋外墙和屋面成套，每栋随机一套。
 	struct HutStyle { const char* wall; const char* roof; };
@@ -99,6 +87,7 @@ void FarmBuilding::Layout(int& direction, const Quad& quad,
 	basements = 0;
 	layers = 1;
 	floorHeights.assign(1, kHutFloorHeight);
+	trees = TreeRequests();
 
 	building_style::ApplyInterior(*this, building_style::Interior::Residence);
 	const HutStyle& style = kHutStyles[GetRandom(static_cast<int>(sizeof(kHutStyles) / sizeof(kHutStyles[0])))];
@@ -121,14 +110,16 @@ void FarmBuilding::Layout(int& direction, const Quad& quad,
 }
 
 void FarmBuilding::LayoutTrees(const Quad& quad, const std::unordered_map<int, Road*>& boundaryRoads) {
-	trees = TreeRequests();
+	// 不清空trees：Layout()里小屋周围的布置可能已经种了树(building_yard)。
 	const bool swap = (facing == FACE_WEST || facing == FACE_EAST);
 	const float width = swap ? quad.GetSizeY() : quad.GetSizeX();
 	const float depth = swap ? quad.GetSizeX() : quad.GetSizeY();
 
-	const PlantVariant& plant = kPlants[GetRandom(static_cast<int>(sizeof(kPlants) / sizeof(kPlants[0])))];
-	const std::string mesh = PlantMesh(plant.name);
-	const float spacing = std::max(plant.radius * 2.f * kSpacingFactor, kMinSpacing);
+	// 每个农场整块田只种一种作物(plant_style.h的六种里随机)。
+	const plant_style::Crop& plant = plant_style::kCrops[GetRandom(plant_style::kCropCount)];
+	const std::string mesh = plant_style::Mesh(plant.name);
+	const float kPlantScale = plant.scale;
+	const float spacing = std::max(plant.radius * plant.scale * 2.f * kSpacingFactor, kMinSpacing);
 	const float pitch = spacing + kRowPath;
 
 	// 行方向随机：沿街(东西向)或垂直于街(南北向)。a是跨行方向、b是行内方向。

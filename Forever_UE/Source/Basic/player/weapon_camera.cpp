@@ -30,16 +30,16 @@ void CameraWeapon::SetProperty() {
 	recoilYawMin = 0.f;
 	recoilYawMax = 0.f;
 
-	// 非"_C"结尾=单个StaticMesh；镜头已在模型里朝+X。目录名里是en dash(U+2013)，不是普通连字符。
-	firstPersonMeshPath = "/Game/3rdParty/Digital_Camera_3D_Model_–_Low_Poly_DSLR/StaticMeshes/15_camera.15_camera";
+	// 非"_C"结尾=单个StaticMesh；镜头已在模型里朝+X。
+	firstPersonMeshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Camera.SM_Weapon_Camera";
 
-	// 3D变换先给估值，后面按模型实际大小在PIE里调。
-	modelScale = 0.2f;
-	attachOffsetX = 0.f;
-	attachOffsetZ = 0.f;
-	backOffsetX = -5.f;
-	backOffsetY = -6.f;
-	backOffsetZ = 0.f;
+	// 模型是真实尺寸，不缩放；挂载偏移是按新模型算的，没在游戏里调过。
+	modelScale = 1.f;
+	attachOffsetX = -7.f;
+	attachOffsetZ = -0.4f;
+	backOffsetX = -5.6f;
+	backOffsetY = -5.6f;
+	backOffsetZ = -6.9f;
 	// 武器HUD(准星/弹药/换弹进度)，Tools/Internal/make_weapon_huds.py生成，见UI/WeaponHudWidget.md。
 	hudWidgetPath = "/Game/Blueprint/UI/Weapon/WBP_CameraHud";
 }

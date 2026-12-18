@@ -376,6 +376,28 @@ void Route::EvaluateRun(const RouteRun& run, float t, float& x, float& y, float&
 	}
 }
 
+void Route::EvaluateLineArc(const RouteLine& line, float arc, float& x, float& y, float& z, float& yaw, float& pitch) const {
+	float total = 0.f;
+	for (const RouteRun& run : line.runs) total += run.length;
+	if (total <= 0.f) return;
+	arc = fmodf(arc, total);
+	if (arc < 0.f) arc += total;
+	for (size_t r = 0; r < line.runs.size(); r++) {
+		const RouteRun& run = line.runs[r];
+		if (arc > run.length && r + 1 < line.runs.size()) { arc -= run.length; continue; }
+		float before = 0.f;
+		for (size_t i = 0; i < run.pieces.size(); i++) {
+			const RoutePiece& piece = run.pieces[i];
+			if (arc <= before + piece.length || i + 1 == run.pieces.size()) {
+				piece.path->Evaluate(max(0.f, min(arc - before, piece.path->length)), x, y, z, yaw, pitch);
+				return;
+			}
+			before += piece.length;
+		}
+		return;
+	}
+}
+
 void Route::FinalizeLine(RouteLine& line) const {
 	line.period = 0.f;
 	for (const RouteRun& run : line.runs) line.period += run.travelTime + mod->dwellSeconds;
@@ -638,17 +660,32 @@ void Route::DriveVehicle(Vehicle* vehicle, const RouteLine& line, float localTim
 	if (!vehicle || !mod || line.runs.empty()) return;
 
 	float t = localTime;
+	float runStartArc = 0.f; // 这一段run的起点在整条线路(一圈)上的弧长
 	for (const RouteRun& run : line.runs) {
 		bool driving = t < run.travelTime;
 		bool dwelling = !driving && t - run.travelTime < mod->dwellSeconds;
-		if (!driving && !dwelling) { t -= run.travelTime + mod->dwellSeconds; continue; }
+		if (!driving && !dwelling) { t -= run.travelTime + mod->dwellSeconds; runStartArc += run.length; continue; }
 
 		float x = 0.f, y = 0.f, z = 0.f, yaw = 0.f, pitch = 0.f;
 		EvaluateRun(run, driving ? t : run.travelTime, x, y, z, yaw, pitch);
 		vehicle->SetTransform(x, y, z, yaw);
 		// 停靠时车身放平；行驶时instantiate/tiltAlongPath的线路跟着路径俯仰。
-		vehicle->SetPitch((driving && (mod->instantiate || mod->tiltAlongPath)) ? pitch : 0.f);
+		const bool tilt = mod->instantiate || mod->tiltAlongPath;
+		vehicle->SetPitch((driving && tilt) ? pitch : 0.f);
 		if (dwelling && outDwellStation) *outDwellStation = run.toStation;
+
+		// 多节车厢：从车头在线路上的弧长往后，每节退transitCarSpacing，沿线路取位姿(跨过run接缝、绕回一圈的起点都行)。
+		const vector<VehicleMod::TransitCar>& cars = vehicle->GetTransitCars();
+		const float spacing = vehicle->GetTransitCarSpacing();
+		if (!cars.empty() && spacing > 0.f) {
+			const float headArc = runStartArc + RunArcAtTime(run, driving ? t : run.travelTime);
+			for (size_t k = 0; k < cars.size(); k++) {
+				Vehicle::CarPose pose;
+				EvaluateLineArc(line, headArc - spacing * static_cast<float>(k + 1), pose.x, pose.y, pose.z, pose.yaw, pose.pitch);
+				if (!tilt) pose.pitch = 0.f;
+				vehicle->SetCarPose(k, pose);
+			}
+		}
 		return;
 	}
 }

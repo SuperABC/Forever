@@ -21,7 +21,7 @@ void BurgerAsset::SetProperty() {
 	milestoneNames = { "asset_burger" };
 	milestoneNames.insert(milestoneNames.end(), extraScripts.begin(), extraScripts.end()); // --script追加的脚本
 	productType = "product_burger"; // 商店按这个Product的零售价卖；使用一次count-1，到0销毁
-	// 掉在地上/摆在房间里时显示的网格。先按模型原始尺寸，PIE里看大小再调meshScale。
-	meshPath = "/Game/3rdParty/BURGER_lowpoly/StaticMeshes/burger_lowpoly.burger_lowpoly";
-	meshScale = 1.f;
+	// 掉在地上/摆在房间里时显示的网格：自己建的模型(真实尺寸，放大1.5倍是为了第三人称看得清)。
+	meshPath = "/Game/Asset/Item/Mesh/SM_Item_Burger.SM_Item_Burger";
+	meshScale = 1.5f;
 }

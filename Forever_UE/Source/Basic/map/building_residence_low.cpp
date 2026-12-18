@@ -3,6 +3,7 @@
 #include "building_residence_low_furnish.h"
 
 #include "building_style.h"
+#include "door_style.h"
 #include "building_yard.h"
 #include "common/utility.h"
 
@@ -119,6 +120,7 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	// 外墙按体块配色，从一楼到屋顶露台的栏板同一种；一楼室外地面：pavement=入户路和门廊，driveway=车库门口的车道，yard=院子，gap和院子同一种。
 	building_style::ApplyInterior(*this, building_style::Interior::Residence);
 	building_style::ApplyScheme(*this, kSchemes);
+	doorSpecs["entrance"] = door_style::Make("SKM_Door_Home"); // 别墅的入户门是单扇实木门，不是公共建筑的双开玻璃门
 	building_style::Set(*this, "pavement", "Flagstone");
 	building_style::Set(*this, "driveway", "OutdoorConcrete");
 	building_style::Set(*this, "yard", "Grass");

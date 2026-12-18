@@ -16,6 +16,9 @@ struct TrackSegment {
 	float x2 = 0.f, y2 = 0.f, z2 = 0.f;
 	std::string mesh;       // 这一段铺的路线资产软路径，空=不铺(飞机/公交/站内直通等)
 	float meshUnit = 0.f;   // mesh沿弧长重复的单位长度(地图单位)
+	// mesh相对这段曲线的横向偏移(地图单位，沿行驶方向的右手侧为正，+Y向南的地图坐标里右手侧=(-dirY, dirX))。
+	// 双线轨道：一条铁轨铺整块双线mesh、偏到两轨中间，另一条不铺(mesh留空)。
+	float meshOffset = 0.f;
 	// 只给mod自己的BuildTrack看(Core不读不存)：true=这一段要沿地形采样(过山抬升/挖隧道)，false=原样保留。
 	bool terrainFollow = false;
 };

@@ -1,14 +1,14 @@
 # 测试(Test)
 
 开发用的测试剧情：开局给你一套装备(背包、手枪、步枪、相机、手雷等)，然后让你直接操控城里一个随机的有家市民，方便马上上手测试各个系统。
-另带一栋用成品模型做的独栋小楼Mohar(测外部mod自带建筑、楼层模板和UE资产)，以及一个迷你UE工程，放测试用的模型、载具蓝图等UE资产。
+另带一栋自己建模的教堂(测外部mod自带建筑、组合、房间、楼层模板和UE资产)，以及一个迷你UE工程，放测试用的模型、载具蓝图等UE资产。
 
 ## 安装
 
 - **dll**：`config.json`的`dll_paths`加上`Test.dll`所在目录(仓库里是`Forever_Mod/Test/Cpp/x64/Release`)。
 - **资源目录**：`resource_paths`加上：
-  - `Forever_Mod/Test/Resource`：测试剧情脚本，以及Mohar小楼的楼层模板(`.layout`)。
-  - `Forever_Mod/Test/UE/Test`：迷你UE工程，里面的插件提供测试用的UE资产(Mohar小楼的模型和材质也在这里)。编辑器里直接用插件目录；打包版的游戏要用它`pak.bat`打出来的pak。
+  - `Forever_Mod/Test/Resource`：测试剧情脚本，以及教堂的楼层模板(`.layout`)。
+  - `Forever_Mod/Test/UE/Test`：迷你UE工程，里面的插件提供测试用的UE资产(教堂的模型和材质也在这里，在插件的`Model`文件夹里)。编辑器里直接用插件目录；打包版的游戏要用它`pak.bat`打出来的pak。
     这个工程没有C++源码、不用编译：里面放的是主工程编好的`Forever`模块(`Scripts/update_forever_binaries.ps1`从主工程拷，`pak.bat`每次自动跑)，所以能打开、cook父类在主程序里的蓝图(载具、特效)。要用主程序的编辑器工具生成的资产(坦克的蓝图和特效)是在主工程的编辑器里生成、直接存进这个工程的插件目录的。做法见`Forever_Mod/README.md`"用mod提供载具(含蓝图)"。
 - **剧情**：
   - `story_scripts`里写`Forever_Mod/Test/Resource/test.script`。
@@ -34,31 +34,31 @@
   - 没有这个占位就什么都不换，脚本原样运行。
   - 要先给装备再操控时，把发装备的步骤写在占位前面。
 
-## `building_mohar` Mohar小楼
+## `building_church` 教堂(还有`component_church`、`room_church_hall`、`room_church_office`)
 
-- **写在**：`building_mods`。
-- **作用**：低密度住宅区里偶尔出现的一栋独栋小楼，外观是一整个成品模型(带台基、室外楼梯和屋顶露台)，地块大小不同时模型会等比缩放放进地块。楼里的房间都是空房，只用来划分范围和让人走进走出，不提供住处。
+- **写在**：`building_mods`写`building_church`，`component_mods`写`component_church`，`room_mods`写`room_church_hall`和`room_church_office`(教堂依赖后三个，缺了会报依赖错误)。
+- **作用**：低密度商业区里偶尔出现的一栋教堂(权重0.15)，外观是一整个自己建的带钟楼的砖砌会堂模型(占地24x15米，一层)，地块够大就按真实尺寸放，不够大水平方向等比缩小。楼里分礼拜堂和办公室两间房，陈设都在模型里，房间只用来划分范围和让人走进走出，不提供住处和工作岗位。
 - **参数**：无专有参数。可用`--seed`。
 - **使用前提**：
-  - 要有低密度住宅区(自动放置只在这种分区里，和别墅一起按权重竞争，出现得不多)。
+  - 要有低密度商业区(自动放置只在这种分区里，和那里的其它建筑一起按权重竞争，出现得不多)。
   - `resource_paths`里要有`Forever_Mod/Test/Resource`(楼层模板)和迷你UE工程(模型)；没有模型时楼只剩房间和导航，看不到外观。
-- **用到的资源**：`Resource/3rdparty_mohar_fg1/fu2/fu3/fu4.layout`(各层的楼层模板)，迷你UE工程插件里的`Mohar`文件夹(模型、材质、贴图)。
-- **署名**："Mohar" by Francesco Coldesina，CC BY 4.0，已修改(https://www.fab.com/listings/caa6e576-14b7-4717-9fa6-6b482ee5828c)。
+- **用到的资源**：`Resource/church_hall_fg.layout`(楼层模板，只有一层)，迷你UE工程插件里的`Model`文件夹(`SM_Landmark_Hall`模型、材质、贴图)。
+- **署名**：模型是自己建的(`Forever_UE/Tools/Internal/Props/fam_landmark.py`)，没有第三方资产。
 
 ## `vehicle_tank` 坦克
 
 - **写在**：`vehicle_mods`。
-- **作用**：一辆可以开的 T-34-85 坦克，种类是卡车：出现在卡车车位里，组织的送货卡车也可能是它(由 AI 驾驶)。
+- **作用**：一辆可以开的中型坦克(自己建模)，种类是`tank`：现在没有车位收这种车，开局不会刷出来，要用脚本或测试代码生成。
 - **怎么开**：靠近选"上车"。W/S 前进/倒车，A/D 转向(停着的时候是原地转，走着的时候是拐弯)，空格刹车，Q 下车。
   上车后右上角显示车速。能浮在水面上，开进深水里也能开(水上最快约 11 公里/小时，转得比陆地慢)。陡坡爬不快，超过约 30 度爬不上去。起步和刹车都比较慢(0 到最高速约 4 秒，全速松开约 2 秒停住)。
   转动镜头，炮塔会慢慢跟过去；按住鼠标右键瞄准(镜头移到炮塔顶上，车体不挡视线，屏幕中心出现准星)；按住 C 自由环视(炮塔停在原处不跟镜头，松开后转回来)；鼠标左键开炮(每 1.5 秒一发)，开炮有后坐力，炮弹落点爆炸并伤到附近的市民。行驶时排气管冒烟。
 - **参数**：无专有参数。可用`--seed`。
 - **使用前提**：
   - `resource_paths`里要有`Forever_Mod/Test/Resource`(开炮脚本`vehicle_tank.script`)和迷你UE工程(模型、蓝图、特效)。没有蓝图时这种车生成不出来，日志里有加载失败的警告。
-  - 地图上要有卡车车位(工业区的仓库、工厂等)。
-- **用到的资源**：`Resource/vehicle_tank.script`；迷你UE工程插件里的`T-34-85`文件夹(`Models`/`Materials`/`Textures`是模型，`Actor`是坦克、轮子、炮弹三个蓝图，`UI`是车速 HUD、准星两个界面蓝图，`Effects`是排气烟和爆炸，`Sound`是开炮声、爆炸声和爆炸声的距离衰减设置；爆炸声离得远会变小，400 米外基本听不见)。
+  - 种类是`tank`，目前没有车位收它，得自己用脚本或代码生成一辆来开。
+- **用到的资源**：`Resource/vehicle_tank.script`；迷你UE工程插件里的`Model`文件夹(`Mesh`/`Material`/`Texture`是自己建的坦克模型和灯罩网格)和`T-34-85`文件夹(文件夹名是沿用的；`Actor`是坦克、轮子、炮弹三个蓝图，`UI`是车速 HUD、准星两个界面蓝图，`Effects`是排气烟和爆炸，`Sound`是开炮声、爆炸声和爆炸声的距离衰减设置；爆炸声离得远会变小，400 米外基本听不见)。
 - **怎么改**：速度、转向力度、炮塔转速、开炮间隔等数值在`UE/Test/Scripts/make_tank_blueprints.py`顶部，改完在**主工程**的编辑器里重跑这个脚本(命令见脚本开头)，再跑`pak.bat`；设计和已知限制见`Cpp/Test/vehicle_tank.md`，模型怎么来的见`UE/Test/Scripts/TANK.md`。
-- **署名**："KCISA - T-34-85" by kcisa，CC BY 4.0，已修改(https://www.fab.com/listings/8aa6220b-b15a-4f90-b614-ee1756230671)。
+- **署名**：模型是自己建的，没有第三方资产。
 
 ## `weapon_rpg` 火箭筒(还有`asset_rpg`、`asset_ammo_rpg`)
 
@@ -67,17 +67,17 @@
 - **怎么用**：`test.script`开局把火箭筒和10发火箭弹放进背包，拖到肩膀上按1/2切换；按住右键瞄准(屏幕中心出现V形标记和测距刻度，右上角显示"弹夹 / 备弹")，左键发射；火箭弹出膛后加速，拖着尾烟，飞远了会下坠(三条刻度从上到下约对应30、185、400米，把刻度对准目标)，撞到东西爆炸并伤到附近的人；R换弹，换弹时屏幕中下方有进度条。
 - **参数**：无专有参数。可用`--seed`。
 - **使用前提**：`resource_paths`里要有`Forever_Mod/Test/Resource`(开火脚本`weapon_rpg.script`)和迷你UE工程(模型、火箭弹蓝图、HUD、声音)；爆炸特效借用坦克的`BP_ShellExplosion`。
-- **用到的资源**：`Resource/weapon_rpg.script`；迷你UE工程插件里的`RPG7`文件夹(`StaticMeshes`/`Materials`/`Textures`是模型，`Actor/BP_RPG7Rocket`是火箭弹，`Effects`是尾烟、尾焰，`Sound`是发射、飞行、爆炸声，`UI`是HUD和准星贴图)。
-- **怎么改**：火箭弹的速度、加速度、下坠、伤害在`UE/Test/Scripts/make_rpg_blueprints.py`顶部，HUD在`make_rpg_hud.py`，改完在**主工程**的编辑器里重跑(命令见脚本开头)，再跑`pak.bat`；模型怎么来的见`split_rpg7.py`、`import_rpg7.py`；设计见`Cpp/Test/weapon_rpg.md`。
-- **署名**：RPG7 by Max3d，Fab 标准许可(个人)，不用署名。
+- **用到的资源**：`Resource/weapon_rpg.script`；迷你UE工程插件里的`Model`文件夹(`SM_Weapon_Rpg`发射器、`SM_Weapon_RpgRocket`火箭弹，自己建的)和`RPG7`文件夹(文件夹名是沿用的；`Actor/BP_RPG7Rocket`是火箭弹，`Effects`是尾烟、尾焰，`Sound`是发射、飞行、爆炸声，`UI`是HUD和准星贴图)。
+- **怎么改**：火箭弹的速度、加速度、下坠、伤害在`UE/Test/Scripts/make_rpg_blueprints.py`顶部，HUD在`make_rpg_hud.py`，改完在**主工程**的编辑器里重跑(命令见脚本开头)，再跑`pak.bat`；模型由主工程`Tools/Internal/Props`的`fam_weapon.py`建模、`import_props.py`导入；设计见`Cpp/Test/weapon_rpg.md`。
+- **署名**：模型是自己建的，没有第三方资产。
 
 ## 第三方资产的来源和许可
 
-这个 mod 带的第三方 UE 资产(Mohar 小楼、T-34-85 坦克、RPG7 火箭筒)的来源、许可和署名清单在`UE/Test/Plugins/Test/Content/SOURCE.md`，加新的第三方资产时在那里补一行。
+这个 mod 没有第三方资产，模型都是自己建的，说明见`UE/Test/Plugins/Test/Content/SOURCE.md`；以后加第三方资产时在那里补一行。
 
 ## 资源文件(`Resource/`)
 
-- `3rdparty_mohar_fg1/fu2/fu3/fu4.layout`：Mohar小楼各层的楼层模板，房间和行人导航按模型实测画的，模型或缩放规则改了要一起改。
+- `church_hall_fg.layout`：教堂的楼层模板(只有一层)，房间和行人导航按模型实测画的，模型或缩放规则改了要一起改。
 - `vehicle_tank.script`：坦克的开炮脚本(坦克蓝图发"fire"事件，这里放音效并生成炮弹)。
 - `weapon_rpg.script`：火箭筒的开火脚本(记开火者、放发射声、生成火箭弹；命中后的结算在火箭弹蓝图里)。
 - `test.script`：测试剧情。开局设好时间流速、发装备，最后一项是`control`占位。

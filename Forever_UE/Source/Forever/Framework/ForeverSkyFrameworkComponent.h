@@ -95,7 +95,7 @@ public:
 	// 满月高悬时的月光照度(lux)，实际值再乘sqrt(月相亮面比例)、月亮高度正弦和天气。太阳落山后由sunLight那盏方向光扮演。
 	// 比真实月光(约0.3 lux)亮得多：夜里有2 lux环境光和曝光下限，真实值叠上去完全看不出来；12 lux时满月夜比无月夜亮约2~3档。
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
-	float moonLux = 12.f;
+	float moonLux = 9.f; // 2026-12-18 用户说月亮偏亮，12→9
 
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
 	FLinearColor moonLightColor = FLinearColor(0.75f, 0.82f, 1.0f);
@@ -106,14 +106,14 @@ public:
 
 	// 月亮圆盘的亮度(材质MoonBrightness)：夜里/白天，按白天系数插值；白天要大得多才在亮天空上看得见。
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
-	float nightMoonBrightness = 20.f;
+	float nightMoonBrightness = 12.f; // 2026-12-18 用户说偏亮，20→12
 
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
 	float dayMoonBrightness = 3000.f;
 
 	// 星星(含银河)亮度(材质StarBrightness)，乘夜晚系数(1-白天系数)，白天看不见。要和nightExposureEV一起调。
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
-	float starBrightness = 8.f;
+	float starBrightness = 4.f; // 2026-12-18 用户说星空偏亮，8→4
 
 	// Lumen的光照刷新速度(引擎默认1，越大越快跟上昼夜/天气变化，也更费)。只管反应速度，不管漏光。
 	UPROPERTY(EditAnywhere, Category = "Sky|Lumen")

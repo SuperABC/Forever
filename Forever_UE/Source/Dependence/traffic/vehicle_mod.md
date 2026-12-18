@@ -2,7 +2,7 @@
 
 ## 职责
 
-`VehicleMod`：一种具体车型的行为/外观定义(比如`SedanArcadeVehicle`/`SedanCicadaVehicle`/`SedanGenericVehicle`三款私家车、`BusVehicle`公交、`TruckVehicle`货车)。
+`VehicleMod`：一种具体车型的行为/外观定义(比如`SedanVehicle`/`HatchbackVehicle`/`SuvVehicle`三款私家车、`BusVehicle`公交、`TruckBoxVehicle`等五款货车)。
 
 ## 关键设计
 
@@ -16,6 +16,7 @@
 - **操控/搭乘**：`boardable`决定线路车辆能否搭乘(UE层`board_vehicle`据此决定能不能上)；`drivable`/`capacity`目前Core和UE层都没有读取——能不能驾驶实际由车辆脚本给不给"驾驶"选项决定。线路车辆运动学地沿线路移动，不接受玩家直接操控。
 - **立方体占位外观**：`sizeX/Y/Z`——线路车没有`blueprintPath`、`transitMeshPath`也为空时，主程序按这个缩放`/Engine/BasicShapes/Cube`。
 - **线路车的外观**(2026-12-13)：有`blueprintPath`就用这个载具蓝图(和停车位里的这种车同一个蓝图，远处运动学、按时刻表走，蓝图指定了线路控制器的在玩家附近打开物理)；没有蓝图时才用**`transitMeshPath`+`meshTransform`**：主程序拼一个只显示这个网格(静态或骨骼网格)、一直运动学的载具，`meshTransform`修正这个网格的缩放和朝向(`yawOffsetDegrees`)，Actor朝向每帧仍由行驶方向决定。只给网格的车主程序不调车灯接口，要有灯就把常亮的灯罩做进网格里(火车就是这样，见`Forever_UE/Tools/Internal/VehicleRig/README.md`"车灯")。
+- **多节车厢**(2026-12-18)：只给网格的线路车可以在`transitCars`里列车头后面拖着的车厢(从前往后，每节一个网格，`reversed`=掉头摆，尾车可直接用车头网格)，相邻两节原点沿轨道相距`transitCarSpacing`(地图单位)。Core在`Route::Update`里从车头在线路上的弧长往后量，每节一个位姿(`Vehicle::GetCarPoses`)；主程序每帧按它摆。火车(`vehicle_train`)是车头+两节中间车厢+尾车。
 - 带存档钩子(含命名计数器)，默认不存任何东西，见`common/mod.md`。
 
 ## 依赖关系

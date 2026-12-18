@@ -1,5 +1,7 @@
 #include "room_meeting.h"
 
+#include "door_style.h"
+
 #include "building_style.h"
 #include "room_furnish.h"
 
@@ -19,9 +21,7 @@ const char* MeetingRoom::GetName() {
 }
 
 void MeetingRoom::SetProperty() {
-	// 占的是residence twin 1/2楼的single房间(门洞标签是"home")，门和住宅一样用读卡器门。
-	doorSpecs["home"].mesh = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/SKM_door_with_cardreader.SKM_door_with_cardreader";
-	doorSpecs["home"].animClass = "/Game/3rdParty/Door_with_cardreader/StaticMeshes/ABP_Door.ABP_Door_C";
+	door_style::Register(doorSpecs); // 门洞标签 -> 门，见door_style.h
 }
 
 // 礼堂式会议室：讲台和投影幕在最里面，成排座椅朝讲台，侧边长桌放茶水。摆法用共用布局库(room_furnish.md)，坐标是"门朝向坐标系"：主门在y=0，y往里。

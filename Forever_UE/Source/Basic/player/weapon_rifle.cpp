@@ -26,20 +26,20 @@ void RifleWeapon::SetProperty() {
 	magazineCapacity = 30;
 	reloadDuration = 1.5f;
 
-	firstPersonMeshPath = "/Game/3rdParty/Weapons_Free/Meshes/Actors/AC_rifle_001.AC_rifle_001_C";
+	firstPersonMeshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Rifle.SM_Weapon_Rifle";
 
-	// 资源包的步枪模型约226cm长，缩放到约90cm。
-	modelScale = 0.4f;
+	// 模型是真实尺寸(长90cm)，不缩放。
+	modelScale = 1.f;
 
 	// 瞄准锚点/背枪锚点(枪托)在Core给的基础位置上的微调(不填=基础位置)，见weapon_mod.h。
 	// 只调这两个，不用anchorOffset。
-	attachOffsetX = 0.f;
-	attachOffsetZ = 0.f;
-	backOffsetX = -5.f;
-	backOffsetY = 4.f;
-	backOffsetZ = 0.f;
-	muzzleOffsetX = 44.f;
-	muzzleOffsetZ = 11.f;
+	attachOffsetX = -22.7f;
+	attachOffsetZ = 7.8f;
+	backOffsetX = -7.2f;
+	backOffsetY = -4.f;
+	backOffsetZ = -32.4f;
+	muzzleOffsetX = 90.f;
+	muzzleOffsetZ = 3.25f;
 
 	// 后坐力比手枪重、范围更宽：全自动连发时准心明显上爬，需要玩家主动压枪。
 	recoilPitchMin = 0.8f;

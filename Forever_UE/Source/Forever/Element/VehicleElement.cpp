@@ -186,13 +186,37 @@ void AVehicleElement::SetupMeshOnly(Vehicle* inVehicle)
 		yawOffset = 0.f;
 		body = component;
 	}
-	// 只显示，不参与碰撞查询(同原来的运动学线路车)；可搭乘的车由Init里的触发盒负责靠近检测。
-	body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// 只做查询碰撞(挡人、挡子弹、挡镜头)，不参与物理模拟：车身每帧被直接摆位置，物理碰撞会把别的物体弹飞。
+	// 可搭乘的车由Init里的触发盒负责靠近检测。弹簧臂的探测忽略自己这个Actor，坐在车上镜头不会被车身挡。
+	body->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+	body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	body->SetCanEverAffectNavigation(false);
 	body->SetupAttachment(carMesh);
 	body->SetRelativeRotation(FRotator(0.f, yawOffset, 0.f));
 	body->SetRelativeScale3D(scale);
 	meshOnlyBody = body;
+
+	// 车头后面拖着的车厢：每节一个只显示的静态网格，挂在根上，位置每帧按Core算的位姿摆(Tick)。
+	const std::vector<VehicleMod::TransitCar>& cars = inVehicle->GetTransitCars();
+	for (int32 k = 0; k < static_cast<int32>(cars.size()); k++) {
+		UStaticMesh* carMeshAsset = LoadObject<UStaticMesh>(nullptr, UTF8_TO_TCHAR(cars[k].meshPath.c_str()));
+		if (!carMeshAsset) {
+			UE_LOG(LogTemp, Warning, TEXT("AVehicleElement::SetupMeshOnly: 加载车厢网格失败: %s"), UTF8_TO_TCHAR(cars[k].meshPath.c_str()));
+			continue;
+		}
+		UStaticMeshComponent* car = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("TransitCar%d"), k));
+		car->SetStaticMesh(carMeshAsset);
+		car->SetCollisionProfileName(TEXT("BlockAllDynamic")); // 同车头：只做查询碰撞
+		car->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		car->SetCanEverAffectNavigation(false);
+		car->SetupAttachment(carMesh);
+		car->SetRelativeScale3D(scale);
+		car->SetUsingAbsoluteLocation(true); // 每节自己沿轨道走，不跟着车头的变换
+		car->SetUsingAbsoluteRotation(true);
+		carBodies.Add(car);
+		carYawOffsets.Add(yawOffset + (cars[k].reversed ? 180.f : 0.f));
+		carReversed.Add(cars[k].reversed);
+	}
 
 	// 搭乘视角：绕模型顶面中心转，臂长按模型大小。
 	const FBoxSphereBounds bounds = body->CalcBounds(body->GetRelativeTransform());
@@ -980,6 +1004,15 @@ void AVehicleElement::Tick(float DeltaTime)
 		vehicle->GetTransform(x, y, z, yaw);
 		SetActorLocationAndRotation(FVector(x, y, z) * 1000.f, FRotator(vehicle->GetPitch(), yaw, 0.f),
 			false, nullptr, ETeleportType::TeleportPhysics);
+		// 后面的车厢：Core沿线路往后量好的位姿(地图单位)。
+		const std::vector<Vehicle::CarPose>& poses = vehicle->GetCarPoses();
+		for (int32 k = 0; k < carBodies.Num() && k < static_cast<int32>(poses.size()); k++) {
+			if (!carBodies[k]) continue;
+			const Vehicle::CarPose& pose = poses[k];
+			// 掉头摆的车厢(朝向+180)，俯仰绕的是转过来的横轴，符号要反过来，否则上坡时车厢往反方向倾斜。
+			const float pitch = carReversed[k] ? -pose.pitch : pose.pitch;
+			carBodies[k]->SetWorldLocationAndRotation(FVector(pose.x, pose.y, pose.z) * 1000.f, FRotator(pitch, pose.yaw + carYawOffsets[k], 0.f));
+		}
 		// 人物胶囊对载具是重叠不是阻挡，挡人全靠PushNearbyCharacters。远处几十辆线路车每帧都做一次重叠查询太贵，
 		// 只在玩家步行的人物靠近时推(不推的话停站的飞机/火车人能直接穿过去)。
 		if (IsPlayerCharacterNear()) PushNearbyCharacters();

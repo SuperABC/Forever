@@ -2,7 +2,7 @@
 
 ## 职责
 
-`TankVehicle`(`vehicle_tank`)：一辆可驾驶的 T-34-85 坦克，用来验证"一个复杂载具完全由外部 mod 提供"(2026-12-10)。主程序(Core 和 UE)里没有任何坦克专用的代码：模型、操控逻辑、炮弹、特效都在 Test 里，主程序只提供通用能力(载具基类的统一操控事件和驱动接口、蓝图直接执行 Change、任意 Actor 的 `spawn_actor`/`spawn_effect`)。
+`TankVehicle`(`vehicle_tank`)：一辆可驾驶的中型坦克(自己建模，原来是 T-34-85 的下载模型)，用来验证"一个复杂载具完全由外部 mod 提供"(2026-12-10)。主程序(Core 和 UE)里没有任何坦克专用的代码：模型、操控逻辑、炮弹、特效都在 Test 里，主程序只提供通用能力(载具基类的统一操控事件和驱动接口、蓝图直接执行 Change、任意 Actor 的 `spawn_actor`/`spawn_effect`)。
 
 ## 放在哪
 
@@ -10,13 +10,13 @@
 |---|---|
 | mod 类(只填蓝图路径、尺寸、下车点、脚本名) | `Forever_Mod/Test/Cpp/Test/vehicle_tank.{h,cpp}`，编进 `Test.dll`，`mod_test.cpp` 里注册 |
 | 开炮脚本 | `Forever_Mod/Test/Resource/vehicle_tank.script` |
-| 模型、材质、贴图、物理资产 | Test 迷你工程插件 `/Test/T-34-85/{Models,Materials,Textures}`，流程见 `UE/Test/Scripts/TANK.md` |
+| 模型、材质、贴图 | Test 迷你工程插件 `/Test/Model/{Mesh,Material,Texture}`：坦克骨骼网格 `SKM_Tank_Medium`(168 根骨骼，另有 4 根座位定位骨 `seat_driver`、`seat_passenger_1..3`)、灯罩 `SM_Tank_Medium_Lamps`；主工程 `Tools/Internal/Props` 的 `fam_*.py` 建模、`import_props.py`/`import_rigs.py`(`PROPS_PROJECT=test`)导入，流程见 `UE/Test/Scripts/TANK.md` |
 | 蓝图、特效、音效 | `/Test/T-34-85/Actor/{BP_TankElement,BP_TankWheel,BP_TankShell}`、`/Test/T-34-85/Effects/{NS_Exhaust,NS_ShellFlash,NS_ShellSmoke,BP_ShellExplosion}`、`/Test/T-34-85/Sound/{tank_fire,tank_explosion}`，全部由 `UE/Test/Scripts/make_tank_blueprints.py` 生成(在主工程的编辑器里跑，资产直接存进 Test 的插件目录) |
 
 ## 关键设计
 
 - **显示名**：`GetDisplay()`返回"坦克"，给玩家看(对话历史里option_dialog分组的标题，经`Vehicle::GetDisplayName`)。
-- **种类是 `truck`**(`GetCategory`)：出现在卡车车位里，组织的送货卡车也会随机抽到它，这时由主程序的 AI 驾驶。
+- **种类是 `tank`**(`GetCategory`，2026-12-18 从 `truck` 改)：现在没有任何车位收 `tank`，所以开局不会刷出来，组织的送货卡车也抽不到它；等做出军事基地再往里放。要在游戏里看到它，暂时得用脚本或测试代码生成。
 - **mod 类不含操控逻辑**：`SetProperty` 只写 `blueprintPath`、包围盒尺寸、下车点(车体左侧)、`milestoneNames = { "vehicle_basic", "vehicle_tank" }`(前者是主程序自带的"上车"等选项，后者是本 mod 的开炮脚本)。怎么开是蓝图决定的。
 - **坦克蓝图 `BP_TankElement`**(父类主程序的 `AVehicleElement`，事件图 240 个节点，全部由脚本生成)：
   - **轮子**：每侧 5 个负重轮参与物理(`BP_TankWheel`：不跟转向输入摆、不用 Chaos 引擎、侧向抓地力调低)，诱导轮和主动轮悬空不进物理。`WheelSetups` 的前 4 个是最前、最后两对(主程序的 AI 用它们算轴距)。
@@ -47,7 +47,7 @@
 - **音效**：`tank_fire`(开炮)、`tank_explosion`(炮弹爆炸)是 Test 自己合成的(`UE/Test/Scripts/make_tank_sounds.py`，numpy)，在 `vehicle_tank.script` 和炮弹蓝图的 `ApplyChange` 里用 `sound_effect` 播。一开始借用的是主程序的 `rocket_launch`/`rocket_explosion`，用户反映听不到：引擎确实播了，但 `rocket_explosion` 约 97% 的能量在 120Hz 以下，小音箱放不出来，`rocket_launch` 是一段气流声。新的两个把能量放在 150Hz~3kHz。
   - **爆炸声是 3D 的，开炮声是 2D 的**：脚本的 `sound_effect` 只是"在某个位置播放"，音效资产带了衰减设置(`USoundAttenuation`)引擎才按听者(相机)到声源的距离衰减并做左右声道定位，不带就是 2D、多远都一样响(主程序现有的枪声、手雷声都没带，所以都是 2D)。`tank_explosion` 配了 `/Test/T-34-85/Sound/SA_TankExplosion`：离爆心 20 米内原音量，之后按"自然声音"模型衰减到 400 米处 -50 分贝；实跑时引擎算出的音量倍率是 50 米 0.65、100 米 0.32、200 米 0.07、400 米 0.004。数值在 `make_tank_blueprints.py` 的 `EXPLOSION_ATTENUATION`。要让别的音效变 3D，同样给那个资产配衰减设置即可，不用改脚本和主程序。借用的主程序/引擎内容只剩引擎的默认粒子材质和基本球体。
 - **可调参数**都在 `make_tank_blueprints.py` 顶部，生成成蓝图变量的默认值：质量、最高/倒车速度、转向量、驱动增益和扭矩上限、炮塔/炮管角速度和俯仰范围、开炮间隔、后坐力大小和持续时间、平时和瞄准时的相机位置等。在编辑器里直接改蓝图变量也行，但重新跑脚本会改回脚本里的值。
-- **车灯**(2026-12-13)：坦克蓝图里有灯罩组件 `Lamps`(前装甲两个大灯玻璃，`/Test/T-34-85/Models/SM_T34_Lamps`，由主工程 `Forever_UE/Tools/Internal/VehicleRig/set_vehicle_lights.py` 从模型里拆出来建)和两盏 SpotLight `HeadLightL/R`(默认隐藏、不投影)；`SetLightBrightness` 事件里写灯罩亮度、亮着且不是运动学时开 SpotLight，同主工程其它载具(`VehicleElement.md`"车灯")。位置和光强在 `make_tank_blueprints.py` 顶部。
+- **车灯**(2026-12-13)：坦克蓝图里有灯罩组件 `Lamps`(前装甲两个大灯玻璃，`/Test/Model/Mesh/SM_Tank_Medium_Lamps`，是单独建的网格，不再由 `set_vehicle_lights.py` 从模型里拆)和两盏 SpotLight `HeadLightL/R`(默认隐藏、不投影)；`SetLightBrightness` 事件里写灯罩亮度、亮着且不是运动学时开 SpotLight，同主工程其它载具(`VehicleElement.md`"车灯")。位置和光强在 `make_tank_blueprints.py` 顶部。
 
 ## 验证(2026-12-10)
 
@@ -67,7 +67,7 @@
 - **特效外观很简单**：排气是一团团白灰色的烟，爆炸是一团橙色火光加一团淡烟；排气只有开/关，不随油门渐变。烟在画面里偏白(粒子材质是发亮的，做不出深色的烟)。
 - **音效是合成的占位音**，没有人实际听过效果好不好。爆炸声的衰减距离是估的；开炮声没有衰减(别的坦克开炮和自己开炮一样响，目前只有玩家会开炮)。
 - 特效用的引擎默认粒子材质不在 Test 的 pak 里，靠主程序的包里有(主程序的雨雪也用它)。
-- **车体比卡车宽**(3.4 米对 2.3 米)：停在卡车车位里可能压到相邻车位的线。
+- **车体比卡车宽**(3.2 米对 2.3 米，`vehicle_tank.cpp` 的 size 是 634x320x262)：停在卡车车位里可能压到相邻车位的线。
 
 ## 依赖关系
 

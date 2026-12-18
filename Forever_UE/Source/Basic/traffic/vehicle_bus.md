@@ -15,7 +15,7 @@
 
 ### BusVehicle
 
-`sizeX/Y/Z`=786/312/347(PAZ_652包围盒)，`blueprintPath`=`/Game/3rdParty/PAZ_652/Actor/BP_BusElement.BP_BusElement_C`(停车场驾驶和线路公交共用：线路上远处运动学、近处物理段，不再给`transitMeshPath`；这个蓝图的`Line Controller Class`要选`BusController`，否则线路公交不切物理)，`milestoneNames={"vehicle_bus"}`，`exitOffset`=(250,250,100)(右侧前门)，`drivable`/`boardable`=true。`capacity=30`。
+`sizeX/Y/Z`=1051/250/312(车身包围盒，不含后视镜)，`blueprintPath`=`/Game/Asset/Vehicle/Actor/BP_Bus_City.BP_Bus_City_C`；模型是自己建的城市公交(`Tools/Internal/Props/fam_truck.py`：低地板、右侧前门和中门、23个座位定位骨`seat_passenger_N`和6个站位`stand_N`，供以后把乘客放进车里)，蓝图由`Tools/Internal/Props/make_vehicle_actors.py`生成(停车场驾驶和线路公交共用：线路上远处运动学、近处物理段，不再给`transitMeshPath`；这个蓝图的`Line Controller Class`要选`BusController`，否则线路公交不切物理)，`milestoneNames={"vehicle_bus"}`，`exitOffset`=(250,250,100)(右侧前门)，`drivable`/`boardable`=true。`capacity=30`。
 
 ## 参数
 - `--script a,b`：额外挂的剧情脚本(文件名不带扩展名，按`resource_paths`查找)，构造时用`ModArgs::GetList("script")`读进`extraScripts`，`SetProperty()`里追加到`milestoneNames`后面(原有脚本不变)。约定见`Source/Dependence/common/mod.md`"约定参数"。例：新手教学`config_tutorial.json`给它挂中继脚本，把只发给本实体脚本的事件用`global_message`转给主线。

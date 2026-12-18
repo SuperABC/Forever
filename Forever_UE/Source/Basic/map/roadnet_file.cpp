@@ -24,11 +24,11 @@
 #define PIER_RADIUS 0.2f
 
 // 行道树/路灯的"default" tag资产，和roadnet_checkboard.cpp完全一致(两个mod互不include，常量各抄一份)。
-#define TREE_MESH_PATH "/Game/3rdParty/Mossy_Tree/StaticMeshes/mossy-tree.mossy-tree"
-#define TREE_SCALE 0.6f
+#define TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Street.SM_Tree_Street" // 自制行道树(高8米)，见plant_style.h
+#define TREE_SCALE 1.f
 #define TREE_SPACING 1.f
 #define TREE_SIDEWALK_RATIO 0.25f
-#define LAMP_BLUEPRINT_PATH "/Game/3rdParty/Stylized_street_light/Actor/BP_StreetLight.BP_StreetLight_C"
+#define LAMP_BLUEPRINT_PATH "/Game/Asset/Roadnet/Lamp/BP_StreetLamp.BP_StreetLamp_C"
 #define LAMP_SPACING 1.5f
 #define LAMP_SIDEWALK_RATIO 0.9f
 #define LAMP_YAW_OFFSET 0.f

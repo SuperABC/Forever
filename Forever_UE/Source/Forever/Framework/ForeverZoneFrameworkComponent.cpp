@@ -3,6 +3,7 @@
 #include "Element/AnimatedDecoration.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
+#include "map/zone_mod.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/BoxComponent.h"
@@ -66,6 +67,9 @@ void UForeverZoneFrameworkComponent::GenerateZones(Map* inMap) {
 			BuildWallSegment(wall, *zone);
 		}
 		// Zone数量级不大(远小于Room)，碰撞盒直接挂在这个组件的单例owner上，不需要per-zone的Actor，常驻不随LOD增删。
+		if (const ZoneMod* zoneMod = zone->GetMod()) {
+			for (const ZoneInternalRoadSpec& road : zoneMod->internalRoads) BuildInternalRoad(road, *zone);
+		}
 		BuildCollisionBox(zone);
 		BuildDecorations(*zone);
 		BuildGround(*zone);
@@ -360,6 +364,34 @@ void UForeverZoneFrameworkComponent::BuildWallSegment(const ZoneWallSpec& wall, 
 
 		FTransform xform(worldFwd.Rotation(), mid, FVector(scaleAlong, 1.f, 1.f));
 		ism->AddInstance(xform);
+	}
+}
+
+void UForeverZoneFrameworkComponent::BuildInternalRoad(const ZoneInternalRoadSpec& road, const Zone& zone) {
+	if (road.mesh.empty() || road.meshUnit <= 0.f || road.meshWidth <= 0.f) return;
+	UInstancedStaticMeshComponent* ism = GetOrCreateWallISM(road.mesh);
+	if (!ism) return;
+	const float dx = road.x2 - road.x1, dy = road.y2 - road.y1;
+	const float length = FMath::Sqrt(dx * dx + dy * dy);
+	if (length <= 1e-4f) return;
+	// 分块：每块长度夹在[0.75,1.5]×meshUnit之内(同BuildWallSegment)，横向按路宽缩放。
+	int nLow = FMath::CeilToInt(length / (1.5f * road.meshUnit));
+	int nHigh = FMath::FloorToInt(length / (0.75f * road.meshUnit));
+	int n = (nLow <= nHigh && nLow > 0) ? FMath::Clamp(FMath::RoundToInt(length / road.meshUnit), nLow, nHigh) : FMath::Max(1, FMath::RoundToInt(length / road.meshUnit));
+	const float scaleAlong = (length / n) / road.meshUnit;
+	const float scaleAcross = road.width > 0.f ? road.width / road.meshWidth : 1.f;
+	// 局部坐标(原点在园区中心)转世界，同BuildWallSegment/Map::ZoneLocalToWorld。
+	const float rot = zone.GetRotation();
+	const float cosR = FMath::Cos(rot), sinR = FMath::Sin(rot);
+	const FVector worldFwd(dx / length * cosR - dy / length * sinR, dx / length * sinR + dy / length * cosR, 0.f);
+	for (int k = 0; k < n; k++) {
+		const float t = (k + 0.5f) / n;
+		const float lx = road.x1 + dx * t, ly = road.y1 + dy * t;
+		const float wx = zone.GetPosX() + lx * cosR - ly * sinR;
+		const float wy = zone.GetPosY() + lx * sinR + ly * cosR;
+		// 路面放在园区铺地的顶面上(ZONE_GROUND_TOP，比地块高20厘米)，不然会被铺地盖住。
+		const FVector mid(wx * ZONE_WORLD_SCALE, wy * ZONE_WORLD_SCALE, ZONE_GROUND_TOP + zone.GetGroundZ() * ZONE_WORLD_SCALE);
+		ism->AddInstance(FTransform(worldFwd.Rotation(), mid, FVector(scaleAlong, scaleAcross, 1.f)));
 	}
 }
 

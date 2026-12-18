@@ -16,7 +16,7 @@ class FOREVER_API UWeaponHudWidget : public UModWidget
 	GENERATED_BODY()
 
 public:
-	// 正在用这把武器瞄准(按住右键)。投掷物瞄准不算。
+	// 正在用这把武器瞄准(按住右键)、且HUD该画准星：投掷物瞄准不算；从枪自己的瞄具看(AForeverCharacter::IsLookingThroughSight)也不算，那时准星就是枪上的瞄具。
 	UFUNCTION(BlueprintPure, Category = "Forever|Weapon")
 	bool IsAiming() const;
 

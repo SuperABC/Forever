@@ -19,4 +19,7 @@ void RpgWeaponAsset::SetProperty() {
 	weapon = true;
 	weaponType = "weapon_rpg";
 	milestoneNames = { "asset_test" }; // 测试脚本：捡起/获得/扣除/丢弃选项，见Resource/Story/asset_test.script
+	// 掉在地上时显示的网格：火箭筒自己的模型(真实尺寸)。
+	meshPath = "/Test/Model/Mesh/SM_Weapon_Rpg.SM_Weapon_Rpg";
+	meshScale = 1.f;
 }

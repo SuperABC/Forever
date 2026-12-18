@@ -7,7 +7,7 @@
 ## 关键设计
 
 - `mobility=Object`、重量7、体积12(比狙击枪更重更大)；`milestoneNames={"asset_test"}`(同其它武器资产)。
-- 模型来自`WeaponMod`(`weapon_rpg`)，资产本身没有`meshPath`。
+- 掉在地上显示自己建的`/Test/Model/Mesh/SM_Weapon_Rpg`(`meshPath`，`meshScale=1`)，和`weapon_rpg`手上用的是同一个网格。
 - `GetName()`必须全局唯一：`GetType()`+id现拼，计数器存档见`Dependence/common/mod.md`。
 
 ## 依赖关系

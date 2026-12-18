@@ -779,7 +779,7 @@ namespace {
 			w.F32(seg.c1x); w.F32(seg.c1y); w.F32(seg.c1z);
 			w.F32(seg.c2x); w.F32(seg.c2y); w.F32(seg.c2z);
 			w.F32(seg.x2); w.F32(seg.y2); w.F32(seg.z2);
-			w.Str(seg.mesh); w.F32(seg.meshUnit);
+			w.Str(seg.mesh); w.F32(seg.meshUnit); w.F32(seg.meshOffset);
 		}
 	}
 	vector<TrackSegment> ReadSegments(ByteReader& r) {
@@ -789,7 +789,7 @@ namespace {
 			seg.c1x = r.F32(); seg.c1y = r.F32(); seg.c1z = r.F32();
 			seg.c2x = r.F32(); seg.c2y = r.F32(); seg.c2z = r.F32();
 			seg.x2 = r.F32(); seg.y2 = r.F32(); seg.z2 = r.F32();
-			seg.mesh = r.Str(); seg.meshUnit = r.F32();
+			seg.mesh = r.Str(); seg.meshUnit = r.F32(); seg.meshOffset = r.F32();
 		}
 		return segments;
 	}

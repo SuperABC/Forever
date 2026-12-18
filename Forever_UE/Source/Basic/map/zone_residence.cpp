@@ -1,6 +1,7 @@
 #include "zone_residence.h"
 
 #include "building_style.h"
+#include "door_style.h"
 #include "building_yard.h"
 #include "common/utility.h"
 
@@ -12,10 +13,18 @@ using namespace std;
 // 园区树的配置(先给默认值，看过效果再调)。坐标都按"朝北"(大门在北边、quad
 // 局部y=0那条边)写，Core按园区实际大门方向旋转，见feature.h的TreeRequests。
 // 树：沿四面栅栏内侧ZONE_TREE_INSET处每ZONE_TREE_SPACING一棵，大门开口两侧各再让出半个间距。
-#define ZONE_TREE_MESH_PATH "/Game/3rdParty/Mossy_Tree/StaticMeshes/mossy-tree.mossy-tree"
-#define ZONE_TREE_SCALE 0.6f
+#define ZONE_TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Ginkgo.SM_Tree_Ginkgo" // 围墙内侧一圈银杏，见plant_style.h
+#define ZONE_TREE_SCALE 1.f
 #define ZONE_TREE_SPACING 1.f
 #define ZONE_TREE_INSET 0.5f
+
+// 园区装饰：中间的步道(人行内部道路)用自制路面，大门里一间门卫亭，步道两侧庭院灯。
+#define PATH_WIDTH 0.4f   // 步道宽(地图单位，4米)
+#define PATH_MESH "/Game/Asset/Zone/Mesh/SM_Zone_Path.SM_Zone_Path"            // 一块长2米、宽3米
+#define GATEHOUSE_MESH "/Game/Asset/Zone/Mesh/SM_Zone_GateHouse.SM_Zone_GateHouse" // 2.5米见方，门朝+X
+#define GATEHOUSE_SIZE 0.25f
+#define LAMP_MESH "/Game/Asset/Room/Mesh/YardLamp.YardLamp"
+#define LAMP_SPACING 1.5f
 
 int ResidenceZone::count = 0;
 
@@ -107,6 +116,7 @@ void ResidenceZone::Layout(int direction, const Quad& quad,
 	float gateWidth = GATE_WIDTH;
 	float gateMargin = (side - gateWidth) / 2.f;
 
+	trees = TreeRequests();
 	walls.clear();
 	gates.clear();
 	internalRoads.clear();
@@ -119,10 +129,8 @@ void ResidenceZone::Layout(int direction, const Quad& quad,
 	gate.marginStart = gateMargin;
 	gate.marginEnd = gateMargin;
 	gate.depth = WALL_DEPTH;
-	// 园区大门：骨骼动画双开门(Historic_Medieval_Church_Ruin_Gate_Metal_Fence_01_xjurfet，两扇拼成一个骨骼网格，见DoorAnimInstance.md)。
-	gate.door.mesh = "/Game/3rdParty/Historic_Medieval_Church_Ruin_Gate_Metal_Fence_01_xjurfet/StaticMeshes/SKM_Gate.SKM_Gate";
-	gate.door.animClass = "/Game/3rdParty/Historic_Medieval_Church_Ruin_Gate_Metal_Fence_01_xjurfet/StaticMeshes/ABP_Gate.ABP_Gate_C";
-	gate.door.heightScale = 2.0f; // 高度缩放直接取2倍网格原高(不跟随宽度)
+	// 园区大门：自制的铁艺双开门(door_style.h)。
+	gate.door = door_style::Gate();
 	gates.push_back(gate);
 
 	// 四个方向的进深统一都是WALL_DEPTH，每条边贴墙角的一端缩进也统一都是WALL_DEPTH，
@@ -180,7 +188,11 @@ void ResidenceZone::Layout(int direction, const Quad& quad,
 		road.x2 = 0.f; road.y2 = halfY;
 	}
 	road.isVehicle = false;
-	road.width = access.width;
+	road.width = PATH_WIDTH;
+	// 路面：自制的园区步道(石板错缝铺、两边路缘石，Tools/Internal/Props/fam_infra.py)，一块长2米宽3米，横向按路宽拉。
+	road.mesh = "/Game/Asset/Zone/Mesh/SM_Zone_Path.SM_Zone_Path";
+	road.meshUnit = 0.2f;
+	road.meshWidth = 0.3f;
 	internalRoads.push_back(road);
 
 	// 内部道路把园区分成两半，每半一栋building_residence_middle(园区只有人行内部道路，没有车行出入口，所以不用带地下车库的高密度wing/twin；Basic层文件间不能互相include，所以写
@@ -222,9 +234,37 @@ void ResidenceZone::Layout(int direction, const Quad& quad,
 	const float turn = buildingA.relativeRotation, across = buildingAcross * cosf(turn) + buildingAlong * sinf(turn), along = buildingAlong * cosf(turn) + buildingAcross * sinf(turn);
 	const float edge = ZONE_TREE_INSET + 0.2f, road2 = GATE_WIDTH * 0.5f + 0.1f;
 	const float y0 = (depth - along) * 0.5f - 0.1f, y1 = (depth + along) * 0.5f + 0.1f, margin = (width * 0.5f - across) * 0.5f - 0.1f;
-	yard::Decorate(*this, width, depth, {
+	std::vector<yard::KeepOut> keep = {
 		{ 0.f, 0.f, width, edge }, { 0.f, depth - edge, width, depth }, { 0.f, 0.f, edge, depth }, { width - edge, 0.f, width, depth },
-		{ width * 0.5f - road2, 0.f, width * 0.5f + road2, depth }, { margin, y0, width - margin, y1 } }, yard::Style::Garden);
+		{ width * 0.5f - road2, 0.f, width * 0.5f + road2, depth }, { margin, y0, width - margin, y1 } };
+
+	// 园区装饰(朝北坐标：原点在园区西北角、大门在北边正中，地图单位)。摆件和步道比地块高0.02(园区铺地的顶面)。
+	auto put = [this](const char* mesh, float x, float y, float yaw, float scaleX, float scaleY) {
+		DecorationSpec spec;
+		spec.meshPath = mesh;
+		spec.position = PointParams{ 0.f, x, 0.f, y };
+		spec.z = 0.02f;
+		spec.yaw = yaw;
+		spec.scaleX = scaleX;
+		spec.scaleY = scaleY;
+		spec.outdoor = true;
+		AddDecoration(spec);
+	};
+	const float cx = width * 0.5f;
+	// 门卫亭：大门里面、开口东侧，门朝步道。
+	const float boothX = cx + GATE_WIDTH * 0.5f + 0.15f + GATEHOUSE_SIZE * 0.5f, boothY = WALL_DEPTH + 0.05f + GATEHOUSE_SIZE * 0.5f;
+	put(GATEHOUSE_MESH, boothX, boothY, 180.f, 1.f, 1.f);
+	keep.push_back({ boothX - GATEHOUSE_SIZE * 0.5f - 0.05f, 0.f, boothX + GATEHOUSE_SIZE * 0.5f + 0.05f, boothY + GATEHOUSE_SIZE * 0.5f + 0.1f });
+	// 只铺园区mod声明的内部道路(中间的步道)；楼门口到步道不另铺路面(2026-12-18 用户定)。
+	const float pathEdge = PATH_WIDTH * 0.5f;
+	// 庭院灯：沿步道两侧交替，每LAMP_SPACING一盏，让开门卫亭。
+	int lampIndex = 0;
+	for (float y = edge + 0.3f; y < depth - edge; y += LAMP_SPACING, lampIndex++) {
+		const float x = cx + (lampIndex % 2 == 0 ? 1.f : -1.f) * (pathEdge + 0.08f);
+		put(LAMP_MESH, x, y, 0.f, 1.f, 1.f);
+		keep.push_back({ x - 0.05f, y - 0.05f, x + 0.05f, y + 0.05f });
+	}
+	yard::Decorate(*this, width, depth, keep, yard::Style::Garden);
 }
 
 void ResidenceZone::LayoutTrees(int direction, const Quad& quad,
@@ -232,7 +272,7 @@ void ResidenceZone::LayoutTrees(int direction, const Quad& quad,
 	// 按朝北坐标(大门在北边y=0，原点在quad西北角，+X东+Y南)沿四面栅栏内侧种树，Core按大门方向
 	// 旋转。位置用PointParams的ratio+offset：ratio=0/1对应西(北)/东(南)边，offset是离边的距离。
 	constexpr float GATE_WIDTH = 0.8f; // 同Layout()的大门开口宽(地图单位)
-	trees = TreeRequests();
+	// 不清空trees：Layout()里院子布置已经种了观赏树(building_yard)，这里接着加围墙内侧那一圈。
 	// 朝北坐标系里大门所在的边(北边)长度side、南北方向深度depth：大门朝西/东时和quad的X/Y互换。
 	const bool gateAlongY = (direction == FACE_WEST || direction == FACE_EAST);
 	const float side = gateAlongY ? quad.GetSizeY() : quad.GetSizeX();
@@ -256,5 +296,6 @@ void ResidenceZone::LayoutTrees(int direction, const Quad& quad,
 	float gateClear = GATE_WIDTH * 0.5f + spacing * 0.5f;
 	float northSegment = side * 0.5f - gateClear - inset - spacing;
 	addLine({ 0.f, inset + spacing, 0.f, inset }, { 0.5f, -gateClear, 0.f, inset }, northSegment);
-	addLine({ 0.5f, gateClear, 0.f, inset }, { 1.f, -inset - spacing, 0.f, inset }, northSegment);
+	// 大门东侧有门卫亭(Layout里摆的，占开口外0.15~0.4)，这一段再让出一个门卫亭的宽度。
+	addLine({ 0.5f, gateClear + GATEHOUSE_SIZE + 0.15f, 0.f, inset }, { 1.f, -inset - spacing, 0.f, inset }, northSegment - GATEHOUSE_SIZE - 0.15f);
 }

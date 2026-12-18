@@ -18,4 +18,7 @@ void CameraWeaponAsset::SetProperty() {
 	size = 3.0f;
 	weapon = true;
 	weaponType = "weapon_camera";
+	// 掉在地上/摆在房间里时显示的网格：武器自己的模型(真实尺寸)。
+	meshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Camera.SM_Weapon_Camera";
+	meshScale = 1.f;
 }

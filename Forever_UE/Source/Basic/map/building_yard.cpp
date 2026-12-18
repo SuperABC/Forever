@@ -1,6 +1,7 @@
 #include "building_yard.h"
 
 #include "building_yard_paths.h"
+#include "plant_style.h"
 #include "room_furniture_catalog.h"
 
 #include "common/utility.h"
@@ -41,18 +42,19 @@ namespace {
 	class Planner {
 	public:
 		using Emit = function<void(const DecorationSpec&)>;
+		using EmitTree = function<void(const PointParams&, float, const std::string&)>; // 种一棵树：地块朝北坐标
 
 		// 园区：整块地减去keep。
-		Planner(float width, float depth, const vector<yard::KeepOut>& keep, yard::Style style, float density, Emit emit)
-			: emit(std::move(emit)), style(style), density(density) {
+		Planner(float width, float depth, const vector<yard::KeepOut>& keep, yard::Style style, float density, Emit emit, EmitTree emitTree)
+			: emit(std::move(emit)), emitTree(std::move(emitTree)), style(style), density(density) {
 			W = width * kMeters;
 			D = depth * kMeters;
 			area = { 0.f, 0.f, W, D };
 			for (const yard::KeepOut& k : keep) paths.push_back({ k.x0 * kMeters, k.y0 * kMeters, k.x1 * kMeters, k.y1 * kMeters });
 		}
 
-		Planner(const BuildingMod& building, const Quad& quad, int direction, const YardTemplate& layout, yard::Style style, float density, float reach, Emit emit)
-			: emit(std::move(emit)), style(style), density(density) {
+		Planner(const BuildingMod& building, const Quad& quad, int direction, const YardTemplate& layout, yard::Style style, float density, float reach, Emit emit, EmitTree emitTree)
+			: emit(std::move(emit)), emitTree(std::move(emitTree)), style(style), density(density) {
 			// 楼体和地块换到模板系：朝东/西时开间沿quad的Y。
 			const BuildingFootprintSpec& f = building.footprint;
 			const float qx = quad.GetSizeX() * kMeters, qy = quad.GetSizeY() * kMeters;
@@ -177,6 +179,12 @@ namespace {
 			for (const Box& b : placed) if (box.Hits(b)) return false;
 			placed.push_back(box);
 			count++;
+			if (strncmp(name, "TreePit", 7) == 0) {
+				// 树不摆静态模型，走种树接口：由植被系统合批、随风摆。整栋楼用同一种观赏树。树的坐标是地块朝北坐标(原点在地块西北角)。
+				if (!tree) tree = plant_style::kOrnamentalTrees[GetRandom(plant_style::kOrnamentalTreeCount)];
+				emitTree(PointParams{ 0.f, (x - area.x0) / kMeters, 0.f, (y - area.y0) / kMeters }, 1.f, plant_style::Mesh(tree));
+				return true;
+			}
 			DecorationSpec spec;
 			spec.meshPath = std::string("/Game/Asset/Room/Mesh/") + name + "." + name;
 			spec.position = PointParams{ 0.f, x / kMeters, 0.f, y / kMeters };
@@ -343,6 +351,8 @@ namespace {
 		}
 
 		const Emit emit;
+		const EmitTree emitTree;
+		const char* tree = nullptr;   // 这一栋(这个园区)用的观赏树
 		const yard::Style style;
 		const float density;
 		float W = 0.f, D = 0.f;       // 楼体开间、进深(米)
@@ -356,7 +366,8 @@ namespace {
 void yard::Decorate(BuildingMod& building, const Quad& quad, int direction, const string& groundTemplate, Style style, float density, float reach) {
 	for (const YardTemplate& layout : kYardTemplates) {
 		if (groundTemplate != layout.name) continue;
-		Planner(building, quad, direction, layout, style, density, reach, [&building](const DecorationSpec& spec) { building.AddDecoration(spec); }).Run();
+		Planner(building, quad, direction, layout, style, density, reach, [&building](const DecorationSpec& spec) { building.AddDecoration(spec); },
+			[&building](const PointParams& at, float scale, const std::string& mesh) { building.AddTreeSingle(at, scale, mesh); }).Run();
 		return;
 	}
 }
@@ -365,5 +376,5 @@ void yard::Decorate(ZoneMod& zone, float width, float depth, const vector<KeepOu
 	Planner(width, depth, keep, style, density, [&zone](DecorationSpec spec) {
 		spec.z = 0.02f;   // 园区铺地的顶面比地块高20厘米(建筑的室外摆件由渲染层统一抬高)
 		zone.AddDecoration(spec);
-	}).Run();
+	}, [&zone](const PointParams& at, float scale, const std::string& mesh) { zone.AddTreeSingle(at, scale, mesh); }).Run();
 }

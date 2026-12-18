@@ -1,0 +1,48 @@
+{
+	// 烟雾弹：扔出去(throw_asset事件)后2秒开始冒烟，烟雾特效自己喷18秒、约26秒散尽；20秒后弹体销毁。
+	//   - create_timer用mode "real"(现实秒)，原因同asset_grenade.script；
+	//   - spawn_effect的effect是特效蓝图类路径(Tools/Internal/make_smoke_effect.py生成)，生成在弹体当时的位置，不跟着弹体走；
+	//   - 烟只是视觉效果，不挡子弹、不影响市民的视线。
+	"milestones": [
+		{
+			"milestone": "thrown",
+			"triggers": [ { "type": "throw_asset" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "create_timer", "name": "fuse", "time": "00:00:02", "mode": "real" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "smoke",
+			"triggers": [ { "type": "time_up", "name": "fuse" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "spawn_effect", "effect": "\"/Game/Asset/Effects/Weapon/BP_SmokeGrenadeSmoke\"", "scale": "1" },
+				{ "type": "create_timer", "name": "burn", "time": "00:00:20", "mode": "real" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "spent",
+			"triggers": [ { "type": "time_up", "name": "burn" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "destroy_asset" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}
