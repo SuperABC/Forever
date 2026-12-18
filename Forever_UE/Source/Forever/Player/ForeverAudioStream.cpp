@@ -7,7 +7,8 @@
 #include "dr_libs_mp3decoder.h"
 #endif
 
-namespace {
+// 带名字的命名空间：Unity构建会把本文件和ForeverAudioDecode.cpp拼在一起，匿名命名空间里的同名常量会重定义。
+namespace ForeverAudioStreamDetail {
 	constexpr uint16 kWaveFormatPcm = 1;
 	constexpr uint16 kWaveFormatExtensible = 0xFFFE;
 	constexpr int32 kMp3MaxSamplesPerFrame = 1152 * 2; // 一帧最多1152个样本×2声道
@@ -171,6 +172,8 @@ namespace {
 	};
 #endif
 }
+
+using namespace ForeverAudioStreamDetail;
 
 FForeverAudioStreamPtr FForeverAudioStream::Open(FForeverAudioBytes bytes, const FString& extension, int64 knownTotalFrames, FString& error)
 {

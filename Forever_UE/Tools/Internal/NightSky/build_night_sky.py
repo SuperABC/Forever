@@ -5,6 +5,8 @@
 # 日志最后一行"NIGHTSKY done ok"才算成功。
 #
 # 产物(/Game/Asset/Sky)：
+#   Mesh/SM_SkyDome       天穹网格：从引擎的/Engine/EngineSky/SM_SkySphere复制一份(引擎内容运行时按路径加载不会被打包，
+#                         放进/Game/Asset才会，DefaultGame.ini的DirectoriesToAlwaysCook)
 #   Texture/T_NightStars  星图(经纬度HDR导入后是立方体贴图)
 #   Texture/T_Moon        月面反照率
 #   Material/M_NightSky   天穹材质：不受光、作为天空(Is Sky)、双面。
@@ -12,7 +14,7 @@
 #     天穹网格挡住了原来大气直接画天空的位置，所以大气和太阳圆盘要在材质里自己画；夜里0号光变成月光，
 #     SunDiskScale=0关掉圆盘，月亮由自定义节点按月面贴图和月相画。
 #   参数由UForeverSkyFrameworkComponent每帧写(ForeverSkyFrameworkComponent.md)：
-#     NightFactor(0白天~1深夜)、StarBrightness、StarRotation(弧度，绕Y轴，和太阳同一个转轴)、
+#     NightFactor(0白天~1深夜)、StarBrightness、StarAxisX/Y/Z(天球坐标系三个轴在世界里的方向，Z=北天极，随纬度和恒星时变)、
 #     MoonDirection/SunDirection(世界空间单位向量，从相机指向月亮/太阳)、MoonAngularRadius(弧度)、MoonBrightness、SunDiskScale。
 import os
 
@@ -48,9 +50,8 @@ def import_texture(file_name, dest_name):
 
 CUSTOM_CODE = r"""
 float3 v = -normalize(CamVec);
-// 星星：视线绕Y轴转回-StarRotation再取样(天球绕Y轴转了+StarRotation，和太阳同一个转轴同方向)
-float c = cos(StarRotation), s = sin(StarRotation);
-float3 sv = float3(v.x * c - v.z * s, v.y, v.x * s + v.z * c);
+// 星星：视线换到天球坐标里再取样(天球的三个轴由C++按纬度和恒星时算好，星空绕北天极转)
+float3 sv = float3(dot(v, StarX.xyz), dot(v, StarY.xyz), dot(v, StarZ.xyz));
 float3 stars = TextureCubeSampleLevel(StarsTex, StarsTexSampler, sv, 0).rgb;
 stars *= StarBrightness * NightFactor * saturate(v.z * 6.0 + 0.1);   // 贴近地平线变暗(大气消光)
 // 月亮：圆盘内按球面法线和太阳方向算明暗(月相)，月面贴图给反照率；暗面留一点地照
@@ -118,7 +119,7 @@ def build_material(stars_tex, moon_tex):
     custom.set_editor_property("code", CUSTOM_CODE)
     custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     custom.set_editor_property("description", "NightStarsMoon")
-    names = ["CamVec", "StarsTex", "MoonTex", "NightFactor", "StarBrightness", "StarRotation",
+    names = ["CamVec", "StarsTex", "MoonTex", "NightFactor", "StarBrightness", "StarX", "StarY", "StarZ",
              "MoonDir", "SunDir", "MoonRadius", "MoonBrightness"]
     inputs = []
     for n in names:
@@ -133,7 +134,9 @@ def build_material(stars_tex, moon_tex):
         "MoonTex": tex_obj("MoonTexture", moon_tex, -900, 260),
         "NightFactor": scalar("NightFactor", 0.0, -900, 340),
         "StarBrightness": scalar("StarBrightness", 8.0, -900, 420),
-        "StarRotation": scalar("StarRotation", 0.0, -900, 500),
+        "StarX": vector("StarAxisX", (1.0, 0.0, 0.0, 0.0), -1150, 460),
+        "StarY": vector("StarAxisY", (0.0, 1.0, 0.0, 0.0), -1150, 520),
+        "StarZ": vector("StarAxisZ", (0.0, 0.0, 1.0, 0.0), -1150, 580),
         "MoonDir": vector("MoonDirection", (0.0, 0.0, 1.0, 0.0), -900, 580),
         "SunDir": vector("SunDirection", (0.0, 0.0, -1.0, 0.0), -900, 700),
         "MoonRadius": scalar("MoonAngularRadius", 0.013, -900, 820),
@@ -156,7 +159,20 @@ def build_material(stars_tex, moon_tex):
     return m
 
 
+def copy_dome():
+    path = ROOT + "/Mesh/SM_SkyDome"
+    if eal.does_asset_exist(path):
+        log("dome exists " + path)
+        return
+    eal.make_directory(ROOT + "/Mesh")
+    if not eal.duplicate_asset("/Engine/EngineSky/SM_SkySphere", path):
+        raise RuntimeError("duplicate SM_SkySphere failed")
+    eal.save_asset(path, only_if_is_dirty=False)
+    log("dome copied " + path)
+
+
 def main():
+    copy_dome()
     stars = import_texture("T_NightStars.hdr", "T_NightStars")
     log("stars class " + stars.get_class().get_name())
     if not isinstance(stars, unreal.TextureCube):

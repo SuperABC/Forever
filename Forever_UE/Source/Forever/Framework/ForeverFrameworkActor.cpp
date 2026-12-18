@@ -1324,7 +1324,8 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 			FString::Printf(TEXT("游戏时间: %s"), UTF8_TO_TCHAR(player->GetTime()->ToString(true, true).c_str())));
 	}
 
-	if (skyFramework) skyFramework->UpdateSky(*player->GetTime());
+	// 纬度是全局设置(change/请求/主线脚本都能改)，每帧读，日月星按它走真实轨迹。
+	if (skyFramework) skyFramework->UpdateSky(*player->GetTime(), static_cast<float>(player->GetSettings().GetDouble(GlobalSettings::kLatitude, 30.0)));
 
 	// 天气:先把"变了"广播成weather_change事件，再翻译成表现。必须在UpdateWind之前，风的倍数由它写入。
 	if (player->GetWeather().ConsumeChanged() && storyFramework) {

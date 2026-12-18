@@ -9,21 +9,28 @@
 
 1. **全部C++驱动，不开自己的Tick**：`AForeverFrameworkActor::Tick()`每帧调`UpdateSky(const Time&)`(见`ForeverFrameworkActor.md`"Tick"一节的规矩)。
 2. **程序化生成，不依赖手动摆放**：`EnsureSkyGenerated()`幂等，各个Actor先找关卡里现成的，找不到再`SpawnActor`(环境光、天穹总是新Spawn)。
-3. **每帧瞬时重算直接赋值，没有插值**——视觉平滑纯粹来自`chronode`连续变化(天气缩放的平滑在Weather组件里做)。
+3. **每帧瞬时重算直接赋值，没有插值**——视觉平滑纯粹来自游戏时钟连续变化(天气缩放的平滑在Weather组件里做)。
 4. **没有`UCurveFloat`**，全部是硬编码的三角函数和关键帧。日月星的位置只由游戏日期+时刻算出，**不进存档**。
 
-## 昼夜数学
+## 太阳轨迹和昼夜(2026-12-17改成真实轨迹)
 
-- `chronode`(当天进度，`[0,1)`)：`(h*3600+m*60+s+ms/1000)/86400`，在`UpdateSky`里算。
-- 太阳：俯仰角`Lerp(90°, -270°, chronode)`；强度=`SunIntensityFactor×100000×weatherLightScale`，`SunIntensityFactor=relu(-cos(2π·chronode))`
-  (太阳仰角的正弦，6~18点亮、地平线以下恰好为0，光不会从地下照上来)。颜色按8个关键帧分段HSV插值，0.3~0.7正午平台，首尾同为夜间色。
-- 大气：`MultiScatteringFactor=Clamp(sunIntensity/50000, 0.1, 1)`，`sunIntensity`含天气缩放。
-- 雾：密度=`(0.08 - (1-|chronode-0.5|*2)^2 * 0.03) * kFogDensityScale(0.5) * weatherFogScale`，午夜最浓0.04、正午最淡0.025。`bEnableVolumetricFog`在生成时一次性打开。普通雾和体积雾的起始距离都设为10000cm（100米）：近处清晰；想调整就改`kFogStartDistance`/`kFogDensityScale`。
-- **白天系数t**(`DayFactor`)：太阳高度正弦在0.03~0.35之间smoothstep，0=深夜、1=白天。区间必须在日出之后，否则破晓前曝光/环境光就先亮、太阳还没出现天就亮了。
+- **输入**：游戏时钟(钟点当太阳时，不做时差修正)、日期(一年中的第几天)、纬度(全局设置`latitude`，北正南负，默认30，
+  `AForeverFrameworkActor::Tick`每帧从`Player::GetSettings()`读了传给`UpdateSky`，见`Core/player/settings.md`)。
+- **世界方向**：东+X、北-Y、上+Z(本项目+Y=南，见`Core/map/map.md`)。`CelestialToWorld(纬度, 赤纬, 时角)`把天球上的点换成世界方向，时角0=正中(北半球在正南)。
+- **太阳**：黄经从春分(约第81天)起均匀走一年，赤纬=asin(sin23.44°·sin黄经)(四季)，时角=(钟点-12)×15°。所以太阳东升西落，北半球正午在南边，
+  日出日落随纬度和季节变：cos(半昼弧)=-tan纬度·tan赤纬，超出[-1,1]是极昼/极夜(`sunriseHour`/`sunsetHour`)。
+- **太阳光**：照度`kSunMaxIntensity(100000)×天气光照系数`，不按高度打折：贴地平线时的变暗、变红交给大气透射率(大气光源按穿过大气的透射率衰减，
+  太阳在地平线下时地面照不到直射光)。太阳落到地平线下约6度(`kTwilightSinAlt`=高度正弦0.1，民用晨昏蒙影)以内灯还当太阳，强度渐到0，
+  高空大气还亮着，有晚霞和曙光；再往下才改扮月光(见"夜空")。颜色按太阳高度插值：贴地平线橙红，高度正弦0.35以上接近白色。
+- **白天系数**(`currentDayFactor`，0=深夜、1=白天)：日出前`twilightHours`(默认1小时)开始亮、日出后同样时长到满，日落对称；极昼1、极夜0。
+  环境光、自动曝光、雾、星星、月光渐入、水下夜间压暗(`GetDayFactor`)都跟它走，所以太阳一落场景不会瞬间暗下来。
+- **大气**：`MultiScatteringFactor=Clamp(这一帧灯的照度/50000, 0.1, 1)`。
+- **雾**：密度=`Lerp(0.08, 0.05, 白天系数) × kFogDensityScale(0.5) × weatherFogScale`，夜里浓。`bEnableVolumetricFog`在生成时一次性打开。普通雾和体积雾的起始距离都设为10000cm（100米）；想调整就改`kFogStartDistance`/`kFogDensityScale`。
+- **太阳圆盘**：天穹材质画0号大气光的圆盘。2026-12-17之前白天看不到圆盘，是体积云参数尺度错了、晴天也铺满厚云挡住了太阳(见`ForeverWeatherFrameworkComponent.md`)，不是天穹的问题。
 
 ## 夜晚变暗(全部按t插值，`Category="Sky|Night"`，PIE里调)
 
-- **环境光**`ambientLight`：不投影的`DirectionalLight`，光会穿透所有几何体，解决没有窗户的封闭室内(地下室)一片漆黑——`sunLight`/`skyLight`的贡献都按"能看到多少天空"算，封闭空间天然是0，
+- **环境光**`ambientLight`(颜色：`nightAmbientColor`偏蓝→`dayAmbientColor`中性，日出日落前后混进`twilightAmbientColor`暖色，按RGB线性插值，不走色相免得经过紫红)：不投影的`DirectionalLight`，光会穿透所有几何体，解决没有窗户的封闭室内(地下室)一片漆黑——`sunLight`/`skyLight`的贡献都按"能看到多少天空"算，封闭空间天然是0，
   所以不能用SkyLight代替。强度=`Lerp(nightAmbientLux=2, dayAmbientLux=300, t)×Lerp(1, weatherLightScale, 0.5)`(天气只压一半，阴天室内不至于太暗)。
   `SetAtmosphereSunLight(false)`，不参与"谁是大气/云层的太阳"。
 - **曝光**(`UpdatePostProcess`，单位EV100，越大越暗)：`AutoExposureMinBrightness=Lerp(nightExposureEV=3, dayExposureMinEV=-10, t)`，`Max=dayExposureMaxEV=20`不分昼夜
@@ -37,21 +44,22 @@
 ## 夜空(月亮、月相、星空，2026-12-17)
 
 - **位置**(`UpdateSky`开头算好，几个`Update*`共用)：
-  - 太阳：这个游戏里太阳每天绕Y轴转一圈(-X升起、正午过天顶、+X落下)，`sunDirection`=从地面指向太阳。
   - 月相`moonPhase`(0新月、0.5满月)：从2000-01-06 18:14的新月起按朔望月29.53天循环，日期用`FDateTime`换成天数。
-  - 月亮：在同一个转动里落后太阳`月相×一圈`(满月正好在太阳对面，上弦月傍晚在头顶)，轨道再绕X轴倾斜5度，新月时不会正好挡住太阳。
-  - 星空：和太阳同一个转轴同方向，每天一圈、每年多一圈(恒星日比太阳日短)，`starAngle`。
-- **月光=sunLight那盏灯**：太阳高度正弦≤0时转向月亮，强度`moonLux×sqrt(月相亮面比例)×月亮高度正弦×nightWeight×天气光照系数`，颜色`moonLightColor`。
+  - 月亮：黄经比太阳超前`月相×一圈`，加上轨道倾角5.14°带来的黄纬，换算出赤纬；时角比太阳落后`月相×一圈`。所以满月半夜在正中，
+    冬天的满月挂得高、夏天的低；新月时一般不正好挡住太阳。月亮约在`6点+月相×24小时`升起、`18点+月相×24小时`落下(纬度和季节会让它偏一些)。
+  - 星空：天球坐标系的三个轴(`starAxisX/Y/Z`，Z=北天极：正北方、仰角=纬度；X=赤经0点，时角=地方恒星时=太阳时角+太阳赤经)传给材质，
+    星图绕北天极转，每天一圈、每年多一圈。
+- **月光=sunLight那盏灯**：太阳落到地平线下约6度以后转向月亮，强度`moonLux×sqrt(月相亮面比例)×月亮高度正弦×nightWeight×天气光照系数`，颜色`moonLightColor`。
   `moonLux`默认12 lux，比真实月光亮得多：夜里有2 lux环境光和曝光下限`nightExposureEV`，真实的0.3 lux叠上去完全看不出来(2026-12-17用户反馈"完全没感受到月光")；
   亮面比例开平方是为了娥眉月、上下弦月也有明显月光。新游戏开局2308-01-01是亮面约38%的娥眉月，傍晚在西边、半夜前落下。
-  `nightWeight`在太阳落到地平线下一点(高度正弦0~-0.1)里从0渐到1，切换那一刻两边强度都是0，阴影方向不跳；日出前反过来。
+  `nightWeight`在太阳高度正弦-0.1~-0.2(约地平线下6~11度)里从0渐到1；太阳在地平线下0~6度里强度渐到0，切换那一刻两边强度都是0，阴影方向不跳；日出前反过来。
   不另加投影方向光，阴影开销不翻倍；大气、体积云、SkyLight都跟着这盏灯，月夜的天空和云是暗蓝色。新月那几天没有月光，只剩环境光。
   `currentSunLux`夜里是月光照度(水下后处理、大气多次散射都按它)。
-- **天穹**：`/Engine/EngineSky/SM_SkySphere`放大到半径50km放在原点(包住整张地图和云层)，材质`/Game/Asset/Sky/Material/M_NightSky`的动态实例，
+- **天穹**：`/Game/Asset/Sky/Mesh/SM_SkyDome`(引擎`/Engine/EngineSky/SM_SkySphere`的复制品：引擎内容运行时按路径加载不会被打包，2026-12-17打包版因此没有星空)放大到半径50km放在原点(包住整张地图和云层)，材质`/Game/Asset/Sky/Material/M_NightSky`的动态实例，
   不投影、不碰撞、不进Lumen场景/光线追踪。资产缺失只警告一次，天空照旧由SkyAtmosphere直接画(没有星星月亮)。
   - 材质是"作为天空"(Is Sky)的不受光材质：天穹挡住了原来大气直接画天空的地方，所以材质里自己画大气(`SkyAtmosphereViewLuminance`)
     和0号大气光的圆盘(`SunDiskScale`，夜里0号光是月光，圆盘关掉)，再加星星和月亮(自定义节点)。生成工具见`Tools/Internal/NightSky`。
-  - 星星：立方体星图(含银河)按`StarRotation`转回去取样，乘`starBrightness×(1-白天系数)`，贴近地平线变暗。体积云画在天穹前面，阴雨天被云挡住。
+  - 星星：立方体星图(含银河)把视线投影到天球坐标(`StarAxisX/Y/Z`)取样，乘`starBrightness×夜晚系数`(日落时0、日落后一小时到满)，贴近地平线变暗。体积云画在天穹前面，阴雨天被云挡住。
   - 月亮：圆盘视直径`moonAngularDiameter`(默认1.5度，比真实大)，月面贴图给反照率，球面法线对太阳方向算明暗=月相；亮度`nightMoonBrightness`/
     `dayMoonBrightness`按白天系数插值(白天天空亮，要大得多才看得见)。
   - 高度雾本来就作用在天空像素上，换成天穹后效果一样。

@@ -24,8 +24,19 @@ namespace {
 	constexpr int32 kTabAudio = 3;
 }
 
+namespace {
+	// 正在显示的设置界面：同一时间只有一个，再点"设置"只把焦点给它。
+	TWeakObjectPtr<USettingsWidget> GOpenSettings;
+}
+
 USettingsWidget* USettingsWidget::Open(UUserWidget* owner, TSubclassOf<USettingsWidget> settingsClass, TFunction<void()> onClosed) {
 	if (!owner) return nullptr;
+	if (USettingsWidget* existing = GOpenSettings.Get()) {
+		if (existing->IsInViewport()) {
+			existing->SetKeyboardFocus();
+			return existing;
+		}
+	}
 	if (!settingsClass) settingsClass = LoadClass<USettingsWidget>(nullptr, kDefaultClassPath);
 	if (!settingsClass) {
 		UE_LOG(LogTemp, Warning, TEXT("设置界面：找不到界面类 %s"), kDefaultClassPath);
@@ -35,18 +46,22 @@ USettingsWidget* USettingsWidget::Open(UUserWidget* owner, TSubclassOf<USettings
 	if (!widget) return nullptr;
 	widget->onClosed = MoveTemp(onClosed);
 	widget->AddToViewport(1000); // 盖在菜单/暂停界面上面
+	GOpenSettings = widget;
 	widget->SetIsFocusable(true);
 	widget->SetKeyboardFocus();
 	return widget;
 }
 
 void USettingsWidget::Close() {
+	if (GOpenSettings.Get() == this) GOpenSettings.Reset();
 	RemoveFromParent();
 	if (onClosed) onClosed();
 }
 
 void USettingsWidget::NativeConstruct() {
 	Super::NativeConstruct();
+	// 整个界面(铺满屏幕)都接鼠标：打开期间点不到下面菜单/暂停界面的按钮。
+	SetVisibility(ESlateVisibility::Visible);
 	if (GraphicsTabButton) GraphicsTabButton->OnClicked.AddDynamic(this, &USettingsWidget::HandleGraphicsTab);
 	if (ControlsTabButton) ControlsTabButton->OnClicked.AddDynamic(this, &USettingsWidget::HandleControlsTab);
 	if (FilesTabButton) FilesTabButton->OnClicked.AddDynamic(this, &USettingsWidget::HandleFilesTab);

@@ -23,14 +23,14 @@ class FOREVER_API UForeverSkyFrameworkComponent : public UForeverFrameworkCompon
 public:
 	UForeverSkyFrameworkComponent();
 
-	// 传入当前游戏时钟。
-	void UpdateSky(const Time& currentTime);
+	// 传入当前游戏时钟和纬度(度，北正南负，全局设置latitude)。日月星按纬度和日期走真实轨迹，见.md"太阳轨迹"。
+	void UpdateSky(const Time& currentTime, float latitudeDegrees);
 
 	// 当前这一帧用的曝光EV100(夜里=nightExposureEV，白天=referenceDayEV，黄昏黎明之间过渡)。
 	// 世界空间的UI(比如识别名牌)乘的是固定亮度，要按曝光变化换算，见ForeverIdentifyComponent。
 	float GetCurrentExposureEV() const { return currentExposureEV; }
 	float GetReferenceDayEV() const { return referenceDayEV; }
-	// 当前白天系数(0=深夜，1=白天，黄昏黎明之间平滑过渡，见.cpp DayFactor)：水下后处理按它压暗夜里的水色。
+	// 当前白天系数(0=深夜，1=白天，日出日落前后各一小时平滑过渡)：水下后处理按它压暗夜里的水色。
 	float GetDayFactor() const { return currentDayFactor; }
 	// 当前太阳+环境光照度之和(lux)：水下后处理按它定雾的亮度，雾和阳光照亮的海底保持固定比例，夜里自然变暗。
 	float GetCurrentLightLux() const { return currentSunLux + currentAmbientLux; }
@@ -53,6 +53,20 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
 	float nightAmbientLux = 2.f;
+
+	// 环境光颜色：白天、夜里、日出日落前后(暖色，过渡段正中最浓)。按白天系数插值。
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	FLinearColor dayAmbientColor = FLinearColor(0.8f, 0.85f, 1.0f);
+
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	FLinearColor nightAmbientColor = FLinearColor(0.5f, 0.6f, 1.0f);
+
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	FLinearColor twilightAmbientColor = FLinearColor(1.0f, 0.7f, 0.5f);
+
+	// 昼夜过渡的半宽(小时)：日出前后、日落前后各这么久，环境光/曝光/月光渐变。
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	float twilightHours = 1.f;
 
 	// 自动曝光范围(EV100，项目开了ExtendDefaultLuminanceRange，EV越大画面越暗)：夜里Min=nightExposureEV，
 	// Max不分昼夜都是dayExposureMaxEV(夜里不设上限，室内亮处才能自动压暗)。
@@ -112,19 +126,22 @@ private:
 	// 幂等：六样东西各自独立检查，缺的先找关卡里现成的，找不到再Spawn。
 	void EnsureSkyGenerated();
 
-	void UpdateSunLight(float chronode);
-	void UpdateSkyAtmosphere(float chronode);
-	void UpdateHeightFog(float chronode);
-	void UpdatePostProcess(float chronode);
-	void UpdateAmbientLight(float chronode);
+	void UpdateSunLight();
+	void UpdateSkyAtmosphere();
+	void UpdateHeightFog();
+	void UpdatePostProcess();
+	void UpdateAmbientLight();
 	// 天穹(星空+月亮+大气)：材质参数每帧按时刻、月相写入。
-	void UpdateNightSky(float chronode);
+	void UpdateNightSky();
 
 	// 月相和日月方向，UpdateSky开头按游戏日期+时刻算好，几个Update*共用。
 	float moonPhase = 0.f;           // 0=新月，0.5=满月
 	FVector sunDirection = FVector::DownVector;  // 从地面指向太阳/月亮的单位向量
 	FVector moonDirection = FVector::UpVector;
-	double starAngle = 0.0;          // 星空绕Y轴转过的角度(弧度)
+	FVector starAxisX = FVector::XAxisVector; // 天球坐标系的三个轴在世界里的方向(Z=北天极)，星图按它取样
+	FVector starAxisY = FVector::YAxisVector;
+	FVector starAxisZ = FVector::ZAxisVector;
+	float sunriseHour = 6.f, sunsetHour = 18.f; // 当天日出日落(钟点)，极昼极夜时没意义
 	bool bMoonLight = false;         // 这一帧sunLight是不是在扮演月光
 
 	// 当前帧曝光EV，UpdatePostProcess写，GetCurrentExposureEV读。

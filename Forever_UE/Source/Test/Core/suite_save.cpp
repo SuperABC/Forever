@@ -947,6 +947,10 @@ namespace {
 			run.Check(settings.Set(GlobalSettings::kTimeFlowRatio, ValueType(2)).empty() && holds_alternative<double>(*settings.Find(GlobalSettings::kTimeFlowRatio)) &&
 				settings.GetDouble(GlobalSettings::kTimeFlowRatio, -1.0) == 2.0, "settings: time_flow_ratio given as an int is stored as a double");
 			run.Check(!settings.Set("", ValueType(1)).empty() && settings.Find("missing") == nullptr && settings.GetInt("missing", 7) == 7, "settings: empty key rejected, missing key falls back");
+			run.Check(settings.GetDouble(GlobalSettings::kLatitude, -1.0) == 30.0, "settings: latitude defaults to 30 (north)");
+			run.Check(!settings.Set(GlobalSettings::kLatitude, ValueType(90.5)).empty() && !settings.Set(GlobalSettings::kLatitude, ValueType(string("north"))).empty() &&
+				settings.Set(GlobalSettings::kLatitude, ValueType(-90)).empty() && holds_alternative<double>(*settings.Find(GlobalSettings::kLatitude)) &&
+				settings.GetDouble(GlobalSettings::kLatitude, 0.0) == -90.0, "settings: latitude accepts -90..90 (stored as a double) and rejects the rest");
 		}
 		Player& player = *world.player;
 		const double savedRatio = player.GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);

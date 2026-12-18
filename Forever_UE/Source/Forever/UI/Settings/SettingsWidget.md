@@ -4,6 +4,7 @@
 
 `USettingsWidget`：设置界面。菜单根界面(`UConfigMenuWidget`)和暂停界面(`UPausePanelWidget`)的`SettingsButton`弹出：`USettingsWidget::Open(owner, 类, 关闭回调)`
 创建并加到视口最上层(ZOrder 1000)，关闭(关闭按钮或Esc)后从视口移除并调关闭回调(暂停界面用它把键盘焦点拿回去)。从暂停界面打开时游戏保持暂停。
+同一时间只有一个：已经开着时再点"设置"只把焦点给它。界面自己设成`Visible`(铺满屏幕都接鼠标)，打开期间点不到下面界面的按钮。
 设置都在`UForeverGameUserSettings`里(见`Settings/ForeverGameUserSettings.md`)，每次改完写盘。
 
 ## 四个标签

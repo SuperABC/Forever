@@ -23,8 +23,17 @@ namespace {
 		return string();
 	}
 
+	string Latitude(const ValueType& value, ValueType& out) {
+		if (!holds_alternative<int>(value) && !holds_alternative<double>(value)) return "must be a number";
+		const double number = ToDouble(value);
+		if (!(number >= -90.0 && number <= 90.0)) return "must be between -90 (south pole) and 90 (north pole)";
+		out = ValueType(number);
+		return string();
+	}
+
 	const KnownKey kKnownKeys[] = {
 		{ GlobalSettings::kTimeFlowRatio, ValueType(10.0), &PositiveNumber },
+		{ GlobalSettings::kLatitude, ValueType(30.0), &Latitude },
 	};
 
 	const KnownKey* FindKnown(const string& key) {

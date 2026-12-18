@@ -14,7 +14,9 @@
 | 读(mod/app) | 请求`Get "global setting" {key}` | 返回`value`(保留类型)，没有这个键404 |
 
 ## Core认的键
-`settings.cpp`的`kKnownKeys`表登记Core自己用到的键：默认值 + 校验(把合法值规范化，不合法返回原因，`Set`失败不改任何东西)。目前只有：
+`settings.cpp`的`kKnownKeys`表登记Core自己用到的键：默认值 + 校验(把合法值规范化，不合法返回原因，`Set`失败不改任何东西)。目前有：
+- `latitude`(`GlobalSettings::kLatitude`，2026-12-17)：纬度(度)，北极90到南极-90，默认30(北纬30度)，超出范围或不是数字不接受，整数也存成double。
+  UE的`UForeverSkyFrameworkComponent`每帧读它，按纬度和游戏日期算太阳、月亮、星空的真实轨迹(日出日落随纬度和季节变)，见`Forever/Framework/ForeverSkyFrameworkComponent.md`。
 - `time_flow_ratio`(`GlobalSettings::kTimeFlowRatio`)：游戏时钟流速，1.0=1真实秒1游戏分钟，默认10.0，必须是正数，整数也统一存成double。`Player::Tick`每帧读它，UE层的交通/市民移动也用它把真实秒换算成游戏秒(都是`GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0)`)。
 
 其余键不校验、原样存，由用到它的mod或脚本自己解释。新增一个Core用到的设置就在`kKnownKeys`里加一行。

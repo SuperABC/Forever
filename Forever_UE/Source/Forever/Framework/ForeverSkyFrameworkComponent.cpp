@@ -25,7 +25,8 @@ UForeverSkyFrameworkComponent::UForeverSkyFrameworkComponent() {
 }
 
 namespace {
-	const TCHAR* kSkyDomeMeshPath = TEXT("/Engine/EngineSky/SM_SkySphere.SM_SkySphere");
+	// 引擎的SM_SkySphere复制到/Game/Asset下的一份：引擎内容运行时按路径加载不会被打包(2026-12-17打包版没有天穹)。
+	const TCHAR* kSkyDomeMeshPath = TEXT("/Game/Asset/Sky/Mesh/SM_SkyDome.SM_SkyDome");
 	const TCHAR* kSkyDomeMaterialPath = TEXT("/Game/Asset/Sky/Material/M_NightSky.M_NightSky");
 	constexpr float kSkyDomeRadius = 5000000.f; // cm，50km
 	constexpr double kSynodicMonthDays = 29.530589;
@@ -34,9 +35,20 @@ namespace {
 	const double kNewMoonEpochDays = FDateTime(2000, 1, 6, 18, 14).GetTicks() / static_cast<double>(ETimespan::TicksPerDay);
 	constexpr float kMoonOrbitTilt = 5.f; // 度
 
-	// 太阳方向光的俯仰角：每天从90度(0点，光朝上照=太阳在正下方)转到-270度，正午是-90度(光朝下照=太阳在天顶)。
-	float SunPitch(float chronode) {
-		return FMath::Lerp(90.0f, -270.0f, chronode);
+	constexpr double kObliquity = 23.44 * PI / 180.0;    // 黄赤交角
+	constexpr double kMoonInclination = 5.14 * PI / 180.0; // 月球轨道对黄道的倾角(新月时不正好挡住太阳)
+	constexpr float kSunMaxIntensity = 100000.0f;          // 太阳直射的照度上限，lux
+	// 太阳落到地平线下这么多(高度正弦，约6度=民用晨昏蒙影)以内，灯还当太阳：大气按透射率衰减它，地面照不到直射光，
+	// 高空大气还亮着，有晚霞/曙光。再往下才改扮月光，月光在接下来的同样一段里渐入。
+	constexpr float kTwilightSinAlt = 0.1f;
+
+	// 天球上的一点(赤纬decl、时角hour，弧度)在纬度lat(弧度)的地平坐标里的方向，换成世界坐标：东+X、北-Y、上+Z
+	// (本项目+Y=南，见Core/map/map.md)。时角0=正南(北半球)当空，负=东边还没到正中。
+	FVector CelestialToWorld(double lat, double decl, double hour) {
+		const double east = -FMath::Cos(decl) * FMath::Sin(hour);
+		const double north = FMath::Sin(decl) * FMath::Cos(lat) - FMath::Cos(decl) * FMath::Sin(lat) * FMath::Cos(hour);
+		const double up = FMath::Sin(decl) * FMath::Sin(lat) + FMath::Cos(decl) * FMath::Cos(lat) * FMath::Cos(hour);
+		return FVector(east, -north, up);
 	}
 
 	float SmoothStep01(float x) {
@@ -162,103 +174,116 @@ void UForeverSkyFrameworkComponent::EnsureSkyGenerated() {
 	}
 }
 
-void UForeverSkyFrameworkComponent::UpdateSky(const Time& currentTime) {
+void UForeverSkyFrameworkComponent::UpdateSky(const Time& currentTime, float latitudeDegrees) {
 	EnsureSkyGenerated();
 
-	float chronode = (currentTime.GetHour() * 3600.f + currentTime.GetMinute() * 60.f +
-		currentTime.GetSecond() + currentTime.GetMillisecond() / 1000.f) / (24.f * 3600.f);
-
-	// 日月星的位置全由游戏日期+时刻算出，不用存档。
-	// 天数：从公元元年起(FDateTime的刻度)，日期不合法时当0天。
-	double days = chronode;
+	const double hours = currentTime.GetHour() + currentTime.GetMinute() / 60.0 + currentTime.GetSecond() / 3600.0 + currentTime.GetMillisecond() / 3600000.0;
+	// 日月星的位置全由纬度+游戏日期+时刻算出，不用存档。天数从公元元年起(FDateTime刻度)，日期不合法时按1月1日。
+	double days = hours / 24.0;
+	int32 dayOfYear = 1;
 	if (FDateTime::Validate(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 0, 0, 0, 0)) {
-		days += static_cast<double>(FDateTime(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay()).GetTicks() / ETimespan::TicksPerDay);
+		const FDateTime date(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay());
+		days += static_cast<double>(date.GetTicks() / ETimespan::TicksPerDay);
+		dayOfYear = date.GetDayOfYear();
 	}
-	// 月相：朔望月29.53天，以2000-01-06 18:14的新月为起点。
-	moonPhase = static_cast<float>(FMath::Frac((days - kNewMoonEpochDays) / kSynodicMonthDays));
-	// 太阳在这个游戏里每天绕Y轴转一圈(东升西落、正午过天顶)；月亮在同一个转动里落后太阳 月相×一圈(满月正好在对面)，
-	// 轨道再绕X轴倾斜5度，新月时不会正好挡住太阳。星空每天也绕Y轴转一圈，每年多转一圈(恒星日比太阳日短)。
-	sunDirection = -FRotator(SunPitch(chronode), 0.f, 0.f).Vector();
-	moonDirection = FQuat(FVector::XAxisVector, FMath::DegreesToRadians(kMoonOrbitTilt))
-		.RotateVector(-FRotator(SunPitch(chronode) + 360.f * moonPhase, 0.f, 0.f).Vector());
-	starAngle = 2.0 * PI * (FMath::Frac(chronode) + FMath::Frac(FMath::FloorToDouble(days) / kTropicalYearDays));
+	const double lat = FMath::DegreesToRadians(FMath::Clamp<double>(latitudeDegrees, -90.0, 90.0));
 
-	UpdateSunLight(chronode);
-	UpdateSkyAtmosphere(chronode);
-	UpdateHeightFog(chronode);
-	UpdatePostProcess(chronode);
-	UpdateAmbientLight(chronode);
-	UpdateNightSky(chronode);
+	// 太阳：黄经按春分(约第81天)起算均匀走一年，赤纬=asin(sin黄赤交角·sin黄经)，一年在±23.44度之间变(四季)。
+	// 时角=(钟点-12)×15度，钟点就当太阳时(不做时差修正)。赤经近似取黄经，用来定星空的恒星时。
+	const double sunLongitude = 2.0 * PI * (dayOfYear - 81 + hours / 24.0) / kTropicalYearDays;
+	const double sunDecl = FMath::Asin(FMath::Sin(kObliquity) * FMath::Sin(sunLongitude));
+	const double sunHour = 2.0 * PI * (hours - 12.0) / 24.0;
+	sunDirection = CelestialToWorld(lat, sunDecl, sunHour);
+
+	// 日出日落：cos(半昼弧)=-tan纬度·tan赤纬，超出[-1,1]是极昼/极夜。
+	const double cosHalfDay = -FMath::Tan(lat) * FMath::Tan(sunDecl);
+	float day = 0.f;
+	if (cosHalfDay <= -1.0) day = 1.f;      // 极昼
+	else if (cosHalfDay >= 1.0) day = 0.f;  // 极夜
+	else {
+		const float halfDayHours = static_cast<float>(FMath::Acos(cosHalfDay) * 12.0 / PI);
+		sunriseHour = 12.f - halfDayHours;
+		sunsetHour = 12.f + halfDayHours;
+		// 白天系数：日出前twilightHours开始亮、日出后twilightHours到满；日落对称。
+		const float h = static_cast<float>(hours), w = FMath::Max(0.1f, twilightHours);
+		day = FMath::Min(SmoothStep01((h - (sunriseHour - w)) / (2.f * w)), SmoothStep01(((sunsetHour + w) - h) / (2.f * w)));
+	}
+	currentDayFactor = day;
+
+	// 月相：朔望月29.53天，以2000-01-06 18:14的新月为起点。月亮的黄经比太阳超前月相×一圈(满月在对面)，再加轨道倾角带来的黄纬；
+	// 时角比太阳落后月相×一圈(满月半夜在正中)。所以冬天的满月挂得高、夏天的低。
+	moonPhase = static_cast<float>(FMath::Frac((days - kNewMoonEpochDays) / kSynodicMonthDays));
+	const double moonLongitude = sunLongitude + 2.0 * PI * moonPhase;
+	const double moonLatitude = kMoonInclination * FMath::Sin(moonLongitude);
+	const double moonDecl = FMath::Asin(FMath::Sin(moonLatitude) * FMath::Cos(kObliquity)
+		+ FMath::Cos(moonLatitude) * FMath::Sin(kObliquity) * FMath::Sin(moonLongitude));
+	moonDirection = CelestialToWorld(lat, moonDecl, sunHour - 2.0 * PI * moonPhase);
+
+	// 星空：天球坐标系的三个轴在世界里的方向。Z=北天极(正北方、仰角=纬度)，X=赤经0点(时角=地方恒星时=太阳时角+太阳赤经)。
+	const double siderealHour = sunHour + sunLongitude;
+	starAxisZ = CelestialToWorld(lat, PI / 2.0, 0.0);
+	starAxisX = CelestialToWorld(lat, 0.0, siderealHour);
+	starAxisY = CelestialToWorld(lat, 0.0, siderealHour - PI / 2.0);
+
+	UpdateSunLight();
+	UpdateSkyAtmosphere();
+	UpdateHeightFog();
+	UpdatePostProcess();
+	UpdateAmbientLight();
+	UpdateNightSky();
 }
 
 namespace {
-	// 太阳光强度系数(0~1) = relu(-cos(2π·chronode)) = 太阳仰角的正弦：6/18点在地平线，地平线以下恰好为0。
-	float SunIntensityFactor(float chronode) {
-		return FMath::Max(0.0f, -FMath::Cos(2.0f * PI * chronode));
-	}
-
-	constexpr float kSunMaxIntensity = 100000.0f; // 正午直射光，lux
-
-	// 白天系数t(0=深夜,1=白天)：太阳高度正弦在0.03~0.35之间smoothstep。区间必须在日出(sinAlt=0)之后，
-	// 否则破晓前曝光/环境光先亮起来；黄昏对称。
-	float DayFactor(float chronode) {
-		const float sinAlt = -FMath::Cos(2.0f * PI * chronode);
-		const float t = FMath::Clamp((sinAlt - 0.03f) / 0.32f, 0.0f, 1.0f);
-		return t * t * (3.0f - 2.0f * t);
+	// 按高度正弦从关键帧里HSV插值(高度从低到高排好)。
+	FLinearColor ColorByAltitude(float sinAlt, const TArray<TPair<float, FLinearColor>>& keys) {
+		if (sinAlt <= keys[0].Key) return keys[0].Value;
+		for (int32 i = 0; i + 1 < keys.Num(); i++) {
+			if (sinAlt <= keys[i + 1].Key) {
+				return FLinearColor::LerpUsingHSV(keys[i].Value, keys[i + 1].Value, (sinAlt - keys[i].Key) / (keys[i + 1].Key - keys[i].Key));
+			}
+		}
+		return keys.Last().Value;
 	}
 }
 
-void UForeverSkyFrameworkComponent::UpdateSunLight(float chronode) {
+void UForeverSkyFrameworkComponent::UpdateSunLight() {
 	if (!sunLight) return;
 
 	UDirectionalLightComponent* sunComponent = Cast<UDirectionalLightComponent>(sunLight->GetLightComponent());
 	if (!sunComponent) return;
 
-	// 太阳落到地平线以下，这盏灯改扮月光(不另加一盏投影方向光，阴影开销不翻倍)：朝向转到月亮，强度=月光照度×月相亮面比例
-	// ×月亮高度正弦×天气，颜色偏冷。月光在太阳落下去一点之后才渐入(nightWeight)，切换那一刻两边强度都是0，阴影方向不跳；
-	// 日出前反过来。大气和体积云跟着这盏灯，夜空和云被月光照成暗蓝色。
+	// 太阳落到地平线下约6度(kTwilightSinAlt)以后，这盏灯改扮月光(不另加一盏投影方向光，阴影开销不翻倍)：朝向转到月亮，
+	// 强度=月光照度×月相亮面比例×月亮高度正弦×天气，颜色偏冷。太阳在6度以内时强度从满渐到0、月光在6~11度之间从0渐入，
+	// 切换那一刻两边强度都是0，阴影方向不跳；日出前反过来。大气和体积云跟着这盏灯，夜空和云被月光照成暗蓝色。
 	const float sunSinAlt = sunDirection.Z;
-	bMoonLight = sunSinAlt <= 0.f;
+	bMoonLight = sunSinAlt <= -kTwilightSinAlt;
 	if (bMoonLight) {
 		// 亮面比例开平方：娥眉月、上下弦月也有明显的月光，只有新月前后几天真黑。
 		const float illuminated = FMath::Sqrt(0.5f * (1.f - FMath::Cos(2.f * PI * moonPhase)));
-		const float nightWeight = SmoothStep01(-sunSinAlt / 0.1f);
+		const float nightWeight = SmoothStep01((-sunSinAlt - kTwilightSinAlt) / kTwilightSinAlt);
 		sunLight->SetActorRotation((-moonDirection).Rotation());
 		currentSunLux = moonLux * illuminated * FMath::Max(0.f, moonDirection.Z) * nightWeight * weatherLightScale;
 		sunComponent->SetIntensity(currentSunLux);
 		sunComponent->SetLightColor(moonLightColor);
 		return;
 	}
-	sunLight->SetActorRotation(FRotator(SunPitch(chronode), 0.0f, 0.0f));
-	currentSunLux = SunIntensityFactor(chronode) * kSunMaxIntensity * weatherLightScale;
+	sunLight->SetActorRotation((-sunDirection).Rotation());
+	// 照度不按高度打折：贴地平线时的变暗、变红交给大气透射率(大气光源会按穿过大气的透射率衰减，太阳在地平线下时地面照不到)。
+	// 只在地平线下0~6度里渐到0，接着换月光。
+	currentSunLux = SmoothStep01((sunSinAlt + kTwilightSinAlt) / kTwilightSinAlt) * kSunMaxIntensity * weatherLightScale;
 	sunComponent->SetIntensity(currentSunLux);
 
-	// 颜色关键帧分段插值(HSV)；0.3~0.7正午平台，首尾同为夜间色，跨午夜连续。
-	static const TArray<TPair<float, FLinearColor>> colorKeyframes = {
-		{0.00f, FLinearColor(0.5f, 0.5f, 0.8f)},  // 夜间
-		{0.15f, FLinearColor(1.0f, 0.5f, 0.2f)},  // 凌晨/清晨朝霞
-		{0.25f, FLinearColor(1.0f, 0.7f, 0.3f)},  // 清晨过渡
-		{0.30f, FLinearColor(1.0f, 0.95f, 0.9f)}, // 正午平台起点
-		{0.70f, FLinearColor(1.0f, 0.95f, 0.9f)}, // 正午平台终点
-		{0.75f, FLinearColor(1.0f, 0.5f, 0.2f)},  // 黄昏夕阳(与清晨朝霞对称)
-		{0.85f, FLinearColor(0.5f, 0.5f, 0.8f)},  // 入夜
-		{1.00f, FLinearColor(0.5f, 0.5f, 0.8f)},  // 夜间(=0.00，闭合整个环)
+	// 颜色按太阳高度：贴着地平线橙红，高度正弦0.35以上接近白色(和纬度、季节无关，只看太阳多高)。
+	static const TArray<TPair<float, FLinearColor>> colorByAltitude = {
+		{0.00f, FLinearColor(1.0f, 0.45f, 0.15f)},
+		{0.06f, FLinearColor(1.0f, 0.6f, 0.3f)},
+		{0.15f, FLinearColor(1.0f, 0.8f, 0.6f)},
+		{0.35f, FLinearColor(1.0f, 0.95f, 0.9f)},
 	};
-	FLinearColor lightColor = colorKeyframes.Last().Value;
-	for (int32 i = 0; i < colorKeyframes.Num() - 1; i++) {
-		const auto& cur = colorKeyframes[i];
-		const auto& next = colorKeyframes[i + 1];
-		if (chronode >= cur.Key && chronode <= next.Key) {
-			float segLen = next.Key - cur.Key;
-			float t = segLen > 0.0f ? (chronode - cur.Key) / segLen : 0.0f;
-			lightColor = FLinearColor::LerpUsingHSV(cur.Value, next.Value, t);
-			break;
-		}
-	}
-	sunComponent->SetLightColor(lightColor);
+	sunComponent->SetLightColor(ColorByAltitude(sunSinAlt, colorByAltitude));
 }
 
-void UForeverSkyFrameworkComponent::UpdateSkyAtmosphere(float chronode) {
+void UForeverSkyFrameworkComponent::UpdateSkyAtmosphere() {
 	if (!skyAtmosphere) return;
 
 	USkyAtmosphereComponent* atmosphereComponent = skyAtmosphere->GetComponent();
@@ -268,14 +293,14 @@ void UForeverSkyFrameworkComponent::UpdateSkyAtmosphere(float chronode) {
 	}
 }
 
-void UForeverSkyFrameworkComponent::UpdateHeightFog(float chronode) {
+void UForeverSkyFrameworkComponent::UpdateHeightFog() {
 	if (!heightFog) return;
 
 	UExponentialHeightFogComponent* fogComponent =
 		heightFog->GetComponentByClass<UExponentialHeightFogComponent>();
 	if (fogComponent) {
-		// 夜间雾比白天浓：午夜0.08，正午0.05，中间按(1-|chronode-0.5|*2)^2过渡。
-		float fogDensity = 0.08f - FMath::Pow(1.0f - FMath::Abs(chronode - 0.5f) * 2.0f, 2.0f) * 0.03f;
+		// 夜间雾比白天浓：夜里0.08，白天0.05，按白天系数过渡。
+		float fogDensity = FMath::Lerp(0.08f, 0.05f, currentDayFactor);
 		// 整体浓度在原值基础上再减半。
 		constexpr float kFogDensityScale = 0.5f;
 		fogComponent->SetFogDensity(fogDensity * kFogDensityScale * weatherFogScale);
@@ -286,11 +311,10 @@ void UForeverSkyFrameworkComponent::UpdateHeightFog(float chronode) {
 	}
 }
 
-void UForeverSkyFrameworkComponent::UpdatePostProcess(float chronode) {
+void UForeverSkyFrameworkComponent::UpdatePostProcess() {
 	if (!postProcessVolume) return;
 
-	const float t = DayFactor(chronode);
-	currentDayFactor = t;
+	const float t = currentDayFactor;
 	FPostProcessSettings& settings = postProcessVolume->Settings;
 	settings.AutoExposureMinBrightness = FMath::Lerp(nightExposureEV, dayExposureMinEV, t);
 	settings.AutoExposureMaxBrightness = dayExposureMaxEV;
@@ -298,23 +322,31 @@ void UForeverSkyFrameworkComponent::UpdatePostProcess(float chronode) {
 	currentExposureEV = FMath::Lerp(nightExposureEV, referenceDayEV, t);
 }
 
-void UForeverSkyFrameworkComponent::UpdateAmbientLight(float chronode) {
+void UForeverSkyFrameworkComponent::UpdateAmbientLight() {
 	if (!ambientLight) return;
 
 	if (UDirectionalLightComponent* ambientComponent = Cast<UDirectionalLightComponent>(ambientLight->GetLightComponent())) {
 		// 天气只压一半：阴天的室内/背光处不至于比晴天暗得太多。
-		currentAmbientLux = FMath::Lerp(nightAmbientLux, dayAmbientLux, DayFactor(chronode)) * FMath::Lerp(1.f, weatherLightScale, 0.5f);
+		currentAmbientLux = FMath::Lerp(nightAmbientLux, dayAmbientLux, currentDayFactor) * FMath::Lerp(1.f, weatherLightScale, 0.5f);
 		ambientComponent->SetIntensity(currentAmbientLux);
+		// 颜色：夜里偏蓝、白天中性，日出日落前后(白天系数0.5附近)混进暖色。
+		const float twilight = 1.f - FMath::Abs(2.f * currentDayFactor - 1.f);
+		// 按RGB线性插值：按色相插值从蓝过渡到橙会经过紫红。
+		const FLinearColor base = FMath::Lerp(nightAmbientColor, dayAmbientColor, currentDayFactor);
+		ambientComponent->SetLightColor(FMath::Lerp(base, twilightAmbientColor, 0.6f * twilight));
 	}
 }
 
-void UForeverSkyFrameworkComponent::UpdateNightSky(float chronode) {
+void UForeverSkyFrameworkComponent::UpdateNightSky() {
 	if (!skyDomeMaterial) return;
 
-	const float day = DayFactor(chronode);
-	skyDomeMaterial->SetScalarParameterValue(TEXT("NightFactor"), 1.f - day);
+	const float day = currentDayFactor;
+	// 星星只在日落以后才出来(白天系数0.5=日出/日落)，日落后一小时到满。
+	skyDomeMaterial->SetScalarParameterValue(TEXT("NightFactor"), SmoothStep01(1.f - 2.f * day));
 	skyDomeMaterial->SetScalarParameterValue(TEXT("StarBrightness"), starBrightness);
-	skyDomeMaterial->SetScalarParameterValue(TEXT("StarRotation"), static_cast<float>(starAngle));
+	skyDomeMaterial->SetVectorParameterValue(TEXT("StarAxisX"), FLinearColor(starAxisX));
+	skyDomeMaterial->SetVectorParameterValue(TEXT("StarAxisY"), FLinearColor(starAxisY));
+	skyDomeMaterial->SetVectorParameterValue(TEXT("StarAxisZ"), FLinearColor(starAxisZ));
 	skyDomeMaterial->SetVectorParameterValue(TEXT("MoonDirection"), FLinearColor(moonDirection));
 	skyDomeMaterial->SetVectorParameterValue(TEXT("SunDirection"), FLinearColor(sunDirection));
 	skyDomeMaterial->SetScalarParameterValue(TEXT("MoonAngularRadius"), FMath::DegreesToRadians(moonAngularDiameter * 0.5f));

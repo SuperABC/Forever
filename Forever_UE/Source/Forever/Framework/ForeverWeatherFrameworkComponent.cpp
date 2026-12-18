@@ -30,6 +30,8 @@ UForeverWeatherFrameworkComponent::UForeverWeatherFrameworkComponent() {
 	PrimaryComponentTick.bCanEverTick = false;
 
 	// 下标=Weather::Type：晴/多云/阴/小雨/大雨/小雪/大雪。数值是粗估，PIE里调。
+	// 云量/云密度是引擎体积云材质(m_SimpleVolumetricCloud_Inst)自己的尺度：默认云量-0.2、密度0.008，云量越大越满，
+	// 负数才是零散的云(2026-12-17截图定的；原来按0~1给的0.15/0.6相当于默认密度的75倍，晴天也铺满厚云，太阳圆盘被完全挡住)。
 	auto make = [](float coverage, float density, float lightScale, float fogScale,
 		float windStrength, float windSpeed, float rain, float snow) {
 		FForeverWeatherParams params;
@@ -44,13 +46,13 @@ UForeverWeatherFrameworkComponent::UForeverWeatherFrameworkComponent() {
 		return params;
 	};
 	weatherParams = {
-		make(0.15f, 0.6f, 1.00f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f), // 晴：微风，没有天气效果，薄雾(基准，不能没有)
-		make(0.55f, 0.8f, 1.00f, 1.2f, 1.0f, 1.0f, 0.0f, 0.0f), // 多云：云变密，阳光不受影响，薄雾
-		make(1.00f, 1.0f, 0.35f, 2.5f, 1.6f, 1.2f, 0.0f, 0.0f), // 阴：云盖满天，阳光变暗，风大一点，中雾
-		make(1.00f, 1.0f, 0.35f, 2.5f, 1.6f, 1.2f, 0.4f, 0.0f), // 小雨：阴+雨，中雾
-		make(1.00f, 1.0f, 0.18f, 5.0f, 3.0f, 1.5f, 1.0f, 0.0f), // 大雨：阴+更多雨+大风，大雾
-		make(0.55f, 0.8f, 1.00f, 2.5f, 1.0f, 1.0f, 0.0f, 0.4f), // 小雪：多云+雪，中雾
-		make(0.55f, 0.8f, 0.30f, 5.0f, 3.0f, 1.5f, 0.0f, 1.0f), // 大雪：多云+更多雪+大风，大雾
+		make(-0.4f, 0.008f, 1.00f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f), // 晴：零星几朵云，太阳圆盘露着；微风，没有天气效果，薄雾(基准，不能没有)
+		make(-0.2f, 0.008f, 1.00f, 1.2f, 1.0f, 1.0f, 0.0f, 0.0f), // 多云：一朵朵积云，太阳时有时无；阳光不受影响，薄雾
+		make(0.6f, 0.02f, 0.35f, 2.5f, 1.6f, 1.2f, 0.0f, 0.0f),   // 阴：灰色云层盖满天，阳光变暗，风大一点，中雾
+		make(0.6f, 0.02f, 0.35f, 2.5f, 1.6f, 1.2f, 0.4f, 0.0f),   // 小雨：阴+雨，中雾
+		make(1.0f, 0.03f, 0.18f, 5.0f, 3.0f, 1.5f, 1.0f, 0.0f),   // 大雨：更厚的云+更多雨+大风，大雾
+		make(-0.2f, 0.008f, 1.00f, 2.5f, 1.0f, 1.0f, 0.0f, 0.4f), // 小雪：多云+雪，中雾
+		make(0.6f, 0.02f, 0.30f, 5.0f, 3.0f, 1.5f, 0.0f, 1.0f),   // 大雪：阴天的云层+更多雪+大风，大雾(阳光压到0.3，配零散云不协调)
 	};
 }
 
