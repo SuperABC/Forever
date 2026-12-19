@@ -207,6 +207,13 @@ public:
 
 	// 重心相对物理资产自带重心的偏移(车身本地坐标，UE单位)，在蓝图里按车型填；全0=不动。
 	// Z取负=重心下移，防侧翻(公交又高又宽，要下移)。BeginPlay时应用。
+	// 离相机超过这个距离(cm)的车不投影：移动的车每帧让它盖住的虚拟阴影页作废，远处的影子又看不清。回到Return以内再开(回差免得来回翻)。
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Render")
+	float farShadowDistance = 8000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Render")
+	float farShadowReturnDistance = 7000.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mass")
 	FVector centerOfMassOffset = FVector::ZeroVector;
 
@@ -382,6 +389,12 @@ private:
 
 	// 每帧在Tick里调：算这一帧的车灯亮度，有变化才调SetLightBrightness。
 	void UpdateLights();
+	// 每帧在Tick里调(内部每0.25秒、按Actor编号错开)：离相机超过farShadowDistance就关掉自己会投影的组件，
+	// 回到farShadowReturnDistance内再打开(见.md"远处不投影")。
+	void UpdateFarShadow(float deltaTime);
+	TArray<TWeakObjectPtr<UPrimitiveComponent>> farShadowDisabled; // 被关掉投影的组件，回来时只恢复这些
+	bool bFarShadowOff = false;
+	float farShadowTimer = -1.f;
 	// 线路车运动学、没被控制器接管：位姿跟着Core时刻表走(见SetKinematicMode)。
 	bool IsFollowingRoute() const;
 	// 玩家正操控的是步行人物，并且在车身包围盒附近(跟时刻表走的线路车只在这时推人)。

@@ -75,6 +75,8 @@ void ALampElement::CreateRealLights() {
 		light->SetLightColor(settings.color);
 		light->SetIntensity(settings.intensity);
 		light->SetCastShadows(settings.castShadows);
+		// 不进Lumen全局光照(2026-12-19，同车灯，见AVehicleElement)：路灯不再把墙面打出反弹光，Lumen少算这些灯。
+		light->SetIndirectLightingIntensity(0.f);
 		light->SetupAttachment(GetRootComponent());
 		light->SetRelativeLocationAndRotation(settings.relativeLocation, settings.relativeRotation);
 		light->RegisterComponent();

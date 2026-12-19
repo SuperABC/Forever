@@ -947,9 +947,12 @@ def bake_vertex_colors(ob, a, samples):
     col.data.foreach_set("color", c.reshape(-1))
 
 
-def export_glb(ob, path, mats, joints=None):
+def export_glb(ob, path, mats, joints=None, pack=None, pack_area=None):
     """写glb：每种材质一个primitive(UE里一个材质槽，槽名=材质名)。返回(用到的材质, 三角形数)。
-    joints=[(名字, 父名, 位置)](finish之后的a.joints_out)：写成骨骼网格，每个面100%绑在它的骨骼上，骨骼只有平移。"""
+    joints=[(名字, 父名, 位置)](finish之后的a.joints_out)：写成骨骼网格，每个面100%绑在它的骨骼上，骨骼只有平移。
+    pack=(材质名 -> 编号或None, 合并槽名)：编号不是None的材质的面全部并进合并槽这一个primitive，编号写进TEXCOORD_1.x
+    (载具材质合并，见Tools/Internal/Props/packed.py)。所有primitive都带TEXCOORD_1(不合并的写0)，UE里UV通道数一致。
+    pack_area=dict：填入合并进去的每种材质的面积(平方米)，导入时按它算整辆车的平均颜色(渐变用，见packed.py)。"""
     mesh = ob.data
     n, np_ = len(mesh.loops), len(mesh.polygons)
 
@@ -986,13 +989,34 @@ def export_glb(ob, path, mats, joints=None):
         off += len(b)
         return len(accs) - 1
     tris = 0
+    # 分组：(槽名, 这组包含的材质下标)。合并的材质都进合并槽(放在第一个合并材质出现的位置)，其余每种材质一组。
+    groups, packed_ids = [], np.zeros(np_, np.float32)
+    pack_fn, pack_slot = pack if pack else (None, None)
+    pa = None   # 每个面的面积，只在要统计合并面积时取
     for k, name in enumerate(mats):
-        f = ls[mi == k]
+        pid = pack_fn(name) if pack_fn else None
+        if pid is None:
+            groups.append((name, [k]))
+            continue
+        packed_ids[mi == k] = pid
+        if pack_area is not None:
+            if pa is None:
+                pa = grab(mesh.polygons, "area", np_, 1)
+            pack_area[name] = round(float(pa[mi == k].sum()), 4)
+        g = next((x for x in groups if x[0] == pack_slot), None)
+        if g is None:
+            groups.append((pack_slot, [k]))
+        else:
+            g[1].append(k)
+    for name, members in groups:
+        sel = np.isin(mi, members)
+        f = ls[sel]
         if len(f) == 0:
             continue
         corner = (f[:, None] + np.arange(3)[None, :]).reshape(-1)
-        cb = np.repeat(pb[mi == k], 3) if joints else np.zeros(len(corner), np.int32)
-        key = np.concatenate([np.round(pos[corner] * 1e5), np.round(nrm[corner] * 200), np.round(uv[corner] * 1e4), col8[corner][:, :3].astype(np.float32), cb[:, None].astype(np.float32)], axis=1).astype(np.int64)
+        cb = np.repeat(pb[sel], 3) if joints else np.zeros(len(corner), np.int32)
+        cid = np.repeat(packed_ids[sel], 3)
+        key = np.concatenate([np.round(pos[corner] * 1e5), np.round(nrm[corner] * 200), np.round(uv[corner] * 1e4), col8[corner][:, :3].astype(np.float32), cb[:, None].astype(np.float32), cid[:, None]], axis=1).astype(np.int64)
         _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
         s = corner[first]
         tri = inv.reshape(-1, 3)
@@ -1001,6 +1025,10 @@ def export_glb(ob, path, mats, joints=None):
         tris += len(tri)
         attrs = {"POSITION": add(pos[s].astype(np.float32), 5126, "VEC3", 34962, bounds=True), "NORMAL": add(nrm[s].astype(np.float32), 5126, "VEC3", 34962),
                  "TEXCOORD_0": add(uv[s].astype(np.float32), 5126, "VEC2", 34962), "COLOR_0": add(col8[s], 5121, "VEC4", 34962, True)}
+        if pack:
+            uv1 = np.zeros((len(s), 2), np.float32)
+            uv1[:, 0] = cid[first]
+            attrs["TEXCOORD_1"] = add(uv1, 5126, "VEC2", 34962)
         if joints:
             first_bone = cb[first]
             jt = np.zeros((len(s), 4), np.uint16)

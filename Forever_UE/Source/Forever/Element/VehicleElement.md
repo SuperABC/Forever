@@ -79,6 +79,19 @@
 - **流式销毁**(2026-12-15)：`ShouldStreamOut(cameraLocation)`是蓝图可重写的事件，交通组件每帧问这辆车现在能不能收回(玩家在开的、线路车不问)，参数直接给了玩家相机的世界坐标。默认：离相机的直线距离超过`streamOutDistance`(16000=160米，蓝图可改)。返回true后先渐隐再销毁，渐隐期间仍然每帧问，返回false就淡回来。生成的距离和条件不归载具管，见`ForeverTrafficFrameworkComponent.md`"流式生成"。
 - **渐显渐隐**：`streamFade`(`UStreamFadeComponent`)，任何材质的载具都支持，蓝图不用配合，见`StreamFadeComponent.md`。
 
+## 车灯不参与间接光照(2026-12-19)
+
+`BeginPlay`里把本Actor所有局部光源(`ULocalLightComponent`)的`IndirectLightingIntensity`设0：车灯不进Lumen全局光照，
+不再把墙面、天花板打出反弹光，Lumen的屏幕探针和辐射度少算这些灯。对所有载具一律(包括mod作者的蓝图，属于引擎层的性能策略)；
+半径、亮度这些设计值不动，主程序自己的车和路灯由`Tools/Internal/Props/set_vehicle_lights.py`把半径缩到18米。
+
+## 远处不投影(2026-12-19)
+
+移动的车每帧让它盖住的虚拟阴影页作废，路口几十辆车每辆二三十个材质段都要在阴影里再画一遍；远处的车影子又看不清。
+`UpdateFarShadow`(Tick里每帧调，内部每0.25秒、第一次按Actor编号错开)看相机到车的距离：超过`farShadowDistance`(8000，80米)
+就把自己当前在投影的组件(车身、火车车厢；灯罩本来不投影)`SetCastShadow(false)`并记下，回到`farShadowReturnDistance`(7000)以内只恢复记下的这些。
+放在`if (!vehicle) return`之前，关卡里直接摆的车也适用。每次翻转会重建那个组件的渲染代理，有回差所以不会来回翻。
+
 ## 依赖关系
 
 - 依赖：`Core/traffic/vehicle.h`(`Vehicle`，不持有所有权)、`ChaosVehicles` 模块、`VehicleWheelFront/Rear`、`VehicleWheelAnimInstance`、`Input/ForeverKeyBindingSubsystem`(`ExitVehicle`/`Handbrake`/`MeetOption*`)、`Content/Blueprint/Player/Input/{IA_Move,IA_Look,IA_MouseLook,IMC_Default,IMC_MouseLook}`(与 `AForeverCharacter` 共用)。不依赖任何具体车型的骨骼网格资产。

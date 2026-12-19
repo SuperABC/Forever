@@ -34,6 +34,7 @@ sys.modules["props"] = kinds
 for _f in sorted(os.listdir(HERE)):
     if _f.startswith("mats_") and _f.endswith(".py"):
         importlib.import_module(_f[:-3])
+import packed  # noqa: E402  载具材质合并：登记 VehiclePacked 槽(EXISTING)和 LOD 参数
 
 SRC = os.environ.get("PROPS_DIR", ".")
 TEMP = "/Game/Asset/_rigs_import"
@@ -125,12 +126,20 @@ def import_one(name):
     for i in range(len(slots)):
         m = slots[i]
         slot = str(m.get_editor_property("material_slot_name"))
-        mi = eal.load_asset(mi_path(info["kind"], slot))
+        if slot == packed.PACKED_SLOT:                      # 合并槽：每辆车自己的材质实例(只多一个渐变用的 BaseColor)
+            mi = packed.make_instance(k["folder"] + k["material"], name, info.get("packed_area", {}))
+        else:
+            mi = eal.load_asset(mi_path(info["kind"], slot))
         if mi is None:
             raise RuntimeError("%s: no material for slot %s (%s)" % (name, slot, mi_path(info["kind"], slot)))
         m.set_editor_property("material_interface", mi)
         slots[i] = m
     mesh.set_editor_property("materials", slots)
+    lods = 1
+    if k.get("packed"):                                     # 合并材质的载具：自动减面两级 LOD(见 packed.py)
+        if not unreal.ForeverAssetTools.generate_skeletal_lods(mesh, [p for p, _ in packed.LODS], [z for _, z in packed.LODS]):
+            raise RuntimeError(name + ": generate_skeletal_lods failed")
+        lods = unreal.SkeletalMeshEditorSubsystem.get_lod_count(mesh)
     eal.save_asset(skeleton_path, False)
     eal.save_asset(mesh_path, False)
     boxes = physics_boxes(name, info)
@@ -138,6 +147,7 @@ def import_one(name):
         if unreal.ForeverAssetTools.build_box_physics_asset(mesh, physics_path, boxes) is None:
             raise RuntimeError(name + ": build_box_physics_asset failed")
     b = eal.load_asset(mesh_path).get_bounds()
+    log("%s lods=%d" % (name, lods))
     log("%s bones=%d slots=%d boxes=%d origin=(%.1f, %.1f, %.1f) extent=(%.1f, %.1f, %.1f)" % (
         name, len(bones), len(slots), len(boxes), b.origin.x, b.origin.y, b.origin.z, b.box_extent.x, b.box_extent.y, b.box_extent.z))
     eal.delete_directory(temp)

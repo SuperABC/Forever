@@ -17,6 +17,10 @@
 ## 参数
 - `--script a,b`：额外挂的剧情脚本，同`vehicle_boat.md`。
 
+## 模型资产
+
+模型的材质合并(不透明部分一个槽 `VehiclePacked` + 车窗玻璃)和自动 LOD 见 `vehicle_common.md`。
+
 ## 依赖关系
 
 - 依赖：`traffic/vehicle_mod.h`。

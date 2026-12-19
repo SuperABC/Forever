@@ -260,13 +260,13 @@ void UForeverSkyFrameworkComponent::UpdateSunLight() {
 		// 亮面比例开平方：娥眉月、上下弦月也有明显的月光，只有新月前后几天真黑。
 		const float illuminated = FMath::Sqrt(0.5f * (1.f - FMath::Cos(2.f * PI * moonPhase)));
 		const float nightWeight = SmoothStep01((-sunSinAlt - kTwilightSinAlt) / kTwilightSinAlt);
-		sunLight->SetActorRotation((-moonDirection).Rotation());
+		ApplyLightDirection(moonDirection, true);
 		currentSunLux = moonLux * illuminated * FMath::Max(0.f, moonDirection.Z) * nightWeight * weatherLightScale;
 		sunComponent->SetIntensity(currentSunLux);
 		sunComponent->SetLightColor(moonLightColor);
 		return;
 	}
-	sunLight->SetActorRotation((-sunDirection).Rotation());
+	ApplyLightDirection(sunDirection, false);
 	// 照度不按高度打折：贴地平线时的变暗、变红交给大气透射率(大气光源会按穿过大气的透射率衰减，太阳在地平线下时地面照不到)。
 	// 只在地平线下0~6度里渐到0，接着换月光。
 	currentSunLux = SmoothStep01((sunSinAlt + kTwilightSinAlt) / kTwilightSinAlt) * kSunMaxIntensity * weatherLightScale;
@@ -280,6 +280,22 @@ void UForeverSkyFrameworkComponent::UpdateSunLight() {
 		{0.35f, FLinearColor(1.0f, 0.95f, 0.9f)},
 	};
 	sunComponent->SetLightColor(ColorByAltitude(sunSinAlt, colorByAltitude));
+}
+
+void UForeverSkyFrameworkComponent::ApplyLightDirection(const FVector& direction, bool moon) {
+	if (!sunLight) return;
+	if (!appliedLightDirection.IsZero() && moon == bAppliedMoon) {
+		// 步长=ε×sin²(高度角)：高h的物体影子长h/tan(高度角)，方向转δ时影子末端最多挪h·δ/sin²(高度角)。
+		const double sinAlt = FMath::Max(0.0, direction.Z);
+		const double step = FMath::DegreesToRadians(static_cast<double>(FMath::Max(0.f, shadowStepDegrees))) * sinAlt * sinAlt;
+		// 夹角用atan2(|a×b|, a·b)，小角度下比acos(点积)准。
+		const double angle = FMath::Atan2(FVector::CrossProduct(appliedLightDirection, direction).Size(),
+			FVector::DotProduct(appliedLightDirection, direction));
+		if (angle <= step) return;
+	}
+	sunLight->SetActorRotation((-direction).Rotation());
+	appliedLightDirection = direction;
+	bAppliedMoon = moon;
 }
 
 void UForeverSkyFrameworkComponent::UpdateSkyAtmosphere() {

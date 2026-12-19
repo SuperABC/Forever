@@ -3,27 +3,34 @@
 ## 职责
 
 全图植被的统一渲染。Core的`Map::GetVegetation()`里存着已经展开好的每一棵树（见
-`Source/Core/map/vegetation.md`），这个组件把它们按mesh分组，每个StaticMesh一个
-`UInstancedStaticMeshComponent`，所有树都是ISM的实例。ISM不产生重叠事件(同路面ISM，见`ForeverRoadnetFrameworkComponent.md`)。
+`Source/Core/map/vegetation.md`），所有树都是`UInstancedStaticMeshComponent`的实例：灌木每个StaticMesh一个ISM，
+树按"网格×空间格子"分ISM(见"树的阴影和远处")。ISM不产生重叠事件(同路面ISM，见`ForeverRoadnetFrameworkComponent.md`)。
 
 ## 关键设计
 
 - **加载放在最开始，运行时只增删实例**——`GenerateVegetation(map)`先对`GetMeshPaths()`逐个
-  `LoadObject<UStaticMesh>`并建好ISM(加载失败打Warning，那个mesh的树全部跳过)，再按mesh分组
+  `LoadMesh`(加载失败打Warning，那个mesh的树全部跳过)，再按组件(`GetOrCreateComponent`：灌木一个网格一个，树按格子)分组，
   每个ISM只调一次`AddInstances`批量添加(只触发一次渲染数据更新)。之后`AddTree`/`RemoveTree`只增删
-  实例；`AddTree`遇到没预加载过的mesh会现场加载一次并打Warning，正常情况下不应该发生。
+  实例(落到新格子时会新建那个格子的组件)；`AddTree`遇到没预加载过的mesh会现场加载一次并打Warning，正常情况下不应该发生。
 - **只支持StaticMesh**——ISM只能实例化StaticMesh，蓝图Actor不能这样批量渲染。
 - **树id和实例下标的映射**——ISM开了`SetRemoveSwap()`(基类ISM支持)，删除时最后一个实例会被挪到被删的位置；
-  `treeSlots`(treeId→mesh+实例下标)和`instanceTreeIds`(每个ISM的实例下标→treeId)两张表在
+  `treeSlots`(treeId→组件+实例下标)和`instanceTreeIds`(每个ISM的实例下标→treeId)两张表在
   `RemoveTree`里一起修正。初始树沿用Core的`TreeInstance::id`，运行时新增的id接着往后数。
 - **Transform**——位置=地图element坐标×1000，Z=`Map::SampleHeight`(含细化高度)×1000，
   `FRotator(0, yaw°, 0)`，等比缩放直接用Core算好的最终scale(随机已经在Core里叠加过)。
-- **剔除距离**——`cullDistanceStart/End`(UU，默认0~60000)是`EditDefaultsOnly`，ISM按实例
-  剔除距离隐藏远处的树(没有HISM那种层次树/逐实例LOD，2026-11-18由HISM改成ISM：树初始化后不再增删，不需要层次树)。mobility设成Static，和FrameworkActor的sceneRoot一致。
+- **剔除距离**——灌木按下面"按网格大小的渲染设置"剔除，上限`cullDistanceEnd`(UU，默认60000)；树不剔除(见"树的阴影和远处")。
+  ISM没有HISM那种层次树/逐实例LOD(2026-11-18由HISM改成ISM：树初始化后不再增删，不需要层次树)。mobility设成Static，和FrameworkActor的sceneRoot一致。
 - **按网格大小的渲染设置**(2026-12-08，农场灌木用)——建ISM时看网格包围盒高度(cm，不含实例缩放)，不看mesh路径(组件不认识具体mod)：
   矮于`shrubHeight`(默认300)的当灌木：剔除距离=`max(shrubCullDistanceMin=12000, 高度×shrubCullDistancePerHeight=160)`(2026-12-08用户嫌近，从6000/80翻倍)(不超过`cullDistanceEnd`)、
   `NoCollision`、不影响导航、不进距离场、超过`shrubWpoDisableDistance`(4000)不算WPO；再矮于`noShadowHeight`(100)的关投影。
-  不矮于`shrubHeight`的(比如行道树、银杏)保持上面的默认设置。都是`EditDefaultsOnly`，按观感调。灌木网格本身已开Nanite，减面见`Source/Basic/map/building_farm.md`。
+  不矮于`shrubHeight`的(比如行道树、银杏)算树，见下一条。都是`EditDefaultsOnly`，按观感调。灌木网格本身已开Nanite，减面见`Source/Basic/map/building_farm.md`。
+- **树的阴影和远处**(2026-12-19，用户定：远处可以不要阴影、不要摆动，但模型必须在)：
+  - 不剔除(`treeCullDistance`=0，原来600米外硬剔除，飞机上看会成片消失)，树网格都开了Nanite，远处靠Nanite减面。
+  - `treeWpoDisableDistance`(8000，80米)外不算风摆WPO：不晃，也不再每帧让它盖住的虚拟阴影页作废。
+  - 投影只能整个组件开关，所以树按`treeCellSize`(25600，256米)的水平格子分组件(key="网格路径|格子X,格子Y")，建出来时不投影；
+    `UpdateTreeShadows`(`AForeverFrameworkActor::Tick`每帧调，内部`treeShadowUpdateInterval`=0.25秒算一次)按相机到格子矩形的水平距离开关：
+    进`treeShadowDistance`(30000)开，出`treeShadowExitDistance`(35000)关，中间保持。相机取`PlayerCameraManager`，取不到用pawn。
+    每次翻转会重建那个组件的渲染代理并让那片阴影作废一次，只在跨格子时发生。
 - 调用时机：`AForeverFrameworkActor::GenerateVegetationMesh`阶段，排在`GenerateBuildingMesh`之后(顺序见`BuildGenerationStages`)。
 
 ## 风(树随风摇摆)
@@ -43,7 +50,7 @@
 ## 依赖关系
 
 - 依赖：`map/map.h`(`Map::GetVegetation`/`Map::SampleHeight`)、UE `HierarchicalInstancedStaticMeshComponent`。
-- 被谁依赖：`AForeverFrameworkActor`。
+- 被谁依赖：`AForeverFrameworkActor`(`GenerateVegetation`、每帧`UpdateWind`/`UpdateTreeShadows`)。
 
 ## 补充说明
 **摇摆权重用每棵树的根高度（2026-11-25）**：原来的苔藓树材质里权重是`saturate((顶点世界Z-树根Z)/TreeHeight)^p`。原来树根Z用的`Object Position`，在ISM上是整个组件包围盒的中心而不是每棵树的根，所以高海拔处(如贴合路面抬高的地形)的树根权重不为0、树根也跟着摇。现在每个树ISM设`NumCustomDataFloats=1`，`GenerateVegetation`/`AddTree`把树根世界Z(cm)写进自定义数据0，材质的Subtract的B改接`PerInstanceCustomData[0]`(脚本改的，原材质备份过)。苔藓树已经换成自制植物，现在的`M_Foliage`用顶点色B通道当摆动权重；`NumCustomDataFloats=1`和写树根Z的代码还在，材质是否还读它没核对。

@@ -31,6 +31,7 @@
 #include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/LocalLightComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -46,6 +47,7 @@
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
+#include "Camera/PlayerCameraManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 AVehicleElement::AVehicleElement()
@@ -236,6 +238,12 @@ void AVehicleElement::BeginPlay()
 {
 	Super::BeginPlay();
 	SetPlayerCameraActive(Cast<APlayerController>(GetController()) != nullptr);
+
+	// 车灯不进Lumen全局光照(所有载具一律，含mod的蓝图；半径等设计值不动，见.md"车灯不参与间接光照")。
+	TInlineComponentArray<ULocalLightComponent*> lights(this);
+	for (ULocalLightComponent* light : lights) {
+		if (light) light->SetIndirectLightingIntensity(0.f);
+	}
 
 	// 重心偏移和轮子半径是蓝图按车型填的参数，放BeginPlay而不是Init(Init只有交通系统生成才调，
 	// 直接摆在关卡里的车走不到)。重心：直接改根骨刚体的COM nudge(同APlaneElement::BeginPlay)。
@@ -1019,6 +1027,34 @@ void AVehicleElement::PushNearbyCharacters()
 	}
 }
 
+void AVehicleElement::UpdateFarShadow(float deltaTime) {
+	if (farShadowTimer < 0.f) farShadowTimer = 0.25f * static_cast<float>(GetUniqueID() % 16) / 16.f; // 第一次按编号错开
+	farShadowTimer -= deltaTime;
+	if (farShadowTimer > 0.f) return;
+	farShadowTimer = 0.25f;
+
+	const APlayerCameraManager* camera = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0);
+	if (!camera) return;
+	const double distSq = FVector::DistSquared(camera->GetCameraLocation(), GetActorLocation());
+	if (!bFarShadowOff && distSq > FMath::Square(static_cast<double>(farShadowDistance))) {
+		// 只关当前确实在投影的(灯罩等本来就不投影)，回来时只恢复这些。火车的车厢也是本Actor的组件，一起算。
+		bFarShadowOff = true;
+		TInlineComponentArray<UPrimitiveComponent*> primitives(this);
+		for (UPrimitiveComponent* primitive : primitives) {
+			if (!primitive || !primitive->CastShadow) continue;
+			primitive->SetCastShadow(false);
+			farShadowDisabled.Add(primitive);
+		}
+	}
+	else if (bFarShadowOff && distSq < FMath::Square(static_cast<double>(farShadowReturnDistance))) {
+		bFarShadowOff = false;
+		for (const TWeakObjectPtr<UPrimitiveComponent>& primitive : farShadowDisabled) {
+			if (primitive.IsValid()) primitive->SetCastShadow(true);
+		}
+		farShadowDisabled.Reset();
+	}
+}
+
 void AVehicleElement::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -1040,6 +1076,7 @@ void AVehicleElement::Tick(float DeltaTime)
 	}
 	UpdateExitHold();
 	UpdateLights();
+	UpdateFarShadow(DeltaTime);
 
 	if (!vehicle) return;
 

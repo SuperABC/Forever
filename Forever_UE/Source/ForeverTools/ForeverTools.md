@@ -23,6 +23,8 @@
   - 用途：**从引擎模板复制一份资产，再用脚本改参数**。坦克的排气烟和爆炸火球就是引擎的 `FountainLightweight`(轻量/无状态发射器)各复制一份，再改生成速率、寿命、粒子大小、颜色、速度、重力(`Forever_Mod/Sample/UE/Sample/Scripts/make_tank_blueprints.py` 的 `tune_niagara`)。
   - 轻量发射器的"分布"类属性里 `Min`/`Max`(运行时用)和 `ChannelConstantsAndRanges`(编辑器界面用)是两份数据，要写成一致的。普通发射器的参数在编译出来的脚本里，这三个函数改不到。
   - **这个工程场景曝光很高**(白天上万尼特)：引擎模板里亮度为 1 的粒子在画面里是又小又暗的点，几乎看不见。发光的特效颜色值要给到上万，烟这类暗的给几十。
+- **`BuildTextureArray(assetPath, textures, maxSize)`**(2026-12-19，载具材质合并用)：用一组尺寸、格式相同的2D贴图建(或重建)贴图数组，第i层=第i张，压缩/sRGB/贴图组照第一张，`maxSize>0`限制烘焙尺寸。存盘。Python访问不到贴图数组工厂的`InitialTextures`。
+- **`GenerateSkeletalLods(mesh, trianglePercents, screenSizes)`**(2026-12-19)：先删掉LOD1以上，再按每级的三角形比例和切换屏幕尺寸加LOD设置，调`USkeletalMeshEditorSubsystem::RegenerateLOD`自动减面。不存盘。Python改不了每级LOD的减面设置。依赖`SkeletalMeshEditor`模块。
 
 ## 蓝图节点图(`UForeverBlueprintTools`)
 

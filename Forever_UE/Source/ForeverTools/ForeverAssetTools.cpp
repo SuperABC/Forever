@@ -14,6 +14,10 @@
 #include "UObject/Package.h"
 #include "UObject/UObjectHash.h"
 #include "UObject/UnrealType.h"
+#include "Engine/Texture2D.h"
+#include "Engine/Texture2DArray.h"
+#include "Engine/SkinnedAssetCommon.h"
+#include "SkeletalMeshEditorSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogForeverTools, Log, All);
 
@@ -179,4 +183,65 @@ bool UForeverAssetTools::SetSubobjectProperty(UObject* asset, const FString& sub
 	object->PostEditChangeProperty(event);
 	object->MarkPackageDirty();
 	return true;
+}
+
+UTexture2DArray* UForeverAssetTools::BuildTextureArray(const FString& assetPath, const TArray<UTexture2D*>& textures, int32 maxSize) {
+	if (textures.Num() == 0 || textures.Contains(nullptr)) {
+		UE_LOG(LogTemp, Error, TEXT("BuildTextureArray %s: empty texture list or null entry"), *assetPath);
+		return nullptr;
+	}
+	const FString packageName = FPackageName::ObjectPathToPackageName(assetPath);
+	const FString assetName = FPackageName::GetLongPackageAssetName(packageName);
+	UPackage* package = CreatePackage(*packageName);
+	UTexture2DArray* array = FindObject<UTexture2DArray>(package, *assetName);
+	if (!array) {
+		array = NewObject<UTexture2DArray>(package, *assetName, RF_Public | RF_Standalone);
+		FAssetRegistryModule::AssetCreated(array);
+	}
+	array->Modify();
+	array->SourceTextures.Reset();
+	for (UTexture2D* texture : textures) array->SourceTextures.Add(texture);
+	const UTexture2D* first = textures[0];
+	array->SRGB = first->SRGB;
+	array->CompressionSettings = first->CompressionSettings;
+	array->LODGroup = first->LODGroup;
+	array->MaxTextureSize = FMath::Max(0, maxSize);
+	if (!array->CheckArrayTexturesCompatibility()) {
+		UE_LOG(LogTemp, Error, TEXT("BuildTextureArray %s: textures differ in size/format"), *assetPath);
+		return nullptr;
+	}
+	if (!array->UpdateSourceFromSourceTextures(true)) {
+		UE_LOG(LogTemp, Error, TEXT("BuildTextureArray %s: UpdateSourceFromSourceTextures failed"), *assetPath);
+		return nullptr;
+	}
+	array->PostEditChange();
+	package->MarkPackageDirty();
+	UEditorLoadingAndSavingUtils::SavePackages({ package }, false);
+	return array;
+}
+
+bool UForeverAssetTools::GenerateSkeletalLods(USkeletalMesh* mesh, const TArray<float>& trianglePercents, const TArray<float>& screenSizes) {
+	if (!mesh || trianglePercents.Num() != screenSizes.Num()) {
+		UE_LOG(LogTemp, Error, TEXT("GenerateSkeletalLods: null mesh or mismatched arrays"));
+		return false;
+	}
+	mesh->Modify();
+	// 旧的LOD1以上先删掉，再按参数重新加LODInfo(减面设置)，最后统一重新生成。
+	USkeletalMeshEditorSubsystem::RegenerateLOD(mesh, 1, true, false);
+	for (int32 i = 0; i < trianglePercents.Num(); i++) {
+		FSkeletalMeshLODInfo& info = mesh->AddLODInfo();
+		info.ReductionSettings.TerminationCriterion = SkeletalMeshTerminationCriterion::SMTC_NumOfTriangles;
+		info.ReductionSettings.NumOfTrianglesPercentage = FMath::Clamp(trianglePercents[i], 0.01f, 1.f);
+		info.ReductionSettings.BaseLOD = 0;
+		info.ScreenSize = screenSizes[i];
+	}
+	const bool ok = USkeletalMeshEditorSubsystem::RegenerateLOD(mesh, trianglePercents.Num() + 1, true, false);
+	// RegenerateLOD可能按默认值重设切换距离，这里再写一遍。
+	for (int32 i = 0; i < screenSizes.Num(); i++) {
+		if (FSkeletalMeshLODInfo* info = mesh->GetLODInfo(i + 1)) info->ScreenSize = screenSizes[i];
+	}
+	mesh->PostEditChange();
+	mesh->MarkPackageDirty();
+	if (!ok) UE_LOG(LogTemp, Error, TEXT("GenerateSkeletalLods %s: RegenerateLOD failed"), *mesh->GetPathName());
+	return ok;
 }

@@ -4,6 +4,9 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 
 #include "map/map.h"
 
@@ -24,59 +27,57 @@ void UForeverVegetationFrameworkComponent::GenerateVegetation(Map* inMap) {
 	const auto& meshPaths = vegetation.GetMeshPaths();
 	const auto& trees = vegetation.GetTrees();
 
-	// 第一步：所有mesh一次性加载、每个mesh建好一个ISM。Core的meshIndex -> 这里的下标。
-	TArray<int32> localMeshIndex;
-	localMeshIndex.SetNum(static_cast<int32>(meshPaths.size()));
-	for (int32 i = 0; i < localMeshIndex.Num(); i++) {
-		localMeshIndex[i] = GetOrCreateMesh(UTF8_TO_TCHAR(meshPaths[i].c_str()));
+	// 第一步：所有mesh一次性加载(失败的打Warning，那个mesh的树全部跳过)。
+	TArray<FString> paths;
+	for (const auto& path : meshPaths) {
+		paths.Add(UTF8_TO_TCHAR(path.c_str()));
+		LoadMesh(paths.Last());
 	}
 
-	// 第二步：按mesh分组，每个ISM只调一次AddInstances(批量添加比逐个AddInstance快得多，
-	// 而且只触发一次树重建)。
-	TArray<TArray<FTransform>> transforms;
-	TArray<TArray<int32>> treeIds;
-	transforms.SetNum(meshComponents.Num());
-	treeIds.SetNum(meshComponents.Num());
+	// 第二步：按组件分组(树按格子)，每个组件只调一次AddInstances(批量添加比逐个AddInstance快得多，而且只触发一次渲染数据更新)。
+	TMap<int32, TArray<FTransform>> transforms;
+	TMap<int32, TArray<int32>> treeIds;
 	for (const TreeInstance& tree : trees) {
 		nextTreeId = FMath::Max(nextTreeId, tree.id + 1);
-		if (tree.meshIndex < 0 || tree.meshIndex >= localMeshIndex.Num()) continue;
-		int32 meshIndex = localMeshIndex[tree.meshIndex];
-		if (meshIndex == INDEX_NONE) continue;
-		transforms[meshIndex].Add(MakeTreeTransform(tree.x, tree.y, tree.yaw, tree.scale));
-		treeIds[meshIndex].Add(tree.id);
+		if (tree.meshIndex < 0 || tree.meshIndex >= paths.Num()) continue;
+		const FTransform treeTransform = MakeTreeTransform(tree.x, tree.y, tree.yaw, tree.scale);
+		const int32 componentIndex = GetOrCreateComponent(paths[tree.meshIndex], treeTransform.GetLocation());
+		if (componentIndex == INDEX_NONE) continue;
+		transforms.FindOrAdd(componentIndex).Add(treeTransform);
+		treeIds.FindOrAdd(componentIndex).Add(tree.id);
 	}
 
-	int32 total = 0;
-	for (int32 meshIndex = 0; meshIndex < meshComponents.Num(); meshIndex++) {
-		if (transforms[meshIndex].Num() == 0) continue;
-		TArray<int32> indices = meshComponents[meshIndex]->AddInstances(transforms[meshIndex], true, true, false);
-		for (int32 k = 0; k < indices.Num() && k < treeIds[meshIndex].Num(); k++) {
-			RegisterInstance(treeIds[meshIndex][k], meshIndex, indices[k]);
-			meshComponents[meshIndex]->SetCustomDataValue(indices[k], 0, static_cast<float>(transforms[meshIndex][k].GetLocation().Z), false);
+	int32 total = 0, treeComponents = 0;
+	for (auto& [componentIndex, list] : transforms) {
+		UInstancedStaticMeshComponent* ism = meshComponents[componentIndex];
+		TArray<int32> indices = ism->AddInstances(list, true, true, false);
+		const TArray<int32>& ids = treeIds[componentIndex];
+		for (int32 k = 0; k < indices.Num() && k < ids.Num(); k++) {
+			RegisterInstance(ids[k], componentIndex, indices[k]);
+			ism->SetCustomDataValue(indices[k], 0, static_cast<float>(list[k].GetLocation().Z), false);
 		}
-		meshComponents[meshIndex]->MarkRenderStateDirty(); // 自定义数据逐个写入时没有各自刷新渲染状态，这里统一刷新一次
+		ism->MarkRenderStateDirty(); // 自定义数据逐个写入时没有各自刷新渲染状态，这里统一刷新一次
 		total += indices.Num();
 	}
-	UE_LOG(LogTemp, Log, TEXT("UForeverVegetationFrameworkComponent: %d meshes, %d trees."), meshComponents.Num(), total);
+	for (const FComponentInfo& info : componentInfos) if (info.bTree) treeComponents++;
+	UE_LOG(LogTemp, Log, TEXT("UForeverVegetationFrameworkComponent: %d meshes, %d components (%d tree cells), %d trees."),
+		loadedMeshes.Num(), meshComponents.Num(), treeComponents, total);
 }
 
 int32 UForeverVegetationFrameworkComponent::AddTree(const FString& meshPath, float mapX, float mapY, float yaw, float scale) {
-	int32 meshIndex;
-	if (const int32* found = meshIndexByPath.Find(meshPath)) {
-		meshIndex = *found;
-	}
-	else {
+	if (!loadedMeshes.Contains(meshPath) && !failedMeshes.Contains(meshPath)) {
 		UE_LOG(LogTemp, Warning, TEXT("UForeverVegetationFrameworkComponent: mesh %s was not preloaded, loading at runtime."), *meshPath);
-		meshIndex = GetOrCreateMesh(meshPath);
 	}
-	if (meshIndex == INDEX_NONE) return -1;
-
 	const FTransform treeTransform = MakeTreeTransform(mapX, mapY, yaw, scale);
-	int32 instanceIndex = meshComponents[meshIndex]->AddInstance(treeTransform, true);
+	const int32 componentIndex = GetOrCreateComponent(meshPath, treeTransform.GetLocation());
+	if (componentIndex == INDEX_NONE) return -1;
+
+	UInstancedStaticMeshComponent* ism = meshComponents[componentIndex];
+	int32 instanceIndex = ism->AddInstance(treeTransform, true);
 	if (instanceIndex == INDEX_NONE) return -1;
-	meshComponents[meshIndex]->SetCustomDataValue(instanceIndex, 0, static_cast<float>(treeTransform.GetLocation().Z), true);
+	ism->SetCustomDataValue(instanceIndex, 0, static_cast<float>(treeTransform.GetLocation().Z), true);
 	int32 treeId = nextTreeId++;
-	RegisterInstance(treeId, meshIndex, instanceIndex);
+	RegisterInstance(treeId, componentIndex, instanceIndex);
 	return treeId;
 }
 
@@ -97,6 +98,37 @@ bool UForeverVegetationFrameworkComponent::RemoveTree(int32 treeId) {
 	}
 	ids.RemoveAt(lastIndex);
 	return true;
+}
+
+void UForeverVegetationFrameworkComponent::UpdateTreeShadows(float deltaTime) {
+	treeShadowTimer -= deltaTime;
+	if (treeShadowTimer > 0.f) return;
+	treeShadowTimer = treeShadowUpdateInterval;
+
+	UWorld* world = GetWorld();
+	if (!world) return;
+	// 用相机位置(坐飞机/火车时pawn可能是载具，相机才是真正看的地方)，取不到退回pawn。
+	FVector view;
+	if (APlayerCameraManager* camera = UGameplayStatics::GetPlayerCameraManager(world, 0)) view = camera->GetCameraLocation();
+	else if (APawn* pawn = UGameplayStatics::GetPlayerPawn(world, 0)) view = pawn->GetActorLocation();
+	else return;
+
+	const float cell = FMath::Max(1.f, treeCellSize);
+	for (int32 i = 0; i < meshComponents.Num(); i++) {
+		FComponentInfo& info = componentInfos[i];
+		UInstancedStaticMeshComponent* ism = meshComponents[i];
+		if (!info.bTree || !ism) continue;
+		// 相机到格子矩形的水平距离。
+		const double minX = info.cell.X * cell, minY = info.cell.Y * cell;
+		const double dx = FMath::Max3(minX - view.X, 0.0, view.X - (minX + cell));
+		const double dy = FMath::Max3(minY - view.Y, 0.0, view.Y - (minY + cell));
+		const double dist = FMath::Sqrt(dx * dx + dy * dy);
+		const bool want = info.bCasting ? dist <= treeShadowExitDistance : dist <= treeShadowDistance;
+		if (want != info.bCasting) {
+			info.bCasting = want;
+			ism->SetCastShadow(want);
+		}
+	}
 }
 
 void UForeverVegetationFrameworkComponent::UpdateWind(float deltaTime) {
@@ -131,16 +163,35 @@ void UForeverVegetationFrameworkComponent::UpdateWind(float deltaTime) {
 	}
 }
 
-int32 UForeverVegetationFrameworkComponent::GetOrCreateMesh(const FString& meshPath) {
-	if (const int32* found = meshIndexByPath.Find(meshPath)) return *found;
-
-	AActor* owner = GetOwner();
+UStaticMesh* UForeverVegetationFrameworkComponent::LoadMesh(const FString& meshPath) {
+	if (const TObjectPtr<UStaticMesh>* found = loadedMeshes.Find(meshPath)) return *found;
+	if (failedMeshes.Contains(meshPath)) return nullptr;
 	UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, *meshPath);
-	if (!owner || !mesh) {
+	if (!mesh) {
 		UE_LOG(LogTemp, Warning, TEXT("UForeverVegetationFrameworkComponent: failed to load tree mesh %s."), *meshPath);
-		meshIndexByPath.Add(meshPath, INDEX_NONE); // 记下失败，不重复尝试
-		return INDEX_NONE;
+		failedMeshes.Add(meshPath); // 记下失败，不重复尝试
+		return nullptr;
 	}
+	loadedMeshes.Add(meshPath, mesh);
+	return mesh;
+}
+
+int32 UForeverVegetationFrameworkComponent::GetOrCreateComponent(const FString& meshPath, const FVector& location) {
+	AActor* owner = GetOwner();
+	UStaticMesh* mesh = LoadMesh(meshPath);
+	if (!owner || !mesh) return INDEX_NONE;
+
+	// 按网格本身的高度(包围盒，cm，不含实例缩放)分灌木和树(组件不认识具体mod，不看路径)。
+	const float meshHeight = mesh->GetBounds().BoxExtent.Z * 2.f;
+	const bool bTree = meshHeight >= shrubHeight;
+	FIntPoint cell = FIntPoint::ZeroValue;
+	FString key = meshPath;
+	if (bTree) {
+		const float size = FMath::Max(1.f, treeCellSize);
+		cell = FIntPoint(FMath::FloorToInt(location.X / size), FMath::FloorToInt(location.Y / size));
+		key += FString::Printf(TEXT("|%d,%d"), cell.X, cell.Y);
+	}
+	if (const int32* found = componentIndexByKey.Find(key)) return *found;
 
 	UInstancedStaticMeshComponent* ism =
 		NewObject<UInstancedStaticMeshComponent>(owner, NAME_None, RF_Transient);
@@ -152,10 +203,14 @@ int32 UForeverVegetationFrameworkComponent::GetOrCreateMesh(const FString& meshP
 	// 自定义数据0=树根的世界Z(cm)：材质里摇摆权重要用"顶点高度-树根高度"，Object Position在ISM上是整个组件包围盒的
 	// 中心而不是每棵树的根，用它算会让高海拔处(比如贴合路面抬高的地形)的树根也跟着摇。
 	ism->NumCustomDataFloats = 1;
-	ism->SetCullDistances(cullDistanceStart, cullDistanceEnd);
-	// 灌木/小草：按网格高度缩短剔除距离、去掉碰撞和距离场，太矮的不投影(大片铺满时最省)。树保持原样。
-	const float meshHeight = mesh->GetBounds().BoxExtent.Z * 2.f;
-	if (meshHeight < shrubHeight) {
+	if (bTree) {
+		// 树：远处一直看得到(不剔除，Nanite减面)，远处不晃；投影先关，由UpdateTreeShadows按格子距离开。
+		ism->SetCullDistances(0, FMath::Max(0, treeCullDistance));
+		ism->SetWorldPositionOffsetDisableDistance(treeWpoDisableDistance);
+		ism->SetCastShadow(false);
+	}
+	else {
+		// 灌木/小草：按网格高度缩短剔除距离、去掉碰撞和距离场，太矮的不投影(大片铺满时最省)。
 		const int32 shrubCull = FMath::Min(cullDistanceEnd,
 			FMath::Max(shrubCullDistanceMin, FMath::RoundToInt(meshHeight * shrubCullDistancePerHeight)));
 		ism->SetCullDistances(cullDistanceStart, shrubCull);
@@ -171,10 +226,15 @@ int32 UForeverVegetationFrameworkComponent::GetOrCreateMesh(const FString& meshP
 	ism->RegisterComponent();
 	owner->AddInstanceComponent(ism);
 
-	int32 meshIndex = meshComponents.Add(ism);
+	const int32 index = meshComponents.Add(ism);
+	FComponentInfo info;
+	info.bTree = bTree;
+	info.cell = cell;
+	info.bCasting = !bTree && meshHeight >= noShadowHeight;
+	componentInfos.Add(info);
 	instanceTreeIds.AddDefaulted();
-	meshIndexByPath.Add(meshPath, meshIndex);
-	return meshIndex;
+	componentIndexByKey.Add(key, index);
+	return index;
 }
 
 FTransform UForeverVegetationFrameworkComponent::MakeTreeTransform(float mapX, float mapY, float yaw, float scale) const {

@@ -90,6 +90,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
 	float nightLocalShadowContrast = 1.0f;
 
+	// ---- 阴影缓存(见.md"光的方向分步") ----
+
+	// 方向光(太阳/月亮)转过的角度超过"步长"才真正改灯的朝向：方向一变虚拟阴影贴图的缓存整张作废。
+	// 步长=本值×sin²(高度角)，即影子末端每步在地上挪动不超过物体高度的这个弧度值(0.5度≈0.0087：30米的楼每步挪26厘米)。
+	// 越接近地平线影子对方向越敏感，步长越小，贴着地平线时退化成每帧更新。设0就是每帧更新。
+	UPROPERTY(EditAnywhere, Category = "Sky|Shadow")
+	float shadowStepDegrees = 0.5f;
+
 	// ---- 月亮和星空(见.md"夜空") ----
 
 	// 满月高悬时的月光照度(lux)，实际值再乘sqrt(月相亮面比例)、月亮高度正弦和天气。太阳落山后由sunLight那盏方向光扮演。
@@ -136,6 +144,11 @@ private:
 	FVector starAxisZ = FVector::ZAxisVector;
 	float sunriseHour = 6.f, sunsetHour = 18.f; // 当天日出日落(钟点)，极昼极夜时没意义
 	bool bMoonLight = false;         // 这一帧sunLight是不是在扮演月光
+
+	// 按步长改方向光朝向(见shadowStepDegrees)。日月切换(moon变了)时立刻对齐；跳时间、读档这种大跳变自然超过步长。
+	void ApplyLightDirection(const FVector& direction, bool moon);
+	FVector appliedLightDirection = FVector::ZeroVector; // 上次真正设到灯上的方向(从地面指向光源)，零向量=还没设过
+	bool bAppliedMoon = false;
 
 	// 当前帧曝光EV，UpdatePostProcess写，GetCurrentExposureEV读。
 	float currentExposureEV = 15.f;

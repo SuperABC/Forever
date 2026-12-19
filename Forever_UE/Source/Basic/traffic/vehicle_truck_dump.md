@@ -13,6 +13,10 @@
 - `size`=(715,240,274)，`exitOffset`=(230,-230,100)(左侧驾驶室车门)，`drivable=true`。
 - `GetName()`必须全局唯一：static计数器+id+现拼，计数器存档见`Dependence/common/mod.md`。
 
+## 模型资产
+
+模型的材质合并(不透明部分一个槽 `VehiclePacked` + 车窗玻璃)和自动 LOD 见 `vehicle_common.md`。
+
 ## 依赖关系
 
 - 依赖：`traffic/vehicle_mod.h`。

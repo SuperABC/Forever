@@ -17,8 +17,9 @@ KINDS = {
     "item": dict(folder="/Game/Asset/Item", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_"),
     "lamp": dict(folder="/Game/Asset/Roadnet/Lamp", mesh="", material="", master="furniture", prefix="MI_"),
     "track": dict(folder="/Game/Asset/Roadnet/Track", mesh="", material="", master="furniture", prefix="MI_"),
-    "vehicle": dict(folder="/Game/Asset/Vehicle", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_", skeletal=True),
-    "vehicle_static": dict(folder="/Game/Asset/Vehicle", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_"),
+    # packed=True：普通材质并进一个槽 VehiclePacked(载具材质合并，见 packed.py 和 Source/Basic/traffic/vehicle_common.md)，导入时另生成 LOD
+    "vehicle": dict(folder="/Game/Asset/Vehicle", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_", skeletal=True, packed=True),
+    "vehicle_static": dict(folder="/Game/Asset/Vehicle", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_", packed=True),
     # Sample mod 插件里的：在 Sample 的 UE 工程里导入(路径以 /Sample 开头)
     "sample_static": dict(folder="/Sample/Model", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_"),
     "sample_vehicle": dict(folder="/Sample/Model", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_", skeletal=True),

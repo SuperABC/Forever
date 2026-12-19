@@ -104,12 +104,16 @@ void UForeverRoadnetFrameworkComponent::GenerateRoadnet(Map* inMap) {
 		junctionMaterial = UMaterialInstanceDynamic::Create(roadPlainBaseMaterial, this);
 	}
 
+	// 路口/开口/小路都是不动的地面：Static才进虚拟阴影贴图的静态缓存层(车和人经过时只重画它们自己，见.md"阴影缓存")。
+	// Mobility要在RegisterComponent前设好(同Zone/Building)。路口可能在桥上，所以照常投影。
 	openingMesh = NewObject<UProceduralMeshComponent>(owner, TEXT("RoadOpenings"));
+	openingMesh->SetMobility(EComponentMobility::Static);
 	openingMesh->SetupAttachment(owner->GetRootComponent());
 	openingMesh->RegisterComponent();
 	owner->AddInstanceComponent(openingMesh);
 
 	junctionMesh = NewObject<UProceduralMeshComponent>(owner, TEXT("RoadJunctions"));
+	junctionMesh->SetMobility(EComponentMobility::Static);
 	junctionMesh->SetupAttachment(owner->GetRootComponent());
 	junctionMesh->RegisterComponent();
 	owner->AddInstanceComponent(junctionMesh);
@@ -198,6 +202,7 @@ void UForeverRoadnetFrameworkComponent::BuildPathRoadMeshes() {
 
 	if (!pathRoadMesh) {
 		pathRoadMesh = NewObject<UProceduralMeshComponent>(owner, TEXT("PathRoads"));
+		pathRoadMesh->SetMobility(EComponentMobility::Static);
 		pathRoadMesh->SetupAttachment(owner->GetRootComponent());
 		pathRoadMesh->RegisterComponent();
 		owner->AddInstanceComponent(pathRoadMesh);
@@ -359,6 +364,10 @@ UInstancedStaticMeshComponent* UForeverRoadnetFrameworkComponent::GetOrCreateRoa
 	ism->NumCustomDataFloats = 6; // 0/1=沿路水平方向(cos,sin)，2=扭转系数s*kappa，3/4=本节中心世界XY(cm)，5=偏航曲率kappa(1/cm)(2~5给材质WPO用，见BuildRoadInstances)
 	// 静态场景不产生重叠事件(同Lamp/Green/Building的ISM)：否则载具/市民的触发盒扫过一个个实例时每帧都在开始/结束重叠。
 	ism->SetGenerateOverlapEvents(false);
+	// 阴影缓存(见.md"阴影缓存")：Static进静态缓存层；材质WPO(弯坡扭转)只依赖逐实例数据、不随时间变，
+	// 设Rigid让引擎别因为WPO每帧作废它盖住的阴影页(默认Auto会)。
+	ism->SetMobility(EComponentMobility::Static);
+	ism->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
 	ism->SetupAttachment(owner->GetRootComponent());
 	ism->RegisterComponent();
 	owner->AddInstanceComponent(ism);

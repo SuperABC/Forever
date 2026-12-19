@@ -16,6 +16,8 @@
 - `Forever_UE/Resource/Config/config.json`的`dll_paths`需要包含Basic的输出目录，
   `Config::AddDllPath`才会扫描到`Basic.dll`。
 
+- **载具模型资产**：Basic 载具的材质合并和 LOD 做法见 `traffic/vehicle_common.md`(只有文档)。
+
 ## 依赖关系
 
 - 依赖：`Source/Dependence/<domain>/<concept>_mod.h`(继承对应`<Concept>Mod`)、

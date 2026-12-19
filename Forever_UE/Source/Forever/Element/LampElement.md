@@ -32,6 +32,11 @@
   新增一种路灯只需要新建`LampElement`的蓝图子类、摆网格/Decal、填这些参数，不用改C++。
 - 根组件是空`SceneComponent`，Tick关闭(状态只在变化时由框架组件推送)。灯不持有任何Core对象，没有`Init`。
 
+## 不参与间接光照(2026-12-19)
+
+`CreateRealLights`建的真光源都设`IndirectLightingIntensity=0`，不进Lumen全局光照(同车灯，见`Element/VehicleElement.md`)。
+半径、亮度等仍由路灯mod的`FLampLightSettings`决定。
+
 ## 依赖关系
 
 - 依赖：`Element/LampDecalComponent`、UE `UPointLightComponent`/`USpotLightComponent`。

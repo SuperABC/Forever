@@ -66,6 +66,17 @@
 - **2026-12-18 用户调过一次**：月亮圆盘`nightMoonBrightness` 20→12、`starBrightness` 8→4、`moonLux` 12→9(都说偏亮)。
 - **要在PIE里调的**：`starBrightness`(和`nightExposureEV`配合)、`moonLux`、`moonAngularDiameter`、`nightMoonBrightness`/`dayMoonBrightness`，都在`Sky|Night`分类。
 
+## 光的方向分步(阴影缓存，2026-12-19)
+
+方向光一转，虚拟阴影贴图的缓存整张作废、这一帧全部重画。所以`UpdateSunLight`不每帧改朝向，而是经`ApplyLightDirection`：
+和上次真正设到灯上的方向比，夹角超过步长才改。强度、颜色照常每帧改(不影响缓存)。
+
+- 步长 = `shadowStepDegrees`(默认0.5度) × sin²(高度角)。高h的物体影子长h/tan(高度角)，方向转δ时影子末端最多挪h·δ/sin²(高度角)，
+  所以这个步长保证影子末端每步挪动不超过物体高度的ε(0.5度时30米的楼每步26厘米)。越接近日出日落步长越小，贴着地平线(高度角≤0)时每帧更新。
+- 太阳每真实秒在天上转约0.25°×流速。流速1时正午前后约每秒重画1~2次，流速10时约10~20次；日出日落前后约一小时仍是每帧。
+- 日月切换时立刻对齐；跳时间、读档等大跳变自然超过步长，也是立刻对齐。月光用月亮自己的高度角。
+- 天穹材质的`MoonDirection`、星空轴照常每帧连续写，月亮圆盘不跳；天空大气的太阳圆盘跟着灯的方向走，正午每步最多挪约0.4度。
+
 ## 天气缩放
 
 `SetWeatherScales(lightScale, fogScale)`由`UForeverWeatherFrameworkComponent`每帧写入(已平滑)：太阳强度和大气散射因子乘`lightScale`，环境光只吃一半，雾浓度乘`fogScale`。晴天都是1。见`ForeverWeatherFrameworkComponent.md`。

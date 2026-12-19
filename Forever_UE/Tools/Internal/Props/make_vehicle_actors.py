@@ -7,9 +7,13 @@
 # 运行(先关掉编辑器)：UnrealEditor-Cmd.exe <Forever.uproject> -ExecutePythonScript="<本文件绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash
 # 环境变量 VEHICLE_ONLY=名字1,名字2 只处理这几个。日志前缀 VEHICLEACTOR；最后一行是 "done ok" 才算成功。
 import os
+import sys
 import traceback
 
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import set_vehicle_lights  # noqa: E402  车灯半径上限和不进 Lumen(见该文件)
 
 eal = unreal.EditorAssetLibrary
 tools = unreal.ForeverBlueprintTools
@@ -135,6 +139,7 @@ def make(name, spec):
     for spot_name, location in spec.get("spots", {}).items():
         spot = need(tools.add_component(blueprint, unreal.SpotLightComponent, spot_name, "CarMesh", "None"), "spot " + spot_name)
         spot.set_editor_property("relative_location", unreal.Vector(*location))
+    set_vehicle_lights.apply(blueprint)
     errors = tools.compile_and_save(blueprint)
     need("Error" not in errors, "compile %s: %s" % (name, errors))
     b = mesh.get_bounds()

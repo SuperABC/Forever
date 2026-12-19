@@ -9,9 +9,10 @@ class UStaticMesh;
 class UMaterialParameterCollection;
 class Map;
 
-// 全图植被的统一渲染：每个StaticMesh一个ISM，所有树都是它的实例。GenerateVegetation一开始就把
-// Core(Map::GetVegetation())里用到的mesh全部加载好、建好ISM，再批量添加初始实例；之后运行时
-// 只通过AddTree/RemoveTree增删实例，不再创建组件。详见ForeverVegetationFrameworkComponent.md。
+// 全图植被的统一渲染：所有树都是ISM实例。灌木(矮于shrubHeight)每个StaticMesh一个ISM；树按"网格×空间格子"
+// 分ISM，好按格子离玩家的距离开关投影(见.md"树的阴影和远处")。GenerateVegetation一开始就把Core(Map::GetVegetation())
+// 里用到的mesh全部加载好，再按组件批量添加初始实例；之后运行时只通过AddTree/RemoveTree增删实例。
+// 详见ForeverVegetationFrameworkComponent.md。
 UCLASS()
 class FOREVER_API UForeverVegetationFrameworkComponent : public UForeverFrameworkComponent
 {
@@ -35,6 +36,10 @@ public:
 	// 材质(WPO)读这张表来摆动。见ForeverVegetationFrameworkComponent.md"风"一节。
 	void UpdateWind(float deltaTime);
 
+	// 每帧由AForeverFrameworkActor::Tick调用(内部每treeShadowUpdateInterval秒算一次)：按相机到每个树格子的水平距离
+	// 开关那个格子的投影，进treeShadowDistance开、出treeShadowExitDistance关。
+	void UpdateTreeShadows(float deltaTime);
+
 	// 雨雪粒子借用风向。
 	FVector GetWindDirection() const { return windDirection; }
 
@@ -47,18 +52,27 @@ public:
 
 private:
 	struct FTreeSlot {
-		int32 meshIndex = INDEX_NONE;
+		int32 meshIndex = INDEX_NONE;     // 所在组件在meshComponents里的下标
 		int32 instanceIndex = INDEX_NONE;
 	};
 
-	// 返回mesh在meshComponents里的下标，加载失败返回INDEX_NONE。
-	int32 GetOrCreateMesh(const FString& meshPath);
+	// 每个ISM组件的附加信息，和meshComponents同下标。
+	struct FComponentInfo {
+		bool bTree = false;      // 树(按格子分、投影按距离开关)；灌木一个网格一个组件、投影固定
+		FIntPoint cell = FIntPoint::ZeroValue;
+		bool bCasting = false;
+	};
+
+	// 加载网格(带缓存，失败记下不再重试)，返回nullptr表示失败。
+	UStaticMesh* LoadMesh(const FString& meshPath);
+	// 返回这个网格在location处该用的组件下标(树按格子，灌木只有一个)，没有就新建；加载失败返回INDEX_NONE。
+	int32 GetOrCreateComponent(const FString& meshPath, const FVector& location);
 	FTransform MakeTreeTransform(float mapX, float mapY, float yaw, float scale) const;
 	void RegisterInstance(int32 treeId, int32 meshIndex, int32 instanceIndex);
 
 	Map* map = nullptr; // 非持有,AForeverFrameworkActor拥有生命周期
 
-	// ISM实例的剔除距离(UU)，超过End的树不渲染。
+	// 灌木剔除距离的上限(UU)，见下面shrub*。树不用它(见treeCullDistance)。
 	UPROPERTY(EditDefaultsOnly, Category = "Vegetation")
 	int32 cullDistanceStart = 0;
 
@@ -83,6 +97,30 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Small")
 	int32 shrubWpoDisableDistance = 4000;
 
+	// 树(不矮于shrubHeight)，见.md"树的阴影和远处"：远处的树要一直看得到(用户定)，只去掉阴影和摆动。
+	// 剔除距离(UU)，0=不剔除(Nanite自己给远处减面)。
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Tree")
+	int32 treeCullDistance = 0;
+
+	// 超过这个距离(UU)不算风摆WPO：不晃，也不再每帧让它盖住的阴影页作废。
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Tree")
+	int32 treeWpoDisableDistance = 8000;
+
+	// 树按这个边长(UU)的水平格子分组件；格子到相机的水平距离不超过treeShadowDistance时投影，超过treeShadowExitDistance关(中间保持，免得在边界来回翻)。
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Tree")
+	float treeCellSize = 25600.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Tree")
+	float treeShadowDistance = 30000.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Tree")
+	float treeShadowExitDistance = 35000.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Vegetation|Tree")
+	float treeShadowUpdateInterval = 0.25f;
+
+	float treeShadowTimer = 0.f;
+
 	// 风：摆动速度(弧度/秒，相位增速)、树梢最大偏移(cm)、水平风向(Z分量不使用)。
 	UPROPERTY(EditAnywhere, Category = "Vegetation|Wind")
 	float windSpeed = 1.5f;
@@ -104,8 +142,13 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> meshComponents;
+	TArray<FComponentInfo> componentInfos;
 
-	TMap<FString, int32> meshIndexByPath;
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UStaticMesh>> loadedMeshes;
+	TSet<FString> failedMeshes;
+	// "网格路径|格子X,格子Y"(灌木没有格子部分) -> 组件下标
+	TMap<FString, int32> componentIndexByKey;
 	// treeId -> 它当前所在的ISM和实例下标
 	TMap<int32, FTreeSlot> treeSlots;
 	// 每个ISM的实例下标 -> treeId(RemoveAtSwap之后用来修正被换过来的那棵树)

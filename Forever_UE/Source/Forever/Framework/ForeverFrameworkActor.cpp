@@ -1335,7 +1335,10 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 	}
 	if (weatherFramework) weatherFramework->UpdateWeather(DeltaTime, player->GetWeather(),
 		player->GetCurrentRoom() && !player->GetCurrentRoom()->IsOpenAir()); // 屋顶、露台这类露天房间照样淋雨
-	if (vegetationFramework) vegetationFramework->UpdateWind(DeltaTime);
+	if (vegetationFramework) {
+		vegetationFramework->UpdateWind(DeltaTime);
+		vegetationFramework->UpdateTreeShadows(DeltaTime);
+	}
 	// 路灯昼夜开关：只在亮度目标变化时才推给各盏灯。
 	if (lampFramework) lampFramework->UpdateLamps(*player->GetTime(), DeltaTime);
 

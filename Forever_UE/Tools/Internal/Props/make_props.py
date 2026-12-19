@@ -12,8 +12,11 @@ import sys
 import time
 import traceback
 
+sys.dont_write_bytecode = True   # 别在 Props 目录里留 __pycache__
+
 import props  # 先于 flib：把 Furniture 目录加进 sys.path
 import flib
+import packed
 from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -97,6 +100,7 @@ def main():
     path = os.path.join(out, "props.json")
     report = json.load(open(path)) if os.path.exists(path) else {}
     flib.setup_scene()
+    assigner = packed.Assigner()   # 载具材质合并的编号表(packed_palette.json，只增不删)
     failed = []
     for name, fam in order:
         if wanted and fam not in wanted.split(","):
@@ -128,7 +132,10 @@ def main():
             skeletal = props.KINDS[meta["kind"]].get("skeletal", False)
             bone_bounds = joint_bounds(ob, a) if skeletal else {}
             assert skeletal or len(a.joints) == 1, name + ": joints on a static mesh (use a skeletal kind)"
-            used, tris = flib.export_glb(ob, os.path.join(out, name + ".glb"), a.mats, a.joints_out if skeletal else None)
+            pack = (assigner, packed.PACKED_SLOT) if props.KINDS[meta["kind"]].get("packed") else None
+            pack_area = {}
+            used, tris = flib.export_glb(ob, os.path.join(out, name + ".glb"), a.mats, a.joints_out if skeletal else None, pack, pack_area)
+            assigner.commit()
         except Exception:
             traceback.print_exc()
             failed.append(name)
@@ -138,7 +145,7 @@ def main():
                         "min": [round(float(lo[0]), 4), round(float(-hi[1]), 4), round(float(lo[2]), 4)], "max": [round(float(hi[0]), 4), round(float(-lo[1]), 4), round(float(hi[2]), 4)],
                         "triangles": tris, "materials": used, "collision": hits, "skeletal": skeletal,
                         "joints": [dict(name=n, parent=p, pos=[round(q[0], 4), round(-q[1], 4), round(q[2], 4)]) for n, p, q in a.joints_out] if skeletal else [],
-                        "bone_bounds": bone_bounds,
+                        "bone_bounds": bone_bounds, "packed_area": pack_area,
                         "sockets": [dict(name=k["name"], pos=[round(k["pos"][0], 4), round(-k["pos"][1], 4), round(k["pos"][2], 4)], rot=k["rot"]) for k in a.sockets_out]}
         flib.clear_blocks()
         print("%-30s %-8s tris=%6d mats=%2d hits=%3d size=(%.2f, %.2f, %.2f) %.1fs" % (name, meta["kind"], tris, len(used), len(hits), hi[0] - lo[0], hi[1] - lo[1], hi[2], time.time() - t), flush=True)

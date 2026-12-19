@@ -31,6 +31,7 @@ sys.modules["props"] = kinds     # mats_*.py 里写的是 props.glass / props.gl
 for _f in sorted(os.listdir(HERE)):
     if _f.startswith("mats_") and _f.endswith(".py"):
         importlib.import_module(_f[:-3])
+import packed     # noqa: E402  载具材质合并：登记 VehiclePacked 槽(EXISTING)，编号表 packed_palette.json
 SAMPLE_PROJECT = os.environ.get("PROPS_PROJECT", "") == "sample"    # 在 Sample mod 的 UE 工程里导入 /Sample 下的类别
 KINDS = {k: (v["folder"] + v["mesh"], v["folder"] + v["material"], v["prefix"]) for k, v in kinds.KINDS.items() if v["folder"].startswith("/Sample") == SAMPLE_PROJECT}
 MASTER_OF = {k: v["master"] for k, v in kinds.KINDS.items()}
@@ -55,6 +56,7 @@ TEMP = "/Game/Asset/_props_import"
 SRC = os.environ.get("PROPS_DIR", ".")
 TEX_SRC = os.environ.get("FURN_TEX", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Furniture", "Texture"))
 EMISSIVE_NITS = 150.0
+PACKED_LOD_MIN_TRIS = 2000     # 合并材质的静态载具网格超过这个面数才生成 LOD(灯罩这种小网格不用)
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -334,6 +336,123 @@ def build_foliage_master():
     return g.m
 
 
+# -------------------------------------------------------------------- 载具合并材质(见 packed.py)
+PACKED_DIR = "/Game/Asset/Vehicle/Material"
+PACKED_ARRAY_SIZE = 512     # 贴图数组的烘焙上限：载具在屏幕上不大，平铺贴图每米 512 像素够用
+
+
+def ensure_textures(sets):
+    """编号表里的贴图套在 ROOM_TEX 里没有的先导入(同 do_textures)。"""
+    files = []
+    for s in sets:
+        for k in ("D", "N", "ORM"):
+            if not eal.does_asset_exist("%s/T_%s_%s" % (ROOM_TEX, s, k)):
+                files.append((os.path.join(TEX_SRC, "T_%s_%s.png" % (s, k)), "T_%s_%s" % (s, k)))
+    if files:
+        import_files(files, ROOM_TEX)
+        for _, name in files:
+            t = eal.load_asset(ROOM_TEX + "/" + name)
+            kind = name.rsplit("_", 1)[1]
+            t.set_editor_property("srgb", kind == "D")
+            t.set_editor_property("compression_settings", {"D": E.TextureCompressionSettings.TC_DEFAULT, "N": E.TextureCompressionSettings.TC_NORMALMAP, "ORM": E.TextureCompressionSettings.TC_MASKS}[kind])
+            t.set_editor_property("lod_group", E.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP if kind == "N" else E.TextureGroup.TEXTUREGROUP_WORLD)
+            eal.save_loaded_asset(t, False)
+
+
+def packed_table(palette):
+    """每个合并材质三行 float4：(颜色 rgb, 贴图层)、(RoughMul, RoughAdd, NormalStrength, Wear)、(UVScale, Emissive, 0, 0)。
+    数值和 do_materials 给普通材质实例写的参数完全一样(同一个家具表面公式)。"""
+    rows = []
+    for name in palette["materials"]:
+        s = spec(name)
+        info = tex_info.get(s["tex"], {"size": 1.0, "mean": 1.0})
+        tint = [v / info["mean"] for v in lin(s["tint"])]
+        layer = palette["textures"].index(s["tex"])
+        rows.append((tint[0], tint[1], tint[2], float(layer)))
+        rows.append((s.get("rough", 1.0), s.get("rough_add", 0.0), s.get("normal", 1.0), s.get("wear", 0.0)))
+        rows.append((1.0 / info["size"], s.get("emissive", 0.0) * EMISSIVE_NITS, 0.0, 0.0))
+    return rows
+
+
+def build_vehicle_packed():
+    palette = packed.load()
+    if not palette["materials"]:
+        log("packed palette empty, skipped")
+        return
+    ensure_textures(palette["textures"])
+    arrays = {}
+    for k in ("D", "N", "ORM"):
+        texs = [eal.load_asset("%s/T_%s_%s" % (ROOM_TEX, s, k)) for s in palette["textures"]]
+        path = "%s/TA_VehiclePacked_%s" % (PACKED_DIR, k)
+        arrays[k] = unreal.ForeverAssetTools.build_texture_array(path, texs, PACKED_ARRAY_SIZE)
+        if arrays[k] is None:
+            raise RuntimeError("texture array failed: " + path)
+    rows = packed_table(palette)
+    n = len(palette["materials"])
+    g = Graph(packed.PACKED_MASTER)
+    uv0 = g.node("TextureCoordinate", -2200, 0, coordinate_index=0)
+    uv1 = g.node("TextureCoordinate", -2200, 300, coordinate_index=1)
+
+    def table(row, y, label):
+        """Custom 节点：按 UV1.x 的编号查参数表的第 row 行(float4)。"""
+        c = g.node("Custom", -1900, y)
+        c.set_editor_property("output_type", E.CustomMaterialOutputType.CMOT_FLOAT4)
+        c.set_editor_property("description", label)
+        pin = E.CustomInput()
+        pin.set_editor_property("input_name", "Id")
+        c.set_editor_property("inputs", [pin])
+        values = ",".join("float4(%.6f,%.6f,%.6f,%.6f)" % rows[i * 3 + row] for i in range(n))
+        c.set_editor_property("code", "static const float4 T[%d] = {%s};\nreturn T[clamp((int)round(Id.x), 0, %d)];" % (n, values, n - 1))
+        g.link(uv1, "", c, "Id")
+        return c
+
+    def mask(src, channels, x, y):
+        m = g.node("ComponentMask", x, y, **{c: (c in channels) for c in ("r", "g", "b", "a")})
+        g.link(src, "", m, "")
+        return m
+    p0, p1, p2 = table(0, 300, "PackedColorLayer"), table(1, 600, "PackedRough"), table(2, 900, "PackedScaleEmissive")
+    coord = g.op("Multiply", -1600, 0, uv0, mask(p2, "r", -1700, 900))
+    coord3 = g.op("AppendVector", -1450, 0, coord, mask(p0, "a", -1700, 300))
+    samples = {}
+    for i, (k, stype) in enumerate((("D", "SAMPLERTYPE_COLOR"), ("N", "SAMPLERTYPE_NORMAL"), ("ORM", "SAMPLERTYPE_MASKS"))):
+        s = g.node("TextureSample", -1200, i * 260, texture=arrays[k], sampler_type=getattr(E.MaterialSamplerType, stype))
+        g.link(coord3, "", s, "UVs")
+        samples[k] = s
+    d, nmap, orm = samples["D"], samples["N"], samples["ORM"]
+    vc = g.node("VertexColor", -1200, 820)
+    # 下面是家具主材质 furniture_surface 的同一个公式，参数从表里来
+    color = g.op("Multiply", -900, -60, d, mask(p0, "rgb", -1100, -200), "RGB", "")
+    wear = g.node("Saturate", -680, 180)
+    g.link(g.op("Multiply", -820, 180, vc, mask(p1, "a", -1000, 600), "G"), "", wear, "")
+    worn = g.node("LinearInterpolate", -520, -60)
+    light = g.node("LinearInterpolate", -700, 20, const_b=0.55, const_alpha=0.45)
+    g.link(color, "", light, "A")
+    g.link(color, "", worn, "A")
+    g.link(light, "", worn, "B")
+    g.link(wear, "", worn, "Alpha")
+    dark = g.node("LinearInterpolate", -700, 320, const_a=1.0, const_alpha=0.45)
+    g.link(vc, "R", dark, "B")
+    # BaseColor 参数乘 0 接进来：画面不用它，只让它留在参数表里，流式渐显渐隐(UE 的 UStreamFadeMaterials)按名字认出每辆车的大致颜色。
+    fade_color = g.node("Multiply", -500, -260, const_b=0.0)
+    g.link(g.node("VectorParameter", -700, -260, parameter_name="BaseColor", default_value=E.LinearColor(0.35, 0.35, 0.35, 1)), "RGB", fade_color, "A")
+    g.out(g.op("Add", -200, 0, g.op("Multiply", -340, 0, worn, dark), fade_color), "", "MP_BASE_COLOR")
+    g.out(orm, "B", "MP_METALLIC")
+    rough = g.op("Add", -500, 520, g.op("Multiply", -680, 520, orm, mask(p1, "r", -900, 560), "G"), mask(p1, "g", -900, 660))
+    sat = g.node("Saturate", -340, 520)
+    g.link(rough, "", sat, "")
+    g.out(sat, "", "MP_ROUGHNESS")
+    g.out(g.op("Multiply", -500, 760, orm, vc, "R", "R"), "", "MP_AMBIENT_OCCLUSION")
+    flat = g.node("LinearInterpolate", -500, 900)
+    g.link(g.node("Constant3Vector", -740, 900, constant=E.LinearColor(0, 0, 1, 1)), "", flat, "A")
+    g.link(nmap, "RGB", flat, "B")
+    g.link(mask(p1, "b", -740, 1040), "", flat, "Alpha")
+    g.out(flat, "", "MP_NORMAL")
+    g.out(g.op("Multiply", -340, 1180, color, mask(p2, "g", -540, 1260)), "", "MP_EMISSIVE_COLOR")
+    g.m.set_editor_property("used_with_skeletal_mesh", True)
+    g.save(ism=False, nanite=True)
+    log("packed master: %d materials, %d texture layers" % (n, len(palette["textures"])))
+
+
 def test_masters():
     """Sample 插件里自己的一份家具主材质(M_Furniture、M_FurnitureGlass，节点图用 Furniture/import_furniture.py 的 build_master 现建)和车灯材质。"""
     for d in (ROOM_MAT, ROOM_TEX):
@@ -385,6 +504,8 @@ def do_masters():
             fn()
         else:
             log("master exists, skipped " + path)
+    if not SAMPLE_PROJECT:
+        build_vehicle_packed()       # 每次都重建：编号表可能加了新材质；它没被任何构造函数引用，清空节点是安全的
     # 骨骼网格(门、载具)也用家具主材质：补上"用于骨骼网格"
     for name in ("/M_Furniture", "/M_FurnitureGlass"):
         furn = eal.load_asset(ROOM_MAT + name)
@@ -541,7 +662,10 @@ def do_meshes():
             mesh = eal.load_asset(path)
             for i, slot in enumerate(mesh.static_materials):
                 want = str(slot.material_slot_name)
-                mi = eal.load_asset(mi_path(info["kind"], want))
+                if want == packed.PACKED_SLOT:   # 合并槽：每个网格自己的材质实例(只多一个渐变用的 BaseColor，见 packed.py)
+                    mi = packed.make_instance(KINDS[info["kind"]][1], name, info.get("packed_area", {}))
+                else:
+                    mi = eal.load_asset(mi_path(info["kind"], want))
                 if not mi:
                     bad.append("%s slot %s" % (name, want))
                 else:
@@ -552,6 +676,12 @@ def do_meshes():
                 settings.set_editor_property("fallback_percent_triangles", 1.0)
                 settings.set_editor_property("fallback_relative_error", 0.0)
             sub.set_nanite_settings(mesh, settings, True)
+            if kinds.KINDS[info["kind"]].get("packed") and not info["nanite"] and info["triangles"] >= PACKED_LOD_MIN_TRIS:
+                # 合并材质的非 Nanite 载具网格(火车车厢)：自动减面两级 LOD，同 import_rigs.py 的骨骼网格(见 packed.py)
+                opts = unreal.StaticMeshReductionOptions()
+                opts.set_editor_property("auto_compute_lod_screen_size", False)
+                opts.set_editor_property("reduction_settings", [unreal.StaticMeshReductionSettings(percent_triangles=p, screen_size=z) for p, z in packed.LODS_WITH_BASE])
+                sub.set_lods(mesh, opts)
             apply_collision(mesh, info)
             for k in info.get("sockets", []):
                 socket = unreal.StaticMeshSocket(mesh)
