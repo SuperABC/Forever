@@ -126,7 +126,7 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	building_style::Set(*this, "yard", "Grass");
 	gapMaterial = building_style::Material("Grass");
 	building_style::Set(*this, "terrace", "Deck");
-	// 门洞标签(给以后配门用)：entrance(入户门) / garage(车库门) / terrace(通露台的门) / room(房间门)。
+	// 门洞标签：entrance(入户门) / garage(车库门) / terrace(通露台的玻璃门) / plain(房门、墙短的露台门)，门见door_style.h。
 	for (int level = 0; level < layers; level++) {
 		AssignFloor(level, string("preset_villa_") + villa.key + "_f" + std::to_string(level + 1), face);
 		// 每栋只有客厅是room_villa(住宅，容量6，这栋楼住的人都记在它身上)，其余房间(车库也是)还是room_empty，

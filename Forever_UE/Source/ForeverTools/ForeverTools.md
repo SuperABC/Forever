@@ -37,6 +37,7 @@ UE 自带的 Python 接口能建蓝图、改类默认值，但**不能往事件�
   | `add_component(bp, class, name, attach_parent, socket)` | 加组件(同名复用)，返回模板对象，用 `set_editor_property` 改属性。`attach_parent` 可以是本蓝图的组件，也可以是父类 C++ 里的组件(如 `CarMesh`)；`socket` 是插槽或骨骼名。`attach_parent` 为空且蓝图的根还是自带的占位 `DefaultSceneRoot` 时，新加的场景组件**顶替它当根组件**(弹射物要求根组件就是碰撞体) |
   | `get_inherited_component(bp, name)` | 父类 C++ 组件在本蓝图里的模板(改骨骼网格、轮子设置等) |
   | `add_variable(bp, name, type, default)` | 成员变量。类型 `bool/int/float/name/string/vector/rotator`，加 `[]` 是数组；默认值是引脚文本写法(`"1.5"`、`"true"`、`"1.0,2.0,3.0"`、数组 `"(0,2,4)"`) |
+  | `set_node_property(bp, node_class_name, property_name, value)` | 改蓝图(含动画蓝图)所有图里某类节点的属性，值是属性的文本形式；动画节点的属性在它的 `Node` 结构里，先在节点上找、找不到再到 `Node` 里找。返回改了几个节点，改完调 `compile_and_save`。例：`Tools/Internal/set_foot_ik_lod.py` 把 `AnimGraphNode_ControlRig` 的 `LODThreshold` 设成 0 |
   | `clear_event_graph(bp)` | 删掉事件图全部节点(重新生成前调) |
   | `add_event(bp, function_name)` | 重写父类事件：`BlueprintNativeEvent`/`BlueprintImplementableEvent` 的函数名，如 `ControlDrive`、`ReceiveTick`、`ReceiveBeginPlay`、`ReceiveHit` |
   | `add_call(bp, owner_class, function_name)` | 函数调用节点(成员或静态函数)。`self` 不连=对蓝图自己调用 |

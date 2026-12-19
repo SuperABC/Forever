@@ -1,5 +1,7 @@
 #include "Framework/ForeverPopulaceFrameworkComponent.h"
 
+#include "Camera/PlayerCameraManager.h"
+
 #include "Framework/CoreGuard.h"
 
 #include "Element/CitizenElement.h"
@@ -1391,6 +1393,26 @@ void UForeverPopulaceFrameworkComponent::CheckStuckCitizens(double now) {
 	}
 }
 
+void UForeverPopulaceFrameworkComponent::UpdateCitizenLods(float deltaTime) {
+	// 市民网格的LOD按离相机的距离强制(2026-12-19，OPTIMIZATION.md方案B，距离用户定)：citizenFootIkDistance(20米)内LOD0，外面LOD1。
+	// 动画蓝图里脚部IK(Control Rig每帧打射线找地面)只在LOD0跑(ABP_Unarmed里那个节点LODThreshold=0)，所以远处的人不做脚部IK、蒙皮也更省。
+	// 玩家操控的人一直LOD0(AForeverCharacter::SetPlayerControlledMode)。每0.25秒查一次。
+	lodUpdateTimer += deltaTime;
+	if (lodUpdateTimer < 0.25f) return;
+	lodUpdateTimer = 0.f;
+	const APlayerController* controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (!controller || !controller->PlayerCameraManager) return;
+	const FVector camera = controller->PlayerCameraManager->GetCameraLocation();
+	const float limitSq = FMath::Square(citizenFootIkDistance);
+	for (const auto& [citizen, element] : activeInstances) {
+		if (!element || element->GetController() == controller) continue;
+		USkeletalMeshComponent* mesh = element->GetMesh();
+		if (!mesh) continue;
+		const int32 want = FVector::DistSquared(camera, element->GetActorLocation()) <= limitSq ? 1 : 2;
+		if (mesh->GetForcedLOD() != want) mesh->SetForcedLOD(want);
+	}
+}
+
 void UForeverPopulaceFrameworkComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction) {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -1404,6 +1426,7 @@ void UForeverPopulaceFrameworkComponent::TickComponent(float DeltaTime, ELevelTi
 
 	// 已算完的寻路结果落地：必须在游戏线程(ApplyWalkResult会碰activeInstances/ACitizenElement)。
 	DrainPathResults();
+	UpdateCitizenLods(DeltaTime);
 
 	// 暂停/时间冻结时不计卡住。
 	if (DeltaTime > 0.f && GetWorld() && !GetWorld()->IsPaused()) CheckStuckCitizens(GetWorld()->GetTimeSeconds());

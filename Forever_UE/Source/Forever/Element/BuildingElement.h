@@ -15,6 +15,7 @@
 class UProceduralMeshComponent;
 class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
+class UCompoundCollisionComponent;
 class UBoxComponent;
 class UPrimitiveComponent;
 class UStaticMesh;
@@ -75,12 +76,16 @@ private:
 	enum class ELodOpType : uint8 {
 		BuildShell,          // 开局一次：整栋楼所有楼层的墙/地板/天花板(远近都有，常驻不拆)，用外壳预算
 		BuildTriggers,       // 远->近，第1步：这栋楼的进出检测盒
-		DeleteAllNearMeshes, // 近->远，清掉近处专有的东西(执行完才更新currentLod)
+		DeleteFloorNear,     // 近->远，每层一条：这层的房间检测盒、楼梯/坡道网格、家具碰撞(拆除分帧，2026-12-19)
+		DeleteNearRest,      // 近->远，最后一条：建筑检测盒、电梯、自定义模型、家具ISM，执行完才更新currentLod
 		BuildFloorExtras,    // 远->近，每层一条(只排有楼梯/坡道/房间的楼层)：楼梯/坡道网格+这层各房间的进出检测盒
 		BuildElevatorCabins, // 远->近，所有BuildFloorExtras之后、FinishNear之前
 		FinishNear,          // 远->近，最后一步(执行完才更新currentLod)
 		BuildDecorations,    // 远->近，所有BuildFloorExtras之后、BuildElevatorCabins之前
-		BuildRoomFurniture,  // 远->近，每层一条(只排有家具的楼层)，BuildDecorations之后、BuildElevatorCabins之前
+		BuildRoomFurniture,  // 远->近，每层一条(只排有家具的楼层)，BuildDecorations之后、BuildElevatorCabins之前：只画不碰
+		BuildFurnitureCollision,  // 每层一条：这层家具的碰撞(组合碰撞体)，只给家具碰撞距离内的楼建
+		DeleteFurnitureCollision, // 每层一条：拆这层家具的碰撞
+		FinishTransition,    // 只建/拆家具碰撞的那一串的最后一条：结束转场
 	};
 
 	struct FLodOp {
@@ -169,6 +174,20 @@ private:
 	// 这一层家具z=0对应的世界高度(地板面)。
 	float GetFurnitureBaseZ(int32 level) const;
 	static FTransform FurnitureTransform(const struct DecorationInstance& item, float baseZ);
+	// 近处LOD的距离(地图单位)：玩家到楼中心的水平距离，加上到楼的高度范围(最低层底~楼顶)以外的高度差×kLodHeightWeight。
+	// 人在楼里时高度差是0；飞机在几百米高空时脚下的楼不会进近处(原来只算水平距离，飞过的楼都要全套建一遍)。
+	float GetLodDistance(const FVector& pawnWorldLocation) const;
+	// 远->近的整串操作；withFurnitureCollision=这时已经在家具碰撞距离内，顺带建家具碰撞。
+	void EnqueueNearBuild(bool withFurnitureCollision);
+	// 近->远的整串操作(按层拆，最后DeleteNearRest)。countTransition=false时不再调NotifyLodTransitionStarted(取消正在建的那一串时，那次的计数还没结束)。
+	void EnqueueNearTeardown(bool countTransition);
+	// 只建/拆家具碰撞的一串(楼已经是近处)。
+	void EnqueueFurnitureCollision(bool build);
+	// 这一层(floorIndex)要建家具/固定物品的楼层号集合里有没有它；网格路径->这层的实例变换。
+	void GatherFloorFurniture(int32 floorIndex, TMap<FString, TArray<FTransform>>& outTransformsByMesh) const;
+	void BuildFurnitureCollision(int32 floorIndex);
+	void DeleteFurnitureCollision(int32 floorIndex);
+	void DeleteFloorNear(int32 floorIndex);
 	void ClearNearSections();
 	void ExecuteLodOp(const FLodOp& op);
 
@@ -232,6 +251,12 @@ private:
 
 	ELod currentLod = ELod::Far;
 	bool transitionPending = false;
+	// 队列里正在排的是远->近那一串(还没到FinishNear)：这时玩家已经走远可以取消，直接改排拆除。
+	bool bBuildingTowardNear = false;
+	// 家具碰撞已建好或已排进队列(家具碰撞距离内)。
+	bool bFurnitureCollision = false;
+	// 有家具/固定物品的楼层(floorIndex)，远->近和建家具碰撞时都按它排。
+	TArray<int32> GetFurnitureFloors() const;
 	bool bShellQueued = false; // 外壳的BuildShell已排进队列(只排一次)
 	int32 nearFloorCount = 0; // basements+layers，BuildShell/BuildFloorExtras按floorIndex 0..nearFloorCount-1处理
 
@@ -247,6 +272,9 @@ private:
 	// 房间家具ISM(BuildRoomFurniture产出)：key=mesh路径，近处LOD专属，ClearNearSections时销毁。碰撞用网格资产自带的简单碰撞。
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> nearFurnitureISM;
+	// 家具的碰撞(组合碰撞体，UCompoundCollisionComponent::BuildPacked)，按floorIndex分组，只在家具碰撞距离内存在。
+	// 不进UPROPERTY数组(嵌套TArray不能反射)：组件由Actor的组件树(AddInstanceComponent)持有。
+	TArray<TArray<TWeakObjectPtr<UCompoundCollisionComponent>>> nearFurnitureCollisionByFloor;
 
 	// 近/远LOD切换的操作队列，每帧按框架组件的全局预算出队，见Tick()/TryConsumeLodOpBudget。
 	TQueue<FLodOp> floorTierOpQueue;

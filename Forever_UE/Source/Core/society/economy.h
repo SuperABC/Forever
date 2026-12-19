@@ -79,7 +79,12 @@ class Economy {
 public:
 	// 把倒闭企业占用的房间同步给Industry（停业的房间不参与物流、不开工）。每次Industry::Tick之前调用，
 	// Daily内部在企业状态变化后也会再同步一次。
+	// 停业房间和到岗率只在它们的输入(岗位的开关/占用者、岗位和组织的增删、组织倒闭)变过时才重算(见MarkIndustryInputsChanged)，
+	// 结果和每次都重算完全一样；负反馈系数(只读账本，O(1))每次都算。原来每步全量重算约2ms/帧(2026-12-19，OPTIMIZATION.md G1)。
 	static void SyncIndustry(Society& society, Industry& industry);
+	// 停业房间/到岗率的输入变了：Job::SetOccupant/SetClosed、Job和Organization的构造析构、Organization::SetBankrupt调。
+	// 只是递增一个全局版本号，SyncIndustry比对Industry里记的版本决定要不要重算(多个世界共用一个版本号也没关系，只会多算不会漏算)。
+	static void MarkIndustryInputsChanged();
 
 	// industry必须已经在今天Tick过（流水是当天的）。rooms是全城房间（算房租和户），citizens是全体市民
 	// （算补助），post给组织mod查询商品价格等。now用来按生日算年龄。protectedCitizen是玩家当前控制的市民，

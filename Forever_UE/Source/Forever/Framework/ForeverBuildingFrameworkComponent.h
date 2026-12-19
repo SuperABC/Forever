@@ -100,16 +100,19 @@ public:
 	float GetLodNearEnterDistance() const { return lodNearEnterDistance; }
 	// 近->远的触发距离。
 	float GetLodFarExitDistance() const { return lodFarExitDistance; }
+	// 家具碰撞的建/拆距离(地图单位，默认8/10，即80米/100米，用户定)：只有这么近的楼才建家具的组合碰撞体，家具显示仍按上面的近处距离。
+	float GetFurnitureCollisionEnterDistance() const { return furnitureCollisionEnterDistance; }
+	float GetFurnitureCollisionExitDistance() const { return furnitureCollisionExitDistance; }
+	// 近处LOD距离里高度差的权重(和市民/载具流式一样放大5倍)，见ABuildingElement::GetLodDistance。
+	static constexpr float kLodHeightWeight = 5.f;
 	float GetCabinCruiseSpeed() const { return cabinCruiseSpeed; }
 	float GetCabinEaseSeconds() const { return cabinEaseSeconds; }
 
-	// 全地图共享的每帧LOD操作预算：Element执行任何LOD操作前先来申请，失败就下一帧再试，预算每帧由
-	// TickComponent重置。
-	bool TryConsumeLodOpBudget() {
-		if (frameOpBudgetRemaining <= 0) return false;
-		frameOpBudgetRemaining--;
-		return true;
-	}
+	// 全地图共享的每帧LOD操作预算：Element执行任何LOD操作前先来申请，失败就下一帧再试。
+	// 按时间算(2026-12-19，原来固定每帧1条，不看那条有多贵)：这一帧第一条一定给，之后从第一条开始算起没超过lodOpBudgetMs就继续给，
+	// 冻结等近处细节时(开局/读档的黑屏)放宽到lodOpBudgetFrozenMs；另有每帧最多maxLodOpsPerTick条的上限。
+	// 按GFrameCounter判断换帧，不依赖框架组件和各Element的Tick先后。
+	bool TryConsumeLodOpBudget();
 
 	// 外壳(整栋楼的墙/地板/天花板，开局每栋只建一次，常驻)的每帧预算，和近处LOD操作的预算分开：
 	// 开局全城一千多栋要在冻结期间建完，不能受近处LOD"每帧1条"的限制。
@@ -125,10 +128,11 @@ public:
 	// RegisterShellBuilding登记的数量)后一次性提交。网格单元是为了按距离开关阴影(ISM的阴影是组件级的)：
 	// 只有离玩家近的单元投射阴影，见shellCellSize/UpdateShellShadows。
 	// cellPos=这栋建筑的中心(地图单位)，决定放进哪个单元。transform是世界空间，frame写进每实例自定义数据。
-	void QueueShellCube(const FVector2D& cellPos, const FTransform& transform, const FShellFrame& frame, UMaterialInterface* material);
-	void QueueShellBox(const FVector2D& cellPos, const FTransform& transform, const FShellFrame& frame, const FBoxMaterialKey& key);
+	// collisionOwner：这个实例的碰撞归哪个Actor(建筑Element)。外壳ISM只画不碰，碰撞在提交时按collisionOwner合成每栋楼一个组合碰撞体，见.md"碰撞"。
+	void QueueShellCube(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FShellFrame& frame, UMaterialInterface* material);
+	void QueueShellBox(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FShellFrame& frame, const FBoxMaterialKey& key);
 	// 常驻的整件模型(露天房间的家具：屋顶设备、露台桌椅)：和外壳同一套分单元合并、按距离投影，一直显示。碰撞用资产自带的。
-	void QueueShellProp(const FVector2D& cellPos, const FTransform& transform, const FString& meshPath);
+	void QueueShellProp(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FString& meshPath);
 	void RegisterShellBuilding() { expectedShellBuildings++; }
 	bool GetIndoorFurnitureShadow() const { return indoorFurnitureShadow; }
 	void NotifyShellBuilt();
@@ -187,6 +191,14 @@ private:
 		bool casting = false;
 		FVector2D cellMin, cellMax; // 这个单元的范围(地图单位)，按距离开阴影用
 	};
+	// 每栋楼(collisionOwner)排进来的外壳实例，提交时合成两个组合碰撞体：墙/楼板(BlockAll)，窗和露天摆件(家具的碰撞响应)。
+	struct FShellCollisionQueue {
+		TArray<FTransform> cubes;   // 外壳Cube网格的实例
+		TArray<FTransform> boxes;   // 外壳Box网格的实例
+		TArray<TPair<FString, FTransform>> props; // 窗/露天摆件：网格路径+实例
+	};
+	TMap<TWeakObjectPtr<AActor>, FShellCollisionQueue> shellCollisionQueues;
+	void BuildShellCollision(UStaticMesh* boxMesh);
 	int32 ShellCellOf(float mapCoord) const;
 	void ShellCellRange(int32 cx, int32 cy, FVector2D& outMin, FVector2D& outMax) const;
 	UInstancedStaticMeshComponent* CreateShellISM(UStaticMesh* mesh);
@@ -265,12 +277,22 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Building")
 	float lodFarExitDistance = 32.f;
 
-	// 全地图共享的每帧最多处理LOD操作条数，避免大量建筑同时穿越阈值时卡顿——具体消耗见
-	// TryConsumeLodOpBudget()。
 	UPROPERTY(EditDefaultsOnly, Category = "Building")
-	int32 maxLodOpsPerTick = 1;
+	float furnitureCollisionEnterDistance = 8.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Building")
+	float furnitureCollisionExitDistance = 10.f;
 
-	int32 frameOpBudgetRemaining = 0;
+	// 近处LOD操作的每帧时间预算(毫秒)和条数上限，见TryConsumeLodOpBudget()。
+	UPROPERTY(EditDefaultsOnly, Category = "Building")
+	float lodOpBudgetMs = 2.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Building")
+	float lodOpBudgetFrozenMs = 8.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Building")
+	int32 maxLodOpsPerTick = 16;
+
+	uint64 lodBudgetFrame = 0;
+	double lodBudgetStartSeconds = 0.0;
+	int32 lodBudgetOps = 0;
 
 	// 每帧最多建几栋楼的外壳(开局一次性建完全城，见TryConsumeShellBudget)。
 	UPROPERTY(EditDefaultsOnly, Category = "Building")

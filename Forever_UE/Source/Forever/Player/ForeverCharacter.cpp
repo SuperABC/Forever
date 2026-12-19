@@ -182,6 +182,7 @@ AForeverCharacter::AForeverCharacter()
 void AForeverCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
+	SetPlayerControlledMode(Cast<APlayerController>(NewController) != nullptr);
 
 	// 动态按键Context由AForeverPlayerController常驻添加，这里只加这个Pawn自己的移动/视角Context。
 	if (APlayerController* playerController = Cast<APlayerController>(NewController)) {
@@ -222,6 +223,7 @@ void AForeverCharacter::PossessedBy(AController* NewController)
 
 void AForeverCharacter::UnPossessed()
 {
+	SetPlayerControlledMode(false);
 	// 换人/上车时肩膀上的枪跟着玩家走，旧身体上不留模型。
 	if (weaponVisualComponent) weaponVisualComponent->EndShowing();
 
@@ -257,6 +259,19 @@ void AForeverCharacter::BeginPlay()
 	standingCapsuleHalfHeight = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	// 构造函数里已经按默认值摆过一次；这里按(可能被子类/蓝图默认值改过的)属性再摆一遍。
 	PlaceAvatar();
+	SetPlayerControlledMode(Cast<APlayerController>(GetController()) != nullptr);
+}
+
+void AForeverCharacter::SetPlayerControlledMode(bool bPlayer)
+{
+	if (cameraBoom) cameraBoom->SetComponentTickEnabled(bPlayer);
+	USkeletalMeshComponent* mesh = GetMesh();
+	if (!mesh) return;
+	// 玩家：一直更新姿势(第一人称的相机挂在头骨上，见ToggleFirstPerson)，强制LOD0(脚部IK只在LOD0跑)。
+	// NPC：屏幕外不更新姿势、按屏幕大小降频，LOD由UForeverPopulaceFrameworkComponent::UpdateCitizenLods按距离强制。
+	mesh->VisibilityBasedAnimTickOption = bPlayer ? EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones : EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	mesh->bEnableUpdateRateOptimizations = !bPlayer;
+	mesh->SetForcedLOD(bPlayer ? 1 : 2);
 }
 
 void AForeverCharacter::ApplyBodyMesh(bool bFemale)

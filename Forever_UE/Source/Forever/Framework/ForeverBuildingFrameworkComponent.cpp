@@ -5,6 +5,7 @@
 #include "Element/AnimatedDecoration.h"
 #include "Element/BuildingElement.h"
 #include "Element/FurnitureCollision.h"
+#include "Element/CompoundCollisionComponent.h"
 #include "Framework/ForeverFrameworkActor.h"
 
 #include "Engine/StaticMesh.h"
@@ -153,7 +154,6 @@ void UForeverBuildingFrameworkComponent::TickComponent(float DeltaTime, ELevelTi
 
 	// 每帧重置一次全地图共享的LOD操作预算，供所有ABuildingElement在自己的Tick里申请
 	// (TryConsumeLodOpBudget)——具体队列/执行现在都在Element自己身上，这里只保留节流总闸。
-	frameOpBudgetRemaining = maxLodOpsPerTick;
 	frameShellBudgetRemaining = maxShellOpsPerTick;
 
 	// 外壳阴影：每0.25秒按玩家位置刷一次(只有离玩家近的单元投射阴影)。
@@ -277,6 +277,20 @@ void UForeverBuildingFrameworkComponent::NotifyLodTransitionFinished() {
 	pendingLodTransitionCount = FMath::Max(0, pendingLodTransitionCount - 1);
 }
 
+bool UForeverBuildingFrameworkComponent::TryConsumeLodOpBudget() {
+	const double now = FPlatformTime::Seconds();
+	if (lodBudgetFrame != GFrameCounter) {
+		lodBudgetFrame = GFrameCounter;
+		lodBudgetStartSeconds = now;
+		lodBudgetOps = 0;
+	}
+	if (lodBudgetOps >= maxLodOpsPerTick) return false;
+	const double budget = (bFrozenForLod ? lodOpBudgetFrozenMs : lodOpBudgetMs) / 1000.0;
+	if (lodBudgetOps > 0 && now - lodBudgetStartSeconds >= budget) return false;
+	lodBudgetOps++;
+	return true;
+}
+
 int32 UForeverBuildingFrameworkComponent::ShellCellOf(float mapCoord) const {
 	return shellCellSize > 0.f ? FMath::FloorToInt(mapCoord / shellCellSize) : 0;
 }
@@ -299,7 +313,8 @@ UInstancedStaticMeshComponent* UForeverBuildingFrameworkComponent::CreateShellIS
 	ism->SetupAttachment(owner->GetRootComponent());
 	// 常驻：开局提交一次实例，之后不再增删。
 	ism->SetMobility(EComponentMobility::Static);
-	ism->SetCollisionProfileName(TEXT("BlockAll"));
+	// 只画不碰：碰撞是每栋楼一个组合碰撞体(BuildShellCollision)。原来每个实例一个物理体，全城二十万个，Chaos占1GB多。
+	ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ism->SetGenerateOverlapEvents(false);
 	// 每实例自定义数据见FShellFrame，材质里用PerInstanceCustomData读。
 	ism->NumCustomDataFloats = FShellFrame::kFloats;
@@ -307,8 +322,9 @@ UInstancedStaticMeshComponent* UForeverBuildingFrameworkComponent::CreateShellIS
 	return ism;
 }
 
-void UForeverBuildingFrameworkComponent::QueueShellCube(const FVector2D& cellPos, const FTransform& transform,
+void UForeverBuildingFrameworkComponent::QueueShellCube(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform,
 	const FShellFrame& frame, UMaterialInterface* material) {
+	if (collisionOwner) shellCollisionQueues.FindOrAdd(collisionOwner).cubes.Add(transform);
 	FShellCubeKey key;
 	key.cx = ShellCellOf(cellPos.X);
 	key.cy = ShellCellOf(cellPos.Y);
@@ -319,8 +335,10 @@ void UForeverBuildingFrameworkComponent::QueueShellCube(const FVector2D& cellPos
 	frame.Append(pool.pendingCustomData);
 }
 
-void UForeverBuildingFrameworkComponent::QueueShellBox(const FVector2D& cellPos, const FTransform& transform,
+void UForeverBuildingFrameworkComponent::QueueShellBox(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform,
 	const FShellFrame& frame, const FBoxMaterialKey& source) {
+	// 碰撞用转之前的变换(盒子转90°的整数倍、长宽对调后是同一个盒子，用哪个都一样)。
+	if (collisionOwner) shellCollisionQueues.FindOrAdd(collisionOwner).boxes.Add(transform);
 	// 同样的六种材质、只是朝向不同的盒子(东墙和西墙)转90°的整数倍就是同一组：取四个转法里排最前的那个当组名，
 	// 实例跟着转、长宽对调。贴图按世界坐标和建筑朝向铺，转网格不影响花纹。
 	static constexpr int32 kTurned[4][4] = { { 0, 1, 2, 3 }, { 2, 3, 1, 0 }, { 1, 0, 3, 2 }, { 3, 2, 0, 1 } }; // [转了几个90°][槽位 西东北南] -> 朝向
@@ -352,7 +370,8 @@ void UForeverBuildingFrameworkComponent::QueueShellBox(const FVector2D& cellPos,
 	frame.Append(pool.pendingCustomData);
 }
 
-void UForeverBuildingFrameworkComponent::QueueShellProp(const FVector2D& cellPos, const FTransform& transform, const FString& meshPath) {
+void UForeverBuildingFrameworkComponent::QueueShellProp(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FString& meshPath) {
+	if (collisionOwner) shellCollisionQueues.FindOrAdd(collisionOwner).props.Add({ meshPath, transform });
 	FShellPropKey key;
 	key.cx = ShellCellOf(cellPos.X);
 	key.cy = ShellCellOf(cellPos.Y);
@@ -398,13 +417,20 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 		pool.pendingCustomData.Empty();
 	};
 
+	// 碰撞放不进组合体的网格(UCompoundCollisionComponent::Classify为Fallback)保留ISM自己的碰撞，和改之前一样。
+	const bool cubeFallback = UCompoundCollisionComponent::Classify(cubeMesh) != UCompoundCollisionComponent::ESupport::Supported;
 	for (auto& [key, pool] : shellCubePools) {
-		commit(pool, cubeMesh, [&](UInstancedStaticMeshComponent* ism) { if (key.material) ism->SetMaterial(0, key.material); });
+		commit(pool, cubeMesh, [&](UInstancedStaticMeshComponent* ism) {
+			if (key.material) ism->SetMaterial(0, key.material);
+			if (cubeFallback) ism->SetCollisionProfileName(TEXT("BlockAll"));
+			});
 	}
 	UStaticMesh* boxMesh = shellBoxPools.IsEmpty() ? nullptr : ResolveMesh("/Game/Asset/Building/Mesh/Box.Box", nullptr);
+	const bool boxFallback = boxMesh && UCompoundCollisionComponent::Classify(boxMesh) != UCompoundCollisionComponent::ESupport::Supported;
 	for (auto& [key, pool] : shellBoxPools) {
 		commit(pool, boxMesh, [&](UInstancedStaticMeshComponent* ism) {
 			for (int32 i = 0; i < 6; i++) if (key.box.slots[i]) ism->SetMaterial(i, key.box.slots[i]);
+			if (boxFallback) ism->SetCollisionProfileName(TEXT("BlockAll"));
 			});
 	}
 	for (auto& [key, pool] : shellPropPools) {
@@ -415,14 +441,50 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 			pool.pendingCustomData.Empty();
 			continue;
 		}
-		commit(pool, mesh, [&](UInstancedStaticMeshComponent* ism) { FurnitureCollision::Apply(ism); });
+		// 碰撞在BuildShellCollision里(家具的碰撞响应)；凸包/三角网碰撞的网格照旧ISM自己带。
+		commit(pool, mesh, [mesh](UInstancedStaticMeshComponent* ism) {
+			if (UCompoundCollisionComponent::Classify(mesh) == UCompoundCollisionComponent::ESupport::Fallback) FurnitureCollision::Apply(ism);
+			});
 	}
+	BuildShellCollision(boxMesh);
 	if (shellCullDistance > 0.f && cubeMesh && cubeMesh->GetRenderData() && cubeMesh->GetRenderData()->HasValidNaniteData()) {
 		UE_LOG(LogTemp, Warning, TEXT("Building shell: Cube mesh still has Nanite enabled, shellCullDistance will not take effect."));
 	}
 	UE_LOG(LogTemp, Log, TEXT("Building shell merged (cell size %.0f): %d ISM components (%d cube pools, %d box pools, %d open-air furniture pools), %lld instances, %.0f ms"),
 		shellCellSize, poolCount, shellCubePools.Num(), shellBoxPools.Num(), shellPropPools.Num(), instanceCount, (FPlatformTime::Seconds() - startTime) * 1000.0);
 	UpdateShellShadows();
+}
+
+void UForeverBuildingFrameworkComponent::BuildShellCollision(UStaticMesh* boxMesh) {
+	// 外壳碰撞：每栋楼的实例按UCompoundCollisionComponent::BuildPacked的规则打包成组合碰撞体，挂在这栋楼自己的根组件上。
+	// 不能一栋楼一个(引擎场景查询对物理体里的形状逐个检查，楼里每次查询走几千遍，实测楼里游戏线程70~120ms)，
+	// 也不能切太碎(每个组合体是一个组件+一个BodySetup)，规则见CompoundCollisionComponent.md"打包"。
+	const double startTime = FPlatformTime::Seconds();
+	int32 bodies = 0, shapes = 0, maxShapes = 0;
+	auto count = [&](const TArray<UCompoundCollisionComponent*>& built) {
+		bodies += built.Num();
+		for (const UCompoundCollisionComponent* body : built) { shapes += body->GetShapeCount(); maxShapes = FMath::Max(maxShapes, body->GetShapeCount()); }
+	};
+	for (auto& [ownerPtr, queue] : shellCollisionQueues) {
+		AActor* owner = ownerPtr.Get();
+		if (!owner) continue;
+		USceneComponent* root = owner->GetRootComponent();
+		// 墙和楼板：和原来外壳ISM一样BlockAll。
+		TArray<FCompoundCollisionItem> walls;
+		walls.Reserve(queue.cubes.Num() + queue.boxes.Num());
+		for (const FTransform& t : queue.cubes) walls.Add({ cubeMesh, t });
+		for (const FTransform& t : queue.boxes) walls.Add({ boxMesh, t });
+		count(UCompoundCollisionComponent::BuildPacked(owner, root, walls,
+			[](UCompoundCollisionComponent* body) { body->SetCollisionProfileName(TEXT("BlockAll")); }));
+		// 窗和露天摆件：家具的碰撞响应(只挡人/物理物体/射线/相机)。碰撞是凸包/三角网的网格(Fallback)不在这里，它们的ISM自己带碰撞(FlushShellInstances)。
+		TArray<FCompoundCollisionItem> props;
+		props.Reserve(queue.props.Num());
+		for (const TPair<FString, FTransform>& prop : queue.props) props.Add({ ResolveMesh(TCHAR_TO_UTF8(*prop.Key), nullptr), prop.Value });
+		count(UCompoundCollisionComponent::BuildPacked(owner, root, props,
+			[](UCompoundCollisionComponent* body) { FurnitureCollision::ApplyBlockingResponse(body); }));
+	}
+	shellCollisionQueues.Empty();
+	UE_LOG(LogTemp, Log, TEXT("Building shell collision: %d compound bodies, %d shapes (max %d per body), %.0f ms"), bodies, shapes, maxShapes, (FPlatformTime::Seconds() - startTime) * 1000.0);
 }
 
 void UForeverBuildingFrameworkComponent::UpdateShellShadows() {

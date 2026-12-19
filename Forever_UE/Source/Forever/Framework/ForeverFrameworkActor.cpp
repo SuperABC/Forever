@@ -330,6 +330,8 @@ void AForeverFrameworkActor::RunGenerationStep()
 	if (bWorldGenerated) {
 		if (sceneStep == ESceneLoadStep::Shell) {
 			if (buildingFramework && !buildingFramework->IsShellSettled()) return;
+			// 地形碰撞在后台线程烘焙(和外壳一起进行)，烘焙完才往下走，免得世界解冻时脚下还没有地面。
+			if (terrainFramework && !terrainFramework->IsCollisionReady()) return;
 			if (!bGameStartPending) {
 				BeginNearDetail();
 				return;

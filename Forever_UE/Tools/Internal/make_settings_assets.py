@@ -180,9 +180,16 @@ def make_settings(key_row, volume_row):
     switcher = add(bp, unreal.WidgetSwitcher, 'TabSwitcher', 'Main')
     box_slot(switcher, fill=True, padding=(4.0, 12.0, 4.0, 4.0))
 
-    # 0 画面：先空着
+    # 0 画面：画质档位 [名字 200px] [下拉框 220px]，选项C++填
     add(bp, unreal.VerticalBox, 'GraphicsPage', 'TabSwitcher')
-    box_slot(text(bp, 'GraphicsEmptyText', 'GraphicsPage', '暂无设置项'))
+    quality = add(bp, unreal.HorizontalBox, 'GraphicsQualityRow', 'GraphicsPage')
+    box_slot(quality)
+    quality_label = size_box(bp, 'GraphicsQualityLabelBox', 'GraphicsQualityRow', 200.0)
+    box_slot(quality_label, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    text(bp, 'GraphicsQualityLabel', 'GraphicsQualityLabelBox', '画质')
+    quality_box = size_box(bp, 'GraphicsQualityComboBox', 'GraphicsQualityRow', 220.0)
+    box_slot(quality_box, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    add(bp, unreal.ComboBoxString, 'GraphicsQualityCombo', 'GraphicsQualityComboBox')
 
     # 1 操控：鼠标灵敏度、Y轴反转、键位列表(滚动)、全部恢复默认
     add(bp, unreal.VerticalBox, 'ControlsPage', 'TabSwitcher')

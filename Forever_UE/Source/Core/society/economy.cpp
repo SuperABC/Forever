@@ -1,5 +1,7 @@
 #include "society/economy.h"
 
+#include <atomic>
+
 #include "common/error.h"
 
 #include "common/random.h"
@@ -767,33 +769,46 @@ void Economy::IssueShares(Society& society, MonthlyReport& report) {
 	}
 }
 
-void Economy::SyncIndustry(Society& society, Industry& industry) {
-	unordered_set<const Room*> closed;
-	for (const Organization* organization : society.GetOrganizations()) {
-		if (!organization->IsBankrupt()) continue;
-		for (const Component* component : organization->GetComponents()) {
-			if (!component) continue;
-			for (const Room* room : component->GetRooms()) closed.insert(room);
-		}
-	}
-	industry.SetClosedRooms(closed);
+namespace {
+	// 停业房间/到岗率输入的版本号，从1开始(Industry新建时记的是0，第一次一定重算)。
+	std::atomic<uint64_t> industryInputsVersion{ 1 };
+}
 
-	// 到岗率：房间里开放岗位上的在岗人数/房间容量(容量=满编，只统计有开放岗位的房间)，工坊产能按它走。
-	// 扩招超编时大于1，产能随之升高；容量为0的房间退回按开放岗位数算。
-	unordered_map<const Room*, int> open, filled;
-	for (const Organization* organization : society.GetOrganizations()) {
-		for (const Job* job : organization->GetJobs()) {
-			if (!job || !job->IsOpen() || !job->GetPosition()) continue;
-			open[job->GetPosition()]++;
-			if (job->GetOccupant()) filled[job->GetPosition()]++;
+void Economy::MarkIndustryInputsChanged() {
+	industryInputsVersion.fetch_add(1, std::memory_order_relaxed);
+}
+
+void Economy::SyncIndustry(Society& society, Industry& industry) {
+	const uint64_t version = industryInputsVersion.load(std::memory_order_relaxed);
+	if (industry.GetSyncedInputsVersion() != version) {
+		industry.SetSyncedInputsVersion(version);
+		unordered_set<const Room*> closed;
+		for (const Organization* organization : society.GetOrganizations()) {
+			if (!organization->IsBankrupt()) continue;
+			for (const Component* component : organization->GetComponents()) {
+				if (!component) continue;
+				for (const Room* room : component->GetRooms()) closed.insert(room);
+			}
 		}
+		industry.SetClosedRooms(closed);
+
+		// 到岗率：房间里开放岗位上的在岗人数/房间容量(容量=满编，只统计有开放岗位的房间)，工坊产能按它走。
+		// 扩招超编时大于1，产能随之升高；容量为0的房间退回按开放岗位数算。
+		unordered_map<const Room*, int> open, filled;
+		for (const Organization* organization : society.GetOrganizations()) {
+			for (const Job* job : organization->GetJobs()) {
+				if (!job || !job->IsOpen() || !job->GetPosition()) continue;
+				open[job->GetPosition()]++;
+				if (job->GetOccupant()) filled[job->GetPosition()]++;
+			}
+		}
+		unordered_map<const Room*, float> staffing;
+		for (const auto& [room, count] : open) {
+			int denominator = room->WorkspaceCapacity() > 0 ? room->WorkspaceCapacity() : count;
+			staffing[room] = static_cast<float>(filled[room]) / denominator;
+		}
+		industry.SetStaffingRatios(staffing);
 	}
-	unordered_map<const Room*, float> staffing;
-	for (const auto& [room, count] : open) {
-		int denominator = room->WorkspaceCapacity() > 0 ? room->WorkspaceCapacity() : count;
-		staffing[room] = static_cast<float>(filled[room]) / denominator;
-	}
-	industry.SetStaffingRatios(staffing);
 
 	// 三重负反馈，都以开局外部注资为基准：
 	// 1) 出口阈值 = 1-f，f=ExportFactor(x)，x=当前全部注资/开局注资：城里的钱越多，工坊产出仓留得越多，出口越少；

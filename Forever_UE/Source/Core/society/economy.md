@@ -55,6 +55,7 @@
 - 需求类型、每天涨多少、预算怎么定都由service mod声明(2026-12-11)，Core只按大类撮合，不认识任何具体服务。
 - 员工不会因为企业亏损离职。
 - 每日顺序里 `UpdateBankruptcies` 与 `SyncIndustry` 在货款结算之前，Industry 必须已经 `Tick`。
+- `SyncIndustry`每个世界步(`WorldStep::Step`)都调，但停业房间和到岗率只在输入变过时才重算(2026-12-19)：`Job::SetOccupant/SetClosed`、`Job`/`Organization`的构造析构、`Organization::SetBankrupt`调`MarkIndustryInputsChanged`递增一个全局版本号，`Industry`记着上次按哪个版本算的。结果和每步都算完全一样；负反馈系数只读账本，每次照算。以后新增会改变"哪些房间停业/岗位开不开/谁在岗"的写法，必须也调`MarkIndustryInputsChanged`。
 
 ## 依赖关系
 - 依赖：`Society`（账本、月份状态、政策、Treasury、Market）、`Industry`（库存）、`Settlement`、`Investor`、`Emigration`、组织mod接口。

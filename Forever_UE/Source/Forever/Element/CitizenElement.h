@@ -36,6 +36,8 @@ public:
 	// 被玩家占有时切MOVE_Walking，放手时切回MOVE_None并让AI Controller重新接管；Input Mapping Context的增删交给Super。
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
+	// 选项触发盒的碰撞响应：只和Pawn通道重叠。
+	static void SetProximityResponse(UPrimitiveComponent* box);
 
 	// 沿一串世界坐标路径点走过去：往自己的ACitizenController推一条FollowPath指令，走路本身全在Controller里，
 	// 见Controller/CitizenController.h。

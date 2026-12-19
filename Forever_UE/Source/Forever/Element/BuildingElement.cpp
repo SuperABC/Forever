@@ -3,6 +3,7 @@
 #include "Element/AnimatedDecoration.h"
 #include "Element/AssetElement.h"
 #include "Element/FurnitureCollision.h"
+#include "Element/CompoundCollisionComponent.h"
 #include "Framework/CoreGuard.h"
 #include "Framework/ForeverAssetFrameworkComponent.h"
 
@@ -240,6 +241,7 @@ void ABuildingElement::Init(Building* inBuilding, UForeverBuildingFrameworkCompo
 
 	nearFloorCount = building->GetBasementCount() + building->GetLayerCount();
 	nearComponentsByFloor.SetNum(nearFloorCount);
+	nearFurnitureCollisionByFloor.SetNum(nearFloorCount);
 
 	// 名字快照在这里烘焙好，Overlap回调绝不解引用building——和EndPlay处理同一套安全原则。
 	buildingNameOnly = building->GetName();
@@ -488,7 +490,7 @@ void ABuildingElement::AddCubeInstance(float centerX, float centerY, float cente
 		FVector(centerX, centerY, centerZ),
 		FVector(sizeX / BUILDING_CUBE_MESH_SIZE, sizeY / BUILDING_CUBE_MESH_SIZE,
 			sizeZ / BUILDING_CUBE_MESH_SIZE));
-	framework->QueueShellCube(FVector2D(building->GetPosX(), building->GetPosY()), worldTransform, ShellFrame(rotation), material);
+	framework->QueueShellCube(this, FVector2D(building->GetPosX(), building->GetPosY()), worldTransform, ShellFrame(rotation), material);
 }
 
 void ABuildingElement::AddBoxInstance(float centerX, float centerY, float centerZ,
@@ -505,7 +507,7 @@ void ABuildingElement::AddBoxInstance(float centerX, float centerY, float center
 		FVector(centerX, centerY, centerZ),
 		FVector(sizeX / BUILDING_CUBE_MESH_SIZE, sizeY / BUILDING_CUBE_MESH_SIZE,
 			sizeZ / BUILDING_CUBE_MESH_SIZE));
-	framework->QueueShellBox(FVector2D(building->GetPosX(), building->GetPosY()), worldTransform, ShellFrame(rotation), key);
+	framework->QueueShellBox(this, FVector2D(building->GetPosX(), building->GetPosY()), worldTransform, ShellFrame(rotation), key);
 }
 
 FBoxMaterialKey ABuildingElement::ResolveBox(const SurfaceStyle* style, UMaterialInstanceDynamic* fallback) const {
@@ -1150,6 +1152,7 @@ void ABuildingElement::ClearNearSections() {
 		}
 	}
 	nearFurnitureISM.Empty();
+	for (int32 i = 0; i < nearFurnitureCollisionByFloor.Num(); i++) DeleteFurnitureCollision(i);
 }
 
 float ABuildingElement::GetFurnitureBaseZ(int32 level) const {
@@ -1172,33 +1175,30 @@ void ABuildingElement::BuildOpenAirFurniture() {
 		if (!room || !room->IsOpenAir()) continue;
 		const float baseZ = GetFurnitureBaseZ(room->GetLayer());
 		for (const DecorationInstance& item : room->GetFurniture()) {
-			framework->QueueShellProp(cell, FurnitureTransform(item, baseZ), UTF8_TO_TCHAR(item.meshPath.c_str()));
+			framework->QueueShellProp(this, cell, FurnitureTransform(item, baseZ), UTF8_TO_TCHAR(item.meshPath.c_str()));
 		}
 	}
 	// 室外常驻摆件(DecorationSpec::outdoor：花坛、长椅)：同样跟外壳一起合并、一直显示。站在1楼地面/空隙铺地的上表面上。
 	const float raise = kSlabThickness * BUILDING_WORLD_SCALE - BUILDING_SLAB_Z_SHIFT;
 	for (const DecorationInstance& item : building->GetDecorations()) {
 		if (!item.outdoor || !item.animationPath.empty() || item.meshPath.empty()) continue;
-		framework->QueueShellProp(cell, FTransform(FRotator(item.pitch, FMath::RadiansToDegrees(item.yaw), item.roll),
+		framework->QueueShellProp(this, cell, FTransform(FRotator(item.pitch, FMath::RadiansToDegrees(item.yaw), item.roll),
 			FVector(item.x * BUILDING_WORLD_SCALE, item.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + raise + item.z * BUILDING_WORLD_SCALE),
 			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.meshPath.c_str()));
 	}
 	// 窗(Building::BuildWindows按模板里窗洞的标签和mod的windowSpecs算好了位置和缩放)：同样常驻，远处也看得见，碰撞用资产自带的。
 	for (const DecorationInstance& item : building->GetWindowInstances()) {
 		if (item.meshPath.empty()) continue;
-		framework->QueueShellProp(cell, FTransform(FRotator(0.f, FMath::RadiansToDegrees(item.yaw), 0.f),
+		framework->QueueShellProp(this, cell, FTransform(FRotator(0.f, FMath::RadiansToDegrees(item.yaw), 0.f),
 			FVector(item.x * BUILDING_WORLD_SCALE, item.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + item.z * BUILDING_WORLD_SCALE),
 			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.meshPath.c_str()));
 	}
 }
 
-void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
-	if (!building || !framework.IsValid()) return;
+void ABuildingElement::GatherFloorFurniture(int32 floorIndex, TMap<FString, TArray<FTransform>>& transformsByMesh) const {
+	if (!building) return;
 	const int32 level = floorIndex - building->GetBasementCount();
 	const float baseZ = GetFurnitureBaseZ(level);
-
-	// 先按mesh聚合这一层所有房间的家具，再每种mesh一次AddInstances(批量，只重建一次树)。
-	TMap<FString, TArray<FTransform>> transformsByMesh;
 	for (Room* room : building->GetRooms()) {
 		if (!room || room->GetLayer() != level) continue;
 		// 露天房间的家具跟外壳一起常驻(BuildOpenAirFurniture)，不在近处LOD里。
@@ -1220,6 +1220,28 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 				FVector(scaleX, scaleY, scaleZ)));
 		}
 	}
+}
+
+TArray<int32> ABuildingElement::GetFurnitureFloors() const {
+	// 有家具或固定物品的楼层(floorIndex=basements+level)；露天房间的家具跟外壳常驻，不算。
+	TArray<int32> result;
+	if (!building) return result;
+	TSet<int32> levels;
+	for (Room* room : building->GetRooms()) {
+		if (!room) continue;
+		bool hasFixture = false;
+		for (const auto& [name, asset] : room->GetAssets()) hasFixture |= asset && asset->IsFixture() && !asset->GetMeshPath().empty();
+		if ((!room->GetFurniture().empty() && !room->IsOpenAir()) || hasFixture) levels.Add(room->GetLayer());
+	}
+	for (int32 i = 0; i < nearFloorCount; i++) if (levels.Contains(i - building->GetBasementCount())) result.Add(i);
+	return result;
+}
+
+void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
+	if (!building || !framework.IsValid()) return;
+	// 先按mesh聚合这一层所有房间的家具，再每种mesh一次AddInstances(批量，只重建一次树)。
+	TMap<FString, TArray<FTransform>> transformsByMesh;
+	GatherFloorFurniture(floorIndex, transformsByMesh);
 
 	for (auto& pair : transformsByMesh) {
 		TObjectPtr<UInstancedStaticMeshComponent>* found = nearFurnitureISM.Find(pair.Key);
@@ -1234,9 +1256,11 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 			ism->SetStaticMesh(mesh);
 			ism->SetupAttachment(elementRoot);
 			ism->SetMobility(EComponentMobility::Static);
-			// 碰撞存在网格资产里(简单碰撞的Box，Tools/Internal/Furniture/make_furniture.py里和外形一起定、import_furniture.py写进资产)，
-			// 每个实例各自带着资产的盒子挡人。资产里没有碰撞盒的(地毯这类薄片)不开碰撞。
-			FurnitureCollision::Apply(ism); // 挡人/物理物体/射线/相机
+			// 只画不碰：碰撞是这层家具的组合碰撞体(BuildFurnitureCollision，只在家具碰撞距离内)。原来每个实例一个物理体，
+			// 高速路过时一帧新建几百个、拆的时候一帧销毁上千个(2026-12-19，OPTIMIZATION.md方案A)。
+			// 碰撞是凸包/三角网的网格(mod资产可能这样)放不进组合体，照旧每个实例自己带碰撞，和改之前一样。
+			if (UCompoundCollisionComponent::Classify(mesh) == UCompoundCollisionComponent::ESupport::Fallback) FurnitureCollision::Apply(ism); // 挡人/物理物体/射线/相机
+			else ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			ism->SetGenerateOverlapEvents(false);
 			ism->SetCastShadow(framework->GetIndoorFurnitureShadow());
 			ism->RegisterComponent();
@@ -1245,6 +1269,114 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 		}
 		ism->AddInstances(pair.Value, /*bShouldReturnIndices=*/false, /*bWorldSpace=*/true);
 	}
+}
+
+void ABuildingElement::BuildFurnitureCollision(int32 floorIndex) {
+	if (!framework.IsValid() || !nearFurnitureCollisionByFloor.IsValidIndex(floorIndex)) return;
+	DeleteFurnitureCollision(floorIndex);
+	TMap<FString, TArray<FTransform>> transformsByMesh;
+	GatherFloorFurniture(floorIndex, transformsByMesh);
+	TArray<FCompoundCollisionItem> items;
+	for (const auto& [path, transforms] : transformsByMesh) {
+		const UStaticMesh* mesh = framework->ResolveMesh(TCHAR_TO_UTF8(*path), nullptr);
+		if (!mesh) continue;
+		for (const FTransform& t : transforms) items.Add({ mesh, t });
+	}
+	// 只收放得进组合体的网格；凸包/三角网碰撞的网格由家具ISM自己带碰撞(BuildRoomFurniture)。
+	for (UCompoundCollisionComponent* body : UCompoundCollisionComponent::BuildPacked(this, elementRoot, items,
+		[](UCompoundCollisionComponent* body) { FurnitureCollision::ApplyBlockingResponse(body); }, UCompoundCollisionComponent::kFurnitureMaxExtent)) {
+		nearFurnitureCollisionByFloor[floorIndex].Add(body);
+	}
+}
+
+void ABuildingElement::DeleteFurnitureCollision(int32 floorIndex) {
+	if (!nearFurnitureCollisionByFloor.IsValidIndex(floorIndex)) return;
+	for (const TWeakObjectPtr<UCompoundCollisionComponent>& body : nearFurnitureCollisionByFloor[floorIndex]) {
+		if (UCompoundCollisionComponent* comp = body.Get()) {
+			RemoveInstanceComponent(comp);
+			comp->DestroyComponent();
+		}
+	}
+	nearFurnitureCollisionByFloor[floorIndex].Empty();
+}
+
+void ABuildingElement::DeleteFloorNear(int32 floorIndex) {
+	// 拆除分帧(2026-12-19)：一层一条，拆这层的房间检测盒、楼梯/坡道网格、家具碰撞；其余(建筑检测盒、电梯、自定义模型、家具ISM)在DeleteNearRest。
+	if (!building) return;
+	const int32 level = floorIndex - building->GetBasementCount();
+	// 和ClearNearSections同一个顺序：先销毁盒子(UE补发EndOverlap，回调要查roomBoxLabels)，再从表里删。
+	TArray<UPrimitiveComponent*> boxes;
+	for (const auto& [box, room] : roomBoxLabels) if (room && room->GetLayer() == level) boxes.Add(box);
+	for (UPrimitiveComponent* box : boxes) {
+		if (!box) continue;
+		RemoveInstanceComponent(box);
+		box->DestroyComponent();
+	}
+	for (UPrimitiveComponent* box : boxes) roomBoxLabels.Remove(box);
+	if (nearComponentsByFloor.IsValidIndex(floorIndex)) {
+		for (UStaticMeshComponent* comp : nearComponentsByFloor[floorIndex]) {
+			if (!comp) continue;
+			RemoveInstanceComponent(comp);
+			comp->DestroyComponent();
+		}
+		nearComponentsByFloor[floorIndex].Empty();
+	}
+	DeleteFurnitureCollision(floorIndex);
+}
+
+float ABuildingElement::GetLodDistance(const FVector& pawnWorldLocation) const {
+	if (!building) return 0.f;
+	const FVector pawnMapPos = pawnWorldLocation / BUILDING_WORLD_SCALE;
+	const float horizontal = FVector2D::Distance(FVector2D(pawnMapPos.X, pawnMapPos.Y), FVector2D(building->GetPosX(), building->GetPosY()));
+	const float bottom = building->GetFloorWorldZ(-building->GetBasementCount());
+	const float top = building->GetFloorWorldZ(building->GetLayerCount());
+	const float outside = FMath::Max3(0.f, static_cast<float>(pawnMapPos.Z) - top, bottom - static_cast<float>(pawnMapPos.Z));
+	return FMath::Sqrt(horizontal * horizontal + FMath::Square(outside * UForeverBuildingFrameworkComponent::kLodHeightWeight));
+}
+
+void ABuildingElement::EnqueueNearBuild(bool withFurnitureCollision) {
+	// 先建这栋楼的进出检测盒。
+	floorTierOpQueue.Enqueue({ ELodOpType::BuildTriggers, -1 });
+	// 楼梯/坡道网格和房间检测盒按层建，只排真有楼梯/坡道/房间的楼层(外壳的墙已经在了)。
+	TSet<int32> levelsWithRooms;
+	for (Room* room : building->GetRooms()) if (room) levelsWithRooms.Add(room->GetLayer());
+	for (int32 i = 0; i < nearFloorCount; i++) {
+		const int32 level = i - building->GetBasementCount();
+		const Floor* floor = building->GetFloor(level);
+		if (!floor) continue;
+		if (floor->GetStairs().empty() && floor->GetRamps().empty() && !levelsWithRooms.Contains(level)) continue;
+		floorTierOpQueue.Enqueue({ ELodOpType::BuildFloorExtras, i });
+	}
+	// 自定义模型单独一条操作，不跟楼层/门一起建，但和楼层同一个优先级(楼层级队列)。
+	if (!building->GetDecorations().empty()) floorTierOpQueue.Enqueue({ ELodOpType::BuildDecorations, -1 });
+	// 房间家具按层建(每层一条，只排有家具或固定物品的楼层)，只画不碰；在家具碰撞距离内的话每层再排一条碰撞。
+	const TArray<int32> furnitureFloors = GetFurnitureFloors();
+	for (int32 i : furnitureFloors) floorTierOpQueue.Enqueue({ ELodOpType::BuildRoomFurniture, i });
+	if (withFurnitureCollision) {
+		for (int32 i : furnitureFloors) floorTierOpQueue.Enqueue({ ELodOpType::BuildFurnitureCollision, i });
+		bFurnitureCollision = true;
+	}
+	floorTierOpQueue.Enqueue({ ELodOpType::BuildElevatorCabins, -1 });
+	floorTierOpQueue.Enqueue({ ELodOpType::FinishNear, -1 });
+	bBuildingTowardNear = true;
+	transitionPending = true;
+	framework->NotifyLodTransitionStarted();
+}
+
+void ABuildingElement::EnqueueNearTeardown(bool countTransition) {
+	for (int32 i = 0; i < nearFloorCount; i++) floorTierOpQueue.Enqueue({ ELodOpType::DeleteFloorNear, i });
+	floorTierOpQueue.Enqueue({ ELodOpType::DeleteNearRest, -1 });
+	transitionPending = true;
+	if (countTransition) framework->NotifyLodTransitionStarted();
+}
+
+void ABuildingElement::EnqueueFurnitureCollision(bool build) {
+	const TArray<int32> furnitureFloors = GetFurnitureFloors();
+	for (int32 i : furnitureFloors) floorTierOpQueue.Enqueue({ build ? ELodOpType::BuildFurnitureCollision : ELodOpType::DeleteFurnitureCollision, i });
+	floorTierOpQueue.Enqueue({ ELodOpType::FinishTransition, -1 });
+	bFurnitureCollision = build;
+	transitionPending = true;
+	framework->NotifyLodTransitionStarted();
 }
 
 void ABuildingElement::BuildDecorations() {
@@ -1289,9 +1421,23 @@ void ABuildingElement::ExecuteLodOp(const FLodOp& op) {
 	case ELodOpType::BuildTriggers:
 		if (nearFloorCount > 0) BuildCollisionBox();
 		break;
-	case ELodOpType::DeleteAllNearMeshes:
+	case ELodOpType::DeleteFloorNear:
+		DeleteFloorNear(op.floorIndex);
+		break;
+	case ELodOpType::DeleteNearRest:
 		ClearNearSections();
 		currentLod = ELod::Far;
+		bFurnitureCollision = false;
+		transitionPending = false;
+		if (framework.IsValid()) framework->NotifyLodTransitionFinished();
+		break;
+	case ELodOpType::BuildFurnitureCollision:
+		BuildFurnitureCollision(op.floorIndex);
+		break;
+	case ELodOpType::DeleteFurnitureCollision:
+		DeleteFurnitureCollision(op.floorIndex);
+		break;
+	case ELodOpType::FinishTransition:
 		transitionPending = false;
 		if (framework.IsValid()) framework->NotifyLodTransitionFinished();
 		break;
@@ -1304,6 +1450,7 @@ void ABuildingElement::ExecuteLodOp(const FLodOp& op) {
 	case ELodOpType::FinishNear:
 		currentLod = ELod::Near;
 		transitionPending = false;
+		bBuildingTowardNear = false;
 		if (framework.IsValid()) framework->NotifyLodTransitionFinished();
 		break;
 	case ELodOpType::BuildDecorations:
@@ -1342,58 +1489,36 @@ void ABuildingElement::Tick(float DeltaTime) {
 
 	// 近处LOD等game_start广播完(开局剧情把玩家交给某个市民)才开始：生成阶段刚结束时玩家还是过渡用的DefaultPawn，
 	// 这时只建外壳("加载场景外壳")，见AForeverFrameworkActor.md"分阶段生成"。
-	if (!transitionPending && pawn && framework->IsGameStarted()) {
-		FVector pawnMapPos = pawn->GetActorLocation() / BUILDING_WORLD_SCALE;
-		float dist = FVector2D::Distance(FVector2D(pawnMapPos.X, pawnMapPos.Y),
-			FVector2D(building->GetPosX(), building->GetPosY()));
-
+	if (pawn && framework->IsGameStarted()) {
+		const float dist = GetLodDistance(pawn->GetActorLocation());
 		// 两级LOD(外壳/近处)，迟滞区间：远->近阈值小(默认16)，近->远阈值大(默认32)，防止玩家在临界距离
-		// 附近小范围来回走动时反复建/删楼梯/电梯/模型的组件。距离是水平(XY)平面距离，忽略高度差。
-		if (currentLod == ELod::Far && dist <= framework->GetLodNearEnterDistance()) {
-			// 先建这栋楼的进出检测盒。
-			floorTierOpQueue.Enqueue({ ELodOpType::BuildTriggers, -1 });
-			// 楼梯/坡道网格和房间检测盒按层建，只排真有楼梯/坡道/房间的楼层(外壳的墙已经在了)。
-			TSet<int32> levelsWithRooms;
-			for (Room* room : building->GetRooms()) if (room) levelsWithRooms.Add(room->GetLayer());
-			for (int32 i = 0; i < nearFloorCount; i++) {
-				const int32 level = i - building->GetBasementCount();
-				const Floor* floor = building->GetFloor(level);
-				if (!floor) continue;
-				if (floor->GetStairs().empty() && floor->GetRamps().empty() && !levelsWithRooms.Contains(level)) continue;
-				floorTierOpQueue.Enqueue({ ELodOpType::BuildFloorExtras, i });
+		// 附近小范围来回走动时反复建/删楼梯/电梯/模型的组件。家具碰撞另有一档更近的距离(默认8/10)。
+		if (!transitionPending) {
+			if (currentLod == ELod::Far && dist <= framework->GetLodNearEnterDistance()) {
+				EnqueueNearBuild(dist <= framework->GetFurnitureCollisionEnterDistance());
 			}
-			// 自定义模型单独一条操作，不跟楼层/门一起建，但和楼层同一个优先级(楼层级队列)。
-			int32 decorationOps = building->GetDecorations().empty() ? 0 : 1;
-			if (decorationOps > 0) floorTierOpQueue.Enqueue({ ELodOpType::BuildDecorations, -1 });
-			// 房间家具按层建(每层一条，只排有家具或固定物品的楼层)。
-			TSet<int32> levelsWithFurniture;
-			for (Room* room : building->GetRooms()) {
-				if (!room) continue;
-				bool hasFixture = false;
-				for (const auto& [name, asset] : room->GetAssets()) hasFixture |= asset && asset->IsFixture() && !asset->GetMeshPath().empty();
-				if ((!room->GetFurniture().empty() && !room->IsOpenAir()) || hasFixture) levelsWithFurniture.Add(room->GetLayer());
+			else if (currentLod == ELod::Near && dist > framework->GetLodFarExitDistance()) {
+				EnqueueNearTeardown(/*countTransition=*/true);
 			}
-			for (int32 i = 0; i < nearFloorCount; i++) {
-				if (levelsWithFurniture.Contains(i - building->GetBasementCount())) {
-					floorTierOpQueue.Enqueue({ ELodOpType::BuildRoomFurniture, i });
-				}
+			else if (currentLod == ELod::Near && !bFurnitureCollision && dist <= framework->GetFurnitureCollisionEnterDistance()) {
+				EnqueueFurnitureCollision(true);
 			}
-			floorTierOpQueue.Enqueue({ ELodOpType::BuildElevatorCabins, -1 });
-			floorTierOpQueue.Enqueue({ ELodOpType::FinishNear, -1 });
-
-			transitionPending = true;
-			framework->NotifyLodTransitionStarted();
+			else if (currentLod == ELod::Near && bFurnitureCollision && dist > framework->GetFurnitureCollisionExitDistance()) {
+				EnqueueFurnitureCollision(false);
+			}
 		}
-		else if (currentLod == ELod::Near && dist > framework->GetLodFarExitDistance()) {
-			floorTierOpQueue.Enqueue({ ELodOpType::DeleteAllNearMeshes, -1 });
-			transitionPending = true;
-			framework->NotifyLodTransitionStarted();
+		else if (bBuildingTowardNear && dist > framework->GetLodFarExitDistance()) {
+			// 还在建就已经走远了(高速路过)：剩下的建造不做了，直接拆。已经建出来的部分由拆除清掉；
+			// 这一串的转场计数还没结束，拆除的最后一条(DeleteNearRest)负责结束它。
+			floorTierOpQueue.Empty();
+			bBuildingTowardNear = false;
+			EnqueueNearTeardown(/*countTransition=*/false);
 		}
 	}
 
 	// 每个操作都要先问框架组件要一份全地图共享的预算，耗尽就下一帧再继续。必须先判断队列是否为空再消耗预算，
 	// 否则"这一帧无事可做"的building也会白吃预算。
-	// 外壳操作走自己的预算，其余近处操作走"每帧1条"的LOD预算。
+	// 外壳操作走自己的预算，其余近处操作走按时间算的LOD预算(TryConsumeLodOpBudget)。
 	FLodOp next;
 	while (floorTierOpQueue.Peek(next)) {
 		const bool granted = next.type == ELodOpType::BuildShell ? framework->TryConsumeShellBudget() : framework->TryConsumeLodOpBudget();

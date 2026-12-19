@@ -38,7 +38,7 @@
   `nightAmbientLux`和`nightExposureEV`要配合调：环境光越亮，EV要越大才压得住；夜里太亮先加大`nightExposureEV`(每+1暗一档)。
 - **SkyLight**：Movable+`SetRealTimeCaptureEnabled(true)`，跟着SkyAtmosphere变暗，不手动改强度。
 - `GetCurrentExposureEV()`/`GetReferenceDayEV()`(15)：识别名牌这类固定亮度的世界UI、红绿灯灯罩发光按它换算亮度(`ForeverIdentifyComponent`、`UForeverTrafficLightFrameworkComponent`)。室内夜里实际曝光在Min~Max之间浮动，名牌会偏暗一些。
-- `PostProcessVolume`：对找到/生成的体积总是设`bUnbound`、`Priority=100`、三个曝光`bOverride_*`和Lumen刷新速度(`lumenSceneLightingUpdateSpeed`/`lumenFinalGatherUpdateSpeed`，默认3)。
+- `PostProcessVolume`：对找到/生成的体积总是设`bUnbound`、`Priority=100`、三个曝光`bOverride_*`；Lumen刷新速度不覆盖(两个`bOverride_`显式关掉)，跟画质档位走。2026-12-19以前写死成3(引擎默认1)，画质设置见`Settings/ForeverGameUserSettings.md`"画质"。
   override不开则赋值无效。夜里仍太亮时先查关卡里是否手放了别的后处理体积或相机后处理覆盖。
 
 ## 夜空(月亮、月相、星空，2026-12-17)

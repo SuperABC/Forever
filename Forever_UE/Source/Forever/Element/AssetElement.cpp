@@ -106,7 +106,10 @@ void AAssetElement::BuildProximityBox() {
 	else {
 		box->SetBoxExtent(FVector(120.f, 120.f, 80.f) / scale);
 	}
+	// 只和Pawn通道重叠：回调只认玩家操控的人物(2026-12-19，同VehicleElement/CitizenElement的选项盒)。
 	box->SetCollisionProfileName(TEXT("Trigger"));
+	box->SetCollisionResponseToAllChannels(ECR_Ignore);
+	box->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	box->SetupAttachment(RootComponent);
 	box->OnComponentBeginOverlap.AddDynamic(this, &AAssetElement::OnOverlapBegin);
 	box->OnComponentEndOverlap.AddDynamic(this, &AAssetElement::OnOverlapEnd);

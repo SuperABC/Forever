@@ -76,6 +76,9 @@ public:
 	void SetClosedRooms(const std::unordered_set<const Room*>& rooms) { closedRooms = rooms; }
 	void SetExportKeepRatio(float ratio) { exportKeepRatio = ratio; }
 	void SetStaffingRatios(const std::unordered_map<const Room*, float>& ratios) { staffingRatios = ratios; }
+	// 停业房间/到岗率是按哪个输入版本算的(Economy::SyncIndustry用，派生数据，不存档)。
+	uint64_t GetSyncedInputsVersion() const { return syncedInputsVersion; }
+	void SetSyncedInputsVersion(uint64_t version) { syncedInputsVersion = version; }
 
 	bool ApplyChange(const Change* change, const ScriptContext& context);
 
@@ -118,6 +121,7 @@ private:
 	std::unordered_map<const Room*, Storage*> roomStorages;
 
 	std::unordered_set<const Room*> closedRooms;
+	uint64_t syncedInputsVersion = 0;
 	std::unordered_map<const Room*, float> staffingRatios;
 	bool IsClosed(const Storage* storage) const;
 

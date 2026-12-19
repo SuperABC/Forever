@@ -412,3 +412,30 @@ FString UForeverBlueprintTools::DumpEventGraph(UBlueprint* blueprint)
 	}
 	return text;
 }
+
+int32 UForeverBlueprintTools::SetNodeProperty(UBlueprint* blueprint, const FString& nodeClassName, const FString& propertyName, const FString& value)
+{
+	if (!blueprint) return 0;
+	TArray<UEdGraph*> graphs;
+	blueprint->GetAllGraphs(graphs);
+	int32 changed = 0;
+	for (UEdGraph* graph : graphs) {
+		if (!graph) continue;
+		for (UEdGraphNode* node : graph->Nodes) {
+			if (!node || node->GetClass()->GetName() != nodeClassName) continue;
+			void* container = node;
+			FProperty* property = node->GetClass()->FindPropertyByName(FName(*propertyName));
+			if (!property) {
+				FStructProperty* inner = CastField<FStructProperty>(node->GetClass()->FindPropertyByName(TEXT("Node")));
+				if (!inner) continue;
+				container = inner->ContainerPtrToValuePtr<void>(node);
+				property = inner->Struct->FindPropertyByName(FName(*propertyName));
+			}
+			if (!property) continue;
+			node->Modify();
+			if (property->ImportText_Direct(*value, property->ContainerPtrToValuePtr<void>(container), node, PPF_None)) changed++;
+		}
+	}
+	if (changed > 0) FBlueprintEditorUtils::MarkBlueprintAsModified(blueprint);
+	return changed;
+}

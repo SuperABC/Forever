@@ -52,10 +52,20 @@ public:
 	// 的公交远近切换。
 	bool IsInsideLodLevel(const FVector& worldPos, int32 level, float scale = 1.f) const;
 
+	// 地形碰撞(BuildCollisionChunks开局一次建好、后台线程烘焙)是否都烘焙完了。开局的"加载场景外壳"那一步等它，
+	// 免得世界解冻时脚下还没有地面。烘焙失败或超时(kCollisionWaitSeconds)也返回true，并打Error。
+	bool IsCollisionReady();
+
 private:
 	// edgeFlags: bit0=左边与父级重合, bit1=右边, bit2=下边, bit3=上边
 	void BuildLevel(int levelIdx, std::pair<int, int> pos, float size, int childPos,
 		const FForeverLodBoundary* parentBoundary, int parentOffsetX, int parentOffsetY, int edgeFlags);
+
+	// 地形碰撞：全图按TERRAIN_COLLISION_CHUNK见方分块，每块一个只碰不画的程序网格，开局一次建好、后台线程烘焙，之后不再重建。
+	// 和显示用的LOD网格无关，精度按地形数据本身：没有细化高度的格子正好是2个三角形(Map::SampleHeight在这种格子里就是两片平面)，
+	// 自己或8邻有细化高度的格子按16x16小格建(和L0显示网格完全一致，邻格之间没有裂缝)，有hatch的三角形按洞裁剪。见.md"碰撞"。
+	void BuildCollisionChunks();
+	void BuildCollisionChunk(int32 ex0, int32 ey0, int32 ex1, int32 ey1, TArray<FVector>& outVertices, TArray<int32>& outTriangles) const;
 
 	// 隧道口侧壁mesh：对Map::GetTunnelWallHatches()的每个hatch在洞的两条长边各做一条竖直的墙(有厚度，
 	// 内面可见、可碰撞)，其它hatch没有墙，见.cpp注释。
@@ -71,6 +81,14 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> tunnelWallMesh;
+
+	// 地形碰撞分块(只碰不画)，见BuildCollisionChunks。
+	UPROPERTY()
+	TArray<TObjectPtr<UProceduralMeshComponent>> collisionChunks;
+	// 每块是否已经烘焙完(或者没有三角形、不用烘焙)；全部完成后bCollisionReady置true，不再检查。
+	TArray<bool> collisionChunkReady;
+	bool bCollisionReady = false;
+	double collisionStartSeconds = 0.0;
 
 	// 侧壁材质：地形材质按世界XY投影采样，竖直面上是拉伸的竖条纹，所以侧壁用单色Pure材质(Color参数)；
 	// 以后有三平面/UV贴图的材质时换这个。

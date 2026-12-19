@@ -115,13 +115,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
 	float starBrightness = 4.f; // 2026-12-18 用户说星空偏亮，8→4
 
-	// Lumen的光照刷新速度(引擎默认1，越大越快跟上昼夜/天气变化，也更费)。只管反应速度，不管漏光。
-	UPROPERTY(EditAnywhere, Category = "Sky|Lumen")
-	float lumenSceneLightingUpdateSpeed = 3.0f;
-
-	UPROPERTY(EditAnywhere, Category = "Sky|Lumen")
-	float lumenFinalGatherUpdateSpeed = 3.0f;
-
 private:
 	// 幂等：六样东西各自独立检查，缺的先找关卡里现成的，找不到再Spawn。
 	void EnsureSkyGenerated();

@@ -100,7 +100,7 @@ void ACitizenElement::UnPossessed() {
 	const bool bPlayerLetGo = Cast<APlayerController>(GetController()) != nullptr;
 
 	GetCharacterMovement()->SetMovementMode(MOVE_None);
-	if (proximityBox) proximityBox->SetCollisionProfileName(TEXT("Trigger")); // 恢复Trigger预设(QueryOnly+各通道Overlap)
+	if (proximityBox) SetProximityResponse(proximityBox); // 恢复成只对Pawn重叠
 	SetActorTickEnabled(false); // 玩家放手后恢复"静止citizen默认不跑Tick"的省性能状态
 
 	Super::UnPossessed(); // AForeverCharacter::UnPossessed：增删Input Mapping Context
@@ -319,7 +319,7 @@ void ACitizenElement::BuildProximityBox() {
 
 	UBoxComponent* box = NewObject<UBoxComponent>(this, NAME_None, RF_Transient);
 	box->SetBoxExtent(FVector(CITIZEN_PROXIMITY_HALF_XY, CITIZEN_PROXIMITY_HALF_XY, CITIZEN_PROXIMITY_HALF_Z));
-	box->SetCollisionProfileName(TEXT("Trigger"));
+	SetProximityResponse(box);
 	box->SetupAttachment(RootComponent); // RootComponent就是ACharacter自带的CapsuleComponent
 	box->OnComponentBeginOverlap.AddDynamic(this, &ACitizenElement::OnOverlapBegin);
 	box->OnComponentEndOverlap.AddDynamic(this, &ACitizenElement::OnOverlapEnd);
@@ -334,6 +334,14 @@ void ACitizenElement::BuildProximityBox() {
 	}
 
 	proximityBox = box;
+}
+
+void ACitizenElement::SetProximityResponse(UPrimitiveComponent* box) {
+	// 只和Pawn通道(人物胶囊)重叠：回调只认玩家操控的人物(OnOverlapBegin)。原来是Trigger预设对所有通道Overlap，
+	// 市民一走，盒子就扫过墙、家具、路面的一个个实例(2026-12-19，同VehicleElement的选项盒)。
+	box->SetCollisionProfileName(TEXT("Trigger"));
+	box->SetCollisionResponseToAllChannels(ECR_Ignore);
+	box->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 }
 
 void ACitizenElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,

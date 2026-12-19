@@ -1,4 +1,5 @@
 #include "society/organization.h"
+#include "society/economy.h"
 
 #include "common/error.h"
 
@@ -22,6 +23,7 @@ using namespace std;
 Organization::Organization(OrganizationFactory* factory, JobFactory* jobFactory, ScriptFactory* scriptFactory,
 	const string& id, vector<Component*> components) :
 	factory(factory), jobFactory(jobFactory), scriptFactory(scriptFactory), script(nullptr), components(move(components)) {
+	Economy::MarkIndustryInputsChanged();
 	mod = factory->CreateOrganization(id);
 	if (!mod) return;
 
@@ -198,6 +200,7 @@ int64_t Organization::GetLastSettledBalance() const { return lastSettledBalance;
 void Organization::SetLastSettledBalance(int64_t value) { lastSettledBalance = value; }
 
 Organization::~Organization() {
+	Economy::MarkIndustryInputsChanged();
 	for (Job* job : jobs) {
 		delete job;
 	}
@@ -226,7 +229,10 @@ const vector<Asset*>& Organization::GetAssets() const { return assets; }
 const vector<Component*>& Organization::GetComponents() const { return components; }
 const vector<Job*>& Organization::GetJobs() const { return jobs; }
 bool Organization::IsBankrupt() const { return bankrupt; }
-void Organization::SetBankrupt(bool value) { bankrupt = value; }
+void Organization::SetBankrupt(bool value) {
+	if (bankrupt != value) Economy::MarkIndustryInputsChanged(); // 停业房间
+	bankrupt = value;
+}
 
 int64_t Organization::GetTotalShares() const { return totalShares; }
 void Organization::SetTotalShares(int64_t value) { totalShares = value; }

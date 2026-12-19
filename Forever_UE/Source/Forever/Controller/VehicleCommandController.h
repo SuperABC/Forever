@@ -335,6 +335,10 @@ private:
 	float dwellTotal = 0.f;
 	float stuckSeconds = 0.f;
 	bool bTrafficStoppingNow = false; // 最近一帧ComputeTrafficLimit是否要求停住(IsTrafficStopping)
+	// TickDrivingPhysics里每2帧算一次的跟车/路口限速，另一帧沿用。
+	float cachedTrafficLimit = FLT_MAX;
+	bool cachedTrafficStopping = false;
+	bool bHasCachedTrafficLimit = false;
 	float halfLength = 0.f;     // 车身半长（UE单位），第一次用到时从骨骼网格取
 	FLeader obstacle;           // ScanObstacles的缓存结果(rearS在路径弧长上)
 	bool bObstacle = false;

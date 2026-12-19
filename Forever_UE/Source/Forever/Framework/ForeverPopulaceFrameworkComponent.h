@@ -263,6 +263,12 @@ private:
 	// GenerateCitizens时缓存的扁平数组，用于按下标轮询分片；Citizen*不涉及所有权。
 	TArray<Citizen*> allCitizens;
 	TMap<Citizen*, TObjectPtr<ACitizenElement>> activeInstances;
+	// 市民网格LOD按离相机的距离强制，见UpdateCitizenLods。
+	void UpdateCitizenLods(float deltaTime);
+	float lodUpdateTimer = 0.f;
+	// 脚部IK(网格LOD0)的距离(UE单位，默认20米，用户定)。
+	UPROPERTY(EditDefaultsOnly, Category = "Populace")
+	float citizenFootIkDistance = 2000.f;
 	TMap<Citizen*, double> spawnTimes; // 最近一次生成的世界时间，minCitizenLifetime内不允许流式销毁
 
 	// 脱困：物理市民在走路(有命令)却超过stuckTimeoutSeconds(现实时间)没前进，强制流式销毁并把剩余路径交回Core推算。

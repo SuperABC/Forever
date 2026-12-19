@@ -1095,8 +1095,16 @@ void AVehicleCommandController::TickDrivingPhysics(AVehicleElement* vehicle, flo
 	pathS = FMath::Max(pathS, path.Project(pos, false));
 	const float speed = vehicle->GetForwardSpeed();
 	const float remain = path.total - pathS;
-	bool bTrafficStopping = false;
-	const float trafficLimit = ComputeTrafficLimit(vehicle, speed, bTrafficStopping);
+	// 跟车/路口限速每2帧算一次(按Actor编号错开)，另一帧沿用上次的结果(2026-12-19，OPTIMIZATION.md方案B)：
+	// 两帧之间速度变化很小，找前车和路口查询是这里最贵的一块。
+	if (!bHasCachedTrafficLimit || (GFrameCounter + GetUniqueID()) % 2 == 0) {
+		bool bStopping = false;
+		cachedTrafficLimit = ComputeTrafficLimit(vehicle, speed, bStopping);
+		cachedTrafficStopping = bStopping;
+		bHasCachedTrafficLimit = true;
+	}
+	const bool bTrafficStopping = cachedTrafficStopping;
+	const float trafficLimit = cachedTrafficLimit;
 	bTrafficStoppingNow = bTrafficStopping;
 
 	// 到站判定：够近且够慢；或者非常近；或者在终点附近卡住不动。

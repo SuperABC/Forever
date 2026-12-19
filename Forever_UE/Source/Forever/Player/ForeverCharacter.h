@@ -357,6 +357,10 @@ protected:
 	mutable TWeakObjectPtr<AForeverFrameworkActor> cachedFramework;
 
 public:
+	// 玩家操控(true)和NPC(false)的差别(2026-12-19，OPTIMIZATION.md方案B)：NPC不跑弹簧臂(每帧一次扫掠)；
+	// 动画只在被看到时更新并开启引擎的动画降频(URO)；网格LOD由人口组件按离相机的距离强制(20米内LOD0，脚部IK只在LOD0跑)，
+	// 玩家一直强制LOD0、一直更新姿势。PossessedBy/UnPossessed/BeginPlay里按控制器调。
+	void SetPlayerControlledMode(bool bPlayer);
 	FORCEINLINE USpringArmComponent* GetCameraBoom() const { return cameraBoom; }
 	FORCEINLINE UCameraComponent* GetFollowCamera() const { return followCamera; }
 	FORCEINLINE UCameraComponent* GetFirstPersonCamera() const { return firstPersonCamera; }

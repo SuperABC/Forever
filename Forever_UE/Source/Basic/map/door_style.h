@@ -24,6 +24,7 @@ namespace door_style {
 		home.fixedWidth = 0.2f;
 		home.fixedHeight = 0.3f;
 		specs["home"] = home;
+		specs["plain"] = Make("SKM_Door_Home");          // 只有门框和一扇门的平板门(网格同入户门)，不固定尺寸，网格按门洞缩放；别墅的房门用它
 		specs["room"] = Make("SKM_Door_Room");           // 室内房门、店铺后门
 		specs["office"] = Make("SKM_Door_Office");       // 办公室门
 		specs["terrace"] = Make("SKM_Door_Terrace");     // 通露台的玻璃门

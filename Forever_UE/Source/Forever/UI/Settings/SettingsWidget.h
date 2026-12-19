@@ -6,6 +6,7 @@
 
 class UButton;
 class UCheckBox;
+class UComboBoxString;
 class UPanelWidget;
 class USlider;
 class UTextBlock;
@@ -14,7 +15,7 @@ class UKeyBindingRowWidget;
 class UVolumeRowWidget;
 
 // 设置界面：菜单根界面和暂停界面的"设置"按钮弹出(USettingsWidget::Open)，盖在最上层，关闭回到原来的界面。
-// 四个标签：画面(先空着)、操控(全部键位+鼠标灵敏度/Y轴反转)、文件(截屏路径、默认存档路径)、声音(每个声音类别一个音量条)。
+// 四个标签：画面(画质档位)、操控(全部键位+鼠标灵敏度/Y轴反转)、文件(截屏路径、默认存档路径)、声音(每个声音类别一个音量条)。
 // 设置存在UForeverGameUserSettings，每次改完写盘(滑条松手时写)，和配置、存档都无关。
 // 控件在WBP里摆(/Game/Blueprint/UI/Settings/WBP_Settings，由Tools/Internal/make_settings_ui.py生成，可以手工调)，
 // 这里按名字绑定：标签按钮、页面切换器、关闭按钮必须有，其余没摆的那项就不生效。见SettingsWidget.md。
@@ -41,6 +42,7 @@ protected:
 	UFUNCTION() void HandleFilesTab();
 	UFUNCTION() void HandleAudioTab();
 	UFUNCTION() void HandleCloseClicked();
+	UFUNCTION() void HandleGraphicsQualityChanged(FString selectedItem, ESelectInfo::Type selectionType);
 	UFUNCTION() void HandleResetAllKeys();
 	UFUNCTION() void HandleMouseSensitivityChanged(float value);
 	UFUNCTION() void HandleMouseSensitivityCommitted();
@@ -57,6 +59,10 @@ protected:
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> FilesTabButton;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> AudioTabButton;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> CloseButton;
+
+	// ---- 画面 ----
+	// 画质档位下拉框：选项C++填(低/中/高/史诗/电影)，选了马上生效并写盘。
+	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UComboBoxString> GraphicsQualityCombo;
 
 	// ---- 操控 ----
 	// 键位列表：每个动作一行KeyBindingRowClass，每组前面一行组名(TextBlock)。放进任意能装子控件的面板(滚动框/竖排框)。
@@ -84,6 +90,7 @@ protected:
 
 private:
 	void ShowTab(int32 index);
+	void RefreshGraphics();
 	void RefreshMouse();
 	void RefreshFiles();
 	void RefreshVolumes();

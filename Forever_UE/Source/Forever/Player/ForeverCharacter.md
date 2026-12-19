@@ -58,6 +58,11 @@ Cube每个面都是0-1 UV，6个面都显示头像；第一人称相机在方块
 - **存档**：`activeShoulderSlot`记录最近一次`ActivateShoulderWeapon`的槽位；读档时`AForeverFrameworkActor::RestoreControlledPawn`调用`RestoreWeaponState(slot, ammo)`改回存档时激活的武器和弹匣余量(`PossessedBy`默认激活左肩、换满弹匣)。
 - `ActivateShoulderWeapon`装备成功后绑定槽位到武器组件并恢复该Asset的`magazineAmmo`(没用过=满弹匣)，见`ForeverWeaponComponent.md`。
 
+- **玩家和 NPC 的差别**(`SetPlayerControlledMode`，2026-12-19)：`BeginPlay`/`PossessedBy`/`UnPossessed`按控制器是不是玩家调。NPC 不跑弹簧臂的 Tick(每帧一次扫掠)；
+  动画只在被看到时更新(`OnlyTickPoseWhenRendered`)并开启动画降频(URO)；网格 LOD 由 `UForeverPopulaceFrameworkComponent::UpdateCitizenLods` 按离相机的距离强制(20 米内 LOD0、外面 LOD1)。
+  玩家一直强制 LOD0、一直更新姿势。动画蓝图 `ABP_Unarmed` 里脚部 IK(Control Rig `CR_Mannequin_FootIK`，每帧打射线找地面)那个节点只在 LOD0 跑(`LODThreshold=0`，
+  由 `Tools/Internal/set_foot_ik_lod.py` 设)，所以远处的市民不做脚部 IK。第一人称的"一直更新姿势"例外照旧。
+
 ## 依赖关系
 - 依赖资产:`Content/Asset/Characters/Mannequins/Meshes/SKM_Manny_Simple`、`SKM_Quinn_Simple`、`Anims/Unarmed/ABP_Unarmed`、`Content/Blueprint/Player/Input/Actions/{IA_Move,IA_Look,IA_MouseLook}`、`Content/Blueprint/Player/Input/{IMC_Default,IMC_MouseLook}`。
 - 依赖`Input/ForeverKeyBindingSubsystem`提供的动态`UInputAction`(`Jump`/`ToggleView`/`Sprint`/`MeetOptionUp`/`MeetOptionDown`/`MeetOptionSelect`/`FireWeapon`/`ReloadWeapon`/`SwitchWeapon1`/`SwitchWeapon2`/`AimWeapon`)。

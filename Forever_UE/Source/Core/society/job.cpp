@@ -8,11 +8,13 @@
 #include "common/config.h"
 #include "populace/citizen.h"
 #include "map/room.h"
+#include "society/economy.h"
 
 using namespace std;
 
 Job::Job(JobFactory* factory, ScriptFactory* scriptFactory, const string& id, Room* position) :
 	factory(factory), position(position) {
+	Economy::MarkIndustryInputsChanged(); // 新的开放岗位(到岗率的分母)
 	mod = factory->CreateJob(id);
 	// scriptModName/milestoneNames由mod的SetProperty()填好，都空则没有脚本，见MakeScript。
 	if (mod) MOD_CALL(mod, mod->SetProperty());
@@ -27,6 +29,7 @@ Job::Job(JobFactory* factory, ScriptFactory* scriptFactory, const string& id, Ro
 }
 
 Job::~Job() {
+	Economy::MarkIndustryInputsChanged();
 	delete script;
 	if (mod) factory->DestroyJob(mod);
 }
@@ -40,6 +43,7 @@ Script* Job::GetScript() const { return script; }
 
 Citizen* Job::GetOccupant() const { return occupant; }
 void Job::SetOccupant(Citizen* citizen) {
+	if (occupant != citizen) Economy::MarkIndustryInputsChanged(); // 到岗率
 	occupant = citizen;
 	// 给Job脚本暴露上班的人和通勤地址，脚本里用$$self.occupant/home/workplace
 	// 驱动上下班(npc_navigate + create_timer)，见job.md"脚本驱动通勤"。空岗时occupant/地址为空串。
@@ -52,7 +56,10 @@ void Job::SetOccupant(Citizen* citizen) {
 }
 
 bool Job::IsOpen() const { return !closed; }
-void Job::SetClosed(bool value) { closed = value; }
+void Job::SetClosed(bool value) {
+	if (closed != value) Economy::MarkIndustryInputsChanged(); // 到岗率
+	closed = value;
+}
 
 void Job::DailyPlan(const Time& currentTime, RequestHandle* request) {
 	if (!mod) return;

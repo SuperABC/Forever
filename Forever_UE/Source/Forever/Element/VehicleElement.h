@@ -55,6 +55,10 @@ public:
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void PawnClientRestart() override; // 上车后摆正视角(见cpp)
 	virtual void UnPossessed() override;
+	// 弹簧臂只在玩家坐着/开着时跑(PossessedBy/UnPossessed/BeginPlay按控制器调)。
+	void SetPlayerCameraActive(bool bActive);
+	// 本帧有没有人物(玩家/市民Actor)的位置在box内(只看位置，粗筛用)。
+	static bool AnyCharacterNear(UWorld* world, const FBox& box);
 
 	Vehicle* GetVehicle() const { return vehicle; }
 	USkeletalMeshComponent* GetCarMesh() const { return carMesh; }

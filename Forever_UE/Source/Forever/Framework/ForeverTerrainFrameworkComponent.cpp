@@ -9,6 +9,7 @@
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/TerrainMaterialBuilder.h"
 #include "UObject/ConstructorHelpers.h"
+#include "PhysicsEngine/BodySetup.h"
 
 #include "map/map.h"
 #include "map/geometry.h"
@@ -22,6 +23,8 @@
 // 显示hatch(挖洞)的最远LOD级别(含)：L0~L4的网格小格边长是1/16、1/8、1/4、1/2、1 element，都不跨element(L5起小格跨element，不能直接逐格裁剪)，
 // 可以逐格对三角形做hatch裁剪；construction格子的精确几何仍然只在L0/L1做。
 #define TERRAIN_HATCH_MAX_LEVEL 4
+// 地形碰撞分块的边长(element)：开局按块一次建好，见BuildCollisionChunks。
+#define TERRAIN_COLLISION_CHUNK 32
 // L0覆盖4个element、64段，每个element正好16段=TERRAIN_FINE_SUBDIV，各级LOD顶点都落在细化高度
 // 网格点上，Map::SampleHeight直接查表；改了这个数也不会出错，只是L0顶点落到网格点之间，改为插值。
 
@@ -162,6 +165,7 @@ void UForeverTerrainFrameworkComponent::GenerateTerrain(Map* inMap) {
 			owner, *FString::Printf(TEXT("TerrainLod_%d"), i));
 		comp->SetupAttachment(owner->GetRootComponent());
 		comp->SetCastShadow(false);
+		comp->SetCollisionEnabled(ECollisionEnabled::NoCollision); // 只画，碰撞见BuildCollisionChunks
 		comp->RegisterComponent();
 		owner->AddInstanceComponent(comp);
 		gridMeshes[i] = comp;
@@ -176,6 +180,7 @@ void UForeverTerrainFrameworkComponent::GenerateTerrain(Map* inMap) {
 	}
 
 	BuildTunnelWalls();
+	BuildCollisionChunks();
 }
 
 float UForeverTerrainFrameworkComponent::SampleHeight(float mapX, float mapY) const {
@@ -273,6 +278,79 @@ namespace {
 		}
 	}
 
+	// 一个三角形(tri是vertices里的3个下标，CCW)按一个element的全部hatch旋转矩形裁剪：洞里的部分丢掉，洞外的部分
+	// 按扇形(p0,p[i+1],p[i])写进triangles(和BuildLevel主循环同一绕序)，角点复用原顶点，交点追加到vertices。
+	// 渲染(BuildLevel)和碰撞(BuildCollisionChunk)共用，所以碰撞上的洞和画出来的洞完全一样。
+	void ClipTriangleByHatches(const std::vector<TerrainHatch>& hatches, const int32 tri[3], TArray<FVector>& vertices, TArray<int32>& triangles)
+	{
+		constexpr float worldScale = 1000.f;
+		TArray<FClipPoint> start;
+		FVector2D boundsMin(FLT_MAX, FLT_MAX), boundsMax(-FLT_MAX, -FLT_MAX);
+		for (int k = 0; k < 3; k++) {
+			const FVector& p = vertices[tri[k]];
+			start.Add({ p, tri[k] });
+			boundsMin.X = FMath::Min(boundsMin.X, p.X); boundsMin.Y = FMath::Min(boundsMin.Y, p.Y);
+			boundsMax.X = FMath::Max(boundsMax.X, p.X); boundsMax.Y = FMath::Max(boundsMax.Y, p.Y);
+		}
+
+		TArray<TArray<FClipPoint>> workPolys;
+		workPolys.Add(start);
+
+		for (const TerrainHatch& terrainHatch : hatches) {
+			const Quad& quad = terrainHatch.quad;
+			float rotation = terrainHatch.rotation;
+			if (workPolys.Num() == 0) break; // 这个三角形已经被挖空了
+
+			FVector2D hatchCenter(quad.GetPosX() * worldScale, quad.GetPosY() * worldScale);
+			float halfSizeX = quad.GetSizeX() * 0.5f * worldScale;
+			float halfSizeY = quad.GetSizeY() * 0.5f * worldScale;
+			float cosRot = FMath::Cos(rotation), sinRot = FMath::Sin(rotation);
+
+			// 旋转矩形的外接矩形和这个三角形的外接矩形不重叠就直接跳过。
+			float aabbHalfX = FMath::Abs(halfSizeX * cosRot) + FMath::Abs(halfSizeY * sinRot);
+			float aabbHalfY = FMath::Abs(halfSizeX * sinRot) + FMath::Abs(halfSizeY * cosRot);
+			if (hatchCenter.X + aabbHalfX <= boundsMin.X || hatchCenter.X - aabbHalfX >= boundsMax.X) continue;
+			if (hatchCenter.Y + aabbHalfY <= boundsMin.Y || hatchCenter.Y - aabbHalfY >= boundsMax.Y) continue;
+
+			FVector2D hatchPoly[4] = {
+				{ hatchCenter.X + halfSizeX * cosRot - halfSizeY * sinRot, hatchCenter.Y + halfSizeX * sinRot + halfSizeY * cosRot },
+				{ hatchCenter.X - halfSizeX * cosRot - halfSizeY * sinRot, hatchCenter.Y - halfSizeX * sinRot + halfSizeY * cosRot },
+				{ hatchCenter.X - halfSizeX * cosRot + halfSizeY * sinRot, hatchCenter.Y - halfSizeX * sinRot - halfSizeY * cosRot },
+				{ hatchCenter.X + halfSizeX * cosRot + halfSizeY * sinRot, hatchCenter.Y + halfSizeX * sinRot - halfSizeY * cosRot },
+			};
+
+			// 依次按矩形4条边分割，外侧部分确定在矩形外，收下；
+			// 4条边都留在内侧的部分才是洞，丢弃。
+			TArray<TArray<FClipPoint>> survivingPieces;
+			for (const TArray<FClipPoint>& piece : workPolys) {
+				TArray<FClipPoint> currentInside = piece;
+				for (int32 e = 0; e < 4 && currentInside.Num() >= 3; e++) {
+					TArray<FClipPoint> insidePart, outsidePart;
+					SplitClipPolygonByLine(currentInside, hatchPoly[e], hatchPoly[(e + 1) % 4], hatchCenter, insidePart, outsidePart);
+					if (outsidePart.Num() >= 3 && PolygonAreaAbs(outsidePart, [](const FClipPoint& p) { return p.pos; }) > kMinWorldPieceArea) {
+						survivingPieces.Add(outsidePart);
+					}
+					currentInside = MoveTemp(insidePart);
+				}
+			}
+			workPolys = MoveTemp(survivingPieces);
+		}
+
+		for (TArray<FClipPoint>& piece : workPolys) {
+			for (int32 i = 1; i + 1 < piece.Num(); i++) {
+				// 多边形里有重复点/共线点时(裁剪线正好过顶点)，扇形里会出零面积三角形，
+				// Chaos建碰撞体会报bad triangles，跳过；只给真正用到的交点追加顶点。
+				const FVector& a = piece[0].pos; const FVector& b = piece[i].pos; const FVector& c = piece[i + 1].pos;
+				double cross = ((double)b.X - a.X) * ((double)c.Y - a.Y) - ((double)c.X - a.X) * ((double)b.Y - a.Y);
+				if (FMath::Abs(cross) * 0.5 <= kMinWorldTriArea) continue;
+				for (int32 k : { 0, i, i + 1 }) {
+					if (piece[k].index < 0) piece[k].index = vertices.Add(piece[k].pos);
+				}
+				triangles.Add(piece[0].index); triangles.Add(piece[i + 1].index); triangles.Add(piece[i].index);
+			}
+		}
+	}
+
 }
 
 void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> pos, float size, int childPos,
@@ -332,11 +410,11 @@ void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> 
 			vertices[vertIdx(edgeVx, vy)] = (vertices[vertIdx(edgeVx, vy - 1)] + vertices[vertIdx(edgeVx, vy + 1)]) * 0.5f;
 
 	// 有hatch的element里(construction格子也一样)，一个网格小格(cx,cy)的两个三角形按这个element的全部
-	// hatch旋转矩形裁剪，洞里的部分丢掉，洞外的部分用原三角形的平面插值出交点(高度和原渲染表面一致)，
-	// 角点复用网格顶点。小格不会跨element(L0/L1的小格边长是1/16、1/8 element，网格和element对齐)。
+	// hatch旋转矩形裁剪(ClipTriangleByHatches)，洞里的部分丢掉，洞外的部分用原三角形的平面插值出交点(高度和原渲染表面一致)，
+	// 角点复用网格顶点。小格不会跨element(L0~L4的小格边长不超过1 element，网格和element对齐)。
 	// 三角形和BuildLevel主循环同一对角线、同一绕序：(v00,v10,v11)/(v00,v11,v01)是CCW，扇形输出
 	// (p0,p[i+1],p[i])就是主循环里的(v00,v11,v10)/(v00,v01,v11)。
-	auto clipGridCell = [this, &vertices, &triangles, worldScale](int cx, int cy, int ex, int ey, bool anti) {
+	auto clipGridCell = [this, &vertices, &triangles](int cx, int cy, int ex, int ey, bool anti) {
 		const auto& hatches = map->GetHatches(ex, ey);
 		int32 v00 = cy * (TERRAIN_LOD_GRID_SUBDIV + 1) + cx;
 		int32 v10 = v00 + 1;
@@ -346,74 +424,7 @@ void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> 
 		const int32 cellTrisMain[2][3] = { { v00, v10, v11 }, { v00, v11, v01 } };
 		const int32 cellTrisAnti[2][3] = { { v00, v10, v01 }, { v10, v11, v01 } };
 		const int32 (*cellTris)[3] = anti ? cellTrisAnti : cellTrisMain;
-
-		for (int t = 0; t < 2; t++) {
-			TArray<FClipPoint> start;
-			FVector2D boundsMin(FLT_MAX, FLT_MAX), boundsMax(-FLT_MAX, -FLT_MAX);
-			for (int k = 0; k < 3; k++) {
-				const FVector& p = vertices[cellTris[t][k]];
-				start.Add({ p, cellTris[t][k] });
-				boundsMin.X = FMath::Min(boundsMin.X, p.X); boundsMin.Y = FMath::Min(boundsMin.Y, p.Y);
-				boundsMax.X = FMath::Max(boundsMax.X, p.X); boundsMax.Y = FMath::Max(boundsMax.Y, p.Y);
-			}
-
-			TArray<TArray<FClipPoint>> workPolys;
-			workPolys.Add(start);
-
-			for (const TerrainHatch& terrainHatch : hatches) {
-				const Quad& quad = terrainHatch.quad;
-				float rotation = terrainHatch.rotation;
-				if (workPolys.Num() == 0) break; // 这个三角形已经被挖空了
-
-				FVector2D hatchCenter(quad.GetPosX() * worldScale, quad.GetPosY() * worldScale);
-				float halfSizeX = quad.GetSizeX() * 0.5f * worldScale;
-				float halfSizeY = quad.GetSizeY() * 0.5f * worldScale;
-				float cosRot = FMath::Cos(rotation), sinRot = FMath::Sin(rotation);
-
-				// 旋转矩形的外接矩形和这个三角形的外接矩形不重叠就直接跳过。
-				float aabbHalfX = FMath::Abs(halfSizeX * cosRot) + FMath::Abs(halfSizeY * sinRot);
-				float aabbHalfY = FMath::Abs(halfSizeX * sinRot) + FMath::Abs(halfSizeY * cosRot);
-				if (hatchCenter.X + aabbHalfX <= boundsMin.X || hatchCenter.X - aabbHalfX >= boundsMax.X) continue;
-				if (hatchCenter.Y + aabbHalfY <= boundsMin.Y || hatchCenter.Y - aabbHalfY >= boundsMax.Y) continue;
-
-				FVector2D hatchPoly[4] = {
-					{ hatchCenter.X + halfSizeX * cosRot - halfSizeY * sinRot, hatchCenter.Y + halfSizeX * sinRot + halfSizeY * cosRot },
-					{ hatchCenter.X - halfSizeX * cosRot - halfSizeY * sinRot, hatchCenter.Y - halfSizeX * sinRot + halfSizeY * cosRot },
-					{ hatchCenter.X - halfSizeX * cosRot + halfSizeY * sinRot, hatchCenter.Y - halfSizeX * sinRot - halfSizeY * cosRot },
-					{ hatchCenter.X + halfSizeX * cosRot + halfSizeY * sinRot, hatchCenter.Y + halfSizeX * sinRot - halfSizeY * cosRot },
-				};
-
-				// 依次按矩形4条边分割，外侧部分确定在矩形外，收下；
-				// 4条边都留在内侧的部分才是洞，丢弃。
-				TArray<TArray<FClipPoint>> survivingPieces;
-				for (const TArray<FClipPoint>& piece : workPolys) {
-					TArray<FClipPoint> currentInside = piece;
-					for (int32 e = 0; e < 4 && currentInside.Num() >= 3; e++) {
-						TArray<FClipPoint> insidePart, outsidePart;
-						SplitClipPolygonByLine(currentInside, hatchPoly[e], hatchPoly[(e + 1) % 4], hatchCenter, insidePart, outsidePart);
-						if (outsidePart.Num() >= 3 && PolygonAreaAbs(outsidePart, [](const FClipPoint& p) { return p.pos; }) > kMinWorldPieceArea) {
-							survivingPieces.Add(outsidePart);
-						}
-						currentInside = MoveTemp(insidePart);
-					}
-				}
-				workPolys = MoveTemp(survivingPieces);
-			}
-
-			for (TArray<FClipPoint>& piece : workPolys) {
-				for (int32 i = 1; i + 1 < piece.Num(); i++) {
-					// 多边形里有重复点/共线点时(裁剪线正好过顶点)，扇形里会出零面积三角形，
-					// Chaos建碰撞体会报bad triangles，跳过；只给真正用到的交点追加顶点。
-					const FVector& a = piece[0].pos; const FVector& b = piece[i].pos; const FVector& c = piece[i + 1].pos;
-					double cross = ((double)b.X - a.X) * ((double)c.Y - a.Y) - ((double)c.X - a.X) * ((double)b.Y - a.Y);
-					if (FMath::Abs(cross) * 0.5 <= kMinWorldTriArea) continue;
-					for (int32 k : { 0, i, i + 1 }) {
-						if (piece[k].index < 0) piece[k].index = vertices.Add(piece[k].pos);
-					}
-					triangles.Add(piece[0].index); triangles.Add(piece[i + 1].index); triangles.Add(piece[i].index);
-				}
-			}
-		}
+		for (int t = 0; t < 2; t++) ClipTriangleByHatches(hatches, cellTris[t], vertices, triangles);
 	};
 
 	const int quadrantSize = TERRAIN_LOD_GRID_SUBDIV / 4; // childPos是4x4(16格)的子级覆盖位掩码,跟细分数无关,一直是4x4
@@ -425,7 +436,7 @@ void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> 
 			// 这个小格拆三角形的对角线：和Map::SampleHeight的"自适应对角线"一致，斜着走的地形交界才是一道笔直的斜坡。
 			// L0~L4的小格不跨element，没有细化数组的element直接用Map的判断(采样和网格严格同一对角线)；
 			// 有细化数组或更粗的LOD(小格跨多个element)就看这个小格4个顶点自己的高度，取高度差较小的那条对角线。
-			bool anti;
+			bool anti = false;
 			{
 				const int32 w00 = cy * (TERRAIN_LOD_GRID_SUBDIV + 1) + cx;
 				const int32 w01 = w00 + (TERRAIN_LOD_GRID_SUBDIV + 1);
@@ -502,8 +513,9 @@ void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> 
 		vertexColors[i] = FColor(FTerrainMaterialBuilder::EncodeWaterDepth(depth), 0, 0, 255);
 	}
 
+	// 只画不碰：碰撞由开局一次建好的分块碰撞网格负责(BuildCollisionChunks)，玩家移动时不再同步烘焙。
 	mesh->CreateMeshSection(0, vertices, triangles,
-		normals, TArray<FVector2D>(), vertexColors, tangents, true);
+		normals, TArray<FVector2D>(), vertexColors, tangents, false);
 
 	// 保存修正后的四条边界顶点,供更细一级LOD进行接缝修正时使用
 	if (levelIdx < (int)lodBoundaries.size()) {
@@ -519,6 +531,148 @@ void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> 
 	if (terrainMaterial) {
 		mesh->SetMaterial(0, terrainMaterial);
 	}
+}
+
+namespace {
+	// 地形碰撞烘焙最多等这么久(秒)：超时说明某块烘焙失败(比如坏三角形)，不能让开局一直卡在黑屏，打Error放行。
+	constexpr double kCollisionWaitSeconds = 60.0;
+}
+
+void UForeverTerrainFrameworkComponent::BuildCollisionChunk(int32 ex0, int32 ey0, int32 ex1, int32 ey1,
+	TArray<FVector>& outVertices, TArray<int32>& outTriangles) const {
+	constexpr float worldScale = 1000.f;
+	// 细的格子按L0的段数(每element 16段，正好落在细化高度网格上)建，和L0显示网格的顶点一一对应。
+	constexpr int32 sub = TERRAIN_LOD_GRID_SUBDIV / 4;
+	const auto [mapWidth, mapHeight] = map->GetSize();
+
+	// 顶点按细网格坐标(element*16)去重：块内相邻格子共用边上的顶点，不同精度的格子在交界处也共用整element的角点。
+	TMap<uint64, int32> vertexOfPoint;
+	auto vertexAt = [&](int32 gx, int32 gy) -> int32 {
+		const uint64 key = (static_cast<uint64>(static_cast<uint32>(gx)) << 32) | static_cast<uint32>(gy);
+		if (const int32* found = vertexOfPoint.Find(key)) return *found;
+		const float mx = gx / static_cast<float>(sub), my = gy / static_cast<float>(sub);
+		const int32 index = outVertices.Add(FVector(mx * worldScale, my * worldScale, (map->SampleHeight(mx, my) + HEIGHT_EPSILON) * worldScale));
+		vertexOfPoint.Add(key, index);
+		return index;
+	};
+	auto hasFine = [&](int32 x, int32 y) {
+		return x >= 0 && y >= 0 && x < mapWidth && y < mapHeight && map->GetFineHeights(x, y) != nullptr;
+	};
+
+	for (int32 ey = ey0; ey < ey1; ey++) {
+		for (int32 ex = ex0; ex < ex1; ex++) {
+			// 自己或8邻有细化高度就按16x16小格建：Map::SampleHeight在格子边上取的是右/上邻格的值，
+			// 邻格有细化高度时这条边不是直线，只有两边都按细网格共用顶点才没有裂缝(L0显示网格也是这样)。
+			bool detailed = false;
+			for (int32 dy = -1; dy <= 1 && !detailed; dy++)
+				for (int32 dx = -1; dx <= 1 && !detailed; dx++)
+					detailed = hasFine(ex + dx, ey + dy);
+			const bool selfFine = hasFine(ex, ey);
+			const int32 steps = detailed ? sub : 1;
+			const int32 stride = sub / steps;
+			// 对角线和BuildLevel一致：没有细化高度的格子用Map的判断(Map::SampleHeight在格子里就是这两片平面)，
+			// 有细化高度的看小格4个顶点的高度，取高度差较小的那条。
+			const bool mapAnti = map->UsesAntiDiagonal(ex, ey);
+			const std::vector<TerrainHatch>& hatches = map->GetHatches(ex, ey);
+
+			for (int32 sy = 0; sy < steps; sy++) {
+				for (int32 sx = 0; sx < steps; sx++) {
+					const int32 gx = ex * sub + sx * stride;
+					const int32 gy = ey * sub + sy * stride;
+					const int32 v00 = vertexAt(gx, gy);
+					const int32 v10 = vertexAt(gx + stride, gy);
+					const int32 v01 = vertexAt(gx, gy + stride);
+					const int32 v11 = vertexAt(gx + stride, gy + stride);
+					const bool anti = selfFine
+						? FMath::Abs(outVertices[v10].Z - outVertices[v01].Z) < FMath::Abs(outVertices[v00].Z - outVertices[v11].Z)
+						: mapAnti;
+					const int32 trisMain[2][3] = { { v00, v10, v11 }, { v00, v11, v01 } };
+					const int32 trisAnti[2][3] = { { v00, v10, v01 }, { v10, v11, v01 } };
+					const int32 (*tris)[3] = anti ? trisAnti : trisMain;
+					for (int32 t = 0; t < 2; t++) {
+						if (hatches.empty()) {
+							// 和BuildLevel主循环、ClipTriangleByHatches同一绕序。
+							outTriangles.Add(tris[t][0]); outTriangles.Add(tris[t][2]); outTriangles.Add(tris[t][1]);
+						}
+						else {
+							ClipTriangleByHatches(hatches, tris[t], outVertices, outTriangles);
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+void UForeverTerrainFrameworkComponent::BuildCollisionChunks() {
+	AActor* owner = GetOwner();
+	if (!owner || !map) return;
+	const double start = FPlatformTime::Seconds();
+	const auto [mapWidth, mapHeight] = map->GetSize();
+
+	int32 fineElements = 0, hatchElements = 0;
+	for (int32 y = 0; y < mapHeight; y++) {
+		for (int32 x = 0; x < mapWidth; x++) {
+			if (map->GetFineHeights(x, y)) fineElements++;
+			if (!map->GetHatches(x, y).empty()) hatchElements++;
+		}
+	}
+
+	int64 totalTriangles = 0, totalVertices = 0;
+	for (int32 cy = 0; cy < mapHeight; cy += TERRAIN_COLLISION_CHUNK) {
+		for (int32 cx = 0; cx < mapWidth; cx += TERRAIN_COLLISION_CHUNK) {
+			TArray<FVector> vertices;
+			TArray<int32> triangles;
+			BuildCollisionChunk(cx, cy, FMath::Min(cx + TERRAIN_COLLISION_CHUNK, mapWidth), FMath::Min(cy + TERRAIN_COLLISION_CHUNK, mapHeight), vertices, triangles);
+
+			UProceduralMeshComponent* comp = NewObject<UProceduralMeshComponent>(owner,
+				*FString::Printf(TEXT("TerrainCollision_%d_%d"), cx / TERRAIN_COLLISION_CHUNK, cy / TERRAIN_COLLISION_CHUNK));
+			comp->SetupAttachment(owner->GetRootComponent());
+			// 后台线程烘焙(多块并行)，开局在"加载场景外壳"里等IsCollisionReady。
+			comp->bUseAsyncCooking = true;
+			comp->bUseComplexAsSimpleCollision = true;
+			comp->SetCastShadow(false);
+			// 只碰不画：不可见的组件不进渲染场景，没有渲染代理和显存。
+			comp->SetVisibility(false);
+			comp->SetCanEverAffectNavigation(false);
+			comp->RegisterComponent();
+			owner->AddInstanceComponent(comp);
+			comp->CreateMeshSection(0, vertices, triangles, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
+
+			collisionChunks.Add(comp);
+			collisionChunkReady.Add(triangles.Num() == 0);
+			totalTriangles += triangles.Num() / 3;
+			totalVertices += vertices.Num();
+		}
+	}
+	collisionStartSeconds = FPlatformTime::Seconds();
+	UE_LOG(LogTemp, Log, TEXT("Terrain collision: %d chunks, %lld triangles, %lld vertices (%d fine-height elements, %d hatch elements of %d), meshes built in %.0f ms, cooking async"),
+		collisionChunks.Num(), totalTriangles, totalVertices, fineElements, hatchElements, mapWidth * mapHeight, (collisionStartSeconds - start) * 1000.0);
+}
+
+bool UForeverTerrainFrameworkComponent::IsCollisionReady() {
+	if (bCollisionReady || collisionChunks.Num() == 0) return true;
+	bool bAllReady = true;
+	for (int32 i = 0; i < collisionChunks.Num(); i++) {
+		if (collisionChunkReady[i]) continue;
+		// 异步烘焙完成后组件把烘焙好的BodySetup换上(FinishPhysicsAsyncCook)，三角网就在TriMeshGeometries里。
+		UProceduralMeshComponent* comp = collisionChunks[i];
+		UBodySetup* body = comp ? comp->GetBodySetup() : nullptr;
+		if (!comp || (body && body->TriMeshGeometries.Num() > 0)) collisionChunkReady[i] = true;
+		else bAllReady = false;
+	}
+	const double waited = FPlatformTime::Seconds() - collisionStartSeconds;
+	if (!bAllReady && waited > kCollisionWaitSeconds) {
+		int32 missing = 0;
+		for (bool bReady : collisionChunkReady) missing += bReady ? 0 : 1;
+		UE_LOG(LogTemp, Error, TEXT("Terrain collision: %d of %d chunks still not cooked after %.0f s, continuing without them"), missing, collisionChunks.Num(), waited);
+		bAllReady = true;
+	}
+	if (bAllReady) {
+		bCollisionReady = true;
+		UE_LOG(LogTemp, Log, TEXT("Terrain collision: cooked in %.0f ms"), waited * 1000.0);
+	}
+	return bCollisionReady;
 }
 
 float UForeverTerrainFrameworkComponent::SampleWaterDepthMeters(float mapX, float mapY, float height) const {

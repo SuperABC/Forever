@@ -52,7 +52,11 @@ Actor根组件下挂大量Static简单碰撞子组件"会做"焊接"（weld）�
   防止玩家在临界距离附近小范围来回走动时反复Near/Far抖动式切换（每次切换都要建/删楼梯/电梯/模型
   的组件，抖动会反复触发下面"性能"一节的那类卡顿）。按viewer
   （`UGameplayStatics::GetPlayerPawn(GetWorld(),0)->GetActorLocation()/
-  BUILDING_WORLD_SCALE`）到`building`世界中心的**水平（`FVector2D`）距离**判定，忽略高度差。
+  BUILDING_WORLD_SCALE`）到`building`的距离判定(`ABuildingElement::GetLodDistance`，2026-12-19改)：到楼中心的水平距离，
+  加上viewer在楼的高度范围(最低层底~楼顶)以外的高度差×`kLodHeightWeight`(5，和市民/载具流式一样)。人在楼里时高度差是0；
+  飞机在几百米高空时脚下的楼不会进近处(原来只算水平距离，飞过的楼都要全套建一遍)。
+- **家具碰撞单独一档距离**(2026-12-19，用户定80米)：`furnitureCollisionEnterDistance`/`ExitDistance`(默认8/10地图单位)。近处的楼家具都显示(只画不碰)，
+  只有这么近的楼才建家具的组合碰撞体(`UCompoundCollisionComponent`，按层每层一条操作)。
 
 ## 外壳：全城合并的ISM，楼梯/坡道/电梯轿厢仍是独立组件
 
@@ -67,7 +71,15 @@ Actor根组件下挂大量Static简单碰撞子组件"会做"焊接"（weld）�
   之后外壳永远不再增删(LOD不动它)，日志 `Building shell merged: ...`。一次性提交会在开局（时间冻结期间）有一次较长的卡顿。
 - 距离剔除：每个ISM组件`SetCullDistance(shellCullDistance*1000)`(默认0=不剔除；设正数才生效)，由引擎渲染时按视点到包围球的距离判断，超过就不画(含阴影)；碰撞不受影响。**要求Cube/Box两个网格关掉Nanite**(Nanite不理会图元最大绘制距离，开着时实测不生效；改用`SetVisibility`手动隐藏会重建渲染代理，实测明显更卡)。Cube仍开Nanite时提交日志会警告。**实测结论(2026-11-18)：关Nanite+距离剔除，性能比开Nanite画全图更差，所以默认关闭剔除、网格保持Nanite。**
 - 阴影：池只在玩家水平距离到其格子矩形 ≤ `shellShadowDistance`(默认64地图单位，独立于近处LOD阈值)时投射阴影，`TickComponent` 每0.25秒 `UpdateShellShadows()`。
-- 碰撞显式 `BlockAll`，纯阻挡(挡玩家、挡 `ECC_Pawn` 射线)，不产生重叠事件。
+- **外壳ISM只画不碰**(2026-12-19)：碰撞是每栋楼一个组合碰撞体(`UCompoundCollisionComponent`，见`Element/CompoundCollisionComponent.md`)。
+  `QueueShellCube/Box/Prop`多带一个`collisionOwner`(建筑Element)，实例同时记进`shellCollisionQueues[owner]`；`FlushShellInstances`提交完ISM后`BuildShellCollision`
+  给每栋楼建组合碰撞体，挂在它自己的根组件上，分两组：墙/楼板(`BlockAll`，纯阻挡、不产生重叠事件，和原来一样)，窗和露天摆件(`FurnitureCollision::ApplyBlockingResponse`)。
+  每组按`UCompoundCollisionComponent::BuildPacked`的规则打包(见`Element/CompoundCollisionComponent.md`"打包")：按层、层内按Z字形曲线排序，每个组合体最多32个形状(外壳不限水平跨度，10米上限只用于室内家具)。
+  不能一栋楼一个：引擎的场景查询对一个物理体里的形状是逐个检查的，一整栋楼几千个盒子放进一个物理体时，楼里每次查询都要走几千遍(第一版就是这样，楼里游戏线程从约9ms涨到70~120ms)。
+  也不能切太碎：每个组合体是一个组件加一个BodySetup，按8米格子切过一版，8万多个组合体平均3个盒子，UObject从8万涨到25万，省下的内存又被吃回去。
+  碰撞是凸包或三角网的网格(mod的资产可能这样)放不进组合体，这种网格的外壳ISM保留自己的碰撞，和改之前一样。
+  形状是网格资产自带的简单碰撞(外壳方块各1个盒子，窗1个盒子，摆件1~7个盒子/胶囊)按实例变换摆好，不需要烘焙，日志`Building shell collision: ...`。
+  原来是外壳ISM自己带碰撞，每个实例一个物理体，全城约20万个，Chaos占1.18GB(OPTIMIZATION.md M1)；没有任何逻辑用到外壳ISM的命中实例编号。
 
 楼梯/坡道这类有真实3D资产的元素，和电梯轿厢(`isMovable=true`每帧播动画)、门
 (`UForeverDoorComponent`，独立开合动画)不纳入ISM，用`SpawnMesh`各自生成独立
@@ -149,18 +161,23 @@ building自身的世界旋转，看起来永远朝同一个方向，和building�
    决定要不要切换：
    - 开局一次：入队`BuildShell`(整栋楼所有楼层的墙/地板/天花板，远近都有、常驻不拆，走外壳预算`TryConsumeShellBudget`)。
    - 近→远（`currentLod==Near`且距离超过`GetLodFarExitDistance()`）：往`floorTierOpQueue`入队
-     `DeleteAllNearMeshes`一条(只清近处专有的东西，外壳保留)。
+     每层一条`DeleteFloorNear`(这层的房间检测盒、楼梯/坡道网格、家具碰撞)，最后一条`DeleteNearRest`(建筑检测盒、电梯、自定义模型、家具ISM)。
+     拆除分帧(2026-12-19，原来整栋一条，高速路过时一帧拆上千个物理体)。外壳保留。
+   - 家具碰撞(楼已经是近处)：进`GetFurnitureCollisionEnterDistance()`入队每层一条`BuildFurnitureCollision`、最后`FinishTransition`；
+     出`GetFurnitureCollisionExitDistance()`入队每层一条`DeleteFurnitureCollision`、最后`FinishTransition`。也算转场(`IsLodSettled`等它)。
+   - **取消**：远→近那一串还没建完(`bBuildingTowardNear`)玩家已经走出`GetLodFarExitDistance()`(高速路过)，清空队列，直接排拆除那一串；
+     拆除的最后一条结束这次转场的计数。
    - 远→近（`currentLod==Far`且距离不超过`GetLodNearEnterDistance()`）：依次入队`BuildTriggers`、
      每个有楼梯/坡道/房间的楼层一条`BuildFloorExtras`、`BuildDecorations`(有自定义模型才排)、
-     每个有家具的楼层一条`BuildRoomFurniture`、`BuildElevatorCabins`、最后一条`FinishNear`。门不在这里排队：门由`ForeverDoorFrameworkComponent`独立流式加载（见`ForeverDoorFrameworkComponent.md`）。
+     每个有家具的楼层一条`BuildRoomFurniture`(只画不碰)、这时已在家具碰撞距离内的话每层再一条`BuildFurnitureCollision`、`BuildElevatorCabins`、最后一条`FinishNear`。门不在这里排队：门由`ForeverDoorFrameworkComponent`独立流式加载（见`ForeverDoorFrameworkComponent.md`）。
    - 入队后立刻把`transitionPending`置`true`。
 2. **drain自己的队列**：每次执行一条之前，先向框架组件的
-   `TryConsumeLodOpBudget()`申请一份全局共享预算（框架组件的
-   `TickComponent`每帧把这份预算重置成`maxLodOpsPerTick`，默认1——建筑密集处更高的值
-   仍然会卡顿）——申请失败（这一帧全地图的预算已经被其它building的Element用完）就先停手，下一帧再继续。**必须先判断
+   `TryConsumeLodOpBudget()`申请一份全局共享预算(2026-12-19起按时间算：这一帧第一条一定给，之后从第一条算起不超过`lodOpBudgetMs`(2毫秒)就继续给，
+   冻结等近处细节时(开局/读档黑屏)放宽到`lodOpBudgetFrozenMs`(8毫秒)，每帧最多`maxLodOpsPerTick`(16)条；按`GFrameCounter`判断换帧，
+   不依赖框架组件和各Element的Tick先后。原来固定每帧1条，不看那条有多贵)——申请失败（这一帧全地图的预算已经被其它building的Element用完）就先停手，下一帧再继续。**必须先判断
    自己的队列是否为空，再申请预算**，不能反过来：如果反过来，每一栋"这一帧其实无事可做"
    的building也会白白申请（并消耗）一份全局预算，挤占真正需要建楼层的building的份额。
-   **只有序列的最后一条**（`DeleteAllNearMeshes`/`FinishNear`）执行时才更新`currentLod`+
+   **只有序列的最后一条**（`DeleteNearRest`/`FinishNear`/`FinishTransition`）执行时才更新`currentLod`+
    清`transitionPending`，中间的操作只是建几何，不改状态。
 
 这个设计的取舍：具体的LOD状态机/队列下放到每个Element自己身上（每个building的近/远状态、
@@ -304,4 +321,4 @@ UE对"同一个Actor根组件下挂大量Static简单碰撞子组件"会做"焊�
   `TryConsumeLodOpBudget`/`TryConsumeShellBudget`/`NotifyLodTransitionStarted`/`NotifyLodTransitionFinished`；
   `Source/Forever/Framework/ForeverStoryFrameworkComponent.cpp`（`ApplyControlChange`
   切换玩家控制权后调`RequestFreezeUntilLodSettled`）。
-- **露天家具的常驻ISM(`QueueShellProp`，2026-12-16)**：屋顶、露台的家具按(网格单元, 网格路径)分池，和外壳一起在`FlushShellInstances`里提交，同一套按距离开关阴影；材质用资产自己的，碰撞走`FurnitureCollision::Apply`。`indoorFurnitureShadow`=室内家具(近处LOD)投不投影。
+- **露天家具的常驻ISM(`QueueShellProp`，2026-12-16)**：屋顶、露台的家具按(网格单元, 网格路径)分池，和外壳一起在`FlushShellInstances`里提交，同一套按距离开关阴影；材质用资产自己的，碰撞在每栋楼的组合碰撞体里(家具的碰撞响应，见上面"外壳ISM只画不碰")。`indoorFurnitureShadow`=室内家具(近处LOD)投不投影。

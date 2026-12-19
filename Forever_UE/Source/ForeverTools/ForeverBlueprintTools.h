@@ -104,4 +104,9 @@ public:
 	// 把事件图导成文本(每个节点一段：标题、引脚、连到哪)，核对生成结果用。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
 	static FString DumpEventGraph(UBlueprint* blueprint);
+
+	// 改蓝图(含动画蓝图)所有图里某类节点的属性：节点类名(如"AnimGraphNode_ControlRig")、节点里的属性名(动画节点的属性在它的"Node"结构里，
+	// 先在节点上找、找不到再到Node结构里找)、值(属性的文本形式)。返回改了几个节点。不编译不存盘，改完调CompileAndSave。
+	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
+	static int32 SetNodeProperty(UBlueprint* blueprint, const FString& nodeClassName, const FString& propertyName, const FString& value);
 };

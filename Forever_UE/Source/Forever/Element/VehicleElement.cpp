@@ -1,4 +1,5 @@
 #include "Element/VehicleElement.h"
+#include "EngineUtils.h"
 #include "Settings/ForeverGameUserSettings.h"
 
 #include "Framework/CoreGuard.h"
@@ -234,6 +235,7 @@ void AVehicleElement::SetParked(bool bParked)
 void AVehicleElement::BeginPlay()
 {
 	Super::BeginPlay();
+	SetPlayerCameraActive(Cast<APlayerController>(GetController()) != nullptr);
 
 	// 重心偏移和轮子半径是蓝图按车型填的参数，放BeginPlay而不是Init(Init只有交通系统生成才调，
 	// 直接摆在关卡里的车走不到)。重心：直接改根骨刚体的COM nudge(同APlaneElement::BeginPlay)。
@@ -274,12 +276,42 @@ Map* AVehicleElement::GetCoreMap()
 	return framework ? framework->GetMap() : nullptr;
 }
 
+void AVehicleElement::SetPlayerCameraActive(bool bActive)
+{
+	// 弹簧臂每帧做一次扫掠，只有玩家坐着/开着的那辆需要；AI开的车和停着的车(路口常有几十辆)不跑(2026-12-19，OPTIMIZATION.md方案B)。
+	// 蓝图里自己加的弹簧臂(cameraBoom是C++的)也一起关。
+	TArray<USpringArmComponent*> arms;
+	GetComponents<USpringArmComponent>(arms);
+	for (USpringArmComponent* arm : arms) arm->SetComponentTickEnabled(bActive);
+}
+
+bool AVehicleElement::AnyCharacterNear(UWorld* world, const FBox& box)
+{
+	// 本帧场景里的人物(玩家+市民Actor，几十个)，每帧取一次给所有车共用；用位置先粗筛，附近有人才做物理重叠查询。
+	static uint64 cachedFrame = 0;
+	static TArray<TWeakObjectPtr<ACharacter>> characters;
+	static TWeakObjectPtr<UWorld> cachedWorld;
+	if (cachedFrame != GFrameCounter || cachedWorld.Get() != world) {
+		cachedFrame = GFrameCounter;
+		cachedWorld = world;
+		characters.Reset();
+		for (TActorIterator<ACharacter> it(world); it; ++it) characters.Add(*it);
+	}
+	for (const TWeakObjectPtr<ACharacter>& weak : characters) {
+		const ACharacter* character = weak.Get();
+		if (character && box.IsInsideXY(character->GetActorLocation()) && character->GetActorLocation().Z >= box.Min.Z && character->GetActorLocation().Z <= box.Max.Z) return true;
+	}
+	return false;
+}
+
 void AVehicleElement::ApplyWaterForces()
 {
 	waterImmersion = 0.f;
 	if (!bApplyWaterPhysics || bKinematicMode || !carMesh || waterSamplePoints.IsEmpty()) return;
 	// IsSimulatingPhysics()对骨骼网格按根骨查body，物理资产配置不同时可能误判，用IsAnySimulatingPhysics()(同ABoatElement)。
 	if (!carMesh->IsAnySimulatingPhysics()) return;
+	// 刚体睡着了(停稳的车)：没有在动，浮力也不用算(2026-12-19)。
+	if (!carMesh->RigidBodyIsAwake()) return;
 	const float mass = carMesh->GetMass();
 	if (mass <= 0.f) return;
 	Map* map = GetCoreMap();
@@ -699,6 +731,7 @@ void AVehicleElement::HideOptions()
 void AVehicleElement::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
+	SetPlayerCameraActive(Cast<APlayerController>(NewController) != nullptr);
 	bExitKeyHeld = false; // 上一次下车时的松开事件不一定送到了这辆车
 
 	// 动态按键Context由AForeverPlayerController::BeginPlay常驻加载；这里只加跟本Pawn绑定的移动/视角Context。
@@ -739,6 +772,7 @@ void AVehicleElement::PawnClientRestart()
 
 void AVehicleElement::UnPossessed()
 {
+	SetPlayerCameraActive(false);
 	APlayerController* playerController = Cast<APlayerController>(GetController());
 	bExitKeyHeld = false;
 
@@ -939,6 +973,8 @@ void AVehicleElement::PushNearbyCharacters()
 	// 车完全不受人影响；"人被车推着走"在这里手动做：把和车身重叠的人沿最小穿透方向挪出车身，
 	// 车往前开时每帧都会穿进去一点再被挪出来，效果就是被车头推着走，不弹开。
 	const FBoxSphereBounds bounds = carMesh->Bounds;
+	// 先按人物位置粗筛(车身包围盒外扩1.5米，胶囊半径+余量)：附近没人就不发物理查询。停着的车路口常有几十辆，原来每辆每帧查一次。
+	if (!AnyCharacterNear(world, bounds.GetBox().ExpandBy(150.f))) return;
 	FCollisionQueryParams params(SCENE_QUERY_STAT(VehiclePushCharacters), false, this);
 	TArray<FOverlapResult> overlaps;
 	if (!world->OverlapMultiByObjectType(overlaps, bounds.Origin, FQuat::Identity,
@@ -999,6 +1035,13 @@ void AVehicleElement::Tick(float DeltaTime)
 	if (!vehicle) return;
 
 	if (IsFollowingRoute()) {
+		// 远处的线路车降频摆位(2026-12-19)：没被看到、也不是玩家坐着的，每4帧摆一次(按Actor编号错开)。摆位次数少了，
+		// 车身刚体位置、子组件变换、重叠都跟着少；转回视野那一帧照常对齐。
+		const bool bPlayerRiding = Cast<APlayerController>(GetController()) != nullptr;
+		if (!bPlayerRiding && !WasRecentlyRendered(0.2f) && (GFrameCounter + GetUniqueID()) % 4 != 0) {
+			if (IsPlayerCharacterNear()) PushNearbyCharacters();
+			return;
+		}
 		// 远处的线路车：Route::Update用地图单位写transform，这里乘1000换成UE单位(同交通组件的TRAFFIC_WORLD_SCALE)。
 		float x, y, z, yaw;
 		vehicle->GetTransform(x, y, z, yaw);

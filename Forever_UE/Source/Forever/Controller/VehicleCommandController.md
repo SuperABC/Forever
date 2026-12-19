@@ -37,7 +37,7 @@
 
 ## 有序通行（跟车 + 路口请求）
 
-每帧在 `TickDrivingPhysics/Kinematic` 里调 `ComputeTrafficLimit`，目标速度 = `min(速度剖面, 跟车限速, 障碍限速, 停止线限速)`；`bEnableTraffic=false` 整个关掉。
+每帧在 `TickDrivingPhysics/Kinematic` 里调 `ComputeTrafficLimit`(物理行驶时每 2 帧算一次、按 Actor 编号错开，另一帧沿用上次的限速和"要停"，2026-12-19：找前车和路口查询是这里最贵的一块)，目标速度 = `min(速度剖面, 跟车限速, 障碍限速, 停止线限速)`；`bEnableTraffic=false` 整个关掉。
 
 - **前车**：`FindLeader` 遍历 `UForeverTrafficFrameworkComponent::GetDrivers()`（被驱动车辆登记表），把对方车心投影到**我的路径**上，横向在 `pathHalfWidth` 内且在前方、高差<`kSameLevelMaxDz`(200，小于地下车库层高350) 的最近一辆就是前车（和车道/边无关，所以同车道排队、汇入、路口里交叉都覆盖）。用 Krauss 安全速度 `v=-bT+sqrt((bT)²+vl²+2b·gap)`（b=0.8×`maxBrakeDecel`，T=`followTimeGap`，gap 扣掉 `standstillGap`）。对方速度取沿我行进方向的分量（≥0）。
 - **障碍**：`ScanObstacles` 每 0.1s 沿路径向前每 250uu 做一个半径 170 的 `ECC_Pawn`+`ECC_Vehicle` 球形 overlap（忽略自己和已登记车辆；注意本项目 Pawn 预设忽略 Visibility，必须用对象类型），找到行人/玩家/无人驾驶车就当作前车并入 Krauss。人的胶囊对载具通道是 Overlap（车不会被挡），`AVehicleElement::PushNearbyCharacters` 只是最后兜底，所以靠这个扫描提前减速。路口里车不等行人(Core `junction.md`"车和人互不等待"，路口通行表不管横道上的人)，过横道让人也全靠它。被障碍要求停住时拉手刹原地等，不累计"卡住脱困"的计时，所以等多久都不会倒车；人和车相向顶上时由行人绕开（`CitizenController.md`"绕开停着的车"）。

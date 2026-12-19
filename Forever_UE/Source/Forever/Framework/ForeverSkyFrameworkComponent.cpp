@@ -133,10 +133,9 @@ void UForeverSkyFrameworkComponent::EnsureSkyGenerated() {
 			settings.bOverride_AutoExposureMinBrightness = true;
 			settings.bOverride_AutoExposureMaxBrightness = true;
 			settings.bOverride_LocalExposureShadowContrastScale = true;
-			settings.bOverride_LumenSceneLightingUpdateSpeed = true;
-			settings.LumenSceneLightingUpdateSpeed = lumenSceneLightingUpdateSpeed;
-			settings.bOverride_LumenFinalGatherLightingUpdateSpeed = true;
-			settings.LumenFinalGatherLightingUpdateSpeed = lumenFinalGatherUpdateSpeed;
+			// Lumen的刷新速度不在这里覆盖，跟着画质档位走(2026-12-19，原来写死3，见OPTIMIZATION.md)；关卡里手放的体积如果开过也关掉。
+			settings.bOverride_LumenSceneLightingUpdateSpeed = false;
+			settings.bOverride_LumenFinalGatherLightingUpdateSpeed = false;
 		}
 	}
 	if (!skyDome && !bSkyDomeTried) {

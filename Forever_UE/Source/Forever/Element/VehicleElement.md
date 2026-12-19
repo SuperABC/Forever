@@ -53,6 +53,7 @@
 - **线路车跟时刻表**(2026-12-13)：线路车(有 `Route`)一直是同一个 Actor，远处运动学。`IsFollowingRoute()` = 运动学 && 有 `Route` && 没交给线路控制器(`Vehicle::IsPhysicsDriven` 为 false)时，`Tick` 反过来从 Core 读位姿(地图单位×1000，带俯仰，`TeleportPhysics`)摆放自己，不写回。
   - **运动学必须真的停住刚体**：`SetSimulatePhysics(false)` 只关物理资产里类型为 Default 的碰撞体，类型是 Simulated 的(飞机蓝图的 Root 就是)照样在模拟，每帧被摆到时刻表位置后又被重力和地面挤动，搭乘时镜头一直抖(2026-12-13 修)。所以 `SetKinematicMode(true)` 另外把还在模拟的碰撞体逐个 `SetInstanceSimulatePhysics(false)` 并记下下标(`kinematicStoppedBodies`)，`ResumePhysics` 时再打开；跟随动画(Kinematic)的和 Chaos 关掉的轮子碰撞体本来就不在模拟，不受影响。测试 ride 的 `stale_frames` 查的就是这个。
   - **推人**：人物胶囊对载具是重叠，挡人全靠 `PushNearbyCharacters`。跟时刻表走时只在 `IsPlayerCharacterNear()`(玩家操控步行人物、在车身包围盒外扩 5m 内)时推，远处几十辆线路车不做重叠查询；推的时候附近的市民也一起挪出车身。2026-12-13 以前完全不推，停站的飞机/火车人能直接穿过去。
+  - **远处降频摆位**(2026-12-19)：没被看到(`WasRecentlyRendered(0.2)`为假)、也不是玩家坐着的，每 4 帧摆一次(按 Actor 编号错开)；转回视野那一帧照常对齐。ride 套件检查的"每帧都在时刻表位置上"只对玩家坐着的那辆，不受影响。
 
   交给控制器之后(物理段、或控制器自己的运动学段、脱离时刻表)照常写回。远近切换见 `Framework/ForeverTrafficFrameworkComponent.md`"线路车"。
 - **只给网格的线路车**(`SetupMeshOnly`，2026-12-13)：mod 没给载具蓝图、只给了 `transitMeshPath`(或什么都没给)时，交通组件用本类本身生成，在生成参数的 `CustomPreSpawnInitalization` 里(组件注册之前)调它：清空 `WheelSetups`、载具移动组件 `bAutoRegister=false`(不建 Chaos 载具：没有骨骼网格也没有轮子骨骼，建了只会报错)、车身不模拟物理、不受水；按 `transitMeshPath` 新建静态或骨骼网格子组件 `MeshOnlyBody` 挂在 `CarMesh` 下(`BlockAllDynamic`、只做查询碰撞：挡人、挡子弹，不参与物理模拟，2026-12-18 起；原来无碰撞，人能穿过停站的火车，`meshTransform` 的缩放和朝向修正加在子组件上，根组件朝向就是行驶方向)，没有网格就是按 `sizeX/Y/Z` 缩放的引擎立方体；相机臂挪到模型顶面中心、臂长按模型大小。触发盒取这个子组件在车身坐标系里的包围盒。之后一直是运动学(`ResumePhysics` 直接返回)。`IsMeshOnly()` 给测试和交通组件用。
@@ -63,7 +64,9 @@
   - `Tick` 里 `UpdateLights()` 每帧算，两者有变化(包括第一帧)才调事件；`GetLightBrightness()` 返回最近一次传的亮度(测试读)。只给网格的车(基类)没人实现这个事件，灯罩只能做在网格里常亮。
   - 现有载具蓝图的写法(`Tools/Internal/VehicleRig/set_vehicle_lights.py` 生成)：组件 `Lamps`(从原模型拆出的灯罩静态网格，材质 `/Game/Asset/Vehicle/Material/MI_VehicleLamp_*`，自发光读自定义图元数据第 0 位)和若干 `SpotLight`(默认隐藏、不投影)；事件里 `Lamps.SetCustomPrimitiveDataFloat(0, Brightness)`，每个 SpotLight `SetVisibility(Brightness>0 且 不是运动学)`。没有刹车灯。流程见 `Tools/Internal/VehicleRig/README.md`"车灯"。
 - **飞机子类**：`APlaneElement` 继承本类(复用 Chaos 轮子/骨骼网格/近身选项/上下机/存档位置)，换成 3 个轮子，重写 `ControlMove`/`ControlLook`/`ControlWheel`/`ControlBrake`/`ControlFreeLook`，见 `PlaneElement.md`。船(`ABoatElement`)重写 `ControlMove`，并把 `ControlDrive`/`ControlBrake` 重写成空(船没有轮子)。
-- **水体受力**(`ApplyWaterForces`，2026-11-27)：所有模拟物理的载具(车、物理公交、飞机)入水都受浮力和水阻；`Tick` 里在 `!vehicle` 早返回之前调用(关卡里直接摆的车也受水)。运动学模式/没在模拟物理时跳过。
+- **推人的粗筛**(2026-12-19)：`PushNearbyCharacters`先看本帧场景里的人物(`AnyCharacterNear`，每帧取一次全部`ACharacter`给所有车共用)有没有在车身包围盒外扩1.5米内，附近没人就不发物理重叠查询。路口停着的车常有几十辆，原来每辆每帧查一次。
+- **弹簧臂只给玩家**(2026-12-19)：`SetPlayerCameraActive`，玩家坐着/开着时(`PossessedBy`玩家控制器)才打开载具上所有弹簧臂的 Tick(含蓝图里加的)，AI 开的车和停着的车不跑(每帧一次扫掠)。
+- **水体受力**(`ApplyWaterForces`，2026-11-27)：所有模拟物理的载具(车、物理公交、飞机)入水都受浮力和水阻(刚体睡着时跳过，2026-12-19)；`Tick` 里在 `!vehicle` 早返回之前调用(关卡里直接摆的车也受水)。运动学模式/没在模拟物理时跳过。
   - 采样点：`BeginPlay` 取 `carMesh` 局部包围盒，底面4角(收到0.8倍)+底面中心共5点，每点代表一根高=包围盒高度的竖柱。
   - 每点 `ForeverWater::QuerySurface` 查水面(含波浪)，没水格子跳过；`ForeverWater::IsBelowTerrain` 为真也跳过——海底/河底隧道里的车格子有水但在地面以下。
   - 浮力：`没入比例=clamp((水面-点高)/柱高,0,1)`，每点向上力 `=max(0, 质量*g*waterBuoyancyRatio*没入比例 - 质量*waterVerticalDamping*点垂向速度)/N`，`AddForceAtLocation` 到该点(各点差异给俯仰/横滚恢复力矩)。全没入时合力=重力×`waterBuoyancyRatio`(默认0.7)，船以外的载具要<1，所以会慢慢沉底。

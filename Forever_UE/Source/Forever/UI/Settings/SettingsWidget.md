@@ -11,7 +11,7 @@
 
 `TabSwitcher`(WidgetSwitcher)的子页顺序：0画面 1操控 2文件 3声音，打开时显示"操控"。
 
-- **画面**：先空着。
+- **画面**：`GraphicsQualityCombo`(下拉框)：画质档位 低/中/高/史诗/电影，选项C++填，选了马上生效并写盘(`UForeverGameUserSettings::SetGraphicsQuality`)。各组不在同一档(手改过ini)时多一项"自定义"只用来显示。
 - **操控**：
   - `KeyBindingList`：`UForeverKeyBindingSubsystem::GetBindings()`的每个动作一行`KeyBindingRowClass`(`UKeyBindingRowWidget`)，每组(步行/载具/交互/界面/测试)前面一行组名。
     同一个键还绑在别的动作上时，行尾提示"与×××相同"(允许重复，比如空格既是跳跃又是手刹)。改了一个键整个列表刷新一遍。
@@ -25,7 +25,7 @@
 
 WBP是`/Game/Blueprint/UI/Settings/WBP_Settings`(另有`WBP_KeyBindingRow`、`WBP_VolumeRow`)，由`Tools/Internal/make_settings_assets.py`生成(UE默认样式)，可以在编辑器里手工调
 (重新跑脚本会覆盖)。C++按名字绑定：`TabSwitcher`、四个标签按钮`GraphicsTabButton`/`ControlsTabButton`/`FilesTabButton`/`AudioTabButton`、`CloseButton`必须有，
-其余都是`BindWidgetOptional`，没摆的那项就不生效。`KeyBindingList`、`VolumeList`可以是任意能装子控件的面板(滚动框/竖排框)。
+`GraphicsQualityCombo`和其余都是`BindWidgetOptional`，没摆的那项就不生效。`KeyBindingList`、`VolumeList`可以是任意能装子控件的面板(滚动框/竖排框)。
 `KeyBindingRowClass`/`VolumeRowClass`在WBP类默认值里填(生成脚本已填)，空时运行时加载默认的两个行WBP。`Open`的类为空时加载`kDefaultClassPath`(WBP_Settings)。
 
 ## 依赖关系

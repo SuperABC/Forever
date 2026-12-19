@@ -12,7 +12,7 @@
 - **流式生成**：可移动物品的实体由`UForeverAssetFrameworkComponent`按玩家距离生成/销毁，不只在丢弃时。`BeginPlay`里主动`UpdateOverlaps`一次，玩家已经站在触发盒里时也能立刻弹选项。
 
 ## 弹选项的触发盒
-资产有脚本(`asset->GetScript()`非空)才在`Init`建触发盒(普通物品是世界120x120x80cm，随根缩放反算；固定物品个头大，取网格包围盒、世界里水平各外扩80cm、上下各外扩20cm；与`AVehicleElement::BuildProximityBox`同一思路)，玩家的`AForeverCharacter`进入时把`asset->GetOptions()`快照推给MeetOption；`RefreshOptions()`在`add_option/remove_option`后刷新；`SetOptionsAllowed(false)`时进了盒也不弹(物品组件按"玩家是不是在这件物品所在的房间"设置，室外物品总是允许)，切换时玩家正在盒里就立刻显示/撤掉；`EndPlay`撤掉屏幕上的选项(被捡走时引擎不一定补发End)。没有脚本不建盒。Overlap回调只读名字+选项快照(`assetNameOnly`/`cachedOptions`)，不解引用`asset`；只有玩家当前控制的`AForeverCharacter`(人物)进盒才弹选项，开车经过不算。
+资产有脚本(`asset->GetScript()`非空)才在`Init`建触发盒(普通物品是世界120x120x80cm，随根缩放反算；固定物品个头大，取网格包围盒、世界里水平各外扩80cm、上下各外扩20cm；与`AVehicleElement::BuildProximityBox`同一思路；只和Pawn通道重叠，2026-12-19)，玩家的`AForeverCharacter`进入时把`asset->GetOptions()`快照推给MeetOption；`RefreshOptions()`在`add_option/remove_option`后刷新；`SetOptionsAllowed(false)`时进了盒也不弹(物品组件按"玩家是不是在这件物品所在的房间"设置，室外物品总是允许)，切换时玩家正在盒里就立刻显示/撤掉；`EndPlay`撤掉屏幕上的选项(被捡走时引擎不一定补发End)。没有脚本不建盒。Overlap回调只读名字+选项快照(`assetNameOnly`/`cachedOptions`)，不解引用`asset`；只有玩家当前控制的`AForeverCharacter`(人物)进盒才弹选项，开车经过不算。
 
 ## 依赖关系
 - 依赖：`Asset`/`AssetMod`(`Source/Dependence/player/asset_mod.h`)、`AForeverPlayerController::GetMeetOptionWidget`、`AForeverFrameworkActor`。

@@ -9,6 +9,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/CheckBox.h"
+#include "Components/ComboBoxString.h"
 #include "Components/PanelWidget.h"
 #include "Components/Slider.h"
 #include "Components/TextBlock.h"
@@ -22,6 +23,9 @@ namespace {
 	constexpr int32 kTabControls = 1;
 	constexpr int32 kTabFiles = 2;
 	constexpr int32 kTabAudio = 3;
+	// 画质下拉框的选项，下标就是档位(UForeverGameUserSettings::SetGraphicsQuality)。
+	const TCHAR* const kGraphicsQualityNames[UForeverGameUserSettings::kGraphicsQualityLevels] = { TEXT("低"), TEXT("中"), TEXT("高"), TEXT("史诗"), TEXT("电影") };
+	const TCHAR* const kGraphicsQualityCustom = TEXT("自定义");
 }
 
 namespace {
@@ -81,7 +85,13 @@ void USettingsWidget::NativeConstruct() {
 	if (ResetScreenshotButton) ResetScreenshotButton->OnClicked.AddDynamic(this, &USettingsWidget::HandleResetScreenshot);
 	if (PickSaveButton) PickSaveButton->OnClicked.AddDynamic(this, &USettingsWidget::HandlePickSave);
 	if (ResetSaveButton) ResetSaveButton->OnClicked.AddDynamic(this, &USettingsWidget::HandleResetSave);
+	if (GraphicsQualityCombo) {
+		GraphicsQualityCombo->ClearOptions();
+		for (const TCHAR* name : kGraphicsQualityNames) GraphicsQualityCombo->AddOption(name);
+		GraphicsQualityCombo->OnSelectionChanged.AddDynamic(this, &USettingsWidget::HandleGraphicsQualityChanged);
+	}
 
+	RefreshGraphics();
 	RefreshKeyBindings();
 	RefreshMouse();
 	RefreshFiles();
@@ -109,6 +119,37 @@ void USettingsWidget::HandleCloseClicked() { Close(); }
 
 void USettingsWidget::SaveSettings() {
 	if (UForeverGameUserSettings* settings = UForeverGameUserSettings::Get()) settings->SaveSettings();
+}
+
+// ---- 画面 ----
+
+void USettingsWidget::RefreshGraphics() {
+	if (!GraphicsQualityCombo) return;
+	const UForeverGameUserSettings* settings = UForeverGameUserSettings::Get();
+	const int32 level = settings ? settings->GetGraphicsQuality() : -1;
+	// 各组不在同一档(手改过ini)时显示"自定义"，这一项只用来显示，选别的档就回到整档。
+	if (level >= 0 && level < UForeverGameUserSettings::kGraphicsQualityLevels) {
+		GraphicsQualityCombo->RemoveOption(kGraphicsQualityCustom);
+		GraphicsQualityCombo->SetSelectedOption(kGraphicsQualityNames[level]);
+	}
+	else {
+		if (GraphicsQualityCombo->FindOptionIndex(kGraphicsQualityCustom) < 0) GraphicsQualityCombo->AddOption(kGraphicsQualityCustom);
+		GraphicsQualityCombo->SetSelectedOption(kGraphicsQualityCustom);
+	}
+}
+
+void USettingsWidget::HandleGraphicsQualityChanged(FString selectedItem, ESelectInfo::Type selectionType) {
+	// 代码里SetSelectedOption(刷新显示)也会触发，只处理玩家自己选的。
+	if (selectionType == ESelectInfo::Direct) return;
+	UForeverGameUserSettings* settings = UForeverGameUserSettings::Get();
+	if (!settings) return;
+	for (int32 level = 0; level < UForeverGameUserSettings::kGraphicsQualityLevels; level++) {
+		if (selectedItem != kGraphicsQualityNames[level]) continue;
+		settings->SetGraphicsQuality(level);
+		SaveSettings();
+		RefreshGraphics();
+		return;
+	}
 }
 
 // ---- 操控 ----

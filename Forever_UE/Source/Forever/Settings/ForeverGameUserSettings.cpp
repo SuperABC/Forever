@@ -64,3 +64,21 @@ void UForeverGameUserSettings::SetSoundVolume(const FString& category, float vol
 {
 	soundVolumes.Add(NormalizeCategory(category), FMath::Clamp(volume, 0.f, 1.f));
 }
+
+int32 UForeverGameUserSettings::GetGraphicsQuality() const
+{
+	// 和引擎的GetOverallScalabilityLevel一样看各组是否同一档，但不要求ResolutionQuality也对应这一档(SetGraphicsQuality不改它)。
+	const Scalability::FQualityLevels& q = ScalabilityQuality;
+	const int32 level = q.ViewDistanceQuality;
+	const bool bSame = q.AntiAliasingQuality == level && q.ShadowQuality == level && q.GlobalIlluminationQuality == level && q.ReflectionQuality == level
+		&& q.PostProcessQuality == level && q.TextureQuality == level && q.EffectsQuality == level && q.FoliageQuality == level && q.ShadingQuality == level;
+	return bSame ? level : -1;
+}
+
+void UForeverGameUserSettings::SetGraphicsQuality(int32 level)
+{
+	const float resolution = ScalabilityQuality.ResolutionQuality;
+	SetOverallScalabilityLevel(FMath::Clamp(level, 0, kGraphicsQualityLevels - 1));
+	ScalabilityQuality.ResolutionQuality = resolution;
+	ApplyNonResolutionSettings();
+}

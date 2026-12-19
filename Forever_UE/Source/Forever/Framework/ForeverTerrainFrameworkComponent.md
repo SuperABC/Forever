@@ -60,8 +60,22 @@ UE这边照常读`SampleHeight`。hatch只用来挖洞。
 - 洞的两条长边（沿`rotation`，横向±sizeY/2）各一条竖直墙，**不加两个端头**（起点端是和地面齐平的路面入口，终点端是隧道本身，隧道里的墙和顶棚用资产）。
 - 沿长度每`TUNNEL_WALL_SEGMENT`(0.25)一个断面；墙顶不低于所在地形(2026-11-20改：墙顶点取前后各半个断面间距内、墙内外两侧`SampleHeight`的最大值，可略突出地面但不留空缺，和端墙一致；原先是`SampleHeight`−5cm，已删`TUNNEL_WALL_TOP_INSET`；2026-11-20再加`TUNNEL_WALL_TOP_MARGIN`=0.005(5cm)余量，侧墙和端墙都加)；
   墙底=洞底（`floorStart→floorEnd`的smoothstep，和S形下坡曲线两端水平一致）−`TUNNEL_WALL_BOTTOM_EXTRA`(埋在路面下)；地形不比洞底高的断面跳过。
-- 做成有厚度（`TUNNEL_WALL_THICKNESS`）的小板：朝洞内的内面+朝洞外的外面+顶面，三角形绕序按期望法线校正，`CreateMeshSection`带碰撞。
+- 做成有厚度（`TUNNEL_WALL_THICKNESS`）的小板：朝洞内的内面+朝洞外的外面+顶面，三角形绕序按期望法线校正，`CreateMeshSection`带碰撞(侧壁自己的碰撞，和地形碰撞分块无关)。
 - 材质用单色`Pure`（`tunnelWallBaseMaterial`，Color参数）：地形材质按世界XY投影采样，竖直面上是拉伸的竖条纹。
+
+## 碰撞(2026-12-19)
+
+**显示和碰撞分开**：LOD网格(`gridMeshes`)只画不碰(`NoCollision`，`CreateMeshSection`不建碰撞)；碰撞由`BuildCollisionChunks`在`GenerateTerrain`末尾一次建好，之后玩家怎么动都不再重建。
+原来每级LOD网格重建时都同步烘焙碰撞，坐火车/飞机时平均每帧17~18ms、九成以上是烘焙(OPTIMIZATION.md J1)。
+
+- 全图按`TERRAIN_COLLISION_CHUNK`(32)个element见方分块，每块一个只碰不画的`UProceduralMeshComponent`(`TerrainCollision_x_y`)：不可见(不进渲染场景)、不投影、`bUseAsyncCooking`后台线程烘焙(多块并行)、复杂碰撞当简单碰撞用。
+- **精度按地形数据本身，没有LOD**(`BuildCollisionChunk`)：没有细化高度的格子正好2个三角形(`Map::SampleHeight`在这种格子里就是按自适应对角线分的两片平面，和L0显示网格完全一样)；
+  自己或8邻有细化高度的格子按每element 16段建(和L0显示网格顶点一一对应)——`SampleHeight`在格子边上取右/上邻格的值，邻格有细化高度时这条边不是直线，两边都按细网格共用顶点才没有裂缝。
+  对角线规则和`BuildLevel`一致；有hatch的三角形用和显示网格同一个`ClipTriangleByHatches`裁剪，洞完全一样。顶点按细网格坐标去重。顶点高度同样加`HEIGHT_EPSILON`。
+- 远处也是精确地面：原来碰撞跟着显示网格，远处显示网格是粗化的，物理线路车(640米内)踩的是近似地面。
+- **开局等烘焙完**：`AForeverFrameworkActor::RunGenerationStep`的"加载场景外壳"一步除了等外壳，还等`IsCollisionReady()`(轮询每块的`BodySetup::TriMeshGeometries`，世界这时是冻结的)；
+  超过60秒还有块没烘焙完就打Error放行。日志`Terrain collision: N chunks, ... triangles (... fine-height elements ...)`和`Terrain collision: cooked in ... ms`。
+- 地形开局之后不会变(没有运行时改地形的Change)，所以不需要重建；以后要支持改地形，改动范围内的块重新`CreateMeshSection`即可。
 
 ## 地形材质
 

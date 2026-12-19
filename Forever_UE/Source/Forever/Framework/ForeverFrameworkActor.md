@@ -34,7 +34,7 @@
 构建载具(读档：恢复载具与玩家，含`RestoreControlledPawn`/`RestoreWorldAssets`) → 预热建筑(`UForeverBuildingFrameworkComponent::WarmUpDecorations`，全城建筑的自定义模型，2026-12-06) → 预热物品(`UForeverAssetFrameworkComponent::WarmUpAssets`，所有已启用物品mod、世界里现有物品、房间家具和固定物品的网格提前加载(编辑器里等网格编译完)，物品各临时生成销毁一次，免得第一次走近商店时卡一下) → 预热车辆(`UForeverTrafficFrameworkComponent::WarmVehicleClasses`，停车位车辆蓝图提前加载并临时生成销毁一次，免得第一次走近船/飞机等大模型卡2-3秒) → 预热交通(`UForeverTrafficFrameworkComponent::GetJunctionTraffic`) → 预热地图(`UMapWidget::WarmUp`，M地图第一次打开不再黑屏) → 加载场景外壳 → 加载并执行主线剧情(新游戏，或读档恢复脚本失败时) → 加载近处细节。新游戏24个生成阶段+3格，读档25个生成阶段+2格，都是27格。
 
 **生成阶段之后的三格(2026-11-30，`ESceneLoadStep`/`sceneStep`)**：生成阶段全部走完置`bWorldGenerated`(`IsWorldGenerated()`)并`RequestFreezeUntilLodSettled`冻结世界，之后`RunGenerationStep`按`sceneStep`走，每格同样先空一帧把文字画出来：
-1. **加载场景外壳**(`Shell`)：建筑从`IsWorldGenerated`起建全城外壳，等`UForeverBuildingFrameworkComponent::IsShellSettled()`(外壳排空、冻结已解开)。
+1. **加载场景外壳**(`Shell`)：建筑从`IsWorldGenerated`起建全城外壳，等`UForeverBuildingFrameworkComponent::IsShellSettled()`(外壳排空、冻结已解开)。同时等地形碰撞在后台烘焙完(`UForeverTerrainFrameworkComponent::IsCollisionReady()`，2026-12-19)。
 2. **加载并执行主线剧情**(`Story`，只在`bGameStartPending`时有：新游戏，或读档恢复脚本失败)：`EnsureStoryGenerated`(新游戏在这里新建Story、Init；读档已在"恢复存档"建好，直接返回) + `StartOpeningStory`(`BroadcastGameStart`)。
 3. **加载近处细节**(`Detail`，`BeginNearDetail`)：置`bInitialGenerationDone`，近处LOD从这时起按玩家位置建，进度满格要等`IsLodSettled()`。读档在这里重新冻结到近处细节建完(玩家在"恢复载具与玩家"就已回到存档位置，那次冻结在外壳排空时解开了)；新游戏不另外冻结：剧情里占有市民自己会冻结，而game_start打开的小游戏也把时间倍率置0，冻结解除时会被改回1。
 - 读档的"恢复存档"留在生成阶段里，因为下一格"恢复载具与玩家"的`RestoreControlledPawn`要看`bScriptsRestored`。新游戏里"构建载具"/预热几格执行时Story还不存在。

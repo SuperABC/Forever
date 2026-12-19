@@ -47,6 +47,7 @@
 | make_effect_blueprints.py | 创建爆炸等特效蓝图 | 同上调用方式 |
 | make_boat_wake.py | 生成船尾水花的两个 Niagara 系统 `/Game/Asset/Effects/Vehicle/NS_BoatFoam`、`NS_BoatSpray`(从引擎模板 FountainLightweight 复制再改参数，`ABoatElement` 用，见 `BoatElement.md`"船尾水花")和它们的粒子材质 `M_BoatWake`(水面以下透明，水下看不到插在水里的贴片) | `UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<make_boat_wake.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，编辑器须关闭；日志最后一行 `BOATWAKE done ok` |
 | make_settings_assets.py | 设置界面相关资产：声音分类/混音(`/Game/Asset/Sound/Class`的`SC_World`/`SC_Track`/`SM_Volume`)、`IMC_Default`去掉键盘移动映射、设置界面三个WBP(`/Game/Blueprint/UI/Settings`，UE默认样式，见`Source/Forever/UI/Settings/SettingsWidget.md`) | 关编辑器后`UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<make_settings_assets.py绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash`，`SETTINGS_PART=sound,input,ui`只做其中几步；日志最后一行 `SETTINGS done ok`。重跑会覆盖WBP的手工改动 |
+| set_foot_ik_lod.py | 市民动画蓝图`ABP_Unarmed`里脚部IK(Control Rig)节点只在网格LOD0运行(`LODThreshold=0`)，配合运行时按距离强制市民LOD(20米内LOD0)，远处的人不做脚部IK | UE命令行`-ExecutePythonScript`跑(关掉编辑器)，日志前缀`FOOTIK`，见脚本开头 |
 
 ## 相关
 
