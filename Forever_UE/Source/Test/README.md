@@ -1,6 +1,6 @@
 # Source/Test
 
-自动化测试管线。Mod 自测(`Mod/`，`ModTest.exe`：给 mod 作者用，只依赖 Dependence，见 `Mod/ModTest.md`)、Core 无画面管线(`Core/`)和 UE 管线(`UE/`，模块 `ForeverTest`，有 boot/components/streaming/detour/saveload(无渲染)、perform/commute/junction/ride 四个带画面的性能场景、changes，另有手动跑的 skip 和打包管线里的 traffic)。
+自动化测试管线。Mod 自测(`Mod/`，`ModTest.exe`：给 mod 作者用，只依赖 Dependence，见 `Mod/ModTest.md`)、Core 无画面管线(`Core/`)和 UE 管线(`UE/`，模块 `ForeverTest`，有 boot/components/streaming/detour/saveload(无渲染)、perform/night/commute/junction/ride 五个带画面的性能场景、changes，另有手动跑的 skip 和打包管线里的 traffic)。
 
 ## 用法
 ```
@@ -51,17 +51,31 @@ Source\Test\run_tests.bat [quick|full] [core|ue|package|all]
 - ride(场景4：搭乘火车/飞机)：把玩家放上飞机、火车(线路车的 `AVehicleElement`，搭乘模式，运动学状态)各 PerfSeconds 秒，记帧时间、检查一直在车上、能下车；坐车期间对藏起来的那个市民发走路和瞬移请求，检查他仍算玩家操控、没被挪走、下车后还是他；在最后一辆(火车)上用 change_control 换人，3 秒后检查原来的角色重新显示并且在回家(2026-12-15)；检查每帧(世界 Tick 和相机都更新完之后)载具都正好在 Core 这一帧的时刻表位置上(`ride.<类别>.stale_frames`，必须为 0，不为 0 说明运动学载具的刚体还在模拟(被重力/地面挤动)或比 Framework 先 Tick 读了上一帧的位置，镜头会抖)，另记相机世界速度相邻两帧相差超过 30% 的次数 `camera_jumps`(只记不判)；世界里没有可搭乘的该类载具判失败(2026-11-29 以前只记指标)。需要带渲染。
 - lights(车灯，2026-12-12，2026-12-13 改成亮度接口，需要带渲染)：跳到 20:00，时间流速 1(现实 1 秒=游戏 1 分钟；别用 traffic 的 30，几十秒就天亮了)，玩家每 6 秒被放到一辆行驶中的车前方 15 米、面朝它；传送 2 秒后检查每辆 `AVehicleElement` 最近一次传给 `SetLightBrightness` 的亮度(`GetLightBrightness`) = 路灯组件那一刻的亮度 × 在用(`IsInUse`：玩家在开、有司机且没停在车位里、或者是线路车)(连续两帧都对不上才算错，状态刚变的那一帧可能还没跟上)；之后是展示环节：在路上(传送时记下的行驶中车辆位置，往前找 8 米内没有别的车的地方)把每种实现了 `SetLightBrightness` 的 `AVehicleElement` 蓝图各生成一辆，给它一个默认 AI 控制器(有控制器=在用)、空挡停着(不能踩刹车：低速踩刹车是倒挡)，检查亮度是 1，再用专用相机(`ACameraActor`，玩家相机有弹簧臂会被挡)拍 `<out>/lights_<类名>_front/rear.png`；最后对准一辆主程序拼出来的线路车(`IsMeshOnly`，只给网格，灯罩在网格里常亮)拍 `<out>/lights_meshonly_<载具名>.png`(找不到这种车就不拍，指标 `lights.mesh_only_found`=0)。跑 `-ForeverTestLightsSeconds=`(默认 90)秒后跳到次日 10:00，检查亮度都是 0。在 boot/components/changes 之后、其它带时间的套件之前跑，跑完接着跑选了的其它套件。只测通用规则，不认具体车型。
 - perform(场景1：开局房间内静息)：开局(07:00)玩家被分到的市民站在自己的房间里，检查玩家确实在房间里；采样期间把时钟流速压到 0.001(10 秒现实=0.6 秒游戏，结束后恢复)，不会有计时器触发、没人出门，只剩渲染和每帧固定开销。等建筑 LOD 收敛后记站立帧时间 avg/p50/p95/p99/max、>33ms/>100ms 帧数、采样结束时在走的人数。2026-11-29 以前不停时钟：默认流速 10 秒就是游戏 100 分钟，会跑进 08:00 的出门潮。`run_tests.bat` 里带窗口跑(和 commute/junction/ride 同一个进程，按这个顺序)，帧时间包含渲染和 GPU；用 `-nullrhi` 单独跑时只剩游戏线程。
+- night(夜里房间内静息，2026-12-19)：接在 perform 后面。跳到 22:00(玩家操控的市民不会被日程挪走，还在自己房间里)，时钟流速压到 0.001，等 15 秒让曝光/Lumen/路灯稳定且建筑 LOD 收敛，再采样 PerfSeconds 秒，指标前缀 `perf.night`，报告 `ue_night.json`。检查玩家在房间里、路灯亮着(`night.lamp_brightness`>0)、没有超过 100ms 的帧；另记跳时间耗时 `night.skip_seconds`。和白天静息比的是夜景的开销(路灯、车灯、亮着的窗、星空月光)。跑完按原顺序接 commute/junction/ride。
 - 每份 `ue_<suite>.json` 只写上一份报告之后新增的检查和指标(2026-11-29 以前同一进程里后面的报告带着前面套件的全部结果)。
 
 ### 详细性能(各单元耗时)
-perform、commute、junction、ride、traffic 采样期间另外按 `stat unit` 的口径逐帧记录(`Test/UE/ForeverPerfRecorder`，挂成引擎的 `IPerformanceDataConsumer`，引擎每帧在 `UEngine::TickPerformanceMonitoring` 里交来 `FFrameData`)。指标前缀分别是 `perf.idle`、`commute`、`junction`、`ride.<plane|train>`、`traffic`：
+perform、night、commute、junction、ride、traffic 采样期间另外按 `stat unit` 的口径逐帧记录(`Test/UE/ForeverPerfRecorder`，挂成引擎的 `IPerformanceDataConsumer`，引擎每帧在 `UEngine::TickPerformanceMonitoring` 里交来 `FFrameData`)。指标前缀分别是 `perf.idle`、`perf.night`、`commute`、`junction`、`ride.<plane|train>`、`traffic`：
+- `<前缀>.frame.avg/p50/p95/p99/max`：真实帧间隔(ms)。`frame.jitter_avg` 是相邻两帧间隔之差的平均值，`frame.over_1p5x_median`/`over_2x_median` 是比中位数慢一半以上/一倍以上的帧数(平时 15ms 突然一帧 50ms 这种抖动)。
 - `<前缀>.<game|render|rhi|gpu>.avg/p50/p95/p99/max`：游戏线程、渲染线程、RHI 线程、GPU 各自的忙碌时间(ms)。四段可以重叠，不能相加；帧时间约等于其中最大的一段。
 - `<前缀>.bound.<单元>`：这个单元是四段里最大的一段(瓶颈)的帧占比(%)；`slow.frames` 是低于 30fps(>33.3ms)的帧数，`slow.bound.<单元>` 是慢帧里各单元当瓶颈的帧数；`hitches` 是引擎判定的卡顿帧数。
 - `<前缀>.worst.*`：最慢那一帧的帧时间和各单元耗时、draw call、同步刷异步加载耗时，看最卡的那一下卡在哪。
 - `<前缀>.draw_calls.avg/max`、`primitives.avg/max`：RHI 统计的 draw call 和图元数。
 - `<前缀>.loading.flush_total/flush_max/sync_loads/async_packages_peak`：采样期间游戏线程同步等异步加载的耗时、同步加载次数、异步加载队列峰值(流式生成 Actor 时首次加载资源会出现在这里)。
-- `<前缀>.scene.actors/citizen_actors/vehicle_actors`、`memory.used_physical/peak_used_physical`：采样结束时的场景规模和内存，和耗时对照看。
+- `<前缀>.scene.actors/citizen_actors/vehicle_actors/uobjects`、`viewport.width/height`、`memory.used_physical/peak_used_physical/used_virtual/peak_used_virtual`、`vram.dedicated_total/texture_streaming/texture_non_streaming/texture_pool`：采样结束时的场景规模、实际渲染窗口大小、进程内存(物理/提交)和贴图显存，和耗时对照看。
+- 每段采样另存逐帧数据 `frames_<前缀>.csv`(每帧一行：帧间隔、四个单元耗时、draw call、图元数、加载)，并在采样结束后执行 `memreport -full NAME=<前缀>`(会先 GC 一次)：完整内存报告写到 `Saved/Profiling/MemReports/<地图-平台-时间>/Pid*_<前缀>.memreport`(对象按类统计、RHI 资源清单、贴图/网格清单、渲染目标池)。
 - `<前缀>.gpu.available`：GPU 时间有没有测到(`-nullrhi` 下渲染相关的值全是 0)。检查项只有"收到了引擎的逐帧数据"，各单元耗时只记指标不判失败。UE 的报告和 core 一起由 `summarize.py` 汇总、和上一次跑过同一份报告的运行比漂移。
+
+### 性能基线和细分采集(2026-12-19)
+性能基线用单独的 config：`Source/Test/perf_config.json`(游戏的 `Resource/Config/config.json` 在 2026-12-19 的一份拷贝，建筑种类比测试 config 全；顶层 `seed` 和每个 mod 条目都带 `--seed=20261219`，每次生成同一座城)。做优化前后的对比都用它，别改；本机绝对路径。命令(1920x1080 窗口，和 `run_tests.bat` 的 960x540 不可比)：
+```
+UnrealEditor.exe Forever.uproject Source\Test\perf_config.json -game -windowed -ResX=1920 -ResY=1080 -ForceRes -unattended -nosplash -nosound -ABSLOG=<out>\game.log -ForeverTest=perform,night,commute,junction,ride -ForeverTestPerfSeconds=30 -ForeverTestOut=<out>
+```
+不带下面两个开关跑出来的是干净基线(帧时间、抖动、内存)。两个开关只用来定位，各自单独跑一遍：
+- `-ForeverTestDeep`(再加命令行 `-statnamedevents -LLM`)：每段采样录一份 Insights 追踪 `trace_<前缀>.utrace`(通道 cpu,gpu,frame,bookmark,region；用 `UnrealInsights.exe -OpenTraceFile=<文件> -NoUI -AutoQuit -ExecOnAnalysisCompleteCmd="TimingInsights.ExportTimerStatistics <csv> -threads=GameThread"` 导出各计时器统计)；打开 `stat dumphitches`(游戏线程或渲染线程超过 30ms 的帧，统计树进日志)；采样第 8 秒截图 `shot_<前缀>.png`、第 12 秒执行一次 `ProfileGPU`(GPU 各阶段耗时进日志)；结束时写场景普查 `scene_<前缀>.csv`(所有已注册图元组件按所属 Actor 类/组件类/资产/是否 Nanite/是否投影/有无碰撞/是否用动态材质实例分组：组件数、实例数、三角形数、剔除距离)和 `lights_<前缀>.csv`(光源按类型/是否亮着/是否投影/半径分组)，指标 `<前缀>.census.*`。统计和 LLM 本身很重(游戏线程耗时会涨到两三倍)，这一遍的帧时间不能当基线；截图和 ProfileGPU 那两帧本身是尖峰。
+- `-ForeverTestIdleFlow=<流速>`：perform/night 采样期间的时钟流速，默认 0.001(几乎停住，只剩渲染和每帧固定开销)。设成 10(游戏默认，现实 1 秒 = 游戏 10 分钟)测的是"人不动、世界照常走"：太阳在转(方向光阴影缓存每帧失效)、整点有人出门、30 秒采样跨 5 个游戏小时。两种都要看：停钟的数字稳定、适合比对，走钟的更接近真实游玩。
+- `-ForeverTestRide=plane|train`、`-ForeverTestRideHour=<小时>`：ride 只搭一种载具；每次上车前先跳到这个钟点(默认不跳)。默认流速下 30 秒采样要过 5 个游戏小时，不跳的话接在 junction 后面的飞机会采到黄昏、火车会采到夜里。基线里飞机和火车各用一个进程：`-ForeverTest=ride -ForeverTestRide=plane -ForeverTestRideHour=10`(开局人在自己房间里跳时间，不会在半空下车后挨着跳)。
+- `-ForeverTestSample`：采样期间另起线程每约 2ms 挂起游戏线程取一次调用栈(`Test/UE/ForeverStackSampler`，只用 `RtlVirtualUnwind`，挂起期间不分配内存)，结束时写 `stacks_<前缀>.txt`(每个函数的包含次数/自身次数)和 `stacks_<前缀>_folded.txt`(折叠调用栈)。Core 和 mod 的代码没有 UE 统计作用域，Insights 里只能看到一整块 Tick，要看 Tick 里面哪个函数慢用这个。引擎没装调试符号，引擎里的帧只能解析到模块名或最近的导出函数。指标 `<前缀>.sampler.samples`。
 
 ## 打包测试
 `run_tests.bat <档> package`(`full all` 会自动带上)：跑 `pak.bat`(BuildCookRun：编译+烘焙+暂存+pak，日志 `<run>\package\pak.log`)，检查 `Saved\Archive\Windows\Forever.exe` 和 `Forever-Windows.pak` 存在，再用打包出来的 `Forever.exe <测试config路径> -nullrhi -ForeverTest=boot,components` 无渲染跑一遍(走正常开局流程，会挂载 mod 的 pak；mod 的 pak 由各 mod 自己的 `pak.bat` 打，这个脚本不管，mod 内容改过要先自己重打)，最后带窗口跑 `traffic` 180 秒，退出码 = 失败数。很慢(烘焙)，所以 quick 档 `all` 不跑。注意：打包目标是非编辑器的 Game，编辑器专用头文件/API(如 `StaticMeshCompiler.h`)必须包在 `#if WITH_EDITOR` 里，否则只有打包才会暴露编译错误。

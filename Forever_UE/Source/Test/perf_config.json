@@ -1,0 +1,271 @@
+{
+   "app_mods": [
+      "app_music --seed=20261219"
+   ],
+   "asset_mods": [
+      "asset_burger --seed=20261219",
+      "asset_container --seed=20261219",
+      "asset_ammo_pistol --seed=20261219",
+      "asset_ammo_rifle --seed=20261219",
+      "asset_ammo_shotgun --seed=20261219",
+      "asset_ammo_sniper --seed=20261219",
+      "asset_ammo_rpg --seed=20261219",
+      "asset_pistol --seed=20261219",
+      "asset_rifle --seed=20261219",
+      "asset_shotgun --seed=20261219",
+      "asset_sniper --seed=20261219",
+      "asset_rpg --seed=20261219",
+      "asset_camera --seed=20261219",
+      "asset_grenade --seed=20261219",
+      "asset_smoke_grenade --seed=20261219",
+      "asset_beef --seed=20261219",
+      "asset_wheat --seed=20261219",
+      "asset_book --seed=20261219",
+      "asset_clothes_cheap --seed=20261219",
+      "asset_clothes_luxury --seed=20261219"
+   ],
+   "building_mods": [
+      "building_residence_high --seed=20261219",
+      "building_farm --seed=20261219",
+      "building_ranch --seed=20261219",
+      "building_storage_solid --seed=20261219",
+      "building_burger_factory --seed=20261219",
+      "building_commerce_high --seed=20261219",
+      "building_commerce_middle --seed=20261219",
+      "building_commerce_low --seed=20261219",
+      "building_office_low --seed=20261219",
+      "building_office_high --seed=20261219",
+      "building_office_middle --seed=20261219",
+      "building_airport --skip --seed=20261219",
+      "building_train_station --skip --seed=20261219",
+      "building_port --skip --seed=20261219",
+      "building_residence_middle --seed=20261219",
+      "building_residence_low --seed=20261219",
+      "building_church --seed=20261219"
+   ],
+   "component_mods": [
+      "component_church --seed=20261219",
+      "component_residence --seed=20261219",
+      "component_farm --seed=20261219",
+      "component_ranch --seed=20261219",
+      "component_burger_factory --seed=20261219",
+      "component_storage --seed=20261219",
+      "component_shop --seed=20261219",
+      "component_restaurant --seed=20261219",
+      "component_office --seed=20261219",
+      "component_airport --seed=20261219",
+      "component_train_station --seed=20261219",
+      "component_meeting --seed=20261219",
+      "component_port --seed=20261219",
+      "component_empty --seed=20261219",
+      "component_stall --seed=20261219",
+      "component_market --seed=20261219",
+      "component_barber --seed=20261219",
+      "component_beauty --seed=20261219",
+      "component_photo --seed=20261219",
+      "component_phone --seed=20261219",
+      "component_massage --seed=20261219",
+      "component_bookstore --seed=20261219",
+      "component_clothing_cheap --seed=20261219",
+      "component_clothing_luxury --seed=20261219"
+   ],
+   "dll_paths": [
+      "C:/Workspace/UE5/Projects/Forever/Forever_UE/x64/Release",
+      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Sample/Cpp/x64/Release",
+      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Empty/Cpp/x64/Release"
+   ],
+   "green_mods": [
+      "green_park --seed=20261219"
+   ],
+   "job_mods": [
+      "job_shop_saler --seed=20261219",
+      "job_restaurant_waiter --seed=20261219",
+      "job_warehouse_keeper --seed=20261219",
+      "job_farm_worker --seed=20261219",
+      "job_ranch_worker --seed=20261219",
+      "job_burger_worker --seed=20261219",
+      "job_video_maker --seed=20261219",
+      "job_stall_keeper --seed=20261219",
+      "job_market_saler --seed=20261219",
+      "job_barber --seed=20261219",
+      "job_beautician --seed=20261219",
+      "job_photographer --seed=20261219",
+      "job_phone_repairer --seed=20261219",
+      "job_masseur --seed=20261219",
+      "job_bookseller --seed=20261219",
+      "job_clothing_cheap_saler --seed=20261219",
+      "job_clothing_luxury_saler --seed=20261219"
+   ],
+   "main_story": "script_sample",
+   "manufacture_mods": [
+      "manufacture_farm --seed=20261219",
+      "manufacture_ranch --seed=20261219",
+      "manufacture_burger --seed=20261219"
+   ],
+   "map_size": [
+      256,
+      256
+   ],
+   "name_mods": [
+      "name_chinese --seed=20261219"
+   ],
+   "organization_mods": [
+      "organization_shop --seed=20261219",
+      "organization_restaurant --seed=20261219",
+      "organization_farm --seed=20261219",
+      "organization_ranch --seed=20261219",
+      "organization_burger_factory --seed=20261219",
+      "organization_storage --seed=20261219",
+      "organization_video_company --seed=20261219",
+      "organization_stall --seed=20261219",
+      "organization_market --seed=20261219",
+      "organization_barber --seed=20261219",
+      "organization_beauty --seed=20261219",
+      "organization_photo --seed=20261219",
+      "organization_phone --seed=20261219",
+      "organization_massage --seed=20261219",
+      "organization_bookstore --seed=20261219",
+      "organization_clothing_cheap --seed=20261219",
+      "organization_clothing_luxury --seed=20261219"
+   ],
+   "party_mods": [
+      "party_republican --seed=20261219",
+      "party_democratic --seed=20261219"
+   ],
+   "product_mods": [
+      "product_wheat --seed=20261219",
+      "product_beef --seed=20261219",
+      "product_burger --seed=20261219",
+      "product_book --seed=20261219",
+      "product_clothes_cheap --seed=20261219",
+      "product_clothes_luxury --seed=20261219"
+   ],
+   "puzzle_mods": [],
+   "resource_paths": [
+      "C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Layouts",
+      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Sample/UE/Sample/Plugins",
+      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Sample/Resource",
+      "C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Story",
+      "C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Audio"
+   ],
+   "roadnet_mods": [
+      "roadnet_file --path=C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Mod/Basic/small.roadnet --seed=20261219"
+   ],
+   "room_mods": [
+      "room_church_hall --seed=20261219",
+      "room_church_office --seed=20261219",
+      "room_empty --seed=20261219",
+      "room_parking --seed=20261219",
+      "room_flat --seed=20261219",
+      "room_farm --seed=20261219",
+      "room_ranch --seed=20261219",
+      "room_burger_factory --seed=20261219",
+      "room_office --seed=20261219",
+      "room_shop --seed=20261219",
+      "room_restaurant --seed=20261219",
+      "room_warehouse --seed=20261219",
+      "room_storage_solid --seed=20261219",
+      "room_station_lobby --seed=20261219",
+      "room_ticket_hall --seed=20261219",
+      "room_security --seed=20261219",
+      "room_checkin --seed=20261219",
+      "room_arrival --seed=20261219",
+      "room_baggage --seed=20261219",
+      "room_airport_office --seed=20261219",
+      "room_port_hall --seed=20261219",
+      "room_port --seed=20261219",
+      "room_roof --seed=20261219",
+      "room_terrace --seed=20261219",
+      "room_airport --seed=20261219",
+      "room_train_station --seed=20261219",
+      "room_meeting --seed=20261219",
+      "room_balcony --seed=20261219",
+      "room_villa --seed=20261219",
+      "room_market --seed=20261219",
+      "room_stall --seed=20261219",
+      "room_barber --seed=20261219",
+      "room_beauty --seed=20261219",
+      "room_photo --seed=20261219",
+      "room_phone --seed=20261219",
+      "room_massage --seed=20261219",
+      "room_bookstore --seed=20261219",
+      "room_clothing_cheap --seed=20261219",
+      "room_clothing_luxury --seed=20261219"
+   ],
+   "route_mods": [
+      "route_air --skip --seed=20261219",
+      "route_train --skip --seed=20261219",
+      "route_bus --skip --seed=20261219"
+   ],
+   "scheduler_mods": [
+      "scheduler_basic --seed=20261219"
+   ],
+   "script_mods": [
+      "script_empty --seed=20261219",
+      "script_sample --seed=20261219"
+   ],
+   "service_mods": [
+      "service_food --seed=20261219",
+      "service_video --seed=20261219",
+      "service_haircut --seed=20261219",
+      "service_beauty --seed=20261219",
+      "service_photo --seed=20261219",
+      "service_phone --seed=20261219",
+      "service_massage --seed=20261219",
+      "service_book --seed=20261219",
+      "service_clothing --seed=20261219"
+   ],
+   "station_mods": [
+      "station_air --seed=20261219",
+      "station_train --seed=20261219",
+      "station_bus --seed=20261219"
+   ],
+   "storage_mods": [
+      "storage_solid --seed=20261219",
+      "storage_shop --seed=20261219",
+      "storage_restaurant --seed=20261219",
+      "storage_stall --seed=20261219",
+      "storage_bookstore --seed=20261219",
+      "storage_clothing_cheap --seed=20261219",
+      "storage_clothing_luxury --seed=20261219"
+   ],
+   "story_scripts": [
+      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Sample/Resource/sample.script"
+   ],
+   "terrain_mods": [
+      "terrain_mountain --skip --seed=20261219",
+      "terrain_ocean --skip --seed=20261219",
+      "terrain_river --skip --seed=20261219",
+      "terrain_empty --seed=20261219",
+      "terrain_file --path=C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Mod/Basic/small.terrain --seed=20261219",
+      "terrain_beach --seed=20261219"
+   ],
+   "vehicle_mods": [
+      "vehicle_plane --seed=20261219",
+      "vehicle_train --seed=20261219",
+      "vehicle_bus --seed=20261219",
+      "vehicle_truck_box --seed=20261219",
+      "vehicle_truck_flatbed --seed=20261219",
+      "vehicle_truck_dump --seed=20261219",
+      "vehicle_truck_tanker --seed=20261219",
+      "vehicle_truck_reefer --seed=20261219",
+      "vehicle_tank --seed=20261219",
+      "vehicle_sedan --seed=20261219",
+      "vehicle_hatchback --seed=20261219",
+      "vehicle_suv --seed=20261219",
+      "vehicle_boat --seed=20261219",
+      "vehicle_speedboat --seed=20261219"
+   ],
+   "weapon_mods": [
+      "weapon_pistol --seed=20261219",
+      "weapon_rifle --seed=20261219",
+      "weapon_shotgun --seed=20261219",
+      "weapon_sniper --seed=20261219",
+      "weapon_rpg --seed=20261219",
+      "weapon_camera --seed=20261219"
+   ],
+   "zone_mods": [
+      "zone_residence --seed=20261219"
+   ],
+   "seed": "20261219"
+}

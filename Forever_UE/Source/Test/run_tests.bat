@@ -4,7 +4,7 @@ setlocal
 rem Usage: run_tests.bat [quick^|full] [core^|ue^|package^|all]
 rem   quick (default): small map, few seeds, 3 months, 10s perf sample. full: 1024 map, more seeds, 24 months, 30s perf sample.
 rem   core: ModTest.exe on every mod dll under the config's dll_paths (unit tests, field checks, duplicate mod ids), then CoreTest.exe (no rendering).
-rem   ue:   Source/Test/UE module via -ForeverTest. Headless suites run with -nullrhi; perf and commute run in a window.
+rem   ue:   Source/Test/UE module via -ForeverTest. Headless suites run with -nullrhi; perform, night, commute, junction and ride run in a window.
 rem   package: pak.bat (BuildCookRun: build+cook+stage+pak), then the packaged Forever.exe runs boot,components and traffic, started with the test config (mounts the mod paks). Part of "all" in full mode only (slow).
 rem   Build first: build.bat (or MSBuild Source\Test\Core\CoreTest.sln + Source\Test\Mod\ModTest.sln + UBT ForeverEditor)
 
@@ -58,7 +58,7 @@ echo ==== UE pipeline (%MODE%): headless suites ====
 if errorlevel 1 set "RESULT=1"
 rem Time skip and the rush-hour run need the fade widget to tick, which only happens with rendering, so they run in a window.
 echo ==== UE pipeline (%MODE%): rendered suites ====
-"%ENGINE_GUI%" "%ROOT%\Forever.uproject" "%TESTCONFIG%" -game -windowed -ResX=960 -ResY=540 -unattended -nosplash -nosound -log -ForeverTest=perform,commute,junction,ride -ForeverTestPerfSeconds=%PERFSEC% -ForeverTestOut="%RUNDIR%\ue_rendered"
+"%ENGINE_GUI%" "%ROOT%\Forever.uproject" "%TESTCONFIG%" -game -windowed -ResX=960 -ResY=540 -unattended -nosplash -nosound -log -ForeverTest=perform,night,commute,junction,ride -ForeverTestPerfSeconds=%PERFSEC% -ForeverTestOut="%RUNDIR%\ue_rendered"
 if errorlevel 1 set "RESULT=1"
 rem changes modifies world state (weather, NPCs, vehicles...), so it gets its own process, last.
 echo ==== UE pipeline (%MODE%): changes suite ====

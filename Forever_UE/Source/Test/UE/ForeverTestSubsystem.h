@@ -7,6 +7,7 @@
 
 class AForeverFrameworkActor;
 class FForeverPerfRecorder;
+class FForeverStackSampler;
 
 // 带画面UE测试驱动：命令行 -ForeverTest=boot,perf [-ForeverTestOut=<dir>] [-ForeverTestPerfSeconds=30]。
 // 等World关卡里的AForeverFrameworkActor生成完，按套件依次执行，写 ue_<suite>.json/.txt，最后带失败数退出进程。
@@ -24,7 +25,7 @@ private:
 	struct FCheck { FString Name; bool bPassed; FString Detail; };
 	struct FMetric { FString Name; double Value; FString Unit; };
 
-	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, DetourSettle, DetourRun, StreamRun, Finish };
+	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, NightSkip, NightSettle, NightRun, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideSkip, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, DetourSettle, DetourRun, StreamRun, Finish };
 
 	bool Tick(float DeltaTime);
 	void Check(bool bPassed, const FString& Name, const FString& Detail = FString());
@@ -78,9 +79,19 @@ private:
 	void RunSaveLoadVerify();
 	void BeginPerfSample();
 	void EndPerfSample();
-	// 带画面套件的详细性能：开始采样时 BeginUnits()，结束时 ReportUnits(前缀) 写各单元耗时/瓶颈/draw call/加载，再记场景规模和内存。
-	void BeginUnits();
+	// night：静息采样之后跳到夜里(22:00，玩家还在自己房间里)，时钟压住，等画面收敛后再采一段静息帧，指标前缀 perf.night。
+	void BeginNight();
+	void TickNight(float DeltaTime);
+	// 静息类套件(perform/night)跑完之后接着跑哪个：night(还没跑过) -> commute/junction/traffic -> ride -> saveload。
+	void BeginAfterIdle();
+	// 带画面套件的详细性能：开始采样时 BeginUnits(前缀)，结束时 ReportUnits(前缀) 写各单元耗时/瓶颈/draw call/加载，再记场景规模和内存，
+	// 逐帧数据另存 frames_<前缀>.csv，并出一份内存报告(memreport -full，文件名带前缀)。
+	// 带 -ForeverTestDeep 时(细分用，本身有开销，帧时间数字不能当基线)：采样期间录一份 Insights 追踪 trace_<前缀>.utrace、
+	// 打开 stat dumphitches(慢帧的统计树进日志)、采样第8秒截图、第12秒执行一次 ProfileGPU(GPU各阶段耗时进日志)，结束时写场景普查 scene_<前缀>.csv / lights_<前缀>.csv。
+	void BeginUnits(const FString& Prefix);
 	void ReportUnits(const FString& Prefix);
+	void TickDeep();
+	void WriteSceneCensus(const FString& Prefix);
 	void WriteReport(const FString& Suite);
 	void Finish();
 	bool WantSuite(const FString& Name) const;
@@ -97,6 +108,21 @@ private:
 	double PerfSettleStart = 0.0;
 	// perform(静息)采样期间把时钟流速压到几乎为0，结束后恢复成这个值。
 	double PerfSavedFlow = 10.0;
+	// 静息采样(perform/night)期间的时钟流速，默认0.001(几乎停住)；-ForeverTestIdleFlow=10 改成游戏默认流速，看"人不动、世界照常走"(太阳在转、整点有人出门)时的帧。
+	double IdleFlow = 0.001;
+	// perform：建筑LOD收敛之后才真正开始采样(收敛前的帧不记)。
+	bool bPerfSampling = false;
+	// night：是否已经跑过、阶段开始时刻。
+	bool bNightDone = false;
+	double NightPhaseStart = 0.0;
+	// -ForeverTestDeep：细分采集。当前采样的前缀和开始时刻、这次采样是否已经做过 ProfileGPU/截图。
+	bool bDeep = false;
+	int32 DeepStage = 0;
+	// -ForeverTestSample：采样期间另起线程对游戏线程做堆栈采样，结果写 stacks_<前缀>.txt(见 ForeverStackSampler.h)。只多一个采样线程，不开统计，帧时间接近干净基线。
+	bool bSample = false;
+	FForeverStackSampler* Sampler = nullptr;
+	FString UnitsPrefix;
+	double UnitsStart = 0.0;
 	TArray<float> FrameTimes;
 	TSharedPtr<FForeverPerfRecorder> PerfRecorder;
 	int32 SuiteIndex = 0;
@@ -149,6 +175,10 @@ private:
 	// ride：依次搭乘飞机/火车各一段时间，记录帧时间，检查玩家一直在车上。
 	TArray<FString> RideCategories;
 	int32 RideIndex = 0;
+	// -ForeverTestRideHour=N：每次上车前先跳到N点(默认-1不跳)。默认流速下30秒采样要过5个游戏小时，不跳的话后一段会采到黄昏/夜里。
+	// RideSkippedIndex=已经为第几个类别跳过时间，RideSkipDone=跳完的时刻(等黑屏淡出再上车)。
+	int32 RideHour = -1, RideSkippedIndex = -1;
+	double RideSkipDone = 0.0;
 	double RideStart = 0.0;
 	TArray<float> RideFrames;
 	// 搭乘平稳度：每帧(世界Tick和相机都更新完之后)的相机世界位置、世界帧间隔，和"载具Actor不在Core这一帧的时刻表位置上"的帧数。

@@ -17,6 +17,9 @@ public:
 	// 停止记录，把统计写成 <Prefix>.<项> 指标，并打一行日志汇总。返回记录到的帧数。
 	int32 Report(const FString& Prefix, FMetricFunc Metric);
 	int32 Num() const { return Samples.Num(); }
+	bool IsActive() const { return bActive; }
+	// 把记录到的逐帧数据写成csv(每帧一行：frame,game,render,rhi,gpu(ms),draw_calls,primitives,flush_ms,sync_loads,async_packages,hitch)，看抖动和尖峰用。
+	bool SaveCsv(const FString& Path) const;
 
 	virtual void StartCharting() override {}
 	virtual void ProcessFrame(const FFrameData& FrameData) override;

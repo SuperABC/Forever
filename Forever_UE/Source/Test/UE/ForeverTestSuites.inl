@@ -343,7 +343,7 @@ void UForeverTestSubsystem::TickCommute(float DeltaTime)
 			if (!WantSuite(TEXT("commute")) && !WantSuite(TEXT("junction")) && WantSuite(TEXT("traffic"))) { BeginTraffic(); break; }
 			SetTimeFlow(kCommuteFlow);
 			CommuteFrames.Reset();
-			BeginUnits();
+			BeginUnits(TEXT("commute"));
 			CommutePeakPending = CommutePeakWalking = 0;
 			CommuteLastWalkScan = 0.0;
 			CommutePhaseStart = Now;
@@ -510,7 +510,7 @@ void UForeverTestSubsystem::TickJunction(float DeltaTime)
 	const double Now = FPlatformTime::Seconds();
 	if (Phase == EPhase::JunctionSettle) {
 		if (Now - JunctionStart < kJunctionSettleSeconds) return;
-		BeginUnits();
+		BeginUnits(TEXT("junction"));
 		JunctionStart = JunctionLastScan = Now;
 		Phase = EPhase::JunctionRun;
 		return;
@@ -556,7 +556,14 @@ static std::string Q(const std::string& s) { return std::string("\"") + s + "\""
 // 世界里没有这类可搭乘载具(config没启用对应mod)判失败。
 void UForeverTestSubsystem::BeginRide()
 {
-	RideCategories = { TEXT("plane"), TEXT("train") };
+	// 默认先飞机后火车；-ForeverTestRide=plane 或 train 只搭一种(性能基线每种单独一个进程跑，配 -ForeverTestRideHour=10 保证是白天)。
+	FString List = TEXT("plane,train");
+	FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestRide="), List, false);
+	RideCategories.Reset();
+	List.ParseIntoArray(RideCategories, TEXT(","));
+	RideHour = -1;
+	FParse::Value(FCommandLine::Get(), TEXT("-ForeverTestRideHour="), RideHour);
+	RideSkippedIndex = -1;
 	RideIndex = 0;
 	Phase = EPhase::RideBoard;
 }
@@ -572,7 +579,29 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 		Phase = EPhase::Finish;
 		return;
 	}
+	if (Phase == EPhase::RideSkip) {
+		// 等跳时间结束，再等3秒让黑屏淡出、附近的东西生成出来。
+		if (Actor->IsTimeSkipping()) {
+			if (FPlatformTime::Seconds() - RideStart < 900.0) return;
+			Check(false, TEXT("ride: time skip to the ride hour finishes within 900s"));
+		}
+		if (RideSkipDone <= 0.0) { RideSkipDone = FPlatformTime::Seconds(); return; }
+		if (FPlatformTime::Seconds() - RideSkipDone < 3.0) return;
+		Phase = EPhase::RideBoard;
+		return;
+	}
 	if (Phase == EPhase::RideBoard) {
+		if (RideIndex < RideCategories.Num() && RideHour >= 0 && RideSkippedIndex != RideIndex && Actor->GetPlayer()) {
+			RideSkippedIndex = RideIndex;
+			Time Target = *Actor->GetPlayer()->GetTime();
+			Target.SetTime(RideHour, 0, 0, 0);
+			if (!(*Actor->GetPlayer()->GetTime() < Target)) Target.AddDays(1);
+			Check(Actor->BeginTimeSkip(Target), TEXT("ride: time skip to the ride hour started"));
+			RideStart = FPlatformTime::Seconds();
+			RideSkipDone = 0.0;
+			Phase = EPhase::RideSkip;
+			return;
+		}
 		if (RideIndex >= RideCategories.Num()) {
 			if (RideSwitchTime > 0.0) {
 				if (FPlatformTime::Seconds() - RideSwitchTime < 3.0) return; // 寻路是异步的
@@ -630,7 +659,7 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 		RideCamera.Reset();
 		RideWorldDt.Reset();
 		RideStaleFrames = RideFollowFrames = 0;
-		BeginUnits();
+		BeginUnits(TEXT("ride.") + Category);
 		RideStart = FPlatformTime::Seconds();
 		Phase = EPhase::RideRun;
 		return;
@@ -903,7 +932,7 @@ void UForeverTestSubsystem::BeginTraffic()
 	TrafficStart = TrafficLastHop = FPlatformTime::Seconds();
 	TrafficHops = TrafficPeakVehicles = TrafficCursor = 0;
 	TrafficFrames.Reset();
-	BeginUnits();
+	BeginUnits(TEXT("traffic"));
 	TRACE_BEGIN_REGION(TEXT("ForeverTest traffic")); // 用 -trace=cpu 跑时，Insights 里按这段区域看耗时(TimingInsights.ExportTimerStatistics -region=)
 	Phase = EPhase::TrafficRun;
 }

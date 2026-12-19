@@ -1,6 +1,7 @@
 #include "ForeverPerfRecorder.h"
 
 #include "RHIStats.h"
+#include "Misc/FileHelper.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogForeverPerf, Log, All);
 
@@ -40,12 +41,48 @@ void FForeverPerfRecorder::ProcessFrame(const FFrameData& FrameData)
 	S.bHitch = FrameData.HitchStatus != EFrameHitchType::NoHitch;
 }
 
+bool FForeverPerfRecorder::SaveCsv(const FString& Path) const
+{
+	FString Text = TEXT("frame_ms,game_ms,render_ms,rhi_ms,gpu_ms,draw_calls,primitives,flush_ms,sync_loads,async_packages,hitch\n");
+	Text.Reserve(Samples.Num() * 64);
+	for (const FSample& S : Samples) {
+		Text += FString::Printf(TEXT("%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%.3f,%u,%d,%d\n"), S.Frame, S.Game, S.Render, S.RHI, S.GPU, S.DrawCalls, S.Primitives,
+			S.FlushAsyncLoadingMs, S.SyncLoads, S.AsyncPackages, S.bHitch ? 1 : 0);
+	}
+	return FFileHelper::SaveStringToFile(Text, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
 int32 FForeverPerfRecorder::Report(const FString& Prefix, FMetricFunc Metric)
 {
 	bActive = false;
 	const int32 N = Samples.Num();
 	Metric(Prefix + TEXT(".units.frames"), N, FString());
 	if (N == 0) return 0;
+
+	// 真实帧间隔的分布，和抖动：相邻两帧间隔之差的平均值、比中位数慢一半以上/一倍以上的帧数(平时15ms突然一帧50ms这种)。
+	{
+		TArray<float> Frames;
+		Frames.Reserve(N);
+		double Sum = 0, Jitter = 0;
+		for (int32 I = 0; I < N; I++) {
+			Frames.Add(Samples[I].Frame);
+			Sum += Samples[I].Frame;
+			if (I > 0) Jitter += FMath::Abs(Samples[I].Frame - Samples[I - 1].Frame);
+		}
+		Frames.Sort();
+		const double Median = PercentileOf(Frames, 0.50);
+		int32 Over150 = 0, Over200 = 0;
+		for (float V : Frames) { if (V > Median * 1.5) Over150++; if (V > Median * 2.0) Over200++; }
+		const FString Base = Prefix + TEXT(".frame");
+		Metric(Base + TEXT(".avg"), Sum / N, TEXT("ms"));
+		Metric(Base + TEXT(".p50"), Median, TEXT("ms"));
+		Metric(Base + TEXT(".p95"), PercentileOf(Frames, 0.95), TEXT("ms"));
+		Metric(Base + TEXT(".p99"), PercentileOf(Frames, 0.99), TEXT("ms"));
+		Metric(Base + TEXT(".max"), Frames.Last(), TEXT("ms"));
+		Metric(Base + TEXT(".jitter_avg"), N > 1 ? Jitter / (N - 1) : 0.0, TEXT("ms"));
+		Metric(Base + TEXT(".over_1p5x_median"), Over150, FString());
+		Metric(Base + TEXT(".over_2x_median"), Over200, FString());
+	}
 
 	// 每个单元的耗时分布。
 	TArray<float> PerUnit[UnitCount];
