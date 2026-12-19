@@ -4,7 +4,7 @@
 #   /Game/Asset/Building/Material/<材质名>              材质实例，参数来自 materials.py
 #   /Game/Asset/Building/Mesh/Box                       六材质槽的单位立方体(槽位：西 东 北 南 上 下 = Core的SURFACE_SIDE)
 # 运行(关掉打开着的编辑器；可重复运行，已存在则覆盖)：
-#   set BUILDING_TEX=<surfaces.py的输出目录>
+#   set BUILDING_TEX=<surfaces.py的输出目录>(默认本目录下的 Texture)
 #   UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<绝对路径>/Tools/Internal/Building/import_building.py" -unattended -stdout -FullStdOutLogOutput -nosplash
 # 可选环境变量： BUILDING_PART=textures,materials,mesh   BUILDING_ONLY=<贴图套名,...>(只导这些贴图)
 # 日志前缀BUILDING，最后一行 "done ok" 才算成功。
@@ -23,7 +23,7 @@ import materials  # noqa: E402
 
 ROOT = "/Game/Asset/Building"
 MESH_DIR, MATERIAL_DIR, TEXTURE_DIR, TEMP = ROOT + "/Mesh", ROOT + "/Material", ROOT + "/Texture", ROOT + "/_import"
-SRC = os.environ.get("BUILDING_TEX", ".")
+SRC = os.environ.get("BUILDING_TEX", os.path.join(os.path.dirname(os.path.abspath(__file__)), "Texture"))
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()

@@ -4,7 +4,7 @@
 #   --header <路径>         写 Source/Basic/map/room_furniture_catalog.h(布局用的尺寸表)
 #   --preview <目录>        每件渲一张图；加 --hits 时另出一张叠碰撞体的
 # 用法：
-#   C:\Workspace\bpy_env\Scripts\python.exe make_furniture.py <out> [--only 名字或前缀,...] [--family 模块,...] [--preview 目录] [--hits] [--size 像素] [--az 角 --el 角] [--header 路径]
+#   ..\bpy_env\Scripts\python.exe make_furniture.py <out> [--only 名字或前缀,...] [--family 模块,...] [--preview 目录] [--hits] [--size 像素] [--az 角 --el 角] [--header 路径]
 # 只重做一部分时furniture.json按名字合并，头文件始终按全表写。
 import importlib
 import json

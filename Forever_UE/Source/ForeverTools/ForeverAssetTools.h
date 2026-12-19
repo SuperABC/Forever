@@ -37,14 +37,14 @@ class FOREVERTOOLS_API UForeverAssetTools : public UBlueprintFunctionLibrary
 	GENERATED_BODY()
 
 public:
-	// 把磁盘上的一个内容目录挂成内容根路径并扫描资产，例如("/Test/", ".../Forever_Mod/Test/UE/Test/Plugins/Test/Content")。
+	// 把磁盘上的一个内容目录挂成内容根路径并扫描资产，例如("/Sample/", ".../Forever_Mod/Sample/UE/Sample/Plugins/Sample/Content")。
 	// 用途：在主工程的编辑器里制作、保存mod插件里的资产(主工程有全部C++类；游戏运行时的挂载是UForeverModSubsystem做的)。
 	// 已经挂过同一个根路径时直接返回true。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Tools")
 	static bool MountContent(const FString& rootPath, const FString& contentDir);
 
 	// 给骨骼网格建一个只由盒体组成的物理资产并设成它的物理资产：每条boxes一个碰撞体，碰撞体两两之间不碰撞，没有约束。
-	// assetPath是包路径(如/Test/T-34-85/Models/PA_T34)，已存在就清空重建(引用它的蓝图不受影响)。两个资产都会存盘。
+	// assetPath是包路径(如/Sample/T-34-85/Models/PA_T34)，已存在就清空重建(引用它的蓝图不受影响)。两个资产都会存盘。
 	// 失败(骨骼不存在等)返回nullptr并打Error日志。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Tools")
 	static UPhysicsAsset* BuildBoxPhysicsAsset(USkeletalMesh* mesh, const FString& assetPath, const TArray<FForeverBoxBody>& boxes);

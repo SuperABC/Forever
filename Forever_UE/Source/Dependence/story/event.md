@@ -125,12 +125,12 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 发出方有两种：
 
 - **任意蓝图/C++ Actor**：`UForeverChangeLibrary::SendScriptEvent(调用者, name)`(`Forever/Mod/ForeverChangeLibrary.md`)。local 是调用者之前用 `SetLocalString/Number/Vector` 登记的全部变量。发给调用者所属的脚本：调用者是 `spawn_actor`/`spawn_effect` 生成的 → 生成它的那个脚本；调用者本身是载具/物品 → 它自己的脚本；都不是 → 不发。
-  - 例：坦克炮弹、火箭弹这类蓝图(Test mod 的 `BP_TankShell`、`BP_RPG7Rocket` 现在改成在蓝图里直接 `ApplyChange`，不再发事件；2026-12-11 删掉了 C++ 的 `AForeverRocketProjectile`)撞到东西后登记 `position`(爆心)、`normal`、`target`(被直接击中的市民姓名，可空)，再发 `name="hit"`；`weapon_rpg.script` 里用触发器 `{ "type": "actor_event", "name": "\"hit\"" }` 接住后 `area_damage`。
+  - 例：坦克炮弹、火箭弹这类蓝图(Sample mod 的 `BP_TankShell`、`BP_RPG7Rocket` 现在改成在蓝图里直接 `ApplyChange`，不再发事件；2026-12-11 删掉了 C++ 的 `AForeverRocketProjectile`)撞到东西后登记 `position`(爆心)、`normal`、`target`(被直接击中的市民姓名，可空)，再发 `name="hit"`；`weapon_rpg.script` 里用触发器 `{ "type": "actor_event", "name": "\"hit\"" }` 接住后 `area_damage`。
 - **载具**：`AVehicleElement::SendVehicleAction(action, socket)` → `UForeverStoryFrameworkComponent::NotifyVehicleAction` → 只发给**这辆车自己的脚本**(没有脚本就不发)。local：`name`(动作名)、`vehicle`(载具名)、`position`/`direction`(vec3，`socket` 指的插槽或骨骼的世界位置和 +X 朝向)。
   - 例：坦克蓝图在左键按下且冷却到了时调 `SendVehicleAction("fire", "muzzle")`；载具脚本里写
     ```
     "triggers": [ { "type": "actor_event", "name": "\"fire\"" } ],
-    "changes": [ { "type": "spawn_actor", "actor": "\"/Test/...\"", "position": "$$local.position", "direction": "$$local.direction" } ]
+    "changes": [ { "type": "spawn_actor", "actor": "\"/Sample/...\"", "position": "$$local.position", "direction": "$$local.direction" } ]
     ```
     蓝图只管"什么时候开炮"，放什么、放哪个由脚本决定。
 
@@ -165,7 +165,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 - `player_decease`：死亡那一刻发(紧跟在这个市民的`citizen_decease`之后，慢镜头开始时)，早于"继续游戏"的跳时间。过滤字段`name`可省略。
   `$$local`：`name`、`killer`(凶手姓名，可为空)、`weapon`、`part`(head/body/legs)、`location`(死亡地址)，同`citizen_decease`的运行时字段。
 - `player_revive`：点"继续游戏"、跳完时间、在复活点重新操控之后发。过滤字段`name`可省略。`$$local`：`name`、`location`(复活地址)。
-- 示例：`Forever_Mod/Test/Resource/test.script`的`test_player_decease`(`self.user.death_count`加一)和`test_player_revive`(后台对话"这是我第N次死亡")。
+- 示例：`Forever_Mod/Sample/Resource/sample.script`的`sample_player_decease`(`self.user.death_count`加一)和`sample_player_revive`(后台对话"这是我第N次死亡")。
 
 ## 短信与党首事件(2026-11-28)
 - `receive_sms`：非玩家操控的市民收到短信时，发给他自己的Scheduler/Job脚本；玩家回复带选项的短信时，还发给发出原短信的那个脚本(`send_sms`执行时记下的稳定键)。玩家自己收短信不发事件。过滤字段`from`/`to`/`label`可省略。
@@ -173,7 +173,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
 - `party_leader_elected`/`party_leader_ended`(`PartyLeaderEvent`，构造时`elected`决定类型名)：党首换了人时先发前任的ended(`reason=replaced`)再发新人的elected；党首死亡/离城/被移除发ended(`reason=dead/departed/removed`)。连任、到场不足2人沿用都不发。
   发给主线剧情脚本，这个人不是玩家操控的市民时也发给他自己的Scheduler脚本。过滤字段`party`(党派id)、`name`可省略。
   `$$local`：`party`、`party_name`(`PartyMod::GetDisplay()`，返回空退回`GetName()`；内置两党是"共和党"/"民主党")、`name`、`reason`(当选时为空)、`other`(当选时=前任，卸任时=继任，没有为空)。
-- 示例：`Forever_Mod/Test/Resource/test.script`的`test_leader_elected`(新党首给玩家发带"恭喜/无所谓"的短信)、`test_leader_ended`(被换下的党首发不带选项的短信)、`test_sms_reply`(收到玩家回复后后台对话)。
+- 示例：`Forever_Mod/Sample/Resource/sample.script`的`sample_leader_elected`(新党首给玩家发带"恭喜/无所谓"的短信)、`sample_leader_ended`(被换下的党首发不带选项的短信)、`sample_sms_reply`(收到玩家回复后后台对话)。
 
 ## player_sleep(2026-11-28)
 玩家操控的市民睡下时发给**所有脚本(含主线)**，范围同`weather_change`。`player_sleep` Change执行(床的"睡觉"选项、清醒度掉到0的强制睡觉)、

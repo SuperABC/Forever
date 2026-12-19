@@ -3,8 +3,8 @@
 #   <out>/props.json      名字 -> 类别、包围盒(UE轴向，米)、三角形数、材质表、碰撞体、导入选项
 #   --preview <目录>      每件渲一张图(part类按真实尺寸渲，缩成单位方块之前)；加 --hits 另出一张叠碰撞体的
 # 用法：
-#   set FURN_TEX=C:/Workspace/furn_work/Texture
-#   C:\Workspace\bpy_env\Scripts\python.exe make_props.py <out> [--only 名字或前缀,...] [--family 模块,...] [--preview 目录] [--hits]
+#   贴图目录 FURN_TEX 默认 Tools/Internal/Furniture/Texture
+#   ..\bpy_env\Scripts\python.exe make_props.py <out> [--only 名字或前缀,...] [--family 模块,...] [--preview 目录] [--hits]
 import importlib
 import json
 import os

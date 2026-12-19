@@ -3,7 +3,7 @@
 #   /Game/Asset/Effects/Vehicle/NS_BoatSpray   开快了才有：往后上方甩出去的一小团水花，颗粒小、飞得高、落回水面
 # 两个都是"一次性的一小团"：第 0 秒喷出几颗、不循环。船每开过一小段距离，C++ 就在船尾水面放一团，放下后留在原地
 # (轻量发射器的粒子只能跟着自己的组件走，一个一直挂在船上的组件拖不出尾迹)，所以开过去身后是一道，开得越快放得越密。
-# 做法和 Test 坦克的排气烟一样(Forever_Mod/Test/UE/Test/Scripts/make_tank_blueprints.py 的 make_effects)：从引擎模板
+# 做法和 Sample 坦克的排气烟一样(Forever_Mod/Sample/UE/Sample/Scripts/make_tank_blueprints.py 的 make_effects)：从引擎模板
 # FountainLightweight(轻量/无状态发射器)各复制一份，再用 unreal.ForeverAssetTools.set_subobject_property 改发射器各模块的参数。
 # 运行(关掉打开着的编辑器；可重复运行，已有的资产原地更新参数)：
 #   UnrealEditor-Cmd.exe <Forever_UE/Forever.uproject> -ExecutePythonScript="<本文件绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash

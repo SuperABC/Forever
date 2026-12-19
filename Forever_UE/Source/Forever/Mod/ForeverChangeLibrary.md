@@ -24,11 +24,11 @@
   - `caller` 本身是载具/物品 → 它自己的脚本。
   - 都不是 → 没有 `$$self`(读出来是空)；`SendScriptEvent` 返回 false。
 - **写脚本变量**：`SetLocalXxx` 只登记 `$$local`；要改脚本的变量，用 `ApplyChange` 执行 `set_value`，和 `.script` 里一样只能写 `self.user.xxx` 和全局变量(2026-12-15)。
-- **两条路怎么选**：`ApplyChange` 是蓝图自己决定做什么，数值写在蓝图里；`SendScriptEvent` 是蓝图只报告发生了什么，做什么、数值多少留在 `.script` 里。Test mod 的坦克炮弹、火箭弹现在用的都是前者。
+- **两条路怎么选**：`ApplyChange` 是蓝图自己决定做什么，数值写在蓝图里；`SendScriptEvent` 是蓝图只报告发生了什么，做什么、数值多少留在 `.script` 里。Sample mod 的坦克炮弹、火箭弹现在用的都是前者。
 - **用法举例**(炮弹蓝图的命中事件里)：
   ```
   SetLocalVector(self, "position", 命中点)
-  ApplyChange(self, '[ { "type": "spawn_effect", "effect": "\"/Test/T-34-85/Effects/BP_ShellExplosion\"", "position": "$$local.position" },
+  ApplyChange(self, '[ { "type": "spawn_effect", "effect": "\"/Sample/T-34-85/Effects/BP_ShellExplosion\"", "position": "$$local.position" },
                        { "type": "area_damage", "position": "$$local.position", "radius": "600", "damage": "200" } ]')
   DestroyActor(self)
   ```

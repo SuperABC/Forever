@@ -23,9 +23,11 @@
 
 1. 生成 VS 工程：右键 `Forever_UE/Forever.uproject` → Generate Visual Studio project files（`Forever.sln` 由 UE 生成，被忽略）。
 2. 运行 `Forever_UE/build.bat`，按顺序编译：
-   1. `Source/Framework.sln`（Dependence / Core / Basic / Test，Release x64）。Basic 是运行期 DLL，由 `config.json` 的 `dll_paths` 加载，不链进 UE 模块。
-   2. UE 模块 `ForeverEditor Win64 Development`（UBT；含 `ForeverTest` 测试模块）。
-   3. 外部 mod：`Forever_Mod/{Empty,Test,Yuanshen,Wxdj,Tutorial}/Cpp/*.sln`（Release x64）。
+   1. `Source/Framework.sln`（Dependence / Core / Basic，Release x64）。Basic 是运行期 DLL，由 `config.json` 的 `dll_paths` 加载，不链进 UE 模块。
+   2. 测试：`Source/Test/Core/CoreTest.sln`（CoreTest、FaultMod）和 `Source/Test/Mod/ModTest.sln`（ModTest，也给 mod 作者用）。
+   3. `Tools/ModHost`。
+   4. UE 模块 `ForeverEditor Win64 Development`（UBT；含 `ForeverTest` 测试模块）。
+   5. 外部 mod：`Forever_Mod/{Empty,Sample,Yuanshen,Wxdj,Tutorial}/Cpp/*.sln`（Release x64）。
 3. 生成头像：`cd Forever_UE/Tools/Internal/AvatarGen && npm install && node generate.mjs`（输出 `Resource/Avatars`，被忽略，没有则头像缺失）。
 4. 用编辑器打开 `Forever.uproject`，进 `/Game/Levels/World` 或从菜单关卡开始。
 
@@ -37,7 +39,7 @@ Source\Test\run_tests.bat [quick|full] [core|ue|all]
 
 `core` 管线先跑 ModTest(给 mod 作者用的 mod 自测程序，这里对 config 里的全部 mod dll 跑一遍)，再跑 CoreTest。详见 `Forever_UE/Source/Test/README.md`。注意：
 
-- 改了 Core 必须编整个 `Framework.sln`；只编 `Source/Test/Core/Test.vcxproj` 不会重编 `Core.lib`，会测到旧代码。
+- 改了 Core 要编整个 `CoreTest.sln`(或先编 `Framework.sln`)；只编 `Source/Test/Core/CoreTest.vcxproj` 不会重编 `Core.lib`，会测到旧代码。
 - 改了 `Source/Dependence` 头文件，四个外部 mod 都要重编，否则 lint 报 DLL 过期，且 vtable/结构体错位会读越界。
 - 跳时间、perform、commute、ride、changes 套件需要带窗口渲染，`-nullrhi` 只能跑 boot/components/saveload。
 

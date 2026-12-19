@@ -19,9 +19,9 @@ KINDS = {
     "track": dict(folder="/Game/Asset/Roadnet/Track", mesh="", material="", master="furniture", prefix="MI_"),
     "vehicle": dict(folder="/Game/Asset/Vehicle", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_", skeletal=True),
     "vehicle_static": dict(folder="/Game/Asset/Vehicle", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_"),
-    # Test mod 插件里的：在 Test 的 UE 工程里导入(路径以 /Test 开头)
-    "test_static": dict(folder="/Test/Model", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_"),
-    "test_vehicle": dict(folder="/Test/Model", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_", skeletal=True),
+    # Sample mod 插件里的：在 Sample 的 UE 工程里导入(路径以 /Sample 开头)
+    "sample_static": dict(folder="/Sample/Model", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_"),
+    "sample_vehicle": dict(folder="/Sample/Model", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_", skeletal=True),
 }
 
 # 特殊材质(导入时不用家具主材质)，名字在各自的 mats_*.py 里用 materials.mat 登记(tex/tint 只给预览)，再记到这三张表里：

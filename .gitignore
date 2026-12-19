@@ -48,14 +48,8 @@
 .idea/
 *.xcodeproj
 *.xcworkspace
-*.sln
-# 手写的 sln 需要进 git(Forever.sln 由 UE 生成，仍忽略)
-!Forever_UE/Source/Framework.sln
-!Forever_UE/Tools/Internal/RoadnetViz/RoadnetViz.sln
-!Forever_Mod/Empty/Cpp/Empty.sln
-!Forever_Mod/Test/Cpp/Test.sln
-!Forever_Mod/Yuanshen/Cpp/Yuanshen.sln
-!Forever_Mod/Wxdj/Cpp/Wxdj.sln
+# UE 生成的工程文件(手写的 sln 都进 git)
+Forever_UE/Forever.sln
 *.suo
 *.user
 *.opensdf
@@ -109,3 +103,12 @@ Forever_UE/Tools/EconSim/reports/
 fullbuild.log
 bash.exe.stackdump
 *.stackdump
+
+# ---- 生成资产用的本地工作文件(Tools/Internal 下，脚本能重新生成，不进 git) ----
+# bpy_env：装了 bpy 的 Python 虚拟环境(Furniture/Props 建模用，建法见 Tools/Internal/Furniture/README.md)
+Forever_UE/Tools/Internal/bpy_env/
+# 程序生成的贴图：Furniture/textures.py+prints.py、Building/surfaces.py、NightSky/make_night_sky.py 的默认输出目录
+Forever_UE/Tools/Internal/Furniture/Texture/
+Forever_UE/Tools/Internal/Building/Texture/
+Forever_UE/Tools/Internal/NightSky/Texture/
+Forever_UE/Tools/Internal/Props/Out/

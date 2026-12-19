@@ -6,7 +6,7 @@
 #     这些蓝图的事件图本来是空的，所以整张清空重建(可重复跑)；事件图里有别的节点就报错停下，不覆盖。
 #   - 只给网格的车(VEHICLES[key]["mesh"]，火车)：灯罩面直接并进那个网格(新槽用常亮的 MI_VehicleLamp_<槽>Always)，没有蓝图。
 #     网格里已经有 Lamp 开头的槽(并过了)就停下，要重做先从 git 恢复网格资产。
-#   - 坦克(Test mod)：只建灯罩网格；组件和事件在 Forever_Mod/Test/UE/Test/Scripts/make_tank_blueprints.py 里(那个脚本会清空重建坦克的事件图)，
+#   - 坦克(Sample mod)：只建灯罩网格；组件和事件在 Forever_Mod/Sample/UE/Sample/Scripts/make_tank_blueprints.py 里(那个脚本会清空重建坦克的事件图)，
 #     跑完本脚本再跑它。
 # 运行(先关掉编辑器)：UnrealEditor-Cmd.exe <Forever.uproject绝对路径> -ExecutePythonScript="<本文件绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash
 # 环境变量 VEHICLE_LIGHTS_ONLY=key1,key2 只处理这几种车。日志前缀 VEHICLELIGHTS；最后一行是 "done ok" 才算成功。
@@ -18,7 +18,7 @@ import traceback
 import unreal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vehicle_lamps import VEHICLES, TEST_CONTENT, out_dir
+from vehicle_lamps import VEHICLES, SAMPLE_CONTENT, out_dir
 
 eal = unreal.EditorAssetLibrary
 tools = unreal.ForeverBlueprintTools
@@ -170,7 +170,7 @@ def add_lights_to_blueprint(key, spec):
 
 
 def main():
-    unreal.ForeverAssetTools.mount_content("/Test/", TEST_CONTENT)
+    unreal.ForeverAssetTools.mount_content("/Sample/", SAMPLE_CONTENT)
     only = [k for k in os.environ.get("VEHICLE_LIGHTS_ONLY", "").split(",") if k]
     for key, spec in VEHICLES.items():
         if only and key not in only:

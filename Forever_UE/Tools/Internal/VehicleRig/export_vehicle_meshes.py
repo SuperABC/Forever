@@ -11,7 +11,7 @@ import traceback
 import unreal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vehicle_lamps import VEHICLES, TEST_CONTENT, out_dir
+from vehicle_lamps import VEHICLES, SAMPLE_CONTENT, out_dir
 
 eal = unreal.EditorAssetLibrary
 
@@ -29,7 +29,7 @@ def mesh_of(vehicle):
 
 
 def main():
-    unreal.ForeverAssetTools.mount_content("/Test/", TEST_CONTENT)
+    unreal.ForeverAssetTools.mount_content("/Sample/", SAMPLE_CONTENT)
     os.makedirs(out_dir(), exist_ok=True)
     only = [k for k in os.environ.get("VEHICLE_LIGHTS_ONLY", "").split(",") if k]
     for key, vehicle in VEHICLES.items():

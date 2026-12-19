@@ -6,7 +6,7 @@
 #             其余借家具的 /Game/Asset/Room/Material/M_Furniture、M_FurnitureGlass；贴图用 /Game/Asset/Room/Texture(缺的套从 FURN_TEX 导入)
 #   props.py 的 EXISTING 里的材质名直接用工程里现成的材质实例。
 # 运行(关掉编辑器；可重复运行，已存在则覆盖)：
-#   set PROPS_DIR=<make_props.py的输出目录>      贴图目录用 FURN_TEX(默认 C:/Workspace/furn_work/Texture)
+#   set PROPS_DIR=<make_props.py的输出目录>      贴图目录用 FURN_TEX(默认 Tools/Internal/Furniture/Texture)
 #   UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<绝对路径>/Tools/Internal/Props/import_props.py" -unattended -stdout -FullStdOutLogOutput -nosplash
 # 可选：PROPS_ONLY=<名字或前缀,...> 只导这些网格；PROPS_PART=masters,materials,meshes 只做其中几步。
 # 日志前缀 PROPS，最后一行 "done ok" 才算成功。
@@ -31,8 +31,8 @@ sys.modules["props"] = kinds     # mats_*.py 里写的是 props.glass / props.gl
 for _f in sorted(os.listdir(HERE)):
     if _f.startswith("mats_") and _f.endswith(".py"):
         importlib.import_module(_f[:-3])
-TEST_PROJECT = os.environ.get("PROPS_PROJECT", "") == "test"    # 在 Test mod 的 UE 工程里导入 /Test 下的类别
-KINDS = {k: (v["folder"] + v["mesh"], v["folder"] + v["material"], v["prefix"]) for k, v in kinds.KINDS.items() if v["folder"].startswith("/Test") == TEST_PROJECT}
+SAMPLE_PROJECT = os.environ.get("PROPS_PROJECT", "") == "sample"    # 在 Sample mod 的 UE 工程里导入 /Sample 下的类别
+KINDS = {k: (v["folder"] + v["mesh"], v["folder"] + v["material"], v["prefix"]) for k, v in kinds.KINDS.items() if v["folder"].startswith("/Sample") == SAMPLE_PROJECT}
 MASTER_OF = {k: v["master"] for k, v in kinds.KINDS.items()}
 EXISTING, LAMPS, GLASS, GLOW = kinds.EXISTING, kinds.LAMPS, kinds.GLASS, kinds.GLOW
 EXTRA = {"EpoxyGrey": dict(tex="Gloss", tint="7f858b", rough=1.6), "EpoxyGreen": dict(tex="Gloss", tint="4e7a5e", rough=1.6)}
@@ -43,17 +43,17 @@ GLASS_MASTER = "/Game/Asset/Common/Material/M_Glass"              # 半透明玻
 GLOW_MASTER = "/Game/Asset/Roadnet/Lamp/M_LampGlow"               # 路灯灯头：发光 = Color × EmissiveStrength
 FOLIAGE_MASTER = "/Game/Asset/Vegetation/Material/M_Foliage"      # 植物：家具表面公式 + 双面 + 随风摆
 WIND_MPC = "/Game/Asset/Vegetation/Material/MPC_Wind"             # 风参数表，C++ 每帧写(ForeverVegetationFrameworkComponent)
-if TEST_PROJECT:
-    # Test mod 的资产放在它自己的插件里(/Test/Model)，在主工程的编辑器里导入：把插件内容目录挂成 /Test。
+if SAMPLE_PROJECT:
+    # Sample mod 的资产放在它自己的插件里(/Sample/Model)，在主工程的编辑器里导入：把插件内容目录挂成 /Sample。
     # mod 的资产不能硬引用主程序的 /Game 资产(mod 自己 cook 时是空引用，见 Forever_Mod/README.md)，所以主材质、贴图、车灯材质都在插件里另放一份。
-    TEST_CONTENT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "Forever_Mod", "Test", "UE", "Test", "Plugins", "Test", "Content")).replace("\\", "/")
-    unreal.ForeverAssetTools.mount_content("/Test/", TEST_CONTENT)
-    ROOM_MAT, ROOM_TEX = "/Test/Model/Material", "/Test/Model/Texture"
-    GLASS_MASTER, GLOW_MASTER, FOLIAGE_MASTER = "/Test/Model/Material/M_Glass", "/Test/Model/Material/M_LampGlow", "/Test/Model/Material/M_Foliage"
-    EXISTING = {k: v.replace("/Game/Asset/Vehicle/Material/", "/Test/Model/Material/") for k, v in EXISTING.items()}
+    SAMPLE_CONTENT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "Forever_Mod", "Sample", "UE", "Sample", "Plugins", "Sample", "Content")).replace("\\", "/")
+    unreal.ForeverAssetTools.mount_content("/Sample/", SAMPLE_CONTENT)
+    ROOM_MAT, ROOM_TEX = "/Sample/Model/Material", "/Sample/Model/Texture"
+    GLASS_MASTER, GLOW_MASTER, FOLIAGE_MASTER = "/Sample/Model/Material/M_Glass", "/Sample/Model/Material/M_LampGlow", "/Sample/Model/Material/M_Foliage"
+    EXISTING = {k: v.replace("/Game/Asset/Vehicle/Material/", "/Sample/Model/Material/") for k, v in EXISTING.items()}
 TEMP = "/Game/Asset/_props_import"
 SRC = os.environ.get("PROPS_DIR", ".")
-TEX_SRC = os.environ.get("FURN_TEX", "C:/Workspace/furn_work/Texture")
+TEX_SRC = os.environ.get("FURN_TEX", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Furniture", "Texture"))
 EMISSIVE_NITS = 150.0
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
@@ -335,7 +335,7 @@ def build_foliage_master():
 
 
 def test_masters():
-    """Test 插件里自己的一份家具主材质(M_Furniture、M_FurnitureGlass，节点图用 Furniture/import_furniture.py 的 build_master 现建)和车灯材质。"""
+    """Sample 插件里自己的一份家具主材质(M_Furniture、M_FurnitureGlass，节点图用 Furniture/import_furniture.py 的 build_master 现建)和车灯材质。"""
     for d in (ROOM_MAT, ROOM_TEX):
         eal.make_directory(d)
     files = [(os.path.join(TEX_SRC, "T_Oak_%s.png" % k), "T_Oak_" + k) for k in ("D", "N", "ORM") if not eal.does_asset_exist(ROOM_TEX + "/T_Oak_" + k)]
@@ -369,7 +369,7 @@ def test_masters():
 
 
 def do_masters():
-    if TEST_PROJECT:
+    if SAMPLE_PROJECT:
         test_masters()
     # 主材质已经存在就不重建：M_BuildingPart 被组件默认楼梯网格、M_TrafficLamp 被红绿灯元素在构造函数里间接引用，
     # 编辑器进程里是常驻对象，清空节点会断言崩溃。真要改主材质：设 PROPS_REBUILD_MASTERS=1，并且先把那两处默认资产的
@@ -378,7 +378,7 @@ def do_masters():
     token = os.environ.get("PROPS_REBUILD_MASTERS", "")
     rebuild = token == "1"
     wanted = [(GLASS_MASTER, build_glass_master)]
-    if not TEST_PROJECT:                                     # Test 插件只要玻璃主材质(路灯发光、植物用不上)
+    if not SAMPLE_PROJECT:                                     # Sample 插件只要玻璃主材质(路灯发光、植物用不上)
         wanted = [(PART_MASTER, build_part_master), (LAMP_MASTER, build_lamp_master)] + wanted + [(GLOW_MASTER, build_glow_master), (FOLIAGE_MASTER, build_foliage_master)]
     for path, fn in wanted:
         if rebuild or (token not in ("", "0", "1") and token.lower() in path.lower()) or not eal.does_asset_exist(path):

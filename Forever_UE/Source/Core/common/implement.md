@@ -47,7 +47,7 @@ type必须是两个小写英文词、同一个资源查和改同名，CoreTest(s
 | Get | zone types / building types / room types | — | types(地图上现有实例的mod id，去重排序) | 503没有map | 导航app(`player/navigation`) |
 | Get | zone list / building list / room list | type(mod id) | addresses(可能为空，顺序不保证) | 503没有map | 导航app |
 | Get | random room | type | address(先排序再随机，可复现) | 503、404没有这种房间 | 党派mod选会议室(`party_common`) |
-| Get | random citizen | — | name(只挑在场、有家的) | 503、404没有有家的市民 | `script_empty`/`script_test`开局挑操控的市民 |
+| Get | random citizen | — | name(只挑在场、有家的) | 503、404没有有家的市民 | `script_empty`/`script_sample`开局挑操控的市民 |
 | Get | citizen home / citizen workplace | name(可选，不给=玩家操控的市民) | address(家/工位所在房间) | 503、400没给name又没有操控的市民、404没有这个市民/没有家/没有工位 | `job_warehouse_keeper`、导航app收藏标签、M地图回家/去公司按钮 |
 | Get | product info | type | retail_price、import_price、export_price、service_type、service_quality | 503、404没有这个产品 | 商店/餐厅组织`CollectServices` |
 | Get | game time | — | date(YYYY-MM-DD)、time(HH:mm) | 503 | 手机桌面、短信app |

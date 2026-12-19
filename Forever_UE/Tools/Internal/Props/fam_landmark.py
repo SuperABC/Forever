@@ -1,4 +1,4 @@
-# 钟楼会堂(Test mod 的成品建筑，一个静态网格)。尺寸是和游戏里的房间划分、寻路对着写死的，改之前先看任务说明。
+# 钟楼会堂(Sample mod 的成品建筑，一个静态网格)。尺寸是和游戏里的房间划分、寻路对着写死的，改之前先看任务说明。
 # 坐标：米，+Z上，+X东，+Y北(导入UE后Y取反)。原点=占地矩形(24×15)正中的地面。
 #   占地 x∈[-12,12] y∈[-7.5,7.5]，任何东西都不伸出去；台基顶面 z=0.30 是全楼室内地面。
 #   外墙厚0.30(内皮 x=±11.7, y=±7.2)，檐口 z=6.3，屋脊(沿X) z=9.6；隔墙 x∈[5.85,6.15]，西边大厅、东边侧室。
@@ -352,7 +352,7 @@ def bookshelf(a, x0, x1):
     a.hit(x0, x1, y0, y1 + 0.01, z0, z1)
 
 
-@prop("SM_Landmark_Hall", "test_static", keep_origin=True, nanite=False)
+@prop("SM_Landmark_Hall", "sample_static", keep_origin=True, nanite=False)
 def landmark_hall(a):
     """钟楼会堂：24×15 的砖石会堂(大厅+侧室)，东北角一座 21 米高的钟楼。"""
     a.cut = 0.8

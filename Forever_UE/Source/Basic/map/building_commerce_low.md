@@ -13,7 +13,7 @@
 
 ## 三档密度与办公楼
 
-- `GetPower`只在对应类型和密度的分区返回`1.f`：`AREA_{RESIDENCE,COMMERCE,INDUSTRY,OFFICE}_{HIGH,MIDDLE,LOW}`。启用Test mod时，低密度商业区里还有它的`building_church`(教堂，权重0.15)。
+- `GetPower`只在对应类型和密度的分区返回`1.f`：`AREA_{RESIDENCE,COMMERCE,INDUSTRY,OFFICE}_{HIGH,MIDDLE,LOW}`。启用Sample mod时，低密度商业区里还有它的`building_church`(教堂，权重0.15)。
 
 ## 两种布局(2026-12-07)
 

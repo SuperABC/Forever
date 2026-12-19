@@ -2,7 +2,7 @@
 # 不依赖 flib/props(牛要平滑蒙皮和动画，和家具那套"每个面100%绑一根骨骼"不是一回事)。
 #
 # 运行：
-#   C:/Workspace/bpy_env/Scripts/python.exe make_cow.py [输出目录=C:/Workspace/asset_work/cow] [--no-render] [--only model|anims]
+#   ../bpy_env/Scripts/python.exe make_cow.py [输出目录=本目录下的 Out/cow] [--no-render] [--only model|anims]
 # 输出：
 #   <目录>/SKM_Cow.glb      骨骼网格 + 5 段动画(Cow_Graze/Cow_Idle/Cow_LookAround/Cow_TailSwish/Cow_Chew，30fps)
 #   <目录>/T_Cow_D.png      1024 颜色贴图
@@ -885,7 +885,7 @@ def glb_summary(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("out", nargs="?", default="C:/Workspace/asset_work/cow")
+    ap.add_argument("out", nargs="?", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "Out", "cow"))
     ap.add_argument("--no-render", action="store_true")
     ap.add_argument("--only", default="", help="model / anims / 某段动画名：只渲这一部分")
     args = ap.parse_args()

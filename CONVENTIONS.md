@@ -52,10 +52,10 @@
 
 ## 3. Source模块划分
 
-- `Source/Dependence`、`Source/Core`:两个独立的VS静态库工程(`.vcxproj`),与UE完全无关的纯C++,产出`.lib`到工程根目录`x64/<Config>/`。用独立的`Source/Framework.sln`维护,和UE自动生成的`Forever.sln`完全解耦。
+- `Source/Dependence`、`Source/Core`:两个独立的VS静态库工程(`.vcxproj`),与UE完全无关的纯C++,产出`.lib`到工程根目录`x64/<Config>/`。用独立的`Source/Framework.sln`维护(只有Dependence/Core/Basic三个工程),和UE自动生成的`Forever.sln`完全解耦。
 - `Source/Basic`:**动态库工程**(`ConfigurationType=DynamicLibrary`),产出`Basic.dll`到同一个`x64/<Config>/`目录,但**不会**被`Forever.Build.cs`静态链接——它是内置的默认Mod集合,和`Forever_Mod/`下的第三方Mod地位完全相同,由`Config`/`ModLoader`在运行时扫描`Basic.dll`导出的`GetMod<Concept>`/`RegisterMod<Concept>`/`FinishMod<Concept>`符号加载。因此`Source/Basic`下的代码要遵守和Mod DLL相同的约束(只`#include` Dependence头文件、只链接`Dependence.lib`、不出现任何UE类型),不能反过来依赖`Source/Core`。
 - `Source/Forever`:UE Runtime模块,通过`Forever.Build.cs`的`PublicAdditionalLibraries`手动链接`Dependence.lib`/`Core.lib`,不链接也不需要链接`Basic`(它在运行时以dll形式被发现)。
-- `Source/Test`:测试。`Test/Mod`是`ModTest`(给mod作者用的mod自测程序,只依赖Dependence,不需要Core和UE);`Test/Core`是`CoreTest`(不带UE直接跑Core+真实mod dll,项目自己用);`Test/UE`是带画面的UE测试模块`ForeverTest`。前两个都在`Framework.sln`里,用法见`Source/Test/README.md`。
+- `Source/Test`:测试。`Test/Mod`是`ModTest`(给mod作者用的mod自测程序,只依赖Dependence,不需要Core和UE);`Test/Core`是`CoreTest`(不带UE直接跑Core+真实mod dll,项目自己用);`Test/UE`是带画面的UE测试模块`ForeverTest`。前两个不在`Framework.sln`里,各有自己的sln:`Source/Test/Core/CoreTest.sln`(CoreTest+FaultMod,带上Dependence/Core/Basic,编它会连同三个库一起编)、`Source/Test/Mod/ModTest.sln`(ModTest+Dependence,mod作者也用它);用法见`Source/Test/README.md`。
 - `Source/ForeverTools`:UE Editor模块,只在编辑器里存在的资产制作工具(给无界面的Python脚本调:建物理资产、把mod插件的内容目录挂进主工程编辑器),不依赖`Forever`模块,不进发行包,见`Source/ForeverTools/ForeverTools.md`。
 - **Core和Forever(UE)层不感知任何具体mod**:只处理所有mod共性的内容——通过`<Concept>Mod`基类的字段/虚方法、Factory注册的静态函数指针、脚本词汇表(Change/Event)和mod打交道,不出现具体mod的id、类型名或只对某个mod成立的分支;某个mod需要的新能力要抽象成所有mod都能用的共性接口再加进Dependence。
 - Mod(`Forever_Mod/`下各独立目录,以及`Source/Basic`本身)编译成不依赖UE运行时的纯Win32 DLL,源码级include Dependence头文件+链接`Dependence.lib`来继承`BuildingMod`等抽象基类,运行时被`LoadLibrary`/`GetProcAddress`加载。这是Dependence/Core必须保持engine-agnostic、Basic和Mod必须只依赖Dependence的根本原因。
@@ -136,11 +136,11 @@ Player相关的C++类(`ForeverCharacter`/`ForeverPlayerController`/`ForeverPlaye
 
 ## 9. 外部Mod插件(`Forever_Mod/*`)不在`Framework.sln`里,改公共头文件要记得单独重新编译
 
-`Forever_Mod/Empty`、`Forever_Mod/Test`、`Forever_Mod/Yuanshen`、`Forever_Mod/Wxdj`、`Forever_Mod/Tutorial`各自是独立的`.sln`工程,产出自己的DLL,运行时由`Config`/`ModLoader`按`config.json`的`dll_paths`扫描加载——它们`#include`和`Source/Basic`相同的`Dependence`头文件,但**不会**随`Framework.sln`的编译自动重新生成。修改任何`Source/Dependence`下的头文件(尤其是`<Concept>Mod`基类新增字段)后,除了重新编译`Framework.sln`,**必须额外手动编译这几个外部Mod工程**,否则它们的DLL仍然按旧的(更短的)结构体布局分配对象,Core之后按新布局读取这些对象会读到越界内存,容易表现成"看似随机但其实是读到了旧对象末尾之外的内存"的诡异崩溃或读数(实测复现过一次:一个被追加了新字段的`Mod`基类,某个外部Mod插件没跟着重新编译,导致该插件创建的实例在读取新字段时读出一个看起来合理却完全是垂悬数据的数字)。
+`Forever_Mod/Empty`、`Forever_Mod/Sample`、`Forever_Mod/Yuanshen`、`Forever_Mod/Wxdj`、`Forever_Mod/Tutorial`各自是独立的`.sln`工程,产出自己的DLL,运行时由`Config`/`ModLoader`按`config.json`的`dll_paths`扫描加载——它们`#include`和`Source/Basic`相同的`Dependence`头文件,但**不会**随`Framework.sln`的编译自动重新生成。修改任何`Source/Dependence`下的头文件(尤其是`<Concept>Mod`基类新增字段)后,除了重新编译`Framework.sln`,**必须额外手动编译这几个外部Mod工程**,否则它们的DLL仍然按旧的(更短的)结构体布局分配对象,Core之后按新布局读取这些对象会读到越界内存,容易表现成"看似随机但其实是读到了旧对象末尾之外的内存"的诡异崩溃或读数(实测复现过一次:一个被追加了新字段的`Mod`基类,某个外部Mod插件没跟着重新编译,导致该插件创建的实例在读取新字段时读出一个看起来合理却完全是垂悬数据的数字)。
 
 ```powershell
 & "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\amd64\MSBuild.exe" "<repo>\Forever_Mod\Empty\Cpp\Empty.sln" /p:Configuration=Release /p:Platform=x64 /m
-& "...\MSBuild.exe" "<repo>\Forever_Mod\Test\Cpp\Test.sln" /p:Configuration=Release /p:Platform=x64 /m
+& "...\MSBuild.exe" "<repo>\Forever_Mod\Sample\Cpp\Sample.sln" /p:Configuration=Release /p:Platform=x64 /m
 & "...\MSBuild.exe" "<repo>\Forever_Mod\Yuanshen\Cpp\Yuanshen.sln" /p:Configuration=Release /p:Platform=x64 /m
 & "...\MSBuild.exe" "<repo>\Forever_Mod\Wxdj\Cpp\Wxdj.sln" /p:Configuration=Release /p:Platform=x64 /m
 & "...\MSBuild.exe" "<repo>\Forever_Mod\Tutorial\Cpp\Tutorial.sln" /p:Configuration=Release /p:Platform=x64 /m

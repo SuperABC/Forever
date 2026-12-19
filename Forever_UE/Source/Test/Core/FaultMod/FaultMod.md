@@ -22,4 +22,4 @@ CoreTest fault 套件专用的 mod dll(2026-12-14)，只给测试用，不进任
 
 ## 构建
 
-在 `Framework.sln` 里(项目 `FaultMod`，依赖 Dependence)，`build.bat` 编 Framework.sln 时一起编。
+在 `Source/Test/Core/CoreTest.sln` 里(项目 `FaultMod`，依赖 Dependence)，`build.bat` 编 CoreTest.sln 时一起编。

@@ -21,4 +21,4 @@
 - 依赖：`Source/Dependence/<domain>/<concept>_mod.h`(继承对应`<Concept>Mod`)、
   `Source/Dependence/<domain>/<concept>_factory.h`(`basic.cpp`的`RegisterMod<Concept>`要用)。
 - 被谁依赖：不被任何代码静态`#include`/链接——`Basic.dll`只在运行时被`Config`/`ModLoader`
-  按符号名发现、加载，和`Forever_Mod/Test`、`Forever_Mod/Wxdj`等外部mod处于同一层级。
+  按符号名发现、加载，和`Forever_Mod/Sample`、`Forever_Mod/Wxdj`等外部mod处于同一层级。

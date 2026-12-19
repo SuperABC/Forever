@@ -1,7 +1,7 @@
-# 中型坦克(Test mod 的 vehicle_tank)：自己设计的二战后期~冷战初期风格，焊接车体 + 铸造圆弧炮塔，替换下载的 T-34-85。
+# 中型坦克(Sample mod 的 vehicle_tank)：自己设计的二战后期~冷战初期风格，焊接车体 + 铸造圆弧炮塔，替换下载的 T-34-85。
 #   SKM_Tank_Medium        骨骼网格。原点 = 车体中心在地面的投影，履带底 z=0，车头 +X，建模 +Y = 左(UE -Y)。
 #   SM_Tank_Medium_Lamps   灯罩(两个前大灯 Head、两个尾灯 Tail)，和车身同一个原点，由坦克蓝图当 Lamps 组件挂上。
-# 骨骼沿用 Forever_Mod/Test/UE/Test/Scripts/TANK.md 的约定(蓝图生成脚本按这些名字驱动)：
+# 骨骼沿用 Forever_Mod/Sample/UE/Sample/Scripts/TANK.md 的约定(蓝图生成脚本按这些名字驱动)：
 #   root
 #   ├ turret(座圈中心，绕 z 转) ─ gun(耳轴，绕 y 俯仰) ─ muzzle(炮口)
 #   │   └ seat_passenger_1/2/3(炮手、车长、装填手：跟炮塔转)
@@ -536,7 +536,7 @@ def turret(a, yaw=0.0, pitch=0.0):
 
 
 # ------------------------------------------------------------------ 登记
-@prop(NAME, "test_vehicle", keep_origin=True)
+@prop(NAME, "sample_vehicle", keep_origin=True)
 def tank(a, pose=(0.0, 0.0)):
     """中型坦克。pose=(炮塔方位角, 炮管仰角)度，只给预览核对转动用，导出时是 (0, 0)。"""
     turret(a, *pose)
@@ -546,7 +546,7 @@ def tank(a, pose=(0.0, 0.0)):
     RIG["built"] = tuple(pose) == (0.0, 0.0)
 
 
-@prop("SM_Tank_Medium_Lamps", "test_static", keep_origin=True, nanite=False)
+@prop("SM_Tank_Medium_Lamps", "sample_static", keep_origin=True, nanite=False)
 def tank_lamps(a):
     """灯罩：两个前大灯(Head)、两个尾灯(Tail)，嵌在车身的灯碗口里。"""
     a.no_hit()

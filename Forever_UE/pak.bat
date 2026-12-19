@@ -32,7 +32,7 @@ rem named "Forever" (matches Forever.uproject), not "Forever_UE" (just this repo
 rem -- FPaths::ProjectDir() resolves to <archive>\Windows\Forever\ in the packaged build.
 rem
 rem No separate link for Forever_Mod: NTFS junctions are transparent to ".." traversal, so
-rem config.json's own relative paths (e.g. "../../../Forever_Mod/Test/UE/Test") walk straight
+rem config.json's own relative paths (e.g. "../../../Forever_Mod/Sample/UE/Sample") walk straight
 rem through the Resource junction back into the real dev tree and find the real Forever_Mod
 rem on their own -- verified by testing with that link removed. The name "Forever_Mod" (and
 rem any future mod's location) therefore only needs to exist inside config.json; this script

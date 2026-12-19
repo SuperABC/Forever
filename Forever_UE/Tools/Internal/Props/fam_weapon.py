@@ -657,7 +657,7 @@ def sniper(a):
 
 
 # ------------------------------------------------------------------ 火箭筒、火箭弹
-@prop("SM_Weapon_Rpg", "test_static", keep_origin=True, nanite=False)   # Test mod 的武器：导入到它自己的插件(/Test/Model)
+@prop("SM_Weapon_Rpg", "sample_static", keep_origin=True, nanite=False)   # Sample mod 的武器：导入到它自己的插件(/Sample/Model)
 def rpg(a):
     """单兵火箭筒(自己设计)：两头通的发射筒、喇叭形尾喷口、带环槽的隔热木护套、击发握把和后握把。
     光学瞄具装在左侧支架上(橡胶眼罩，镜筒里有带距离刻度的分划)；机械瞄具(后表尺、前准星)折叠着趴在筒顶。原点在尾喷口端面中心。"""
@@ -752,7 +752,7 @@ def rpg(a):
     a.hit(0.0, 0.950, -0.036, 0.040, -0.100, 0.045)
 
 
-@prop("SM_Weapon_RpgRocket", "test_static", keep_origin=True)
+@prop("SM_Weapon_RpgRocket", "sample_static", keep_origin=True)
 def rpg_rocket(a):
     """火箭弹：引信、锥形战斗部(带一圈铜色带)、发动机段(前端一圈喷口座)、尾杆上折叠着的四片尾翼、尾部助推药筒。弹头朝+X，原点在几何中心。"""
     held(a)

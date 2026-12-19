@@ -135,7 +135,7 @@ $env:VEHICLE_WHEEL_RADIUS = "34.4"
 2. **导出网格**：`export_vehicle_meshes.py` 把各车在 UE 里的网格导出成 `Saved/VehicleLamps/<key>.fbx`(顶点就是车身本地坐标)，表里 `textures` 的贴图也导出(火车的自发光贴图)。
 3. **挑灯罩面**(普通 Python，依赖 Pillow)：`python make_lamp_mesh.py --explore <key> [--box=xmin,xmax,ymin,ymax,zmin,zmax]` 列材质和盒子里的零件，找灯在哪；写好规则后 `python make_lamp_mesh.py [key ...]` 生成 `Saved/VehicleLamps/<key>_lamps.json`。
 4. **建网格、配蓝图**：`set_vehicle_lights.py`。蓝图的事件图整张清空重建(原来只有蓝图自带的三个占位事件；有别的节点会停下不覆盖)，可重复跑。只给网格的车把灯罩并进网格：已经并过(网格里有 `Lamp` 开头的槽)会停下，要重做先 `git checkout --` 恢复那个网格资产。
-5. **坦克**(Test mod)：第 4 步只建灯罩网格 `/Test/T-34-85/Models/SM_T34_Lamps`，组件和事件在 `Forever_Mod/Test/UE/Test/Scripts/make_tank_blueprints.py` 里(它整张生成坦克的事件图)，接着在主工程里跑它；打包版要再跑 Test 迷你工程的 `pak.bat`。
+5. **坦克**(Sample mod)：第 4 步只建灯罩网格 `/Sample/T-34-85/Models/SM_T34_Lamps`，组件和事件在 `Forever_Mod/Sample/UE/Sample/Scripts/make_tank_blueprints.py` 里(它整张生成坦克的事件图)，接着在主工程里跑它；打包版要再跑 Sample 迷你工程的 `pak.bat`。
 
 ```powershell
 & "C:\Workspace\UE5\Engine\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "C:\Workspace\UE5\Projects\Forever\Forever_UE\Forever.uproject" -ExecutePythonScript="C:/Workspace/UE5/Projects/Forever/Forever_UE/Tools/Internal/VehicleRig/set_vehicle_lights.py" -unattended -stdout -FullStdOutLogOutput -nosplash

@@ -22,14 +22,14 @@
 建模要一个装了 bpy 的虚拟环境(只有生成资产时用，游戏不依赖)：
 
 ```powershell
-python -m venv C:\Workspace\bpy_env
+python -m venv Tools\Internal\bpy_env
 ```
 ```powershell
-C:\Workspace\bpy_env\Scripts\python.exe -m pip install --only-binary=:all: bpy==4.5.18 pillow
+Tools\Internal\bpy_env\Scripts\python.exe -m pip install --only-binary=:all: bpy==4.5.18 pillow
 ```
 
 1. 贴图(普通 Python，要 numpy 和 pillow)：`python textures.py <工作目录>/Texture`、`python prints.py <工作目录>/Texture`。改了某几套可以只写套名。
-2. 网格：设环境变量 `FURN_TEX=<工作目录>/Texture`(默认 `C:/Workspace/furn_work/Texture`)，用虚拟环境的 python 跑
+2. 网格：设环境变量 `FURN_TEX=<工作目录>/Texture`(默认本目录下的 `Texture`)，用虚拟环境的 python 跑
    `make_furniture.py <工作目录>/glb --header <Forever_UE>/Source/Basic/map/room_furniture_catalog.h`。
    只做几件：`--only Bed_,Sofa3_A`；看效果：`--preview <目录>`，加 `--hits` 另出一张叠着碰撞体的。尺寸表变了要重编 Basic。
 3. 导入：关掉编辑器，设 `FURNITURE_DIR=<工作目录>/glb`，跑 `import_furniture.py`(命令在文件头)。只导几件用 `FURNITURE_ONLY`，只改碰撞用 `FURNITURE_COLLISION_ONLY=1`。

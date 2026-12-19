@@ -1265,7 +1265,7 @@ private:
 
 
 // 在一件资产的位置生成一次特效(纯视觉)。asset可省略(=执行这个Change的脚本所属的资产，规则同PickAssetChange)，
-// 位置取这件资产在场景里的Actor；effect是特效蓝图类路径(表达式，如"/Test/Effect/BP_GrenadeExplosion")，
+// 位置取这件资产在场景里的Actor；effect是特效蓝图类路径(表达式，如"/Sample/Effect/BP_GrenadeExplosion")，
 // 留空=不生成任何特效，路径加载不出来也不生成(打一条Warning)；scale是整体缩放(表达式，留空=1)。
 class SpawnEffectChange : public Change {
 public:
@@ -1329,7 +1329,7 @@ private:
 };
 
 // 在场景里放一个蓝图Actor(通用，不限于火箭弹：以后任何"脚本在某处放一个东西"都用它)。actor是蓝图类路径(表达式，
-// 如"/Test/RPG7/Actor/BP_RPG7Rocket"，不含'.'自动补"_C")，加载不到不生成(打一条Warning)；position是"(x, y, z)"
+// 如"/Sample/RPG7/Actor/BP_RPG7Rocket"，不含'.'自动补"_C")，加载不到不生成(打一条Warning)；position是"(x, y, z)"
 // 表达式(如$$local.fire，必填，缺省/无效跳过)；direction同格式，Actor的+X轴朝向(如$$local.direction，留空=不旋转)；
 // scale整体缩放(表达式，留空=1)；speed初速度(表达式，UE单位/秒，留空=用蓝图里的值；只对带UProjectileMovementComponent的Actor有效)；
 // lifetime存活秒数(表达式，留空或<=0=不限，到时间自动销毁)。
@@ -1584,7 +1584,7 @@ const T* ChangeCast(const Change* change) {
 }
 
 // 在屏幕上显示一个mod插件里的界面蓝图(父类是主程序的UModWidget，见Forever/UI/ModWidget.md)。widget是蓝图类路径(表达式，
-// 如"/Test/T-34-85/UI/WBP_TankTestPanel"，不含'.'自动补"_C")，加载不到或不是UModWidget的子类就不显示(打一条Warning)。
+// 如"/Sample/T-34-85/UI/WBP_TankHud"，不含'.'自动补"_C")，加载不到或不是UModWidget的子类就不显示(打一条Warning)。
 // modal(表达式，留空=true)：true=独占(显示鼠标、键盘焦点给界面指定的控件)，false=只是叠在画面上(HUD那种，不碰输入)。
 // 这个界面"属于"执行这个Change的脚本：界面蓝图里调ApplyChange时$$self就是这个脚本。同一个类已经显示着就不重复开。
 // 只在UE层执行。

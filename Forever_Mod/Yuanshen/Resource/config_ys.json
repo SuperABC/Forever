@@ -67,7 +67,7 @@
    "dll_paths" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Wxdj/Cpp/x64/Release",
       "C:/Workspace/UE5/Projects/Forever/Forever_UE/x64/Release",
-      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Test/Cpp/x64/Release",
+      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Sample/Cpp/x64/Release",
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Yuanshen/Cpp/x64/Release",
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Empty/Cpp/x64/Release"
    ],
@@ -93,8 +93,8 @@
    "puzzle_mods" : [ "puzzle_tetris", "puzzle_empty --test true" ],
    "resource_paths" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Story",
-      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Test/UE/Test",
-      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Test/Resource",
+      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Sample/UE/Sample",
+      "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Sample/Resource",
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Yuanshen/UE/Yuanshen",
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Yuanshen/Resource",
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Wxdj/Resource",
@@ -141,7 +141,7 @@
    "scheduler_mods" : [ "scheduler_basic", "scheduler_empty --test true" ],
    "script_mods" : [
       "script_yuanshen",
-      "script_test",
+      "script_sample",
       "script_basic",
       "script_empty --test true"
    ],

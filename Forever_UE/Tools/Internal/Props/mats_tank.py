@@ -1,4 +1,4 @@
-# 中型坦克(fam_tank.py，Test mod)用到的新材质。橡胶(Rubber)、木柄(Oak)、灯罩(Head/Tail)用现成的。
+# 中型坦克(fam_tank.py，Sample mod)用到的新材质。橡胶(Rubber)、木柄(Oak)、灯罩(Head/Tail)用现成的。
 import os
 import sys
 

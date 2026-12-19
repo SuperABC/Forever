@@ -6,7 +6,7 @@ rem   quick (default): small map, few seeds, 3 months, 10s perf sample. full: 10
 rem   core: ModTest.exe on every mod dll under the config's dll_paths (unit tests, field checks, duplicate mod ids), then CoreTest.exe (no rendering).
 rem   ue:   Source/Test/UE module via -ForeverTest. Headless suites run with -nullrhi; perf and commute run in a window.
 rem   package: pak.bat (BuildCookRun: build+cook+stage+pak), then the packaged Forever.exe runs boot,components and traffic, started with the test config (mounts the mod paks). Part of "all" in full mode only (slow).
-rem   Build first: build.bat (or MSBuild Source\Framework.sln /t:CoreTest + UBT ForeverEditor)
+rem   Build first: build.bat (or MSBuild Source\Test\Core\CoreTest.sln + Source\Test\Mod\ModTest.sln + UBT ForeverEditor)
 
 set "ROOT=%~dp0..\.."
 set "MODE=%~1"
@@ -33,11 +33,11 @@ if "%WHICH%"=="ue" goto :ue
 if "%WHICH%"=="package" goto :package
 
 if not exist "%ROOT%\x64\Release\CoreTest.exe" (
-	echo CoreTest.exe not found, build Framework.sln first.
+	echo CoreTest.exe not found, build Source\Test\Core\CoreTest.sln first.
 	exit /b 2
 )
 if not exist "%ROOT%\x64\Release\ModTest.exe" (
-	echo ModTest.exe not found, build Framework.sln first.
+	echo ModTest.exe not found, build Source\Test\Mod\ModTest.sln first.
 	exit /b 2
 )
 echo ==== Mod pipeline: ModTest on all configured mod dlls ====

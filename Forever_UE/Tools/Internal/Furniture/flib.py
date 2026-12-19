@@ -16,7 +16,7 @@ from mathutils import Matrix, Quaternion, Vector, noise
 
 import materials
 
-TEX_DIR = os.environ.get("FURN_TEX", "C:/Workspace/furn_work/Texture")
+TEX_DIR = os.environ.get("FURN_TEX", os.path.join(os.path.dirname(os.path.abspath(__file__)), "Texture"))
 TEX_INFO = json.load(open(os.path.join(TEX_DIR, "textures.json")))
 PRINTS = json.load(open(os.path.join(TEX_DIR, "prints.json")))
 AXES = {"x": Vector((1, 0, 0)), "y": Vector((0, 1, 0)), "z": Vector((0, 0, 1))}

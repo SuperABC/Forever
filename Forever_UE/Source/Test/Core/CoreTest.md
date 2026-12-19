@@ -2,6 +2,7 @@
 
 ## 职责
 无画面的 Core 自动化测试程序(`x64/Release/CoreTest.exe`)，用法与套件说明见 `Source/Test/README.md`。
+工程是 `CoreTest.vcxproj`，在本目录的 `CoreTest.sln` 里(连同 Dependence/Core/Basic 和 `FaultMod`，编这个 sln 就把要测的库一起编了)。
 
 ## 文件分工
 - `main.cpp`：参数解析、套件表、子进程分发、汇总与退出码。

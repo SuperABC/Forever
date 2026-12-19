@@ -667,7 +667,7 @@ namespace {
 
 namespace {
 	// 短信(Core/player/sms.md)：SmsStore的会话分组/未读/回复规则/上限、receive_sms与党首事件的匹配和local字段、
-	// 手机用的sms post、player段存读逐字节一致，以及短信app的纯逻辑。send_sms的JSON解析由test.script在建世界时覆盖。
+	// 手机用的sms post、player段存读逐字节一致，以及短信app的纯逻辑。send_sms的JSON解析由sample.script在建世界时覆盖。
 	void CheckSms(TestWorld& world) {
 		TestRun& run = TestRun::Get();
 		{

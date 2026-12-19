@@ -24,10 +24,10 @@
 
 ```bash
 # 贴图(普通 python，需要 numpy、Pillow)；只重做几套就在后面写名字
-python surfaces.py C:/Workspace/furn_work/BTexture [Brick Marble ...]
-python preview.py C:/Workspace/furn_work/BTexture out.png
+python surfaces.py Texture [Brick Marble ...]
+python preview.py Texture out.png
 # 导入(关着编辑器)。BUILDING_PART=textures,materials,mesh 只做一部分，BUILDING_ONLY=材质名,... 只做几个
-BUILDING_TEX=C:/Workspace/furn_work/BTexture UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript=.../import_building.py -unattended
+UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript=.../import_building.py -unattended
 # 日志里要看到 BUILDING done ok
 ```
 

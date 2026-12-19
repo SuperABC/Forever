@@ -13,12 +13,13 @@
 | `fam_door.py` | 门 7 扇（骨骼网格，`/Game/Asset/Door`），见 `Source/Basic/map/door_style.md` |
 | `fam_window.py` | 窗 8 种（`/Game/Asset/Window`），见 `Source/Basic/map/window_style.md` |
 | `fam_plant.py` | 行道树、观赏树、作物、草共 16 种（`/Game/Asset/Vegetation`），见 `Source/Basic/map/plant_style.md` |
-| `fam_weapon.py` | 手枪、步枪、霰弹枪、狙击枪、相机、手雷、烟雾弹（`/Game/Asset/Weapon`）；火箭筒和火箭弹归 Test mod（`/Test/Model`） |
+| `fam_weapon.py` | 手枪、步枪、霰弹枪、狙击枪、相机、手雷、烟雾弹（`/Game/Asset/Weapon`）；火箭筒和火箭弹归 Sample mod（`/Sample/Model`） |
 | `fam_item.py` | 物品掉落模型 11 件（`/Game/Asset/Item`） |
 | `fam_car.py`、`fam_truck.py`、`fam_craft.py` | 私家车 3 款、卡车 5 款和公交、飞机/渔船/快艇/火车车厢（骨骼网格和灯罩网格，`/Game/Asset/Vehicle`） |
 | `fam_infra.py` | 铁轨 4 种、路灯、园区步道/车行道/门卫亭/道闸 |
-| `fam_tank.py`、`fam_landmark.py` | Test mod 的坦克和教堂（`/Test/Model`） |
+| `fam_tank.py`、`fam_landmark.py` | Sample mod 的坦克和教堂（`/Sample/Model`） |
 | `mats_*.py` | 各家族自己要的材质（颜色、玻璃、发光），`make_props.py` 和导入脚本都会自动读 |
+| `coplanar.py` | 查叠层：找不同部件之间同向、离得近、互相盖住的面（会闪烁），bpy 虚拟环境里跑：`TH=<门槛米> ONLY=<名字,...> ..\bpy_env\Scripts\python.exe coplanar.py -- <fam模块...>` |
 | `make_props.py` | 生成 glb 和 `props.json`（bpy 虚拟环境里跑）。骨骼网格在 `props.json` 里带骨骼位置、每根骨骼上部件的包围盒和插槽 |
 | `import_props.py` | 导入 UE：主材质、材质实例、静态网格、碰撞、插槽（跳过骨骼网格） |
 | `import_rigs.py` | 导入骨骼网格：骨架、物理资产（门：门扇跟随动画的盒 + 固定部分；载具：`rig_physics.py` 里的车身盒）、材质槽 |
@@ -28,11 +29,11 @@
 
 ## 步骤
 
-1. 网格：`set FURN_TEX=C:/Workspace/furn_work/Texture`，`C:\Workspace\bpy_env\Scripts\python.exe make_props.py <输出目录> [--only 名字或前缀] [--family fam_parts] [--preview <目录>]`。
+1. 网格：贴图目录`FURN_TEX`默认`Tools/Internal/Furniture/Texture`，`..\bpy_env\Scripts\python.exe make_props.py <输出目录> [--only 名字或前缀] [--family fam_parts] [--preview <目录>]`。
 2. 导入：关掉编辑器，`set PROPS_DIR=<输出目录>`，用 UE 命令行跑 `import_props.py`（命令在文件头），最后一行 `done ok` 才算成功。只导几件用 `PROPS_ONLY`。
 
 3. 骨骼网格（门、载具）：先跑 `import_props.py`（建材质，顺带导入同一批里的静态网格），再同样设 `PROPS_DIR` 跑 `import_rigs.py`。载具接着跑 `make_vehicle_actors.py`。
-4. Test mod 的类别（`test_static`、`test_vehicle`，路径以 `/Test` 开头）：加环境变量 `PROPS_PROJECT=test`，仍在主工程的编辑器里跑，脚本把 Test 插件的内容目录挂成 `/Test`；主材质、贴图、车灯材质在插件里另放一份（mod 的资产不能硬引用主程序的 `/Game` 资产）。
+4. Sample mod 的类别（`sample_static`、`sample_vehicle`，路径以 `/Sample` 开头）：加环境变量 `PROPS_PROJECT=sample`，仍在主工程的编辑器里跑，脚本把 Sample 插件的内容目录挂成 `/Sample`；主材质、贴图、车灯材质在插件里另放一份（mod 的资产不能硬引用主程序的 `/Game` 资产）。
 
 ## 约定
 

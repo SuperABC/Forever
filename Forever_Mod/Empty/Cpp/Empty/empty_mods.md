@@ -10,7 +10,7 @@
 - **占位mod不起作用要靠自己,Core不认它们的名字**:面积和权重是0就不会被选中,不要求任何组件就不会成立组织,不贴路就没有站点,什么都不排就没有线路,`showOnDesktop=false`就不上桌面。新加占位mod时照这个原则写,不要指望Core按`<concept>_empty`这个名字跳过它。
 - 其余占位的纯虚方法一律空实现,按接口约定的"失败/无结果"语义处理:`EmptyName`不调用`setResult`;`EmptyOrganization::GetRequirements`返回空表,`Society::Init`跳过它;`EmptyProduct`/`EmptyStorage`/`EmptyManufacture`/`EmptyRoute`/`EmptyStation`/`EmptyVehicle`的字段保持基类默认值。`EmptyVehicle::GetCategory`返回占位种类`"empty"`,不会被任何停车位选中。
 - `EmptyPuzzle`:`SetParam`记下剧情脚本`start_puzzle`传来的本次启动参数(与构造时的`config.json`参数不是一回事),`Loop`在左上角打印`param: ...`并永远返回`nullptr`(不结束),用来验证param在`Init`之前到达。`EmptyApp`四个回调全空，并把`showOnDesktop`设成false(不上手机桌面)。
-- `EmptyScript::WrapScript`是唯一带真实逻辑的占位:`AutoCopy`后用`FindLabel("control")`找到`PlaceHolderChange{label:"control"}`(如`Forever_Mod/Test/Resource/test.script`里`test_game_start`那个milestone的最后一项),向Core Post查询`"random citizen"`,把姓名写进成员`controlChange`,再原地替换`actionStack.back()`里的占位。`controlChange`是mod自己长期持有的成员,不会被delete,符合"mod塞进actionStack的指针必须由mod长期维护"的约定(见`script_mod.md`)。
+- `EmptyScript::WrapScript`是唯一带真实逻辑的占位:`AutoCopy`后用`FindLabel("control")`找到`PlaceHolderChange{label:"control"}`(如`Forever_Mod/Sample/Resource/sample.script`里`sample_game_start`那个milestone的最后一项),向Core Post查询`"random citizen"`,把姓名写进成员`controlChange`,再原地替换`actionStack.back()`里的占位。`controlChange`是mod自己长期持有的成员,不会被delete,符合"mod塞进actionStack的指针必须由mod长期维护"的约定(见`script_mod.md`)。
 
 - **`room_empty`自带component `component_empty`**(2026-12-09，`GetComponent()`，注册时交给RoomFactory)：建筑按tag分配、没抽到房间退化成`room_empty`又没给component时用它；所以`room_empty`存在依赖`component_empty`，启用`room_empty`的配置都要启用`component_empty`。
 

@@ -18,6 +18,8 @@ mod作者手里只有这些。它把mod dll加载进来，像游戏那样注册�
 
 ## 用法
 
+编译：本目录的`ModTest.sln`(只有ModTest和Dependence两个工程，Release x64，输出`Forever_UE/x64/Release/ModTest.exe`)。mod作者也用它编ModTest。
+
 ```
 ModTest <mod.dll|目录>... [--with <mod.dll|目录>]... [--config config.json] [--seed N] [--out 目录]
 ```

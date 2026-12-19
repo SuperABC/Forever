@@ -63,8 +63,8 @@ mod 在自己的 UE 插件里提供界面蓝图（HUD、面板、准星……）
 ## 怎么做一个界面蓝图
 
 - 父类选 `ModWidget`（在迷你工程或 SDK 工程里都能选到，它在预编译的 `Forever` 模块里）。
-- 自己的 mod 可以用脚本生成：主工程的 `unreal.ForeverWidgetTools`（`Source/ForeverTools/ForeverTools.md`"界面蓝图"），例子是 `Forever_Mod/Test/UE/Test/Scripts/make_tank_blueprints.py` 的 `make_widgets`。
-- 例子（Test mod 的坦克）：`/Test/T-34-85/UI/WBP_TankHud`（HUD，每帧读所有者的速度）、`WBP_TankCrosshair`（准星，没有逻辑）。独占界面(`bModal`、`initialFocus`)、`open_widget`/`close_widget` 目前没有 mod 在用(开发时用一个测试面板验证过，已删)。
+- 自己的 mod 可以用脚本生成：主工程的 `unreal.ForeverWidgetTools`（`Source/ForeverTools/ForeverTools.md`"界面蓝图"），例子是 `Forever_Mod/Sample/UE/Sample/Scripts/make_tank_blueprints.py` 的 `make_widgets`。
+- 例子（Sample mod 的坦克）：`/Sample/T-34-85/UI/WBP_TankHud`（HUD，每帧读所有者的速度）、`WBP_TankCrosshair`（准星，没有逻辑）。独占界面(`bModal`、`initialFocus`)、`open_widget`/`close_widget` 目前没有 mod 在用(开发时用一个测试面板验证过，已删)。
 
 ## 已知限制
 

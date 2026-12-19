@@ -18,7 +18,7 @@ class FOREVERTOOLS_API UForeverBlueprintTools : public UBlueprintFunctionLibrary
 	GENERATED_BODY()
 
 public:
-	// 取已有的蓝图，没有就新建一个父类是parentClass的。assetPath是包路径(如/Test/T-34-85/Actor/BP_TankElement)。
+	// 取已有的蓝图，没有就新建一个父类是parentClass的。assetPath是包路径(如/Sample/T-34-85/Actor/BP_TankElement)。
 	// 已有蓝图的父类和parentClass不一样时返回nullptr并打Error(不改父类)。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
 	static UBlueprint* GetOrCreateBlueprint(const FString& assetPath, UClass* parentClass);

@@ -12,7 +12,7 @@
 
 - **不依赖 `Forever` 模块，也不链接 Core/Dependence**：这里只做资产层面的事，不碰城市模拟内核。
 - **Python 里的名字**：类 `unreal.ForeverAssetTools`，函数和属性是蛇形命名(`mount_content`、`build_box_physics_asset`、`unreal.ForeverBoxBody` 的 `bone`/`center`/`half_extent`/`follow_animation`)。
-- **`MountContent(rootPath, contentDir)`**：把磁盘上的一个内容目录挂成内容根路径(`FPackageName::RegisterMountPoint`)并扫描资产。用途是**在主工程的编辑器里制作、保存 mod 插件里的资产**：主工程有全部 C++ 类(载具基类等)，mod 的迷你工程没有。例如 `("/Test/", ".../Forever_Mod/Test/UE/Test/Plugins/Test/Content")`，之后脚本里 `/Test/...` 的资产可以正常加载和存盘，存到的就是插件目录。只在这次编辑器进程里有效。游戏运行时的挂载是 `UForeverModSubsystem::MountModContent` 做的，和这里无关。
+- **`MountContent(rootPath, contentDir)`**：把磁盘上的一个内容目录挂成内容根路径(`FPackageName::RegisterMountPoint`)并扫描资产。用途是**在主工程的编辑器里制作、保存 mod 插件里的资产**：主工程有全部 C++ 类(载具基类等)，mod 的迷你工程没有。例如 `("/Sample/", ".../Forever_Mod/Sample/UE/Sample/Plugins/Sample/Content")`，之后脚本里 `/Sample/...` 的资产可以正常加载和存盘，存到的就是插件目录。只在这次编辑器进程里有效。游戏运行时的挂载是 `UForeverModSubsystem::MountModContent` 做的，和这里无关。
 - **`BuildBoxPhysicsAsset(mesh, assetPath, boxes)`**：给骨骼网格建一个只由盒体组成的物理资产并设成它的物理资产。Python 改不了物理资产的碰撞体列表(`SkeletalBodySetups` 没暴露)，所以放在这里。
   - 每条 `FForeverBoxBody` 一个盒子；一根骨骼只有一个 body，同一骨骼上的多个盒子都加进这个 body(只在第一次清空旧的；2026-12-18 修了每个盒子都把前面的清掉、只剩最后一个的 bug，船的重心因此落在船尾翻船、飞机只剩平尾碰撞)。盒子：`bone`、`center`/`halfExtent`(骨骼网格的组件空间，即参考姿势下的模型坐标，盒体的边和模型 xyz 轴对齐；函数内部换算到骨骼局部，骨骼在参考姿势下带旋转也对)、`bFollowAnimation`。
   - `bFollowAnimation=true` → `PhysType_Kinematic`：不参与模拟，每帧跟着骨骼的动画姿势走(炮塔、机械臂)；`false` → `PhysType_Default`：参与模拟(根骨上的车体)。
@@ -20,7 +20,7 @@
   - `assetPath` 已存在就原地清空重建，引用它的蓝图不受影响。物理资产和骨骼网格两个包都会存盘。失败返回空并打 `LogForeverTools` 的 Error。
   - 用到 `FPhysicsAssetUtils::CreateNewBody`(引擎的 `PhysicsUtilities` 模块)。
 - **资产内部的对象**(`ListSubobjects`/`DumpSubobject`/`SetSubobjectProperty`，2026-12-10)：Niagara 系统里的发射器、模块、渲染器这类对象 Python 的接口够不着。这三个函数按"相对资产所在包的路径"(如 `NS_Exhaust:Fountain_1.NiagaraStatelessModule_InitializeParticle_0`)列出它们、读全部可编辑属性、改一个属性(值是属性的文本写法，结构体可以只写要改的成员)。改属性走 `PreEditChange`/`PostEditChangeProperty` 并标脏，存盘由调用方做。
-  - 用途：**从引擎模板复制一份资产，再用脚本改参数**。坦克的排气烟和爆炸火球就是引擎的 `FountainLightweight`(轻量/无状态发射器)各复制一份，再改生成速率、寿命、粒子大小、颜色、速度、重力(`Forever_Mod/Test/UE/Test/Scripts/make_tank_blueprints.py` 的 `tune_niagara`)。
+  - 用途：**从引擎模板复制一份资产，再用脚本改参数**。坦克的排气烟和爆炸火球就是引擎的 `FountainLightweight`(轻量/无状态发射器)各复制一份，再改生成速率、寿命、粒子大小、颜色、速度、重力(`Forever_Mod/Sample/UE/Sample/Scripts/make_tank_blueprints.py` 的 `tune_niagara`)。
   - 轻量发射器的"分布"类属性里 `Min`/`Max`(运行时用)和 `ChannelConstantsAndRanges`(编辑器界面用)是两份数据，要写成一致的。普通发射器的参数在编译出来的脚本里，这三个函数改不到。
   - **这个工程场景曝光很高**(白天上万尼特)：引擎模板里亮度为 1 的粒子在画面里是又小又暗的点，几乎看不见。发光的特效颜色值要给到上万，烟这类暗的给几十。
 
@@ -54,7 +54,7 @@ UE 自带的 Python 接口能建蓝图、改类默认值，但**不能往事件�
 - **节点标题随编辑器语言变**(`dump_event_graph` 在中文环境下事件/分支是中文)，脚本里核对导出文本时只比对函数名、默认值和连线。
 - **引擎自带函数的节点标题是本地化的**(中文编辑器里 `IgnoreActorWhenMoving` 显示成"移动时忽略actor")，主程序自己的函数显示原名。
 - **实例**：`make_tank_blueprints.py` 里的 `Graph` 类是在这些函数上包的一层(值写成 `(节点, 引脚)` 就是连线，否则是默认值)，坦克蓝图 240 个节点全是它生成的，照着写新蓝图最快。
-- **自检**：`Forever_Mod/Test/UE/Test/Scripts/check_blueprint_tools.py` 在迷你工程里生成一个父类是 `AVehicleElement` 的蓝图，把每种节点用一遍并核对结果，改了这个工具之后在主工程的编辑器里跑它。
+- **自检**：`Forever_Mod/Sample/UE/Sample/Scripts/check_blueprint_tools.py` 在迷你工程里生成一个父类是 `AVehicleElement` 的蓝图，把每种节点用一遍并核对结果，改了这个工具之后在主工程的编辑器里跑它。
 
 ## 界面蓝图(`UForeverWidgetTools`，2026-12-10)
 
@@ -76,4 +76,4 @@ UE 自带的 Python 接口能建蓝图、改类默认值，但**不能往事件�
 ## 依赖关系
 
 - 依赖：引擎的 `UMG`、`UMGEditor`(界面蓝图)、`UnrealEd`、`AssetRegistry`、`PhysicsCore`、`PhysicsUtilities`、`BlueprintGraph`、`KismetCompiler`。
-- 被谁依赖：`Forever_Mod/Test/UE/Test/Scripts/make_tank_physics.py`(坦克的三盒体物理资产)、`make_tank_blueprints.py`(坦克的全部蓝图和特效)、`check_blueprint_tools.py`(节点图工具自检)。
+- 被谁依赖：`Forever_Mod/Sample/UE/Sample/Scripts/make_tank_physics.py`(坦克的三盒体物理资产)、`make_tank_blueprints.py`(坦克的全部蓝图和特效)、`check_blueprint_tools.py`(节点图工具自检)。

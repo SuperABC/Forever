@@ -27,7 +27,7 @@
 
 ## 蓝图制作(UE5.7)
 
-现在的飞机蓝图不用手工做：`/Game/Asset/Vehicle/Actor/BP_Plane_Prop`(网格`SKM_Plane_Prop`，双发螺旋桨，骨骼`Phys_Wheel_Nose/L/R`、`Propeller_L/R`)是`Tools/Internal/Props/make_vehicle_actors.py`从同类蓝图复制后换网格生成的(网格是自己建的，`import_rigs.py`导入)。下面的步骤是原理说明，自己做新飞机时参照(不要用`/Test/Airplane`，那是独立mod插件的内容)。
+现在的飞机蓝图不用手工做：`/Game/Asset/Vehicle/Actor/BP_Plane_Prop`(网格`SKM_Plane_Prop`，双发螺旋桨，骨骼`Phys_Wheel_Nose/L/R`、`Propeller_L/R`)是`Tools/Internal/Props/make_vehicle_actors.py`从同类蓝图复制后换网格生成的(网格是自己建的，`import_rigs.py`导入)。下面的步骤是原理说明，自己做新飞机时参照(不要用`/Sample/Airplane`，那是独立mod插件的内容)。
 1. 静态网格确认Nanite关闭，机头原本朝+Y；Modeling Mode→Xform→Transform烘焙：Rotation Z=-90、Uniform Scale=0.15(和路线飞机一致)，Accept。
 2. 右键静态网格→Convert to Skeletal Mesh(Skeleton选Create New，Root在包围盒中心)。
 3. 骨骼网格里启用Editing Tools，选Root按Ctrl+N新建三根骨并F2改名：`Phys_Wheel_Nose`、`Phys_Wheel_L`、`Phys_Wheel_R`，用Gizmo移到轮心(不刷权重也行，只是轮子模型不会转)。

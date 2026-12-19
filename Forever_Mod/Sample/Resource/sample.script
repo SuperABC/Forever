@@ -1,0 +1,119 @@
+{
+	"milestones": [
+		{
+			"milestone": "sample_game_start",
+			"triggers": [ { "type": "game_start" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "global_setting", "setting": "time_flow_ratio", "value": "1" },
+				// 开局装备(原来写在UE的AForeverCharacter::PossessedBy里)。必须排在control前面：占有角色时会激活肩膀上的武器。
+				// 背包先给，后面没写slot的都自动进背包；手枪/步枪直接挂左/右肩。资产mod没启用的那一项只打一条警告。
+				{ "type": "grant_asset", "asset_type": "\"asset_container\"", "slot": "\"back\"" },
+				{ "type": "grant_asset", "asset_type": "\"asset_pistol\"", "slot": "\"leftShoulder\"" },
+				{ "type": "grant_asset", "asset_type": "\"asset_rifle\"", "slot": "\"rightShoulder\"" },
+				{ "type": "grant_asset", "asset_type": "\"asset_ammo_pistol\"", "count": "120" },
+				{ "type": "grant_asset", "asset_type": "\"asset_ammo_rifle\"", "count": "120" },
+				{ "type": "grant_asset", "asset_type": "\"asset_shotgun\"" },
+				{ "type": "grant_asset", "asset_type": "\"asset_ammo_shotgun\"", "count": "120" },
+				{ "type": "grant_asset", "asset_type": "\"asset_sniper\"" },
+				{ "type": "grant_asset", "asset_type": "\"asset_ammo_sniper\"", "count": "120" },
+				{ "type": "grant_asset", "asset_type": "\"asset_rpg\"" },
+				{ "type": "grant_asset", "asset_type": "\"asset_ammo_rpg\"", "count": "10" },
+				{ "type": "grant_asset", "asset_type": "\"asset_camera\"" },
+				{ "type": "grant_asset", "asset_type": "\"asset_grenade\"", "count": "10" },
+				{ "type": "grant_asset", "asset_type": "\"asset_smoke_grenade\"", "count": "10" },
+				{ "type": "place_holder", "label": "control" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			// 玩家死亡：死亡计数器加一(没设过的变量读出来是0)。
+			"milestone": "sample_player_decease",
+			"triggers": [ { "type": "player_decease" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "set_value", "variable": "self.user.death_count", "value": "$$self.user.death_count + 1" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			// 玩家复活(继续游戏跳完时间之后)：后台对话报这是第几次死亡。
+			"milestone": "sample_player_revive",
+			"triggers": [ { "type": "player_revive" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [],
+			"dialogs": [
+				{
+					"list": [
+						{ "speaker": "$$local.name", "content": "\"这是我第\" + $$self.user.death_count + \"次死亡\"", "background": 4 }
+					]
+				}
+			],
+			"subsequences": []
+		},
+		{
+			// 短信测试：新当选的党首(不是玩家自己)给玩家发短信，带两个回复选项。
+			"milestone": "sample_leader_elected",
+			"triggers": [ { "type": "party_leader_elected", "condition": "$$local.name != $$system.player.name" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{
+					"type": "send_sms", "from": "$$local.name", "to": "$$system.player.name",
+					"content": "\"我当选\" + $$local.party_name + \"党首了\"",
+					"options": [ "\"恭喜\"", "\"无所谓\"" ], "label": "\"leader\""
+				}
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			// 短信测试：被换下/离城的党首(不是玩家自己)给玩家发短信，不带选项(没有后续receive_sms)。死了的不发。
+			"milestone": "sample_leader_ended",
+			"triggers": [ { "type": "party_leader_ended", "condition": "$$local.reason != \"dead\" && $$local.name != $$system.player.name" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{
+					"type": "send_sms", "from": "$$local.name", "to": "$$system.player.name",
+					"content": "\"我不再是\" + $$local.party_name + \"的党首了\"", "label": "\"leader_end\""
+				}
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			// 短信测试：玩家回复了党首的短信(上面sample_leader_elected发的)，后台对话说一句收到了什么。
+			"milestone": "sample_sms_reply",
+			"triggers": [ { "type": "receive_sms", "label": "\"leader\"" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [],
+			"dialogs": [
+				{
+					"list": [
+						{ "speaker": "$$local.to", "content": "\"收到你的回复「\" + $$local.content + \"」\"", "background": 4 }
+					]
+				}
+			],
+			"subsequences": []
+		}
+	]
+}

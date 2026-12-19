@@ -5,7 +5,7 @@
 #                   HIDE_FRAMES 帧后恢复)，屏幕全白再渐隐(快门闪白，FLASH_SECONDS 秒)
 # 每个 HUD 都有：右上角"弹夹 / 备弹"(右下角是手机)，屏幕中下方的换弹进度条(只在换弹时显示)，准星层(只在瞄准时显示)。
 # 圆环、瞄准镜这种曲线图形用纯 Python 写 PNG(不依赖 PIL)，导入成 UI 贴图放在 Texture/ 下；直线准星直接用纯色 Image 控件拼。
-# Test 工程的火箭筒 HUD(Forever_Mod/Test/UE/Test/Scripts/make_rpg_hud.py)import 本文件复用 build_hud / write_png / import_texture。
+# Sample 工程的火箭筒 HUD(Forever_Mod/Sample/UE/Sample/Scripts/make_rpg_hud.py)import 本文件复用 build_hud / write_png / import_texture。
 #
 # 在主工程编辑器里跑(要用主程序的类和 ForeverTools 模块)，编辑器要关着：
 #   UnrealEditor-Cmd.exe <Forever_UE/Forever.uproject> -ExecutePythonScript="<本文件绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash

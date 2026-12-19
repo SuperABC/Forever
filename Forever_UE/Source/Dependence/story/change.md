@@ -223,10 +223,10 @@ UE层`UForeverTrafficFrameworkComponent::ToggleRouteWatch`执行(路径来源：
 
 ## spawn_actor（2026-11-18）
 
-- `spawn_actor`(`actor`、`position`、`direction`、`scale`，都是表达式)：在场景里放一个**蓝图Actor**，通用的"脚本在某处放一个东西"。`actor`是蓝图类路径(如`"\"/Test/RPG7/Actor/BP_RPG7Rocket\""`，不含`.`自动补`_C`)，加载不到不生成并打Warning；
+- `spawn_actor`(`actor`、`position`、`direction`、`scale`，都是表达式)：在场景里放一个**蓝图Actor**，通用的"脚本在某处放一个东西"。`actor`是蓝图类路径(如`"\"/Sample/RPG7/Actor/BP_RPG7Rocket\""`，不含`.`自动补`_C`)，加载不到不生成并打Warning；
   `position`必填(`"(x, y, z)"`表达式，如`$$local.fire`)；`direction`是Actor+X轴朝向(如`$$local.direction`)，留空=不旋转；`scale`空=1。
   生成的Actor**属于执行这个Change的脚本**(UE层`RegisterActorOwner`，Actor上不挂任何东西)：它或它的蓝图之后调`UForeverChangeLibrary::ApplyChange`时`$$self`就是这个脚本，`SendScriptEvent`发的`actor_event`也发回这个脚本。`Instigator`是触发这次执行的Actor(载具脚本响应载具动作=这辆车；蓝图调`ApplyChange`=那个Actor或它的Instigator)，没有就是玩家当前操控的Pawn。可选字段(2026-12-10)：`speed`初速度(UE单位/秒，只对带`UProjectileMovementComponent`的Actor有效，留空=用蓝图里的值)、`lifetime`存活秒数(留空或<=0=不限)。
-  UE层执行：`UForeverStoryFrameworkComponent::ApplySpawnActor`。用法见`Forever_Mod/Test/Resource/weapon_rpg.script`(`weapon_fire`→`spawn_actor`火箭弹)。
+  UE层执行：`UForeverStoryFrameworkComponent::ApplySpawnActor`。用法见`Forever_Mod/Sample/Resource/weapon_rpg.script`(`weapon_fire`→`spawn_actor`火箭弹)。
 
 ## sound_effect（2026-11-18）
 
@@ -239,7 +239,7 @@ UE层`UForeverTrafficFrameworkComponent::ToggleRouteWatch`执行(路径来源：
 
 - `spawn_effect`(`effect`、`scale`、`asset`、`position`、`normal`，都是表达式、都可省略)：生成一次爆炸类特效(纯视觉)。位置：`position`非空时按`"(x, y, z)"`字符串解析(如`$$local.hit`)；**`effect`可以是任意Actor类**(2026-12-10)：主程序`AForeverExplosionEffect`的蓝图子类照旧(只换参数，带镜头震动)；别的Actor类(比如mod里只带一个Niagara组件的Actor)就在该位置生成，+Z朝`normal`，按`scale`缩放，不加镜头震动，之后怎么播、什么时候销毁是它自己的事。生成的Actor同样属于执行这个Change的脚本(规则同`spawn_actor`)。
   留空时取`asset`(缺省=执行脚本所属资产，同`pick_asset`)的场景Actor位置，没有Actor(已被捡进背包/已销毁)打Warning不生成。**没有场景实体的脚本(武器脚本)必须填`position`**。
-  `normal`同格式，是特效朝向(冲击波环贴着这个面)，留空=朝上。`effect`是特效**蓝图类路径**(如`"\"/Test/Effect/BP_GrenadeExplosion\""`)，**没有默认特效**：留空=什么都不生成；指定了路径但加载不到=不生成并打一条Warning；`scale`整体缩放，空=1。
+  `normal`同格式，是特效朝向(冲击波环贴着这个面)，留空=朝上。`effect`是特效**蓝图类路径**(如`"\"/Sample/Effect/BP_GrenadeExplosion\""`)，**没有默认特效**：留空=什么都不生成；指定了路径但加载不到=不生成并打一条Warning；`scale`整体缩放，空=1。
   特效蓝图的父类是主程序里的`AForeverExplosionEffect`、只覆盖参数，所以特效可以完全放在mod的UE工程plugin里，见`Forever_Mod/README.md`"用mod提供特效蓝图"。UE层执行：`UForeverAssetFrameworkComponent::ApplySpawnEffect`。
 - `destroy_asset`(`asset`可省略=自己)：销毁**地上**(房间根或`Player::worldAssets`)的资产——场景Actor和Asset本体都删，Asset的脚本随之消失，它名下的计时器到时按键查不到会自动丢弃。身上/背包/容器里的不处理(打Warning)。
   **延迟销毁**：执行时只隐藏Actor、关碰撞并登记名字，真正销毁在`AForeverFrameworkActor::Tick`末尾的`FlushPendingDestroy`——同一个里程碑里后面的Change还要用这件资产脚本(`context.self`)，立刻delete会悬垂。
@@ -338,7 +338,7 @@ UE层`AForeverFrameworkActor::ApplyTeleportPlayer`执行。
 
 ## open_widget / close_widget（2026-12-10）
 
-- `open_widget`(`widget`必填、`modal`可省略，都是表达式)：在屏幕上显示一个**mod插件里的界面蓝图**。`widget`是蓝图类路径(如`"\"/Test/T-34-85/UI/WBP_TankTestPanel\""`，不含`.`自动补`_C`，写法同`spawn_actor`)，蓝图的父类必须是主程序的`UModWidget`(`Forever/UI/ModWidget.md`)；加载不到或父类不对=不显示并打一条Warning。
+- `open_widget`(`widget`必填、`modal`可省略，都是表达式)：在屏幕上显示一个**mod插件里的界面蓝图**。`widget`是蓝图类路径(如`"\"/Sample/T-34-85/UI/WBP_TankHud\""`，不含`.`自动补`_C`，写法同`spawn_actor`)，蓝图的父类必须是主程序的`UModWidget`(`Forever/UI/ModWidget.md`)；加载不到或父类不对=不显示并打一条Warning。
   `modal`：留空或true=独占(显示鼠标、键盘焦点给界面自己指定的控件)；false=只叠在画面上，不碰输入(HUD那种)。
   这个界面**属于执行这个Change的脚本**：界面蓝图里调`ApplyChange`时`$$self`就是这个脚本。同一个类已经显示着就不重复开。
 - `close_widget`(`widget`必填)：把这个类正显示着的界面全部关掉(不管是脚本还是蓝图打开的)；没显示着就什么都不做。

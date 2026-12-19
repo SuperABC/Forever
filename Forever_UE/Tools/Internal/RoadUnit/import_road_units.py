@@ -20,7 +20,7 @@ MESH_DIR, MATERIAL_DIR, TEMP = ROOT + "/Mesh", ROOT + "/Material", ROOT + "/_imp
 BTEX = "/Game/Asset/Building/Texture"
 SRC = os.environ.get("ROAD_UNIT_DIR", ".")
 catalog = json.load(open(os.path.join(SRC, "road_units.json"), encoding="utf-8"))
-info = json.load(open(os.path.join(os.environ.get("BUILDING_TEX", "C:/Workspace/furn_work/BTexture"), "surfaces.json"), encoding="utf-8"))
+info = json.load(open(os.path.join(os.environ.get("BUILDING_TEX", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Building", "Texture")), "surfaces.json"), encoding="utf-8"))
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()

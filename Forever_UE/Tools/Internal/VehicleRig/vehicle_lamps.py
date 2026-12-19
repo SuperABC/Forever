@@ -3,7 +3,7 @@
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))  # Forever_UE
-TEST_CONTENT = os.path.abspath(os.path.join(ROOT, "..", "Forever_Mod", "Test", "UE", "Test", "Plugins", "Test", "Content")).replace("\\", "/")
+SAMPLE_CONTENT = os.path.abspath(os.path.join(ROOT, "..", "Forever_Mod", "Sample", "UE", "Sample", "Plugins", "Sample", "Content")).replace("\\", "/")
 
 
 def out_dir():
@@ -15,7 +15,7 @@ def out_dir():
 #   lamp_mesh：灯罩静态网格放哪(有蓝图的车)。
 #   lamps：从原模型里挑灯罩面的规则，按顺序挑，挑过的面不重复(规则字段见 make_lamp_mesh.py 的 select)。slot = Head/Tail/Red/Green。
 #   spots：真实光源(SpotLight，挂 CarMesh)：name、location(车身坐标 cm)、pitch/yaw(度)，可选 intensity(坎德拉)/radius/inner/outer/color。
-#   graph_elsewhere：组件和事件不由 set_vehicle_lights.py 加(坦克的事件图由 Test 的 make_tank_blueprints.py 整张生成)。
+#   graph_elsewhere：组件和事件不由 set_vehicle_lights.py 加(坦克的事件图由 Sample 的 make_tank_blueprints.py 整张生成)。
 # 坐标是 UE 的车身本地坐标(cm，车头 +X、右 +Y、上 +Z)，用 make_lamp_mesh.py --explore 找。
 HEADLIGHT = {"intensity": 3000.0, "radius": 3000.0, "inner": 15.0, "outer": 35.0, "pitch": -5.0}
 
@@ -112,9 +112,9 @@ VEHICLES = {
         "spots": [dict(HEADLIGHT, name="SearchLight", location=(135.0, 0.0, 425.0), intensity=8000.0, radius=6000.0, outer=30.0, pitch=-8.0)],
     },
     "tank": {
-        "blueprint": "/Test/T-34-85/Actor/BP_TankElement",
-        "lamp_mesh": "/Test/T-34-85/Models/SM_T34_Lamps",
-        "graph_elsewhere": "Forever_Mod/Test/UE/Test/Scripts/make_tank_blueprints.py",
+        "blueprint": "/Sample/T-34-85/Actor/BP_TankElement",
+        "lamp_mesh": "/Sample/T-34-85/Models/SM_T34_Lamps",
+        "graph_elsewhere": "Forever_Mod/Sample/UE/Sample/Scripts/make_tank_blueprints.py",
         "lamps": [
             # 前装甲上左右两个大灯，只取朝前的那面
             {"slot": "Head", "material": "M_T34_Detail", "box": [165, 200, -65, -38, 88, 118], "facing": [1, 0, 0], "facing_min": 0.6},

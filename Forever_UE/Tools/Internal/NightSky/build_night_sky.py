@@ -20,7 +20,7 @@ import os
 
 import unreal
 
-SRC = os.environ.get("NIGHT_SKY_DIR", "C:/Workspace/furn_work/nightsky")
+SRC = os.environ.get("NIGHT_SKY_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "Texture"))
 ROOT = "/Game/Asset/Sky"
 TEX = ROOT + "/Texture"
 MAT = ROOT + "/Material/M_NightSky"

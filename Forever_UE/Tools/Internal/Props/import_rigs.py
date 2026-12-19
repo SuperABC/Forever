@@ -25,10 +25,10 @@ sys.path.insert(0, HERE)
 import kinds  # noqa: E402
 from rig_physics import PHYSICS  # noqa: E402
 
-# Test mod 的类别(路径以 /Test 开头)：把它的插件内容目录挂进主工程编辑器(同 import_props.py 的 PROPS_PROJECT=test)。
-if os.environ.get("PROPS_PROJECT", "") == "test":
-    unreal.ForeverAssetTools.mount_content("/Test/", os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "Forever_Mod", "Test", "UE", "Test", "Plugins", "Test", "Content")).replace("\\", "/"))
-    kinds.EXISTING = {k: v.replace("/Game/Asset/Vehicle/Material/", "/Test/Model/Material/") for k, v in kinds.EXISTING.items()}
+# Sample mod 的类别(路径以 /Sample 开头)：把它的插件内容目录挂进主工程编辑器(同 import_props.py 的 PROPS_PROJECT=sample)。
+if os.environ.get("PROPS_PROJECT", "") == "sample":
+    unreal.ForeverAssetTools.mount_content("/Sample/", os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "Forever_Mod", "Sample", "UE", "Sample", "Plugins", "Sample", "Content")).replace("\\", "/"))
+    kinds.EXISTING = {k: v.replace("/Game/Asset/Vehicle/Material/", "/Sample/Model/Material/") for k, v in kinds.EXISTING.items()}
 
 sys.modules["props"] = kinds
 for _f in sorted(os.listdir(HERE)):
