@@ -61,6 +61,35 @@ def plant_weights(ob):
     mesh.color_attributes["Col"].data.foreach_set("color", col.reshape(-1))
 
 
+def tree_data(ob):
+    """树(treelib.py)：把建模时记在顶点上的风摆数据写进顶点色 G(枝权重)、B(垂条权重)、A(枝相位)，叶片换成朝树冠外的统一法线；
+    返回每个面角的第二套 UV = (叶权重, 叶相位)。R 仍是烘出来的遮蔽。"""
+    import numpy as np
+    mesh = ob.data
+    n, nv = len(mesh.loops), len(mesh.vertices)
+    li = np.empty(n, np.int32)
+    mesh.loops.foreach_get("vertex_index", li)
+
+    def grab(name, width=1):
+        x = np.zeros(nv * width, np.float32)
+        if name in mesh.attributes:
+            mesh.attributes[name].data.foreach_get("vector" if width == 3 else "value", x)
+        return x.reshape(-1, width) if width > 1 else x
+    col = np.empty(n * 4, np.float32)
+    mesh.color_attributes["Col"].data.foreach_get("color", col)
+    col = col.reshape(-1, 4)
+    col[:, 1], col[:, 2], col[:, 3] = np.clip(grab("wb")[li], 0, 1), np.clip(grab("wh")[li], 0, 1), np.clip(grab("wp")[li], 0, 1)
+    mesh.color_attributes["Col"].data.foreach_set("color", col.reshape(-1))
+    cn = grab("cn", 3)[li]
+    has = np.linalg.norm(cn, axis=1) > 0.5
+    nrm = np.empty(n * 3, np.float32)
+    mesh.corner_normals.foreach_get("vector", nrm)
+    nrm = nrm.reshape(-1, 3)
+    nrm[has] = cn[has]
+    mesh.normals_split_custom_set(nrm.tolist())
+    return np.stack([grab("lw")[li], grab("lp")[li]], 1)
+
+
 def joint_bounds(ob, a):
     """每根骨骼上绑的面的包围盒(UE轴向，米)：{骨骼名: [min3, max3]}，导入时给门扇做碰撞、核对用。"""
     import numpy as np
@@ -129,12 +158,13 @@ def main():
                 lo, hi, hits = to_unit(ob, hits, size)
             if props.KINDS[meta["kind"]]["master"] == "foliage":
                 plant_weights(ob)
+            uv1 = tree_data(ob) if props.KINDS[meta["kind"]]["master"] == "tree" else None
             skeletal = props.KINDS[meta["kind"]].get("skeletal", False)
             bone_bounds = joint_bounds(ob, a) if skeletal else {}
             assert skeletal or len(a.joints) == 1, name + ": joints on a static mesh (use a skeletal kind)"
             pack = (assigner, packed.PACKED_SLOT) if props.KINDS[meta["kind"]].get("packed") else None
             pack_area = {}
-            used, tris = flib.export_glb(ob, os.path.join(out, name + ".glb"), a.mats, a.joints_out if skeletal else None, pack, pack_area)
+            used, tris = flib.export_glb(ob, os.path.join(out, name + ".glb"), a.mats, a.joints_out if skeletal else None, pack, pack_area, uv1=uv1)
             assigner.commit()
         except Exception:
             traceback.print_exc()

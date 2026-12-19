@@ -13,6 +13,8 @@ KINDS = {
     "door": dict(folder="/Game/Asset/Door", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_", skeletal=True),
     "window": dict(folder="/Game/Asset/Window", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_"),
     "plant": dict(folder="/Game/Asset/Vegetation", mesh="/Mesh", material="/Material", master="foliage", prefix="MI_"),
+    # 树(fam_tree.py / treelib.py)：主材质 M_Tree(双面、三层风摆，读顶点色 G/B/A 和第二套 UV)，草和作物仍是 plant(M_Foliage)
+    "tree": dict(folder="/Game/Asset/Vegetation", mesh="/Mesh", material="/Material", master="tree", prefix="MI_"),
     "weapon": dict(folder="/Game/Asset/Weapon", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_"),
     "item": dict(folder="/Game/Asset/Item", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_"),
     "lamp": dict(folder="/Game/Asset/Roadnet/Lamp", mesh="", material="", master="furniture", prefix="MI_"),
@@ -22,6 +24,7 @@ KINDS = {
     "vehicle_static": dict(folder="/Game/Asset/Vehicle", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_", packed=True),
     # Sample mod 插件里的：在 Sample 的 UE 工程里导入(路径以 /Sample 开头)
     "sample_static": dict(folder="/Sample/Model", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_"),
+    "sample_tree": dict(folder="/Sample/Model", mesh="/Mesh", material="/Material", master="tree", prefix="MI_"),
     "sample_vehicle": dict(folder="/Sample/Model", mesh="/Mesh", material="/Material", master="furniture", prefix="MI_", skeletal=True),
 }
 

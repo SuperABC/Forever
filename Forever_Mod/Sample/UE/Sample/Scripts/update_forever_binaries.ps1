@@ -43,6 +43,21 @@ $manifest = "{`r`n`t`"BuildId`": `"$buildId`",`r`n`t`"Modules`": `r`n`t{`r`n`t`t
 [System.IO.File]::WriteAllText((Join-Path $bin 'ForeverBlueprintVersion.txt'), "$version`r`n", (New-Object System.Text.ASCIIEncoding))
 Write-Output "update_forever_binaries: $(if ($copied) { 'copied' } else { 'up to date' }), blueprint interface version $version, engine build $buildId"
 
+# Game assets that this mod's assets reference by their /Game path and that must be the game's own files (same asset identity),
+# kept in this project's Content\ (not in the plugin, so they are not packed): the game provides them at run time.
+#   Asset\Vegetation\Material\MPC_Wind.uasset   wind parameters read by the plugin's tree material (M_Tree), see Forever_Mod\README.md
+foreach ($shared in @('Asset\Vegetation\Material\MPC_Wind.uasset')) {
+	$from = Join-Path $Main (Join-Path 'Content' $shared)
+	$to = Join-Path $project (Join-Path 'Content' $shared)
+	if (Test-Path $from) {
+		New-Item -ItemType Directory -Force (Split-Path -Parent $to) | Out-Null
+		if (-not (Test-Path $to) -or (Get-FileHash $from).Hash -ne (Get-FileHash $to).Hash) {
+			Copy-Item -Force $from $to
+			Write-Output "update_forever_binaries: copied shared game asset $shared"
+		}
+	}
+}
+
 # The config sections that cooked content depends on must match the game's (materials and shaders are cooked with them).
 # Only warn: this project's Config\DefaultEngine.ini is a tracked file and is edited by hand.
 function Read-IniSections($path) {

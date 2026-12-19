@@ -1,6 +1,6 @@
 #pragma once
 
-// 自制植物的公共清单(/Game/Asset/Vegetation/Mesh，Tools/Internal/Props/fam_plant.py)：行道树、观赏树、农场作物、牧场草。
+// 自制植物的公共清单(/Game/Asset/Vegetation/Mesh)：树(Tools/Internal/Props/fam_tree.py)、农场作物和牧场草(fam_plant.py)。
 // 都走种树接口(AddTreeSingle/Line/Area)，由植被系统合批、随风摆，见plant_style.md。
 
 #include <string>
@@ -10,13 +10,18 @@ namespace plant_style {
 		return std::string("/Game/Asset/Vegetation/Mesh/") + name + "." + name;
 	}
 
-	// 行道树(高8米、冠幅5.5米)，按原尺寸种。
-	inline constexpr const char* kStreetTree = "SM_Tree_Street";
+	// 树(Tools/Internal/Props/fam_tree.py，2026-12-19重做)：杨树、樱树、松树、梧桐(悬铃木)、槐树，各有4米左右的小树(_S)和10米左右的大树(_L)。
+	// 行道树：杨树大树(高10.5米、冠幅4米)，按原尺寸种。
+	inline constexpr const char* kStreetTree = "SM_Tree_Poplar_L";
 	inline constexpr float kStreetTreeScale = 1.f;
 
-	// 观赏树：公园、园区、建筑院子里用。樱花、银杏、棕榈、造型松、圆冠树。
-	inline constexpr const char* kOrnamentalTrees[] = { "SM_Tree_Cherry", "SM_Tree_Ginkgo", "SM_Tree_Palm", "SM_Tree_Pine", "SM_Tree_Round" };
-	inline constexpr int kOrnamentalTreeCount = sizeof(kOrnamentalTrees) / sizeof(kOrnamentalTrees[0]);
+	// 小树：建筑院子的树池里用(离楼近，大树的树冠会插进楼里)。
+	inline constexpr const char* kSmallTrees[] = { "SM_Tree_Poplar_S", "SM_Tree_Cherry_S", "SM_Tree_Pine_S", "SM_Tree_Plane_S", "SM_Tree_Sophora_S" };
+	inline constexpr int kSmallTreeCount = sizeof(kSmallTrees) / sizeof(kSmallTrees[0]);
+
+	// 大树：园区围墙内侧一圈用(每个园区随机一种)。杨树大树留给行道树，不在这里。
+	inline constexpr const char* kLargeTrees[] = { "SM_Tree_Cherry_L", "SM_Tree_Pine_L", "SM_Tree_Plane_L", "SM_Tree_Sophora_L" };
+	inline constexpr int kLargeTreeCount = sizeof(kLargeTrees) / sizeof(kLargeTrees[0]);
 
 	// 农场作物：一株(一丛)的水平半径(地图单位，1=10米)和种的时候的放大倍数。
 	struct Crop { const char* name; float radius; float scale; };

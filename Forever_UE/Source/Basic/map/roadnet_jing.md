@@ -107,7 +107,7 @@
   语义一致)。
 - **行道树(`JingRoadnet::LayoutTrees`，粗估，待细调)**——地图全部生成完之后才调用，遍历Core
   传进来的大路(跳过小路；只放在平地和贴合地形(抬升山路)的路上——隧道口挖洞段和隧道内的段不放，和编辑器路网"只有ground/hug默认有树灯"一致；由`plantable`(和`roads`并行，建路时记)决定)，对每一侧有人行道的种一排：横向偏移沿用`Map::ComputeLaneAnchorPosition`的约定
-  (`perp0=(-dy,dx)`、`shift=(side0宽-side1宽)/2`)，从人行道内侧量起占人行道宽度的`TREE_SIDEWALK_RATIO`(0.25)处；间距`TREE_SPACING`(1格=10m)。mesh是`TREE_MESH_PATH`(自制行道树`SM_Tree_Street`，高8米)，
+  (`perp0=(-dy,dx)`、`shift=(side0宽-side1宽)/2`)，从人行道内侧量起占人行道宽度的`TREE_SIDEWALK_RATIO`(0.25)处；间距`TREE_SPACING`(1格=10m)。mesh是`TREE_MESH_PATH`(杨树大树`SM_Tree_Poplar_L`，高10.5米，见`plant_style.md`)，
   scale=`TREE_SCALE`(1，按原尺寸种)。纵向让出的距离不用定值，统一规则是"缺口边缘之外再留半个间距"：
   - 端点是Intersection(按`this->intersections`的id判断，Core深拷贝保留id)：缺口=路口收缩距离，
     和`RoadJunction::Build`同一个定义(该路口所有连接大路`GetTotalWidth()`最大值的一半)，即这条

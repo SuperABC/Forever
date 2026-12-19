@@ -146,7 +146,9 @@ void UForeverVegetationFrameworkComponent::UpdateWind(float deltaTime) {
 	}
 
 	// 相位在这里累加而不是让材质用Time*速度：改风速时相位连续，树不会突然抽一下。
-	windPhase = FMath::Fmod(windPhase + deltaTime * windSpeed * windSpeedScale, 2.f * PI);
+	// 折回周期是2000π而不是2π：材质里除了基频还叠了别的频率(M_Foliage的1.7倍、M_Tree的十来个)，在2π处折回时
+	// 非整数倍的那些会跳一下(原来大约每4秒树抽一下)。倍数都只写到三位小数，乘1000是整数，在2000π处折回才连续。
+	windPhase = FMath::Fmod(windPhase + deltaTime * windSpeed * windSpeedScale, 2000.f * PI);
 
 	UMaterialParameterCollectionInstance* instance = world->GetParameterCollectionInstance(windCollection);
 	if (!instance) return;

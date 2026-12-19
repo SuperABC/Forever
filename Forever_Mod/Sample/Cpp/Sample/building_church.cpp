@@ -24,6 +24,13 @@ using namespace std;
 // 楼体和地块之间空隙的地面：主程序的石板铺地(只按路径引用，运行时由主程序提供)。
 #define CHURCH_GAP_MATERIAL "/Game/Asset/Building/Material/Flagstone.Flagstone"
 
+// 柳树：Sample插件自己的树(Forever_UE/Tools/Internal/Props/fam_willow.py，高约9米、冠幅约9米)，只种在教堂自己的地块里。
+// 它的材质是插件里另放的一份M_Tree，风的参数读主程序的MPC_Wind(依赖见Forever_Mod/README.md"mod里的树")。
+#define CHURCH_WILLOW_MESH_PATH "/Sample/Model/Mesh/SM_Tree_Willow.SM_Tree_Willow"
+// 楼体和地块边之间的空隙不到这么宽(地图单位)就不种；种的时候离地块边不超过CHURCH_WILLOW_INSET_MAX。
+#define CHURCH_WILLOW_GAP_MIN 0.5f
+#define CHURCH_WILLOW_INSET_MAX 0.4f
+
 int ChurchBuilding::count = 0;
 
 ChurchBuilding::ChurchBuilding() : id(count++) {
@@ -65,6 +72,9 @@ void ChurchBuilding::Layout(int& direction, const Quad& quad,
 	footprint.centerRatioY = 0.5f;
 	footprint.sizeRatioX = quad.GetSizeX() > 0.f ? min(1.f, bodySizeX / quad.GetSizeX()) : 1.f;
 	footprint.sizeRatioY = quad.GetSizeY() > 0.f ? min(1.f, bodySizeY / quad.GetSizeY()) : 1.f;
+	// 四角的柳树要落在楼体外面：两个方向的空隙取窄的那个，种在空隙正中偏外。
+	const float gap = min(quad.GetSizeX() - bodySizeX, quad.GetSizeY() - bodySizeY) * 0.5f;
+	treeInset = gap >= CHURCH_WILLOW_GAP_MIN ? min(CHURCH_WILLOW_INSET_MAX, gap * 0.5f) : 0.f;
 	gapMaterial = CHURCH_GAP_MATERIAL;
 
 	basements = 0;
@@ -85,6 +95,16 @@ void ChurchBuilding::Layout(int& direction, const Quad& quad,
 	spec.scaleZ = 1.f;
 	spec.yaw = 0.f;
 	AddDecoration(spec);
+}
+
+void ChurchBuilding::LayoutTrees(const Quad& quad, const std::unordered_map<int, Road*>& boundaryRoads) {
+	if (treeInset <= 0.f) return;
+	// 参考系是整块地块、按朝北写(ratio=0/1是西(北)/东(南)边，offset是离边的距离)，Core按建筑朝向旋转。四个角对称，不用管朝向。
+	const float d = treeInset;
+	AddTreeSingle({ 0.f, d, 0.f, d }, 1.f, CHURCH_WILLOW_MESH_PATH);
+	AddTreeSingle({ 1.f, -d, 0.f, d }, 1.f, CHURCH_WILLOW_MESH_PATH);
+	AddTreeSingle({ 0.f, d, 1.f, -d }, 1.f, CHURCH_WILLOW_MESH_PATH);
+	AddTreeSingle({ 1.f, -d, 1.f, -d }, 1.f, CHURCH_WILLOW_MESH_PATH);
 }
 
 void ChurchBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {

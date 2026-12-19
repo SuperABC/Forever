@@ -3,6 +3,7 @@
 #include "building_style.h"
 #include "door_style.h"
 #include "building_yard.h"
+#include "plant_style.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -13,7 +14,7 @@ using namespace std;
 // 园区树的配置(先给默认值，看过效果再调)。坐标都按"朝北"(大门在北边、quad
 // 局部y=0那条边)写，Core按园区实际大门方向旋转，见feature.h的TreeRequests。
 // 树：沿四面栅栏内侧ZONE_TREE_INSET处每ZONE_TREE_SPACING一棵，大门开口两侧各再让出半个间距。
-#define ZONE_TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Ginkgo.SM_Tree_Ginkgo" // 围墙内侧一圈银杏，见plant_style.h
+// 树种是plant_style.h的大树(樱、松、梧桐、槐，高10米左右)，每个园区随机一种。
 #define ZONE_TREE_SCALE 1.f
 #define ZONE_TREE_SPACING 1.f
 #define ZONE_TREE_INSET 0.5f
@@ -280,9 +281,10 @@ void ResidenceZone::LayoutTrees(int direction, const Quad& quad,
 	const float inset = ZONE_TREE_INSET;
 	const float spacing = ZONE_TREE_SPACING;
 	auto count = [spacing](float length) { return length > 0.f ? static_cast<int>(length / spacing) + 1 : 0; };
+	const std::string treeMesh = plant_style::Mesh(plant_style::kLargeTrees[GetRandom(plant_style::kLargeTreeCount)]);
 	auto addLine = [&](PointParams from, PointParams to, float length) {
 		int num = count(length);
-		if (num > 0) AddTreeLine(from, to, num, ZONE_TREE_SCALE, ZONE_TREE_MESH_PATH);
+		if (num > 0) AddTreeLine(from, to, num, ZONE_TREE_SCALE, treeMesh);
 		};
 
 	// 西边、东边：从北角到南角(长度是深度方向)，包含两个角。

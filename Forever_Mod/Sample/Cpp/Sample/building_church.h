@@ -18,6 +18,9 @@ public:
 	virtual void Layout(int& direction, const Quad& quad,
 		const std::unordered_map<int, Road*>& boundaryRoads) override;
 
+	// 地块四角各种一棵柳树(Sample插件自己的树，见building_church.md"柳树")。
+	virtual void LayoutTrees(const Quad& quad, const std::unordered_map<int, Road*>& boundaryRoads) override;
+
 	static void Assign(const std::vector<Lot*>& lots, PlacementEmitFunc emit, void* context);
 	static float RandomAcreage();
 	static float GetAcreageMin();
@@ -32,4 +35,5 @@ private:
 	static int count;
 	int id;
 	std::string name;
+	float treeInset = 0.f; // 柳树离地块边的距离(地图单位)，Layout()里按楼体和地块之间的空隙算；0=空隙太窄，不种
 };

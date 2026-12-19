@@ -181,7 +181,7 @@ namespace {
 			count++;
 			if (strncmp(name, "TreePit", 7) == 0) {
 				// 树不摆静态模型，走种树接口：由植被系统合批、随风摆。整栋楼用同一种观赏树。树的坐标是地块朝北坐标(原点在地块西北角)。
-				if (!tree) tree = plant_style::kOrnamentalTrees[GetRandom(plant_style::kOrnamentalTreeCount)];
+				if (!tree) tree = plant_style::kSmallTrees[GetRandom(plant_style::kSmallTreeCount)];
 				emitTree(PointParams{ 0.f, (x - area.x0) / kMeters, 0.f, (y - area.y0) / kMeters }, 1.f, plant_style::Mesh(tree));
 				return true;
 			}

@@ -36,6 +36,12 @@
 - **出现在哪**：走权重 CDF，`GetPower`只在低密度商业区(`AREA_COMMERCE_LOW`)是 0.15，其余分区 0；`RandomAcreage`在 1500~3000 平方米之间。
   `config.json`的`building_mods`/`component_mods`/`room_mods`里要有这四个 id，`dll_paths`里要有 Sample 的 dll 目录。
 
+## 柳树
+
+`LayoutTrees`在地块四角各种一棵柳树(`/Sample/Model/Mesh/SM_Tree_Willow`，Sample插件自己的树，只种在教堂自己的地块里)。位置离地块边`treeInset`：`Layout()`里按楼体和地块之间的空隙算(两个方向取窄的，种在空隙正中偏外，最多离边0.4)，空隙不到0.5就不种。读档时树由Core恢复，不会再调`LayoutTrees`。
+
+柳树是"脱离主工程的mod带一棵会随风摆的树"的例子：模型由主工程的工具生成(`Forever_UE/Tools/Internal/Props/fam_willow.py`)，材质是插件里另放的一份`M_Tree`，风的参数读主程序的`MPC_Wind`。它依赖主工程的哪些东西、怎么带过来，见`Forever_Mod/README.md`"mod里的树"。柳条垂下来，摆得最大的是垂下来的梢：模型给柳条和上面的叶写了"垂条权重"，`M_Tree`按它做钟摆式的摆动。
+
 ## 已知限制
 
 - 教堂只是一栋能进去的建筑：没有经营它的组织，没有礼拜之类的玩法，市民不会主动去。

@@ -27,7 +27,7 @@
 #define EDGE_MARGIN_RATIO 0.1f
 
 // 行道树/路灯(复制自roadnet_jing.cpp的同名常量)。
-#define TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Street.SM_Tree_Street" // 自制行道树(高8米)，见plant_style.h
+#define TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Poplar_L.SM_Tree_Poplar_L" // 行道树：杨树大树(高10.5米)，见plant_style.h
 #define TREE_SCALE 1.f
 #define TREE_SPACING 1.f
 #define TREE_SIDEWALK_RATIO 0.25f

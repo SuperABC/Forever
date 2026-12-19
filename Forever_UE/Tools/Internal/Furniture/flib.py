@@ -947,12 +947,13 @@ def bake_vertex_colors(ob, a, samples):
     col.data.foreach_set("color", c.reshape(-1))
 
 
-def export_glb(ob, path, mats, joints=None, pack=None, pack_area=None):
+def export_glb(ob, path, mats, joints=None, pack=None, pack_area=None, uv1=None):
     """写glb：每种材质一个primitive(UE里一个材质槽，槽名=材质名)。返回(用到的材质, 三角形数)。
     joints=[(名字, 父名, 位置)](finish之后的a.joints_out)：写成骨骼网格，每个面100%绑在它的骨骼上，骨骼只有平移。
     pack=(材质名 -> 编号或None, 合并槽名)：编号不是None的材质的面全部并进合并槽这一个primitive，编号写进TEXCOORD_1.x
     (载具材质合并，见Tools/Internal/Props/packed.py)。所有primitive都带TEXCOORD_1(不合并的写0)，UE里UV通道数一致。
-    pack_area=dict：填入合并进去的每种材质的面积(平方米)，导入时按它算整辆车的平均颜色(渐变用，见packed.py)。"""
+    pack_area=dict：填入合并进去的每种材质的面积(平方米)，导入时按它算整辆车的平均颜色(渐变用，见packed.py)。
+    uv1=(面角数, 2)：直接给第二套 UV(树的风摆数据，见 Tools/Internal/Props/treelib.py)，和 pack 不同时用。"""
     mesh = ob.data
     n, np_ = len(mesh.loops), len(mesh.polygons)
 
@@ -1016,7 +1017,8 @@ def export_glb(ob, path, mats, joints=None, pack=None, pack_area=None):
         corner = (f[:, None] + np.arange(3)[None, :]).reshape(-1)
         cb = np.repeat(pb[sel], 3) if joints else np.zeros(len(corner), np.int32)
         cid = np.repeat(packed_ids[sel], 3)
-        key = np.concatenate([np.round(pos[corner] * 1e5), np.round(nrm[corner] * 200), np.round(uv[corner] * 1e4), col8[corner][:, :3].astype(np.float32), cb[:, None].astype(np.float32), cid[:, None]], axis=1).astype(np.int64)
+        key = np.concatenate([np.round(pos[corner] * 1e5), np.round(nrm[corner] * 200), np.round(uv[corner] * 1e4), col8[corner][:, :3].astype(np.float32), cb[:, None].astype(np.float32), cid[:, None]]
+                             + ([col8[corner][:, 3:].astype(np.float32), np.round(np.asarray(uv1)[corner] * 255)] if uv1 is not None else []), axis=1).astype(np.int64)
         _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
         s = corner[first]
         tri = inv.reshape(-1, 3)
@@ -1026,9 +1028,11 @@ def export_glb(ob, path, mats, joints=None, pack=None, pack_area=None):
         attrs = {"POSITION": add(pos[s].astype(np.float32), 5126, "VEC3", 34962, bounds=True), "NORMAL": add(nrm[s].astype(np.float32), 5126, "VEC3", 34962),
                  "TEXCOORD_0": add(uv[s].astype(np.float32), 5126, "VEC2", 34962), "COLOR_0": add(col8[s], 5121, "VEC4", 34962, True)}
         if pack:
-            uv1 = np.zeros((len(s), 2), np.float32)
-            uv1[:, 0] = cid[first]
-            attrs["TEXCOORD_1"] = add(uv1, 5126, "VEC2", 34962)
+            puv = np.zeros((len(s), 2), np.float32)
+            puv[:, 0] = cid[first]
+            attrs["TEXCOORD_1"] = add(puv, 5126, "VEC2", 34962)
+        elif uv1 is not None:
+            attrs["TEXCOORD_1"] = add(np.asarray(uv1, np.float32)[s], 5126, "VEC2", 34962)
         if joints:
             first_bone = cb[first]
             jt = np.zeros((len(s), 4), np.uint16)

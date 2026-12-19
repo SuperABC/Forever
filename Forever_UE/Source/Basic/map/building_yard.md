@@ -15,7 +15,7 @@ yard::Decorate(*this, quad, direction, "preset_office_t_fg+-", yard::Style::Offi
 - 园区用另一个重载，自己给出不能摆的矩形（建筑、路、围墙、树）。
 
 树池(名字以`TreePit`开头的摆件位)不再放带树的静态模型：`Planner`在这个位置调种树接口(`AddTreeSingle`，建筑版种到`building`、园区版种到`zone`)，
-每栋楼(每个园区)随机选一种观赏树(`plant_style.h`的`kOrnamentalTrees`)，这样院子里的树也随风摆、由植被系统统一合批。农场、牧场、园区的`LayoutTrees`
+每栋楼(每个园区)随机选一种小树(`plant_style.h`的`kSmallTrees`，4 米左右；2026-12-19 前是五种观赏树)，这样院子里的树也随风摆、由植被系统统一合批。农场、牧场、园区的`LayoutTrees`
 因此不能再清空`trees`(院子的树在`Layout()`里已经种下)，清空挪到了各自`Layout()`开头。
 
 ## 怎么找空地

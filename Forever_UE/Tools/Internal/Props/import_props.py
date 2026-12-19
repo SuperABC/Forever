@@ -43,6 +43,7 @@ LAMP_MASTER = "/Game/Asset/Roadnet/Traffic/M_TrafficLamp"
 GLASS_MASTER = "/Game/Asset/Common/Material/M_Glass"              # 半透明玻璃(车窗、窗、门)
 GLOW_MASTER = "/Game/Asset/Roadnet/Lamp/M_LampGlow"               # 路灯灯头：发光 = Color × EmissiveStrength
 FOLIAGE_MASTER = "/Game/Asset/Vegetation/Material/M_Foliage"      # 植物：家具表面公式 + 双面 + 随风摆
+TREE_MASTER = "/Game/Asset/Vegetation/Material/M_Tree"            # 树：双面、压低高光、三层风摆(整树弯 + 大枝摆 + 叶片抖) + 阵风
 WIND_MPC = "/Game/Asset/Vegetation/Material/MPC_Wind"             # 风参数表，C++ 每帧写(ForeverVegetationFrameworkComponent)
 if SAMPLE_PROJECT:
     # Sample mod 的资产放在它自己的插件里(/Sample/Model)，在主工程的编辑器里导入：把插件内容目录挂成 /Sample。
@@ -51,6 +52,7 @@ if SAMPLE_PROJECT:
     unreal.ForeverAssetTools.mount_content("/Sample/", SAMPLE_CONTENT)
     ROOM_MAT, ROOM_TEX = "/Sample/Model/Material", "/Sample/Model/Texture"
     GLASS_MASTER, GLOW_MASTER, FOLIAGE_MASTER = "/Sample/Model/Material/M_Glass", "/Sample/Model/Material/M_LampGlow", "/Sample/Model/Material/M_Foliage"
+    TREE_MASTER = "/Sample/Model/Material/M_Tree"       # 树的主材质也另放一份；它引用的风参数表 MPC_Wind 仍是主工程 /Game 下那个(见 Forever_Mod/README.md"mod 里的树")
     EXISTING = {k: v.replace("/Game/Asset/Vehicle/Material/", "/Sample/Model/Material/") for k, v in EXISTING.items()}
 TEMP = "/Game/Asset/_props_import"
 SRC = os.environ.get("PROPS_DIR", ".")
@@ -336,6 +338,80 @@ def build_foliage_master():
     return g.m
 
 
+TREE_WIND = """
+float t = Phase;
+float2 dir = normalize(Dir.xy + float2(1e-4, 0.0));
+float2 side = float2(-dir.y, dir.x);
+// 阵风：强弱随时间变，并沿风向一波一波扫过去(每 60 多米一个波)，一排树依次摆
+float gp = dot(P.xy, dir) * 0.00016;
+float gust = 0.62 + 0.26 * sin(t * 0.31 - gp * 6.2832 + Rand * 1.7) + 0.18 * sin(t * 0.73 - gp * 14.0 + 2.1);
+float amp = Strength * max(gust, 0.12);
+float hz = max(P.z - RootZ, 0.0);
+// 第一层 整树弯：离地越高越大，顺风偏着摆(不是对称来回)，每棵树一个相位
+float hw = pow(saturate(hz / Height), 1.5);
+float r0 = Rand * 6.2832;
+float lean = 0.45 + 0.40 * sin(t * 0.83 + r0) + 0.22 * sin(t * 1.57 + r0 * 2.3);
+float3 off = float3(dir * lean + side * 0.28 * sin(t * 0.67 + r0 * 3.1), 0.0) * amp * 0.5 * hw;
+// 第二层 大枝摆：同一根大枝上的点相位相同(Wp)，离枝根越远越大(Wb)，左右晃加上下点头
+float bp = Wp * 6.2832;
+float wbp = pow(Wb, 1.3);
+float b1 = sin(t * 2.7 + bp) + 0.45 * sin(t * 4.3 + bp * 1.7);
+float b2 = sin(t * 2.1 + bp * 2.3 + 1.0);
+off += float3(dir * (0.25 + 0.5 * b1) + side * 0.4 * b2, 0.38 * b1) * amp * BranchAmp * wbp;
+// 垂条(柳条)：像钟摆，越往下摆得越大，摆动沿垂条往下传
+float whp = pow(Wh, 1.3);
+off += float3(dir * (0.7 + sin(t * 2.11 + bp * 3.0 - Wh * 2.6)) + side * 0.6 * sin(t * 1.709 + bp * 2.43 - Wh * 2.1 + 1.7), 0.0) * amp * HangAmp * whp;
+// 第三层 叶片抖：只有叶片(L.x)，每片叶一个相位(L.y)，快而小
+float lp = L.y * 6.2832;
+float fl = 0.6 * sin(t * 12.3 + lp) + 0.4 * sin(t * 19.7 + lp * 1.9);
+float3 ld = normalize(float3(cos(lp * 3.0), sin(lp * 5.0), cos(lp * 7.0) * 0.8 + 0.2));
+off += ld * fl * L.x * LeafAmp * saturate(Strength / 60.0) * (0.5 + gust);
+// 弯的时候顺带往下压一点，树干不被拉长
+off.z -= dot(off.xy, off.xy) / (2.0 * max(hz, 60.0));
+return off;
+"""
+
+
+def build_tree_master():
+    """树(treelib.py)：表面同家具；双面；高光压低(Specular 默认 0.2，叶子的粗糙度在材质实例里拉到 0.9 以上)。
+    World Position Offset 是三层风摆 + 阵风，代码见上面的 TREE_WIND。每个顶点的数据来自建模(make_props.py 的 tree_data)：
+    顶点色 G=枝权重、B=垂条权重、A=枝相位，第二套 UV=(叶权重, 叶相位)；顶点色 R 仍是遮蔽。
+    风的三个参数读 MPC_Wind(植被系统每帧写)：相位里用到的倍数都只有三位小数以内，相位在 2000π 处折回时不会跳。
+    Height=整树弯的参考高度(厘米，10 米的树梢摆满)；BranchAmp/HangAmp=大枝、垂条相对风力的摆幅；LeafAmp=叶片抖的幅度(厘米)。"""
+    mpc = build_wind_collection()
+    g = Graph(TREE_MASTER)
+    g.m.set_editor_property("two_sided", True)
+    uv = g.node("TextureCoordinate", -1500, 0)
+    coord = g.op("Multiply", -1300, 0, uv, g.scalar("UVScale", 1.0, -1500, 120))
+    furniture_surface(g, coord)
+    g.out(g.scalar("Specular", 0.2, -420, 1400), "", "MP_SPECULAR")
+    sway = g.node("Custom", -900, 1700)
+    sway.set_editor_property("output_type", E.CustomMaterialOutputType.CMOT_FLOAT3)
+    sway.set_editor_property("description", "TreeWind")
+    names = ("P", "Phase", "Strength", "Dir", "Rand", "RootZ", "Wb", "Wh", "Wp", "L", "Height", "BranchAmp", "HangAmp", "LeafAmp")
+    pins = []
+    for n in names:
+        pin = E.CustomInput()
+        pin.set_editor_property("input_name", n)
+        pins.append(pin)
+    sway.set_editor_property("inputs", pins)
+    sway.set_editor_property("code", TREE_WIND.strip())
+    g.link(g.node("WorldPosition", -1500, 1500), "", sway, "P")
+    for i, pname in enumerate(("WindPhase", "WindStrength", "WindDirection")):
+        g.link(g.node("CollectionParameter", -1500, 1600 + i * 120, collection=mpc, parameter_name=pname), "", sway, ("Phase", "Strength", "Dir")[i])
+    g.link(g.node("PerInstanceRandom", -1500, 2000), "", sway, "Rand")
+    g.link(g.node("PerInstanceCustomData", -1500, 2100, data_index=0, const_default_value=0.0), "", sway, "RootZ")
+    vc = g.node("VertexColor", -1500, 2250)
+    for out, pin in (("G", "Wb"), ("B", "Wh"), ("A", "Wp")):
+        g.link(vc, out, sway, pin)
+    g.link(g.node("TextureCoordinate", -1500, 2500, coordinate_index=1), "", sway, "L")
+    for i, (pname, value) in enumerate((("Height", 1000.0), ("BranchAmp", 0.35), ("HangAmp", 0.9), ("LeafAmp", 1.6))):
+        g.link(g.scalar(pname, value, -1500, 2650 + i * 120), "", sway, pname)
+    g.out(sway, "", "MP_WORLD_POSITION_OFFSET")
+    g.save(ism=True, nanite=True)
+    return g.m
+
+
 # -------------------------------------------------------------------- 载具合并材质(见 packed.py)
 PACKED_DIR = "/Game/Asset/Vehicle/Material"
 PACKED_ARRAY_SIZE = 512     # 贴图数组的烘焙上限：载具在屏幕上不大，平铺贴图每米 512 像素够用
@@ -496,7 +572,7 @@ def do_masters():
     # PROPS_REBUILD_MASTERS=<主材质名字的一部分>(比如 M_Foliage)只重建名字里带它的那几个。
     token = os.environ.get("PROPS_REBUILD_MASTERS", "")
     rebuild = token == "1"
-    wanted = [(GLASS_MASTER, build_glass_master)]
+    wanted = [(GLASS_MASTER, build_glass_master), (TREE_MASTER, build_tree_master)]
     if not SAMPLE_PROJECT:                                     # Sample 插件只要玻璃主材质(路灯发光、植物用不上)
         wanted = [(PART_MASTER, build_part_master), (LAMP_MASTER, build_lamp_master)] + wanted + [(GLOW_MASTER, build_glow_master), (FOLIAGE_MASTER, build_foliage_master)]
     for path, fn in wanted:
@@ -554,6 +630,7 @@ def do_materials():
     part_master = eal.load_asset(PART_MASTER)
     lamp_master = eal.load_asset(LAMP_MASTER)
     glass_master, glow_master, foliage_master = eal.load_asset(GLASS_MASTER), eal.load_asset(GLOW_MASTER), eal.load_asset(FOLIAGE_MASTER)
+    tree_master = eal.load_asset(TREE_MASTER)
     furn, glass_m = eal.load_asset(ROOM_MAT + "/M_Furniture"), eal.load_asset(ROOM_MAT + "/M_FurnitureGlass")
     n = 0
     for kind, name in used():
@@ -578,7 +655,7 @@ def do_materials():
         else:
             s = spec(name)
             glass = s.get("glass") is not None
-            master = {"part": part_master, "foliage": foliage_master}.get(MASTER_OF[kind], furn)
+            master = {"part": part_master, "foliage": foliage_master, "tree": tree_master}.get(MASTER_OF[kind], furn)
             mel.set_material_instance_parent(mi, glass_m if glass else master)
             tex, atlas = s["tex"], bool(s.get("atlas"))
             info = tex_info.get(tex, {"size": 1.0, "mean": 1.0})

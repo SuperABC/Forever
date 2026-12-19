@@ -241,6 +241,24 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 
 **手雷用的参数**(目测起点，PIE里调)：`fireballRadius`150、`ringRadius`500、`totalDuration`2.2、`flashIntensity`加大、`smokeRadius`70(默认60/220/1.4/150000/35)。
 
+## mod里的树(随风摆)
+
+例子：Sample的柳树(`/Sample/Model/Mesh/SM_Tree_Willow`，种在教堂地块四角，`Sample/Cpp/Sample/building_church.cpp`的`LayoutTrees`)。
+
+种树本身不依赖主工程的任何资产：mod在`LayoutTrees`里调`AddTreeSingle/Line/Area`、给自己插件里的网格路径就行，主程序的植被系统按网格合批，高于3米的按树处理(一直可见、远处不摆、树干碰撞)。要让它**随风摆**，树的材质得读到主程序的风，这就有了下面这些依赖：
+
+| 依赖主工程的什么 | 怎么带到mod里 | 为什么 |
+|---|---|---|
+| 风参数表`/Game/Asset/Vegetation/Material/MPC_Wind`(材质参数集：`WindPhase`、`WindStrength`、`WindDirection`，主程序的植被系统每帧写) | **原文件**拷到mod工程的`Content/Asset/Vegetation/Material/MPC_Wind.uasset`(和主工程同一个`/Game`路径)。**不放进插件目录**，所以不进pak，运行时用的是主程序里的那份 | 材质引用参数集是硬引用，mod工程里没有这个资产就cook成空引用，树不会动。必须是主工程的原文件(同一个资产身份)，自己新建一个同名的不行。Sample的`pak.bat`每次打包前从旁边的主工程同步这个文件(`Scripts/update_forever_binaries.ps1`)；SDK由`export_sdk.ps1`带上 |
+| 树的主材质`M_Tree`(三层风摆的节点图) | 在插件里**另放一份**：`/Sample/Model/Material/M_Tree`，由主工程的导入脚本生成(`PROPS_PROJECT=sample`跑`Forever_UE/Tools/Internal/Props/import_props.py`)，它引用的风参数表仍是上面那个`/Game`路径 | mod资产不能硬引用主程序的`/Game`材质(同家具主材质`M_Furniture`、玻璃`M_Glass`的做法) |
+| 贴图(树皮、叶片) | 插件里另放一份(`/Sample/Model/Texture/T_BarkFurrow_*`、`T_Leaf_*`)，导入脚本自动带 | 同上 |
+| 逐实例数据0=树根的世界高度 | 不用带：植被系统对所有树的实例都写 | 材质用它算"离根多高" |
+| 顶点上的风摆数据：顶点色G=枝权重、B=垂条权重、A=枝相位，第二套UV=(叶权重, 叶相位) | 模型用主工程的工具生成就自带(`Forever_UE/Tools/Internal/Props/treelib.py`，柳树在`fam_willow.py`，类别`sample_tree`) | `M_Tree`按它们分层摆。自己拿来的树模型没有这些数据：只有"整树弯"这一层，大枝不会各自摆、叶片不抖(顶点色G/B/A要是有别的内容还会乱摆，得清成0) |
+
+**重新生成柳树**(主工程的编辑器关着)：`make_props.py <输出目录> --family fam_willow` → `PROPS_PROJECT=sample`、`PROPS_DIR=<输出目录>`跑`import_props.py` → Sample的`pak.bat`。
+
+**验证到哪**(2026-12-19)：主工程编辑器里挂载`/Sample`后柳树正常显示；Sample迷你工程里`pak.bat`通过，`M_Tree`在迷你工程里正常编译、没有找不到`MPC_Wind`的报错。**主程序打包版加载这个pak后柳树会不会摆还没实测**(判断是会：材质里记的是参数集这个资产的身份，运行时主程序里是同一个文件)；不动的话退路是不用参数集，改成植被系统把风的几个数写到每个树组件上。
+
 ## 图片资源约定
 
 mod自带的图片放在`<ModGroup>/Resource/`(内置Basic放`Forever_UE/Resource/Mod/Basic/`)，**文件名必须以所属puzzle的id加下划线开头**(如`puzzle_anykey_icon.png`、`puzzle_dodge_bg.png`)——图片靠`Canvas`的`LoadModImage(request, 文件名, bitmap)`按文件名在`config.json`的`resource_paths`里递归查找，前缀保证全局唯一。支持PNG/JPEG/BMP/GIF/TGA等常见格式(stb_image)，详见`Forever_UE/Source/Dependence/player/canvas.md`。

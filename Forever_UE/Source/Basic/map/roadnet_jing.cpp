@@ -35,7 +35,7 @@
 // 行道树(JingRoadnet::LayoutTrees，先粗估，后面再细调)：种在人行道内侧附近(TREE_SIDEWALK_
 // RATIO=从人行道内侧量起的比例)，沿路每TREE_SPACING一棵。路口/开口让出的距离都按实际几何
 // 算(路口收缩距离、开口宽度)，见JingRoadnet::LayoutTrees和roadnet_jing.md。
-#define TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Street.SM_Tree_Street" // 自制行道树(高8米)，见plant_style.h
+#define TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Poplar_L.SM_Tree_Poplar_L" // 行道树：杨树大树(高10.5米)，见plant_style.h
 #define TREE_SCALE 1.f
 #define TREE_SPACING 1.f
 #define TREE_SIDEWALK_RATIO 0.25f

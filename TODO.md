@@ -63,7 +63,6 @@
 - [ ] **机场跑道**：没有专用的起飞/降落跑道，互联线路现在只用前两条跑道（`route_air.md`）。
 - [ ] **绿化区资产**：①`green_park` 的长椅、路灯等装饰还没放。②地形上的物件也由绿化区来摆，不给地形 mod 加接口：森林地形上的树、山体地形上的石头等，在绿化区范围内撒、避开路网和地块，远处走 HISM/LOD。现在地形只显示纹理(`TerrainMod::SetMaterial`)，上面没有任何摆放物；绿化 mod 已经能摆树(`AddTreeSingle`/`AddTreeLine`/`AddTreeArea` → Core Vegetation)和自定义模型(`AddDecoration`)（`green_park.md`、`Core/map/vegetation.md`、`ForeverTerrainFrameworkComponent.md`）。
 - [ ] **重做水面和水下后处理**：现在效果太差，要整体重做。现状：水面是一整张平的网格配插件材质，波浪恒为0；水下是自写的后处理材质，雾亮度靠固定放大600倍再按昼夜系数压暗来凑，从水下往上看水面靠屏幕空间扰动，水面以上的物体被扭成锯齿状的深色碎块（`Forever/Framework/ForeverWaterFrameworkComponent.md`、`Tools/Internal/WaterMaterial/README.md`、`Forever/Water/WaterWave.md`）。
-- [ ] **重做所有树和随风摆动**：行道树、观赏树、作物和草的模型整体重做，风摆效果也重做。现状：模型在 `Tools/Internal/Props`(bpy 建模)，风摆是 `M_Foliage` 材质里按离根高度平方整体摆、每棵树一个相位(`Tools/Internal/Props/import_props.py` 的 `build_foliage_master`，风参数在 MPC：`WindPhase`/`WindStrength`/`WindDirection`)（`ForeverVegetationFrameworkComponent.md`）。
 - [ ] **公交车牌**：公交车上没有显示线路的车牌（`Core/traffic/route.md`、`VehicleElement.md`）。
 
 ## Bug

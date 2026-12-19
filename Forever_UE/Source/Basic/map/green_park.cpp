@@ -32,9 +32,12 @@ void ParkGreen::LayoutGreen() {
 	// 树：在包围盒里随机撒，Core会丢掉多边形外的点，所以按包围盒面积算数量，多边形内的密度才是设定值。
 	float boxArea = (maxX - minX) * (maxY - minY);
 	int num = max(1, static_cast<int>(boxArea / PARK_ELEMENTS_PER_TREE));
-	// 五种观赏树混着撒，每种一次AddTreeArea。
-	const int each = max(1, num / plant_style::kOrnamentalTreeCount);
-	for (const char* tree : plant_style::kOrnamentalTrees) {
+	// 小树五种、大树四种混着撒(杨树大树留给行道树)，每种一次AddTreeArea。
+	const int each = max(1, num / (plant_style::kSmallTreeCount + plant_style::kLargeTreeCount));
+	for (const char* tree : plant_style::kSmallTrees) {
+		AddTreeArea({ 0.f, 0.f, 0.f, 0.f }, { 1.f, 0.f, 1.f, 0.f }, each, PARK_TREE_SCALE, plant_style::Mesh(tree));
+	}
+	for (const char* tree : plant_style::kLargeTrees) {
 		AddTreeArea({ 0.f, 0.f, 0.f, 0.f }, { 1.f, 0.f, 1.f, 0.f }, each, PARK_TREE_SCALE, plant_style::Mesh(tree));
 	}
 }

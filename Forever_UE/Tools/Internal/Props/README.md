@@ -12,7 +12,8 @@
 | `fam_parts.py` | 楼梯（折返 5 种 × 3 档级数、直跑 3 种 × 3 档）、坡道 2 种、轿厢 4 种（`/Game/Asset/Building/Mesh`） |
 | `fam_door.py` | 门 8 扇（骨骼网格，`/Game/Asset/Door`），见 `Source/Basic/map/door_style.md` |
 | `fam_window.py` | 窗 8 种（`/Game/Asset/Window`），见 `Source/Basic/map/window_style.md` |
-| `fam_plant.py` | 行道树、观赏树、作物、草共 16 种（`/Game/Asset/Vegetation`），见 `Source/Basic/map/plant_style.md` |
+| `fam_plant.py` | 作物 6 种、草 4 种（`/Game/Asset/Vegetation`，材质 `M_Foliage`），见 `Source/Basic/map/plant_style.md` |
+| `fam_tree.py`、`treelib.py`、`mats_tree.py` | 树 10 棵：杨、樱、松、梧桐、槐各大小两棵（类别 `tree`，材质 `M_Tree`），见下面“树”；`fam_willow.py` 是 Sample mod 的柳树（类别 `sample_tree`） |
 | `fam_weapon.py` | 手枪、步枪、霰弹枪、狙击枪、相机、手雷、烟雾弹（`/Game/Asset/Weapon`）；火箭筒和火箭弹归 Sample mod（`/Sample/Model`） |
 | `fam_item.py` | 物品掉落模型 11 件（`/Game/Asset/Item`） |
 | `fam_auto.py`、`fam_truck.py`、`fam_craft.py` | 私家车 5 款（见下面“私家车”；`auto_sheet.py` 出六视图拼图，`mats_auto.py` 车漆和所有载具共用的车窗玻璃）、卡车 5 款和公交、飞机/渔船/快艇/火车车厢（骨骼网格和灯罩网格，`/Game/Asset/Vehicle`） |
@@ -54,6 +55,40 @@
   - 级数档和各建筑选哪种见 `Source/Basic/map/building_style.md` 的 `ApplyParts`。
 - 命令行建的材质要勾"用于实例化网格"和"Nanite"（导入脚本已经设了）。
 
+
+## 树（fam_tree.py / treelib.py，2026-12-19 重做）
+
+替换了旧的六种树(伞形行道树、樱花、银杏、棕榈、造型松、圆冠树：都是“光杆顶一团球”，认不出树种)。草和作物没动。
+
+| 网格 | 高 × 冠幅(米) | 面数 | 用在哪 |
+|---|---|---|---|
+| `SM_Tree_Poplar_L` / `_S` 杨树 | 10.8 × 4.3 / 4.8 × 2.1 | 2.6 万 / 0.7 万 | 大树=行道树；小树=院子、公园 |
+| `SM_Tree_Cherry_L` / `_S` 樱树(开花) | 8.0 × 8.5 / 3.6 × 4.2 | 3.1 万 / 1.1 万 | 大树=园区围墙一圈、公园；小树=院子、公园 |
+| `SM_Tree_Pine_L` / `_S` 松树 | 10.0 × 6.2 / 4.1 × 2.7 | 1.8 万 / 0.9 万 | 同上 |
+| `SM_Tree_Plane_L` / `_S` 梧桐(悬铃木) | 10.9 × 7.8 / 4.7 × 3.4 | 2.9 万 / 0.9 万 | 同上 |
+| `SM_Tree_Sophora_L` / `_S` 槐树 | 9.6 × 9.5 / 4.2 × 3.6 | 3.1 万 / 1.0 万 | 同上 |
+| `SM_Tree_Willow` 柳树(Sample mod) | 8.7 × 11 | 3.3 万 | 只在 Sample 的教堂地块四角。大枝先升后弯成拱形，柳条顺着枝条的方向长出去、在一米左右的弧里转成朝下(`fam_willow.py` 的 `hang_path`，2026-12-20 用户要求：不能直线升到顶再折一个锐角) |
+
+- **造型**(`treelib.py`)：按生长规则生成分级枝干(主干 → 大枝 → 小枝)，两种树形：`leader_tree` 主干通顶(杨、松)，`fork_tree` 主干在某个高度分成几根大枝(樱、梧桐、槐、柳)。树冠轮廓由“包络”(每个高度允许长到多远)和枝条共同决定，枝条长出包络就停。小树按幼树的参数单独生成，不是大树缩小。
+- **叶**：几何片，不用透明贴图；主材质双面，所以只出一层。不画最末一级细枝和叶柄：叶根离枝最多 `spread` 米，并偏向树冠外侧(叶子集中在看得见的外面)。超过 `max_leaves` 就均匀抽稀。叶片法线统一朝树冠外(不用每片叶自己的朝向)，避免单片反光。
+- **内芯**：小枝上隔一段垫一个 20 面的深色小椭球挡叶缝。**要小**(用户两次嫌大)：半径 0.1~0.2 米，只垫在枝条跟前，不能鼓成看得见的一团；柳树通透，不垫。
+- **树皮贴图**(`Furniture/textures.py`)：`BarkSmooth`(杨、樱：光滑带横向皮孔)、`BarkFurrow`(槐、松、柳：竖向裂沟)、`BarkPlane`(悬铃木斑驳)。
+- **碰撞**：只有树干一根胶囊(用户定)，从地面起(下半球埋在地下)到第一根大枝的高度，不低于 2.2 米、不超过树高的六成；树冠不挡。
+- **材质 `M_Tree`**(`import_props.py` 的 `build_tree_master`)：表面同家具，叶子粗糙度拉到 0.9 以上、高光压到 0.2(用户：现实里看不到树叶反光)。风摆三层 + 阵风，代码是同文件的 `TREE_WIND`：
+  1. 整树弯：离地越高越大，顺风偏着摆，每棵树一个相位；
+  2. 大枝摆：同一根大枝上的枝、叶、内芯相位相同，离枝根越远越大；柳条另有“垂条”一项，像钟摆，越往下摆得越大；
+  3. 叶片抖：只有叶片，每片一个相位，快而小。
+  阵风让强弱随时间变，并沿风向一波一波扫过去。之前两种做法不行的原因：按顶点位置算相位，同一根枝被扯散；整棵树同一个动作，内部没有相对运动。
+- **顶点上的风摆数据**(`treelib.py` 记在顶点上，`make_props.py` 的 `tree_data` 写出去)：顶点色 G=枝权重(沿枝走 7 米=1)、B=垂条权重(垂 4 米=1)、A=枝相位，R 仍是遮蔽；第二套 UV=(叶权重, 叶相位)。
+- **重新生成**：`make_props.py <输出目录> --family fam_tree`，再设 `PROPS_DIR` 跑 `import_props.py`。注意导入脚本每次都会顺带重建载具合并材质 `M_VehiclePacked`(2026-12-19 那次它的三张贴图数组保存报“无效负载”，我把 `M_VehiclePacked` 用 git 还原了)；只导树可以设 `PROPS_PART=materials,meshes` 跳过主材质那一步。
+- **检查**：ModTest、CoreTest(mods/world/green)通过；游戏里截图看过杨树行道树、园区樱树、院子小树显示正常，相隔 0.6 秒的两帧树冠有变化、树干根部不动、树形没有被扯散。**风摆好不好看要人在游戏里看**，幅度和快慢都是 `M_Tree` 的参数(`BranchAmp`、`HangAmp`、`LeafAmp`、`Height`)和 `TREE_WIND` 里的倍数。
+
+### 已知限制(树)
+
+- 大树面数比旧树高(1.8 万~3.1 万，旧树 0.7 万~1.8 万)，没有做前后帧时间对比。
+- 樱树只有开花的样子；没有季节变化。
+- 贴近看叶片是平的几何片，树皮和枝条的接缝是直接插进去的。
+- 远处(80 米外)的树不摆，没改。
 
 ## 私家车（fam_auto.py）
 

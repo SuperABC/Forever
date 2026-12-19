@@ -23,7 +23,7 @@
 - **按网格大小的渲染设置**(2026-12-08，农场灌木用)——建ISM时看网格包围盒高度(cm，不含实例缩放)，不看mesh路径(组件不认识具体mod)：
   矮于`shrubHeight`(默认300)的当灌木：剔除距离=`max(shrubCullDistanceMin=12000, 高度×shrubCullDistancePerHeight=160)`(2026-12-08用户嫌近，从6000/80翻倍)(不超过`cullDistanceEnd`)、
   `NoCollision`、不影响导航、不进距离场、超过`shrubWpoDisableDistance`(4000)不算WPO；再矮于`noShadowHeight`(100)的关投影。
-  不矮于`shrubHeight`的(比如行道树、银杏)算树，见下一条。都是`EditDefaultsOnly`，按观感调。灌木网格本身已开Nanite，减面见`Source/Basic/map/building_farm.md`。
+  不矮于`shrubHeight`的(各种树)算树，见下一条。都是`EditDefaultsOnly`，按观感调。灌木网格本身已开Nanite，减面见`Source/Basic/map/building_farm.md`。
 - **树的阴影和远处**(2026-12-19，用户定：远处可以不要阴影、不要摆动，但模型必须在)：
   - 不剔除(`treeCullDistance`=0，原来600米外硬剔除，飞机上看会成片消失)，树网格都开了Nanite，远处靠Nanite减面。
   - `treeWpoDisableDistance`(8000，80米)外不算风摆WPO：不晃，也不再每帧让它盖住的虚拟阴影页作废。
@@ -38,10 +38,10 @@
 树的摇摆是材质里的World Position Offset：整棵树同一个相位(`WindPhase`+`PerInstanceRandom`)，位移=风向×正弦×`WindStrength`×(离根高度/`SwayHeight`)²，
 树根不动、越高摆得越大，整株一起弯。离根高度=顶点世界Z−逐实例自定义数据0(树根Z，见下面"补充说明")。参数来自`/Game/Asset/Vegetation/Material/MPC_Wind`
 (`VEGETATION_WIND_COLLECTION_PATH`)：标量`WindPhase`、`WindStrength`，向量`WindDirection`(RG水平分量)。
-植物材质`/Game/Asset/Vegetation/Material/M_Foliage`(行道树、观赏树、农场作物、牧场草都用它，清单见`Source/Basic/map/plant_style.md`)读这张表，
+植物材质读这张表：作物和草用`/Game/Asset/Vegetation/Material/M_Foliage`(整株按离根高度的平方摆)，树用`M_Tree`(2026-12-19，三层风摆：整树弯 + 每根大枝各自摆 + 叶片抖，再乘一个沿风向扫过去的阵风；每个顶点属于哪根大枝等数据是建模时写进顶点色和第二套UV的，见`Tools/Internal/Props/README.md`"树")。清单见`Source/Basic/map/plant_style.md`。下面`SwayHeight`说的是`M_Foliage`：
 `SwayHeight`是材质参数(默认800厘米：8米高的树梢摆幅正好是`WindStrength`，一两米的作物和草几乎不动)。相位里不能混进顶点坐标，否则同一棵树上下各处相位不同，看起来在扭(2026-12-18修过)。
 `UpdateWind(deltaTime)`由`AForeverFrameworkActor::Tick`每帧调用(在`UpdateSky`之后)，
-- **相位在C++里累加**(`windPhase += dt*windSpeed`，对2π取模)，材质只读相位；不让材质用`Time*速度`，
+- **相位在C++里累加**(`windPhase += dt*windSpeed`，对2000π取模)，材质只读相位；取模周期是2000π不是2π(2026-12-19改)：材质里除了基频还叠了别的频率(`M_Foliage`的1.7倍、`M_Tree`的十来个)，在2π处折回时非整数倍的会跳一下(原来大约每4秒树抽一下)。**材质里乘在相位上的倍数只能写到三位小数**，乘1000是整数，在2000π处折回才连续。不让材质用`Time*速度`，
   是因为运行时改风速会让相位跳变、树突然抽一下。
 - `windSpeed`(默认1.5)/`windStrength`(cm，默认60)/`windDirection`(默认(1,0.4,0)，Z忽略、归一化)是
   `EditAnywhere`基准值；天气再乘上倍数(见下)，阵风以后可在这里叠噪声。

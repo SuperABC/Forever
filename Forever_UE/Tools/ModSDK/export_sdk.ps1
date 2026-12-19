@@ -45,6 +45,14 @@ $manifest = "{`r`n`t`"BuildId`": `"$buildId`",`r`n`t`"Modules`": `r`n`t{`r`n`t`t
 [System.IO.File]::WriteAllText((Join-Path $bin 'UnrealEditor.modules'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
 [System.IO.File]::WriteAllText((Join-Path $bin 'ForeverBlueprintVersion.txt'), "$version`r`n", (New-Object System.Text.ASCIIEncoding))
 
+# 4b. Game assets that mod assets may reference by their /Game path: they go into the mod project's Content\ (not into the plugin,
+#     so they are not packed) and must be the game's own files. MPC_Wind = the wind parameters a mod's tree material reads.
+foreach ($shared in @('Asset\Vegetation\Material\MPC_Wind.uasset')) {
+	$to = Join-Path $template (Join-Path 'Content' $shared)
+	New-Item -ItemType Directory -Force (Split-Path -Parent $to) | Out-Null
+	Copy-Item -Force (Join-Path $main (Join-Path 'Content' $shared)) $to
+}
+
 # 5. Config\DefaultEngine.ini: the sections of the game's own config that cooked content depends on. Renderer and platform settings
 #    decide how materials and shaders are cooked; the collision profiles are read by the game classes (cook fails without them).
 $wanted = @('/Script/Engine.RendererSettings', '/Script/WindowsTargetPlatform.WindowsTargetSettings',

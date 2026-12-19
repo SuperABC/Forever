@@ -29,7 +29,7 @@
 #define PIER_RADIUS 0.2f
 
 // 行道树/路灯的"default" tag资产，和roadnet_checkboard.cpp完全一致(两个mod互不include，常量各抄一份)。
-#define TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Street.SM_Tree_Street" // 主工程的自制行道树(高8米)
+#define TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Poplar_L.SM_Tree_Poplar_L" // 主工程的行道树：杨树大树(高10.5米)
 #define TREE_SCALE 1.f
 #define TREE_SPACING 1.f
 #define TREE_SIDEWALK_RATIO 0.25f

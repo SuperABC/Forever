@@ -512,6 +512,54 @@ def _():
 
 
 # ------------------------------------------------------------------ 输出
+# ------------------------------------------------------------------ 树皮(Tools/Internal/Props/treelib.py：U 绕树干一圈，V 沿树干往上)
+@texture_set("BarkFurrow", 0.8)
+def _():
+    """深纵裂树皮(槐、松、柳；灰度，颜色由材质给)：竖向连续的裂沟把树皮分成一条条脊，脊上有细碎的横裂。"""
+    n1 = band(7, 0.45, ax=1.0, ay=7.0)
+    n2 = band(15, 0.5, ax=1.0, ay=6.0)
+    crack = np.clip(1 - np.abs(n1) / 0.22, 0, 1) + 0.6 * np.clip(1 - np.abs(n2) / 0.16, 0, 1)      # 噪声过零的地方是连续的竖线
+    crack = np.clip(blur(crack, 1.0), 0, 1)
+    ridge = np.clip(np.abs(n1) * 0.6 + np.abs(n2) * 0.25, 0, 1)
+    fine = band(90, 0.6, ax=1.0, ay=5.0)
+    cross = np.clip(band(30, 0.5, ax=3.0, ay=1.0) - 1.4, 0, 1) * (1 - crack)
+    lum = 0.50 + 0.14 * ridge - 0.34 * crack + 0.04 * fine - 0.10 * cross
+    d = np.repeat(np.clip(lum, 0.04, 1)[..., None], 3, 2)
+    return d, ridge * 6 - crack * 9 + fine * 0.6 - cross * 2, 1 - 0.5 * crack, np.clip(0.86 + 0.05 * fine, 0, 1), 0.0
+
+
+@texture_set("BarkSmooth", 0.8)
+def _():
+    """光滑树皮(杨树、樱树；灰度)：底子平，横向的皮孔短线，零星的菱形疤和几道竖裂。"""
+    mottled = fbm(2, 12, 1.2)
+    lent = np.clip(band(34, 0.35, ax=4.5, ay=1.0) - 1.35, 0, 1) * 1.6
+    scar = np.clip(band(9, 0.35, ax=2.2, ay=1.0) - 1.9, 0, 1) * 2.5
+    crack = np.clip(band(7, 0.5, ax=1.0, ay=7.0) - 2.0, 0, 1) * 2.0
+    mark = np.clip(lent + scar + crack, 0, 1)
+    mark = blur(mark, 0.8)
+    lum = 0.58 + 0.05 * mottled - 0.36 * mark
+    d = np.repeat(np.clip(lum, 0.04, 1)[..., None], 3, 2)
+    return d, -mark * 5 + mottled * 0.8, 1 - 0.3 * mark, np.clip(0.80 + 0.08 * mark, 0, 1), 0.0
+
+
+@texture_set("BarkPlane", 1.0, neutral=False)
+def _():
+    """悬铃木(法国梧桐)：灰褐老皮一块块剥落，露出米白和灰绿的新皮，斑驳像迷彩。"""
+    n1, n2, n3 = fbm(4, 14, 0.8, ay=1.6), fbm(5, 16, 0.8, ay=1.6), fbm(3, 12, 0.9, ay=1.4)
+    fine = band(70, 0.7)
+    base = to_linear(np.array([168, 164, 148]) / 255.0)
+    cream = to_linear(np.array([206, 200, 178]) / 255.0)
+    olive = to_linear(np.array([146, 150, 128]) / 255.0)
+    old = to_linear(np.array([128, 118, 106]) / 255.0)
+    a = np.clip((n1 - 0.45) * 14, 0, 1)
+    b = np.clip((n2 - 0.75) * 14, 0, 1)
+    c = np.clip((n3 - 0.55) * 14, 0, 1) * (1 - a)
+    d = mix(mix(mix(base, cream, a), olive, b * (1 - a)), old, c)
+    d = d * (1 + 0.05 * fine[..., None])
+    h = c * 4 - a * 2 + fine * 0.4          # 老皮高一层，新皮凹下去
+    return d, h, np.ones((N, N)), np.clip(0.78 + 0.08 * c, 0, 1), 0.0
+
+
 def save(path, rgb):
     Image.fromarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path)
 
