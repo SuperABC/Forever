@@ -110,8 +110,10 @@
 #include "traffic/station_bus.h"
 #include "traffic/station_train.h"
 #include "traffic/vehicle_sedan.h"
-#include "traffic/vehicle_hatchback.h"
-#include "traffic/vehicle_suv.h"
+#include "traffic/vehicle_supercar.h"
+#include "traffic/vehicle_fastback.h"
+#include "traffic/vehicle_offroad.h"
+#include "traffic/vehicle_bug.h"
 #include "traffic/vehicle_bus.h"
 #include "traffic/vehicle_plane.h"
 #include "traffic/vehicle_boat.h"
@@ -1105,19 +1107,25 @@ extern "C" __declspec(dllexport) void FinishModStations(StationFactory* factory)
 }
 
 extern "C" __declspec(dllexport) void* GetModVehicles() {
-	static vector<string> mods = { SedanVehicle::GetId(), HatchbackVehicle::GetId(), SuvVehicle::GetId(), BusVehicle::GetId(), TruckBoxVehicle::GetId(), TruckFlatbedVehicle::GetId(), TruckDumpVehicle::GetId(), TruckTankerVehicle::GetId(), TruckReeferVehicle::GetId(), TrainVehicle::GetId(), PlaneVehicle::GetId(), BoatVehicle::GetId(), SpeedboatVehicle::GetId() };
+	static vector<string> mods = { SupercarVehicle::GetId(), SedanVehicle::GetId(), FastbackVehicle::GetId(), OffroadVehicle::GetId(), BugVehicle::GetId(), BusVehicle::GetId(), TruckBoxVehicle::GetId(), TruckFlatbedVehicle::GetId(), TruckDumpVehicle::GetId(), TruckTankerVehicle::GetId(), TruckReeferVehicle::GetId(), TrainVehicle::GetId(), PlaneVehicle::GetId(), BoatVehicle::GetId(), SpeedboatVehicle::GetId() };
 	return (void*)&mods;
 }
 extern "C" __declspec(dllexport) void RegisterModVehicles(VehicleFactory* factory) {
 	factory->RegisterVehicle(SedanVehicle::GetId(),
 		[](const std::string& args) -> VehicleMod* { return new SedanVehicle(args); },
 		[](VehicleMod* m) { delete m; }, &SedanVehicle::GetCategory);
-	factory->RegisterVehicle(HatchbackVehicle::GetId(),
-		[](const std::string& args) -> VehicleMod* { return new HatchbackVehicle(args); },
-		[](VehicleMod* m) { delete m; }, &HatchbackVehicle::GetCategory);
-	factory->RegisterVehicle(SuvVehicle::GetId(),
-		[](const std::string& args) -> VehicleMod* { return new SuvVehicle(args); },
-		[](VehicleMod* m) { delete m; }, &SuvVehicle::GetCategory);
+	factory->RegisterVehicle(SupercarVehicle::GetId(),
+		[](const std::string& args) -> VehicleMod* { return new SupercarVehicle(args); },
+		[](VehicleMod* m) { delete m; }, &SupercarVehicle::GetCategory);
+	factory->RegisterVehicle(FastbackVehicle::GetId(),
+		[](const std::string& args) -> VehicleMod* { return new FastbackVehicle(args); },
+		[](VehicleMod* m) { delete m; }, &FastbackVehicle::GetCategory);
+	factory->RegisterVehicle(OffroadVehicle::GetId(),
+		[](const std::string& args) -> VehicleMod* { return new OffroadVehicle(args); },
+		[](VehicleMod* m) { delete m; }, &OffroadVehicle::GetCategory);
+	factory->RegisterVehicle(BugVehicle::GetId(),
+		[](const std::string& args) -> VehicleMod* { return new BugVehicle(args); },
+		[](VehicleMod* m) { delete m; }, &BugVehicle::GetCategory);
 	factory->RegisterVehicle(BusVehicle::GetId(),
 		[](const std::string& args) -> VehicleMod* { return new BusVehicle(args); },
 		[](VehicleMod* m) { delete m; }, &BusVehicle::GetCategory);

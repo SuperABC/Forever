@@ -2,7 +2,7 @@
 
 ## 职责
 
-`VehicleMod`：一种具体车型的行为/外观定义(比如`SedanVehicle`/`HatchbackVehicle`/`SuvVehicle`三款私家车、`BusVehicle`公交、`TruckBoxVehicle`等五款货车)。
+`VehicleMod`：一种具体车型的行为/外观定义(比如`SupercarVehicle`/`SedanVehicle`/`FastbackVehicle`/`OffroadVehicle`/`BugVehicle`五款私家车、`BusVehicle`公交、`TruckBoxVehicle`等五款货车)。
 
 ## 关键设计
 

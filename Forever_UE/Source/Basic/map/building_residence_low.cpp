@@ -120,7 +120,7 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	// 外墙按体块配色，从一楼到屋顶露台的栏板同一种；一楼室外地面：pavement=入户路和门廊，driveway=车库门口的车道，yard=院子，gap和院子同一种。
 	building_style::ApplyInterior(*this, building_style::Interior::Residence);
 	building_style::ApplyScheme(*this, kSchemes);
-	doorSpecs["entrance"] = door_style::Make("SKM_Door_Home"); // 别墅的入户门是单扇实木门，不是公共建筑的双开玻璃门
+	doorSpecs["entrance"] = door_style::Make("SKM_Door_HomeDouble"); // 别墅的入户门是双开实木门(带亮子)，不是公共建筑的双开玻璃门；门洞2x3米(c、d两套墙短，1.8米宽)
 	building_style::Set(*this, "pavement", "Flagstone");
 	building_style::Set(*this, "driveway", "OutdoorConcrete");
 	building_style::Set(*this, "yard", "Grass");

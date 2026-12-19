@@ -517,10 +517,16 @@
     <ClCompile Include="traffic\vehicle_sedan.cpp">
       <Filter>traffic</Filter>
     </ClCompile>
-    <ClCompile Include="traffic\vehicle_hatchback.cpp">
+    <ClCompile Include="traffic\vehicle_supercar.cpp">
       <Filter>traffic</Filter>
     </ClCompile>
-    <ClCompile Include="traffic\vehicle_suv.cpp">
+    <ClCompile Include="traffic\vehicle_fastback.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_offroad.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_bug.cpp">
       <Filter>traffic</Filter>
     </ClCompile>
     <ClCompile Include="traffic\vehicle_train.cpp">
@@ -1182,10 +1188,16 @@
     <ClInclude Include="traffic\vehicle_sedan.h">
       <Filter>traffic</Filter>
     </ClInclude>
-    <ClInclude Include="traffic\vehicle_hatchback.h">
+    <ClInclude Include="traffic\vehicle_supercar.h">
       <Filter>traffic</Filter>
     </ClInclude>
-    <ClInclude Include="traffic\vehicle_suv.h">
+    <ClInclude Include="traffic\vehicle_fastback.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_offroad.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_bug.h">
       <Filter>traffic</Filter>
     </ClInclude>
     <ClInclude Include="traffic\vehicle_train.h">

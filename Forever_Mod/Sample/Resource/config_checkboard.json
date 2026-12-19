@@ -187,9 +187,11 @@
       "vehicle_truck_tanker",
       "vehicle_truck_reefer",
       "vehicle_tank",
+      "vehicle_supercar",
       "vehicle_sedan",
-      "vehicle_hatchback",
-      "vehicle_suv",
+      "vehicle_fastback",
+      "vehicle_offroad",
+      "vehicle_bug",
       "vehicle_boat",
       "vehicle_speedboat"
    ],

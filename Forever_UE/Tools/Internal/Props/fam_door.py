@@ -1,4 +1,4 @@
-# 门(骨骼网格，类别 door)：住宅入户门、室内房门、办公室门、露台门、建筑入口双开门、园区铁艺大门、别墅车库上掀门。
+# 门(骨骼网格，类别 door)：住宅入户门、别墅双开入户门、室内房门、办公室门、露台门、建筑入口双开门、园区铁艺大门、别墅车库上掀门。
 # 坐标和通用约定不同：洞口宽度沿 X，厚度沿 Y，高度沿 Z；包围盒在 X、Y 上以原点为中心，底面 z=0；门扇关着时在 y=0 平面，人从 ±Y 穿过。
 # 每扇门按标称洞口尺寸建模，外框正好撑满洞口(运行时按参考姿势包围盒缩放去贴门洞，见 Source/Forever/Element/DoorComponent.md)。
 #
@@ -366,6 +366,42 @@ def door_home(a):
         framed_plate(a, -0.05, 0.05, zb + 1.63, zb + 1.70, R - 0.003, 1, "Brass", "LacBlack")                 # 门牌(+Y 面，空白)
         lever_set(a, xe - 0.065, zl, T, -1, mat="Brass", key="Steel")
         key_rose(a, xe - 0.065, zl + 0.20, T, mat="Brass", w=0.046, h=0.07)                                  # 上面的保险锁
+
+
+# ------------------------------------------------------------------ 别墅双开入户门
+@prop("SKM_Door_HomeDouble", "door", keep_origin=True)
+def door_home_double(a):
+    """别墅入户双开门 2.0×3.0：一圈深色木门套，两扇实木镶板门扇(各约 0.9×2.45)，上面两块实木亮子。骨骼 leaf_l(-X)、leaf_r(+X)。"""
+    begin(a)
+    W, H, JW, D, T = 2.0, 3.0, 0.096, 0.07, 0.05
+    R = T / 2
+    FR, ST, PN = "Ebony", "WalnutDark", "Walnut"
+    xj = -W / 2 + JW                                                                # 左立框朝门扇的面
+    xh, xe = xj + GAP, -0.0025                                                      # 左扇合页边、锁边(两扇中间留 5mm)
+    xp = xh + R
+    zb = 0.022
+    zt = 2.47
+    zr0, zr1 = zt + GAP, zt + GAP + 0.08                                            # 门上横档
+    wood_frame(a, W, H, JW, D, FR)
+    sill(a, xj - 0.002, -xj + 0.002, [(-0.068, 0), (-0.052, 0.016)], [(0.052, 0.016), (0.068, 0)], 0.016, "Steel", grooves=(-0.03, 0.0, 0.03))      # 门槛
+    bar(a, xj - 0.002, -xj + 0.002, zr0, zr1, D - 0.006, FR, grain="x")
+    bar(a, -0.02, 0.02, zr1 - 0.002, H - JW + 0.002, D - 0.008, FR, grain="z")       # 亮子中竖档
+    for x0, x1 in ((xj, -0.02), (0.02, -xj)):                                       # 实木亮子
+        raised_panel(a, x0, x1, zr1, H - JW, PN, 0.020, m=0.06)
+    fixed_hits(a, W, H, D, xj, -xj, zr0)
+    zs = (zb + 0.22, zb + 1.20, zb + 2.20)
+    zl = zb + 1.03
+    for sg in (1, -1):
+        with a.at(scale=(sg, 1, 1)):
+            with swing(a, "leaf_l" if sg > 0 else "leaf_r", (xp, 0, 0)):
+                rails = [(zb, zb + 0.24), (zb + 0.96, zb + 1.12), (zt - 0.16, zt)]
+                panel_leaf(a, xp, xe, zb, zt, T, ST, PN, rails, ncol=1, sw=0.14, mw=0.11, zs=zs, hmat="Brass", locks=[(zl - 0.035, 0.22)] if sg > 0 else [])
+                for q in (-1, 1):                                                   # 踢脚铜板
+                    pad(a, xh + 0.12, xe - 0.10, zb + 0.03, zb + 0.19, R, q, 0.005, "Brass")
+                if sg > 0:
+                    lever_set(a, xe - 0.065, zl, T, -1, mat="Brass", key="Steel")
+                else:
+                    pull_bar(a, xe - 0.06, zl - 0.25, zl + 0.25, T, out=0.06, r=0.014, mat="Brass")   # 另一扇只有拉手(平时插销固定，开门时两扇一起开)
 
 
 # ------------------------------------------------------------------ 室内房门

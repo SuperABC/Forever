@@ -14,7 +14,7 @@ const char* SedanVehicle::GetName() {
 
 void SedanVehicle::SetProperty() {
 	// 外观：继承AVehicleElement的蓝图类，骨骼网格/轮骨在蓝图里设，这里只存资源路径，见vehicle_sedan.md。
-	blueprintPath = "/Game/Asset/Vehicle/Actor/BP_Car_Sedan.BP_Car_Sedan_C";
+	blueprintPath = "/Game/Asset/Vehicle/Actor/BP_Car_Exec.BP_Car_Exec_C";
 
 	// 没有ScriptMod，"靠近弹出上车选项"完全靠milestone触发，见Resource/Story/vehicle_basic.script。
 	milestoneNames = { "vehicle_basic" };
@@ -23,7 +23,7 @@ void SedanVehicle::SetProperty() {
 	drivable = true;
 
 	// 车身尺寸(UE单位cm)：sizeX=车长，Core据此算倒车出库距离(2倍车长)，见vehicle.md"车位"。取车身(不含后视镜)的包围盒。
-	sizeX = 467.f;
-	sizeY = 182.f;
-	sizeZ = 145.f;
+	sizeX = 491.f;
+	sizeY = 192.f;
+	sizeZ = 150.f;
 }

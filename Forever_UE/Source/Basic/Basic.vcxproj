@@ -252,8 +252,10 @@
     <ClCompile Include="traffic\vehicle_boat.cpp" />
     <ClCompile Include="traffic\vehicle_speedboat.cpp" />
     <ClCompile Include="traffic\vehicle_sedan.cpp" />
-    <ClCompile Include="traffic\vehicle_hatchback.cpp" />
-    <ClCompile Include="traffic\vehicle_suv.cpp" />
+    <ClCompile Include="traffic\vehicle_supercar.cpp" />
+    <ClCompile Include="traffic\vehicle_fastback.cpp" />
+    <ClCompile Include="traffic\vehicle_offroad.cpp" />
+    <ClCompile Include="traffic\vehicle_bug.cpp" />
     <ClCompile Include="traffic\vehicle_train.cpp" />
     <ClCompile Include="traffic\vehicle_truck_box.cpp" />
     <ClCompile Include="traffic\vehicle_truck_flatbed.cpp" />
@@ -475,8 +477,10 @@
     <ClInclude Include="traffic\vehicle_boat.h" />
     <ClInclude Include="traffic\vehicle_speedboat.h" />
     <ClInclude Include="traffic\vehicle_sedan.h" />
-    <ClInclude Include="traffic\vehicle_hatchback.h" />
-    <ClInclude Include="traffic\vehicle_suv.h" />
+    <ClInclude Include="traffic\vehicle_supercar.h" />
+    <ClInclude Include="traffic\vehicle_fastback.h" />
+    <ClInclude Include="traffic\vehicle_offroad.h" />
+    <ClInclude Include="traffic\vehicle_bug.h" />
     <ClInclude Include="traffic\vehicle_train.h" />
     <ClInclude Include="traffic\vehicle_truck_box.h" />
     <ClInclude Include="traffic\vehicle_truck_flatbed.h" />

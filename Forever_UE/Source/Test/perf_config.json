@@ -250,9 +250,11 @@
       "vehicle_truck_tanker --seed=20261219",
       "vehicle_truck_reefer --seed=20261219",
       "vehicle_tank --seed=20261219",
+      "vehicle_supercar --seed=20261219",
       "vehicle_sedan --seed=20261219",
-      "vehicle_hatchback --seed=20261219",
-      "vehicle_suv --seed=20261219",
+      "vehicle_fastback --seed=20261219",
+      "vehicle_offroad --seed=20261219",
+      "vehicle_bug --seed=20261219",
       "vehicle_boat --seed=20261219",
       "vehicle_speedboat --seed=20261219"
    ],

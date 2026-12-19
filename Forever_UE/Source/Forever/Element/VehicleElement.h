@@ -216,6 +216,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wheels")
 	float wheelRadius = 0.f;
 
+	// 前轮最大转向角(度)，蓝图按车型填，BeginPlay时用SetWheelMaxSteerAngle写进两个前轮(这辆车自己的轮子状态，不影响别的车)；
+	// <=0则沿用UVehicleWheelFront的默认值。
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wheels")
+	float maxSteerAngle = 0.f;
+
+	// 四个轮子的摩擦系数(抓地力)，蓝图按车型填，BeginPlay时用SetWheelFrictionMultiplier按轮位写入(同样只影响这辆车)；
+	// <=0则沿用轮子类的默认值(3)。
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wheels")
+	float wheelFriction = 0.f;
+
 	// 这种载具跑线路时用的控制器，每种载具用自己的(在载具蓝图里按车型选)。
 	// 指定了：线路上的这种车在玩家附近会换成本蓝图的物理车，由这个控制器按线路开；停着的这种车也能"按线路运行"。
 	// 留空：线路上的这种车一直是运动学的，不换物理。换不换只看这一项，和线路走不走路网、载具是什么种类都无关。

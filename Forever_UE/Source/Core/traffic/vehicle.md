@@ -37,7 +37,7 @@
 `vehicle_mod.h`）。比如`SedanVehicle::SetProperty()`里写死指向：
 
 ```cpp
-blueprintPath = "/Game/Asset/Vehicle/Actor/BP_Car_Sedan.BP_Car_Sedan_C";
+blueprintPath = "/Game/Asset/Vehicle/Actor/BP_Car_Exec.BP_Car_Exec_C";
 ```
 
 `Vehicle::GetBlueprintPath()`只读转发这个字段。`UForeverTrafficFrameworkComponent::

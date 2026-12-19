@@ -247,6 +247,14 @@ void AVehicleElement::BeginPlay()
 	if (vehicleMovement && wheelRadius > 0.f) {
 		for (int32 i = 0; i < vehicleMovement->WheelSetups.Num(); i++) vehicleMovement->SetWheelRadius(i, wheelRadius);
 	}
+	// 转向角和抓地力：写的是这辆车自己的轮子模拟状态(悬挂参数不行，Chaos里悬挂设置指向轮子类CDO，改了所有车一起变)。
+	// 约定WheelSetups[0..1]是前轮(见构造函数)。
+	if (vehicleMovement && maxSteerAngle > 0.f) {
+		for (int32 i = 0; i < FMath::Min(2, vehicleMovement->WheelSetups.Num()); i++) vehicleMovement->SetWheelMaxSteerAngle(i, maxSteerAngle);
+	}
+	if (vehicleMovement && wheelFriction > 0.f) {
+		for (int32 i = 0; i < vehicleMovement->WheelSetups.Num(); i++) vehicleMovement->SetWheelFrictionMultiplier(i, wheelFriction);
+	}
 
 	// 水体受力采样点：车身局部包围盒(和触发盒同一个来源)的底面4角(往里收到0.8倍)+底面中心。
 	waterSamplePoints.Reset();
@@ -697,6 +705,7 @@ FVector AVehicleElement::GetFrontAxleLocation() const
 float AVehicleElement::GetMaxSteerAngleDegrees() const
 {
 	if (!vehicleMovement || vehicleMovement->WheelSetups.Num() == 0) return 0.f;
+	if (maxSteerAngle > 0.f) return maxSteerAngle; // 蓝图按车型填的覆盖值(BeginPlay写进前轮)
 	TSubclassOf<UChaosVehicleWheel> wheelClass = vehicleMovement->WheelSetups[0].WheelClass;
 	if (const UChaosVehicleWheel* wheel = wheelClass ? wheelClass->GetDefaultObject<UChaosVehicleWheel>() : nullptr) {
 		return wheel->MaxSteerAngle;

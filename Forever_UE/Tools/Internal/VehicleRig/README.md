@@ -1,6 +1,6 @@
 # 载具制作流程（静态网格 → 可驾驶 Chaos 载具）
 
-> 2026-12-18：工程里的第三方载具已全部换成自己建的模型(`Tools/Internal/Props` 的 `fam_car.py`、`fam_truck.py`、`fam_craft.py` + `import_rigs.py` + `make_vehicle_actors.py`)。这套工具是给下载来的模型补骨骼、拆灯罩用的，现在工程里没有它的输入了，留作以后再接第三方模型时参考；文中的 `/Game/3rdParty/...` 路径都已不存在。
+> 2026-12-18：工程里的第三方载具已全部换成自己建的模型(`Tools/Internal/Props` 的 `fam_auto.py`(私家车，2026-12-19 替换了 `fam_car.py`)、`fam_truck.py`、`fam_craft.py` + `import_rigs.py` + `make_vehicle_actors.py`)。这套工具是给下载来的模型补骨骼、拆灯罩用的，现在工程里没有它的输入了，留作以后再接第三方模型时参考；文中的 `/Game/3rdParty/...` 路径都已不存在。
 
 把一个**静态网格**载具模型（轮子和车身在同一个网格里）做成能被操控、轮子会转的载具。公交（PAZ_652）、货车（ZIL-130）、三款私家车（Cars_for_Arcade_Demolition_Racing_Games、Cicada、Generic_Sedan_Car）都是这么做的，以后新载具照这个流程。
 自带骨骼但骨架不符合约定(`root` + `Phys_Wheel_FL/FR/BL/BR`)的模型(比如 Sketchfab 导出的整棵节点树)也走这个流程：导出骨骼网格体的 FBX，用 `--wheel-bones` 按蒙皮认轮子，重做骨架。

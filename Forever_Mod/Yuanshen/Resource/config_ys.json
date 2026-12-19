@@ -167,9 +167,11 @@
       "terrain_mountain"
    ],
    "vehicle_mods" : [
+      "vehicle_supercar",
       "vehicle_sedan",
-      "vehicle_hatchback",
-      "vehicle_suv",
+      "vehicle_fastback",
+      "vehicle_offroad",
+      "vehicle_bug",
       "vehicle_bus",
       "vehicle_train",
       "vehicle_plane",

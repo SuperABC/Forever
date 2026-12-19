@@ -239,9 +239,11 @@
       "vehicle_truck_dump",
       "vehicle_truck_tanker",
       "vehicle_truck_reefer",
+      "vehicle_supercar --script tut_car",
       "vehicle_sedan --script tut_car",
-      "vehicle_hatchback --script tut_car",
-      "vehicle_suv --script tut_car"
+      "vehicle_fastback --script tut_car",
+      "vehicle_offroad --script tut_car",
+      "vehicle_bug --script tut_car"
    ],
    "weapon_mods": [
       "weapon_pistol --script tut_weapon",
