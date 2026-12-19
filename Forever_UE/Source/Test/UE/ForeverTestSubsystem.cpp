@@ -46,6 +46,7 @@
 #include "Framework/ForeverBuildingFrameworkComponent.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
 #include "Element/VehicleElement.h"
+#include "Element/ParkedVehicleProxy.h"
 #include "Element/StreamFadeComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -416,6 +417,8 @@ void UForeverTestSubsystem::BeginUnits(const FString& Prefix)
 		// 游戏线程上各Tick函数的名字要命令行带 -statnamedevents 才会进追踪。
 		const FString TracePath = OutDir / (TEXT("trace_") + Prefix + TEXT(".utrace"));
 		FTraceAuxiliary::Start(FTraceAuxiliary::EConnectionType::File, *TracePath, TEXT("cpu,gpu,frame,bookmark,region"));
+		// 采样段打一个区域：文件开头会混进开始前缓存的一段事件(开局加载等)，导出时用 -region="ForeverTest sample" 只统计这一段。
+		TRACE_BEGIN_REGION(TEXT("ForeverTest sample"));
 		// 慢帧(游戏线程或渲染线程超过30ms)的统计树打进日志。
 		GHitchThresholdMS = 30.f;
 		if (GEngine) GEngine->Exec(GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr, TEXT("stat dumphitches -start"));
@@ -448,6 +451,7 @@ void UForeverTestSubsystem::ReportUnits(const FString& Prefix)
 	if (!PerfRecorder) return;
 	UWorld* GameWorld = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
 	if (bDeep) {
+		TRACE_END_REGION(TEXT("ForeverTest sample"));
 		FTraceAuxiliary::Stop();
 		if (GEngine) GEngine->Exec(GameWorld, TEXT("stat dumphitches -stop"));
 		WriteSceneCensus(Prefix);

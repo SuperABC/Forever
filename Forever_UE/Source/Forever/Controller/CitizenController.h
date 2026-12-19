@@ -121,7 +121,8 @@ private:
 	bool TickDetour(ACitizenElement* element, FCharacterCommand& command, FVector& toTarget, float deltaTime);
 	void ScanDetour(ACitizenElement* element, FCharacterCommand& command);
 	// 朝direction方向distance以内有没有在路网上跑的载具(IsRoadVehicle)挡着。
-	AVehicleElement* FindVehicleAhead(const ACitizenElement* element, const FVector& direction, float distance) const;
+	// 前方挡路的车：真车(AVehicleElement，只认路网车辆)或停车替身(AParkedVehicleProxy)。
+	AActor* FindVehicleAhead(const ACitizenElement* element, const FVector& direction, float distance) const;
 	// 结束这次绕行；bForget=连"哪辆车挡着、哪边试过"也忘掉(换路线/指令结束时)。
 	void ClearDetour(bool bForget);
 
@@ -189,7 +190,7 @@ private:
 	bool bDetourHold = false;
 	int32 detourTurn = 0;               // 绕着车心转的方向：1或-1
 	int32 detourTried = 0;              // 这辆车哪个方向试过走不通：1=正转，2=反转
-	TWeakObjectPtr<AVehicleElement> detourVehicle; // 最近一次扫到挡路的车
+	TWeakObjectPtr<AActor> detourVehicle; // 最近一次扫到挡路的车(真车或停车替身)
 	FVector detourVehicleLocation = FVector::ZeroVector;
 	float detourScanTimer = 0.f;
 	float detourCooldown = 0.f;         // 两边都走不通之后多久不再尝试

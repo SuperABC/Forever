@@ -39,8 +39,11 @@ public:
 	// 执行一个到期节点:new Change*写进this->changes(所有权留在mod实例上),调用前已清空残留。post同DailyPlan。
 	virtual void ExecNode(const std::string& node, RequestHandle* request) {}
 
-	// 当前持有这份工作的市民姓名,由Job在调用ExecNode前同步(Dependence层看不到Citizen,只能传字符串)。
+	// 当前持有这份工作的市民姓名,由Job在调用ExecNode前经SetOccupantName同步(Dependence层看不到Citizen,只能传字符串)。mod只读。
 	std::string occupantName;
+	// Core写occupantName只能走这里:必须是虚函数、实现在头文件里,虚调用落到mod DLL里编译的那份,string在mod堆上分配释放
+	// (Core直接赋值是跨DLL堆,见common/mod.md"跨DLL的内存")。mod不要重写。
+	virtual void SetOccupantName(const char* name) { occupantName = name ? name : ""; }
 
 	std::unordered_map<std::string, Time> plans;
 	std::vector<Change*> changes;

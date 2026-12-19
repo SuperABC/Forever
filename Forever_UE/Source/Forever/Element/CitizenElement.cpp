@@ -101,6 +101,7 @@ void ACitizenElement::UnPossessed() {
 
 	GetCharacterMovement()->SetMovementMode(MOVE_None);
 	if (proximityBox) SetProximityResponse(proximityBox); // 恢复成只对Pawn重叠
+	bProximityActive = true; // Trigger预设是开着的；离玩家远的话下一次人口组件检查会关掉
 	SetActorTickEnabled(false); // 玩家放手后恢复"静止citizen默认不跑Tick"的省性能状态
 
 	Super::UnPossessed(); // AForeverCharacter::UnPossessed：增删Input Mapping Context
@@ -324,6 +325,7 @@ void ACitizenElement::BuildProximityBox() {
 	box->OnComponentBeginOverlap.AddDynamic(this, &ACitizenElement::OnOverlapBegin);
 	box->OnComponentEndOverlap.AddDynamic(this, &ACitizenElement::OnOverlapEnd);
 	box->RegisterComponent();
+	bProximityActive = true; // 新盒子开着；离玩家远的话下一次人口组件检查会关掉
 
 	// 姓名和选项快照在这里烘焙，Overlap回调绝不解引用citizen；此时game_start广播已跑完，选项已稳定。
 	citizenNameOnly = UTF8_TO_TCHAR(citizen->GetName().c_str());
@@ -354,6 +356,14 @@ void ACitizenElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, A
 	// 把这个市民当前的对话选项(cachedOptions快照)推给MeetOption UI——不解引用citizen，
 	// 见citizenNameOnly/cachedOptions字段声明处的安全原则说明。
 	ShowOptions();
+}
+
+void ACitizenElement::SetProximityActive(bool bActive) {
+	if (!proximityBox || bActive == bProximityActive) return;
+	if (Cast<APlayerController>(GetController())) return; // 被玩家占有：盒子由PossessedBy/UnPossessed管
+	bProximityActive = bActive;
+	proximityBox->SetCollisionEnabled(bActive ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	if (bActive) proximityBox->UpdateOverlaps(); // 玩家已经在盒里：补发Begin(弹选项)
 }
 
 bool ACitizenElement::IsPlayerInProximity() const {

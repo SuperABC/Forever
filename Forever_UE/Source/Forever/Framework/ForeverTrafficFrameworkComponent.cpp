@@ -5,6 +5,9 @@
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Element/VehicleElement.h"
+#include "Element/PlaneElement.h"
+#include "Element/BoatElement.h"
+#include "Element/ParkedVehicleProxy.h"
 #include "Element/StreamFadeComponent.h"
 #include "Element/StreamFadeMaterials.h"
 #include "Element/CitizenElement.h"
@@ -265,7 +268,7 @@ void UForeverTrafficFrameworkComponent::GenerateVehicles(Map* map, Traffic* traf
 			if (!element) continue;
 			const FString routeVehicleName = UTF8_TO_TCHAR(vehicle->GetName().c_str());
 
-			// 线路车在玩家附近（地形 LOD 范围内）切不切物理，由它的载具蓝图自己声明：指定了线路控制器(lineControllerClass)才切，
+			// 线路车在玩家附近（linePhysicsEnterDistance 以内）切不切物理，由它的载具蓝图自己声明：指定了线路控制器(lineControllerClass)才切，
 			// 切过去之后由那个控制器开。这里不看线路/站点/载具是什么种类，也不看线路走不走路网。
 			if (element->lineControllerClass.Get()) {
 				FLineVehicleState state;
@@ -409,6 +412,10 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnCar(FCarEntry& entry, b
 		return nullptr;
 	}
 
+	// 有替身：换成真车。替身先拆掉(不然下面的占位检测会撞上它自己)，真车生成在替身的位置、直接显示(替身本来就看得见，不能先消失再渐显)。
+	const bool bFromProxy = entry.proxy.IsValid();
+	if (bFromProxy) DestroyParkedProxy(entry);
+
 	// 行进中的车(Core推算中)：车头对准当前路线的前进方向(倒车段则车尾朝前进方向)，不用上次记下的朝向，
 	// 否则刚生成就要掉头。取剩余路径里第一段有长度的线段。俯仰角也按这段的坡度给(倒车段取反)，
 	// 平着生成在坡上会让车头/车尾插进路面卡住。停着的车(车位在楼板上)仍然水平。
@@ -459,8 +466,11 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnCar(FCarEntry& entry, b
 	FActorSpawnParameters spawnParams;
 	spawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
+	// 停稳过的车(从替身换回来的)按停稳时的完整姿态生成，不再掉落；其余照旧(车位+掉落高度、只带偏航和坡度)。
+	const bool bUseSettled = entry.bSettled && !(entry.vehicle && entry.vehicle->IsDriving());
+	const FRotator spawnRotation = bUseSettled ? entry.settledRotation : FRotator(spawnPitch, entry.yaw, 0.f);
 	AVehicleElement* vehicleElement = GetWorld()->SpawnActor<AVehicleElement>(
-		vehicleClass, entry.location, FRotator(spawnPitch, entry.yaw, 0.f), spawnParams);
+		vehicleClass, entry.location, spawnRotation, spawnParams);
 	if (!vehicleElement) return nullptr;
 
 	vehicleElement->Init(entry.vehicle, nullptr); // 这时候还没人上车，previousPawn先留空
@@ -468,7 +478,8 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnCar(FCarEntry& entry, b
 	entry.element = vehicleElement;
 	entry.spawnedAt = GetWorld()->GetTimeSeconds();
 	entry.bRecycling = false;
-	vehicleElement->GetStreamFade()->Appear();
+	if (bFromProxy) vehicleElement->GetStreamFade()->ShowNow();
+	else vehicleElement->GetStreamFade()->Appear();
 	return vehicleElement;
 }
 
@@ -531,9 +542,34 @@ void UForeverTrafficFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 		}
 	}
 
+	int32 proxiesSpawned = 0;
 	for (FCarEntry& entry : carEntries) {
 		AVehicleElement* element = entry.element.Get();
 		if (!element) {
+			// 停车替身(见ParkedVehicleProxy.md)：不再是停着没人用的车就拆掉；玩家走近或被车撞了换成真车；离相机远了渐隐销毁。
+			if (AParkedVehicleProxy* proxy = entry.proxy.Get()) {
+				if (!CanUseParkedProxy(entry)) {
+					DestroyParkedProxy(entry);
+				}
+				else {
+					const bool bHit = proxy->ConsumeHit();
+					if (bHit || TrafficStreamingDistance(playerLoc, entry.location) < parkedProxyPromoteDistance) {
+						if (bHit || spawned < FMath::Max(1, maxVehicleSpawnsPerFrame)) {
+							if (SpawnCar(entry, false)) spawned++;
+						}
+						continue;
+					}
+					UStreamFadeComponent* proxyFade = proxy->GetStreamFade();
+					if (FVector::Dist(cameraLoc, proxy->GetActorLocation()) > parkedProxyStreamOutDistance) {
+						proxyFade->FadeOut();
+						if (proxyFade->IsFadedOut()) DestroyParkedProxy(entry);
+					}
+					else {
+						proxyFade->FadeIn();
+					}
+					continue;
+				}
+			}
 			// 被玩家停车挤掉位置、已从地图上消失的车：不生成，等下次寻路瞬移到目的车位。
 			if (entry.vehicle && entry.vehicle->GetParkState() == Vehicle::ParkState::Vanished) continue;
 			if (skipDrives.Contains(entry.name)) continue; // 跳时间虚拟时钟上的车：没有位置，不生成
@@ -557,6 +593,11 @@ void UForeverTrafficFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 			const float playerDistance = TrafficStreamingDistance(playerLoc, entry.location);
 			if (bMoving && playerDistance < minSpawnDistanceFromPlayer * TRAFFIC_WORLD_SCALE) continue; // 离玩家太近：不在眼前生成
 			if (playerDistance < spawnDistUE) {
+				// 停着没人用的车离玩家还远：先生成替身，玩家走近再换真车。
+				if (!bMoving && CanUseParkedProxy(entry) && playerDistance >= parkedProxyPromoteDistance) {
+					if (proxiesSpawned < maxProxySpawnsPerFrame && SpawnParkedProxy(entry, true)) proxiesSpawned++;
+					continue;
+				}
 				if (SpawnCar(entry, true)) {
 					spawned++;
 					if (bMoving) {
@@ -577,6 +618,15 @@ void UForeverTrafficFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 		}
 
 		const bool bDriven = IsDrivenByController(element);
+		// 真车停稳、没人用、玩家走远了：换回替身(见ParkedVehicleProxy.md)。
+		if (!bDriven && !entry.bRecycling && !element->GetController() && CanUseParkedProxy(entry)
+			&& GetWorld()->GetTimeSeconds() - entry.spawnedAt >= minVehicleLifetime
+			&& TrafficStreamingDistance(playerLoc, entry.location) > parkedProxyDemoteDistance
+			&& element->GetCarMesh() && !element->GetCarMesh()->RigidBodyIsAwake()
+			&& element->GetStreamFade()->GetHidden() <= 0.f) {
+			DemoteToParkedProxy(entry, element);
+			continue;
+		}
 		if (!bDriven) {
 			entry.stuckSinceReal = 0.0;
 			entry.bRecycling = false;
@@ -766,7 +816,7 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnRouteVehicle(Vehicle* v
 void UForeverTrafficFrameworkComponent::ApplyBoardVehicle(const FString& vehicleName, APlayerController* controller, bool bSilent) {
 	if (!controller) return;
 
-	// 能切物理的线路车先切到物理（玩家一定在地形 LOD 范围内），线路控制器继续按引用开；其余的在运动学状态下搭乘。
+	// 能切物理的线路车先切到物理（玩家就在车旁边），线路控制器继续按引用开；其余的在运动学状态下搭乘。
 	AVehicleElement* lineElement = IsSwitchableRouteVehicle(vehicleName) ? EnsureLinePhysicsElement(vehicleName) : FindRouteElement(vehicleName);
 	Vehicle* lineVehicle = lineElement ? lineElement->GetVehicle() : nullptr;
 	APawn* riderPawn = controller->GetPawn();
@@ -1051,6 +1101,7 @@ void UForeverTrafficFrameworkComponent::RerouteOrVanishVehicle(Vehicle* other, R
 
 	// 同房间没有别的空车位(或重新规划不出来)：这辆车从地图上消失，视为已到达这个房间。
 	if (entry) {
+		DestroyParkedProxy(*entry);
 		if (TWeakObjectPtr<AVehicleCommandController>* driver = carDrivers.Find(name)) {
 			if (driver->IsValid()) driver->Get()->ClearCommands();
 			carDrivers.Remove(name);
@@ -1722,6 +1773,86 @@ void UForeverTrafficFrameworkComponent::RegisterDriver(AVehicleCommandController
 	if (driver) drivers.AddUnique(driver);
 }
 
+AParkedVehicleProxy* UForeverTrafficFrameworkComponent::FindParkedProxy(const FString& vehicleName) const {
+	for (const FCarEntry& entry : carEntries) {
+		if (entry.name == vehicleName) return entry.proxy.Get();
+	}
+	return nullptr;
+}
+
+bool UForeverTrafficFrameworkComponent::CanUseParkedProxy(const FCarEntry& entry) const {
+	const Vehicle* core = entry.vehicle;
+	if (!core || core->GetRoute() || core->IsDriving() || core->GetParkState() != Vehicle::ParkState::Parked) return false;
+	if (navTargets.Contains(entry.name) || lineVehicleStates.Contains(entry.name)) return false;
+	if (const TWeakObjectPtr<AVehicleCommandController>* driver = carDrivers.Find(entry.name); driver && driver->IsValid()) return false;
+	// 飞机和船有自己的收回规则/浮力，不用替身(只看引擎侧的通用载具类，不认识具体车型)。
+	UClass* vehicleClass = LoadClass<AVehicleElement>(nullptr, *entry.blueprintPath);
+	return vehicleClass && !vehicleClass->IsChildOf(APlaneElement::StaticClass()) && !vehicleClass->IsChildOf(ABoatElement::StaticClass());
+}
+
+const FParkedVehicleLook* UForeverTrafficFrameworkComponent::GetProxyLook(UClass* vehicleClass, const FVector& nearLocation) {
+	if (!vehicleClass) return nullptr;
+	if (const FParkedVehicleLook* found = proxyLooks.Find(vehicleClass)) return found;
+	// 没预热过的类：现场生成一辆临时车记下外观(同WarmVehicleClasses，放在很高处、同帧销毁)。
+	FActorSpawnParameters spawnParams;
+	spawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AVehicleElement* temp = GetWorld()->SpawnActor<AVehicleElement>(vehicleClass, nearLocation + FVector(0.f, 0.f, 500000.f), FRotator::ZeroRotator, spawnParams);
+	if (!temp) return nullptr;
+	FParkedVehicleLook& look = proxyLooks.Add(vehicleClass);
+	AParkedVehicleProxy::CaptureLook(temp, look);
+	temp->Destroy();
+	return &look;
+}
+
+AParkedVehicleProxy* UForeverTrafficFrameworkComponent::SpawnParkedProxy(FCarEntry& entry, bool bFadeIn) {
+	if (entry.proxy.IsValid()) return entry.proxy.Get();
+	UClass* vehicleClass = LoadClass<AVehicleElement>(nullptr, *entry.blueprintPath);
+	const FParkedVehicleLook* look = GetProxyLook(vehicleClass, entry.location);
+	if (!look) return nullptr;
+
+	FVector location = entry.location;
+	FRotator rotation(0.f, entry.yaw, 0.f);
+	if (entry.bSettled) {
+		rotation = entry.settledRotation;
+	}
+	else {
+		// 从没停稳过：location是车位+掉落高度，往下打射线贴到地面/楼板上(只看静态世界，不看别的车)。
+		FHitResult hit;
+		FCollisionQueryParams params(SCENE_QUERY_STAT(ParkedProxyGround), false);
+		if (GetWorld()->LineTraceSingleByObjectType(hit, entry.location + FVector(0.f, 0.f, 100.f), entry.location - FVector(0.f, 0.f, 300.f),
+			FCollisionObjectQueryParams(ECC_WorldStatic), params)) {
+			location.Z = hit.ImpactPoint.Z;
+		}
+		else {
+			location.Z -= TRAFFIC_HEIGHT_EPSILON;
+		}
+	}
+	FActorSpawnParameters spawnParams;
+	spawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AParkedVehicleProxy* proxy = GetWorld()->SpawnActor<AParkedVehicleProxy>(AParkedVehicleProxy::StaticClass(), location, rotation, spawnParams);
+	if (!proxy) return nullptr;
+	proxy->Setup(*look, entry.name);
+	if (bFadeIn) proxy->GetStreamFade()->Appear();
+	entry.proxy = proxy;
+	return proxy;
+}
+
+void UForeverTrafficFrameworkComponent::DestroyParkedProxy(FCarEntry& entry) {
+	if (AParkedVehicleProxy* proxy = entry.proxy.Get()) proxy->Destroy();
+	entry.proxy = nullptr;
+}
+
+void UForeverTrafficFrameworkComponent::DemoteToParkedProxy(FCarEntry& entry, AVehicleElement* element) {
+	entry.location = element->GetActorLocation();
+	entry.yaw = element->GetActorRotation().Yaw;
+	entry.settledRotation = element->GetActorRotation();
+	entry.bSettled = true;
+	activeVehicles.Remove(entry.name);
+	element->Destroy();
+	entry.element = nullptr;
+	SpawnParkedProxy(entry, false); // 同一帧换上，不渐变
+}
+
 void UForeverTrafficFrameworkComponent::WarmVehicleClasses() {
 	UWorld* world = GetWorld();
 	if (!world) return;
@@ -1740,6 +1871,7 @@ void UForeverTrafficFrameworkComponent::WarmVehicleClasses() {
 		FActorSpawnParameters spawnParams;
 		spawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		if (AVehicleElement* temp = world->SpawnActor<AVehicleElement>(vehicleClass, entry.location + FVector(0.f, 0.f, 500000.f), FRotator::ZeroRotator, spawnParams)) {
+			AParkedVehicleProxy::CaptureLook(temp, proxyLooks.FindOrAdd(vehicleClass)); // 停车替身的外观
 			if (fadeMaterials) fadeMaterials->PrecacheOn(temp->GetCarMesh());
 			fadeMaterials = nullptr; // 渐变模板和车型无关，做一次就行
 			temp->Destroy();
@@ -1760,7 +1892,23 @@ JunctionTraffic* UForeverTrafficFrameworkComponent::GetJunctionTraffic() {
 AVehicleCommandController* UForeverTrafficFrameworkComponent::SpawnLineController(AVehicleElement* element) {
 	// 每种载具用自己的线路控制器，由载具蓝图指定；没指定的车不能跑线路。
 	UClass* controllerClass = element ? element->lineControllerClass.Get() : nullptr;
-	return controllerClass ? SpawnDriver(controllerClass, element) : nullptr;
+	AVehicleCommandController* controller = controllerClass ? SpawnDriver(controllerClass, element) : nullptr;
+	if (controller) {
+		// 只有线路控制器带物理范围判定(140/160 米滞回)；私家车/卡车的 AI 司机不设，一直是物理(它们本来只在 160 米内存在)。
+		TWeakObjectPtr<UForeverTrafficFrameworkComponent> weakThis(this);
+		controller->SetPhysicsRangeQuery([weakThis](const FVector& position, bool bCurrentlyPhysics) {
+			const UForeverTrafficFrameworkComponent* self = weakThis.Get();
+			return self ? self->IsWithinLinePhysicsRange(position, bCurrentlyPhysics) : true;
+		});
+	}
+	return controller;
+}
+
+bool UForeverTrafficFrameworkComponent::IsWithinLinePhysicsRange(const FVector& position, bool bCurrentlyPhysics) const {
+	const APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	if (!pawn) return bCurrentlyPhysics; // 没有玩家：保持原状
+	const float limit = bCurrentlyPhysics ? linePhysicsExitDistance : linePhysicsEnterDistance;
+	return FVector::DistSquared2D(pawn->GetActorLocation(), position) <= FMath::Square(static_cast<double>(limit));
 }
 
 AVehicleCommandController* UForeverTrafficFrameworkComponent::SpawnDriver(UClass* controllerClass, AVehicleElement* element) {
@@ -1772,15 +1920,6 @@ AVehicleCommandController* UForeverTrafficFrameworkComponent::SpawnDriver(UClass
 	if (!controller) return nullptr;
 
 	controller->Setup(mapRef, this);
-	// 范围判定带滞回：已经是物理 -> 用完整范围才离开；还是运动学 -> 进缩小后的范围才进入。
-	TWeakObjectPtr<UForeverTrafficFrameworkComponent> weakThis(this);
-	controller->SetPhysicsRangeQuery([weakThis](const FVector& position, bool bCurrentlyPhysics) {
-		UForeverTrafficFrameworkComponent* self = weakThis.Get();
-		AForeverFrameworkActor* framework = self ? Cast<AForeverFrameworkActor>(self->GetOwner()) : nullptr;
-		UForeverTerrainFrameworkComponent* terrain = framework ? framework->GetTerrainFramework() : nullptr;
-		if (!terrain || !terrain->IsTerrainGenerated()) return true; // 地形没好：保持原状（物理）
-		return terrain->IsInsideLodLevel(position, self->linePhysicsLodLevel, bCurrentlyPhysics ? 1.f : self->linePhysicsEnterScale);
-	});
 	controller->Possess(element);
 	return controller;
 }
@@ -1813,8 +1952,6 @@ void UForeverTrafficFrameworkComponent::UpdatePhysicsHandoff() {
 	if (lineVehicleStates.Num() == 0) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	if (!framework || !framework->IsInitialGenerationDone()) return;
-	UForeverTerrainFrameworkComponent* terrain = framework->GetTerrainFramework();
-	if (!terrain || !terrain->IsTerrainGenerated()) return;
 
 	// 每帧最多切换一辆（生成物理车是整车 Chaos 组件，成本高）。
 	for (TPair<FString, FLineVehicleState>& pair : lineVehicleStates) {
@@ -1841,7 +1978,7 @@ void UForeverTrafficFrameworkComponent::UpdatePhysicsHandoff() {
 		// 物理段 = 交给了线路控制器(Vehicle::IsPhysicsDriven)。控制器自己在范围外也会把车切成运动学，所以不看车是不是运动学。
 		const bool bPhysics = state.vehicle->IsPhysicsDriven();
 		const FVector position = element->GetActorLocation();
-		const bool bInside = terrain->IsInsideLodLevel(position, linePhysicsLodLevel, bPhysics ? 1.f : linePhysicsEnterScale);
+		const bool bInside = IsWithinLinePhysicsRange(position, bPhysics);
 		if (bInside && !bPhysics) {
 			if (HandoffToPhysics(state)) return;
 		}
@@ -2122,6 +2259,7 @@ void UForeverTrafficFrameworkComponent::UpdateRouteWatches(float deltaTime) {
 
 void UForeverTrafficFrameworkComponent::TeardownVehicleActor(FCarEntry* entry, const FString& name) {
 	if (!entry) return;
+	DestroyParkedProxy(*entry);
 	if (TWeakObjectPtr<AVehicleCommandController>* driver = carDrivers.Find(name)) {
 		if (driver->IsValid()) driver->Get()->ClearCommands();
 		carDrivers.Remove(name);
@@ -2289,6 +2427,8 @@ void UForeverTrafficFrameworkComponent::TeleportVehicleToSlot(Vehicle* vehicle, 
 	// 还没处理的导航请求作废。
 	pendingNavigations.RemoveAll([&](const FNavRequest& request) { return request.vehicleName == name; });
 	if (FCarEntry* entry = FindCarEntry(vehicle)) {
+		DestroyParkedProxy(*entry);
+		entry->bSettled = false; // 换了车位：下次按新车位生成
 		if (TWeakObjectPtr<AVehicleCommandController>* driver = carDrivers.Find(name)) {
 			if (driver->IsValid()) driver->Get()->ClearCommands();
 			carDrivers.Remove(name);
@@ -2469,6 +2609,8 @@ void UForeverTrafficFrameworkComponent::StartVehicleNavigation(const FNavRequest
 		return;
 	}
 	Vehicle* core = entry->vehicle;
+	// 停着的是替身：先换成真车，照常从车位开出去(不然车会从车位上凭空消失、由Core推算)。
+	if (entry->proxy.IsValid()) SpawnCar(*entry, false);
 	AVehicleElement* element = entry->element.Get();
 	if (element && element->IsPlayerControlled()) { reportPresetFailure(); return; } // 玩家在开
 

@@ -1,4 +1,6 @@
 #include "Controller/CitizenController.h"
+#include "Element/ParkedVehicleProxy.h"
+#include "Components/BoxComponent.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -407,7 +409,7 @@ void ACitizenController::ClearDetour(bool bForget) {
 	}
 }
 
-AVehicleElement* ACitizenController::FindVehicleAhead(const ACitizenElement* element, const FVector& direction, float distance) const {
+AActor* ACitizenController::FindVehicleAhead(const ACitizenElement* element, const FVector& direction, float distance) const {
 	const UCapsuleComponent* capsule = element->GetCapsuleComponent();
 	const FVector start = element->GetActorLocation();
 	TArray<FHitResult> hits;
@@ -417,6 +419,8 @@ AVehicleElement* ACitizenController::FindVehicleAhead(const ACitizenElement* ele
 	for (const FHitResult& hit : hits) {
 		AVehicleElement* vehicle = Cast<AVehicleElement>(hit.GetActor());
 		if (vehicle && vehicle->IsRoadVehicle()) return vehicle;
+		// 停车替身(停着没人用的车，见ParkedVehicleProxy.md)同样要绕。
+		if (AParkedVehicleProxy* proxy = Cast<AParkedVehicleProxy>(hit.GetActor())) return proxy;
 	}
 	return nullptr;
 }
@@ -426,11 +430,11 @@ void ACitizenController::ScanDetour(ACitizenElement* element, FCharacterCommand&
 	FVector toWaypoint = command.waypoints[waypointIndex] - here;
 	toWaypoint.Z = 0.f;
 	const float distance = toWaypoint.Size();
-	AVehicleElement* ahead = distance > 1.f ? FindVehicleAhead(element, toWaypoint / distance, FMath::Min(detourLookahead, distance)) : nullptr;
+	AActor* ahead = distance > 1.f ? FindVehicleAhead(element, toWaypoint / distance, FMath::Min(detourLookahead, distance)) : nullptr;
 
 	if (detourPoints.Num() > 0) {
 		// 绕行途中：车没挪就照走；车开走了、去路也通了才提前结束。
-		const AVehicleElement* vehicle = detourVehicle.Get();
+		const AActor* vehicle = detourVehicle.Get();
 		const bool bMoved = !vehicle || FVector::Dist2D(vehicle->GetActorLocation(), detourVehicleLocation) > kDetourMovedDistance;
 		const bool bSkip = bDetourToSide && !pendingCrossing && waypointIndex + 1 < command.waypoints.Num(); // 等到横道放行，可以跳过被压着的点了
 		if ((bMoved && !ahead) || (bDetourHold && bMoved) || bSkip) ClearDetour(false);
@@ -449,12 +453,24 @@ void ACitizenController::ScanDetour(ACitizenElement* element, FCharacterCommand&
 	if (detourVehicle.Get() != ahead) detourTried = 0;
 	detourVehicle = ahead;
 	detourVehicleLocation = ahead->GetActorLocation();
-	USkeletalMeshComponent* mesh = ahead->GetCarMesh();
-	if (!bStill || !mesh) return;
-
-	// 车身在自己朝向下的矩形(带缩放，不带位置旋转)，下面都在这个局部坐标里算。
-	const FBoxSphereBounds bounds = mesh->CalcBounds(FTransform(FQuat::Identity, FVector::ZeroVector, mesh->GetComponentScale()));
-	const FTransform frame(FRotator(0.f, mesh->GetComponentRotation().Yaw, 0.f), mesh->GetComponentLocation());
+	if (!bStill) return;
+	// 车身在自己朝向下的矩形(带缩放，不带位置旋转)，下面都在这个局部坐标里算。真车用车身骨骼网格，停车替身用它的碰撞盒。
+	FBoxSphereBounds bounds;
+	FTransform frame;
+	if (const AVehicleElement* car = Cast<AVehicleElement>(ahead)) {
+		USkeletalMeshComponent* mesh = car->GetCarMesh();
+		if (!mesh) return;
+		bounds = mesh->CalcBounds(FTransform(FQuat::Identity, FVector::ZeroVector, mesh->GetComponentScale()));
+		frame = FTransform(FRotator(0.f, mesh->GetComponentRotation().Yaw, 0.f), mesh->GetComponentLocation());
+	}
+	else if (const AParkedVehicleProxy* proxy = Cast<AParkedVehicleProxy>(ahead)) {
+		const UBoxComponent* body = proxy->GetBodyBox();
+		bounds = FBoxSphereBounds(body->GetRelativeLocation(), body->GetUnscaledBoxExtent(), body->GetUnscaledBoxExtent().Size());
+		frame = FTransform(FRotator(0.f, proxy->GetActorRotation().Yaw, 0.f), proxy->GetActorLocation());
+	}
+	else {
+		return;
+	}
 	const FVector2D origin(bounds.Origin.X, bounds.Origin.Y);
 	auto ToLocal = [&](const FVector& world) { return FVector2D(frame.InverseTransformPositionNoScale(world)) - origin; };
 	auto ToWorld = [&](const FVector2D& local) { return frame.TransformPositionNoScale(FVector(local + origin, 0.f)); };

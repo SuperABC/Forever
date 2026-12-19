@@ -59,6 +59,9 @@ UE 自带的 Python 接口能建蓝图、改类默认值，但**不能往事件�
 - **实例**：`make_tank_blueprints.py` 里的 `Graph` 类是在这些函数上包的一层(值写成 `(节点, 引脚)` 就是连线，否则是默认值)，坦克蓝图 240 个节点全是它生成的，照着写新蓝图最快。
 - **自检**：`Forever_Mod/Sample/UE/Sample/Scripts/check_blueprint_tools.py` 在迷你工程里生成一个父类是 `AVehicleElement` 的蓝图，把每种节点用一遍并核对结果，改了这个工具之后在主工程的编辑器里跑它。
 
+- **`ReplaceInPinDefaults(blueprint, from, to)`**(2026-12-19)：把蓝图所有图里输入引脚默认值文本中的`from`换成`to`，返回改了几个引脚，不编译不存盘。
+  挂载路径改名(比如 Test mod 改名 Sample，`/Test/`→`/Sample/`)后，写在节点文本里的资产路径(`ApplyChange`的`change`参数)引擎不会跟着改，用它修。脚本见`Tools/Internal/replace_blueprint_text.py`。
+
 ## 界面蓝图(`UForeverWidgetTools`，2026-12-10)
 
 界面蓝图(Widget Blueprint)比普通蓝图多一棵控件树，UE 自带的 Python 接口建不了它、也加不了控件。这里只包界面蓝图特有的三件事，事件图里的节点(`Tick`、函数调用、读控件变量……)仍然用上一节的 `UForeverBlueprintTools`——界面蓝图也是蓝图，两边用同一个对象。

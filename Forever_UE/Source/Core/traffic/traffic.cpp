@@ -1095,7 +1095,7 @@ Traffic* TrafficSaveCodec::Load(const SaveArchive& archive, Map& map, string& er
 				RouteExternNode node;
 				node.name = r.Str();
 				node.x = r.F32(); node.y = r.F32(); node.z = r.F32(); node.dirX = r.F32(); node.dirY = r.F32();
-				route->mod->externs.push_back(std::move(node));
+				route->mod->AddExtern(node); // 由mod自己拷进它的vector(跨DLL堆，见route_mod.h)
 			}
 			uint32_t linkCount = r.U32();
 			for (uint32_t k = 0; k < linkCount && !r.Failed(); k++) {
@@ -1104,13 +1104,13 @@ Traffic* TrafficSaveCodec::Load(const SaveArchive& archive, Map& map, string& er
 				link.to = ReadEndpoint(r);
 				link.withinStation = r.U8() != 0;
 				link.segments = ReadSegments(r);
-				route->mod->links.push_back(std::move(link));
+				route->mod->AddLink(link);
 			}
 			uint32_t lineCount = r.U32();
 			for (uint32_t k = 0; k < lineCount && !r.Failed(); k++) {
 				vector<RouteLineEntry> entries(r.U32());
 				for (RouteLineEntry& entry : entries) { entry.name = r.Str(); entry.stopIndex = r.I32(); }
-				route->mod->lines.push_back(std::move(entries));
+				route->mod->AddLine(entries);
 			}
 			if (r.Failed()) break;
 			route->Assemble(&map); // 同新开局：建寻路图+规划每条线路，几何都来自存档

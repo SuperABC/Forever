@@ -8,24 +8,38 @@
 ## 关键设计
 
 - **LOD网格**：`TERRAIN_LOD_GRID_SUBDIV`（.cpp顶部宏，当前64，即65x65个顶点）对所有级别统一，
-  级与级之间只有物理尺寸`size`（`4·2^i`个element）不同。128实测太卡。`BuildLevel`里跟它绑定的数
+  级与级之间只有物理尺寸`size`（`4·2^i`个element）不同。128实测太卡。`ComputeLevel`里跟它绑定的数
   （顶点数组大小、行跨度、父子边界拼接偏移`idxX/idxY * (SUBDIV/4)`、sub-quad循环边界）都由它推导；
   `childPos`的16位掩码表示固定4x4子级覆盖关系，与细分数无关，所以`quadrantSize = SUBDIV/4`。
-  `TickComponent`按玩家位置算各级pivot（夹在地图范围内），`boundaryChanged`/`needsRebuild`从粗到细传播并重建，
+  每级pivot和要重建哪几级由`PlanBuild`算(见下面"显示网格的重建")，从粗到细重建，
   让父级修正过的边界顶点（`lodBoundaries`）传给子级做接缝修正（奇数边界顶点取相邻偶数顶点平均）。
   世界还在分阶段生成（`IsInitialGenerationDone()`为假）时不更新，LOD环要围着真正的玩家转。
+- **显示网格的重建**(2026-12-19，OPTIMIZATION.md J1，原来全在游戏线程、一次移动最多同帧重建 7 级，飞机上单帧 100~200ms)：
+  - `PlanBuild`(游戏线程)：
+    - 各级pivot带迟滞`lodPivotHysteresis`(0.1 个半边长)：离当前中心超过 0.6 个半边长才挪。迟滞不超过 0.25 时细一级总能落在粗一级允许的 3x3 位置上(洞的位置合法)。
+    - 最细画到第几级(`committedFinest`)按**相机离地高度**定：超过`lodSkipBaseHeight`×2^i(默认 20/40/80/160 米)就不画第 i 级，最多到`lodMaxFinestLevel`(4，用户定：L4 是还能显示洞口的最粗一级)；
+      往下降要降到门槛×(1-`lodSkipHysteresis`)以下才恢复。最细画的那级`childPos=0`把中间填满，更细的级`SetVisibility(false)`、pivot照常更新。
+    - 要重建的：没画过/从隐藏变成要画、pivot变了、细一级挪了(洞变)、"是不是最细的那级"变了(填满↔挖洞)、粗一级边界变了**且这一级有边和它重合**(没有重合边的不用重建)。
+  - `RunBuild`/`ComputeLevel`(**后台线程**，`Async(ThreadPool)`)：按从粗到细把这批要重建的级算完(高度、接缝、挖洞裁剪、法线、切线、水深)，粗一级的新边界直接传给细一级。
+    洞里(给细一级留的那块)的网格顶点没有三角形用到，不算法线和水深。只读`map`和`waterLevelField`，不碰UObject。
+  - `CommitBuild`(游戏线程，下一帧)：**同一帧**换上这批所有网格段、隐藏不画的级、记下pivot/边界/最细级。必须同帧：粗一级留的洞是按细一级新位置挖的，
+    分帧提交中间那一帧会露缝或重叠闪烁。后台还在算时不开新的一批，算完提交后按最新位置再规划。
+  - 开局第一批、一帧里移动超过`lodSyncJumpDistance`(200 米，传送/跳时间/读档)时同步算完立刻提交，免得脚下暂时没有细网格。
+  - 材质在`GenerateTerrain`建组件时设一次(原来每次重建都设)。
+  - **前提：运行时地图不变。** 后台线程在读`Map`(高度、细化高度、hatch、对角线)，而改地图的函数(`AddHatch`/`RemoveHatch`/`ForwardBuildingHatches`/
+    `ApplyTerrainFits`/`DemolishAlongStrips`/`CreateBuildingAt`/`SetHeight`/`SetFineHeights`)目前只在开局生成阶段调用，地形重建要等生成结束才开始，所以安全。
+    **以后要在运行中改地图，必须先`WaitForPendingBuild()`(等后台算完、丢掉结果)，改完再让受影响的级重建**(比如把它们的pivot设成`INT_MIN`)，否则会读写冲突。
+    `AForeverFrameworkActor`删`map`之前、本组件`EndPlay`都会先`WaitForPendingBuild()`。
 - **顶点高度走`Map::SampleHeight`**（含细化高度数组）：主网格顶点、construction/挖洞三角形顶点、出生点都走它。
   第i级LOD每段长`4·2^i/64`个element（L0=1/16、L1=1/8、L2=1/4、L3=1/2、L4起≥1），起点都是整数element坐标，
   所以各级顶点正好落在17x17细化网格的下标上，只点采样，不平均；L4及以上只读到角点（=粗高度）。
   细化数组的约定见`Source/Core/map/map.md`"细化高度"一节、`terrain_mod.md`。
-- **小格拆三角形的对角线自适应**（`BuildLevel`里的`anti`）：和`Map::SampleHeight`的粗高度插值同一个规则（取两端高度差较小的对角线），斜着走的地形交界才会是笔直的斜坡而不是锯齿。L0~L4的小格不跨element：没有细化数组的element直接问`Map::UsesAntiDiagonal`（网格和采样严格同一对角线）；有细化数组的element和更粗的LOD（小格跨多个element）看这个小格4个顶点自己的高度。`clipGridCell`（hatch裁剪）按同一个`anti`选两个三角形，construction整格替换不受影响（平地）。
-- **法线放在顶点上、从高度场求**：`BuildLevel`里每个顶点的法线=`SampleHeight`在`NORMAL_SAMPLE_STEP`(0.25 element，各级LOD一致)步长下的中心差分梯度，不再用相邻三角形面法线累加。法线只取决于位置，所以对角线怎么拆、construction整格替换/hatch裁剪交点这些不共享的独立顶点、各级LOD之间，同一位置的法线完全相同，GPU在三角形内插值后连续变化，三角形边界不会出棱角。代价是整数格点处的陡坎被抹开约0.25 element。水面/隧道墙的法线逻辑没动。
+- **小格拆三角形的对角线自适应**（`ComputeLevel`里的`anti`）：和`Map::SampleHeight`的粗高度插值同一个规则（取两端高度差较小的对角线），斜着走的地形交界才会是笔直的斜坡而不是锯齿。L0~L4的小格不跨element：没有细化数组的element直接问`Map::UsesAntiDiagonal`（网格和采样严格同一对角线）；有细化数组的element和更粗的LOD（小格跨多个element）看这个小格4个顶点自己的高度。`clipGridCell`（hatch裁剪）按同一个`anti`选两个三角形，construction整格替换不受影响（平地）。
+- **法线放在顶点上、从高度场求**：`ComputeLevel`里每个顶点的法线=`SampleHeight`在`NORMAL_SAMPLE_STEP`(0.25 element，各级LOD一致)步长下的中心差分梯度，不再用相邻三角形面法线累加。法线只取决于位置，所以对角线怎么拆、construction整格替换/hatch裁剪交点这些不共享的独立顶点、各级LOD之间，同一位置的法线完全相同，GPU在三角形内插值后连续变化，三角形边界不会出棱角。代价是整数格点处的陡坎被抹开约0.25 element。水面/隧道墙的法线逻辑没动。
 - **`UActorComponent`不是Actor**：运行时创建的子组件要挂在`GetOwner()`上
   （`NewObject<...>(owner)`+`SetupAttachment(owner->GetRootComponent())`+`owner->AddInstanceComponent`），不是`this`。
 - **`Map`的生命周期不归本组件管**：`AForeverFrameworkActor`持有`Map*`，`Map::InitTerrains()`跑完后调`GenerateTerrain(map)`，
   组件只是非持有地引用它。玩家位置取`GetPlayerPawn(0)`（Terrain不依赖其它concept，项目无分屏）。
-- **`IsInsideLodLevel(worldPos, level, scale)`**：判断某点是否在第level级LOD当前覆盖的正方形内（scale<1时按中心缩小，做进入/离开滞回），
-  供`ForeverTrafficFrameworkComponent`的公交远近（物理/非物理）切换使用。
 - **材质**：所有LOD共用一个`terrainMaterial`(MID，基础材质`/Game/Asset/Terrain/M_Terrain`，`GenerateTerrain`里运行时`LoadObject`——不能在构造函数里FObjectFinder，
   否则编辑器里跑`Tools/TerrainMaterial/build_terrain_material.py`重建材质时它已被CDO引用着，清节点会断言)。侧壁/隧道墙用`Pure`单色材质(`ConstructorHelpers`)。
 - `FForeverLodBoundary`是普通C++结构体，不是`USTRUCT`（没有Blueprint消费方）。
@@ -38,7 +52,7 @@
 
 **退化碎片过滤**：裁剪会在"顶点正好落在hatch边的直线上"或"相邻两个hatch共边"(例如twin布局进深取满4时，bg+的6个hatch两两首尾相接)时切出重复点/共线点的零面积碎片。碎片`Num()>=3`却面积为0，建成三角形就是退化三角形，Chaos给地形建碰撞体时会报`Input trimesh contains N bad triangles`。所以收下外侧碎片前用`PolygonAreaAbs`过滤：clipGridCell在世界坐标里小于`kMinWorldPieceArea`(10cm²，世界坐标几十万量级时float精度0.03~0.06产生的噪声碎片就在这个量级)丢掉。只按整块面积过滤不够：碎片里有重复点/共线点时整块面积为正，但扇形三角化里会混进零面积三角形，所以扇形输出时还要逐个三角形判面积(`kMinWorldTriArea`=1cm²)，太小的跳过，交点顶点也只在真正用到时才追加。
 
-**一条路径（2026-11-20起）→`BuildLevel`里的`clipGridCell`**（`levelIdx<=TERRAIN_HATCH_MAX_LEVEL`=4(2026-11-23从3改成4，hatch显示距离翻倍)，L0~L4的网格小格都不跨element，L5起小格跨element不能直接用）：
+**一条路径（2026-11-20起）→`ComputeLevel`里的`clipGridCell`**（`levelIdx<=TERRAIN_HATCH_MAX_LEVEL`=4(2026-11-23从3改成4，hatch显示距离翻倍)，L0~L4的网格小格都不跨element，L5起小格跨element不能直接用）：
 有hatch的格子(不论地形类型，construction也一样)，只对这个网格小格的两个三角形，按该element全部hatch的旋转矩形做4边半平面裁剪
 （`FClipPoint`/`SplitClipPolygonByLine`，Sutherland-Hodgman单边裁剪的双输出版本，保持原绕序，顶点带世界坐标和网格顶点下标）：
 落在某条边外侧的确定在矩形外，收进`survivingPieces`；4条边都在内侧的才是洞，丢弃；每个格子独立裁剪，不依赖"hatch完全落在单一格子内"。
@@ -71,7 +85,7 @@ UE这边照常读`SampleHeight`。hatch只用来挖洞。
 - 全图按`TERRAIN_COLLISION_CHUNK`(32)个element见方分块，每块一个只碰不画的`UProceduralMeshComponent`(`TerrainCollision_x_y`)：不可见(不进渲染场景)、不投影、`bUseAsyncCooking`后台线程烘焙(多块并行)、复杂碰撞当简单碰撞用。
 - **精度按地形数据本身，没有LOD**(`BuildCollisionChunk`)：没有细化高度的格子正好2个三角形(`Map::SampleHeight`在这种格子里就是按自适应对角线分的两片平面，和L0显示网格完全一样)；
   自己或8邻有细化高度的格子按每element 16段建(和L0显示网格顶点一一对应)——`SampleHeight`在格子边上取右/上邻格的值，邻格有细化高度时这条边不是直线，两边都按细网格共用顶点才没有裂缝。
-  对角线规则和`BuildLevel`一致；有hatch的三角形用和显示网格同一个`ClipTriangleByHatches`裁剪，洞完全一样。顶点按细网格坐标去重。顶点高度同样加`HEIGHT_EPSILON`。
+  对角线规则和`ComputeLevel`一致；有hatch的三角形用和显示网格同一个`ClipTriangleByHatches`裁剪，洞完全一样。顶点按细网格坐标去重。顶点高度同样加`HEIGHT_EPSILON`。
 - 远处也是精确地面：原来碰撞跟着显示网格，远处显示网格是粗化的，物理线路车(640米内)踩的是近似地面。
 - **开局等烘焙完**：`AForeverFrameworkActor::RunGenerationStep`的"加载场景外壳"一步除了等外壳，还等`IsCollisionReady()`(轮询每块的`BodySetup::TriMeshGeometries`，世界这时是冻结的)；
   超过60秒还有块没烘焙完就打Error放行。日志`Terrain collision: N chunks, ... triangles (... fine-height elements ...)`和`Terrain collision: cooked in ... ms`。
@@ -96,7 +110,7 @@ UE这边照常读`SampleHeight`。hatch只用来挖洞。
 4. **类型表**`TerrainTypeTable`(2×8，RGBA32F：layerA,layerB,selector,0 / range0,range1)和**层表**`TerrainLayerTable`(1×层数：tile cm,三向标志,遮罩有无AO)；**噪声**`TerrainNoise`(256²四通道可平铺值噪声，固定哈希)。
 5. MID参数：纹理同名，`TerrainMapInfo`=(宽,高,种类数,覆盖切片数)，`TerrainWaterEncoding`=(水深编码min,range)。调参向量`TerrainTuning0/1/2/3`的默认值在材质里(见Tools README)。
 
-**顶点色R=水深**：`GenerateTerrain`用`BuildWaterLevelField`算每格"最近水面高度"(有水的格取自己，其余4邻域向外扩6格取最近，更远=无水)，`BuildLevel`按顶点位置算
+**顶点色R=水深**：`GenerateTerrain`用`BuildWaterLevelField`算每格"最近水面高度"(有水的格取自己，其余4邻域向外扩6格取最近，更远=无水)，`ComputeLevel`按顶点位置算
 `(水位-地面高度)*10`米，编码到[-4,20]米的8 bit(精度约0.09米，`SetMaterial`的水深范围不能超过上限)写进顶点色R(无水=最小值=干)。位置决定值，与LOD/三角形怎么拆无关，hatch裁剪新增的交点顶点也一样。
 
 **着色器(`terrain_material.hlsl`)**：覆盖图用噪声扭曲采样位置+每种地形叠一点噪声再"锐化"(只留离最大权重一个带宽以内的种类)，格内大多数像素只剩1~2种；
@@ -115,7 +129,7 @@ UE这边照常读`SampleHeight`。hatch只用来挖洞。
   UE的`ProceduralMeshComponent`/`Water`插件模块（见`Forever.Build.cs`）、`Content/Asset/Terrain/M_Terrain.uasset`(脚本生成)、
   各地形mod声明的贴图(`Content/Asset/Terrain/Mods/*`、`Content/Asset/Terrain/Plain/*`)。
 - 被谁依赖：`AForeverFrameworkActor`（`CreateDefaultSubobject`创建、`GenerateTerrainMesh()`里调用`GenerateTerrain`）、
-  `AForeverPlayerGameMode`（`GetMapCenterWorldLocation()`算出生点）、`UForeverTrafficFrameworkComponent`（`IsInsideLodLevel`）。
+  `AForeverPlayerGameMode`（`GetMapCenterWorldLocation()`算出生点）。
 
 ## 补充说明
 - **打包版**：层贴图靠cook后的压缩块拷贝，需要`prepare_terrain_textures.py`先处理(已写进`Forever_UE/pak.bat`和`Forever_Mod/{Test,Yuanshen}/UE/*/pak.bat`；mod把地形层贴图放在自己插件的`TerrainLayers/`目录下，pak.bat会自动处理)。

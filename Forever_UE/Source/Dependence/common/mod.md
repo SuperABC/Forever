@@ -159,6 +159,17 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 注意Core对缺失的mod一律宽容(Factory返回nullptr、调用方跳过或打一条警告)，**几乎不会因为缺mod抛异常**，所以不能拿"会不会崩"来判断
 (唯一会抛的是点名了一个没启用的`scriptModName`，`Script`构造时`DataException`)。
 
+### 跨DLL的内存(2026-12-19)
+
+宿主(UE模块里的Core)和每个mod dll用的是不同的堆：UE模块把`operator new`换成了`FMemory`，mod dll用CRT。所以**谁分配的就得谁释放**：
+- Core**不能直接改**mod对象里的`std::string`/`std::vector`/`std::map`成员(赋值、`push_back`、`clear`都不行)：内存会在Core的堆上分配，
+  之后由mod的析构在CRT堆上释放。字符串不超过15字节时有小串优化，看不出问题，长了才崩。
+- 要往mod的容器里写，基类提供**虚函数、实现写在头文件里**：Core发起的虚调用落到mod dll里编译的那份代码，分配释放都在mod堆上。
+  非虚函数和直接赋值会静态绑定到Core自己那份Dependence，等于没改。现有的：`OrganizationMod::LoadVacancies`、
+  `JobMod::SetOccupantName`、`SchedulerMod::SetOccupantName`、`RouteMod::AddExtern/AddLink/AddLine`(读档填回几何)。
+- 反方向同理：mod只读Core给的容器(`const`引用/指针)，要传字符串用`const char*`或`const std::string&`参数。
+- 加这类函数属于改Dependence，要把`FOREVER_DEPENDENCE_VERSION`+1并重编所有mod。见`cross_dll_allocator_crash`、仓库根目录`CONVENTIONS.md`第4节。
+
 ### Dependence版本(2026-12-05)
 
 - **问题**：mod dll静态链接了编译那一刻的Dependence。Dependence改了而mod没重编，两边的虚表、结构体、`std`容器布局可能对不上，

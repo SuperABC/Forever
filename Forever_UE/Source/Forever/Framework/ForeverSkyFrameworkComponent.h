@@ -64,7 +64,15 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
 	FLinearColor twilightAmbientColor = FLinearColor(1.0f, 0.7f, 0.5f);
 
-	// 昼夜过渡的半宽(小时)：日出前后、日落前后各这么久，环境光/曝光/月光渐变。
+	// 环境光强度单独的过渡时间(分钟)：日出前ambientNightSideMinutes开始亮、日出后ambientDaySideMinutes到满，日落对称
+	// (日落前ambientDaySideMinutes开始暗、日落后ambientNightSideMinutes到底)。10/30时日出日落那一刻系数约0.16。只管强度，颜色仍按白天系数。
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	float ambientNightSideMinutes = 10.f;
+
+	UPROPERTY(EditAnywhere, Category = "Sky|Night")
+	float ambientDaySideMinutes = 30.f;
+
+	// 昼夜过渡的半宽(小时)：日出前后、日落前后各这么久，环境光颜色/曝光/雾/星星渐变(环境光强度见上面两个)。
 	UPROPERTY(EditAnywhere, Category = "Sky|Night")
 	float twilightHours = 1.f;
 
@@ -97,6 +105,8 @@ public:
 	// 越接近地平线影子对方向越敏感，步长越小，贴着地平线时退化成每帧更新。设0就是每帧更新。
 	UPROPERTY(EditAnywhere, Category = "Sky|Shadow")
 	float shadowStepDegrees = 0.5f;
+	// 阴影画质(sg.ShadowQuality)不高于这一档才分步：2=高。史诗(3)、电影(4)每帧跟着转(用户定)。
+	static constexpr int32 kMaxSteppedShadowQuality = 2;
 
 	// ---- 月亮和星空(见.md"夜空") ----
 
@@ -153,6 +163,7 @@ private:
 	// 当前帧曝光EV，UpdatePostProcess写，GetCurrentExposureEV读。
 	float currentExposureEV = 15.f;
 	float currentDayFactor = 1.f;
+	float currentAmbientFactor = 1.f; // 环境光强度的系数，0=夜里，1=白天，过渡时间和白天系数不同
 	float currentSunLux = 0.f;
 	float currentAmbientLux = 0.f;
 

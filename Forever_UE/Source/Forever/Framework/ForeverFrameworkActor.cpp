@@ -120,8 +120,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogPolit, Log, All);
 
 AForeverFrameworkActor::~AForeverFrameworkActor()
 {
-	// 先等异步寻路任务跑完才能delete map/populace(后台线程还持有它们的裸指针)。
+	// 先等异步寻路任务跑完才能delete map/populace(后台线程还持有它们的裸指针)。地形显示网格的后台计算同理。
 	UForeverPopulaceFrameworkComponent::WaitForPendingPathfinding();
+	if (terrainFramework) terrainFramework->WaitForPendingBuild();
 	delete skipStart;
 	delete skipTarget;
 	delete skipProfile;

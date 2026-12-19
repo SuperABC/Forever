@@ -21,12 +21,13 @@
     蓝图指定了线路控制器(`AVehicleElement::lineControllerClass`)的，另登记`FLineVehicleState`（见下）；不看线路/站点/载具的种类名，也不看线路走不走路网。蓝图没指定控制器的不登记，每个蓝图打一条日志(拼出来的车不打)。
   - 为空（小汽车）：用`TrafficComputeWorldPosition`（同`BuildingElement.cpp`的room-local→世界公式）把停车位局部坐标换成世界坐标，
     读档后`Vehicle::GetTransform`记录非零（`AVehicleElement::Tick`每帧写回）就按记录位置，否则放车位（新开局记录全为0）。只登记`FCarEntry`，不生成。
-- **流式生成**：离玩家`vehicleSpawnDistance`=8.0（地图单位=80米）以内生成，Z差放大5倍（`TRAFFIC_VERTICAL_DISTANCE_WEIGHT`，和市民同一个度量），
+- **流式生成**：离玩家`vehicleSpawnDistance`=12.0（地图单位=120米，2026-12-19 用户定，原来 80 米）以内生成，Z差放大5倍（`TRAFFIC_VERTICAL_DISTANCE_WEIGHT`，和市民同一个度量），
   每帧最多生成`maxVehicleSpawnsPerFrame`=1辆（车是物理骨骼网格+Chaos组件，成本比市民还高）。不全城常驻是因为约200辆预置车加上其它开销曾让游戏线程碰撞重叠更新占了约16ms。
   - 销毁前位置已由`AVehicleElement::Tick`每帧写进`Vehicle::SetTransform`，下次生成用登记项里最新的位置，存档不受影响。
 - **流式销毁**(2026-12-15 起由每辆车自己判断)：每帧问`AVehicleElement::ShouldStreamOut(相机位置)`，默认离相机直线距离超过160米，载具蓝图可以重写(飞机另有条件，见`PlaneElement.md`)。以前统一80米，空中没人的飞机也被收回、停在半空，走近时零速度重新生成直着掉下来。
   - 返回true先`UStreamFadeComponent::FadeOut()`，渐隐期间照常行驶/滑翔，淡完(`IsFadedOut`)才收回；途中变回false就淡回来。没人开的直接销毁；在自己导航的把剩余路径交还Core(`HandBackDriveToCore`)，交不回去的(`CanHandBackDrive`为假，跑线路的)保留。
   - 正被玩家操控的不问；生成不到`minVehicleLifetime`(2秒)的不收回。车位被玩家占了、跳时间等别处的销毁仍是瞬间消失，不渐隐。
+- **行进中的车只在 80~120 米之间生成**(`minSpawnDistanceFromPlayer`=8，2026-12-19 用户定，原来 40 米)：离玩家更近就继续由 Core 推算，免得在眼前凭空冒出来；停着的车不受这条限制。
 - **行进中车辆上限**`maxMovingVehicles`=32：只数AI控制器正在开的非线路物理车；线路车、没人开的滑翔飞机不算。只拦新生成，已经有Actor的车开走不受限，所以可能略超。
   - `SpawnCar`用`ESpawnActorCollisionHandlingMethod::AlwaysSpawn`：车身有真实碰撞，停车位离墙/地板很近，默认碰撞检测会因"生成点被占用"拒绝生成；
     生成高度加`TRAFFIC_HEIGHT_EPSILON`(50)，让刚体靠重力落地——刚体生成时哪怕嵌进地板1个单位，Chaos也会用很大的冲量把车弹飞。加载蓝图失败的登记项标`bBroken`，不再重试。
@@ -62,8 +63,10 @@
 - **目前的限制**：时刻表交给控制器的内容是"一圈站点的路网节点id+当前第几腿"(`Route::GetLineStopNodeIds`+`FVehicleCommand::MakeLoop`)，站点没接上路网的线路给不出来，这样的线路车即使蓝图指定了控制器也保持运动学(`HandoffToPhysics`里打一条警告)。要支持不走路网的物理线路车，需要把"怎么从时刻表接手"挪到控制器自己的虚函数里，等第一个这样的载具真要做时再抽。
 
 线路车（`FLineVehicleState::bRouteVehicle`）和跑过"测试运行"的停着的车共用`lineVehicleStates`（按车名）。
-- **远近切换**（`UpdatePhysicsHandoff`，每帧最多切一辆，2026-12-13 起不换Actor）：地形`linePhysicsLodLevel`（默认4，LOD4范围外Chaos地形碰撞太粗糙，物理不可靠）级LOD范围外 = 运动学 + Core时刻表；
-  范围内 = 物理 + 蓝图指定的线路控制器按站序循环。范围判定`UForeverTerrainFrameworkComponent::IsInsideLodLevel`，进入用`linePhysicsEnterScale`(0.9)缩小的范围、离开用完整范围（滞回）。
+- **远近切换**（`UpdatePhysicsHandoff`，每帧最多切一辆，2026-12-13 起不换Actor）：离玩家 pawn 的水平距离超过`linePhysicsExitDistance`(160 米) = 运动学 + Core时刻表；
+  进到`linePhysicsEnterDistance`(140 米)以内 = 物理 + 蓝图指定的线路控制器按站序循环(`IsWithinLinePhysicsRange`，滞回)。2026-12-19 用户定；原来是地形 LOD4 的方框(128~480 米)，
+  当时 LOD4 外地形碰撞粗，现在地形碰撞是开局全精度建好的，和 LOD 无关了。线路控制器(`SpawnLineController`)用同一个判断注入`SetPhysicsRangeQuery`；
+  私家车/卡车的 AI 司机(`GetOrCreateCarDriver`)不注入，一直是物理(它们只在 160 米内存在)。
   "现在是物理段"看`Vehicle::IsPhysicsDriven()`(交给了控制器)，不看车是不是运动学：控制器自己在范围外也会把车切成运动学。
   - 运动学→物理（`HandoffToPhysics`）：`Route::QueryVehicleState`(传入当前实际的游戏秒/真实秒倍率)取线路/腿/是否停靠/剩余停靠，把同一个Actor摆到Core位姿(抬高`TRAFFIC_HEIGHT_EPSILON`，`TeleportPhysics`)，
     `Vehicle::SetPhysicsDriven(true)`（`Route::Update`跳过它，Actor也不再跟时刻表），`ResumePhysics(初速度)`，加进`activeVehicles`，生成控制器并下发`MakeLoop`指令（停靠中带`bStartAtStop/startDwellSeconds/bStopAlreadyEntered`）。
@@ -76,6 +79,22 @@
 - 不保存：测试运行状态不进存档，读档后车回到停车位/默认状态（脚本变量`running`会随脚本存档，读档后可能与实际不一致）。
 
 ### 导航测试折线
+
+## 停车替身(2026-12-19，OPTIMIZATION.md G3)
+
+停在车位上没人用的车，离玩家远时用`AParkedVehicleProxy`(只有外观和碰撞盒，见`Element/ParkedVehicleProxy.md`)代替真车。
+- **能用替身的车**(`CanUseParkedProxy`)：`ParkState::Parked`、没在开(`IsDriving`)、没有线路、没有导航目标(`navTargets`)、没在跑线路/测试运行、没有AI司机，
+  而且不是飞机和船(`APlaneElement`/`ABoatElement`，它们有自己的收回规则/浮力；只看引擎侧的通用载具类，不认识具体车型)。
+- **生成**：进生成距离(120 米)时，能用替身且离玩家不到`parkedProxyPromoteDistance`(20 米，用户定)之外的先生成替身(每帧最多`maxProxySpawnsPerFrame`=4 个，渐显)，
+  否则照旧生成真车。从没停稳过的车(`bSettled`=false，位置是车位+掉落高度)往下打射线贴到地面/楼板。
+- **替身换真车**：玩家进 20 米、替身被车撞了(`ConsumeHit`)、要出发(`StartVehicleNavigation`开头)、以及所有走`SpawnCar`的强制生成(上车`FindOrSpawnVehicle`、读档恢复等)。
+  `SpawnCar`开头先拆掉替身，真车生成在原位置、**直接完全显示**(`ShowNow`，不走渐显：替身本来就看得见)；停稳过的车按停稳时的完整姿态生成，不再掉落。
+- **真车换回替身**(`DemoteToParkedProxy`)：能用替身、没有控制器、存活超过`minVehicleLifetime`、刚体睡着了、没在渐变、离玩家超过`parkedProxyDemoteDistance`(40 米，用户定)：
+  记下完整姿态(`bSettled`/`settledRotation`)，同一帧销毁真车、生成替身，不渐变。
+- **替身的收回**：离相机超过`parkedProxyStreamOutDistance`(160 米，同真车默认)渐隐后销毁；不再满足"能用替身"(开走了、换车位了等)直接拆掉。
+  换车位(`TeleportVehicleToSlot`)、消失(`RerouteOrVanishVehicle`)、`TeardownVehicleActor`都会先拆替身。
+- **外观快照**`proxyLooks`：`WarmVehicleClasses`预热每种蓝图时顺手记下；没预热过的类第一次用时现场生成一辆临时车记(`GetProxyLook`)。
+- 存档不受影响：Core 的车辆状态一样，替身只是显示方式。
 
 ## 玩家导航线（visualize_navigation / M地图 / 手机导航app / T键）
 
@@ -115,7 +134,7 @@
 
 ## 依赖关系
 
-- 依赖：`ForeverFrameworkActor`（`GetOwner()`拿`GetStoryFramework()`/`GetTerrainFramework()`）、`ForeverTerrainFrameworkComponent`（`IsInsideLodLevel`）、`ForeverStoryFrameworkComponent`（`BroadcastToVehicle`）、
+- 依赖：`ForeverFrameworkActor`（`GetOwner()`拿`GetStoryFramework()`/`GetTerrainFramework()`）、`ForeverStoryFrameworkComponent`（`BroadcastToVehicle`）、
   `Source/Core`的`traffic/traffic.h`/`vehicle.h`/`route.h`/`station.h`、`map/map.h`/`building.h`/`room.h`（停车位世界坐标）、
   `Element/VehicleElement.h`、`Controller/VehicleCommandController.h`、`Element/CitizenElement.h`（despawn豁免）。
 - 被依赖：`AForeverFrameworkActor::BeginPlay()`在`EnsureTrafficGenerated()`→`EnsureStoryGenerated()`之后依次调用`GenerateVehicles`/`BuildRouteDebugMesh`/`BuildTracks`

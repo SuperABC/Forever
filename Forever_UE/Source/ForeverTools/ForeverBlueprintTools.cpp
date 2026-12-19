@@ -439,3 +439,25 @@ int32 UForeverBlueprintTools::SetNodeProperty(UBlueprint* blueprint, const FStri
 	if (changed > 0) FBlueprintEditorUtils::MarkBlueprintAsModified(blueprint);
 	return changed;
 }
+
+int32 UForeverBlueprintTools::ReplaceInPinDefaults(UBlueprint* blueprint, const FString& from, const FString& to)
+{
+	if (!blueprint || from.IsEmpty()) return 0;
+	TArray<UEdGraph*> graphs;
+	blueprint->GetAllGraphs(graphs);
+	int32 changed = 0;
+	for (UEdGraph* graph : graphs) {
+		if (!graph) continue;
+		for (UEdGraphNode* node : graph->Nodes) {
+			if (!node) continue;
+			for (UEdGraphPin* pin : node->Pins) {
+				if (!pin || pin->Direction != EGPD_Input || !pin->DefaultValue.Contains(from)) continue;
+				const FString value = pin->DefaultValue.Replace(*from, *to);
+				pin->GetSchema()->TrySetDefaultValue(*pin, value);
+				changed++;
+			}
+		}
+	}
+	if (changed > 0) FBlueprintEditorUtils::MarkBlueprintAsModified(blueprint);
+	return changed;
+}

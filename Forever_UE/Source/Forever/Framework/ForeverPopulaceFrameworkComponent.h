@@ -269,6 +269,13 @@ private:
 	// 脚部IK(网格LOD0)的距离(UE单位，默认20米，用户定)。
 	UPROPERTY(EditDefaultsOnly, Category = "Populace")
 	float citizenFootIkDistance = 2000.f;
+	// 市民靠近检测盒只在玩家pawn这个距离(UE单位)以内打开，见ACitizenElement::SetProximityActive。
+	UPROPERTY(EditDefaultsOnly, Category = "Populace")
+	float citizenProximityActiveDistance = 1000.f;
+	// 不在屏幕上的市民(被墙挡住也算)角色移动每隔这么久(秒)更新一次；在屏幕上的每帧更新(远处瞄准时不能卡，用户定)。每帧检查，见UpdateCitizenMoveRates。
+	UPROPERTY(EditDefaultsOnly, Category = "Populace")
+	float offscreenMoveInterval = 0.066f;
+	void UpdateCitizenMoveRates();
 	TMap<Citizen*, double> spawnTimes; // 最近一次生成的世界时间，minCitizenLifetime内不允许流式销毁
 
 	// 脱困：物理市民在走路(有命令)却超过stuckTimeoutSeconds(现实时间)没前进，强制流式销毁并把剩余路径交回Core推算。

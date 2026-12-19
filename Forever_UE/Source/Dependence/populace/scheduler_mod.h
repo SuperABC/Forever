@@ -53,8 +53,10 @@ public:
 		return assigned;
 	}
 
-	// 当前绑定的市民姓名,由Scheduler在调用DailyPlan/ExecNode/SelectService前同步,同JobMod::occupantName。
+	// 当前绑定的市民姓名,由Scheduler在调用DailyPlan/ExecNode/SelectService前经SetOccupantName同步,同JobMod::occupantName。mod只读。
 	std::string occupantName;
+	// 同JobMod::SetOccupantName:虚函数、头文件实现,string在mod堆上分配释放。mod不要重写。
+	virtual void SetOccupantName(const char* name) { occupantName = name ? name : ""; }
 
 	std::unordered_map<std::string, Time> plans;
 	std::vector<Change*> changes;

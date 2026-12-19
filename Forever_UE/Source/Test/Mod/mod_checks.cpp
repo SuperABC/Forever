@@ -497,7 +497,7 @@ namespace {
 		}
 		if (count > 0 && !accepts) outcome.problems.push_back("scheduler GetCount is " + to_string(count) + " but AcceptCitizen accepts nobody");
 		// 选档：1~3档、资产为负/0/很多，返回的下标必须在范围内。
-		mod->occupantName = "test";
+		mod->SetOccupantName("test");
 		for (size_t tiers = 1; tiers <= 3; tiers++) {
 			vector<ServiceOption> options;
 			for (size_t i = 0; i < tiers; i++) options.push_back({ static_cast<int64_t>(1000 * (i + 1)), 0.2f * (i + 1) });

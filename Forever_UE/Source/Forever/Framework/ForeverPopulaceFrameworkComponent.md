@@ -23,7 +23,8 @@
   不同楼层的人一般互相看不到；生成和销毁用同一个度量，迟滞区间才一致。
 - **对外暴露**：`GetCitizenSpawnDistance()`/`GetCitizenDespawnDistance()`/`GetMovingDistanceScale()`和静态`StreamingDistanceBetween()`，门的流式加载(`ForeverDoorFrameworkComponent`)直接读这几个值，跟随市民的距离和度量。
 - **渐显渐隐**(2026-12-15)：`SpawnCitizen`后`UStreamFadeComponent::Appear()`；超出销毁距离先`FadeOut()`，期间照常走路，淡完才`HandBackCitizenToCore`，途中玩家又靠近就淡回来。上车、死亡等别处的销毁仍是瞬间消失。见`Element/StreamFadeComponent.md`。
-- **按距离强制网格 LOD**(`UpdateCitizenLods`，2026-12-19，距离用户定)：每 0.25 秒按离相机的距离给每个市民 Actor 强制 LOD：`citizenFootIkDistance`(20 米)内 LOD0，外面 LOD1(玩家操控的跳过，见 `ForeverCharacter.md`"玩家和 NPC 的差别")。脚部 IK 只在 LOD0 跑，远处的人蒙皮也更省。
+- **按距离强制网格 LOD**(`UpdateCitizenLods`，2026-12-19，距离用户定)：每 0.25 秒按离相机的距离给每个市民 Actor 强制 LOD：`citizenFootIkDistance`(20 米)内 LOD0，外面 LOD1(玩家操控的跳过，见 `ForeverCharacter.md`"玩家和 NPC 的差别")。脚部 IK 只在 LOD0 跑，远处的人蒙皮也更省。同一个 0.25 秒循环里按玩家 pawn 的距离开关每个市民的靠近检测盒(`citizenProximityActiveDistance`，10 米，见 `Element/CitizenElement.md`)。
+- **屏幕外的市民移动降频**(`UpdateCitizenMoveRates`，每帧，2026-12-19，用户定：只降不在屏幕上的，远处拿狙击枪瞄准时不能卡)：最近 0.1 秒没画到屏幕上(`WasRecentlyRendered`，被墙挡住也算)的市民，角色移动组件的 Tick 间隔设成 `offscreenMoveInterval`(0.066 秒，约每 4 帧一次，引擎按累计的时间走同样的距离)；在屏幕上的和玩家操控的设回 0(每帧)。转进视野的下一帧就恢复。
 - **迟滞**：`citizenSpawnDistance`(2.0地图单位) < `citizenDespawnDistance`(4.0)，避免临界距离来回生成/销毁。
 - **静止/移动分开**：静止的（Actor没有走路命令）用上述两个距离，最多`maxStationaryCitizens`(16)个；
   移动中的（Actor有走路命令，或Core正在推算路线）距离乘`movingDistanceScale`(2)，最多

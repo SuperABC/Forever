@@ -74,7 +74,9 @@ const unordered_map<string, Time>& Job::GetPlans() const {
 
 vector<Change*> Job::ExecNode(const string& node, RequestHandle* request) {
 	if (!mod) return {};
-	mod->occupantName = occupant ? occupant->GetName() : string();
+	// 走mod的虚函数：occupantName在mod堆上，Core不能直接赋值(跨DLL堆，见Dependence/common/mod.md"跨DLL的内存")。
+	const string occupantName = occupant ? occupant->GetName() : string();
+	MOD_CALL(mod, mod->SetOccupantName(occupantName.c_str()));
 	MOD_CALL(mod, mod->ExecNode(node, request));
 	return mod->changes; // 只复制指针值，所有权留在mod自己身上
 }

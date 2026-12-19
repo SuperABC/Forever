@@ -16,6 +16,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/DateTime.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 
 #include "common/utility.h"
@@ -196,8 +197,8 @@ void UForeverSkyFrameworkComponent::UpdateSky(const Time& currentTime, float lat
 
 	// 日出日落：cos(半昼弧)=-tan纬度·tan赤纬，超出[-1,1]是极昼/极夜。
 	const double cosHalfDay = -FMath::Tan(lat) * FMath::Tan(sunDecl);
-	float day = 0.f;
-	if (cosHalfDay <= -1.0) day = 1.f;      // 极昼
+	float day = 0.f, ambient = 0.f;
+	if (cosHalfDay <= -1.0) day = ambient = 1.f; // 极昼
 	else if (cosHalfDay >= 1.0) day = 0.f;  // 极夜
 	else {
 		const float halfDayHours = static_cast<float>(FMath::Acos(cosHalfDay) * 12.0 / PI);
@@ -206,8 +207,13 @@ void UForeverSkyFrameworkComponent::UpdateSky(const Time& currentTime, float lat
 		// 白天系数：日出前twilightHours开始亮、日出后twilightHours到满；日落对称。
 		const float h = static_cast<float>(hours), w = FMath::Max(0.1f, twilightHours);
 		day = FMath::Min(SmoothStep01((h - (sunriseHour - w)) / (2.f * w)), SmoothStep01(((sunsetHour + w) - h) / (2.f * w)));
+		// 环境光强度的系数：同样的S曲线，时间窗不对称(日出前10分钟~日出后30分钟)，日落对称。
+		const float nightSide = FMath::Max(0.f, ambientNightSideMinutes) / 60.f;
+		const float window = FMath::Max(0.01f, nightSide + FMath::Max(0.f, ambientDaySideMinutes) / 60.f);
+		ambient = FMath::Min(SmoothStep01((h - (sunriseHour - nightSide)) / window), SmoothStep01(((sunsetHour + nightSide) - h) / window));
 	}
 	currentDayFactor = day;
+	currentAmbientFactor = ambient;
 
 	// 月相：朔望月29.53天，以2000-01-06 18:14的新月为起点。月亮的黄经比太阳超前月相×一圈(满月在对面)，再加轨道倾角带来的黄纬；
 	// 时角比太阳落后月相×一圈(满月半夜在正中)。所以冬天的满月挂得高、夏天的低。
@@ -284,7 +290,10 @@ void UForeverSkyFrameworkComponent::UpdateSunLight() {
 
 void UForeverSkyFrameworkComponent::ApplyLightDirection(const FVector& direction, bool moon) {
 	if (!sunLight) return;
-	if (!appliedLightDirection.IsZero() && moon == bAppliedMoon) {
+	// 只在阴影画质"高"及以下分步(用户定，2026-12-19)：史诗、电影每帧跟着转。画质组sg.ShadowQuality：0低 1中 2高 3史诗 4电影。
+	static IConsoleVariable* shadowQuality = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.ShadowQuality"));
+	const bool bStep = shadowQuality && shadowQuality->GetInt() <= kMaxSteppedShadowQuality;
+	if (bStep && !appliedLightDirection.IsZero() && moon == bAppliedMoon) {
 		// 步长=ε×sin²(高度角)：高h的物体影子长h/tan(高度角)，方向转δ时影子末端最多挪h·δ/sin²(高度角)。
 		const double sinAlt = FMath::Max(0.0, direction.Z);
 		const double step = FMath::DegreesToRadians(static_cast<double>(FMath::Max(0.f, shadowStepDegrees))) * sinAlt * sinAlt;
@@ -342,7 +351,7 @@ void UForeverSkyFrameworkComponent::UpdateAmbientLight() {
 
 	if (UDirectionalLightComponent* ambientComponent = Cast<UDirectionalLightComponent>(ambientLight->GetLightComponent())) {
 		// 天气只压一半：阴天的室内/背光处不至于比晴天暗得太多。
-		currentAmbientLux = FMath::Lerp(nightAmbientLux, dayAmbientLux, currentDayFactor) * FMath::Lerp(1.f, weatherLightScale, 0.5f);
+		currentAmbientLux = FMath::Lerp(nightAmbientLux, dayAmbientLux, currentAmbientFactor) * FMath::Lerp(1.f, weatherLightScale, 0.5f);
 		ambientComponent->SetIntensity(currentAmbientLux);
 		// 颜色：夜里偏蓝、白天中性，日出日落前后(白天系数0.5附近)混进暖色。
 		const float twilight = 1.f - FMath::Abs(2.f * currentDayFactor - 1.f);

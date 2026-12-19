@@ -23,7 +23,7 @@
   太阳在地平线下时地面照不到直射光)。太阳落到地平线下约6度(`kTwilightSinAlt`=高度正弦0.1，民用晨昏蒙影)以内灯还当太阳，强度渐到0，
   高空大气还亮着，有晚霞和曙光；再往下才改扮月光(见"夜空")。颜色按太阳高度插值：贴地平线橙红，高度正弦0.35以上接近白色。
 - **白天系数**(`currentDayFactor`，0=深夜、1=白天)：日出前`twilightHours`(默认1小时)开始亮、日出后同样时长到满，日落对称；极昼1、极夜0。
-  环境光、自动曝光、雾、星星、月光渐入、水下夜间压暗(`GetDayFactor`)都跟它走，所以太阳一落场景不会瞬间暗下来。
+  环境光的颜色(强度另有自己的过渡时间，见"环境光")、自动曝光、雾、星星、月光渐入、水下夜间压暗(`GetDayFactor`)都跟它走，所以太阳一落场景不会瞬间暗下来。
 - **大气**：`MultiScatteringFactor=Clamp(这一帧灯的照度/50000, 0.1, 1)`。
 - **雾**：密度=`Lerp(0.08, 0.05, 白天系数) × kFogDensityScale(0.5) × weatherFogScale`，夜里浓。`bEnableVolumetricFog`在生成时一次性打开。普通雾和体积雾的起始距离都设为10000cm（100米）；想调整就改`kFogStartDistance`/`kFogDensityScale`。
 - **太阳圆盘**：天穹材质画0号大气光的圆盘。2026-12-17之前白天看不到圆盘，是体积云参数尺度错了、晴天也铺满厚云挡住了太阳(见`ForeverWeatherFrameworkComponent.md`)，不是天穹的问题。
@@ -31,7 +31,8 @@
 ## 夜晚变暗(全部按t插值，`Category="Sky|Night"`，PIE里调)
 
 - **环境光**`ambientLight`(颜色：`nightAmbientColor`偏蓝→`dayAmbientColor`中性，日出日落前后混进`twilightAmbientColor`暖色，按RGB线性插值，不走色相免得经过紫红)：不投影的`DirectionalLight`，光会穿透所有几何体，解决没有窗户的封闭室内(地下室)一片漆黑——`sunLight`/`skyLight`的贡献都按"能看到多少天空"算，封闭空间天然是0，
-  所以不能用SkyLight代替。强度=`Lerp(nightAmbientLux=2, dayAmbientLux=300, t)×Lerp(1, weatherLightScale, 0.5)`(天气只压一半，阴天室内不至于太暗)。
+  所以不能用SkyLight代替。强度=`Lerp(nightAmbientLux=2, dayAmbientLux=300, a)×Lerp(1, weatherLightScale, 0.5)`(天气只压一半，阴天室内不至于太暗)。
+  强度的系数`a`(`currentAmbientFactor`)不是白天系数(用户定，2026-12-19)：同样的S曲线，从日出前`ambientNightSideMinutes`(10分钟)到日出后`ambientDaySideMinutes`(30分钟)，日落对称；日出日落那一刻约0.16。极昼1、极夜0。
   `SetAtmosphereSunLight(false)`，不参与"谁是大气/云层的太阳"。
 - **曝光**(`UpdatePostProcess`，单位EV100，越大越暗)：`AutoExposureMinBrightness=Lerp(nightExposureEV=3, dayExposureMinEV=-10, t)`，`Max=dayExposureMaxEV=20`不分昼夜
   (夜里不设上限，室内开灯等亮处才能自动压暗，否则被高灵敏度曝光爆掉)；`LocalExposureShadowContrastScale`夜1.0、昼0.8。
@@ -68,7 +69,9 @@
 
 ## 光的方向分步(阴影缓存，2026-12-19)
 
-方向光一转，虚拟阴影贴图的缓存整张作废、这一帧全部重画。所以`UpdateSunLight`不每帧改朝向，而是经`ApplyLightDirection`：
+方向光一转，虚拟阴影贴图的缓存整张作废、这一帧全部重画。所以`UpdateSunLight`不每帧改朝向，而是经`ApplyLightDirection`
+(**只在阴影画质"高"及以下**：读画质组`sg.ShadowQuality`，≤`kMaxSteppedShadowQuality`(2)才分步；史诗、电影每帧跟着转，用户定 2026-12-19。
+默认画质是史诗，所以默认设置下不分步；切画质后下一帧就按新规则)：
 和上次真正设到灯上的方向比，夹角超过步长才改。强度、颜色照常每帧改(不影响缓存)。
 
 - 步长 = `shadowStepDegrees`(默认0.5度) × sin²(高度角)。高h的物体影子长h/tan(高度角)，方向转δ时影子末端最多挪h·δ/sin²(高度角)，

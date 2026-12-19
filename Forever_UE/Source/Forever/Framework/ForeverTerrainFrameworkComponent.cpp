@@ -6,6 +6,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Kismet/GameplayStatics.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Async/Async.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/TerrainMaterialBuilder.h"
 #include "UObject/ConstructorHelpers.h"
@@ -18,7 +20,7 @@
 // 顶点法线用高度场中心差分求，差分步长(element)：各级LOD统一，大于L0顶点间距(1/16)以抹开单个格点的台阶感。
 #define NORMAL_SAMPLE_STEP 0.25f
 // 每级LOD mesh的网格细分数(每级都是这个数,级与级之间只有size不一样；64即65x65个顶点，128实测太卡)。
-// BuildLevel里所有跟它绑定的数(顶点数、行跨度、父子边界偏移)都由它推导，调这一个数即可。
+// ComputeLevel里所有跟它绑定的数(顶点数、行跨度、父子边界偏移)都由它推导，调这一个数即可。
 #define TERRAIN_LOD_GRID_SUBDIV 64
 // 显示hatch(挖洞)的最远LOD级别(含)：L0~L4的网格小格边长是1/16、1/8、1/4、1/2、1 element，都不跨element(L5起小格跨element，不能直接逐格裁剪)，
 // 可以逐格对三角形做hatch裁剪；construction格子的精确几何仍然只在L0/L1做。
@@ -52,50 +54,92 @@ void UForeverTerrainFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 		if (!frameworkActor->IsInitialGenerationDone()) return;
 	}
 
+	// 后台算完的一批：这一帧在游戏线程一起换上(见.md"显示网格的重建")。还没算完就等下一帧，不开新的。
+	if (pendingBuild.IsValid()) {
+		if (!pendingBuild.IsReady()) return;
+		TSharedPtr<FForeverTerrainBuildBatch> done = pendingBuild.Get();
+		pendingBuild = TFuture<TSharedPtr<FForeverTerrainBuildBatch>>();
+		if (done) CommitBuild(*done);
+	}
+
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn) return;
+	const FVector pawnMap = pawn->GetActorLocation() / 1000.f;
+	FVector cameraMap = pawnMap;
+	if (const APlayerCameraManager* camera = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0)) cameraMap = camera->GetCameraLocation() / 1000.f;
 
-	FVector location = pawn->GetActorLocation() / 1000.f;
-	auto mapSize = map->GetSize();
+	TSharedPtr<FForeverTerrainBuildBatch> batch = MakeShared<FForeverTerrainBuildBatch>();
+	if (!PlanBuild(pawnMap, cameraMap, *batch)) {
+		lastPawnMap = pawnMap;
+		return;
+	}
+	// 开局第一批、一帧里跳了很远(传送/跳时间/读档)：同步算，免得新位置下面暂时没有细网格。其余交给后台线程。
+	const bool bSync = !bLodBuilt || FVector::Dist2D(pawnMap, lastPawnMap) * 1000.f > lodSyncJumpDistance;
+	lastPawnMap = pawnMap;
+	if (bSync) {
+		RunBuild(*batch);
+		CommitBuild(*batch);
+	}
+	else {
+		pendingBuild = Async(EAsyncExecution::ThreadPool, [this, batch]() {
+			RunBuild(*batch);
+			return batch;
+		});
+	}
+	CORE_GUARD_END
+}
 
-	int numLevels = (int)currentPivots.size();
-	vector<pair<int, int>> newPivots(currentPivots.size());
+void UForeverTerrainFrameworkComponent::WaitForPendingBuild() {
+	if (pendingBuild.IsValid()) {
+		pendingBuild.Wait();
+		pendingBuild = TFuture<TSharedPtr<FForeverTerrainBuildBatch>>(); // 结果丢弃：下一帧按最新位置重新规划
+	}
+}
+
+void UForeverTerrainFrameworkComponent::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+	WaitForPendingBuild();
+	Super::EndPlay(EndPlayReason);
+}
+
+bool UForeverTerrainFrameworkComponent::PlanBuild(const FVector& pawnMap, const FVector& cameraMap, FForeverTerrainBuildBatch& batch) {
+	const auto mapSize = map->GetSize();
+	const int numLevels = (int)currentPivots.size();
+
+	// 每级pivot：区域中心=pivot×半边长，玩家正常在中心±半边长/2以内。带迟滞：离当前中心超过(0.5+lodPivotHysteresis)个半边长才挪。
+	std::vector<std::pair<int, int>> target(numLevels);
 	for (int i = 0; i < numLevels; i++) {
-		auto half = currentPivots[i].second / 2.f;
-		int rawX = static_cast<int>((location.X + half / 2.f) / half);
-		int rawY = static_cast<int>((location.Y + half / 2.f) / half);
-
-		// 限制pivot范围,避免mesh覆盖区域越出地图边界
-		int minPivot = 1;
-		int maxPivotX = FMath::Max(minPivot, FMath::FloorToInt(mapSize.first / half) - 1);
-		int maxPivotY = FMath::Max(minPivot, FMath::FloorToInt(mapSize.second / half) - 1);
-
-		newPivots[i].first = FMath::Clamp(rawX, minPivot, maxPivotX);
-		newPivots[i].second = FMath::Clamp(rawY, minPivot, maxPivotY);
+		const float half = currentPivots[i].second / 2.f;
+		const int maxPivotX = FMath::Max(1, FMath::FloorToInt(mapSize.first / half) - 1);
+		const int maxPivotY = FMath::Max(1, FMath::FloorToInt(mapSize.second / half) - 1);
+		const std::pair<int, int> cur = currentPivots[i].first;
+		auto pick = [&](float coord, int curPivot, int maxPivot) {
+			int raw = static_cast<int>((coord + half / 2.f) / half);
+			if (curPivot != INT_MIN && FMath::Abs(coord / half - curPivot) <= 0.5f + lodPivotHysteresis) raw = curPivot;
+			return FMath::Clamp(raw, 1, maxPivot); // 限制pivot范围,避免mesh覆盖区域越出地图边界
+		};
+		target[i] = { pick(pawnMap.X, cur.first, maxPivotX), pick(pawnMap.Y, cur.second, maxPivotY) };
 	}
 
-	// boundaryChanged[i]: 当级mesh被重建后其边界顶点是否会改变。从粗到细传播:父级边界变->子级接缝也变
-	vector<bool> boundaryChanged(numLevels, false);
-	boundaryChanged[numLevels - 1] = (newPivots[numLevels - 1] != currentPivots[numLevels - 1].first);
-	for (int i = numLevels - 2; i >= 0; i--)
-		boundaryChanged[i] = (newPivots[i] != currentPivots[i].first) || boundaryChanged[i + 1];
+	// 最细画到第几级：相机离地越高，越细的级越不画(最多到lodMaxFinestLevel)。往下降时带迟滞。
+	const int maxFinest = FMath::Clamp(lodMaxFinestLevel, 0, numLevels - 1);
+	const float heightAbove = (cameraMap.Z - SampleHeight(cameraMap.X, cameraMap.Y)) * 1000.f;
+	int finest = bLodBuilt ? FMath::Min(committedFinest, maxFinest) : 0;
+	while (finest < maxFinest && heightAbove > lodSkipBaseHeight * FMath::Pow(2.f, (float)finest)) finest++;
+	while (finest > 0 && heightAbove < lodSkipBaseHeight * FMath::Pow(2.f, (float)(finest - 1)) * (1.f - lodSkipHysteresis)) finest--;
 
-	// needsRebuild[i]: 自身pivot变、子级移动(挖洞位置变)、父级边界变(接缝修正变)
-	vector<bool> needsRebuild(numLevels, false);
-	for (int i = 0; i < numLevels; i++) {
-		if (newPivots[i] != currentPivots[i].first) needsRebuild[i] = true;
-		if (i > 0 && newPivots[i - 1] != currentPivots[i - 1].first) needsRebuild[i] = true;
-		if (i < numLevels - 1 && boundaryChanged[i + 1]) needsRebuild[i] = true;
-	}
-
-	// 从粗到细重建,让父级已修正的边界数据传递给子级
+	// 哪几级要重建(从粗到细)：
+	// - 没画过/从隐藏变成要画、自己pivot变了；
+	// - 细一级挪了(洞的位置变)、或者"是不是最细的那级"变了(要填满/要挖洞)；
+	// - 粗一级的边界变了，且这一级有边和它重合(接缝修正跟着变)。没有重合边的不用重建(原来一律重建)。
+	std::vector<bool> boundaryChanged(numLevels, false);
 	for (int i = numLevels - 1; i >= 0; i--) {
-		if (!needsRebuild[i]) continue;
+		if (i < finest) continue; // 不画
+		const bool wasDrawn = bLodBuilt && i >= committedFinest;
+		const bool pivotChanged = target[i] != currentPivots[i].first;
 
 		int childPos = 0;
-		if (i >= 1) {
-			int idx = (newPivots[i - 1].second + 1 - newPivots[i].second * 2) * 3 +
-				(newPivots[i - 1].first + 1 - newPivots[i].first * 2);
+		if (i > finest) {
+			int idx = (target[i - 1].second + 1 - target[i].second * 2) * 3 + (target[i - 1].first + 1 - target[i].first * 2);
 			switch (idx) {
 			case 0: childPos = 0xCC00; break;
 			case 1: childPos = 0x6600; break;
@@ -109,12 +153,11 @@ void UForeverTerrainFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 			default: break;
 			}
 		}
-
-		// 计算与父级(i+1)的边界重合标志和偏移量
+		// 与父级(i+1)的边界重合标志和偏移量
 		int edgeFlags = 0, parentOffsetX = 0, parentOffsetY = 0;
 		if (i < numLevels - 1) {
-			int idxX = newPivots[i].first + 1 - newPivots[i + 1].first * 2;
-			int idxY = newPivots[i].second + 1 - newPivots[i + 1].second * 2;
+			int idxX = target[i].first + 1 - target[i + 1].first * 2;
+			int idxY = target[i].second + 1 - target[i + 1].second * 2;
 			if (idxX == 0) edgeFlags |= 0x1;
 			if (idxX == 2) edgeFlags |= 0x2;
 			if (idxY == 0) edgeFlags |= 0x4;
@@ -122,13 +165,60 @@ void UForeverTerrainFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 			parentOffsetX = idxX * (TERRAIN_LOD_GRID_SUBDIV / 4);
 			parentOffsetY = idxY * (TERRAIN_LOD_GRID_SUBDIV / 4);
 		}
-
-		const FForeverLodBoundary* parentBoundary = (i < numLevels - 1) ? &lodBoundaries[i + 1] : nullptr;
-		BuildLevel(i, newPivots[i], currentPivots[i].second, childPos,
-			parentBoundary, parentOffsetX, parentOffsetY, edgeFlags);
-		currentPivots[i].first = newPivots[i];
+		const bool parentBoundaryChanged = i < numLevels - 1 && boundaryChanged[i + 1] && edgeFlags != 0;
+		const bool holeChanged = i > finest && target[i - 1] != currentPivots[i - 1].first;
+		const bool fillChanged = (i == finest) != (bLodBuilt && i == committedFinest);
+		boundaryChanged[i] = !wasDrawn || pivotChanged || parentBoundaryChanged;
+		if (!wasDrawn || pivotChanged || holeChanged || fillChanged || parentBoundaryChanged) {
+			FForeverTerrainBuildBatch::FJob job;
+			job.level = i;
+			job.pivot = target[i];
+			job.size = currentPivots[i].second;
+			job.childPos = childPos;
+			job.edgeFlags = edgeFlags;
+			job.parentOffsetX = parentOffsetX;
+			job.parentOffsetY = parentOffsetY;
+			batch.jobs.Add(job);
+		}
 	}
-	CORE_GUARD_END
+
+	if (batch.jobs.Num() == 0) {
+		// 只有不画的级挪了：直接记下，不用重建。
+		for (int i = 0; i < numLevels; i++) currentPivots[i].first = target[i];
+		return false;
+	}
+	batch.pivots = target;
+	batch.finest = finest;
+	batch.boundaries = lodBoundaries;
+	return true;
+}
+
+void UForeverTerrainFrameworkComponent::RunBuild(FForeverTerrainBuildBatch& batch) const {
+	const int numLevels = (int)batch.boundaries.size();
+	batch.meshes.SetNum(batch.jobs.Num());
+	for (int32 j = 0; j < batch.jobs.Num(); j++) {
+		const FForeverTerrainBuildBatch::FJob& job = batch.jobs[j];
+		const FForeverLodBoundary* parent = job.level < numLevels - 1 ? &batch.boundaries[job.level + 1] : nullptr;
+		ComputeLevel(job, parent, batch.meshes[j], batch.boundaries[job.level]);
+	}
+}
+
+void UForeverTerrainFrameworkComponent::CommitBuild(FForeverTerrainBuildBatch& batch) {
+	for (int32 j = 0; j < batch.jobs.Num(); j++) {
+		FForeverTerrainLevelMesh& m = batch.meshes[j];
+		UProceduralMeshComponent* mesh = gridMeshes.IsValidIndex(m.level) ? gridMeshes[m.level].Get() : nullptr;
+		if (!mesh) continue;
+		// 只画不碰：碰撞由开局一次建好的分块碰撞网格负责(BuildCollisionChunks)。
+		mesh->CreateMeshSection(0, m.vertices, m.triangles, m.normals, TArray<FVector2D>(), m.colors, m.tangents, false);
+		mesh->SetVisibility(true);
+	}
+	for (int32 i = 0; i < gridMeshes.Num(); i++) {
+		if (i < batch.finest && gridMeshes[i]) gridMeshes[i]->SetVisibility(false); // 比最细画的级更细：不画
+	}
+	for (int i = 0; i < (int)currentPivots.size() && i < (int)batch.pivots.size(); i++) currentPivots[i].first = batch.pivots[i];
+	for (const FForeverTerrainBuildBatch::FJob& job : batch.jobs) lodBoundaries[job.level] = batch.boundaries[job.level];
+	committedFinest = batch.finest;
+	bLodBuilt = true;
 }
 
 void UForeverTerrainFrameworkComponent::GenerateTerrain(Map* inMap) {
@@ -166,6 +256,7 @@ void UForeverTerrainFrameworkComponent::GenerateTerrain(Map* inMap) {
 		comp->SetupAttachment(owner->GetRootComponent());
 		comp->SetCastShadow(false);
 		comp->SetCollisionEnabled(ECollisionEnabled::NoCollision); // 只画，碰撞见BuildCollisionChunks
+		if (terrainMaterial) comp->SetMaterial(0, terrainMaterial); // 材质只设一次(重建网格段不会清掉它)
 		comp->RegisterComponent();
 		owner->AddInstanceComponent(comp);
 		gridMeshes[i] = comp;
@@ -186,22 +277,6 @@ void UForeverTerrainFrameworkComponent::GenerateTerrain(Map* inMap) {
 float UForeverTerrainFrameworkComponent::SampleHeight(float mapX, float mapY) const {
 	// 粗高度双线性+细化高度数组查表都在Core的Map::SampleHeight里，见map.md"细化高度"一节。
 	return map ? map->SampleHeight(mapX, mapY) : 0.f;
-}
-
-bool UForeverTerrainFrameworkComponent::IsInsideLodLevel(const FVector& worldPos, int32 level, float scale) const {
-	if (level < 0 || level >= static_cast<int32>(currentPivots.size())) return false;
-	const auto& entry = currentPivots[level];
-	if (entry.first.first == INT_MIN) return false; // 这一级还没建过
-	// 和TickComponent里算originX的公式一致：区域左下角 = pivot*(size/2) - size/2，边长size（地图元素单位）。
-	const float size = entry.second;
-	const float originX = entry.first.first * (size / 2.f) - size / 2.f;
-	const float originY = entry.first.second * (size / 2.f) - size / 2.f;
-	const float centerX = originX + size / 2.f;
-	const float centerY = originY + size / 2.f;
-	const float half = size / 2.f * scale;
-	const float x = worldPos.X / 1000.f;
-	const float y = worldPos.Y / 1000.f;
-	return FMath::Abs(x - centerX) <= half && FMath::Abs(y - centerY) <= half;
 }
 
 FVector UForeverTerrainFrameworkComponent::GetMapCenterWorldLocation() const {
@@ -239,7 +314,7 @@ namespace {
 	constexpr float kMinWorldTriArea = 1.f;
 
 	// 网格小格的三角形被hatch裁剪时用的多边形顶点：pos是世界坐标(已经含LOD接缝修正和HEIGHT_EPSILON，
-	// 即这个三角形真正渲染的位置)，index是它在BuildLevel里vertices数组中的下标——三角形原有的
+	// 即这个三角形真正渲染的位置)，index是它在ComputeLevel里vertices数组中的下标——三角形原有的
 	// 角点直接复用网格顶点(和邻格共用，没有裂缝、法线连续)，裁剪新产生的交点index=-1，输出时才追加。
 	struct FClipPoint {
 		FVector pos;
@@ -279,8 +354,8 @@ namespace {
 	}
 
 	// 一个三角形(tri是vertices里的3个下标，CCW)按一个element的全部hatch旋转矩形裁剪：洞里的部分丢掉，洞外的部分
-	// 按扇形(p0,p[i+1],p[i])写进triangles(和BuildLevel主循环同一绕序)，角点复用原顶点，交点追加到vertices。
-	// 渲染(BuildLevel)和碰撞(BuildCollisionChunk)共用，所以碰撞上的洞和画出来的洞完全一样。
+	// 按扇形(p0,p[i+1],p[i])写进triangles(和ComputeLevel主循环同一绕序)，角点复用原顶点，交点追加到vertices。
+	// 渲染(ComputeLevel)和碰撞(BuildCollisionChunk)共用，所以碰撞上的洞和画出来的洞完全一样。
 	void ClipTriangleByHatches(const std::vector<TerrainHatch>& hatches, const int32 tri[3], TArray<FVector>& vertices, TArray<int32>& triangles)
 	{
 		constexpr float worldScale = 1000.f;
@@ -353,12 +428,18 @@ namespace {
 
 }
 
-void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> pos, float size, int childPos,
-	const FForeverLodBoundary* parentBoundary, int parentOffsetX, int parentOffsetY, int edgeFlags) {
-	if (!map) return;
-
+void UForeverTerrainFrameworkComponent::ComputeLevel(const FForeverTerrainBuildBatch::FJob& job, const FForeverLodBoundary* parentBoundary,
+	FForeverTerrainLevelMesh& out, FForeverLodBoundary& outBoundary) const {
+	// 纯计算：只读map和waterLevelField，可以在后台线程跑(运行时map不变，见.md"显示网格的重建")。
+	const int levelIdx = job.level;
+	const pair<int, int> pos = job.pivot;
+	const float size = job.size;
+	const int childPos = job.childPos;
+	const int edgeFlags = job.edgeFlags;
+	const int parentOffsetX = job.parentOffsetX;
+	const int parentOffsetY = job.parentOffsetY;
+	out.level = levelIdx;
 	auto mapSize = map->GetSize();
-	UProceduralMeshComponent* mesh = gridMeshes[levelIdx];
 
 	const float cellSize = size / (float)TERRAIN_LOD_GRID_SUBDIV;
 	const float startX = pos.first * (size / 2.f) - size / 2.f;
@@ -367,8 +448,10 @@ void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> 
 
 	// 材质不读网格UV,全部用世界坐标(AbsoluteWorldPosition/1000=地图element坐标)采样,
 	// 所以CreateMeshSection不传UV,见.md"地形材质"一节。
-	TArray<FVector> vertices;
-	TArray<int32> triangles;
+	TArray<FVector>& vertices = out.vertices;
+	TArray<int32>& triangles = out.triangles;
+	vertices.Reset();
+	triangles.Reset();
 
 	vertices.Reserve((TERRAIN_LOD_GRID_SUBDIV + 1) * (TERRAIN_LOD_GRID_SUBDIV + 1));
 
@@ -412,7 +495,7 @@ void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> 
 	// 有hatch的element里(construction格子也一样)，一个网格小格(cx,cy)的两个三角形按这个element的全部
 	// hatch旋转矩形裁剪(ClipTriangleByHatches)，洞里的部分丢掉，洞外的部分用原三角形的平面插值出交点(高度和原渲染表面一致)，
 	// 角点复用网格顶点。小格不会跨element(L0~L4的小格边长不超过1 element，网格和element对齐)。
-	// 三角形和BuildLevel主循环同一对角线、同一绕序：(v00,v10,v11)/(v00,v11,v01)是CCW，扇形输出
+	// 三角形和ComputeLevel主循环同一对角线、同一绕序：(v00,v10,v11)/(v00,v11,v01)是CCW，扇形输出
 	// (p0,p[i+1],p[i])就是主循环里的(v00,v11,v10)/(v00,v01,v11)。
 	auto clipGridCell = [this, &vertices, &triangles](int cx, int cy, int ex, int ey, bool anti) {
 		const auto& hatches = map->GetHatches(ex, ey);
@@ -483,16 +566,31 @@ void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> 
 	// 三角形边界就会出棱角)，而是直接对高度场求梯度：顶点位置处用SampleHeight做中心差分，
 	// 法线只取决于位置，所以相邻三角形、各级LOD、独立顶点在同一位置上法线完全一致，插值出来是连续变化的。
 	// 差分步长固定为NORMAL_SAMPLE_STEP个element(各级LOD一致，也比L0的1/16顶点间距宽，把单个格点的台阶感抹开)。
+	// 洞里(给细一级留的那块)的网格顶点没有三角形用到：不算法线和水深(省约四分之一)。网格顶点下标不变，交点顶点都在后面。
+	const int32 gridVertexCount = (TERRAIN_LOD_GRID_SUBDIV + 1) * (TERRAIN_LOD_GRID_SUBDIV + 1);
+	auto vertexUnused = [&](int32 i) {
+		if (i >= gridVertexCount || childPos == 0) return false;
+		const int vx = i % (TERRAIN_LOD_GRID_SUBDIV + 1), vy = i / (TERRAIN_LOD_GRID_SUBDIV + 1);
+		for (int cy = vy - 1; cy <= vy; cy++) {
+			for (int cx = vx - 1; cx <= vx; cx++) {
+				if (cx < 0 || cy < 0 || cx >= TERRAIN_LOD_GRID_SUBDIV || cy >= TERRAIN_LOD_GRID_SUBDIV) continue;
+				const int q = (cy / quadrantSize) * 4 + (cx / quadrantSize);
+				if (!((childPos >> (15 - q)) & 1)) return false; // 有一个相邻小格要画
+			}
+		}
+		return true;
+	};
 	const float normalStep = NORMAL_SAMPLE_STEP;
-	TArray<FVector> normals;
+	TArray<FVector>& normals = out.normals;
 	normals.SetNumUninitialized(vertices.Num());
 	for (int32 i = 0; i < vertices.Num(); i++) {
+		if (vertexUnused(i)) { normals[i] = FVector::UpVector; continue; }
 		const float mx = vertices[i].X / worldScale, my = vertices[i].Y / worldScale;
 		const float dhdx = (SampleHeight(mx + normalStep, my) - SampleHeight(mx - normalStep, my)) / (2.f * normalStep);
 		const float dhdy = (SampleHeight(mx, my + normalStep) - SampleHeight(mx, my - normalStep)) / (2.f * normalStep);
 		normals[i] = FVector(-dhdx, -dhdy, 1.f).GetSafeNormal(); // XY(地图element)和Z(高度)同单位
 	}
-	TArray<FProcMeshTangent> tangents;
+	TArray<FProcMeshTangent>& tangents = out.tangents;
 	tangents.SetNumUninitialized(vertices.Num());
 	for (int32 i = 0; i < normals.Num(); i++) {
 		FVector n = normals[i].GetSafeNormal();
@@ -505,31 +603,25 @@ void UForeverTerrainFrameworkComponent::BuildLevel(int levelIdx, pair<int, int> 
 
 	// 顶点色R=水深(最近水面高度-地面高度)，材质据此给河/海/沙滩按水线分层。位置决定值，和LOD、三角形怎么拆无关；
 	// hatch裁剪新增的交点顶点也按自己的位置算。GBA未用。
-	TArray<FColor> vertexColors;
+	TArray<FColor>& vertexColors = out.colors;
 	vertexColors.SetNumUninitialized(vertices.Num());
 	for (int32 i = 0; i < vertices.Num(); i++) {
+		if (vertexUnused(i)) { vertexColors[i] = FColor(0, 0, 0, 255); continue; }
 		const float mx = vertices[i].X / worldScale, my = vertices[i].Y / worldScale;
 		const float depth = SampleWaterDepthMeters(mx, my, vertices[i].Z / worldScale);
 		vertexColors[i] = FColor(FTerrainMaterialBuilder::EncodeWaterDepth(depth), 0, 0, 255);
 	}
 
-	// 只画不碰：碰撞由开局一次建好的分块碰撞网格负责(BuildCollisionChunks)，玩家移动时不再同步烘焙。
-	mesh->CreateMeshSection(0, vertices, triangles,
-		normals, TArray<FVector2D>(), vertexColors, tangents, false);
-
 	// 保存修正后的四条边界顶点,供更细一级LOD进行接缝修正时使用
-	if (levelIdx < (int)lodBoundaries.size()) {
-		FForeverLodBoundary& boundary = lodBoundaries[levelIdx];
-		for (int k = 0; k <= TERRAIN_LOD_GRID_SUBDIV; k++) {
-			boundary.bottom[k] = vertices[vertIdx(k, 0)];
-			boundary.top[k] = vertices[vertIdx(k, TERRAIN_LOD_GRID_SUBDIV)];
-			boundary.left[k] = vertices[vertIdx(0, k)];
-			boundary.right[k] = vertices[vertIdx(TERRAIN_LOD_GRID_SUBDIV, k)];
-		}
-	}
-
-	if (terrainMaterial) {
-		mesh->SetMaterial(0, terrainMaterial);
+	outBoundary.bottom.SetNum(TERRAIN_LOD_GRID_SUBDIV + 1);
+	outBoundary.top.SetNum(TERRAIN_LOD_GRID_SUBDIV + 1);
+	outBoundary.left.SetNum(TERRAIN_LOD_GRID_SUBDIV + 1);
+	outBoundary.right.SetNum(TERRAIN_LOD_GRID_SUBDIV + 1);
+	for (int k = 0; k <= TERRAIN_LOD_GRID_SUBDIV; k++) {
+		outBoundary.bottom[k] = vertices[vertIdx(k, 0)];
+		outBoundary.top[k] = vertices[vertIdx(k, TERRAIN_LOD_GRID_SUBDIV)];
+		outBoundary.left[k] = vertices[vertIdx(0, k)];
+		outBoundary.right[k] = vertices[vertIdx(TERRAIN_LOD_GRID_SUBDIV, k)];
 	}
 }
 
@@ -570,7 +662,7 @@ void UForeverTerrainFrameworkComponent::BuildCollisionChunk(int32 ex0, int32 ey0
 			const bool selfFine = hasFine(ex, ey);
 			const int32 steps = detailed ? sub : 1;
 			const int32 stride = sub / steps;
-			// 对角线和BuildLevel一致：没有细化高度的格子用Map的判断(Map::SampleHeight在格子里就是这两片平面)，
+			// 对角线和ComputeLevel一致：没有细化高度的格子用Map的判断(Map::SampleHeight在格子里就是这两片平面)，
 			// 有细化高度的看小格4个顶点的高度，取高度差较小的那条。
 			const bool mapAnti = map->UsesAntiDiagonal(ex, ey);
 			const std::vector<TerrainHatch>& hatches = map->GetHatches(ex, ey);
@@ -591,7 +683,7 @@ void UForeverTerrainFrameworkComponent::BuildCollisionChunk(int32 ex0, int32 ey0
 					const int32 (*tris)[3] = anti ? trisAnti : trisMain;
 					for (int32 t = 0; t < 2; t++) {
 						if (hatches.empty()) {
-							// 和BuildLevel主循环、ClipTriangleByHatches同一绕序。
+							// 和ComputeLevel主循环、ClipTriangleByHatches同一绕序。
 							outTriangles.Add(tris[t][0]); outTriangles.Add(tris[t][2]); outTriangles.Add(tris[t][1]);
 						}
 						else {
@@ -705,7 +797,7 @@ void UForeverTerrainFrameworkComponent::BuildTunnelWalls() {
 	TArray<int32> triangles;
 	TArray<FVector> normals;
 
-	// 按法线方向定三角形绕序：本文件约定(A,B,C)的朝向是Cross(C-A,B-A)(和BuildLevel算面法线一致)，
+	// 按法线方向定三角形绕序：本文件约定(A,B,C)的朝向是Cross(C-A,B-A)(和ComputeLevel算面法线一致)，
 	// 朝向和期望法线相反就交换B/C。每个三角形独立顶点(平直着色)。
 	auto addTriangle = [&](FVector a, FVector b, FVector c, const FVector& normal) {
 		if (FVector::DotProduct(FVector::CrossProduct(c - a, b - a), normal) < 0.f) Swap(b, c);

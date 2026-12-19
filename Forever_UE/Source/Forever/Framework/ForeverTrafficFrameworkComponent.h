@@ -6,6 +6,7 @@
 #include <vector>
 #include "traffic/vehicle.h" // Vehicle::DrivePoint(跳时间的车辆腿路径)
 #include "Framework/ForeverFrameworkComponent.h"
+#include "Element/ParkedVehicleProxy.h"
 #include "ForeverTrafficFrameworkComponent.generated.h"
 
 class APlayerController;
@@ -60,11 +61,15 @@ public:
 	// 所在的任何载具，非空=只在玩家正在这辆里才执行。bForce=true(force_leave)时驾驶者也不做遮挡判定。
 	void ApplyLeaveVehicle(const FString& vehicleName, APlayerController* controller, bool bForce);
 
+	// 线路车该不该是物理段：离玩家 pawn 的水平距离，已经是物理用 linePhysicsExitDistance、还是运动学用 linePhysicsEnterDistance。
+	// 没有 pawn 时保持原状。
+	bool IsWithinLinePhysicsRange(const FVector& position, bool bCurrentlyPhysics) const;
+
 	// 线路车的Actor(按Vehicle::GetName()查，运动学和物理段是同一个)，找不到返回nullptr。
 	AVehicleElement* FindRouteElement(const FString& vehicleName) const;
 
 	// ---- 线路车的远近切换（见 ForeverTrafficFrameworkComponent.md） ----
-	// 线路车一直是同一个 AVehicleElement：远处（地形 linePhysicsLodLevel 级 LOD 范围外）运动学地按 Core 时刻表走；
+	// 线路车一直是同一个 AVehicleElement：远处（离玩家水平距离超过 linePhysicsExitDistance）运动学地按 Core 时刻表走；
 	// 载具蓝图指定了线路控制器(AVehicleElement::lineControllerClass)的，范围内打开物理、交给那个控制器按站序循环；
 	// 停着的这种车由"测试运行"交给同一种控制器。没指定控制器的线路车一直是运动学的。本组件不认识任何具体的控制器类。
 
@@ -84,15 +89,17 @@ public:
 	// 这辆车是不是能做远近切换的线路车（载具蓝图指定了线路控制器）。
 	bool IsSwitchableRouteVehicle(const FString& vehicleName) const;
 
-	// 线路车在这个地形 LOD 级别内用物理（默认 4：LOD4 范围外 Chaos 地形碰撞太粗糙，物理不可靠）。
+	// 线路车离玩家 pawn 的水平距离(UE 单位)进到 Enter 以内切物理、出了 Exit 切回运动学(滞回，免得在边界来回切)。
+	// 2026-12-19 用户定 140/160 米；原来是地形 LOD4 的方框(128~480 米，那时 LOD4 外地形碰撞粗，现在碰撞是全精度的，不再相关)。
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traffic|Line")
-	int32 linePhysicsLodLevel = 4;
-	// 进入物理的范围系数（<1，滞回：进入用缩小的范围，离开用完整范围，避免边界抖动）。
+	float linePhysicsEnterDistance = 14000.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traffic|Line")
-	float linePhysicsEnterScale = 0.9f;
+	float linePhysicsExitDistance = 16000.f;
 
 	// 这辆车当前在场景里的Actor(停着/私家车；线路车没有交互选项，不在这张表里)，找不到返回nullptr。
 	AVehicleElement* FindVehicleElement(const FString& vehicleName) const;
+	// 这辆车现在的停车替身(见ParkedVehicleProxy.md)，没有返回nullptr。
+	AParkedVehicleProxy* FindParkedProxy(const FString& vehicleName) const;
 
 	// 按名字找这辆车的Actor，当前没有生成(离玩家太远)就不看距离强制生成一个——剧情的
 	// enter_vehicle/读档恢复"正在开的车"指定的车不一定在玩家附近。找不到这辆车返回nullptr。
@@ -214,10 +221,10 @@ public:
 	void SyncDrivesToCore();
 	void ClearDriveSnapshots();
 
-	// 车辆流式生成的距离(地图单位)；判断距离时Z方向放大5倍，和市民同一个度量。
+	// 车辆流式生成的距离(地图单位，12=120米，2026-12-19 用户定)；判断距离时Z方向放大5倍，和市民同一个度量。
 	// 销毁没有统一的距离：每辆车自己判断(AVehicleElement::ShouldStreamOut，默认离相机160米)。
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
-	float vehicleSpawnDistance = 8.f;
+	float vehicleSpawnDistance = 12.f;
 
 	// 流式生成行进中的车(Core推算中，停着的车不限制)时，离路口中心(2D)这个距离以内不生成(地图单位，1=10m；默认4=40m)，等车开出这个范围再出现。<=0关闭。
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
@@ -237,9 +244,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
 	float stuckMoveThreshold = 100.f; // UE单位：离锚点超过这么远才算前进
 
-	// 行进中的车(Core推算中)生成时离玩家至少这个距离(地图单位，默认4=40m)，免得在玩家眼前凭空冒出来。<=0关闭。
+	// 行进中的车(Core推算中)生成时离玩家至少这个距离(地图单位，8=80m，2026-12-19 用户定：行进中的车只在 80~120 米之间生成)，
+	// 免得在玩家眼前凭空冒出来。<=0关闭。
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
-	float minSpawnDistanceFromPlayer = 4.f;
+	float minSpawnDistanceFromPlayer = 8.f;
 
 	// 场景里同时存在的行进中车辆上限：只数AI控制器正在开的非线路物理车(线路车、没人开的滑翔飞机不算)。
 	// 满了之后Core推算的车继续推算，不生成Actor；已经有Actor的车开走不受限，所以可能略超。
@@ -249,6 +257,18 @@ public:
 	// 每帧最多生成几辆车(车是物理模拟的骨骼网格+Chaos组件，生成成本比市民还高)，超过就等下一帧。
 	UPROPERTY(EditDefaultsOnly, Category = "Traffic")
 	int32 maxVehicleSpawnsPerFrame = 1;
+
+	// 停车替身(见ParkedVehicleProxy.md，2026-12-19 用户定 20/40 米)：停着没人用的车离玩家(同生成距离的度量，Z放大5倍)
+	// 进到Promote以内换成真车，真车停稳后离玩家超过Demote换回替身。替身很便宜，每帧可以多生成几个。
+	UPROPERTY(EditDefaultsOnly, Category = "Traffic|Parked")
+	float parkedProxyPromoteDistance = 2000.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Traffic|Parked")
+	float parkedProxyDemoteDistance = 4000.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Traffic|Parked")
+	int32 maxProxySpawnsPerFrame = 4;
+	// 替身离相机超过这个距离(UE单位，直线)渐隐销毁，同AVehicleElement::streamOutDistance的默认值。
+	UPROPERTY(EditDefaultsOnly, Category = "Traffic|Parked")
+	float parkedProxyStreamOutDistance = 16000.f;
 
 private:
 	// 被线路控制器开的车的运行状态：线路车（bRouteVehicle）和跑过"测试运行"的停着的车共用。element/controller 是弱引用，
@@ -351,8 +371,26 @@ private:
 		double stuckSinceReal = 0.0;
 		double respawnBlockedUntil = 0.0; // 脱困后到这个世界时间前不在原地重新生成
 		bool bRecycling = false; // 卡住了、正在渐隐，淡完交还Core(玩家靠近也不取消)
+		// 停车替身(见ParkedVehicleProxy.md)：停着没人用的车离玩家远时用它代替真车，和element最多有一个。
+		TWeakObjectPtr<AParkedVehicleProxy> proxy;
+		// 真车停稳后换成替身时记下的完整姿态(location是那时的根位置)；没停稳过(从没生成过，location是车位+掉落高度)时为false。
+		bool bSettled = false;
+		FRotator settledRotation = FRotator::ZeroRotator;
 	};
 	TArray<FCarEntry> carEntries;
+	// 每种载具蓝图的外观快照(停车替身用)，预热时记下；没预热过的类第一次要用时现场生成一辆临时车记。
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UClass>, FParkedVehicleLook> proxyLooks;
+
+	// ---- 停车替身(见ParkedVehicleProxy.md) ----
+	// 这辆车现在能不能用替身：停在车位上(Parked)、没在开、没在跑线路/测试运行、没有导航目标、不是飞机和船。
+	bool CanUseParkedProxy(const FCarEntry& entry) const;
+	const FParkedVehicleLook* GetProxyLook(UClass* vehicleClass, const FVector& nearLocation);
+	// 生成替身(从没停稳过的按车位往下打射线贴地)。bFadeIn=流式进入时渐显；真车换替身时直接显示。
+	AParkedVehicleProxy* SpawnParkedProxy(FCarEntry& entry, bool bFadeIn);
+	void DestroyParkedProxy(FCarEntry& entry);
+	// 真车停稳了换成替身：记下完整姿态、销毁真车、原地生成替身。
+	void DemoteToParkedProxy(FCarEntry& entry, AVehicleElement* element);
 	// 把一辆停车位车辆登记进carEntries(按车位位姿，或读档时记录的位姿)，GenerateVehicles/RegisterParkedVehicle共用。
 	void AddCarEntry(Vehicle* vehicle);
 	// 读档后要强制生成回来的车(存档时有Actor的非线路车)：TickComponent每帧限量处理，不看距离。

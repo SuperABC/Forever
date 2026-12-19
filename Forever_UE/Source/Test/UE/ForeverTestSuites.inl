@@ -1391,6 +1391,7 @@ void UForeverTestSubsystem::TickLightsShowcase()
 namespace {
 	constexpr float kStreamPlaneHeight = 60000.f, kStreamPlaneSpeed = 7000.f;
 	constexpr float kStreamNear = 10000.f, kStreamFar = 17000.f; // 默认的收回距离160米，各留余量
+	constexpr float kStreamClose = 1000.f; // 停车替身换回真车的距离(20米)以内；这时只抬高1.5米(交通组件的距离把高度差放大5倍，抬5米就算25米了)
 
 	bool HasFadeMaterial(const UMeshComponent* Mesh)
 	{
@@ -1466,9 +1467,19 @@ void UForeverTestSubsystem::TickStreaming()
 	if (!World) { EndStreaming(); return; }
 	UForeverTrafficFrameworkComponent* Traffic = Actor->GetTrafficFramework();
 	AVehicleElement* Car = StreamVehicle.Get();
+	// 停着的小汽车那几步：真车和停车替身会互换(见Forever/Element/ParkedVehicleProxy.md)，每帧按车名重新找。
+	AParkedVehicleProxy* Proxy = nullptr;
+	if (StreamStep >= EStreamStep::CarAppear && StreamStep <= EStreamStep::CarGone && !StreamVehicleName.IsEmpty() && Traffic) {
+		Car = Traffic->FindVehicleElement(StreamVehicleName);
+		StreamVehicle = Car;
+		Proxy = Traffic->FindParkedProxy(StreamVehicleName);
+		StreamProxy = Proxy;
+	}
+	const USkeletalMeshComponent* ProxyMesh = Proxy ? Proxy->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
 	const double Elapsed = World->GetTimeSeconds() - StreamStepStart;
 	const FVector Side(1.f, 0.f, 0.f);
 	if (Car && Car->GetStreamFade()->GetHidden() > 0.3f && Car->GetStreamFade()->GetHidden() < 0.9f && HasFadeMaterial(Car->GetCarMesh())) bStreamSawFade = true;
+	if (Proxy && Proxy->GetStreamFade()->GetHidden() > 0.3f && Proxy->GetStreamFade()->GetHidden() < 0.9f && HasFadeMaterial(ProxyMesh)) bStreamSawFade = true;
 
 	switch (StreamStep) {
 	case EStreamStep::PlaneFly:
@@ -1511,30 +1522,51 @@ void UForeverTestSubsystem::TickStreaming()
 		Check(Car && Car->GetStreamFade()->GetHidden() > 0.95f && HasFadeMaterial(Car->GetCarMesh()), TEXT("streaming: a new car starts fully transparent"));
 		if (!Car) { EndStreaming(); return; }
 		StreamFrom = Car->GetActorLocation();
-		PlaceStreamPlayer(StreamFrom + Side * kStreamNear + FVector(0.f, 0.f, 500.f));
+		PlaceStreamPlayer(StreamFrom + Side * kStreamClose + FVector(0.f, 0.f, 150.f)); // 先站在旁边：停着的车在替身换回的距离以内保持真车
 		break;
 	}
 	case EStreamStep::CarAppear:
 		if (Elapsed < 4.0) return;
 		Check(Car && bStreamSawFade && Car->GetStreamFade()->GetHidden() == 0.f && Car->GetCarMesh()->GetMaterial(0) == Car->GetCarMesh()->GetSkeletalMeshAsset()->GetMaterials()[0].MaterialInterface,
-			TEXT("streaming: the car fades in, gets its own materials back and stays at 100m"), FString::Printf(TEXT("hidden %.2f, fade seen %d"), Car ? Car->GetStreamFade()->GetHidden() : -1.f, bStreamSawFade));
+			TEXT("streaming: the car fades in and gets its own materials back"), FString::Printf(TEXT("hidden %.2f, fade seen %d"), Car ? Car->GetStreamFade()->GetHidden() : -1.f, bStreamSawFade));
 		if (!Car) { EndStreaming(); return; }
+		StreamFrom = Car->GetActorLocation();
+		PlaceStreamPlayer(StreamFrom + Side * kStreamNear + FVector(0.f, 0.f, 500.f));
+		break;
+	case EStreamStep::CarProxy:
+		// 停稳、没人用、玩家走远了：换成停车替身，在原地、直接可见。
+		if (!Proxy && Elapsed < 8.0) return;
+		Check(!Car && Proxy && Proxy->GetStreamFade()->GetHidden() == 0.f && FVector::Dist(Proxy->GetActorLocation(), StreamFrom) < 100.f,
+			TEXT("streaming: a parked car 100m away turns into a stand-in in place"),
+			FString::Printf(TEXT("car %d, stand-in %d, moved %.0fcm"), Car ? 1 : 0, Proxy ? 1 : 0, Proxy ? FVector::Dist(Proxy->GetActorLocation(), StreamFrom) : -1.f));
+		if (!Proxy) { EndStreaming(); return; }
 		PlaceStreamPlayer(StreamFrom + Side * kStreamFar + FVector(0.f, 0.f, 500.f));
 		break;
 	case EStreamStep::CarFadeOut:
 		if (Elapsed < 1.2) return;
-		Check(Car && bStreamSawFade, TEXT("streaming: a car 170m away fades out before it is removed"), FString::Printf(TEXT("hidden %.2f"), Car ? Car->GetStreamFade()->GetHidden() : -1.f));
-		if (!Car) { EndStreaming(); return; }
+		Check(Proxy && bStreamSawFade, TEXT("streaming: a stand-in 170m away fades out before it is removed"), FString::Printf(TEXT("hidden %.2f"), Proxy ? Proxy->GetStreamFade()->GetHidden() : -1.f));
+		if (!Proxy) { EndStreaming(); return; }
 		PlaceStreamPlayer(StreamFrom + Side * kStreamNear + FVector(0.f, 0.f, 500.f));
 		break;
 	case EStreamStep::CarFadeBack:
 		if (Elapsed < 3.0) return;
-		Check(Car && Car->GetStreamFade()->GetHidden() == 0.f && !HasFadeMaterial(Car->GetCarMesh()), TEXT("streaming: coming back while it fades out brings the car back"));
+		Check(Proxy && Proxy->GetStreamFade()->GetHidden() == 0.f && !HasFadeMaterial(ProxyMesh), TEXT("streaming: coming back while it fades out brings the stand-in back"));
+		PlaceStreamPlayer(StreamFrom + Side * kStreamClose + FVector(0.f, 0.f, 150.f));
+		break;
+	case EStreamStep::CarPromote:
+		// 走到旁边：替身换回真车。
+		if (!Car && Elapsed < 3.0) return;
+		Check(Car && !Proxy, TEXT("streaming: walking up to a stand-in turns it back into a real car"),
+			FString::Printf(TEXT("car %d, stand-in %d after %.1fs"), Car ? 1 : 0, Proxy ? 1 : 0, Elapsed));
+		// 替身本来就看得见：换成真车时直接完全显示，不先消失再渐显。
+		Check(Car && Car->GetStreamFade()->GetHidden() == 0.f && !HasFadeMaterial(Car->GetCarMesh()),
+			TEXT("streaming: the real car that replaces a stand-in is fully visible at once"),
+			FString::Printf(TEXT("hidden %.2f"), Car ? Car->GetStreamFade()->GetHidden() : -1.f));
 		PlaceStreamPlayer(StreamFrom + Side * kStreamFar + FVector(0.f, 0.f, 500.f));
 		break;
 	case EStreamStep::CarGone: {
-		if (Car && Elapsed < 5.0) return;
-		Check(!Car && Elapsed > 1.5, TEXT("streaming: the car is removed after the fade"), FString::Printf(TEXT("%s after %.1fs"), Car ? TEXT("still there") : TEXT("removed"), Elapsed));
+		if ((Car || Proxy) && Elapsed < 10.0) return; // 先停稳换成替身，再渐隐收回
+		Check(!Car && !Proxy && Elapsed > 1.5, TEXT("streaming: the car is removed after the fade"), FString::Printf(TEXT("%s after %.1fs"), (Car || Proxy) ? TEXT("still there") : TEXT("removed"), Elapsed));
 		// 一个在房间里的市民，走去另一栋楼。
 		for (Citizen* C : Actor->GetPopulace()->GetCitizens()) {
 			if (!C || !C->IsActive() || !C->GetCurrentRoom() || !C->GetCurrentRoom()->GetNavigationNode() || C == Actor->GetControlledCitizen()) continue;

@@ -21,7 +21,7 @@ DailyPlan`留空，不产出任何调度节点，和`EmptyJob::DailyPlan`同一�
   `citizen.md`。
 - **`Scheduler`从`new`出来那一刻就唯一绑定一个`Citizen`**，构造函数直接收
   `Citizen* citizen`参数，不需要`Job`那样的`SetOccupant`事后绑定——`citizen`只是
-  一个不持有所有权的裸指针，供`DailyPlan`/`ExecNode`/`SelectService`前同步`occupantName`用（和`Job::
+  一个不持有所有权的裸指针，供`DailyPlan`/`ExecNode`/`SelectService`前经`SetOccupantName`同步`occupantName`用(虚函数，见`Dependence/common/mod.md`"跨DLL的内存")（和`Job::
   occupant`用途一样，只是`Job`是先有Job后有occupant，`Scheduler`是先有citizen后
   有Scheduler）。
 - **分配时机**：`Populace::AssignSchedulers()`在`GenerateCitizens(target)`跑完、

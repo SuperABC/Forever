@@ -34,7 +34,9 @@ string Scheduler::GetType() const {
 Script* Scheduler::GetScript() const { return script; }
 
 void Scheduler::SyncOccupant() {
-	mod->occupantName = citizen ? citizen->GetName() : string();
+	// 走mod的虚函数：occupantName在mod堆上，Core不能直接赋值(跨DLL堆，见Dependence/common/mod.md"跨DLL的内存")。
+	const string name = citizen ? citizen->GetName() : string();
+	MOD_CALL(mod, mod->SetOccupantName(name.c_str()));
 }
 
 void Scheduler::DailyPlan(const Time& currentTime, RequestHandle* request) {

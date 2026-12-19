@@ -71,8 +71,8 @@ delete c; changes.clear();`清掉上一次的残留）或mod实例最终析构�
 
 `occupantName`：`JobMod`的一个纯字符串成员字段（不是`Citizen*`指针——
 `Dependence`层看不到`Citizen`这个Core类型），`Job::ExecNode`调用`mod->
-ExecNode`之前会先同步`mod->occupantName = occupant ? occupant->GetName() :
-""`，供`ExecNode`构造`NPCNavigateChange`这类需要知道"是谁"的Change使用。
+ExecNode`之前会先经`mod->SetOccupantName(...)`同步(虚函数，string在mod堆上分配；
+直接赋值是跨DLL堆，见`Dependence/common/mod.md`"跨DLL的内存")，供`ExecNode`构造`NPCNavigateChange`这类需要知道"是谁"的Change使用。
 
 ### C++调度的例子：WarehouseKeeperJob（`Source/Basic/society/job_warehouse_keeper.h/.cpp`）
 

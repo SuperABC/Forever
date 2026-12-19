@@ -38,6 +38,9 @@ public:
 	virtual void UnPossessed() override;
 	// 选项触发盒的碰撞响应：只和Pawn通道重叠。
 	static void SetProximityResponse(UPrimitiveComponent* box);
+	// 靠近检测盒开关(人口组件按玩家距离每0.25秒调，见.md"靠近检测盒只在玩家附近开")：关掉时盒子不参与碰撞，
+	// 市民走动不再拿它和周围所有人的胶囊做重叠查询。打开时补一次重叠检查，玩家已经站在盒里会照常弹选项。被玩家占有期间不管。
+	void SetProximityActive(bool bActive);
 
 	// 沿一串世界坐标路径点走过去：往自己的ACitizenController推一条FollowPath指令，走路本身全在Controller里，
 	// 见Controller/CitizenController.h。
@@ -117,6 +120,7 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UBoxComponent> proximityBox; // 玩家靠近检测——和流式生成/销毁的距离判定是两回事
+	bool bProximityActive = true; // proximityBox当前是否参与碰撞(见SetProximityActive)
 
 	// 姓名，供MeetOption UI用(AddOption/RemoveName)，同样是烘焙快照。
 	FString citizenNameOnly;

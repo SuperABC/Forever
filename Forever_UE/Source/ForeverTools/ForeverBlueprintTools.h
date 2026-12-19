@@ -109,4 +109,9 @@ public:
 	// 先在节点上找、找不到再到Node结构里找)、值(属性的文本形式)。返回改了几个节点。不编译不存盘，改完调CompileAndSave。
 	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
 	static int32 SetNodeProperty(UBlueprint* blueprint, const FString& nodeClassName, const FString& propertyName, const FString& value);
+
+	// 把蓝图所有图里输入引脚默认值(文本)中的from换成to，返回改了几个引脚。不编译不存盘，改完调CompileAndSave。
+	// 用途：挂载路径改名后修节点里写成文本的资产路径(比如ApplyChange的change参数里的"/Test/..."，改名时引擎不会跟着改)。
+	UFUNCTION(BlueprintCallable, Category = "Forever|Tools|Blueprint")
+	static int32 ReplaceInPinDefaults(UBlueprint* blueprint, const FString& from, const FString& to);
 };

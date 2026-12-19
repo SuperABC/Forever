@@ -121,6 +121,11 @@ public:
 	std::vector<RouteExternNode> externs;
 	std::vector<RouteLinkSpec> links;                // 单向站间连线，含每条的几何
 	std::vector<std::vector<RouteLineEntry>> lines;  // 每条是一个环，按entry顺序依次经过
+	// 读档时Core把存档里的几何填回上面三个vector只能走这三个函数：虚函数、实现在头文件里，拷贝发生在mod DLL里编译的那份代码，
+	// 元素(含string/vector)都在mod堆上分配释放(Core直接push_back是跨DLL堆，见common/mod.md"跨DLL的内存")。mod不要重写。
+	virtual void AddExtern(const RouteExternNode& node) { externs.push_back(node); }
+	virtual void AddLink(const RouteLinkSpec& link) { links.push_back(link); }
+	virtual void AddLine(const std::vector<RouteLineEntry>& line) { lines.push_back(line); }
 	// 和lines一一对应：每条线路上跑几辆车。LayoutRoute里可选填；缺项或<=0时按1辆。车辆相位在一圈内均匀分布。
 	std::vector<int> lineVehicleCounts;
 	// BuildTrack的输出，宿主(Route::Build)读走：隧道口挖洞/抬升贴地/拆除请求。

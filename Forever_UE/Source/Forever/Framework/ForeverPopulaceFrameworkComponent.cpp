@@ -1404,12 +1404,31 @@ void UForeverPopulaceFrameworkComponent::UpdateCitizenLods(float deltaTime) {
 	if (!controller || !controller->PlayerCameraManager) return;
 	const FVector camera = controller->PlayerCameraManager->GetCameraLocation();
 	const float limitSq = FMath::Square(citizenFootIkDistance);
+	// 靠近检测盒按玩家pawn的位置开关(盒子是给步行玩家弹选项用的)。
+	const APawn* pawn = controller->GetPawn();
+	const float proximitySq = FMath::Square(citizenProximityActiveDistance);
 	for (const auto& [citizen, element] : activeInstances) {
 		if (!element || element->GetController() == controller) continue;
+		element->SetProximityActive(pawn && FVector::DistSquared(pawn->GetActorLocation(), element->GetActorLocation()) <= proximitySq);
 		USkeletalMeshComponent* mesh = element->GetMesh();
 		if (!mesh) continue;
 		const int32 want = FVector::DistSquared(camera, element->GetActorLocation()) <= limitSq ? 1 : 2;
 		if (mesh->GetForcedLOD() != want) mesh->SetForcedLOD(want);
+	}
+}
+
+void UForeverPopulaceFrameworkComponent::UpdateCitizenMoveRates() {
+	// 不在屏幕上的市民(最近0.1秒没画到屏幕上，被墙挡住也算)角色移动降频，在屏幕上的每帧更新(2026-12-19，用户定：
+	// 远处拿狙击枪瞄准时不能一顿一顿)。每帧查：转进视野的下一帧就恢复。玩家操控的人一律每帧。
+	const APlayerController* controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	for (const auto& [citizen, element] : activeInstances) {
+		if (!element) continue;
+		UCharacterMovementComponent* movement = element->GetCharacterMovement();
+		if (!movement) continue;
+		// 玩家操控的人(可能是刚接管的、之前在屏幕外被降过频)一律每帧。
+		const bool bFull = element->GetController() == controller || element->WasRecentlyRendered(0.1f);
+		const float want = bFull ? 0.f : offscreenMoveInterval;
+		if (movement->GetComponentTickInterval() != want) movement->SetComponentTickInterval(want);
 	}
 }
 
@@ -1427,6 +1446,7 @@ void UForeverPopulaceFrameworkComponent::TickComponent(float DeltaTime, ELevelTi
 	// 已算完的寻路结果落地：必须在游戏线程(ApplyWalkResult会碰activeInstances/ACitizenElement)。
 	DrainPathResults();
 	UpdateCitizenLods(DeltaTime);
+	UpdateCitizenMoveRates();
 
 	// 暂停/时间冻结时不计卡住。
 	if (DeltaTime > 0.f && GetWorld() && !GetWorld()->IsPaused()) CheckStuckCitizens(GetWorld()->GetTimeSeconds());

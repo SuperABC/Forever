@@ -162,11 +162,12 @@ private:
 	int32 TrafficHops = 0, TrafficPeakVehicles = 0, TrafficCursor = 0;
 	TArray<float> TrafficFrames;
 	// streaming：飞机、停着的车、走路的市民各自的收回条件和渐显渐隐，步骤见TickStreaming。
-	enum class EStreamStep : uint8 { PlaneFly, PlaneGlide, PlaneLow, CarAppear, CarFadeOut, CarFadeBack, CarGone, CitizenWalk, CitizenGone, Count };
+	enum class EStreamStep : uint8 { PlaneFly, PlaneGlide, PlaneLow, CarAppear, CarProxy, CarFadeOut, CarFadeBack, CarPromote, CarGone, CitizenWalk, CitizenGone, Count };
 	bool bStreamDone = false, bStreamFlowChanged = false, bStreamSawFade = false;
 	EStreamStep StreamStep = EStreamStep::PlaneFly;
 	double StreamStepStart = 0.0;
 	TWeakObjectPtr<class AVehicleElement> StreamVehicle;
+	TWeakObjectPtr<class AParkedVehicleProxy> StreamProxy; // 测停车替身：StreamVehicleName这辆车的替身
 	FString StreamVehicleName;
 	FVector StreamFrom = FVector::ZeroVector;
 	TWeakObjectPtr<class ACitizenElement> StreamWalker;

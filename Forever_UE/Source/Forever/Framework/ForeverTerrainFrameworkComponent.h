@@ -8,6 +8,8 @@
 #include <cstdint>
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
+#include "ProceduralMeshComponent.h"
 #include "Framework/ForeverFrameworkComponent.h"
 #include "ForeverTerrainFrameworkComponent.generated.h"
 
@@ -23,6 +25,33 @@ struct FForeverLodBoundary {
 	TArray<FVector> top;    // vy=TERRAIN_LOD_GRID_SUBDIV
 	TArray<FVector> left;   // vx=0
 	TArray<FVector> right;  // vx=TERRAIN_LOD_GRID_SUBDIV
+};
+
+// 一级LOD网格算出来的结果(后台线程算，游戏线程提交)，见.md"显示网格的重建"。
+struct FForeverTerrainLevelMesh {
+	int32 level = 0;
+	TArray<FVector> vertices;
+	TArray<int32> triangles;
+	TArray<FVector> normals;
+	TArray<FColor> colors;
+	TArray<FProcMeshTangent> tangents;
+};
+
+// 一次重建要做的事：从粗到细的若干级，和这批全部生效后的状态。
+struct FForeverTerrainBuildBatch {
+	struct FJob {
+		int32 level = 0;
+		std::pair<int, int> pivot;
+		float size = 0.f;
+		int childPos = 0;      // 4x4挖洞位掩码，最细画的那级=0(填满)
+		int edgeFlags = 0;     // bit0左 bit1右 bit2下 bit3上：与粗一级重合的边
+		int parentOffsetX = 0, parentOffsetY = 0;
+	};
+	TArray<FJob> jobs;                                  // 从粗到细
+	std::vector<std::pair<int, int>> pivots;            // 这批生效后每级的pivot(含不画的级)
+	int32 finest = 0;                                   // 这批生效后最细画到第几级
+	std::vector<FForeverLodBoundary> boundaries;        // 起始=提交时的lodBoundaries拷贝，算的过程中更新
+	TArray<FForeverTerrainLevelMesh> meshes;            // 和jobs一一对应
 };
 
 // 动态LOD(clipmap式)地形网格 + 隧道口侧壁(水面见ForeverWaterFrameworkComponent)。挖洞在网格生成时用凸多边形裁剪完成。
@@ -47,19 +76,26 @@ public:
 
 	bool IsTerrainGenerated() const { return map != nullptr; }
 
-	// worldPos(UE世界坐标)是否在第level级LOD(0最细)当前覆盖的正方形内。scale<1把范围按中心缩小（做进入/离开
-	// 的滞回用）。LOD还没建好/level越界返回false。物理不可靠的远处判断用，见ForeverTrafficFrameworkComponent
-	// 的公交远近切换。
-	bool IsInsideLodLevel(const FVector& worldPos, int32 level, float scale = 1.f) const;
+	// 等后台的显示网格计算结束(结果丢弃，下一帧重新算)。删map之前、以及将来运行时改地图(挖洞、改高度)之前必须调，
+	// 后台线程正在读map。见.md"显示网格的重建"。
+	void WaitForPendingBuild();
+
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// 地形碰撞(BuildCollisionChunks开局一次建好、后台线程烘焙)是否都烘焙完了。开局的"加载场景外壳"那一步等它，
 	// 免得世界解冻时脚下还没有地面。烘焙失败或超时(kCollisionWaitSeconds)也返回true，并打Error。
 	bool IsCollisionReady();
 
 private:
-	// edgeFlags: bit0=左边与父级重合, bit1=右边, bit2=下边, bit3=上边
-	void BuildLevel(int levelIdx, std::pair<int, int> pos, float size, int childPos,
-		const FForeverLodBoundary* parentBoundary, int parentOffsetX, int parentOffsetY, int edgeFlags);
+	// 按玩家位置和相机离地高度规划这一帧要重建哪几级(带迟滞)，没有要做的返回false(只改了不画的级的pivot时直接记下)。
+	bool PlanBuild(const FVector& pawnMap, const FVector& cameraMap, FForeverTerrainBuildBatch& batch);
+	// 按jobs从粗到细算出每级网格(只读map，可以在后台线程跑)。
+	void RunBuild(FForeverTerrainBuildBatch& batch) const;
+	// 游戏线程：同一帧换上这批所有网格、隐藏不画的级、记下pivot/边界/最细级。
+	void CommitBuild(FForeverTerrainBuildBatch& batch);
+	// 算一级网格(纯计算，不碰UObject)。parentBoundary是粗一级修正后的边界(没有/不重合时不用)。
+	void ComputeLevel(const FForeverTerrainBuildBatch::FJob& job, const FForeverLodBoundary* parentBoundary,
+		FForeverTerrainLevelMesh& out, FForeverLodBoundary& outBoundary) const;
 
 	// 地形碰撞：全图按TERRAIN_COLLISION_CHUNK见方分块，每块一个只碰不画的程序网格，开局一次建好、后台线程烘焙，之后不再重建。
 	// 和显示用的LOD网格无关，精度按地形数据本身：没有细化高度的格子正好是2个三角形(Map::SampleHeight在这种格子里就是两片平面)，
@@ -112,7 +148,30 @@ private:
 	// 顶点处的水深(米，正=在水下)，没有水返回WaterDepthMinMeters。mapX/mapY是element坐标，height是该点地面高度(element)。
 	float SampleWaterDepthMeters(float mapX, float mapY, float height) const;
 
-	// {{pivotX,pivotY}, size(地图元素单位)},下标即LOD等级(0最细)
+	// {{pivotX,pivotY}, size(地图元素单位)},下标即LOD等级(0最细)。不画的级也照常更新pivot。
 	std::vector<std::pair<std::pair<int, int>, float>> currentPivots;
 	std::vector<FForeverLodBoundary> lodBoundaries;
+
+	// ---- 显示网格的重建(见.md"显示网格的重建"，2026-12-19) ----
+	// 后台线程在算的那一批；算完下一帧在游戏线程提交。
+	TFuture<TSharedPtr<FForeverTerrainBuildBatch>> pendingBuild;
+	bool bLodBuilt = false;          // 第一批是否已经提交(第一批同步算，免得开局脚下没有地面)
+	int32 committedFinest = 0;       // 当前最细画到第几级(更细的级隐藏)
+	FVector lastPawnMap = FVector::ZeroVector;
+
+	// 每级pivot的迟滞(以半边长为单位)：玩家离当前中心超过 0.5+这个值 才移动。<=0.25 能保证细一级总落在粗一级允许的位置上。
+	UPROPERTY(EditDefaultsOnly, Category = "Terrain|LOD")
+	float lodPivotHysteresis = 0.1f;
+	// 相机离地高度超过 lodSkipBaseHeight×2^i(UE单位)就不画第i级(最细画的那级把中间填满)：默认20米不画L0、40米不画L1……
+	UPROPERTY(EditDefaultsOnly, Category = "Terrain|LOD")
+	float lodSkipBaseHeight = 2000.f;
+	// 最细画的级最多到这一级(用户定4：L4是还能显示洞口的最粗一级)。
+	UPROPERTY(EditDefaultsOnly, Category = "Terrain|LOD")
+	int32 lodMaxFinestLevel = 4;
+	// 往下降时要降到门槛×(1-这个值)以下才恢复细一级，免得在门槛附近来回切。
+	UPROPERTY(EditDefaultsOnly, Category = "Terrain|LOD")
+	float lodSkipHysteresis = 0.2f;
+	// 一帧里玩家移动超过这个距离(UE单位，传送/跳时间/读档)就同步算，不等后台(否则新位置下面暂时没有细网格)。
+	UPROPERTY(EditDefaultsOnly, Category = "Terrain|LOD")
+	float lodSyncJumpDistance = 20000.f;
 };

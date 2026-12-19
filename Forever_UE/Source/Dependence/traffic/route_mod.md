@@ -45,6 +45,7 @@ run 两端（停靠位）速度为 0；中间按各段速度上限做前向/后�
 ## 存档
 
 `SaveState`/`LoadState` 只管 mod 自己的状态；`externs`/`links`（最终几何）/`lines` 由 `TrafficSaveCodec` 存读，读档后 `Route::Assemble` 重建寻路图和运动学，见 `traffic.md`。
+读档时 Core 经 `AddExtern`/`AddLink`/`AddLine`(头文件里实现的虚函数，mod 不要重写)把它们填回这三个 vector，元素在 mod 堆上分配，不能直接 `push_back`(跨 DLL 堆，见 `common/mod.md`"跨DLL的内存")。
 
 ## 依赖关系
 
