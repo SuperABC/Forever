@@ -1,11 +1,12 @@
 # 创建/重建水面相关资产(都在 /Game/Asset/Terrain/Water/)：
-#   MPC_Water       标量参数 WaterTime(世界时间，C++每帧写)、WaterBaseLevel(相机所在格水位，cm，C++写)、WaterLightScale(阳光下白色漫反射面的辐亮度=(太阳+环境lux)*0.5/π，C++写，雾色乘它)
-#   M_WaterSurface  水面材质：WPO=波浪高度(只加Z)，法线=对同一个高度表达式做有限差分
-#   PP_Underwater   水下后处理：逐像素重建世界坐标，按"视线在水面以下的路径长度"做吸收+雾
-# 波浪表达式只有一份：Source/Forever/Water/WaterWave.inc(C++浮力也#include它)，本脚本把它的文本贴进材质的Custom节点。
-# 改了波形(.inc)之后重跑本脚本即可。可重复运行：已存在的资产会清空节点后重建。
-# 运行(先编译好Forever_UE，关掉打开着的编辑器)：
-#   UnrealEditor-Cmd.exe <Forever.uproject绝对路径> -run=pythonscript -script=<本脚本绝对路径> -unattended
+#   MPC_Water        C++每帧写的参数(时间、浪幅、相机所在格4个角的水位和浪幅、光照、水的光学参数)，见build_mpc里的清单
+#   MF_WaterSurface  材质函数：世界坐标+浪幅系数+层数 -> 水面高度、顶点偏移、法线。别的材质(包括mod的)要跟着水面起伏就调它
+#   M_WaterSurface   水面材质=引擎Water插件的Water_Material复制一份，在最后接上我们的波浪(顶点偏移+法线)
+#   MI_WaterSurface  水面网格实际用的实例=插件的Water_Material_CustomMesh复制一份、父级改成M_WaterSurface；mod做自己的水就继承它
+#   PP_Underwater    水下后处理：视线起点(近裁切面上的点)在水面下的像素，按水中路径做吸收+雾
+# 波浪表达式只有一份：Source/Forever/Water/WaterWave.inc(C++的水面查询也#include它)，本脚本把它的文本贴进材质的Custom节点。
+# 改了波形(.inc)之后重跑本脚本即可。可重复运行：已存在的资产会清空/删掉后重建。
+# 运行(先编译好Forever_UE，关掉打开着的编辑器)：见同目录README.md。
 # 注意：命令行里print不显示，日志用unreal.log_warning；uproject要用绝对路径。
 import os
 import re
@@ -46,6 +47,67 @@ def load_wave_body():
 
 WAVE_BODY = load_wave_body()
 _block_counter = [0]
+
+
+def wave_const(name):
+    m = re.search(r"const float %s = ([0-9.]+)f;" % name, WAVE_BODY)
+    if m is None:
+        raise RuntimeError("WaterWave.inc has no constant %s" % name)
+    return m.group(1)
+
+
+# ---------------------------------------------------------------------------------------------
+# 逐像素法线(对应原版normal()：同一个波浪函数算到36层，在相邻三点求值做差分)。
+# 和wave_block的区别只在算法上，结果是同一个函数的导数，常数直接从WaterWave.inc里读：
+#   三个采样点合在一个循环里算，另外两点只记"相对第一个点的偏移"，相位也是"第一个点的相位(先对2π取余)+偏移带来的相位差"。
+#   世界坐标有几公里，直接算x和x+e两个点各自的相位再相减，高层的相位差会被float的舍入吃掉，法线全是噪点。
+# 层数按像素在水面上盖多大来定(一层浪的波长至少是像素大小的Detail倍才算，材质参数Wave Normal Pixels，
+#   调小更锐但远处更容易闪)，近处36层，越远越少。
+# 最后照原版按距离把法线往竖直方向收(最多收80%)。
+# 输入：WP绝对世界坐标 Rel相对相机的世界坐标(求像素大小和距离用，绝对坐标的精度不够) Amp浪幅系数 T时间 A浪幅(厘米) Detail见上
+#   Side正面1背面-1 BackOct背面的层数上限
+# ---------------------------------------------------------------------------------------------
+def pixel_normal_code():
+    return ("const float S = %s; const float DRAG = %s; const float ANGLE = %s; const float FW = %s; const float GAIN = %s;\n"
+            % (wave_const("WAVE_SCALE"), wave_const("DRAG_MULT"), wave_const("ITER_ANGLE"), wave_const("FULL_WEIGHT"), wave_const("OUTPUT_GAIN"))
+            + "const float ES = 0.01;\n"       # 差分步长(波浪空间)，和原版一样
+              "const float TWO_PI = 6.2831853;\n"
+              "float fa = length(ddx(Rel.xy)); float fb = length(ddy(Rel.xy));\n"
+              # 像素在水面上是个长条(掠射角时视线方向很长)：按长边算远处全是平的，按短边算贴着水线全是噪点，取偏向长边的折中。
+              "float foot = max(pow(max(fa, fb), 0.75) * pow(max(min(fa, fb), 0.0001), 0.25), 0.001);\n"
+              # 背面(从水下往上看)的层数另有上限(材质参数Underside Normal Octaves，默认12)：透过水面看到的东西是按法线偏折采样的，
+              # 层数太多画面全是噪点。背面的细碎扰动主要靠纹理浪(Underside Detail Normal Strength)。
+              "float n = clamp(log(TWO_PI / S / (max(Detail, 1.0) * foot)) / log(1.18) + 1.0, 0.0, Side < 0.0 ? clamp(BackOct, 0.0, 36.0) : 36.0);\n"
+              "float px = WP.x * S; float py = WP.y * S;\n"
+              "float len = max(sqrt(px * px + py * py), 0.0001);\n"
+              "float ph = len * 0.1;\n"
+              "float phx = 0.1 * ES * px / len; float phy = 0.1 * ES * py / len;\n"
+              "float ax = ES; float ay = 0.0; float bx = 0.0; float by = ES;\n"
+              "float iter = 0.0; float f = 1.0; float tm = 2.0; float w = 1.0;\n"
+              "float sx = 0.0; float sy = 0.0;\n"
+              "float count = ceil(n);\n"
+              "for (int i = 0; i < 36; i++) {\n"
+              " if (float(i) >= count) break;\n"
+              " float k = min(n - float(i), 1.0);\n"
+              " float dirx = sin(iter); float diry = cos(iter);\n"
+              " float x0 = fmod((dirx * px + diry * py) * f + T * tm + ph, TWO_PI);\n"
+              " float x1 = x0 + (dirx * ax + diry * ay) * f + phx;\n"
+              " float x2 = x0 + (dirx * bx + diry * by) * f + phy;\n"
+              " float w0 = exp(sin(x0) - 1.0); float d0 = w0 * cos(x0);\n"
+              " float w1 = exp(sin(x1) - 1.0); float d1 = w1 * cos(x1);\n"
+              " float w2 = exp(sin(x2) - 1.0); float d2 = w2 * cos(x2);\n"
+              " float we = w * k;\n"
+              " float drag = we * DRAG;\n"
+              " px -= dirx * d0 * drag; py -= diry * d0 * drag;\n"
+              " ax -= dirx * (d1 - d0) * drag; ay -= diry * (d1 - d0) * drag;\n"
+              " bx -= dirx * (d2 - d0) * drag; by -= diry * (d2 - d0) * drag;\n"
+              " sx += (w1 - w0) * we; sy += (w2 - w0) * we;\n"
+              " w *= 0.8; f *= 1.18; tm *= 1.07; iter += ANGLE;\n"
+              "}\n"
+              "float slope = Amp * A * GAIN / FW * S / ES;\n"
+              "float3 nrm = normalize(float3(-sx * slope, -sy * slope, 1.0));\n"
+              "float flatten = 0.8 * min(1.0, sqrt(length(Rel.xyz) * S * 0.01) * 1.1);\n"
+              "return normalize(lerp(nrm, float3(0.0, 0.0, 1.0), flatten));")
 
 
 def wave_block(x_expr, y_expr, t_expr, it_expr, out_var):
@@ -147,100 +209,358 @@ def recompile_and_save(mat, path):
 # ---------------------------------------------------------------------------------------------
 # MPC_Water
 # ---------------------------------------------------------------------------------------------
+MPC_SCALARS = [
+    "WaterTime",       # 世界时间(秒)
+    "WaterBaseLevel",  # 相机所在格的水位(厘米，平的，不含角点插值)；所在格没水时是-1e9。船尾浪花材质M_BoatWake用
+    "WaveAmplitude",   # 浪幅(厘米)
+]
+MPC_VECTORS = [
+    "WaterCornerLevels",      # 相机所在地形格4个角的基准水位(厘米)：x=(cx,cy) y=(cx+1,cy) z=(cx,cy+1) w=(cx+1,cy+1)
+    "WaterCornerAmplitudes",  # 同上4个角的浪幅(厘米，已乘WaveAmplitude)
+    "WaterCell",              # xy=相机所在地形格的原点(厘米) z=相机处水面网格的格距(厘米) w=那里画的浪的层数
+    "WaterState",             # x=0相机在水上/不在水里 1近裁切面整个在水下 2水面穿过近裁切面  y=相机处的基准水位  z=调试显示
+    "WaterLight",             # 不走大气的补光(天空组件的环境光)落到水面的照度(带颜色，lux)；太阳/月光/天光由材质直接读引擎的值
+    "WaterScatter",           # 水体散射的颜色(反照率)
+    "WaterAbsorption",        # 每厘米的吸收(RGB)
+    "WaterFog",               # x=每厘米的雾浓度 y=相机每深1厘米亮度的衰减 z=朝上看/朝下看的明暗差
+]
+
+
 def build_mpc():
     mpc = get_or_create("MPC_Water", unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
-    params = []
-    for pname in ["WaterTime", "WaterBaseLevel", "WaterLightScale"]:
-        p = unreal.CollectionScalarParameter()
-        p.set_editor_property("parameter_name", pname)
-        p.set_editor_property("default_value", 0.0)
-        params.append(p)
-    set_prop(mpc, "scalar_parameters", params)
+    # 材质是按参数的内部编号(GUID)引用参数集里的参数的，不是按名字：已有的参数必须原样留着(连同编号)，只追加新的、去掉不要的。
+    # 整个列表重建会让所有引用它的材质(包括本脚本管不到的，比如船尾浪花M_BoatWake)报"CollectionParameter has invalid parameter"。
+    old_scalars = {str(p.get_editor_property("parameter_name")): p for p in mpc.get_editor_property("scalar_parameters")}
+    scalars = []
+    for pname in MPC_SCALARS:
+        p = old_scalars.get(pname)
+        if p is None:
+            p = unreal.CollectionScalarParameter()  # 新建的结构自带一个新编号
+            p.set_editor_property("parameter_name", pname)
+            p.set_editor_property("default_value", 0.0)
+        scalars.append(p)
+    set_prop(mpc, "scalar_parameters", scalars)
+    old_vectors = {str(p.get_editor_property("parameter_name")): p for p in mpc.get_editor_property("vector_parameters")}
+    vectors = []
+    for pname in MPC_VECTORS:
+        p = old_vectors.get(pname)
+        if p is None:
+            p = unreal.CollectionVectorParameter()
+            p.set_editor_property("parameter_name", pname)
+            p.set_editor_property("default_value", unreal.LinearColor(0.0, 0.0, 0.0, 0.0))
+        vectors.append(p)
+    set_prop(mpc, "vector_parameters", vectors)
     unreal.EditorAssetLibrary.save_asset("%s/MPC_Water" % PACKAGE_DIR)
     warn("saved MPC_Water")
     return mpc
 
 
 # ---------------------------------------------------------------------------------------------
-# M_WaterSurface
+# MF_WaterSurface
 # ---------------------------------------------------------------------------------------------
-def build_surface(mpc):
-    mat = get_or_create("M_WaterSurface", unreal.Material, unreal.MaterialFactoryNew())
-    clear_graph(mat)
+def function_input(func, name, input_type, priority, x, y, default=None):
+    node = mel.create_material_expression_in_function(func, unreal.MaterialExpressionFunctionInput, x, y)
+    set_prop(node, "input_name", name)
+    set_prop(node, "input_type", input_type)
+    set_prop(node, "sort_priority", priority)
+    if default is not None:
+        set_prop(node, "use_preview_value_as_default", True)
+        # 默认值：接一个常量到Preview输入(preview_value是FVector4f，Python里没法赋值)
+        constant = mel.create_material_expression_in_function(func, unreal.MaterialExpressionConstant, x - 200, y)
+        set_prop(constant, "r", default[0])
+        connect(constant, "", node, "Preview")
+    return node
 
-    set_prop(mat, "two_sided", True)
-    set_prop(mat, "blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    set_prop(mat, "shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
-    set_prop(mat, "translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
-    set_prop(mat, "tangent_space_normal", False)  # 法线是世界空间
-    set_prop(mat, "max_world_position_offset_displacement", 400.0)  # 波浪最大位移(厘米)，给包围盒留余量
 
-    world_pos = add_expr(mat, unreal.MaterialExpressionWorldPosition, -1400, 0)
-    cam_pos = add_expr(mat, unreal.MaterialExpressionCameraPositionWS, -1400, 160)
-    time_node = collection_param(mat, mpc, "WaterTime", -1400, 320)
+def function_output(func, name, priority, x, y):
+    node = mel.create_material_expression_in_function(func, unreal.MaterialExpressionFunctionOutput, x, y)
+    set_prop(node, "output_name", name)
+    set_prop(node, "sort_priority", priority)
+    return node
 
-    # 波浪高度(厘米)：iterations随到相机的距离连续变化(30米内12，600米外1)，C++浮力用12(玩家离相机不到30米)。
-    height_code = ("float d = length(WP - CamPos);\n"
-                   "float its = 12.0 - 11.0 * saturate((d - 3000.0) / 57000.0);\n"
-                   "float h;\n" + wave_block("WP.x", "WP.y", "T", "its", "h") + "return h;")
-    height = make_custom(mat, "WaterHeight", height_code, ["WP", "CamPos", "T"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -1000, 0)
-    connect(world_pos, "", height, "WP")
-    connect(cam_pos, "", height, "CamPos")
-    connect(time_node, "", height, "T")
 
-    up = add_expr(mat, unreal.MaterialExpressionConstant3Vector, -1000, 220)
-    set_prop(up, "constant", unreal.LinearColor(0.0, 0.0, 1.0, 1.0))
-    wpo = add_expr(mat, unreal.MaterialExpressionMultiply, -700, 0)
-    connect(height, "", wpo, "A")
-    connect(up, "", wpo, "B")
-    mel.connect_material_property(wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+def build_function(mpc):
+    func = get_or_create("MF_WaterSurface", unreal.MaterialFunction, unreal.MaterialFunctionFactoryNew())
+    for _ in range(10):
+        if mel.get_num_material_expressions_in_function(func) == 0:
+            break
+        mel.delete_all_material_expressions_in_function(func)
+    set_prop(func, "description", "Water surface wave: Height (cm), Offset (0,0,Height) and Normal at a world position. "
+                                  "AmplitudeFactor 0..1 scales MPC_Water.WaveAmplitude; Octaves = number of wave octaves (0..12).")
+    set_prop(func, "expose_to_library", True)
 
-    # 法线(世界空间)：对同一个表达式在(x,y)、(x+e,y)、(x,y+e)求值做有限差分，近处octave比几何多，远处法线渐渐拉平。
-    normal_code = ("float d = length(WP - CamPos);\n"
-                   "float its = 24.0 - 23.0 * saturate((d - 3000.0) / 20000.0);\n"
-                   "float e = 25.0;\n"
-                   "float hc; float hx; float hy;\n"
-                   + wave_block("WP.x", "WP.y", "T", "its", "hc")
-                   + wave_block("WP.x + e", "WP.y", "T", "its", "hx")
-                   + wave_block("WP.x", "WP.y + e", "T", "its", "hy")
-                   + "float3 n = normalize(float3(-(hx - hc), -(hy - hc), e));\n"
-                   "float flat_amount = 0.8 * min(1.0, sqrt(d * 0.00002) * 1.1);\n"
-                   "return normalize(lerp(n, float3(0.0, 0.0, 1.0), flat_amount));")
-    normal = make_custom(mat, "WaterNormal", normal_code, ["WP", "CamPos", "T"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -1000, 420)
-    connect(world_pos, "", normal, "WP")
-    connect(cam_pos, "", normal, "CamPos")
-    connect(time_node, "", normal, "T")
-    mel.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
+    wp = function_input(func, "WorldPosition", unreal.FunctionInputType.FUNCTION_INPUT_VECTOR3, 0, -1200, 0)
+    amp = function_input(func, "AmplitudeFactor", unreal.FunctionInputType.FUNCTION_INPUT_SCALAR, 1, -1200, 200, (1.0, 0.0, 0.0, 0.0))
+    octv = function_input(func, "Octaves", unreal.FunctionInputType.FUNCTION_INPUT_SCALAR, 2, -1200, 400, (12.0, 0.0, 0.0, 0.0))
+    time_node = mel.create_material_expression_in_function(func, unreal.MaterialExpressionCollectionParameter, -1200, 600)
+    set_prop(time_node, "collection", mpc)
+    set_prop(time_node, "parameter_name", "WaterTime")
+    amp_node = mel.create_material_expression_in_function(func, unreal.MaterialExpressionCollectionParameter, -1200, 760)
+    set_prop(amp_node, "collection", mpc)
+    set_prop(amp_node, "parameter_name", "WaveAmplitude")
 
-    # 外观(占位，可在材质里随便改)：深蓝绿底色、很光滑、较高不透明度。
-    color = vector_param(mat, "WaterColor", (0.02, 0.14, 0.20), -700, 420)
-    mel.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    rough = scalar_param(mat, "Roughness", 0.06, -700, 540)
-    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    spec = scalar_param(mat, "Specular", 0.6, -700, 620)
-    mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
-    opacity = scalar_param(mat, "Opacity", 0.82, -700, 700)
-    mel.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
+    # xyz=法线(把同一个高度表达式在(x,y)、(x+e,y)、(x,y+e)求值做差分)，w=高度(厘米)。
+    code = ("float e = 20.0;\n"
+            "float h0; float hx; float hy;\n"
+            + wave_block("WP.x", "WP.y", "T", "Oct", "h0")
+            + wave_block("WP.x + e", "WP.y", "T", "Oct", "hx")
+            + wave_block("WP.x", "WP.y + e", "T", "Oct", "hy")
+            + "float s = Amp * A;\n"
+              "float3 nrm = normalize(float3(-(hx - h0) * s, -(hy - h0) * s, e));\n"
+              "return float4(nrm, h0 * s);")
+    node = mel.create_material_expression_in_function(func, unreal.MaterialExpressionCustom, -800, 200)
+    set_prop(node, "description", "WaterWave")
+    set_prop(node, "code", code)
+    set_prop(node, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT4)
+    items = []
+    for in_name in ["WP", "Amp", "Oct", "T", "A"]:
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", in_name)
+        items.append(ci)
+    set_prop(node, "inputs", items)
+    connect(wp, "", node, "WP")
+    connect(amp, "", node, "Amp")
+    connect(octv, "", node, "Oct")
+    connect(time_node, "", node, "T")
+    connect(amp_node, "", node, "A")
 
+    height = mel.create_material_expression_in_function(func, unreal.MaterialExpressionComponentMask, -400, 0)
+    for ch, on in (("r", False), ("g", False), ("b", False), ("a", True)):
+        set_prop(height, ch, on)
+    connect(node, "", height, "")
+    normal = mel.create_material_expression_in_function(func, unreal.MaterialExpressionComponentMask, -400, 400)
+    for ch, on in (("r", True), ("g", True), ("b", True), ("a", False)):
+        set_prop(normal, ch, on)
+    connect(node, "", normal, "")
+    zero2 = mel.create_material_expression_in_function(func, unreal.MaterialExpressionConstant2Vector, -400, 200)
+    set_prop(zero2, "r", 0.0)
+    set_prop(zero2, "g", 0.0)
+    offset = mel.create_material_expression_in_function(func, unreal.MaterialExpressionAppendVector, -200, 200)
+    connect(zero2, "", offset, "A")
+    connect(height, "", offset, "B")
+
+    connect(height, "", function_output(func, "Height", 0, 0, 0), "")
+    connect(offset, "", function_output(func, "Offset", 1, 0, 200), "")
+    connect(normal, "", function_output(func, "Normal", 2, 0, 400), "")
+    mel.update_material_function(func, None)
+    unreal.EditorAssetLibrary.save_asset("%s/MF_WaterSurface" % PACKAGE_DIR)
+    warn("saved MF_WaterSurface")
+    return func
+
+
+# ---------------------------------------------------------------------------------------------
+# 落到水面的光(水下后处理和水面背面共用)：算出"被这些光照着的白色漫反射面的亮度"(=照度/π)，水体散射的亮度=散射颜色×它。
+# 直接读引擎这一帧的值，和场景里别的物体受的光严格一致，昼夜、月光、天气、黄昏都自己跟着变：
+#   直射光=0号大气光(白天是太阳，夜里是扮月光的同一盏灯)到地面的照度(已含大气透射率)×高度角正弦；
+#   天光=实时捕获的天光球谐在"朝上"方向的漫反射值×天光颜色；
+#   Light输入=不走大气的补光(天空组件那盏不投影的环境光)的照度，由C++经MPC_Water.WaterLight给。
+# ---------------------------------------------------------------------------------------------
+def light_block(out_var):
+    return ("float3 " + out_var + ";\n"
+            "{\n"
+            " float3 direct = ResolvedView.AtmosphereLightIlluminanceOnGroundPostTransmittance[0].rgb * max(ResolvedView.AtmosphereLightDirection[0].z, 0.0);\n"
+            " float4 up4 = float4(0.0, 0.0, 1.0, 1.0);\n"
+            " float3 sh = float3(dot(View.SkyIrradianceEnvironmentMap[0], up4), dot(View.SkyIrradianceEnvironmentMap[1], up4), dot(View.SkyIrradianceEnvironmentMap[2], up4));\n"
+            " sh += float3(View.SkyIrradianceEnvironmentMap[3].z, View.SkyIrradianceEnvironmentMap[4].z, View.SkyIrradianceEnvironmentMap[5].z);\n"
+            " " + out_var + " = (direct + Light.rgb) / 3.14159265 + max(sh, 0.0) * ResolvedView.SkyLightColor.rgb;\n"
+            "}\n")
+
+
+# ---------------------------------------------------------------------------------------------
+# M_WaterSurface / MI_WaterSurface
+# ---------------------------------------------------------------------------------------------
+PLUGIN_MATERIAL = "/Water/Materials/WaterSurface/Water_Material"
+PLUGIN_INSTANCE = "/Water/Materials/WaterSurface/Water_Material_CustomMesh"
+
+
+def fresh_copy(src, name):
+    path = "%s/%s" % (PACKAGE_DIR, name)
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        if not unreal.EditorAssetLibrary.delete_asset(path):
+            fail("cannot delete old %s" % path)
+    asset = unreal.EditorAssetLibrary.duplicate_asset(src, path)
+    if asset is None:
+        fail("cannot duplicate %s -> %s" % (src, path))
+    return asset
+
+
+def build_surface(mpc, func):
+    # 先删实例再删材质(实例引用着材质)，再各复制一份。
+    inst_path = "%s/MI_WaterSurface" % PACKAGE_DIR
+    if unreal.EditorAssetLibrary.does_asset_exist(inst_path):
+        unreal.EditorAssetLibrary.delete_asset(inst_path)
+    mat = fresh_copy(PLUGIN_MATERIAL, "M_WaterSurface")
+    if mat is None:
+        return None
+
+    final = mel.get_material_property_input_node(mat, unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES)
+    if final is None:
+        fail("Water_Material has no material attributes input")
+        return None
+    final_out = mel.get_material_property_input_node_output_name(mat, unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES)
+    brk = add_expr(mat, unreal.MaterialExpressionBreakMaterialAttributes, 1200, 0)
+    connect(final, final_out, brk, "")
+    mk = add_expr(mat, unreal.MaterialExpressionMakeMaterialAttributes, 2200, 0)
+    for name in mel.get_material_expression_input_names(mk):
+        if name in ("WorldPositionOffset", "Normal", "EmissiveColor", "Refraction"):
+            continue
+        if not mel.connect_material_expressions(brk, name, mk, name):
+            warn("attribute not passed through: %s" % name)
+
+    # 我们的波浪：水面网格的顶点UV0=(浪幅系数, 层数)；别的网格(mod的泳池之类)关掉开关，用材质参数。
+    world_pos = add_expr(mat, unreal.MaterialExpressionWorldPosition, 1200, 900)
+    set_prop(world_pos, "world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    uv0 = add_expr(mat, unreal.MaterialExpressionTextureCoordinate, 1000, 1100)
+    set_prop(uv0, "coordinate_index", 0)
+    use_vertex = add_expr(mat, unreal.MaterialExpressionStaticSwitchParameter, 1400, 1100)
+    set_prop(use_vertex, "parameter_name", "Wave From Vertex Data")
+    set_prop(use_vertex, "default_value", True)
+    set_prop(use_vertex, "group", "Forever Wave")
+    param_amp = scalar_param(mat, "Wave Amplitude Factor", 1.0, 1000, 1260)
+    set_prop(param_amp, "group", "Forever Wave")
+    param_oct = scalar_param(mat, "Wave Octaves", 12.0, 1000, 1340)
+    set_prop(param_oct, "group", "Forever Wave")
+    param_uv = add_expr(mat, unreal.MaterialExpressionAppendVector, 1200, 1280)
+    connect(param_amp, "", param_uv, "A")
+    connect(param_oct, "", param_uv, "B")
+    connect(uv0, "", use_vertex, "True")
+    connect(param_uv, "", use_vertex, "False")
+    amp_mask = add_expr(mat, unreal.MaterialExpressionComponentMask, 1600, 1060)
+    for ch, on in (("r", True), ("g", False), ("b", False), ("a", False)):
+        set_prop(amp_mask, ch, on)
+    connect(use_vertex, "", amp_mask, "")
+    oct_mask = add_expr(mat, unreal.MaterialExpressionComponentMask, 1600, 1180)
+    for ch, on in (("r", False), ("g", True), ("b", False), ("a", False)):
+        set_prop(oct_mask, ch, on)
+    connect(use_vertex, "", oct_mask, "")
+
+    call = add_expr(mat, unreal.MaterialExpressionMaterialFunctionCall, 1800, 900)
+    call.set_material_function(func)
+    connect(world_pos, "", call, "WorldPosition")
+    connect(amp_mask, "", call, "AmplitudeFactor")
+    connect(oct_mask, "", call, "Octaves")
+
+    # 顶点偏移只用我们的波浪，原材质自己的偏移(纹理浪的高度通道，几厘米)丢掉：水面的形状必须只有一个来源，
+    # 否则网格和后处理/C++算的水面对不上(2026-12-20试过叠加，半水面的分界差了两三厘米)。
+    connect(call, "Offset", mk, "WorldPositionOffset")
+
+    # 法线：逐像素按波浪函数算(pixel_normal_code，最多36层；水面网格没有倾斜，切线空间=世界空间)，
+    # 再叠上原材质的法线贴图(纹理浪)。纹理浪的流向和波浪无关，只留一点给最细的碎波，强度是参数Detail Normal Strength。
+    # 调试(水面组件的debugMode)：5=不叠纹理浪 6=纹理浪按原强度叠。
+    rel_pos = add_expr(mat, unreal.MaterialExpressionWorldPosition, 1700, 600)
+    set_prop(rel_pos, "world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    abs_pos = add_expr(mat, unreal.MaterialExpressionWorldPosition, 1700, 700)
+    pixel_normal = make_custom(mat, "WavePixelNormal", pixel_normal_code(), ["WP", "Rel", "Amp", "T", "A", "Detail", "Side", "BackOct"],
+                               unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2000, 600)
+    back_octaves = scalar_param(mat, "Underside Normal Octaves", 12.0, 1700, 1120)
+    set_prop(back_octaves, "group", "Forever Wave")
+    connect(back_octaves, "", pixel_normal, "BackOct")
+    connect(add_expr(mat, unreal.MaterialExpressionTwoSidedSign, 1700, 1040), "", pixel_normal, "Side")
+    normal_pixels = scalar_param(mat, "Wave Normal Pixels", 2.5, 1700, 960)
+    set_prop(normal_pixels, "group", "Forever Wave")
+    connect(normal_pixels, "", pixel_normal, "Detail")
+    connect(abs_pos, "", pixel_normal, "WP")
+    connect(rel_pos, "", pixel_normal, "Rel")
+    connect(amp_mask, "", pixel_normal, "Amp")
+    connect(collection_param(mat, mpc, "WaterTime", 1700, 800), "", pixel_normal, "T")
+    connect(collection_param(mat, mpc, "WaveAmplitude", 1700, 880), "", pixel_normal, "A")
+    detail_strength = scalar_param(mat, "Detail Normal Strength", 0.25, 1700, 300)
+    set_prop(detail_strength, "group", "Forever Wave")
+    blend = make_custom(mat, "BlendWaveNormal",
+                        "float3 w = normalize(Wave.xyz);\n"
+                        "float s = Side < 0.0 ? BackStrength : Strength;\n"
+                        "if (State.z > 4.5 && State.z < 5.5) s = 0.0;\n"
+                        "if (State.z > 5.5 && State.z < 6.5) s = 1.0;\n"
+                        "float3 d = normalize(float3(Detail.xy * s, Detail.z));\n"
+                        "float3 nn = normalize(float3(d.xy * w.z + w.xy * d.z, d.z * w.z));\n"
+                        # 掠射角看过去时，陡的浪会让反射方向朝下(指向水里)，反射出来是黑的。照原版的 R.y = abs(R.y)：
+                        # 把反射方向翻回朝上，再反推出对应的法线(视线和反射方向的角平分线)。只处理正面，背面(水下)不动。
+                        "if (Side > 0.0) {\n"
+                        " float3 v = normalize(CamVec.xyz);\n"
+                        " float3 r = reflect(-v, nn);\n"
+                        " if (r.z < 0.0) { r.z = -r.z; nn = normalize(v + r); }\n"
+                        "}\n"
+                        "return nn;",
+                        ["Wave", "Detail", "Strength", "State", "CamVec", "Side", "BackStrength"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2300, 400)
+    # 背面(从水下往上看)纹理浪按原强度叠：水下看水面的折射扰动主要靠它(贴图有多级缩小，不会出噪点)。
+    back_strength = scalar_param(mat, "Underside Detail Normal Strength", 1.0, 1700, 380)
+    set_prop(back_strength, "group", "Forever Wave")
+    connect(back_strength, "", blend, "BackStrength")
+    connect(add_expr(mat, unreal.MaterialExpressionCameraVectorWS, 2000, 200), "", blend, "CamVec")
+    connect(add_expr(mat, unreal.MaterialExpressionTwoSidedSign, 2000, 120), "", blend, "Side")
+    connect(pixel_normal, "", blend, "Wave")
+    connect(brk, "Normal", blend, "Detail")
+    connect(detail_strength, "", blend, "Strength")
+    connect(collection_param(mat, mpc, "WaterState", 2000, 300), "", blend, "State")
+    connect(blend, "", mk, "Normal")
+
+    # 水面的背面(从水下往上看)：原材质在全反射角以外是黑的。那里实际看到的是被水面反射回来的水体，补上和水下后处理同一个算法的
+    # 水体散射亮度(自发光)，后处理再按到水面的这段路径叠雾，两边连续。全反射的临界角：水的折射率1.333，cos=0.661。
+    back_code = ("float3 v = normalize(CamVec.xyz);\n"       # 像素指向相机
+                 "float3 nrm = normalize(Nrm.xyz);\n"
+                 "float cosAngle = abs(dot(v, nrm));\n"
+                 "float reflected = 1.0 - smoothstep(0.661 - 0.05, 0.661 + 0.05, cosAngle);\n"
+                 "float camDepth = max(State.y - CamPos.z, 0.0);\n"
+                 + light_block("lit") +
+                 # 反射回来的是水面下方的水体：按反射后的方向(朝下)算明暗，v是像素指向相机，背面在相机上方时v.z<0。
+                 "float3 radiance = Scatter.rgb * lit * exp(-Fog.y * camDepth) * (1.0 + Fog.z * v.z);\n"
+                 "return Base.rgb + radiance * reflected * saturate(-Side);")
+    back = make_custom(mat, "UndersideScatter", back_code, ["Base", "CamVec", "Nrm", "Side", "CamPos", "State", "Light", "Scatter", "Fog"],
+                       unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2000, 1500)
+    connect(brk, "EmissiveColor", back, "Base")
+    connect(add_expr(mat, unreal.MaterialExpressionCameraVectorWS, 1700, 1500), "", back, "CamVec")
+    connect(add_expr(mat, unreal.MaterialExpressionPixelNormalWS, 1700, 1580), "", back, "Nrm")
+    connect(add_expr(mat, unreal.MaterialExpressionTwoSidedSign, 1700, 1660), "", back, "Side")
+    connect(add_expr(mat, unreal.MaterialExpressionCameraPositionWS, 1700, 1740), "", back, "CamPos")
+    y = 1820
+    for in_name, param in (("State", "WaterState"), ("Light", "WaterLight"), ("Scatter", "WaterScatter"), ("Fog", "WaterFog")):
+        connect(collection_param(mat, mpc, param, 1700, y), "", back, in_name)
+        y += 100
+    connect(back, "", mk, "EmissiveColor")
+    # 背面的折射减弱：贴着水面从水下往上看时，原来的折射强度会采样到屏幕外，屏幕左右两边拉出竖条。折射率向1(不偏折)靠拢。
+    back_refraction = make_custom(mat, "UndersideRefraction", "return Side < 0.0 ? lerp(1.0, Ior, saturate(Strength)) : Ior;", ["Ior", "Side", "Strength"],
+                                  unreal.CustomMaterialOutputType.CMOT_FLOAT1, 2000, 2300)
+    connect(brk, "Refraction", back_refraction, "Ior")
+    connect(add_expr(mat, unreal.MaterialExpressionTwoSidedSign, 1700, 2300), "", back_refraction, "Side")
+    # 背面折射保留多少(0=不偏折，1=原强度)：调大扰动更明显，但贴着水面看时屏幕两边的竖条也会回来。
+    back_refraction_strength = scalar_param(mat, "Underside Refraction Strength", 0.3, 1700, 2380)
+    set_prop(back_refraction_strength, "group", "Forever Wave")
+    connect(back_refraction_strength, "", back_refraction, "Strength")
+    connect(back_refraction, "", mk, "Refraction")
+
+    mel.connect_material_property(mk, "", unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES)
     recompile_and_save(mat, "%s/M_WaterSurface" % PACKAGE_DIR)
+
+    inst = unreal.EditorAssetLibrary.duplicate_asset(PLUGIN_INSTANCE, inst_path)
+    if inst is None:
+        fail("cannot duplicate %s" % PLUGIN_INSTANCE)
+        return mat
+    mel.set_material_instance_parent(inst, mat)
+    mel.update_material_instance(inst)
+    unreal.EditorAssetLibrary.save_asset(inst_path)
+    warn("saved %s" % inst_path)
     return mat
 
 
 # ---------------------------------------------------------------------------------------------
 # PP_Underwater
 # ---------------------------------------------------------------------------------------------
-# 水面小波纹的坡度(不要求准确，只要一直在动)：4个不同方向/波长/速度的正弦，返回坡度(gx,gy)。
-# 水下看水面的两处都用它：DistortUV(屏幕空间扰动画面)和主节点(扰动法线算菲涅尔)，所以两处公式必须一致。
-def ripple_block(px, py, t, gx, gy):
-    # 和水面现有材质(Water_Material)同一张法线贴图 T_Water_TilingNormal_With_Height_02_Softened：两层不同尺度/流速叠加，
-    # 取切线空间法线的xy当坡度(gx,gy)。用SampleLevel避免在分支里用导数；贴图对象由脚本接到名为Nrm的输入上。
-    return ("{" + chr(10) +
-            " float2 wuv = float2(" + px + ", " + py + ");" + chr(10) +
-            " float2 n1 = Texture2DSampleLevel(Nrm, NrmSampler, wuv * 0.0012 + float2(" + t + " * 0.020, " + t + " * 0.013), 0.0).xy * 2.0 - 1.0;" + chr(10) +
-            " float2 n2 = Texture2DSampleLevel(Nrm, NrmSampler, wuv * 0.0041 + float2(" + t + " * -0.031, " + t + " * 0.024), 0.0).xy * 2.0 - 1.0;" + chr(10) +
-            " " + gx + " += n1.x * 0.6 + n2.x * 0.4;" + chr(10) +
-            " " + gy + " += n1.y * 0.6 + n2.y * 0.4;" + chr(10) +
-            "}" + chr(10))
+# 水面高度(厘米)：相机所在地形格4个角的基准水位/浪幅双线性插值(和C++ ForeverWater::SampleField同一个写法)+浪幅×波浪。
+def surface_block(p_expr, out_var):
+    return ("{\n"
+            " float2 sp = " + p_expr + ";\n"
+            " float su = (sp.x - Cell.x) / 1000.0;\n"
+            " float sv = (sp.y - Cell.y) / 1000.0;\n"
+            " float slo = Lvl.x + (Lvl.y - Lvl.x) * su;\n"
+            " float shi = Lvl.z + (Lvl.w - Lvl.z) * su;\n"
+            " float sbase = slo + (shi - slo) * sv;\n"
+            " float salo = Amp.x + (Amp.y - Amp.x) * su;\n"
+            " float sahi = Amp.z + (Amp.w - Amp.z) * su;\n"
+            " float samp = salo + (sahi - salo) * sv;\n"
+            " float sw = 0.0;\n"
+            + wave_block("sp.x", "sp.y", "T", "Cell.w", "sw") +
+            " " + out_var + " = sbase + samp * sw;\n"
+            "}\n")
 
 
 def build_underwater(mpc):
@@ -254,137 +574,83 @@ def build_underwater(mpc):
     set_prop(scene_color, "scene_texture_id", unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
     scene_depth = add_expr(mat, unreal.MaterialExpressionSceneTexture, -1400, 200)
     set_prop(scene_depth, "scene_texture_id", unreal.SceneTextureId.PPI_SCENE_DEPTH)
-    screen_pos = add_expr(mat, unreal.MaterialExpressionScreenPosition, -1400, 400)  # 默认映射=视口UV
-    cam_pos = add_expr(mat, unreal.MaterialExpressionCameraPositionWS, -1400, 520)
-    time_node = collection_param(mat, mpc, "WaterTime", -1400, 640)
-    base_level = collection_param(mat, mpc, "WaterBaseLevel", -1400, 760)
-    light_scale = collection_param(mat, mpc, "WaterLightScale", -1400, 1480)
-    absorption = vector_param(mat, "Absorption", (0.0040, 0.0012, 0.0008), -1400, 880)  # 每厘米的吸收(RGB)，红光吸收最快
-    fog_color = vector_param(mat, "FogColor", (0.10, 0.50, 0.70), -1400, 1000)
-    fog_density = scalar_param(mat, "FogDensity", 0.0002, -1400, 1120)  # 每厘米的散射雾浓度
+    cam_pos = add_expr(mat, unreal.MaterialExpressionCameraPositionWS, -1400, 400)
 
-    # 像素世界坐标 = 相机世界坐标 + (像素平移世界坐标 - 相机平移世界坐标)，不依赖LWC类型的PreViewTranslation。
-    # 水面高度 = 相机所在格水位 + 波浪表达式(只用公式，不管像素落在哪个格，是否启用由C++开关blendable权重)。
-    # 视线(相机->像素)在水面以下的那一段长度=水中路径，吸收/雾按它算。
-    code = ("float depth = min(D.x, 5000000.0);\n"  # SceneTexture输出是float4，取R=线性场景深度(cm)
-            "float3 sceneColor = Color.rgb;\n"
-            "float3 absorb = Absorb.rgb;\n"
-                        # 混合在色调映射之前(BL_SCENE_COLOR_BEFORE_BLOOM)，场景颜色是辐亮度*PreExposure。DebugMode 6的实测：估的基准(Lit*PreExposure)比阳光下的海底暗一个量级以上，
-            # 对整屏采样的平均亮度读出来接近0(这条路不通)。所以雾的亮度基准=max(当前像素自己的场景亮度, 估的基准*KRef)：
-            # 远处的海底像素用它自己没加雾的亮度(雾与海底亮度比固定=FogColor)，没有任何物体的区域(天空/地图外)用放大后的估算基准。
-            "float lref = max(dot(sceneColor, float3(0.2126, 0.7152, 0.0722)), Lit * ResolvedView.PreExposure * KRef);\n"
-            "float3 fogColor = Fog.rgb * Lit * ResolvedView.PreExposure * KRef * WScale;\n"
-            # 与引擎SvPositionToTranslatedWorld相同：像素坐标(Parameters.SvPosition.xy)+设备深度乘SVPositionToTranslatedWorld。
-            # 同一个像素取两个点：场景点(设备深度由线性深度转换)和视线在近裁切面上的起点(反向Z下近平面deviceZ=1)。
-            "float4 hw = mul(float4(Parameters.SvPosition.xy, ConvertToDeviceZ(depth), 1.0), ResolvedView.SVPositionToTranslatedWorld);\n"
-            "float3 pw = CamPos + (hw.xyz / hw.w - ResolvedView.TranslatedWorldCameraOrigin);\n"
-            "float4 hn = mul(float4(Parameters.SvPosition.xy, 1.0, 1.0), ResolvedView.SVPositionToTranslatedWorld);\n"
-            "float3 pn = CamPos + (hn.xyz / hn.w - ResolvedView.TranslatedWorldCameraOrigin);\n"
-            "float hp;\n" + wave_block("pw.x", "pw.y", "T", "12.0", "hp") +
-            "float hq;\n" + wave_block("pn.x", "pn.y", "T", "12.0", "hq") +
-            # 判据(用户要求)：视线起点(近裁切面上的点)在水面下才加效果；起点在水面上的像素不处理(水面本身由水面材质画)。
-            # 水中路径=起点到场景点的距离，若场景点在水面上(视线穿出水面)则截到水面交点。
-            "float zs = Base + hp;\n"
-            "float zsn = Base + hq;\n"
-            "float zn = pn.z;\n"
-            "float zp = pw.z;\n"
-            # 水下看水面(用户要求)：不反射场景/物体，只算"没有任何物体时的纯颜色反射"(=雾色)，按菲涅尔(水->空气，含全反射)和透射混合。
-            # 视线从水里穿出水面(水面交点比场景点近)才有这一步；水面mesh在相机潜入水里时由C++隐藏，所以穿出水面看到的是水面上的世界。
-            "bool startUnder = zn < zsn;\n"
-            "float3 dv = normalize(pn - CamPos);\n"
-            "float tScene = min(length(pw - CamPos), 1000000.0);\n"
-            "float ts = (dv.z > 0.0001) ? (zsn - CamPos.z) / dv.z : 1000000000.0;\n"
-            "bool crosses = startUnder && ts < tScene;\n"
-            "float path = startUnder ? (crosses ? ts : tScene) : 0.0;\n"
-            "float f = startUnder ? 1.0 : 0.0;\n"
-            "float3 transmit = exp(-absorb * path);\n"
-            "float fogT = exp(-FogDensity * path);\n"
-            # 水的颜色(穿出水面的像素)=雾色(同一个值：水下远处的海底被雾完全盖住时=fogColor，水平线上下两边才能接上)：必须是均匀的纯色，亮度不能跟像素自己的场景亮度走(否则被扰动的场景结构会通过亮度透出来，看起来像一直在透射)。亮度=估算基准*WaterColorScale，用DebugMode 6第4条带对比雾的亮度调。
-                        "float refK = Lit * ResolvedView.PreExposure * KRef;\n"
-            "float3 waterColor = fogColor;\n"
-            "float3 inwater = sceneColor * transmit + (crosses ? waterColor : fogColor) * (1.0 - fogT);\n"
-            # 水下看水面：不采样天空反射。扰动后的法线(随时间一直在动)和视线夹角 -> 菲涅尔反射率fres，透射率=1-fres；
-            # 用透射率混合"穿出水面看到的原画面(已按水中路径衰减)"和"水的颜色"。画面本身在DistortUV节点里按同一组波纹做了屏幕空间扰动。
-            "float gx = 0.0; float gy = 0.0;\n"
-            "" + ripple_block("(CamPos.x + dv.x * min(ts, 1000000.0))", "(CamPos.y + dv.y * min(ts, 1000000.0))", "T", "gx", "gy") +
-            "float3 nr = normalize(float3(-gx * Rip, -gy * Rip, 1.0));\n"
-            "float cosi = saturate(abs(dot(dv, nr)));\n"
-            # 简化的透射率：只看视线和竖直方向的夹角，透射率=dv.z^FresnelPower(正上方=1，越斜越小，水平=0)，反射率fres=1-透射率(纯水色，不采样天空)。
-            "float fres = 1.0 - pow(saturate(dv.z), FPow);\n"
-            "float3 result = crosses ? lerp(inwater, waterColor, fres) : inwater;\n"
+    # 视口坐标(0~1)：后处理材质里0号纹理坐标就是它，接到场景颜色/深度的UV和主节点上。
+    viewport_uv = add_expr(mat, unreal.MaterialExpressionTextureCoordinate, -1700, 100)
+    set_prop(viewport_uv, "coordinate_index", 0)
+    connect(viewport_uv, "", scene_color, "UVs")
+    connect(viewport_uv, "", scene_depth, "UVs")
+
+    # 同一个像素取两个点：场景点(线性深度depth处)和视线在近裁切面上的起点。都由视口坐标换成屏幕坐标(-1~1，y朝上)，
+    # 再乘ScreenToTranslatedWorld得到平移世界坐标；世界坐标=相机世界坐标+(它-相机的平移世界坐标)，不依赖LWC类型的PreViewTranslation。
+    # 不能用像素坐标(SvPosition)配SVPositionToTranslatedWorld：这个后处理在超分辨率(TSR)放大之后跑，像素坐标是输出分辨率的，
+    # 那个矩阵却是按内部渲染分辨率建的，算出来的点会偏(2026-12-20实测：内部74%时屏幕中心的起点低了2厘米，半水面的分界对不上)。
+    code = ("float3 sceneColor = Color.rgb;\n"
+            "float mode = State.x;\n"
+            "if (mode < 0.5) return sceneColor;\n"
+            "float depth = min(D.x, 5000000.0);\n"  # SceneTexture输出是float4，取R=线性场景深度(cm)
+            "float2 screenPos = float2(UV.x * 2.0 - 1.0, 1.0 - UV.y * 2.0);\n"
+            "float nearDepth = ResolvedView.NearPlane;\n"
+            "float3 pwT = mul(float4(screenPos * depth, depth, 1.0), ResolvedView.ScreenToTranslatedWorld).xyz;\n"
+            "float3 pnT = mul(float4(screenPos * nearDepth, nearDepth, 1.0), ResolvedView.ScreenToTranslatedWorld).xyz;\n"
+            "float3 pw = CamPos + (pwT - ResolvedView.TranslatedWorldCameraOrigin);\n"
+            "float3 pn = CamPos + (pnT - ResolvedView.TranslatedWorldCameraOrigin);\n"
+            # 判据：视线起点(近裁切面上的点)在水面下才加效果。水面=水面网格光栅化出来的那个面：起点所在的网格小格按固定对角线
+            # (左下-右上)分成两个三角形，取起点所在那个三角形3个顶点的水面高度做平面插值——和网格被近裁切面切出来的折线是同一条线，
+            # 所以半水面时后处理的边界和网格的边缘对得上，和网格疏密无关。
+            "bool startUnder = true;\n"
+            "if (mode > 1.5) {\n"
+            " float g = Cell.z;\n"
+            " float2 q = pn.xy / g;\n"
+            " float2 c0 = floor(q);\n"
+            " float2 f = q - c0;\n"
+            " float2 p00 = c0 * g;\n"
+            " float2 p11 = p00 + float2(g, g);\n"
+            " bool upper = f.y >= f.x;\n"
+            " float2 pm = upper ? float2(p00.x, p11.y) : float2(p11.x, p00.y);\n"
+            " float z00 = 0.0; float z11 = 0.0; float zm = 0.0;\n"
+            + surface_block("p00", "z00") + surface_block("p11", "z11") + surface_block("pm", "zm") +
+            " float zs = upper ? z00 + (z11 - zm) * f.x + (zm - z00) * f.y : z00 + (zm - z00) * f.x + (z11 - zm) * f.y;\n"
+            " startUnder = pn.z < zs;\n"
+            "}\n"
+            # 水中路径=起点到场景点。场景深度里有水面网格的背面，所以朝上看时路径自然截到水面；水面本身(含透过它看到的天空)由水面材质画。
+            "float3 ray = pw - CamPos;\n"
+            "float rayLength = max(length(ray), 0.001);\n"
+            "float3 dv = ray / rayLength;\n"
+            "float path = startUnder ? min(rayLength, 1000000.0) : 0.0;\n"
+            "float3 transmit = exp(-Absorb.rgb * path);\n"
+            "float fogT = exp(-Fog.x * path);\n"
+            # 水体散射的亮度=散射颜色×落到水面的照度/π(和被同样的光照着的漫反射面同一个算法，单位和场景一致)。
+            # 不要乘预曝光：色调映射之前的后处理材质，引擎读场景颜色时已经除掉预曝光、输出时再乘回去(PostProcessMaterialShaders.usf)，
+            # 材质里看到的就是真实亮度。以前的版本多乘了一次，雾暗了上万倍，才需要"放大600倍"去凑。
+            # 相机越深越暗，朝上看亮、朝下看暗。不再有固定放大倍数，昼夜/月光/天气由照度带进来。
+            "float camDepth = max(State.y - CamPos.z, 0.0);\n"
+            + light_block("lit") +
+            "float3 fogRadiance = Scatter.rgb * lit * exp(-Fog.y * camDepth) * (1.0 + Fog.z * dv.z);\n"
+            "float3 result = sceneColor * transmit + fogRadiance * (1.0 - fogT);\n"
             "if (!(result.x == result.x) || !(result.y == result.y) || !(result.z == result.z)) result = sceneColor;\n"
-            # 调试开关(材质参数DebugMode，默认0=正常)：1直通原图 2水下比例f 3深度灰度 4红=视线起点在水面下/绿=场景点在水面下/蓝=NaN 5像素世界高度的等高线
-            "float pe = lref;\n"
-            # DebugMode 6：屏幕顶部三条灰带，亮度直接是预曝光空间的值(同一帧同一曝光下可以互相比较)：
-            # 第1条(最上)=Lit*PreExposure(估的阳光下白面亮度) 第2条=雾的亮度基准lref(按像素) 第3条=当前像素自己的场景亮度
-            "float vy = Parameters.SvPosition.y * ResolvedView.ViewSizeAndInvSize.w;\n"
-            "float pixLum = dot(sceneColor, float3(0.2126, 0.7152, 0.0722));\n"
-            "if (Dbg > 5.5) { if (vy < 0.05) return float3(1.0, 1.0, 1.0) * Lit * ResolvedView.PreExposure; if (vy < 0.10) return float3(1.0, 1.0, 1.0) * lref; if (vy < 0.15) return float3(1.0, 1.0, 1.0) * pixLum; if (vy < 0.20) return float3(1.0, 1.0, 1.0) * dot(waterColor, float3(0.2126, 0.7152, 0.0722)); return result; }\n"
-            "if (Dbg > 4.5) return float3(1.0, 1.0, 1.0) * frac(pw.z / 1000.0) * pe;\n"
-            "if (Dbg > 3.5) return float3(startUnder ? 1.0 : 0.0, zp < zs ? 1.0 : 0.0, (!(zs == zs) || !(zp == zp) || !(zsn == zsn)) ? 1.0 : 0.0) * pe;\n"
-            "if (Dbg > 2.5) return float3(1.0, 1.0, 1.0) * saturate(depth / 100000.0) * pe;\n"
-            "if (Dbg > 1.5) return float3(1.0, 1.0, 1.0) * (crosses ? fres : 0.0) * pe;\n"
-            "if (Dbg > 0.5) return sceneColor;\n"
+            # 调试(State.z)：1直通 2起点在水下的区域染红 3水中路径灰度(100米=白)
+            "float lum = max(dot(sceneColor, float3(0.2126, 0.7152, 0.0722)), dot(fogRadiance, float3(0.2126, 0.7152, 0.0722)));\n"
+            # 4=屏幕顶上一条参考亮度：被同样的光照着的50%灰漫反射面该有的亮度(核对照度的单位用)
+            "if (State.z > 3.5) { if (UV.y < 0.1) return float3(0.5, 0.5, 0.5) * lit; return sceneColor; }\n"
+            "if (State.z > 2.5) return float3(1.0, 1.0, 1.0) * saturate(path / 10000.0) * lum * 4.0;\n"
+            "if (State.z > 1.5) return startUnder ? lerp(sceneColor, float3(4.0, 0.0, 0.0) * lum, 0.6) : sceneColor;\n"
+            "if (State.z > 0.5) return sceneColor;\n"
             "return result;")
-    nrm_tex = add_expr(mat, unreal.MaterialExpressionTextureObject, -1400, 2080)
-    set_prop(nrm_tex, "texture", unreal.load_asset("/Water/Textures/Normals/T_Water_TilingNormal_With_Height_02_Softened"))
-    # 屏幕空间扰动：只对"起点在水面下、视线向上穿出水面"的像素，按水面小波纹坡度偏移采样画面的UV，一直在动。
-    dist_src = ("float3 pn0 = float3(0.0, 0.0, 0.0);\n"
-                "float4 hn0 = mul(float4(Parameters.SvPosition.xy, 1.0, 1.0), ResolvedView.SVPositionToTranslatedWorld);\n"
-                "float3 pn1 = CamPos + (hn0.xyz / hn0.w - ResolvedView.TranslatedWorldCameraOrigin);\n"
-                "float3 dv1 = normalize(pn1 - CamPos);\n"
-                "float hq1;\n" + wave_block("pn1.x", "pn1.y", "T", "12.0", "hq1") +
-                "float zsn1 = Base + hq1;\n"
-                "float2 off = float2(0.0, 0.0);\n"
-                "if (pn1.z < zsn1 && dv1.z > 0.02) {\n"
-                "  float ts1 = (zsn1 - CamPos.z) / dv1.z;\n"
-                # 只扰动"视线穿出水面"的像素：本像素的场景点比水面交点近(水下的角色/物体)就不动，否则水下物体会被波纹打碎
-                "  float dep0 = min(D.x, 5000000.0);\n"
-                "  float4 hs0 = mul(float4(Parameters.SvPosition.xy, ConvertToDeviceZ(dep0), 1.0), ResolvedView.SVPositionToTranslatedWorld);\n"
-                "  float tScene0 = length(hs0.xyz / hs0.w - ResolvedView.TranslatedWorldCameraOrigin);\n"
-                "  if (ts1 < tScene0) {\n"
-                "    float gx1 = 0.0; float gy1 = 0.0;\n"
-                + ripple_block("(CamPos.x + dv1.x * ts1)", "(CamPos.y + dv1.y * ts1)", "T", "gx1", "gy1") +
-                "    off = float2(gx1, gy1) * Dist * Rip * saturate(dv1.z * 4.0);\n"
-                # 偏移后采样到的点若是水下近处的物体(比水面交点近)就放弃偏移，否则角色的像素会被抖到背景上
-                "    float2 uv2 = saturate(UV.xy + off);\n"
-                "    float dep2 = min(SceneTextureLookup(uv2, 1, false).x, 5000000.0);\n"
-                "    float4 hs2 = mul(float4(Parameters.SvPosition.xy + off * ResolvedView.ViewSizeAndInvSize.xy, ConvertToDeviceZ(dep2), 1.0), ResolvedView.SVPositionToTranslatedWorld);\n"
-                "    if (length(hs2.xyz / hs2.w - ResolvedView.TranslatedWorldCameraOrigin) < ts1) off = float2(0.0, 0.0);\n"
-                "  }\n"
-                "}\n"
-                "return saturate(UV.xy + off);")
-    dist_node = make_custom(mat, "DistortUV", dist_src, ["UV", "CamPos", "Base", "T", "Dist", "Rip", "Nrm", "D"],
-                            unreal.CustomMaterialOutputType.CMOT_FLOAT2, -1100, 0)
-    connect(screen_pos, "", dist_node, "UV")
-    connect(cam_pos, "", dist_node, "CamPos")
-    connect(base_level, "", dist_node, "Base")
-    connect(time_node, "", dist_node, "T")
-    connect(scalar_param(mat, "DistortStrength", 0.04, -1400, 1960), "", dist_node, "Dist")
-    connect(scalar_param(mat, "RippleStrength", 1.0, -1400, 1720), "", dist_node, "Rip")
-    connect(nrm_tex, "", dist_node, "Nrm")
-    connect(scene_depth, "", dist_node, "D")
-    connect(dist_node, "", scene_color, "UVs")
-
     effect = make_custom(mat, "Underwater", code,
-                         ["UV", "D", "CamPos", "T", "Base", "Color", "Absorb", "FogDensity", "Fog", "Dbg", "WScale", "Lit", "KRef", "Rip", "FPow", "Nrm"],
+                         ["UV", "D", "Color", "CamPos", "T", "Lvl", "Amp", "Cell", "State", "Light", "Scatter", "Absorb", "Fog"],
                          unreal.CustomMaterialOutputType.CMOT_FLOAT3, -900, 400)
-    connect(screen_pos, "", effect, "UV")
+    connect(viewport_uv, "", effect, "UV")
     connect(scene_depth, "", effect, "D")
-    connect(cam_pos, "", effect, "CamPos")
-    connect(time_node, "", effect, "T")
-    connect(base_level, "", effect, "Base")
     connect(scene_color, "", effect, "Color")
-    connect(absorption, "", effect, "Absorb")
-    connect(fog_density, "", effect, "FogDensity")
-    connect(fog_color, "", effect, "Fog")
-    connect(light_scale, "", effect, "Lit")
-    connect(nrm_tex, "", effect, "Nrm")
-    connect(scalar_param(mat, "RippleStrength", 1.0, -1400, 1720), "", effect, "Rip")
-    connect(scalar_param(mat, "FresnelPower", 1.0, -1400, 1840), "", effect, "FPow")
-    connect(scalar_param(mat, "FogRefScale", 15.0, -1400, 1600), "", effect, "KRef")
-    connect(scalar_param(mat, "WaterColorScale", 40.0, -1400, 1360), "", effect, "WScale")
-    connect(scalar_param(mat, "DebugMode", 0.0, -1400, 1240), "", effect, "Dbg")
+    connect(cam_pos, "", effect, "CamPos")
+    y = 600
+    for in_name, param in (("T", "WaterTime"), ("Lvl", "WaterCornerLevels"), ("Amp", "WaterCornerAmplitudes"), ("Cell", "WaterCell"),
+                           ("State", "WaterState"), ("Light", "WaterLight"), ("Scatter", "WaterScatter"), ("Absorb", "WaterAbsorption"),
+                           ("Fog", "WaterFog")):
+        connect(collection_param(mat, mpc, param, -1400, y), "", effect, in_name)
+        y += 140
     mel.connect_material_property(effect, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
     recompile_and_save(mat, "%s/PP_Underwater" % PACKAGE_DIR)
@@ -395,7 +661,8 @@ def main():
     if not unreal.EditorAssetLibrary.does_directory_exist(PACKAGE_DIR):
         unreal.EditorAssetLibrary.make_directory(PACKAGE_DIR)
     mpc = build_mpc()
-    build_surface(mpc)
+    func = build_function(mpc)
+    build_surface(mpc, func)
     build_underwater(mpc)
     if problems:
         warn("finished with %d problem(s), see PROBLEM lines above" % len(problems))

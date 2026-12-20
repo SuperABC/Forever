@@ -30,10 +30,9 @@ public:
 	// 世界空间的UI(比如识别名牌)乘的是固定亮度，要按曝光变化换算，见ForeverIdentifyComponent。
 	float GetCurrentExposureEV() const { return currentExposureEV; }
 	float GetReferenceDayEV() const { return referenceDayEV; }
-	// 当前白天系数(0=深夜，1=白天，日出日落前后各一小时平滑过渡)：水下后处理按它压暗夜里的水色。
-	float GetDayFactor() const { return currentDayFactor; }
-	// 当前太阳+环境光照度之和(lux)：水下后处理按它定雾的亮度，雾和阳光照亮的海底保持固定比例，夜里自然变暗。
-	float GetCurrentLightLux() const { return currentSunLux + currentAmbientLux; }
+	// 环境光(那盏不投影的补光)当前的照度(带颜色，lux)。水下后处理算水体散射的亮度时要把它加上：
+	// 太阳/月光和天光材质能直接读引擎的值，这盏灯不是大气光，读不到，见ForeverWaterFrameworkComponent.md。
+	FLinearColor GetAmbientIlluminance() const;
 
 	// 全局后处理体积(没有时为空)，水下后处理等往它的Settings里加blendable，见ForeverWaterFrameworkComponent。
 	APostProcessVolume* GetPostProcessVolume() const { return postProcessVolume; }

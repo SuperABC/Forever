@@ -30,6 +30,8 @@
 #include "Element/CitizenElement.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Player/ForeverPlayerController.h"
+#include "Water/WaterQuery.h"
+#include "Water/WaterWave.h"
 #include "Player/ForeverVoiceSubsystem.h"
 #include "UI/ModWidget.h"
 #include "UI/FadeSubsystem.h"

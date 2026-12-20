@@ -378,3 +378,15 @@ void UForeverSkyFrameworkComponent::UpdateNightSky() {
 	// 夜里0号大气光是月光，它的圆盘会画在月亮位置，关掉，月亮由材质按月面贴图和月相画。
 	skyDomeMaterial->SetScalarParameterValue(TEXT("SunDiskScale"), bMoonLight ? 0.f : 1.f);
 }
+
+FLinearColor UForeverSkyFrameworkComponent::GetAmbientIlluminance() const
+{
+	FLinearColor total = FLinearColor::Black;
+	if (ambientLight) {
+		if (const ULightComponent* ambientComponent = ambientLight->GetLightComponent()) {
+			total = ambientComponent->GetLightColor() * currentAmbientLux;
+		}
+	}
+	total.A = 1.f;
+	return total;
+}

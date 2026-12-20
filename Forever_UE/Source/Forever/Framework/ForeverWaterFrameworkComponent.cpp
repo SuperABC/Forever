@@ -5,7 +5,6 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/PostProcessVolume.h"
 #include "Kismet/GameplayStatics.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "MaterialShared.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -14,19 +13,23 @@
 
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverSkyFrameworkComponent.h"
+#include "Framework/ForeverTerrainFrameworkComponent.h"
 
 #include "Water/WaterQuery.h"
+#include "Water/WaterWave.h"
 #include "map/map.h"
 
 using namespace std;
 
 #define WATER_COLLECTION_PATH "/Game/Asset/Terrain/Water/MPC_Water.MPC_Water"
 #define WATER_UNDERWATER_PATH "/Game/Asset/Terrain/Water/PP_Underwater.PP_Underwater"
-#define WATER_PLUGIN_MATERIAL_PATH "/Water/Materials/WaterSurface/Water_Material_CustomMesh.Water_Material_CustomMesh"
+#define WATER_SURFACE_MATERIAL_PATH "/Game/Asset/Terrain/Water/MI_WaterSurface.MI_WaterSurface"
 
-namespace {
-	constexpr float kWorldScale = 1000.f; // 地图1个元素=1000cm
-	constexpr float kHideSurfaceDepth = 0.f; // 相机低于水面这么多cm就隐藏水面mesh(0=一低于水面就隐藏：水面mesh紧贴相机时会进场景深度，后处理判不出视线穿出水面，画面会闪、露出倒影)
+namespace ForeverWaterComponentDetail {
+	constexpr int32 kWaterGridSubdiv = 64; // 每级的格数，和地形的TERRAIN_LOD_GRID_SUBDIV一致(洞的位置按它的1/4算)
+	// 相机离"最高的浪尖/最低的浪谷"超过这么多厘米，近裁切面(离相机10厘米，四角约15~25厘米)就整个在水上/水下，后处理不用逐像素算波浪。
+	constexpr float kNearPlaneMargin = 30.f;
+	constexpr float kWaveTroughRatio = 0.75f; // 浪谷最深约为浪幅的0.7倍(WaterWave.inc)，留一点余量
 }
 
 UForeverWaterFrameworkComponent::UForeverWaterFrameworkComponent() {
@@ -35,82 +38,45 @@ UForeverWaterFrameworkComponent::UForeverWaterFrameworkComponent() {
 	PrimaryComponentTick.TickGroup = TG_PostUpdateWork;
 }
 
-// 水面mesh(还原自原来的地形组件BuildOceanMesh)：整张图一个共享顶点网格，有水的格子把4个角写成各自的水位
-// (相邻格水位不同时共享顶点被后写的覆盖)，河流水面会倾斜所以按面法线面积加权累加成顶点法线。
 void UForeverWaterFrameworkComponent::GenerateWater(Map* inMap) {
 	map = inMap;
 	if (!map) return;
 	AActor* owner = GetOwner();
 	if (!owner) return;
 
+	ForeverWater::SetWaveAmplitude(waveAmplitude);
+	ForeverWater::BuildField(map);
+
 	waterCollection = LoadObject<UMaterialParameterCollection>(nullptr, TEXT(WATER_COLLECTION_PATH));
 	underwaterMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT(WATER_UNDERWATER_PATH));
-
-	auto [width, height] = map->GetSize();
-
-	TArray<FVector> vertices;
-	TArray<FVector2D> uvs;
-	vertices.Reserve((width + 1) * (height + 1));
-	uvs.Reserve((width + 1) * (height + 1));
-	for (int vy = 0; vy <= height; vy++)
-		for (int vx = 0; vx <= width; vx++) {
-			vertices.Add(FVector(vx * kWorldScale, vy * kWorldScale, 0.f));
-			uvs.Add(FVector2D(vx, vy));
-		}
-
-	TArray<int32> triangles;
-	auto vertIdx = [width](int vx, int vy) { return vy * (width + 1) + vx; };
-	for (int y = 0; y < height; y++) {
-		for (int x = 0; x < width; x++) {
-			auto [water, h] = map->GetWater(x, y);
-			if (!water) continue;
-
-			int idxBL = vertIdx(x, y), idxBR = vertIdx(x + 1, y);
-			int idxTL = vertIdx(x, y + 1), idxTR = vertIdx(x + 1, y + 1);
-			vertices[idxBL].Z = h * kWorldScale;
-			vertices[idxBR].Z = h * kWorldScale;
-			vertices[idxTL].Z = h * kWorldScale;
-			vertices[idxTR].Z = h * kWorldScale;
-			triangles.Add(idxBL); triangles.Add(idxTL); triangles.Add(idxTR);
-			triangles.Add(idxBL); triangles.Add(idxTR); triangles.Add(idxBR);
-		}
-	}
-	if (triangles.Num() == 0) return;
-
-	TArray<FVector> normals;
-	normals.SetNumZeroed(vertices.Num());
-	for (int32 t = 0; t < triangles.Num(); t += 3) {
-		const FVector& a = vertices[triangles[t]];
-		const FVector& b = vertices[triangles[t + 1]];
-		const FVector& c = vertices[triangles[t + 2]];
-		FVector faceNormal = FVector::CrossProduct(c - a, b - a);
-		normals[triangles[t]] += faceNormal;
-		normals[triangles[t + 1]] += faceNormal;
-		normals[triangles[t + 2]] += faceNormal;
-	}
-	TArray<FProcMeshTangent> tangents;
-	tangents.SetNumUninitialized(vertices.Num());
-	for (int32 i = 0; i < normals.Num(); i++) {
-		FVector n = normals[i].GetSafeNormal();
-		if (n.IsNearlyZero()) n = FVector::UpVector;
-		normals[i] = n;
-		FVector t = (FVector::ForwardVector - n * FVector::DotProduct(FVector::ForwardVector, n)).GetSafeNormal();
-		if (t.IsNearlyZero()) t = FVector::RightVector;
-		tangents[i] = FProcMeshTangent(t, false);
+	surfaceMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT(WATER_SURFACE_MATERIAL_PATH));
+	if (!surfaceMaterial) {
+		UE_LOG(LogTemp, Error, TEXT("UForeverWaterFrameworkComponent: %s not found (run Tools/Internal/WaterMaterial/build_water_assets.py)."), TEXT(WATER_SURFACE_MATERIAL_PATH));
 	}
 
-	if (!oceanMesh) {
-		oceanMesh = NewObject<UProceduralMeshComponent>(owner, TEXT("OceanMesh"));
-		oceanMesh->SetupAttachment(owner->GetRootComponent());
-		oceanMesh->SetCastShadow(false);
-		oceanMesh->RegisterComponent();
-		owner->AddInstanceComponent(oceanMesh);
+	// 级数和地形一致(地形按地图大小定)，网格等地形第一批LOD提交之后在UpdateLod里建。
+	const auto [width, height] = map->GetSize();
+	int32 numLevels = 1;
+	while (4.f * FMath::Pow(2.f, (float)(numLevels - 1)) < (float)FMath::Max(width, height)) numLevels++;
+	levelMeshes.SetNum(numLevels);
+	for (int32 i = 0; i < numLevels; i++) {
+		if (levelMeshes[i]) continue;
+		UProceduralMeshComponent* mesh = NewObject<UProceduralMeshComponent>(owner, *FString::Printf(TEXT("WaterLod_%d"), i));
+		mesh->SetupAttachment(owner->GetRootComponent());
+		mesh->SetCastShadow(false);
+		mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (surfaceMaterial) mesh->SetMaterial(0, surfaceMaterial); // 材质只设一次(重建网格段不会清掉它)
+		mesh->RegisterComponent();
+		owner->AddInstanceComponent(mesh);
+		levelMeshes[i] = mesh;
 	}
-	oceanMesh->CreateMeshSection(0, vertices, triangles, normals, uvs, TArray<FColor>(), tangents, false);
+	builtPivots.clear();
+	builtFinest = -1;
+}
 
-	UMaterialInterface* base = LoadObject<UMaterialInterface>(nullptr, TEXT(WATER_PLUGIN_MATERIAL_PATH));
-	if (!oceanMaterial && base) oceanMaterial = UMaterialInstanceDynamic::Create(base, this);
-	if (oceanMaterial) oceanMesh->SetMaterial(0, oceanMaterial);
+void UForeverWaterFrameworkComponent::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+	ForeverWater::ClearField();
+	Super::EndPlay(EndPlayReason);
 }
 
 void UForeverWaterFrameworkComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -122,67 +88,259 @@ void UForeverWaterFrameworkComponent::TickComponent(float DeltaTime, ELevelTick 
 	if (const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(GetOwner())) {
 		if (!frameworkActor->IsInitialGenerationDone()) return;
 	}
+	ForeverWater::SetWaveAmplitude(waveAmplitude);
+	UpdateLod();
 	UpdateWaterParameters();
 	CORE_GUARD_END
 }
 
-void UForeverWaterFrameworkComponent::UpdateWaterParameters() {
-	UWorld* world = GetWorld();
-	if (!world) return;
+float UForeverWaterFrameworkComponent::OctavesAt(int32 level, float mapX, float mapY,
+	const vector<pair<pair<int, int>, float>>& pivots) const {
+	// 从最粗的一级往下推：每一级内圈用自己的层数，靠外缘lodMorphBand宽的一圈渐变到粗一级在这个位置的层数，
+	// 所以一级的外边界上的值正好等于粗一级在那里的值，级和级之间是连续的。最粗的一级外面没有东西，用它自己的。
+	const int32 numLevels = (int32)pivots.size();
+	const float band = FMath::Clamp(lodMorphBand, 0.05f, 0.5f);
+	float octaves = 0.f;
+	for (int32 j = numLevels - 1; j >= level; j--) {
+		const float half = pivots[j].second / 2.f;
+		const float own = ForeverWater::OctavesForSpacing(pivots[j].second / ForeverWaterComponentDetail::kWaterGridSubdiv * ForeverWater::kMapUnitCm);
+		if (j == numLevels - 1) { octaves = own; continue; }
+		const float centerX = pivots[j].first.first * half, centerY = pivots[j].first.second * half;
+		const float edge = FMath::Max(FMath::Abs(mapX - centerX), FMath::Abs(mapY - centerY)) / half; // 0=中心，1=外边界
+		const float morph = FMath::Clamp((edge - (1.f - band)) / band, 0.f, 1.f);
+		octaves = own + (octaves - own) * morph;
+	}
+	return octaves;
+}
 
-	// 相机所在格有没有水：决定水下后处理开不开，也给后处理材质提供水面基准高度(只用公式算，不管像素落在哪个格)。
-	float baseLevel = 0.f;
-	bool cameraInWaterCell = false;
-	bool cameraDeepUnderwater = false;
-	if (APlayerCameraManager* cameraManager = UGameplayStatics::GetPlayerCameraManager(world, 0)) {
-		const FVector cameraLocation = cameraManager->GetCameraLocation();
-		const auto mapSize = map->GetSize();
-		const int cellX = FMath::FloorToInt(cameraLocation.X / kWorldScale);
-		const int cellY = FMath::FloorToInt(cameraLocation.Y / kWorldScale);
-		if (cellX >= 0 && cellY >= 0 && cellX < mapSize.first && cellY < mapSize.second
-				&& !ForeverWater::IsBelowTerrain(map, cameraLocation)) { // 相机在地形表面以下(海底隧道里)不算在水里：不开水下后处理，也不隐藏水面
-			const auto [hasWater, level] = map->GetWater(cellX, cellY);
-			if (hasWater) {
-				baseLevel = level * kWorldScale;
-				cameraInWaterCell = true;
-				cameraDeepUnderwater = cameraLocation.Z < baseLevel - kHideSurfaceDepth;
+void UForeverWaterFrameworkComponent::BuildLevel(int32 level, const vector<pair<pair<int, int>, float>>& pivots, int32 finest) {
+	using namespace ForeverWaterComponentDetail;
+	UProceduralMeshComponent* mesh = levelMeshes.IsValidIndex(level) ? levelMeshes[level].Get() : nullptr;
+	if (!mesh) return;
+	const int32 numLevels = (int32)pivots.size();
+	const int32 n = kWaterGridSubdiv;
+	const double size = pivots[level].second;
+	const double half = size / 2.0;
+	const double spacing = size / n;
+	const double originX = (pivots[level].first.first - 1) * half, originY = (pivots[level].first.second - 1) * half;
+
+	// 给细一级留的洞(格子下标范围)：最细画的那一级不留洞。
+	int32 holeX = -1, holeY = -1;
+	if (level > finest) {
+		holeX = (pivots[level - 1].first.first + 1 - pivots[level].first.first * 2) * (n / 4);
+		holeY = (pivots[level - 1].first.second + 1 - pivots[level].first.second * 2) * (n / 4);
+	}
+
+	// 外边界上的顶点要和外面那一级的网格对齐(不留T形接缝)：这条边同时也是第level..m级的外边界时，外面是第m+1级，
+	// 把顶点沿边吸附到第m+1级的网格点上。吸附以后边界上每个顶点都和外面那一级的某个顶点重合，位置、浪幅、层数都由位置决定，
+	// 两边算出来的水面高度完全一样。返回外面那一级的网格间距(element)，0=不用吸附(最外一级/地图边)。
+	auto outerSpacing = [&](bool vertical, double line, double along) -> double {
+		int32 coarsest = level;
+		for (int32 j = level + 1; j < numLevels; j++) {
+			const double h = pivots[j].second / 2.0;
+			const double lo = (vertical ? pivots[j].first.first - 1 : pivots[j].first.second - 1) * h;
+			const double hi = lo + pivots[j].second;
+			if (line != lo && line != hi) break;
+			coarsest = j;
+		}
+		if (coarsest + 1 >= numLevels) return 0.0;
+		return pivots[coarsest + 1].second / n;
+	};
+
+	TArray<FVector> vertices;
+	TArray<FVector2D> uvs;
+	vertices.SetNumUninitialized((n + 1) * (n + 1));
+	uvs.SetNumUninitialized((n + 1) * (n + 1));
+	for (int32 iy = 0; iy <= n; iy++) {
+		for (int32 ix = 0; ix <= n; ix++) {
+			double mapX = originX + ix * spacing, mapY = originY + iy * spacing;
+			const bool onVertical = ix == 0 || ix == n, onHorizontal = iy == 0 || iy == n;
+			double snappedX = mapX, snappedY = mapY;
+			if (onVertical) {
+				const double outer = outerSpacing(true, mapX, mapY);
+				if (outer > 0.0) snappedY = FMath::RoundToDouble(mapY / outer) * outer;
 			}
+			if (onHorizontal) {
+				const double outer = outerSpacing(false, mapY, mapX);
+				if (outer > 0.0) snappedX = FMath::RoundToDouble(mapX / outer) * outer;
+			}
+			// 角上的顶点两条边都要对齐；角的坐标是半边长的整数倍，一般本来就在外面那级的网格点上。
+			if (onVertical && onHorizontal) { snappedX = mapX; snappedY = mapY; }
+			mapX = snappedX; mapY = snappedY;
+			float baseZ = 0.f, amplitude = 0.f;
+			ForeverWater::SampleField((float)mapX, (float)mapY, baseZ, amplitude);
+			const int32 index = iy * (n + 1) + ix;
+			vertices[index] = FVector(mapX * ForeverWater::kMapUnitCm, mapY * ForeverWater::kMapUnitCm, baseZ);
+			// UV0=(浪幅系数, 浪的层数)：材质的顶点着色器按它们算波浪。用浮点UV不用8位顶点色，和后处理的结果才对得上。
+			uvs[index] = FVector2D(amplitude, OctavesAt(level, (float)mapX, (float)mapY, pivots));
 		}
 	}
 
-	// 相机低于水面时隐藏水面mesh：水下看水面由PP_Underwater按菲涅尔自己画，不要mesh自带的SSR反射。
-	// 隐藏用"相对缩放缩到1e-6"而不是SetVisibility：SetVisibility会MarkRenderStateDirty重建这张整图大小的mesh的渲染代理，
-	// 相机在水面附近上下来回时每次切换都卡一下(帧率暴跌)，而且重建要跨帧，隐藏会比相机入水晚；改缩放只更新变换，当帧生效。
-	if (oceanMesh && cameraDeepUnderwater != bOceanHidden) {
-		bOceanHidden = cameraDeepUnderwater;
-		oceanMesh->SetRelativeScale3D(bOceanHidden ? FVector(1e-6) : FVector::OneVector);
+	// 只给有水的格子出三角形。对角线方向固定(左下-右上)，水下后处理按同一套三角形算水面。
+	const int32 cellElements = FMath::Max(1, FMath::RoundToInt32(spacing)); // 一格跨几个地形格(L5起大于1)
+	auto cellHasWater = [&](int32 ix, int32 iy) {
+		const double x0 = originX + ix * spacing, y0 = originY + iy * spacing;
+		if (cellElements <= 1) return ForeverWater::CellHasWater(FMath::FloorToInt32(x0 + spacing * 0.5), FMath::FloorToInt32(y0 + spacing * 0.5));
+		for (int32 ey = 0; ey < cellElements; ey++) {
+			for (int32 ex = 0; ex < cellElements; ex++) {
+				if (ForeverWater::CellHasWater(FMath::FloorToInt32(x0) + ex, FMath::FloorToInt32(y0) + ey)) return true;
+			}
+		}
+		return false;
+	};
+	TArray<int32> triangles;
+	triangles.Reserve(n * n * 6);
+	auto addTriangle = [&](int32 a, int32 b, int32 c) {
+		// 吸附后可能有两个顶点重合，退化的三角形不要。
+		if (vertices[a].Equals(vertices[b], 0.01) || vertices[b].Equals(vertices[c], 0.01) || vertices[a].Equals(vertices[c], 0.01)) return;
+		triangles.Add(a); triangles.Add(b); triangles.Add(c);
+	};
+	for (int32 iy = 0; iy < n; iy++) {
+		for (int32 ix = 0; ix < n; ix++) {
+			if (holeX >= 0 && ix >= holeX && ix < holeX + n / 2 && iy >= holeY && iy < holeY + n / 2) continue;
+			if (!cellHasWater(ix, iy)) continue;
+			const int32 bottomLeft = iy * (n + 1) + ix, bottomRight = bottomLeft + 1;
+			const int32 topLeft = bottomLeft + (n + 1), topRight = topLeft + 1;
+			addTriangle(bottomLeft, topLeft, topRight);
+			addTriangle(bottomLeft, topRight, bottomRight);
+		}
+	}
+
+	if (triangles.Num() == 0) {
+		mesh->ClearAllMeshSections();
+		return;
+	}
+	TArray<FVector> normals;
+	TArray<FProcMeshTangent> tangents;
+	normals.Init(FVector::UpVector, vertices.Num());
+	tangents.Init(FProcMeshTangent(FVector::ForwardVector, false), vertices.Num());
+	mesh->CreateMeshSection(0, vertices, triangles, normals, uvs, TArray<FColor>(), tangents, false);
+}
+
+void UForeverWaterFrameworkComponent::UpdateLod() {
+	const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(GetOwner());
+	const UForeverTerrainFrameworkComponent* terrain = frameworkActor ? frameworkActor->GetTerrainFramework() : nullptr;
+	if (!terrain || !terrain->IsLodBuilt()) return;
+	const vector<pair<pair<int, int>, float>>& pivots = terrain->GetLodPivots();
+	const int32 numLevels = FMath::Min((int32)pivots.size(), levelMeshes.Num());
+	if (numLevels <= 0) return;
+
+	// 最细画到第几级：相机离水面越高，越细的级越不画。往下降时带迟滞。
+	int32 finest = FMath::Max(builtFinest, 0);
+	if (const APlayerCameraManager* camera = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0)) {
+		const FVector location = camera->GetCameraLocation();
+		float baseZ = 0.f, amplitude = 0.f;
+		ForeverWater::SampleField(location.X / ForeverWater::kMapUnitCm, location.Y / ForeverWater::kMapUnitCm, baseZ, amplitude);
+		const float heightAbove = location.Z - baseZ;
+		const int32 maxFinest = FMath::Clamp(lodMaxFinestLevel, 0, numLevels - 1);
+		finest = FMath::Min(finest, maxFinest);
+		while (finest < maxFinest && heightAbove > lodSkipBaseHeight * FMath::Pow(2.f, (float)finest)) finest++;
+		while (finest > 0 && heightAbove < lodSkipBaseHeight * FMath::Pow(2.f, (float)(finest - 1)) * (1.f - lodSkipHysteresis)) finest--;
+	}
+
+	// 哪几级要重建：一级的网格取决于自己和所有更粗的级的中心(层数渐变、边界吸附)，以及细一级的中心(洞)。
+	// 所以最粗的那个变了的级及其以下、再加上它粗一级，都重建；"最细画到第几级"变了就全部重建。
+	int32 highestChanged = -1;
+	if ((int32)builtPivots.size() != numLevels || finest != builtFinest) highestChanged = numLevels - 1;
+	else {
+		for (int32 i = numLevels - 1; i >= 0; i--) {
+			if (builtPivots[i] != pivots[i].first) { highestChanged = i; break; }
+		}
+	}
+	if (highestChanged < 0) return;
+	const int32 top = FMath::Min(highestChanged + 1, numLevels - 1);
+	for (int32 i = top; i >= 0; i--) {
+		UProceduralMeshComponent* mesh = levelMeshes[i].Get();
+		if (!mesh) continue;
+		if (i < finest) {
+			mesh->SetVisibility(false);
+			continue;
+		}
+		BuildLevel(i, pivots, finest);
+		mesh->SetVisibility(true);
+	}
+	builtPivots.resize(numLevels);
+	for (int32 i = 0; i < numLevels; i++) builtPivots[i] = pivots[i].first;
+	builtFinest = finest;
+}
+
+void UForeverWaterFrameworkComponent::UpdateWaterParameters() {
+	using namespace ForeverWaterComponentDetail;
+	UWorld* world = GetWorld();
+	if (!world) return;
+	const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(GetOwner());
+	UForeverSkyFrameworkComponent* sky = frameworkActor ? frameworkActor->GetSkyFramework() : nullptr;
+	const UForeverTerrainFrameworkComponent* terrain = frameworkActor ? frameworkActor->GetTerrainFramework() : nullptr;
+
+	// 相机所在格有没有水：决定水下后处理开不开；所在格4个角的基准水位和浪幅给后处理(它按同一个双线性插值+同一套三角形算水面)。
+	// mode：0=相机肯定在水面以上(或不在水里)，后处理关掉；1=近裁切面肯定整个在水下，不用算波浪；2=水面穿过近裁切面，逐像素算。
+	int32 mode = 0;
+	float baseAtCamera = -1.0e9f;
+	float flatLevel = -1.0e9f; // 相机所在格的水位(不含角点插值)，船尾浪花的材质还在用
+	FLinearColor cornerLevels(0.f, 0.f, 0.f, 0.f), cornerAmplitudes(0.f, 0.f, 0.f, 0.f);
+	FLinearColor cell(0.f, 0.f, ForeverWater::kMapUnitCm / 16.f, ForeverWater::kFullIterations);
+	if (APlayerCameraManager* cameraManager = UGameplayStatics::GetPlayerCameraManager(world, 0)) {
+		const FVector cameraLocation = cameraManager->GetCameraLocation();
+		const float mapX = cameraLocation.X / ForeverWater::kMapUnitCm, mapY = cameraLocation.Y / ForeverWater::kMapUnitCm;
+		const int32 cellX = FMath::FloorToInt32(mapX), cellY = FMath::FloorToInt32(mapY);
+		// 相机在地形表面以下(海底隧道里)不算在水里：不开水下后处理。
+		if (ForeverWater::CellHasWater(cellX, cellY) && !ForeverWater::IsBelowTerrain(map, cameraLocation)) {
+			cornerLevels = FLinearColor(ForeverWater::CornerLevel(cellX, cellY), ForeverWater::CornerLevel(cellX + 1, cellY),
+				ForeverWater::CornerLevel(cellX, cellY + 1), ForeverWater::CornerLevel(cellX + 1, cellY + 1));
+			cornerAmplitudes = FLinearColor(ForeverWater::CornerAmplitude(cellX, cellY), ForeverWater::CornerAmplitude(cellX + 1, cellY),
+				ForeverWater::CornerAmplitude(cellX, cellY + 1), ForeverWater::CornerAmplitude(cellX + 1, cellY + 1)) * waveAmplitude;
+			float amplitudeFactor = 0.f;
+			ForeverWater::SampleField(mapX, mapY, baseAtCamera, amplitudeFactor);
+			flatLevel = map->GetWater(cellX, cellY).second * ForeverWater::kMapUnitCm;
+			const float maxAmplitude = FMath::Max(FMath::Max(cornerAmplitudes.R, cornerAmplitudes.G), FMath::Max(cornerAmplitudes.B, cornerAmplitudes.A));
+			const float maxLevel = FMath::Max(FMath::Max(cornerLevels.R, cornerLevels.G), FMath::Max(cornerLevels.B, cornerLevels.A));
+			const float minLevel = FMath::Min(FMath::Min(cornerLevels.R, cornerLevels.G), FMath::Min(cornerLevels.B, cornerLevels.A));
+			if (cameraLocation.Z > maxLevel + maxAmplitude + kNearPlaneMargin) mode = 0;
+			else if (cameraLocation.Z < minLevel - maxAmplitude * kWaveTroughRatio - kNearPlaneMargin) mode = 1;
+			else mode = 2;
+
+			// 相机所在的那一级网格的格距和浪的层数(后处理照着同一套三角形算)：最细画的那级里通常就是L0的内圈。
+			if (terrain && terrain->IsLodBuilt() && builtFinest >= 0) {
+				const vector<pair<pair<int, int>, float>>& pivots = terrain->GetLodPivots();
+				for (int32 i = builtFinest; i < (int32)pivots.size(); i++) {
+					const float half = pivots[i].second / 2.f;
+					const float centerX = pivots[i].first.first * half, centerY = pivots[i].first.second * half;
+					if (FMath::Abs(mapX - centerX) > half || FMath::Abs(mapY - centerY) > half) continue;
+					cell.B = pivots[i].second / kWaterGridSubdiv * ForeverWater::kMapUnitCm;
+					cell.A = OctavesAt(i, mapX, mapY, pivots);
+					break;
+				}
+			}
+			cell.R = cellX * ForeverWater::kMapUnitCm;
+			cell.G = cellY * ForeverWater::kMapUnitCm;
+		}
 	}
 
 	if (waterCollection) {
 		if (UMaterialParameterCollectionInstance* instance = world->GetParameterCollectionInstance(waterCollection)) {
 			bool ok = instance->SetScalarParameterValue(TEXT("WaterTime"), world->GetTimeSeconds());
-			// 水下雾亮度的基准(场景辐亮度，单位同光照度)：阳光照亮的白色漫反射面的辐亮度≈照度*0.5/π。雾色(显示比例c)乘它，
-			// 雾就和"阳光下的海底"保持固定亮度比，和曝光无关；夜里照度低，水下自然变暗。后处理里再乘PreExposure换到预曝光空间。
-			const AForeverFrameworkActor* lightActor = Cast<AForeverFrameworkActor>(GetOwner());
-			const UForeverSkyFrameworkComponent* lightSky = lightActor ? lightActor->GetSkyFramework() : nullptr;
-			// 夜里再乘nightUnderwaterScale(按白天系数过渡)：自动曝光在这个后处理之后才算，不压的话夜里的水色仍被曝光拉成和白天一样亮。
-			const float nightScale = lightSky ? FMath::Lerp(nightUnderwaterScale, 1.f, lightSky->GetDayFactor()) : 1.f;
-			const float referenceRadiance = lightSky ? lightSky->GetCurrentLightLux() * 0.5f / UE_PI * nightScale : 10000.f;
-			ok &= instance->SetScalarParameterValue(TEXT("WaterLightScale"), referenceRadiance);
-			// 相机所在格没水时把水面基准高度设成极低(-1e9)：后处理判据"视线起点低于水面"永远不成立，
-			// 不会拿着上一次进过的水格的旧水位，在没水格的地下区域也画出水下效果(权重极小的预热阶段同理)。
-			ok &= instance->SetScalarParameterValue(TEXT("WaterBaseLevel"), cameraInWaterCell ? baseLevel : -1.0e9f);
+			ok &= instance->SetScalarParameterValue(TEXT("WaterBaseLevel"), flatLevel);
+			ok &= instance->SetScalarParameterValue(TEXT("WaveAmplitude"), waveAmplitude);
+			ok &= instance->SetVectorParameterValue(TEXT("WaterCornerLevels"), cornerLevels);
+			ok &= instance->SetVectorParameterValue(TEXT("WaterCornerAmplitudes"), cornerAmplitudes);
+			ok &= instance->SetVectorParameterValue(TEXT("WaterCell"), cell);
+			ok &= instance->SetVectorParameterValue(TEXT("WaterState"), FLinearColor((float)mode, baseAtCamera, (float)debugMode, 0.f));
+			// 水体散射的亮度=散射颜色×落到水面的照度/π，单位和场景里别的物体一样，所以水下和岸上受同一套曝光控制，
+			// 白天黑夜、月夜、阴天、黄昏都自己跟着变。太阳/月光和天光由材质直接读引擎这一帧的值，这里只补上环境光那盏灯。
+			const FLinearColor light = sky ? sky->GetAmbientIlluminance() : FLinearColor::Black;
+			ok &= instance->SetVectorParameterValue(TEXT("WaterLight"), light);
+			ok &= instance->SetVectorParameterValue(TEXT("WaterScatter"), scatterColor);
+			ok &= instance->SetVectorParameterValue(TEXT("WaterAbsorption"), absorption);
+			ok &= instance->SetVectorParameterValue(TEXT("WaterFog"), FLinearColor(fogDensity, depthDarkening, lookContrast, 0.f));
 			if (!ok && !bCollectionWarned) {
 				bCollectionWarned = true;
-				UE_LOG(LogTemp, Warning, TEXT("UForeverWaterFrameworkComponent: MPC_Water lacks WaterTime/WaterBaseLevel/WaterLightScale (rerun Tools/Internal/WaterMaterial/build_water_assets.py)."));
+				UE_LOG(LogTemp, Warning, TEXT("UForeverWaterFrameworkComponent: MPC_Water lacks some parameters (rerun Tools/Internal/WaterMaterial/build_water_assets.py)."));
 			}
 		}
 	}
 
 	// 水下后处理：挂在天空组件的PostProcessVolume上，权重0/1，权重0时引擎整个跳过这个后处理。
 	if (underwaterMaterial) {
-		const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(GetOwner());
-		UForeverSkyFrameworkComponent* sky = frameworkActor ? frameworkActor->GetSkyFramework() : nullptr;
 		APostProcessVolume* volume = sky ? sky->GetPostProcessVolume() : nullptr;
 		if (volume) {
 			FPostProcessSettings& settings = volume->Settings;
@@ -201,7 +359,7 @@ void UForeverWaterFrameworkComponent::UpdateWaterParameters() {
 				bUnderwaterShaderReady = true;
 #endif
 			}
-			const float weight = cameraInWaterCell ? 1.f : (bUnderwaterShaderReady ? 0.f : 0.001f);
+			const float weight = mode != 0 ? 1.f : (bUnderwaterShaderReady ? 0.f : 0.001f);
 			if (weight != underwaterWeight) {
 				for (FWeightedBlendable& blendable : settings.WeightedBlendables.Array) {
 					if (blendable.Object == underwaterMaterial) blendable.Weight = weight;

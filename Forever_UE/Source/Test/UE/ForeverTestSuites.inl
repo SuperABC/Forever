@@ -31,6 +31,53 @@ void UForeverTestSubsystem::RunComponentsSuite()
 	Check(CitizenActors <= 64, TEXT("components: streamed citizen actors stay bounded"), FString::FromInt(CitizenActors));
 	Check(DirectionalLights == 0 || MovableLights == DirectionalLights, TEXT("components: every directional light is Movable"),
 		FString::Printf(TEXT("%d of %d"), MovableLights, DirectionalLights));
+
+	// 水面(Water/WaterQuery.h)：水面高度=基准水位+浪幅×波浪。对地图通用的性质：贴着陆地的角点浪幅是0(浪不从岸上穿出来)；
+	// 水面在相邻两个有水格的公共边两侧是连续的(基准水位和浪幅都按角点双线性插值)；波浪的值有界，层数为0时是平的。
+	if (Map* WaterMap = Actor->GetMap()) {
+		const auto [MapWidth, MapHeight] = WaterMap->GetSize();
+		float Dummy0 = 0.f, Dummy1 = 0.f;
+		ForeverWater::QuerySurface(WaterMap, FVector::ZeroVector, 0.0, Dummy0, Dummy1); // 没建水面场的话(无界面跑)在这里建
+		int32 ShoreCorners = 0, ShoreWithWaves = 0, Borders = 0, Jumps = 0;
+		float WorstJump = 0.f;
+		const double Seconds = 12.34;
+		for (int32 Y = 0; Y < MapHeight; Y++) {
+			for (int32 X = 0; X < MapWidth; X++) {
+				if (ForeverWater::CellHasWater(X, Y)) {
+					// 和右边、上边的有水格比公共边两侧(各离边0.01厘米)的水面高度
+					for (int32 Side = 0; Side < 2; Side++) {
+						const int32 NX = X + (Side == 0 ? 1 : 0), NY = Y + (Side == 0 ? 0 : 1);
+						if (!ForeverWater::CellHasWater(NX, NY) || Borders >= 4000) continue;
+						const FVector Mid((Side == 0 ? X + 1.f : X + 0.37f) * ForeverWater::kMapUnitCm, (Side == 0 ? Y + 0.37f : Y + 1.f) * ForeverWater::kMapUnitCm, 0.f);
+						const FVector Offset = Side == 0 ? FVector(0.01f, 0, 0) : FVector(0, 0.01f, 0);
+						float SurfaceA = 0.f, SurfaceB = 0.f, Bed = 0.f;
+						if (!ForeverWater::QuerySurface(WaterMap, Mid - Offset, Seconds, SurfaceA, Bed) || !ForeverWater::QuerySurface(WaterMap, Mid + Offset, Seconds, SurfaceB, Bed)) continue;
+						Borders++;
+						WorstJump = FMath::Max(WorstJump, FMath::Abs(SurfaceA - SurfaceB));
+						if (FMath::Abs(SurfaceA - SurfaceB) > 0.5f) Jumps++;
+					}
+					continue;
+				}
+				// 陆地格的4个角：都贴着陆地
+				for (int32 Corner = 0; Corner < 4; Corner++) {
+					ShoreCorners++;
+					if (ForeverWater::CornerAmplitude(X + (Corner & 1), Y + (Corner >> 1)) > 0.f) ShoreWithWaves++;
+				}
+			}
+		}
+		Check(ShoreWithWaves == 0, TEXT("components: water has no waves at corners touching land"), FString::Printf(TEXT("%d of %d"), ShoreWithWaves, ShoreCorners));
+		Check(Jumps == 0, TEXT("components: water surface is continuous across cell borders"),
+			FString::Printf(TEXT("%d of %d borders jump, worst %.3f cm"), Jumps, Borders, WorstJump));
+		float WaveMin = 0.f, WaveMax = 0.f;
+		for (int32 Sample = 0; Sample < 20000; Sample++) {
+			const float Wave = ForeverWater::WaveHeight(Sample * 137.31f, Sample * 71.77f, Sample * 0.213f);
+			WaveMin = FMath::Min(WaveMin, Wave);
+			WaveMax = FMath::Max(WaveMax, Wave);
+		}
+		Check(WaveMin > -1.2f && WaveMax < 1.2f && WaveMax > 0.2f && WaveMin < -0.1f, TEXT("components: wave height stays in its unit range"), FString::Printf(TEXT("%.3f..%.3f"), WaveMin, WaveMax));
+		Check(ForeverWater::WaveHeight(1234.f, 5678.f, 9.f, 0.f) == 0.f, TEXT("components: zero wave octaves means flat water"));
+		Metric(TEXT("components.water_borders_checked"), Borders);
+	}
 	// UE导航系统已禁用，全部寻路走Core导航图。
 	Check(UNavigationSystemV1::GetCurrent(World) == nullptr, TEXT("components: UE NavigationSystem is disabled"));
 	APlayerController* Controller = World->GetFirstPlayerController();

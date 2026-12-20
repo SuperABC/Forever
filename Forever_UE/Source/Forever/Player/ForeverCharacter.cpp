@@ -601,19 +601,32 @@ void AForeverCharacter::UpdateWaterState(float DeltaTime)
 			SetDiving(false);
 		}
 
+		// 跟着浪面起伏是直接挪胶囊体(带碰撞扫掠)，不写进移动组件的速度：速度只表示玩家自己的运动，
+		// 动画蓝图按速度大小在踩水/游动间切，浪带着人上下不能算进去(否则原地踩水也会被切成游动姿势)。
+		auto followSurface = [this, movement, floatZ, centerZ]() {
+			FHitResult hit;
+			movement->SafeMoveUpdatedComponent(FVector(0., 0., floatZ - centerZ), GetActorQuat(), true, hit);
+		};
 		if (bDiveState) {
 			if (bSwimUpHeld) AddMovementInput(FVector::UpVector, 1.f);
 			FVector velocity = movement->Velocity;
 			// 没有任何输入时按swimBuoyancySpeed上浮(默认0=原地悬停，不自动上浮)。
 			if (swimBuoyancySpeed > 0.f && !bHasInput && !bSwimUpHeld && centerZ < floatZ) velocity.Z = FMath::Max(velocity.Z, swimBuoyancySpeed);
-			// 不能浮出水面太多：向上的速度不超过"到浮起位置的距离/帧时间"。
-			velocity.Z = FMath::Min(velocity.Z, (floatZ - centerZ) / FMath::Max(DeltaTime, UE_KINDA_SMALL_NUMBER));
+			if (centerZ > floatZ) {
+				// 浪面降到人下面：被浪带下去，自己不能再往上。
+				velocity.Z = FMath::Min(velocity.Z, 0.f);
+				followSurface();
+			} else {
+				// 不能浮出水面太多：向上的速度不超过"到浮起位置的距离/帧时间"。
+				velocity.Z = FMath::Min(velocity.Z, (floatZ - centerZ) / FMath::Max(DeltaTime, UE_KINDA_SMALL_NUMBER));
+			}
 			movement->Velocity = velocity;
 		} else {
-			// 游泳：竖直方向一帧内到浮起位置(不会下潜，不做平滑，姿势切换时高度直接跳到位)。
+			// 游泳：一直贴在浮起位置(不会下潜，不做平滑，姿势切换时高度直接跳到位)，竖直速度为0。
 			FVector velocity = movement->Velocity;
-			velocity.Z = (floatZ - centerZ) / FMath::Max(DeltaTime, UE_KINDA_SMALL_NUMBER);
+			velocity.Z = 0.f;
 			movement->Velocity = velocity;
+			followSurface();
 		}
 	}
 

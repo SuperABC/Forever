@@ -121,7 +121,7 @@ UE这边照常读`SampleHeight`。hatch只用来挖洞。
 
 ## 水面
 
-水面已移到`ForeverWaterFrameworkComponent`（分级细分+波浪+水下后处理，见其.md），本组件不再生成水面mesh，只向它提供LOD pivot。
+水面在`ForeverWaterFrameworkComponent`（分级网格+波浪+水下后处理，见其.md），本组件不生成水面mesh，只通过`GetLodPivots()`/`IsLodBuilt()`向它提供各级LOD的中心：水面网格的级数、大小、中心都和地形一致，"最细画到第几级"它自己按相机离水面的高度定。
 
 ## 依赖关系
 

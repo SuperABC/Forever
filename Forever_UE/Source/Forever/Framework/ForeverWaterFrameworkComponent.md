@@ -1,21 +1,80 @@
 # ForeverWaterFrameworkComponent
 
-水面mesh + 水下后处理开关。mesh构造还原自原来的地形组件`BuildOceanMesh`；分级细分(LOD)版本因性能差已移除（git历史里没有提交，需要时参照`WaterWave.md`的设计重写）。
+分级水面网格 + 每帧驱动 `MPC_Water` + 水下后处理的开关。水面的形状(基准水位、浪幅、波浪)见 `Source/Forever/Water/WaterWave.md`，
+材质见 `Tools/Internal/WaterMaterial/README.md`。2026-12-20 重做(原来是整张图一个平的网格)。
 
-## 水面mesh
-- `GenerateWater(map)`（由`AForeverFrameworkActor`在地形生成后调用一次）：整张图一个`ProceduralMeshComponent`（`OceanMesh`），共享顶点网格`(w+1)*(h+1)`，`map->GetWater(x,y).first`的格子写4个角Z=水位×1000（相邻格水位不同时后写覆盖），河流水面会倾斜，所以法线按面法线面积加权累加到顶点。无碰撞、不投影。
-- 材质：引擎Water插件的`Water_Material_CustomMesh`（`LoadObject`+`MaterialInstanceDynamic`）。`Content/Asset/Terrain/Water/M_WaterSurface`是之前自建的水面材质，当前**不使用**。
+## 水面网格(照地形的 LOD)
 
-## 每帧（`UpdateWaterParameters`）
-- **相机在地形表面以下(海底隧道里)不算在水里**(`ForeverWater::IsBelowTerrain`，`Map::SampleHeight`含1/16细化高度)：不开水下后处理、不隐藏水面，和玩家游泳判定同一规则。
-- 写`MPC_Water`：`WaterTime`、`WaterBaseLevel`（相机所在地形格水位×1000；所在格没水或相机在地形以下时写-1e9，让后处理判据永不成立，避免没水格的地下区域沿用旧水位出水下效果）。
-- 相机所在地形格有水（`GetWater`，带范围保护）→ `PP_Underwater`的blendable权重1，否则0（挂在Sky组件的PostProcessVolume上，`GetPostProcessVolume()`）。
-- 相机在所在格水面下（`kHideSurfaceDepth`=0）时把`oceanMesh`的相对缩放缩到1e-6（不用SetVisibility：它会重建整图mesh的渲染代理，相机在水面附近来回时严重掉帧且晚一帧）：水下看水面由后处理自己画，避免mesh自带的SSR反射。相机在水面上方时mesh始终显示（半水面画面从水上看水下正常）；曾取30cm，结果相机刚没入水面时mesh进场景深度、后处理的"穿出水面"判断和mesh深度打架导致闪烁、露出mesh的倒影，所以改成0。
-- 后处理判据：视线在近裁切面上的起点在水面下才加效果（见`Tools/Internal/WaterMaterial/README.md`）。
-- **夜里水下变暗**(2026-12-17)：`WaterLightScale`=当前光照度(太阳或月光+环境光)×0.5/π×`Lerp(nightUnderwaterScale, 1, 白天系数)`。
-  引擎的自动曝光直方图在`BL_SceneColorBeforeBloom`后处理材质**之后**统计(PostProcessing.cpp：材质链输出再降采样喂直方图)，
-  所以白天放大多少都会被曝光拉回中灰；夜里水色乘着固定的FogRefScale×WaterColorScale(600倍)仍远高于夜间曝光下限(EV3)，
-  也被拉成和白天一样亮。夜里乘`nightUnderwaterScale`(默认0.025)后落到下限附近，和岸上一样暗；月夜光照度里含月光，会亮一些。PIE里调。
+- 级数、每级大小、中心都和地形一致：每级 64×64 格，第 i 级边长 `4·2^i` 个地形格(L0 每段 62.5cm)，中心直接读
+  `UForeverTerrainFrameworkComponent::GetLodPivots()`。每级一个 `UProceduralMeshComponent`(`WaterLod_i`)，不碰撞、不投影。
+- 水面法线不在顶点着色器里算，由材质像素着色器逐像素算(见 Tools README)；网格只管轮廓。
+- **顶点只存基准水位，波浪在材质的顶点着色器里算**，所以只有中心挪动时才重建网格，不是每帧。`UV0=(浪幅系数, 浪的层数)`，
+  用浮点 UV 不用 8 位顶点色：和后处理算的水面才对得上。
+- 只给有水的格子出三角形(L5 起一格跨多个地形格，其中有一个有水就出)。**对角线方向固定(左下-右上)**，后处理按同一套三角形算水面。
+- **最细画到第几级**按相机离水面的高度定(`lodSkipBaseHeight`×2^i，带迟滞；地形看的是离地高度，海上离海底远，不能直接用地形的)。
+- **哪几级重建**(`UpdateLod`)：一级的网格取决于自己和所有更粗的级的中心(层数渐变、边界吸附)，以及细一级的中心(洞)。
+  所以最粗的那个变了的级及其以下、再加上它粗一级都重建；"最细画到第几级"变了就全部重建。
+- 重建在游戏线程同步做：一级只有 4225 个顶点，计算是查水面场和几次乘加(远小于地形那种采样高度、裁洞)，开销主要是
+  `CreateMeshSection` 本身，那一步本来就只能在游戏线程。所以没有照地形放后台线程。
 
-## 波浪
-`Water/WaterWave.inc`现在恒返回0（水面是平的），C++（`QueryWater`）和后处理里的水面高度都因此是`WaterBaseLevel`本身。要恢复波浪：改回`.inc`末尾的返回式并重跑`build_water_assets.py`，且水面材质需要有对应WPO（当前插件材质没有）。
+### 级间接缝
+
+外边界上的顶点沿边**吸附**到外面那一级的网格点上(`BuildLevel` 的 `outerSpacing`)：这条边同时也是第 level..m 级的外边界时，外面是第 m+1 级。
+吸附以后边界上每个顶点都和外面那一级的某个顶点重合，位置、浪幅、层数都只由位置决定，两边算出来的水面高度完全一样，没有 T 形接缝，
+不用裙边，也不用在着色器里取相邻顶点平均。吸附后重合的顶点产生的退化三角形丢掉。角上的顶点不吸附(角的坐标是半边长的整数倍，
+一般本来就在外面那级的网格点上；连续 5 级以上的外边界都重合在同一侧时角上可能差一个顶点，没处理)。
+
+### 浪按 LOD 级数减淡
+
+每一级按自己的网格间距定画到第几层浪(`ForeverWater::OctavesForSpacing`，一层浪的波长至少跨 3 段网格，明暗由材质逐像素法线负责)：L0 全部 12 层、L1 约 9.0、L2 约 4.9、
+L3 约 0.7、L4 起 0(没有几何浪，约 160 米外)。`OctavesAt`：每级内圈用自己的层数，靠外缘 `lodMorphBand`(默认 1/4 半边长，8 格)的一圈渐变到
+粗一级在该处的层数，外边界上的值正好等于粗一级的值，级和级之间连续。没有按距离切的线。
+
+代价：各级中心挪动时，换了级的那一圈水面的细浪会变一次(和地形换级同理)。
+
+## 每帧参数(`UpdateWaterParameters`，写 `MPC_Water`)
+
+- `WaterTime`、`WaveAmplitude`；`WaterBaseLevel`=相机所在格的平水位(不在水里时 -1e9)，船尾浪花材质 `M_BoatWake` 还在用。
+- 相机所在地形格 4 个角的基准水位和浪幅(`WaterCornerLevels/Amplitudes`)、格子原点和相机处网格的格距/层数(`WaterCell`)：
+  后处理用它们按"同一个双线性插值 + 同一套三角形"算出和网格完全相同的水面。
+- `WaterState.x`(mode)：0=相机在水面以上至少"最大浪幅+30cm"(或不在水里/在地形以下的隧道里)，**后处理权重 0，整个不跑**；
+  1=近裁切面肯定整个在水下，后处理不算波浪；2=水面穿过近裁切面，逐像素算。`y`=相机处的基准水位，`z`=`debugMode`。
+- 调试：`debugMode` 5=水面不叠纹理浪，6=纹理浪按原强度叠(正常是按 `Detail Normal Strength` 叠)。
+- 光学参数：`scatterColor`(水体散射颜色)、`absorption`、`fogDensity`、`depthDarkening`、`lookContrast`，都是组件属性，PIE 里直接调。
+- `WaterLight`=环境光那盏灯的照度(`UForeverSkyFrameworkComponent::GetAmbientIlluminance`)。太阳/月光和天光由材质直接读引擎这一帧的值，
+  所以水下亮度和岸上物体受同一套光照、同一套曝光，昼夜、月光、阴天、黄昏都自己跟着变，没有任何手调的倍数或夜间系数。
+
+## 半水面和水下看水面
+
+- 水面材质是双面的(背面法线默认最多 12 层，否则透过水面看到的画面全是噪点；细碎的折射扰动靠纹理浪，见 Tools README 的三个 Underside 参数)，**网格一直显示**(以前相机一入水就把网格缩没、由后处理自己按平面画水面)。从水下看到的是网格的背面，
+  半水面时上半屏是水面材质、下半屏是后处理的水雾，分界就是网格被近裁切面切出来的那条线。
+- 后处理判断"视线起点(近裁切面上的点)在不在水下"时，算的是起点所在那个网格小三角形 3 个顶点的水面高度的平面插值——
+  和光栅化出来的网格是同一个面，所以分界和网格边缘重合，和网格疏密无关(2026-12-20 用调试显示 2 对过，平水面和有浪都对齐)。
+- 后处理只做水雾：水中路径=起点到场景深度(场景深度里有水面背面，朝上看时路径自然截到水面)。
+
+## 已知限制
+
+- `QuerySurface` 一律按 12 层浪算，L0 网格也是 12 层，两者一致；离相机远的船/人脚下的网格画的层数少，差几厘米。
+- 水面明暗来自材质的逐像素法线(最多 36 层)，锐利程度和远处闪烁是一对取舍：材质参数 `Wave Normal Pixels` 调小更锐但远处更容易闪。
+- 水下贴着水面往上看时，画面仍有颗粒(背面法线默认最多 12 层，可调材质参数 `Underside Normal Octaves`)。
+- 相机离玩家很远时(过场镜头等)，最细的网格围着玩家不围着相机，相机处的网格格距由 `WaterCell.z` 给，仍然对得上；
+  但相机落在渐变圈里时层数按相机位置取一个值，分界可能差一点。
+- 泳池等 mod 自己的水体：材质可以继承(见 Tools README)，但水体的位置/水位没有接口声明，那里不能游泳、没有水下画面(见 TODO)。
+
+## 性能(2026-12-20，史诗画质，1920x1080，性能基线配置的开阔海面)
+
+| 位置 | 重做前 GPU | 重做后(顶点法线) | 加逐像素法线后 |
+|---|---|---|---|
+| 海面上 | 12.2 ms | 12.2 ms | 约 13.2 ms |
+| 水下 | 11.4 ms | 12.9 ms | 约 13.9 ms |
+| 半水面 | 12.5 ms | 13.6 ms | 约 14.7 ms |
+
+海面上后处理现在整个不跑，抵掉了波浪的开销；水下多出来的是水面背面(以前入水就不画水面)，半水面再加上逐像素算波浪。游戏线程没有变慢。
+最后一列是五次测量的平均，单次在 ±0.7 ms 内波动(前两列各只测了一次)：逐像素法线(最多 36 层)大约多 1 ms。
+刚重建完材质立刻测会偏高，要单独再跑一次。
+
+## 依赖关系
+
+- 依赖：`Water/WaterQuery.h`、`Water/WaterWave.h`、地形组件(各级中心)、天空组件(后处理体积、环境光照度)、
+  `Content/Asset/Terrain/Water/` 下脚本生成的 `MPC_Water`、`MI_WaterSurface`、`PP_Underwater`。
+- 被谁依赖：`AForeverFrameworkActor`(地形生成后调 `GenerateWater`)。

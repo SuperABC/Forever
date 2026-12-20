@@ -76,6 +76,11 @@ public:
 
 	bool IsTerrainGenerated() const { return map != nullptr; }
 
+	// 各级LOD的中心：{{pivotX,pivotY}, 边长(element)}，下标=级别，区域=[(pivot-1)×半边长, (pivot+1)×半边长]。
+	// 水面网格跟着同一组中心走(UForeverWaterFrameworkComponent)。第一批网格提交之前(IsLodBuilt为false)里面还不是有效值。
+	const std::vector<std::pair<std::pair<int, int>, float>>& GetLodPivots() const { return currentPivots; }
+	bool IsLodBuilt() const { return bLodBuilt; }
+
 	// 等后台的显示网格计算结束(结果丢弃，下一帧重新算)。删map之前、以及将来运行时改地图(挖洞、改高度)之前必须调，
 	// 后台线程正在读map。见.md"显示网格的重建"。
 	void WaitForPendingBuild();
