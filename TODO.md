@@ -30,14 +30,12 @@
 - [ ] **路网自定义是否放置红绿灯**：现在多于两条路的路口全放，要能由路网(地图编辑器)指定哪些路口放（`junction.md`、`ForeverTrafficLightFrameworkComponent.md`）。
 - [ ] **载具细节**：①**损毁(通用)**：所有载具都能受伤害——子弹、爆炸(`single_damage`/`area_damage`)和碰撞都扣耐久，耐久见底就坏掉(开不动、冒烟/起火之类的表现)，不按载具种类写死，各车型在载具蓝图/mod 里只填参数；现在子弹、爆炸打不坏载具（`ForeverDamage.md`）。②**油量(通用)**：所有载具都有油量，开车消耗、耗尽开不动，加油的入口另定；不只是飞机。③飞机专有的：起落架收放、襟翼；轮子没刷权重时不随转动画（`PlaneElement.md`）。④HUD：载具自带 HUD 的入口已有（`VehicleElement.md` 的 `hudWidgetClass`），飞机/船/汽车自己的 HUD 还没做，耐久和油量做好后要显示在上面。
 - [ ] **司机和乘客坐进车里**：现在上车后人物直接隐藏。自制的载具模型都带内饰和座位定位骨(`seat_driver`、`seat_passenger_N`，公交另有站位 `stand_N`，火车车厢是同名插槽)，还差逻辑：上车后把玩家和市民摆到座位上、播坐姿，开车通勤的市民和线路车的乘客也显示出来（`VehicleElement.md`、`vehicle_sedan.md`）。
-- [ ] **火车后面的车厢也能上车**：现在上下车只认车头(触发盒只挂在车头上)，后面拖着的车厢(`VehicleMod::transitCars`)没有触发盒。要让每节车厢都能上车，上车后弹簧臂中心放在玩家上的那节车厢上，跟着那节车厢走（`VehicleElement.md`"多节车厢"、`route.md`）。
 - [ ] **市民反击**：市民被攻击时只会逃跑，不会反击；`Player::TakeDamage` 现在没有调用方，有会反击的市民或敌人时再接上（`ForeverWeaponComponent.md`）。
 - [ ] **播放视频**：弹出一个 UI 播放视频(播放/暂停/跳过、播完自动关)。脚本用 change(新 ChangeKind) 触发，mod 和脚本也能用 Post 请求(RequestHandle，类型两个词，进 `Core/common/implement.md` 总表)触发和查询状态，做法参照音乐的 `music` change 和 `music track` 请求；视频来源规则同音乐/对话语音(/开头是 UE 资产，否则从 resource_paths 读文件)，播完/被跳过要发事件给脚本（`Core/player/music.md`、`ForeverMusicFrameworkComponent.md`、`Dependence/story/change.md`）。
 - [ ] **资源打包**：脚本、mod 图片、对话语音和音乐这些从 `resource_paths` 读的原始文件，现在靠 `pak.bat` 把 `Resource/` 做成 junction 指回开发目录才能读到，正式分发时要 stage 进包（`config.md`、`ForeverVoiceSubsystem.md`）。
 - [ ] **夜间室内灯光**：建筑和房间里现在没有任何灯，天黑后室内全靠自动曝光拉亮；街上只有路灯(`ALampElement`)。要让夜里房间开灯：室内用灯光照明，从外面看窗户是亮的；开关按时间走，也可以按房间里有没有人。灯多了很费，实时光源只给玩家附近、已加载楼层的房间(跟楼层近 LOD 一起加载卸载)，远处的楼只用窗户自发光材质（`ForeverSkyFrameworkComponent.md` 的夜间曝光、`ForeverBuildingFrameworkComponent.md`、`Core/map/room.md`、`LampElement.md`）。
 - [ ] **天气音效**：雨雪音效、雷声没做，闪电也没有（`ForeverWeatherFrameworkComponent.md`）。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。
-- [ ] **半水面的表面张力带**：相机一半在水上一半在水下时，水面网格和水下后处理的分界现在是一条细线。要在接缝处加一条宽带模拟贴在镜头上的水膜(表面张力)，带子的位置跟着那条分界线走（`ForeverWaterFrameworkComponent.md`"半水面和水下看水面"、`Tools/Internal/WaterMaterial/README.md`）。
 - [ ] **mod 声明水体(泳池等)**：现在 mod 只能继承水面材质(`MI_WaterSurface` 的子实例)做出看起来像水的网格，那里不能游泳、没有水下画面：游泳/浮力(`ForeverWater::QuerySurface`)和水下后处理只认地图地形格上的水。要给 mod 一个接口声明一块水体(位置、范围、水位、材质、光学参数)，并让查询和后处理按相机/角色所在的水体取参数；要改 Dependence（`Source/Forever/Water/WaterWave.md`、`ForeverWaterFrameworkComponent.md`"已知限制"、`Tools/Internal/WaterMaterial/README.md`"mod 用这套水"）。
 
 ## 玩法
@@ -71,7 +69,6 @@
 - [ ] **玩家开走通勤中的私家车**：组织任务的车被玩家开走有 `OnTaskVehicleTaken` 处理，市民开车通勤没有对应处理，`ApplyEnterVehicle` 只清了车的导航指令（`ForeverTrafficFrameworkComponent.cpp` 的 `ApplyEnterVehicle`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"）。要改成：①主人已在车里(`CommutePhase::Driving`)：现在通勤行程不结束、也没有导航完成回调，主人永久卡在"在途无位置"、从地图消失。改成在载具的下车点(`VehicleMod` 的 `exitOffset`)把他放下来、结束行程，再给 scheduler 发一个"被抢车" event，由 scheduler 脚本决定他步行去公司、抢车还是别的行为。②主人还在走向车(`CommutePhase::WalkToCar`)：现在行程不取消，玩家下车把车丢在别处后，主人到原停车房"上车"，车会从玩家丢下的位置自己开去目的地(相当于瞬移进远处的车)。改成取消这次开车、直接改成走路去目的地，再给 scheduler 发一个"丢车" event。
 - [ ] **被打死的人要进行结算**：现在武器致死（`FForeverDamage::DamageCitizen` → `Citizen::TakeDamage` → `Die()`）不结算遗产、不释放工作、不腾房，死者还在领利息/分红/房租；只有自然死亡走 `Demography::Kill`。具体后果(2026-12-12查)：死者的钱冻在账户里，子女拿不到；死者的岗位一直挂着死人，`Society::MatchUnemployed`只往没人占的岗位上分人，所以这个岗位永远补不上(工资倒是不发，`PayWages`查`IsActive`)。**一户的成年人全被打死时**：服务和住宅房租按兜底改由户里的未成年人自己付，未成年补助也直接发给孩子(约50元/天，付不起吃饭+房租)；开局起未成年人不分钱(2026-12-12)，所以孩子从0开始欠债；满18岁搬出时户里没有活着的成年人，安家钱是0(`GiveMoveOutFunds`)。孤儿的生活费怎么办要一起定(欠着等成年工作再还 / 政府加补助 / 别的)。要单独设计（要考虑 `npc_revive` 复活后怎么办），不能直接套自然死亡那套。另外要有死亡动画与尸体清理：现在市民一死 Actor 就被直接 Destroy（`UForeverPopulaceFrameworkComponent::HandleCitizenDeath`），没有倒地，也不留尸体(只有玩家自己死时 `AForeverCharacter` 有布娃娃)；要让死者倒地(死亡动画或布娃娃)、尸体留在原地一段时间，再按时间、离玩家的距离和数量上限清理，读档时尸体怎么处理也要定（`Core/populace/demography.md`、`ForeverDamage.md`、`ForeverPopulaceFrameworkComponent.md`）。
 - [ ] **树和灯避开园区建筑行人出入口**：行道树、路灯摆放时不避开园区里建筑的行人出入口（`ForeverVegetationFrameworkComponent.md`、`lamp.md`）。
-- [ ] **开车或搭乘时市民状态不显示也不更新**：开车或搭乘载具时，当前操控的市民的状态不显示，也不更新（`UI/PausePanelWidget.md` 的 `StatusText`、`ForeverFrameworkActor.md` 的 `GetControlledCitizen`、`ForeverTrafficFrameworkComponent.md`"上车到下车期间仍算玩家正在操控"）。
 
 ## 安全
 

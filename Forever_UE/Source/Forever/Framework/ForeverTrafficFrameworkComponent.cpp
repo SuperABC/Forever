@@ -810,20 +810,40 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnRouteVehicle(Vehicle* v
 	element->Init(vehicle, nullptr);
 	element->SetKinematicMode(true);
 	routeVehicles.Add(UTF8_TO_TCHAR(vehicle->GetName().c_str()), element);
+
+	// 车头后面拖着的车厢：每节一个Actor，共用这个Vehicle，由车头记着(routeVehicles里只有车头)。
+	if (element->IsMeshOnly()) {
+		const int32 carCount = static_cast<int32>(vehicle->GetTransitCars().size());
+		for (int32 index = 1; index <= carCount; index++) {
+			params.CustomPreSpawnInitalization = [vehicle, index](AActor* actor) { CastChecked<AVehicleElement>(actor)->SetupMeshOnly(vehicle, index); };
+			AVehicleElement* car = GetWorld()->SpawnActor<AVehicleElement>(vehicleClass, element->GetActorLocation(), element->GetActorRotation(), params);
+			if (!car) break;
+			car->Init(vehicle, nullptr);
+			car->SetKinematicMode(true);
+			element->AddTrailingCar(car);
+		}
+	}
 	return element;
 }
 
-void UForeverTrafficFrameworkComponent::ApplyBoardVehicle(const FString& vehicleName, APlayerController* controller, bool bSilent) {
+void UForeverTrafficFrameworkComponent::ApplyBoardVehicle(const FString& vehicleName, APlayerController* controller, bool bSilent, int32 carIndex) {
 	if (!controller) return;
 
 	// 能切物理的线路车先切到物理（玩家就在车旁边），线路控制器继续按引用开；其余的在运动学状态下搭乘。
 	AVehicleElement* lineElement = IsSwitchableRouteVehicle(vehicleName) ? EnsureLinePhysicsElement(vehicleName) : FindRouteElement(vehicleName);
 	Vehicle* lineVehicle = lineElement ? lineElement->GetVehicle() : nullptr;
 	APawn* riderPawn = controller->GetPawn();
-	if (!lineVehicle || !lineVehicle->IsBoardable() || !riderPawn || riderPawn == lineElement) {
+	const AVehicleElement* alreadyIn = Cast<AVehicleElement>(riderPawn);
+	if (!lineVehicle || !lineVehicle->IsBoardable() || !riderPawn || (alreadyIn && alreadyIn->GetVehicle() == lineVehicle)) {
 		UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::ApplyBoardVehicle: 找不到可搭乘的线路车 %s"), *vehicleName);
 		return;
 	}
+	// 多节车厢：每节一个Actor，上哪节就Possess哪节。每节的选项各自管，上车后别的车厢名下可能还留着(人站在两节的盒子里)，一起撤掉。
+	AVehicleElement* head = lineElement;
+	lineElement = carIndex >= 0 ? head->GetCar(carIndex) : head->FindNearestCar(riderPawn->GetActorLocation());
+	if (!lineElement) lineElement = head; // 存档里那一节现在没有了(mod改了编组)
+	for (int32 index = 0; AVehicleElement* car = head->GetCar(index); index++) car->HideOptions();
+
 	// 和ApplyEnterVehicle同一套：隐藏原pawn、解除距离销毁豁免要在下车时配对做。
 	if (ACitizenElement* citizenElement = Cast<ACitizenElement>(riderPawn)) {
 		citizenElement->SetDespawnExempt(true);

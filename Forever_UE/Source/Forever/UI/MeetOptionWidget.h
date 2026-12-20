@@ -22,18 +22,20 @@ public:
 	// @option: 选项文本
 	// @name: 对话目标（市民）姓名
 	// @idx: 这条选项在目标options列表里的下标，和name一起构成OptionMap的复合key
-	void AddOption(AForeverFrameworkActor* framework, const FString& option, const FString& name, int32 idx);
+	// @source: 同一个名字在场景里有好几个Actor时(火车每节车厢都叫这列车的名字)区分是哪一个的选项，各自增删、互不影响；
+	//   点击仍然只按名字发事件。名字本来就唯一的不用传。下面几个函数同样按(name, source)找。
+	void AddOption(AForeverFrameworkActor* framework, const FString& option, const FString& name, int32 idx, const AActor* source = nullptr);
 
 	// 移除属于某个目标（市民）的全部选项——由ACitizenElement::OnOverlapEnd在玩家离开市民
 	// 检测范围时调用。
-	void RemoveName(const FString& name);
+	void RemoveName(const FString& name, const AActor* source = nullptr);
 
 	// 这个名字(市民/车辆/门的交互名)当前在列表里有没有选项行——有说明玩家正站在它旁边。
-	bool HasName(const FString& name) const;
+	bool HasName(const FString& name, const AActor* source = nullptr) const;
 
 	// 交互选项在运行中变了(add_option/remove_option)：如果这个名字当前在列表里，整组换成新的
 	// options；不在列表里(玩家没站在旁边)什么都不做，下次靠近时Actor会用自己刷新过的快照。
-	void ReplaceOptions(AForeverFrameworkActor* framework, const FString& name, const TArray<FString>& options);
+	void ReplaceOptions(AForeverFrameworkActor* framework, const FString& name, const TArray<FString>& options, const AActor* source = nullptr);
 
 	// 键盘/滚轮上下移动高亮行，空列表或已在边界时no-op。
 	void FocusUp();
@@ -53,7 +55,7 @@ protected:
 	TSubclassOf<UMeetButtonWidget> MeetButtonClass;
 
 private:
-	static FString MakeKey(const FString& name, int32 idx);
+	static FString MakeKey(const FString& name, int32 idx, const AActor* source);
 
 	int32 Focus = 0;
 	int32 lastHighlighted = -1;

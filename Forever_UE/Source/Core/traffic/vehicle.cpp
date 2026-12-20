@@ -75,6 +75,8 @@ const vector<VehicleMod::TransitCar>& Vehicle::GetTransitCars() const {
 	return mod ? mod->transitCars : kNone;
 }
 float Vehicle::GetTransitCarSpacing() const { return mod ? mod->transitCarSpacing : 0.f; }
+
+float Vehicle::GetTransitBoxMarginX() const { return mod ? mod->transitBoxMarginX : 0.f; }
 void Vehicle::SetCarPose(size_t index, const CarPose& pose) {
 	if (carPoses.size() <= index) carPoses.resize(index + 1);
 	carPoses[index] = pose;

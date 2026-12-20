@@ -136,6 +136,8 @@ private:
 	TWeakObjectPtr<AForeverFrameworkActor> FrameworkBeforeLoad;
 	int32 SavedCitizens = 0, SavedBuildings = 0, SavedVehicles = 0, SavedOrganizations = 0;
 	FString SavedTime;
+	FString SavedRideVehicle; // 存档时坐着的多节载具和第几节，空=地图里没有
+	int32 SavedRideCar = 0;
 	FString SavePath;
 	double LoadStartSeconds = 0.0;
 	// changes：jump_time 启动的跳时间要等它跑完再写报告、进下一个套件。

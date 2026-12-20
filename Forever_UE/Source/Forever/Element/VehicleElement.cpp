@@ -148,9 +148,10 @@ void AVehicleElement::Init(Vehicle* inVehicle, APawn* inPreviousPawn)
 	SetParked(true);
 }
 
-void AVehicleElement::SetupMeshOnly(Vehicle* inVehicle)
+void AVehicleElement::SetupMeshOnly(Vehicle* inVehicle, int32 inCarIndex)
 {
 	if (!inVehicle || !carMesh || !vehicleMovement || meshOnlyBody) return;
+	carIndex = inCarIndex;
 
 	// 组件注册之前调用(生成参数的CustomPreSpawnInitalization)：载具移动组件不注册就不会建Chaos载具(没有骨骼网格
 	// 也没有轮子骨骼，建了只会报错)，也不Tick；车身(没有网格)不模拟物理。
@@ -161,10 +162,13 @@ void AVehicleElement::SetupMeshOnly(Vehicle* inVehicle)
 
 	// 先按任意资产加载再判断骨骼/静态网格(直接LoadObject<T>类型不符会刷警告)。缩放和朝向修正加在子组件上，
 	// 根组件保持1倍、朝向就是行驶方向，触发盒和相机不受影响。
-	const std::string& meshPath = inVehicle->GetTransitMeshPath();
+	// 后面的车厢用transitCars里自己那一节的网格；掉头摆的只是网格转180度，Actor的朝向每节都是行驶方向(下车点、坡度不用另外处理)。
+	const std::vector<VehicleMod::TransitCar>& cars = inVehicle->GetTransitCars();
+	const VehicleMod::TransitCar* trailing = carIndex > 0 && carIndex <= static_cast<int32>(cars.size()) ? &cars[carIndex - 1] : nullptr;
+	const std::string& meshPath = trailing ? trailing->meshPath : inVehicle->GetTransitMeshPath();
 	UObject* asset = meshPath.empty() ? nullptr : StaticLoadObject(UObject::StaticClass(), nullptr, UTF8_TO_TCHAR(meshPath.c_str()));
 	FVector scale(inVehicle->GetMeshScale());
-	float yawOffset = inVehicle->GetMeshYawOffsetDegrees();
+	float yawOffset = inVehicle->GetMeshYawOffsetDegrees() + (trailing && trailing->reversed ? 180.f : 0.f);
 	UPrimitiveComponent* body = nullptr;
 	if (USkeletalMesh* skeletal = Cast<USkeletalMesh>(asset)) {
 		USkeletalMeshComponent* component = NewObject<USkeletalMeshComponent>(this, TEXT("MeshOnlyBody"));
@@ -178,7 +182,7 @@ void AVehicleElement::SetupMeshOnly(Vehicle* inVehicle)
 	}
 	else {
 		if (!meshPath.empty()) {
-			UE_LOG(LogTemp, Warning, TEXT("AVehicleElement::SetupMeshOnly: 加载transitMeshPath失败: %s，用立方体占位"), UTF8_TO_TCHAR(meshPath.c_str()));
+			UE_LOG(LogTemp, Warning, TEXT("AVehicleElement::SetupMeshOnly: 加载线路车网格失败: %s(第%d节)，用立方体占位"), UTF8_TO_TCHAR(meshPath.c_str()), carIndex);
 		}
 		// Cube.Cube边长100cm，缩放系数=目标尺寸/100。
 		UStaticMeshComponent* component = NewObject<UStaticMeshComponent>(this, TEXT("MeshOnlyBody"));
@@ -199,32 +203,31 @@ void AVehicleElement::SetupMeshOnly(Vehicle* inVehicle)
 	body->SetRelativeScale3D(scale);
 	meshOnlyBody = body;
 
-	// 车头后面拖着的车厢：每节一个只显示的静态网格，挂在根上，位置每帧按Core算的位姿摆(Tick)。
-	const std::vector<VehicleMod::TransitCar>& cars = inVehicle->GetTransitCars();
-	for (int32 k = 0; k < static_cast<int32>(cars.size()); k++) {
-		UStaticMesh* carMeshAsset = LoadObject<UStaticMesh>(nullptr, UTF8_TO_TCHAR(cars[k].meshPath.c_str()));
-		if (!carMeshAsset) {
-			UE_LOG(LogTemp, Warning, TEXT("AVehicleElement::SetupMeshOnly: 加载车厢网格失败: %s"), UTF8_TO_TCHAR(cars[k].meshPath.c_str()));
-			continue;
-		}
-		UStaticMeshComponent* car = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("TransitCar%d"), k));
-		car->SetStaticMesh(carMeshAsset);
-		car->SetCollisionProfileName(TEXT("BlockAllDynamic")); // 同车头：只做查询碰撞
-		car->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-		car->SetCanEverAffectNavigation(false);
-		car->SetupAttachment(carMesh);
-		car->SetRelativeScale3D(scale);
-		car->SetUsingAbsoluteLocation(true); // 每节自己沿轨道走，不跟着车头的变换
-		car->SetUsingAbsoluteRotation(true);
-		carBodies.Add(car);
-		carYawOffsets.Add(yawOffset + (cars[k].reversed ? 180.f : 0.f));
-		carReversed.Add(cars[k].reversed);
-	}
-
 	// 搭乘视角：绕模型顶面中心转，臂长按模型大小。
 	const FBoxSphereBounds bounds = body->CalcBounds(body->GetRelativeTransform());
 	cameraBoom->SetRelativeLocation(bounds.Origin + FVector(0.f, 0.f, bounds.BoxExtent.Z));
 	cameraBoom->TargetArmLength = FMath::Max(600.f, bounds.BoxExtent.Size2D());
+}
+
+AVehicleElement* AVehicleElement::GetCar(int32 index)
+{
+	if (index == 0) return this;
+	return trailingCars.IsValidIndex(index - 1) && IsValid(trailingCars[index - 1]) ? trailingCars[index - 1].Get() : nullptr;
+}
+
+AVehicleElement* AVehicleElement::FindNearestCar(const FVector& location)
+{
+	AVehicleElement* nearest = this;
+	double best = TNumericLimits<double>::Max();
+	for (int32 index = 0; index <= trailingCars.Num(); index++) {
+		AVehicleElement* car = GetCar(index);
+		if (!car || !car->meshOnlyBody) continue;
+		// 点到车身盒子的距离(在这一节自己的坐标系里量)，站在车身旁边时就是到侧面的距离。
+		const FBox box = car->meshOnlyBody->CalcBounds(car->meshOnlyBody->GetRelativeTransform()).GetBox();
+		const double distance = box.ComputeSquaredDistanceToPoint(car->GetActorTransform().InverseTransformPosition(location));
+		if (distance < best) { best = distance; nearest = car; }
+	}
+	return nearest;
 }
 
 void AVehicleElement::SetParked(bool bParked)
@@ -380,7 +383,10 @@ void AVehicleElement::BuildProximityBox()
 		// 只给网格的车(SetupMeshOnly)车身没有网格，取显示网格子组件在车身坐标系里的包围盒。
 		const FBoxSphereBounds localBounds = meshOnlyBody ? meshOnlyBody->CalcBounds(meshOnlyBody->GetRelativeTransform())
 			: carMesh->CalcBounds(FTransform::Identity);
-		boxExtent = localBounds.BoxExtent + FVector(150.f, 150.f, 50.f);
+		// 只给网格的车沿车长方向外扩多少由mod填(transitBoxMarginX)：多节车厢填负数，相邻两节的盒子才不重叠。
+		const float marginX = meshOnlyBody ? vehicle->GetTransitBoxMarginX() : 150.f;
+		boxExtent = localBounds.BoxExtent + FVector(marginX, 150.f, 50.f);
+		boxExtent.X = FMath::Max(boxExtent.X, 10.f);
 		boxCenter = localBounds.Origin;
 	}
 	box->SetBoxExtent(boxExtent);
@@ -416,9 +422,9 @@ void AVehicleElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, A
 		if (UMeetOptionWidget* meetOption = playerController->GetMeetOptionWidget()) {
 			AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(
 				UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
-			meetOption->RemoveName(vehicleNameOnly); // 先清再加，重复的Begin事件不会叠出两份
+			meetOption->RemoveName(vehicleNameOnly, this); // 先清再加，重复的Begin事件不会叠出两份
 			for (int32 idx = 0; idx < cachedOptions.Num(); idx++) {
-				meetOption->AddOption(frameworkActor, cachedOptions[idx], vehicleNameOnly, idx);
+				meetOption->AddOption(frameworkActor, cachedOptions[idx], vehicleNameOnly, idx, this);
 			}
 		}
 	}
@@ -433,7 +439,7 @@ void AVehicleElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AAc
 
 	if (AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0))) {
 		if (UMeetOptionWidget* meetOption = playerController->GetMeetOptionWidget()) {
-			meetOption->RemoveName(vehicleNameOnly);
+			meetOption->RemoveName(vehicleNameOnly, this);
 		}
 	}
 }
@@ -442,6 +448,10 @@ void AVehicleElement::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	// 被销毁（流式离开/切回运动学）时把屏幕上这辆车名下的选项撤掉——组件销毁不一定补发End重叠事件。
 	if (EndPlayReason == EEndPlayReason::Destroyed && !vehicleNameOnly.IsEmpty() && !bRideMode) HideOptions();
+	if (EndPlayReason == EEndPlayReason::Destroyed) {
+		for (AVehicleElement* car : trailingCars) if (IsValid(car)) car->Destroy();
+	}
+	trailingCars.Reset();
 	vehicle = nullptr;
 	Super::EndPlay(EndPlayReason);
 }
@@ -730,9 +740,9 @@ void AVehicleElement::ShowOptions()
 
 	AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
-	meetOption->RemoveName(vehicleNameOnly);
+	meetOption->RemoveName(vehicleNameOnly, this);
 	for (int32 idx = 0; idx < cachedOptions.Num(); idx++) {
-		meetOption->AddOption(frameworkActor, cachedOptions[idx], vehicleNameOnly, idx);
+		meetOption->AddOption(frameworkActor, cachedOptions[idx], vehicleNameOnly, idx, this);
 	}
 }
 
@@ -740,7 +750,7 @@ void AVehicleElement::HideOptions()
 {
 	if (AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0))) {
 		if (UMeetOptionWidget* meetOption = playerController->GetMeetOptionWidget()) {
-			meetOption->RemoveName(vehicleNameOnly);
+			meetOption->RemoveName(vehicleNameOnly, this);
 		}
 	}
 }
@@ -1037,7 +1047,7 @@ void AVehicleElement::UpdateFarShadow(float deltaTime) {
 	if (!camera) return;
 	const double distSq = FVector::DistSquared(camera->GetCameraLocation(), GetActorLocation());
 	if (!bFarShadowOff && distSq > FMath::Square(static_cast<double>(farShadowDistance))) {
-		// 只关当前确实在投影的(灯罩等本来就不投影)，回来时只恢复这些。火车的车厢也是本Actor的组件，一起算。
+		// 只关当前确实在投影的(灯罩等本来就不投影)，回来时只恢复这些。火车每节车厢是单独的Actor，各算各的。
 		bFarShadowOff = true;
 		TInlineComponentArray<UPrimitiveComponent*> primitives(this);
 		for (UPrimitiveComponent* primitive : primitives) {
@@ -1089,25 +1099,26 @@ void AVehicleElement::Tick(float DeltaTime)
 			return;
 		}
 		// 远处的线路车：Route::Update用地图单位写transform，这里乘1000换成UE单位(同交通组件的TRAFFIC_WORLD_SCALE)。
-		float x, y, z, yaw;
-		vehicle->GetTransform(x, y, z, yaw);
-		SetActorLocationAndRotation(FVector(x, y, z) * 1000.f, FRotator(vehicle->GetPitch(), yaw, 0.f),
-			false, nullptr, ETeleportType::TeleportPhysics);
-		// 后面的车厢：Core沿线路往后量好的位姿(地图单位)。
-		const std::vector<Vehicle::CarPose>& poses = vehicle->GetCarPoses();
-		for (int32 k = 0; k < carBodies.Num() && k < static_cast<int32>(poses.size()); k++) {
-			if (!carBodies[k]) continue;
-			const Vehicle::CarPose& pose = poses[k];
-			// 掉头摆的车厢(朝向+180)，俯仰绕的是转过来的横轴，符号要反过来，否则上坡时车厢往反方向倾斜。
-			const float pitch = carReversed[k] ? -pose.pitch : pose.pitch;
-			carBodies[k]->SetWorldLocationAndRotation(FVector(pose.x, pose.y, pose.z) * 1000.f, FRotator(pitch, pose.yaw + carYawOffsets[k], 0.f));
+		// 后面的车厢用Core沿线路往后量好的位姿(Vehicle::GetCarPoses，同一套单位)。
+		Vehicle::CarPose pose;
+		if (carIndex == 0) {
+			vehicle->GetTransform(pose.x, pose.y, pose.z, pose.yaw);
+			pose.pitch = vehicle->GetPitch();
 		}
+		else {
+			const std::vector<Vehicle::CarPose>& poses = vehicle->GetCarPoses();
+			if (carIndex > static_cast<int32>(poses.size())) return; // 时刻表还没推进过
+			pose = poses[carIndex - 1];
+		}
+		SetActorLocationAndRotation(FVector(pose.x, pose.y, pose.z) * 1000.f, FRotator(pose.pitch, pose.yaw, 0.f),
+			false, nullptr, ETeleportType::TeleportPhysics);
 		// 人物胶囊对载具是重叠不是阻挡，挡人全靠PushNearbyCharacters。远处几十辆线路车每帧都做一次重叠查询太贵，
 		// 只在玩家步行的人物靠近时推(不推的话停站的飞机/火车人能直接穿过去)。
 		if (IsPlayerCharacterNear()) PushNearbyCharacters();
 		return;
 	}
 
+	if (carIndex > 0) return; // 写回Core的位姿是车头的
 	PushNearbyCharacters();
 
 	FVector location = GetActorLocation();
@@ -1169,14 +1180,15 @@ void AVehicleElement::EnsureOptionsForPlayer(APawn* player) {
 	if (!meetOption) return;
 	AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
-	meetOption->RemoveName(vehicleNameOnly);
+	meetOption->RemoveName(vehicleNameOnly, this);
 	for (int32 idx = 0; idx < cachedOptions.Num(); idx++) {
-		meetOption->AddOption(frameworkActor, cachedOptions[idx], vehicleNameOnly, idx);
+		meetOption->AddOption(frameworkActor, cachedOptions[idx], vehicleNameOnly, idx, this);
 	}
 }
 
 void AVehicleElement::RefreshOptions() {
 	if (!vehicle) return;
+	for (AVehicleElement* car : trailingCars) if (IsValid(car)) car->RefreshOptions(); // 每节车厢各自显示
 	cachedOptions.Reset();
 	for (const std::string& option : vehicle->GetOptions()) {
 		cachedOptions.Add(UTF8_TO_TCHAR(option.c_str()));
@@ -1203,7 +1215,7 @@ void AVehicleElement::RefreshOptions() {
 		if (UMeetOptionWidget* meetOption = playerController->GetMeetOptionWidget()) {
 			AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(
 				UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
-			meetOption->ReplaceOptions(frameworkActor, vehicleNameOnly, cachedOptions);
+			meetOption->ReplaceOptions(frameworkActor, vehicleNameOnly, cachedOptions, this);
 		}
 	}
 }

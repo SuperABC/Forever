@@ -57,7 +57,13 @@
 
   交给控制器之后(物理段、或控制器自己的运动学段、脱离时刻表)照常写回。远近切换见 `Framework/ForeverTrafficFrameworkComponent.md`"线路车"。
 - **只给网格的线路车**(`SetupMeshOnly`，2026-12-13)：mod 没给载具蓝图、只给了 `transitMeshPath`(或什么都没给)时，交通组件用本类本身生成，在生成参数的 `CustomPreSpawnInitalization` 里(组件注册之前)调它：清空 `WheelSetups`、载具移动组件 `bAutoRegister=false`(不建 Chaos 载具：没有骨骼网格也没有轮子骨骼，建了只会报错)、车身不模拟物理、不受水；按 `transitMeshPath` 新建静态或骨骼网格子组件 `MeshOnlyBody` 挂在 `CarMesh` 下(`BlockAllDynamic`、只做查询碰撞：挡人、挡子弹，不参与物理模拟，2026-12-18 起；原来无碰撞，人能穿过停站的火车，`meshTransform` 的缩放和朝向修正加在子组件上，根组件朝向就是行驶方向)，没有网格就是按 `sizeX/Y/Z` 缩放的引擎立方体；相机臂挪到模型顶面中心、臂长按模型大小。触发盒取这个子组件在车身坐标系里的包围盒。之后一直是运动学(`ResumePhysics` 直接返回)。`IsMeshOnly()` 给测试和交通组件用。
-- **多节车厢**(2026-12-18)：`SetupMeshOnly`按`Vehicle::GetTransitCars`给每节车厢建一个只显示的静态网格组件(`carBodies`，绝对位置和朝向，不跟车头的变换)，`Tick`的远处线路车分支里每帧按`Vehicle::GetCarPoses`(Core沿线路往后量好的位姿)摆，掉头的车厢朝向加180度、俯仰取反(绕的是转过来的横轴；2026-12-19 修：最后一节上下坡时倾斜方向反了)。车厢和车头一样只做查询碰撞，没有触发盒，上下车仍只认车头(车厢可上车记在 TODO.md)。
+- **多节车厢**(2026-12-18；2026-12-20 改成每节一个 Actor)：只给网格的线路车有`transitCars`时，每节车厢各是一个本类的 Actor，共用同一个 Core `Vehicle`，
+  `GetCarIndex()`=第几节(0=车头)。交通组件的`SpawnRouteVehicle`先生成车头、再逐节生成，由车头的`trailingCars`记着(`routeVehicles`里只有车头，`GetCar`/`FindNearestCar`取某一节)；
+  车头被销毁时一起销毁。触发盒、弹簧臂、下车点、远处不投影都是每个 Actor 本来就有的，所以坐哪节镜头就跟哪节，地形和建筑的精细度也以这一节为中心。
+  - **位姿**：`Tick`里车头读`Vehicle::GetTransform`，后面的读`GetCarPoses`(Core沿线路往后量好的)。掉头摆的尾车只有网格转180度，Actor 朝向每节都是行驶方向，坡度和下车点不用另外取反。
+  - **触发盒**：车长方向外扩多少由mod填(`transitBoxMarginX`，火车是负数，相邻两节隔开)。重叠了也不特殊处理：每节各自显隐自己的选项，连接处会有两个"上车"。
+  - **选项**：车头的`RefreshOptions`顺带刷后面每节；选项按钮按(名字, Actor)归属(`MeetOptionWidget.md`)，点击仍然只按车的名字发事件。
+  - **上车**：`ApplyBoardVehicle`上离玩家最近的一节(到车身盒子的距离)，并撤掉整列车的选项。坐在第几节存进存档`controlledVehicleCar`，旧存档没有就当车头。
 - **车灯**(2026-12-13，同路灯 `ALampElement::SetBrightness`)：主程序只调蓝图事件 `SetLightBrightness(brightness, bKinematic)`，灯怎么亮全在每种载具自己的蓝图里。
   - `brightness` = 路灯组件当前的昼夜亮度(`UForeverLampFrameworkComponent::GetBrightness`，夜里 1、白天 0，和路灯同一个时间段) × 在用(`IsInUse()`：玩家在开/搭乘；或有 `Route`(线路车)；或有控制器且没停在车位里——关卡里直接摆的车(没有 Core 车)有控制器就算)。
   - `bKinematic` = 现在是不是运动学(远处的线路车)，蓝图一般据此只亮灯罩、不开真实光源。

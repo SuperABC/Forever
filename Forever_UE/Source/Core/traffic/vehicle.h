@@ -36,6 +36,7 @@ public:
 	struct CarPose { float x = 0.f, y = 0.f, z = 0.f, yaw = 0.f, pitch = 0.f; };
 	const std::vector<VehicleMod::TransitCar>& GetTransitCars() const;
 	float GetTransitCarSpacing() const;
+	float GetTransitBoxMarginX() const; // mod->transitBoxMarginX，mod为空返回0.f
 	const std::vector<CarPose>& GetCarPoses() const { return carPoses; }
 	void SetCarPose(size_t index, const CarPose& pose);
 	float GetExitOffsetX() const;

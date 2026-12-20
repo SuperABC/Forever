@@ -17,7 +17,7 @@
 - `GenerateVehicles`按`vehicle->GetRoute()`是否为空分两条路径：
   - 非空（线路车，2026-12-13 起只用`AVehicleElement`，原来的`ATransitVehicleElement`删了）：`SpawnRouteVehicle`在Core位姿生成——
     mod给了`blueprintPath`就用这个载具蓝图(和停车位里的这种车同一个)；没给(或加载失败)就用`AVehicleElement`本身，在生成参数的`CustomPreSpawnInitalization`里`SetupMeshOnly`挂上`transitMeshPath`的网格(没有网格就是立方体，见`VehicleElement.md`"只给网格的线路车")。
-    然后`Init`、`SetKinematicMode(true)`，存进`routeVehicles`(`FindRouteElement`按名字查)；之后`AVehicleElement::Tick`自己读`vehicle->GetTransform()`摆放(`IsFollowingRoute`)。
+    然后`Init`、`SetKinematicMode(true)`，存进`routeVehicles`(`FindRouteElement`按名字查，多节车厢的只有车头在里面)；之后`AVehicleElement::Tick`自己读`vehicle->GetTransform()`摆放(`IsFollowingRoute`)。
     蓝图指定了线路控制器(`AVehicleElement::lineControllerClass`)的，另登记`FLineVehicleState`（见下）；不看线路/站点/载具的种类名，也不看线路走不走路网。蓝图没指定控制器的不登记，每个蓝图打一条日志(拼出来的车不打)。
   - 为空（小汽车）：用`TrafficComputeWorldPosition`（同`BuildingElement.cpp`的room-local→世界公式）把停车位局部坐标换成世界坐标，
     读档后`Vehicle::GetTransform`记录非零（`AVehicleElement::Tick`每帧写回）就按记录位置，否则放车位（新开局记录全为0）。只登记`FCarEntry`，不生成。
@@ -42,6 +42,7 @@
   **必须标despawn-exempt**：隐藏的pawn留在原地，玩家开车远离后会被Populace的距离流式销毁，`previousPawn`悬空，下车时人出不来；下车时对称解除。
   上车到下车期间他仍算"玩家正在操控"(`AForeverFrameworkActor::GetControlledCitizen`会取`previousPawn`，2026-12-15)：Job调度、瞬移、派任务、自然死亡、离城都不动他，清醒度照掉，发工资等指令也认得他。
 - `ApplyBoardVehicle`（搭乘）：线路车的`AVehicleElement`(`Vehicle::IsBoardable()`才行)`SetRideMode(true)`后Possess；能切物理的先切(`EnsureLinePhysicsElement`不看距离强制切换)，其余(飞机、火车)在运动学状态下搭。搭乘者只有鼠标视角，车自己跑。
+  多节车厢(火车)每节一个Actor，上离玩家最近的那节；`carIndex>=0`(读档)时上指定的一节。见`VehicleElement.md`"多节车厢"。
 - `ApplyLeaveVehicle(name, controller, bForce)`（leave_vehicle / force_leave）：`name`非空时只在玩家正在这辆里才执行（公交收班不能把坐在别的车里的玩家踢下来）。
 - `ExitVehicle(controller, bForce)`：驾驶/搭乘共用，搭乘者不做遮挡判定，驾驶者除非`bForce`才判定。下车点 = `VehicleMod`的`exitOffsetX/Y/Z`经车身完整transform变换。
   - `bForce`(长按Q / `force_leave`，2026-11-27)的驾驶者改用`FindForceExitLocation`：原下车点翻车时会滚到地下/车顶、贴墙时在墙里。只取车身yaw，在车身局部包围盒(X/Y半长)外扩胶囊半径+30cm取8个候选点(下车点那侧、另一侧、车尾、车头、四角)，中心/高度用世界包围盒；每点向下LineTrace(ECC_Visibility，600cm内)贴地，胶囊`OverlapBlockingTestByChannel(ECC_Pawn)`要空(不忽略车本身)。第一轮还要求从车身中心扫过去不被挡(`IsExitPathBlocked`，不隔墙)，第二轮只要空着，再不行站到车顶(世界包围盒顶上)；都不行退回原下车点并打警告。搭乘者不变。

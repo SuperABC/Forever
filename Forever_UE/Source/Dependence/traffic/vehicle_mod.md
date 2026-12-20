@@ -17,6 +17,8 @@
 - **立方体占位外观**：`sizeX/Y/Z`——线路车没有`blueprintPath`、`transitMeshPath`也为空时，主程序按这个缩放`/Engine/BasicShapes/Cube`。
 - **线路车的外观**(2026-12-13)：有`blueprintPath`就用这个载具蓝图(和停车位里的这种车同一个蓝图，远处运动学、按时刻表走，蓝图指定了线路控制器的在玩家附近打开物理)；没有蓝图时才用**`transitMeshPath`+`meshTransform`**：主程序拼一个只显示这个网格(静态或骨骼网格)、一直运动学的载具，`meshTransform`修正这个网格的缩放和朝向(`yawOffsetDegrees`)，Actor朝向每帧仍由行驶方向决定。只给网格的车主程序不调车灯接口，要有灯就把常亮的灯罩做进网格里(火车就是这样，见`Forever_UE/Tools/Internal/VehicleRig/README.md`"车灯")。
 - **多节车厢**(2026-12-18)：只给网格的线路车可以在`transitCars`里列车头后面拖着的车厢(从前往后，每节一个网格，`reversed`=掉头摆，尾车可直接用车头网格)，相邻两节原点沿轨道相距`transitCarSpacing`(地图单位)。Core在`Route::Update`里从车头在线路上的弧长往后量，每节一个位姿(`Vehicle::GetCarPoses`)；主程序每帧按它摆。火车(`vehicle_train`)是车头+两节中间车厢+尾车。
+  每节都能上车(2026-12-20)，整列车仍然只有一份脚本：选项、`board_vehicle`、上下车事件都按这辆车的名字走，脚本分不出也不用管是哪一节，主程序让玩家上离他最近的那节。
+  每节各有一个触发盒，宽高按模型外扩，**车长方向每端外扩`transitBoxMarginX`**(UE单位，默认150，负数=比模型短)。多节车厢要填负数让相邻两节的盒子隔开(火车-100，中间隔2米)；重叠的话各节各自弹选项，人站在连接处会看到两个"上车"。`exitOffset*`对每一节都一样用。
 - 带存档钩子(含命名计数器)，默认不存任何东西，见`common/mod.md`。
 
 ## 依赖关系

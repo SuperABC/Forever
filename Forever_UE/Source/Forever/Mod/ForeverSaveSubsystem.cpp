@@ -97,6 +97,7 @@ namespace {
 		}
 		if (AVehicleElement* vehicle = Cast<AVehicleElement>(pawn)) {
 			if (vehicle->GetVehicle()) root["controlledVehicle"] = vehicle->GetVehicle()->GetName();
+			root["controlledVehicleCar"] = static_cast<int>(vehicle->GetCarIndex()); // 多节车厢坐在第几节(0=车头)
 			pawn = vehicle->GetPreviousPawn().Get();
 		}
 		if (ACitizenElement* citizen = Cast<ACitizenElement>(pawn)) {

@@ -252,6 +252,20 @@ void UForeverTestSubsystem::RunSaveLoadSave()
 	SavedOrganizations = static_cast<int32>(Actor->GetSociety()->GetOrganizations().size());
 	SavedTime = UTF8_TO_TCHAR(Actor->GetPlayer()->GetTime()->ToString(true, true).c_str());
 
+	// 坐在多节载具的最后一节上存档，读档后要还在那一节。
+	APlayerController* Controller = Actor->GetWorld()->GetFirstPlayerController();
+	for (const auto& [Name, V] : Actor->GetTraffic()->GetVehicles()) {
+		if (!V || !V->IsBoardable() || V->GetTransitCars().empty() || !Controller || !Cast<ACitizenElement>(Controller->GetPawn())) continue;
+		const FString VehicleName = UTF8_TO_TCHAR(Name.c_str());
+		Actor->GetTrafficFramework()->ApplyBoardVehicle(VehicleName, Controller, true, static_cast<int32>(V->GetTransitCars().size()));
+		if (const AVehicleElement* Ridden = Cast<AVehicleElement>(Controller->GetPawn())) {
+			SavedRideVehicle = VehicleName;
+			SavedRideCar = Ridden->GetCarIndex();
+			Check(SavedRideCar == static_cast<int32>(V->GetTransitCars().size()), TEXT("saveload: boarded the last car of a multi-car vehicle"));
+		}
+		break;
+	}
+
 	SavePath = OutDir / TEXT("test_save.fsav");
 	FString Error;
 	const double SaveStart = FPlatformTime::Seconds();
@@ -291,6 +305,12 @@ void UForeverTestSubsystem::RunSaveLoadVerify()
 	Check(static_cast<int32>(Actor->GetTraffic()->GetVehicles().size()) == SavedVehicles, TEXT("saveload: vehicle count survives"));
 	Check(static_cast<int32>(Actor->GetSociety()->GetOrganizations().size()) == SavedOrganizations, TEXT("saveload: organization count survives"));
 	Check(Actor->GetSociety()->GetLedger().Total() == 0, TEXT("saveload: ledger total is zero after load"));
+	if (!SavedRideVehicle.IsEmpty()) {
+		const APlayerController* Controller = Actor->GetWorld()->GetFirstPlayerController();
+		const AVehicleElement* Ridden = Controller ? Cast<AVehicleElement>(Controller->GetPawn()) : nullptr;
+		Check(Ridden && Ridden->IsRideMode() && Ridden->GetVehicle() && SavedRideVehicle == UTF8_TO_TCHAR(Ridden->GetVehicle()->GetName().c_str()) && Ridden->GetCarIndex() == SavedRideCar,
+			TEXT("saveload: the rider is back in the same car"), FString::Printf(TEXT("%s car %d, now %d"), *SavedRideVehicle, SavedRideCar, Ridden ? Ridden->GetCarIndex() : -1));
+	}
 	const FString RestoredTime = UTF8_TO_TCHAR(Actor->GetPlayer()->GetTime()->ToString(true, true).c_str());
 	Check(RestoredTime.Left(10) == SavedTime.Left(10), TEXT("saveload: game date survives"), SavedTime + TEXT(" vs ") + RestoredTime);
 }
@@ -682,6 +702,26 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 		RideCitizen = Actor->GetControlledCitizen();
 		RideCitizenElement = Cast<ACitizenElement>(Controller->GetPawn());
 		RideCitizenRoom = RideCitizen ? RideCitizen->GetCurrentRoom() : nullptr;
+		// 多节车厢：站在哪节旁边上的就是哪节，下车也在那节旁边。每节上下一次，再照常上车采样。
+		if (AVehicleElement* Head = Actor->GetTrafficFramework()->FindRouteElement(Found); Head && Head->GetCar(1) && RideCitizenElement.IsValid()) {
+			ACitizenElement* Walker = RideCitizenElement.Get();
+			const FTransform Before = Walker->GetActorTransform();
+			int32 Cars = 0, RightCar = 0, RightExit = 0;
+			for (int32 Index = 0; AVehicleElement* Car = Head->GetCar(Index); Index++) {
+				Cars++;
+				const Vehicle* Core = Car->GetVehicle();
+				const FVector Beside = Car->GetActorTransform().TransformPositionNoScale(FVector(Core->GetExitOffsetX(), Core->GetExitOffsetY(), Core->GetExitOffsetZ()));
+				Walker->SetActorLocation(Beside, false, nullptr, ETeleportType::TeleportPhysics);
+				Actor->GetTrafficFramework()->ApplyBoardVehicle(Found, Controller, true);
+				if (Controller->GetPawn() == Car) RightCar++;
+				Actor->GetTrafficFramework()->ApplyLeaveVehicle(FString(), Controller, true);
+				if (Controller->GetPawn() == Walker && FVector::Dist(Walker->GetActorLocation(), Beside) < 10.f) RightExit++;
+			}
+			Walker->SetActorTransform(Before, false, nullptr, ETeleportType::TeleportPhysics);
+			Metric(TEXT("ride.") + Category + TEXT(".cars"), Cars);
+			Check(RightCar == Cars, TEXT("ride: boarding picks the nearest car of the ") + Category, FString::Printf(TEXT("%d of %d"), RightCar, Cars));
+			Check(RightExit == Cars, TEXT("ride: leaving puts the rider beside the same car of the ") + Category, FString::Printf(TEXT("%d of %d"), RightExit, Cars));
+		}
 		Actor->GetTrafficFramework()->ApplyBoardVehicle(Found, Controller);
 		const AVehicleElement* Ridden = Cast<AVehicleElement>(Controller->GetPawn());
 		const bool bOnBoard = Ridden && Ridden->IsRideMode();
@@ -720,6 +760,11 @@ void UForeverTestSubsystem::TickRide(float DeltaTime)
 		if (Core && Core->GetRoute() && !Core->IsPhysicsDriven()) {
 			float X, Y, Z, Yaw;
 			Core->GetTransform(X, Y, Z, Yaw);
+			// 多节车厢：坐的可能是后面某一节，它的位姿在GetCarPoses里。
+			if (const int32 CarIndex = Riding->GetCarIndex(); CarIndex > 0) {
+				const Vehicle::CarPose& Pose = Core->GetCarPoses()[CarIndex - 1];
+				X = Pose.x; Y = Pose.y; Z = Pose.z;
+			}
 			RideFollowFrames++;
 			if (FVector::Dist(Riding->GetActorLocation(), FVector(X, Y, Z) * 1000.f) > 1.f) RideStaleFrames++;
 		}

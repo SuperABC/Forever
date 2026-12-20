@@ -24,6 +24,7 @@ void TrainVehicle::SetProperty() {
 		{ "/Game/Asset/Vehicle/Mesh/SM_Train_Coach.SM_Train_Coach", true },
 	};
 	transitCarSpacing = 2.098f;
+	transitBoxMarginX = -100.f; // 触发盒每端缩进1米，相邻两节隔开2米(大于人的直径)；最靠端头的侧门也在盒子里
 
 	// 脚本：停站时的上车/下车选项，见Resource/Story/vehicle_train.script。
 	milestoneNames = { "vehicle_train" };

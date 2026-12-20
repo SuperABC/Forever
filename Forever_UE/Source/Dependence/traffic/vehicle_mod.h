@@ -68,6 +68,10 @@ public:
 	std::vector<TransitCar> transitCars;
 	float transitCarSpacing = 0.f;
 
+	// 线路车(只给网格的)的触发盒(玩家走进去弹出这辆车的选项)沿车长方向每一端比模型长出多少(UE单位)，负数=比模型短。每节车厢各有一个。
+	// 多节车厢要填成负数，让相邻两节的盒子隔开；重叠的话人站在连接处会同时弹出两节的选项(比如两个"上车")。
+	float transitBoxMarginX = 150.f;
+
 	// ---- 存档(见common/mod.md) ----
 	virtual void SaveState(StateWriter&) const {}
 	virtual void LoadState(StateReader&) {}

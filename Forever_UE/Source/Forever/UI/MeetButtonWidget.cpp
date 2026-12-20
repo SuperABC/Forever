@@ -7,10 +7,11 @@
 #include "Framework/ForeverStoryFrameworkComponent.h"
 
 void UMeetButtonWidget::Setup(AForeverFrameworkActor* inFramework, const FString& inTargetName,
-	const FString& inOption) {
+	const FString& inOption, const AActor* inSource) {
 	framework = inFramework;
 	targetName = inTargetName;
 	option = inOption;
+	source = inSource;
 
 	if (Text) {
 		Text->SetText(FText::FromString(option));

@@ -11,12 +11,12 @@ namespace {
 	constexpr float kMeetOptionRowVerticalPadding = 10.f;
 }
 
-FString UMeetOptionWidget::MakeKey(const FString& name, int32 idx) {
-	return FString::Printf(TEXT("%s#%d"), *name, idx);
+FString UMeetOptionWidget::MakeKey(const FString& name, int32 idx, const AActor* source) {
+	return FString::Printf(TEXT("%s#%d#%p"), *name, idx, source);
 }
 
 void UMeetOptionWidget::AddOption(AForeverFrameworkActor* framework, const FString& option, const FString& name,
-	int32 idx) {
+	int32 idx, const AActor* source) {
 	if (!OptionContainer || !MeetButtonClass) return;
 	// 关卡正在销毁时(比如读档OpenLevel)不再建按钮：被占有的市民UnPossessed时会重新打开
 	// proximityBox、立刻和自己重叠触发OnOverlapBegin走到这里，而UE不允许在World销毁过程中
@@ -27,11 +27,11 @@ void UMeetOptionWidget::AddOption(AForeverFrameworkActor* framework, const FStri
 	UMeetButtonWidget* button = CreateWidget<UMeetButtonWidget>(this, MeetButtonClass);
 	if (!button) return;
 
-	button->Setup(framework, name, option);
+	button->Setup(framework, name, option, source);
 	if (UScrollBoxSlot* slot = Cast<UScrollBoxSlot>(OptionContainer->AddChild(button))) {
 		slot->SetPadding(FMargin(0.f, kMeetOptionRowVerticalPadding, 0.f, kMeetOptionRowVerticalPadding));
 	}
-	OptionMap.Add(MakeKey(name, idx), button);
+	OptionMap.Add(MakeKey(name, idx, source), button);
 
 	// 新增一行之后强制下一次NativeTick重新刷一遍高亮——lastHighlighted缓存的是"上一次已经
 	// 上色过的Focus值"，如果不失效，新加进来的按钮在Focus恰好等于lastHighlighted时(比如
@@ -40,12 +40,12 @@ void UMeetOptionWidget::AddOption(AForeverFrameworkActor* framework, const FStri
 	lastHighlighted = -1;
 }
 
-void UMeetOptionWidget::RemoveName(const FString& name) {
+void UMeetOptionWidget::RemoveName(const FString& name, const AActor* source) {
 	if (!OptionContainer) return;
 
 	for (auto it = OptionMap.CreateIterator(); it; ++it) {
 		UMeetButtonWidget* button = it->Value;
-		if (!button || button->GetTargetName() == name) {
+		if (!button || button->BelongsTo(name, source)) {
 			if (button) OptionContainer->RemoveChild(button);
 			it.RemoveCurrent();
 		}
@@ -98,17 +98,17 @@ void UMeetOptionWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime)
 	}
 }
 
-bool UMeetOptionWidget::HasName(const FString& name) const {
+bool UMeetOptionWidget::HasName(const FString& name, const AActor* source) const {
 	for (const auto& [key, button] : OptionMap) {
-		if (button && button->GetTargetName() == name) return true;
+		if (button && button->BelongsTo(name, source)) return true;
 	}
 	return false;
 }
 
-void UMeetOptionWidget::ReplaceOptions(AForeverFrameworkActor* framework, const FString& name, const TArray<FString>& options) {
-	if (!HasName(name)) return;
-	RemoveName(name);
+void UMeetOptionWidget::ReplaceOptions(AForeverFrameworkActor* framework, const FString& name, const TArray<FString>& options, const AActor* source) {
+	if (!HasName(name, source)) return;
+	RemoveName(name, source);
 	for (int32 idx = 0; idx < options.Num(); idx++) {
-		AddOption(framework, options[idx], name, idx);
+		AddOption(framework, options[idx], name, idx, source);
 	}
 }

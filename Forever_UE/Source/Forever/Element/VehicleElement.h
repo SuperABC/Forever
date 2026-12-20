@@ -42,8 +42,21 @@ public:
 	// mod 没给载具蓝图、只给了 transitMeshPath(或什么都没给)的线路车：交通组件用本类本身生成，在生成参数的
 	// CustomPreSpawnInitalization 里(组件注册之前)调这个。不要轮子和 Chaos(载具移动组件不注册)、车身不模拟物理，
 	// 按 transitMeshPath/meshTransform 挂一个只显示的网格子组件(没有网格就是按 sizeX/Y/Z 缩放的立方体)。之后一直是运动学。
-	void SetupMeshOnly(Vehicle* inVehicle);
+	// 多节车厢(VehicleMod::transitCars)每节各是一个这样的Actor，共用同一个Vehicle：inCarIndex=0是车头，k是后面第k节。
+	void SetupMeshOnly(Vehicle* inVehicle, int32 inCarIndex = 0);
 	bool IsMeshOnly() const { return meshOnlyBody != nullptr; }
+
+	// ---- 多节车厢(见VehicleElement.md"多节车厢") ----
+	// 第几节：0=车头(单节的车都是0)。
+	int32 GetCarIndex() const { return carIndex; }
+	// 车头记着后面的车厢(从前往后)：车头刷新选项时一起刷，车头被销毁时一起销毁。只对车头调。
+	void AddTrailingCar(AVehicleElement* car) { trailingCars.Add(car); }
+	// 整列车里的某一节(0=自己)，没有返回nullptr。只对车头调。
+	AVehicleElement* GetCar(int32 index);
+	// 整列车里车身离location最近的一节(单节的车就是自己)。只对车头调。
+	AVehicleElement* FindNearestCar(const FVector& location);
+	// 撤掉屏幕上这个Actor名下的选项(不影响别的车厢)。
+	void HideOptions();
 
 	// 由UForeverTrafficFrameworkComponent::ApplyEnterVehicle在真正上车那一刻调用：记住
 	// 上车前被占有的pawn，下车时(ExitVehicle)要恢复谁。
@@ -376,7 +389,6 @@ private:
 
 	// 搭乘期间常驻显示/撤掉选项(先RemoveName再AddOption，不重复)。
 	void ShowOptions();
-	void HideOptions();
 	// 重新打开物理后把轮子骨骼的刚体再关回去(SetSimulatePhysics(true)会把它们重新打开)。
 	void DisableWheelBodies();
 
@@ -433,11 +445,10 @@ private:
 	// SetupMeshOnly挂的显示网格(静态或骨骼网格)，正常的载具蓝图为空。
 	UPROPERTY()
 	TObjectPtr<UPrimitiveComponent> meshOnlyBody;
-	// 车头后面拖着的车厢(VehicleMod::transitCars)，每节一个只显示的网格组件；位置每帧按Vehicle::GetCarPoses摆(世界坐标)。
+	// 多节车厢：自己是第几节；车头另外记着后面每节的Actor。
+	int32 carIndex = 0;
 	UPROPERTY()
-	TArray<TObjectPtr<UPrimitiveComponent>> carBodies;
-	TArray<float> carYawOffsets; // 每节的朝向修正(meshTransform.yawOffsetDegrees，掉头的再加180)
-	TArray<bool> carReversed;    // 每节是不是掉头摆的(俯仰要取反)
+	TArray<TObjectPtr<AVehicleElement>> trailingCars;
 
 	// 上次传给SetLightBrightness的值；-1=还没调过。
 	float lightBrightness = -1.f;

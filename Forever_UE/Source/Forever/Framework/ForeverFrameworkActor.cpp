@@ -2196,7 +2196,9 @@ void AForeverFrameworkActor::RestoreControlledPawn(const FForeverPendingLoad& lo
 		// 读档恢复不发enter_vehicle事件(script变量/选项已随存档恢复)。线路车(搭乘)的位置由Core
 		// 的Route算，不能用存档里的位姿覆盖。
 		if (trafficFramework->FindRouteElement(vehicleName)) {
-			trafficFramework->ApplyBoardVehicle(vehicleName, playerController, /*bSilent=*/true);
+			// 没有记第几节的旧存档都是坐在车头。
+			const int32 carIndex = root["controlledVehicleCar"].IsNull() ? 0 : root["controlledVehicleCar"].AsInt();
+			trafficFramework->ApplyBoardVehicle(vehicleName, playerController, /*bSilent=*/true, carIndex);
 		}
 		else {
 			trafficFramework->ApplyEnterVehicle(vehicleName, playerController, /*bSilent=*/true);

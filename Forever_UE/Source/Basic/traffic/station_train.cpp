@@ -4,6 +4,8 @@
 
 #include "map/geometry.h"
 
+#include <algorithm>
+
 using namespace std;
 
 int TrainStation::count = 0;
@@ -21,11 +23,16 @@ void TrainStation::SetProperty() {
 }
 
 void TrainStation::Layout(int direction, float sizeX, float sizeY) {
-	// 两条轨道t=0/1(航向相反)，每条轨道一个进站口、一个出站口、一个停靠位(轨道中点)，下标都等于t，被TrainRoute::LayoutRoute按下标依赖；
+	// 两条轨道t=0/1(航向相反)，每条轨道一个进站口、一个出站口、一个停靠位(靠近出站口)，下标都等于t，被TrainRoute::LayoutRoute按下标依赖；
 	// 同一条轨道的三个端口朝向必须相同。kPortZ的含义见station_train.md。
 	constexpr float kTrackDepth1 = 0.45f;   // 距离门口(贴路一侧)的深度比例
 	constexpr float kTrackDepth2 = 0.55f;
 	constexpr float kPortZ = 1.5f;
+	// 停靠位是车头那一节原点(车厢中点)停的地方：让车头前端和站台靠出站口的一端对齐，后面几节才都在站台边(见station_train.md"停靠位")。
+	constexpr float kPlatformEnd = 0.9f;    // 3楼候车厅(preset_station_train_fu-)沿路占0.1~0.9
+	constexpr float kHeadHalfLength = 1.05f; // 火车一节长约21米(vehicle_train的sizeX)，原点到车头前端
+	const float along = (direction == FACE_WEST || direction == FACE_EAST) ? sizeY : sizeX;
+	const float stopRatio = along > 0.f ? max(0.5f, kPlatformEnd - kHeadHalfLength / along) : 0.5f; // 从进站口量
 
 	// 靠右行驶：沿航向走时另一条轨道必须在左手边，这样顺时针环(靠内侧)/逆时针环(靠外侧)在每个站才一致。
 	// 局部坐标+X东+Y南，NORTH/EAST朝向的"沿路增大方向"轨道1在远离道路一侧时会落在航向左侧，所以这两个方向交换两条轨道的深度。
@@ -40,7 +47,7 @@ void TrainStation::Layout(int direction, float sizeX, float sizeY) {
 		StationPortSpec in, out, stop;
 		in.position = NearRoadPoint(direction, inAlong[t], depths[t]);
 		out.position = NearRoadPoint(direction, outAlong[t], depths[t]);
-		stop.position = NearRoadPoint(direction, 0.5f, depths[t]);
+		stop.position = NearRoadPoint(direction, inAlong[t] + (outAlong[t] - inAlong[t]) * stopRatio, depths[t]);
 		in.headingDegrees = out.headingDegrees = stop.headingDegrees = headings[t];
 		in.z = out.z = stop.z = kPortZ;
 		inlets.push_back(in); outlets.push_back(out); stops.push_back(stop);

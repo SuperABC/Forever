@@ -55,7 +55,8 @@ public:
 
 	// board_vehicle Change的真正执行：搭乘线路上的车(搭乘模式的AVehicleElement)。和ApplyEnterVehicle
 	// 同一套(隐藏原pawn、记previousPawn、Possess)，区别是搭乘者只有鼠标视角、车自己跑。bSilent同上。
-	void ApplyBoardVehicle(const FString& vehicleName, APlayerController* controller, bool bSilent = false);
+	// 多节车厢(火车)上离玩家最近的那一节；carIndex>=0时上指定的一节(读档恢复用)。
+	void ApplyBoardVehicle(const FString& vehicleName, APlayerController* controller, bool bSilent = false, int32 carIndex = -1);
 
 	// leave_vehicle / force_leave Change的真正执行：玩家下车(驾驶和搭乘都行)。vehicleName为空=玩家当前
 	// 所在的任何载具，非空=只在玩家正在这辆里才执行。bForce=true(force_leave)时驾驶者也不做遮挡判定。
