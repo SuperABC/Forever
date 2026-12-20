@@ -16,7 +16,8 @@
 ## 关键设计
 
 - **显示名**：`GetDisplay()`返回"坦克"，给玩家看(对话历史里option_dialog分组的标题，经`Vehicle::GetDisplayName`)。
-- **种类是 `tank`**(`GetCategory`，2026-12-18 从 `truck` 改)：现在没有任何车位收 `tank`，所以开局不会刷出来，组织的送货卡车也抽不到它；等做出军事基地再往里放。要在游戏里看到它，暂时得用脚本或测试代码生成。
+- **种类现在临时是 `truck`**(`GetCategory`)：2026-12-18 从 `truck` 改成 `tank`(没有任何车位收 `tank`，开局不刷出，等做出军事基地再放)；2026-12-20 用户要在停车场里开它试第一视角，临时改回 `truck`，试完会改回 `tank`。是 `truck` 时停车位和组织的送货任务都会抽到它。
+- **第一视角**(2026-12-20)：蓝图默认值 `firstPersonSocket=seat_driver`、`firstPersonOffset=(5,0,100)`(驾驶员座位往上 1 米，车体没有内饰，眼睛在驾驶员舱盖位置探出头)，在 `make_tank_blueprints.py` 的 `FIRST_PERSON_OFFSET`。第一视角时右键瞄准只显示准星、镜头不动(瞄准镜头改的是弹簧臂，第一视角相机不在弹簧臂上)；炮塔和炮管仍然跟视线，准星在屏幕中心，相机在驾驶员位置而炮在炮塔上，近处会差一两米。
 - **mod 类不含操控逻辑**：`SetProperty` 只写 `blueprintPath`、包围盒尺寸、下车点(车体左侧)、`milestoneNames = { "vehicle_basic", "vehicle_tank" }`(前者是主程序自带的"上车"等选项，后者是本 mod 的开炮脚本)。怎么开是蓝图决定的。
 - **坦克蓝图 `BP_TankElement`**(父类主程序的 `AVehicleElement`，事件图 240 个节点，全部由脚本生成)：
   - **轮子**：每侧 5 个负重轮参与物理(`BP_TankWheel`：不跟转向输入摆、不用 Chaos 引擎、侧向抓地力调低)，诱导轮和主动轮悬空不进物理。`WheelSetups` 的前 4 个是最前、最后两对(主程序的 AI 用它们算轴距)。

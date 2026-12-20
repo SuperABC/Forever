@@ -25,4 +25,4 @@ materials.mat("BusSeatPad", "Upholstery", "d18a2a")                    # 座椅�
 materials.mat("BusRail", "PaintMetal", "e0b21a", wear=0.1)             # 黄色扶手立杆
 # 车窗：和小汽车共用同一种半透明玻璃，谁先加载谁登记
 if "VehicleGlass" not in props.GLASS:
-    props.glass("VehicleGlass", "9fb4bd", 0.28)
+    props.glass("VehicleGlass", "c4d2d6", 0.10)      # 值同 mats_auto.py

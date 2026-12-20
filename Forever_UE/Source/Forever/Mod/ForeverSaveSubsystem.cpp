@@ -91,7 +91,9 @@ namespace {
 			root["pawnY"] = static_cast<double>(location.Y);
 			root["pawnZ"] = static_cast<double>(location.Z);
 			root["pawnYaw"] = static_cast<double>(rotation.Yaw);
-			FRotator control = playerController->GetControlRotation();
+			// 开车时第一视角的控制器旋转是相对车身的，存世界朝向。
+			const AVehicleElement* vehicleElement = Cast<AVehicleElement>(pawn);
+			FRotator control = vehicleElement ? vehicleElement->GetViewRotationWorld() : playerController->GetControlRotation();
 			root["controlPitch"] = static_cast<double>(control.Pitch);
 			root["controlYaw"] = static_cast<double>(control.Yaw);
 		}

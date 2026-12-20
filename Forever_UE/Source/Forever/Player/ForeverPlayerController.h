@@ -178,6 +178,14 @@ public:
 	// 关掉开着的手机/背包/地图/投掷物列表/识别模式/商店，取消正在进行的小游戏(玩家死亡时调用)。
 	void CloseGameplayPanels();
 
+	// 第一/第三视角(V键)：步行和驾驶共用这一个选择，换了操控对象(上下车、换人)新的Pawn按它摆视角。
+	// 没有第一视角的载具和搭乘时临时用第三视角，不改这个选择。不存档。
+	bool IsFirstPersonView() const { return bFirstPersonView; }
+	void SetFirstPersonView(bool bFirstPerson) { bFirstPersonView = bFirstPerson; }
+private:
+	bool bFirstPersonView = false;
+public:
+
 	FORCEINLINE UMeetOptionWidget* GetMeetOptionWidget() const { return meetOptionWidget; }
 	FORCEINLINE USectionSpeakingWidget* GetSectionSpeakingWidget() const { return sectionSpeakingWidget; }
 	FORCEINLINE UBackgroundSpeakingWidget* GetBackgroundSpeakingWidget() const { return backgroundSpeakingWidget; }

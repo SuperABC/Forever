@@ -184,6 +184,11 @@ void AForeverCharacter::PossessedBy(AController* NewController)
 	Super::PossessedBy(NewController);
 	SetPlayerControlledMode(Cast<APlayerController>(NewController) != nullptr);
 
+	// 第一/第三人称跟玩家控制器上记的选择走(上下车、换人都一样)。
+	if (const AForeverPlayerController* foreverController = Cast<AForeverPlayerController>(NewController)) {
+		SetFirstPersonView(foreverController->IsFirstPersonView());
+	}
+
 	// 动态按键Context由AForeverPlayerController常驻添加，这里只加这个Pawn自己的移动/视角Context。
 	if (APlayerController* playerController = Cast<APlayerController>(NewController)) {
 		if (UEnhancedInputLocalPlayerSubsystem* subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(playerController->GetLocalPlayer())) {
@@ -242,6 +247,8 @@ void AForeverCharacter::UnPossessed()
 
 	// 换人/上车时不能把旧身体留在游泳状态。
 	if (bSwimState) ExitSwimming();
+	// 旧身体回到第三人称(网格对旧主人不可见等设置不能留着)；玩家控制器上的选择不变。
+	SetFirstPersonView(false);
 
 	Super::UnPossessed();
 }
@@ -411,7 +418,16 @@ void AForeverCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 void AForeverCharacter::ToggleCameraView()
 {
-	bIsFirstPerson = !bIsFirstPerson;
+	SetFirstPersonView(!bIsFirstPerson);
+	if (AForeverPlayerController* foreverController = Cast<AForeverPlayerController>(GetController())) {
+		foreverController->SetFirstPersonView(bIsFirstPerson);
+	}
+}
+
+void AForeverCharacter::SetFirstPersonView(bool bFirstPerson)
+{
+	if (bFirstPerson == bIsFirstPerson) return;
+	bIsFirstPerson = bFirstPerson;
 
 	followCamera->SetActive(!bIsFirstPerson);
 	firstPersonCamera->SetActive(bIsFirstPerson);

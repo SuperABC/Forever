@@ -68,8 +68,25 @@ public:
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void PawnClientRestart() override; // 上车后摆正视角(见cpp)
 	virtual void UnPossessed() override;
-	// 弹簧臂只在玩家坐着/开着时跑(PossessedBy/UnPossessed/BeginPlay按控制器调)。
+	// 弹簧臂只在玩家坐着/开着、并且是第三视角时跑(PossessedBy/UnPossessed/BeginPlay/切视角时按控制器调)。
 	void SetPlayerCameraActive(bool bActive);
+
+	// ---- 第一视角(2026-12-20，见VehicleElement.md"第一视角") ----
+	// 驾驶时第一视角相机的位置：车身网格(CarMesh)上的插槽或骨骼名，再加firstPersonOffset。载具蓝图按车型填。
+	// 留空(或网格上没有这个名字)=这辆车没有第一视角，驾驶时一律第三视角；搭乘(乘客)不管有没有都是第三视角。
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera")
+	FName firstPersonSocket;
+	// 相机离插槽的偏移(UE单位)，按车身坐标(+X车头、+Y右、+Z上)算，不随插槽自己的朝向转。座位骨骼在坐垫上，眼睛大约再高70多。
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera")
+	FVector firstPersonOffset = FVector::ZeroVector;
+	// 现在是不是第一视角(玩家在开、选了第一视角、这辆车有第一视角)。蓝图用它区分两种视角下镜头怎么处理。
+	UFUNCTION(BlueprintPure, Category = "Camera")
+	bool IsFirstPersonView() const { return bFirstPersonView; }
+	// 这辆车有没有第一视角(firstPersonSocket填了并且网格上有)。
+	bool HasFirstPersonView() const;
+	// 玩家视角的世界朝向(只有Yaw/Pitch，Roll=0)和反过来设置它。第一视角时控制器旋转存的是相对车身的朝向，存档读写走这两个。
+	FRotator GetViewRotationWorld() const;
+	void SetViewRotationWorld(const FRotator& rotation);
 	// 本帧有没有人物(玩家/市民Actor)的位置在box内(只看位置，粗筛用)。
 	static bool AnyCharacterNear(UWorld* world, const FBox& box);
 
@@ -148,6 +165,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Vehicle|Actuator")
 	float GetWheelSpeed(int32 wheel) const;
 	// 镜头(玩家控制器的旋转)相对车身的朝向；不是玩家在开(没人开/AI在开)返回0。Yaw正=镜头朝车头右侧，Pitch正=朝上。
+	// 第一视角时就是第一视角相机相对车身的朝向(GetFirstPersonLook)。
 	UFUNCTION(BlueprintPure, Category = "Vehicle|Actuator")
 	FRotator GetLookRotationLocal() const;
 
@@ -341,6 +359,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UCameraComponent> followCamera;
 
+	// 第一视角相机：BeginPlay挂到firstPersonSocket上，平时不激活。
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UCameraComponent> firstPersonCamera;
+
+	// 第一视角相机相对车身的朝向(Roll=0；车身怎么歪相机就跟着怎么歪)。默认=控制器旋转：第一视角时控制器旋转存的就是
+	// 相对车身的朝向，鼠标照常AddControllerYaw/PitchInput。镜头不用控制器旋转的子类(飞机)重写。
+	virtual FRotator GetFirstPersonLook() const;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> moveAction;
 
@@ -374,6 +400,15 @@ private:
 	void InputWheelDown();
 	void InputFreeLookPressed();
 	void InputFreeLookReleased();
+	// V键(ToggleView)：驾驶并且有第一视角时切换，状态记在AForeverPlayerController上(和步行共用)。
+	void InputToggleView();
+
+	// 切第一/第三视角：换激活的相机，控制器旋转在"世界朝向"和"相对车身的朝向"之间换算(Roll都归零)。
+	// 要切到第一视角但这辆车没有时不切。
+	void SetFirstPersonView(bool bFirstPerson);
+	// 第一视角时每帧(Tick)把相机摆到插槽+偏移、朝向=车身*GetFirstPersonLook()。
+	void UpdateFirstPersonCamera();
+	bool bFirstPersonView = false;
 
 	// SetBoneTransform/SetBoneChainPhase登记的数据，UVehicleWheelAnimInstance每帧在游戏线程拷走。
 	TMap<FName, FTransform> boneTransforms;

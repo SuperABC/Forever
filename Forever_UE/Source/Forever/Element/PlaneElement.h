@@ -41,6 +41,8 @@ protected:
 	virtual void ControlWheel_Implementation(float direction) override;
 	virtual void ControlBrake_Implementation(bool bPressed) override;
 	virtual void ControlFreeLook_Implementation(bool bPressed) override;
+	// 第一视角的环视用同一套lookYaw/lookPitch(不用控制器旋转)，无操作时一样慢慢回正。
+	virtual FRotator GetFirstPersonLook() const override { return FRotator(lookPitch, lookYaw, 0.f); }
 
 	// ---- 流式销毁 ----
 	// 飞机没人开也会继续滑翔，所以光是离得远还不收回：还要已经降到streamOutMaxHeight以下，或者几乎停住了(比如停在楼顶)。

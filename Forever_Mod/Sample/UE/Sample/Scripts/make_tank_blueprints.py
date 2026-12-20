@@ -80,6 +80,7 @@ WATER_TURN_GAIN = 3.0      # 1/秒
 WATER_MAX_TURN_ACCEL = 60.0  # 度/秒²
 CAMERA_ARM = 1100.0        # 平时相机离车的距离
 CAMERA_HEIGHT = 260.0      # 平时相机臂根部离车体原点的高度
+FIRST_PERSON_OFFSET = (5.0, 0.0, 100.0)   # 第一视角相机离驾驶员座位骨骼 seat_driver 的偏移(车体坐标)
 AIM_POSITION = (20.0, 0.0, 300.0)   # 右键瞄准时相机的位置(车体坐标)：炮塔转轴正上方、炮塔顶上面一点，相机臂长收到 0
 AIM_SPEED = 8.0            # 瞄准镜头切换的快慢(越大越快)
 # 爆炸声的距离衰减(引擎 FSoundAttenuationSettings 的文本写法)：离爆心 20 米内原音量，之后按"自然声音"模型衰减，
@@ -548,6 +549,10 @@ def make_tank(rig, wheel_class, exhaust_system, widgets):
     # 重心压低到轮轴附近并挪到负重轮组的中间(物理资产的车体盒中心在 x=-11、z=96，负重轮中心在 x=+8)，转向和过坎时不容易翻。
     defaults.set_editor_property('center_of_mass_offset', unreal.Vector(19.0, 0.0, -37.0))
     defaults.set_editor_property('wheel_radius', 0.0)   # 半径在轮子蓝图里
+    # 驾驶第一视角(主程序 AVehicleElement::firstPersonSocket/firstPersonOffset)：驾驶员座位骨骼往上 1 米，
+    # 车体没有内饰，眼睛在车体顶上、驾驶员舱盖的位置(探出头开)。第一视角时右键瞄准只显示准星，镜头不动(相机不在弹簧臂上)。
+    defaults.set_editor_property('first_person_socket', 'seat_driver')
+    defaults.set_editor_property('first_person_offset', unreal.Vector(FIRST_PERSON_OFFSET[0], FIRST_PERSON_OFFSET[1], FIRST_PERSON_OFFSET[2]))
     # 浮力和水阻(主程序通用水体受力的参数)
     defaults.set_editor_property('water_buoyancy_ratio', WATER_BUOYANCY)
     defaults.set_editor_property('water_linear_drag', WATER_LINEAR_DRAG)

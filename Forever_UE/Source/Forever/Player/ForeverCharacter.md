@@ -11,6 +11,7 @@
 - `PossessedBy`/`UnPossessed`只增删这个Pawn自己的`inputMapping`/`inputLookMapping`(`IMC_Default`/`IMC_MouseLook`)——`UForeverKeyBindingSubsystem`那份动态Context改由`AForeverPlayerController::InitializeOnce`常驻添加一次(见`ForeverPlayerController.md`),因为`TogglePhone`等热键要求任何时候都生效,不依赖"当前是否正占有一个真正的Pawn"。移动/视角这类Pawn专属映射仍然跟着"被占有"状态走,保证玩家上/下车、切换被操控角色时映射能跟着当前Pawn切换(见`CONVENTIONS.md`第7节)。
 - `PossessedBy`只对`APlayerController`占有做武器/房间相关初始化(`AIController`占有市民导航测试时只加输入Context、其余直接返回)。**这里不发装备**:开局给什么由剧情脚本在`game_start`里用`grant_asset`决定(2026-11-25以前16个资产id和数量写死在这里;现在的那套在`Forever_Mod/Sample/Resource/sample.script`)。肩膀/背包槽位挂在Player身上,换人操控时跟着玩家走。每次占有都先`weaponVisualComponent->BeginShowing()`再`ActivateShoulderWeapon(1)`激活左肩,让新角色手上握着枪;并按胶囊体当前重叠的房间触发盒重新设置`Player::currentRoom`(占有前就站在房间里,引擎不会补发BeginOverlap)。`UnPossessed`时`EndShowing()`、移除本Pawn的Context、关闭投掷物列表。
 - **V键第一/三人称切换**(`ToggleCameraView`):
+  - 选择记在玩家控制器上(`AForeverPlayerController::IsFirstPersonView/SetFirstPersonView`，2026-12-20)，步行和驾驶共用：`ToggleCameraView`改它，`PossessedBy`按它摆(上下车、换人后保持)，`UnPossessed`把旧身体切回第三人称但不改选择。只换相机不改选择的是`SetFirstPersonView`。载具那边见`Element/VehicleElement.md`"第一视角"。死亡镜头切回第三人称走`ToggleCameraView`，所以选择也变回第三人称。
   - `firstPersonCamera`优先挂到骨骼网格`head`socket;不存在则退化为挂在Root上、用胶囊体半高0.9倍作为眼高近似值。
   - 两个摄像机同一时刻只有一个`Active`(`UCameraComponent::SetActive`),不是靠`SetViewTarget`,因为两者都挂在同一Pawn上。
   - 切第一人称时`GetMesh()->SetOwnerNoSee(true)`避免本地玩家看到自己身体穿模;`bUseControllerRotationYaw`/`CharacterMovement.bOrientRotationToMovement`由`UpdateRotationMode()`统一切换。

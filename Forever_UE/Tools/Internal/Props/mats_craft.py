@@ -7,7 +7,7 @@ import materials  # noqa: E402
 import props      # noqa: E402
 
 if "VehicleGlass" not in props.GLASS:
-    props.glass("VehicleGlass", "9fb4bd", 0.28)      # 车窗/舷窗/风挡(和汽车共用同一个名字)
+    props.glass("VehicleGlass", "c4d2d6", 0.10)      # 车窗/舷窗/风挡(和汽车共用同一个名字，值同 mats_auto.py)
 
 # ---- 支线客机 ----
 materials.mat("CraftPlaneWhite", "Gloss", "eceeed", rough=0.6)       # 机身白

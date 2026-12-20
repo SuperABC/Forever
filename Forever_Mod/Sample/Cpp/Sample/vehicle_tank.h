@@ -14,7 +14,7 @@ public:
 
 	static const char* GetId() { return "vehicle_tank"; }
 	// 种类是tank：现在没有收tank的车位，所以开局不会刷出来；等有了军事基地再往里放。
-	static const char* GetCategory() { return "tank"; }
+	static const char* GetCategory() { return "truck"; } // 2026-12-20 临时改回truck试第一视角，用户之后会让改回tank
 	virtual const char* GetType() const override { return "vehicle_tank"; }
 	virtual const char* GetName() override;
 	virtual const char* GetDisplay() override { return "坦克"; } // 给玩家看的名字(对话历史标题等)

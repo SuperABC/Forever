@@ -22,6 +22,10 @@
 - **识别模式**(`identifyComponent`,按住鼠标中键):`Identify`热键的`Started`/`Completed`绑在这里转给`UForeverIdentifyComponent`(挂在Controller上)。Controller因此有构造函数(`CreateDefaultSubobject`)。见`ForeverIdentifyComponent.md`。
 - **不在这个Controller的热键**:滚轮上下(`MeetOptionUp/Down`)+`F`(`MeetOptionSelect`)对话选项,由`AForeverCharacter::SetupPlayerInputComponent`转发给这里持有的`MeetOptionWidget`;`Q`下车是`AVehicleElement`自己的`ExitVehicle`。
 
+## 第一/第三视角(2026-12-20)
+
+`IsFirstPersonView()`/`SetFirstPersonView()`：玩家选的视角，V键改它(步行在`AForeverCharacter::ToggleCameraView`，驾驶在`AVehicleElement`)。记在Controller上是因为它是唯一不随换Pawn而变的宿主，上下车、换人操控之后新的Pawn按它摆视角。没有第一视角的载具和搭乘时临时用第三视角，不改它。不存档(读档后是第三视角)。
+
 ## 依赖关系
 - 被`AForeverPlayerGameMode`的`PlayerControllerClass`引用。
 - 依赖`Input/ForeverKeyBindingSubsystem`(动态Action)、`UFadeSubsystem`、`UForeverIdentifyComponent`。

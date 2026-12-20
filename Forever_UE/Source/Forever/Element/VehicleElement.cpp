@@ -101,6 +101,12 @@ AVehicleElement::AVehicleElement()
 	followCamera->SetupAttachment(cameraBoom, USpringArmComponent::SocketName);
 	followCamera->bUsePawnControlRotation = false;
 
+	// 第一视角相机：插槽名是蓝图填的，构造时还不知道，BeginPlay再挂上去。朝向由UpdateFirstPersonCamera每帧摆(跟着车身歪)。
+	firstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
+	firstPersonCamera->SetupAttachment(RootComponent);
+	firstPersonCamera->bUsePawnControlRotation = false;
+	firstPersonCamera->bAutoActivate = false;
+
 	// 和AForeverCharacter指向同一份输入资源。
 	static ConstructorHelpers::FObjectFinder<UInputAction> moveFinder(
 		TEXT("/Game/Blueprint/Player/Input/Actions/IA_Move.IA_Move"));
@@ -242,6 +248,9 @@ void AVehicleElement::BeginPlay()
 {
 	Super::BeginPlay();
 	SetPlayerCameraActive(Cast<APlayerController>(GetController()) != nullptr);
+	if (HasFirstPersonView()) {
+		firstPersonCamera->AttachToComponent(carMesh, FAttachmentTransformRules::KeepRelativeTransform, firstPersonSocket);
+	}
 
 	// 车灯不进Lumen全局光照(所有载具一律，含mod的蓝图；半径等设计值不动，见.md"车灯不参与间接光照")。
 	TInlineComponentArray<ULocalLightComponent*> lights(this);
@@ -300,9 +309,71 @@ void AVehicleElement::SetPlayerCameraActive(bool bActive)
 {
 	// 弹簧臂每帧做一次扫掠，只有玩家坐着/开着的那辆需要；AI开的车和停着的车(路口常有几十辆)不跑(2026-12-19，OPTIMIZATION.md方案B)。
 	// 蓝图里自己加的弹簧臂(cameraBoom是C++的)也一起关。
+	// 第一视角时用不到弹簧臂，也不跑。
 	TArray<USpringArmComponent*> arms;
 	GetComponents<USpringArmComponent>(arms);
-	for (USpringArmComponent* arm : arms) arm->SetComponentTickEnabled(bActive);
+	for (USpringArmComponent* arm : arms) arm->SetComponentTickEnabled(bActive && !bFirstPersonView);
+}
+
+bool AVehicleElement::HasFirstPersonView() const
+{
+	return !firstPersonSocket.IsNone() && carMesh && carMesh->DoesSocketExist(firstPersonSocket);
+}
+
+FRotator AVehicleElement::GetFirstPersonLook() const
+{
+	return Controller ? Controller->GetControlRotation() : FRotator::ZeroRotator;
+}
+
+FRotator AVehicleElement::GetViewRotationWorld() const
+{
+	if (!Controller) return FRotator(0.f, GetActorRotation().Yaw, 0.f);
+	FRotator rotation = bFirstPersonView ? (GetActorQuat() * GetFirstPersonLook().Quaternion()).Rotator() : Controller->GetControlRotation();
+	rotation.Roll = 0.f;
+	return rotation;
+}
+
+void AVehicleElement::SetViewRotationWorld(const FRotator& rotation)
+{
+	if (!Controller) return;
+	const FRotator world(rotation.Pitch, rotation.Yaw, 0.f);
+	if (!bFirstPersonView) {
+		Controller->SetControlRotation(world);
+		return;
+	}
+	FRotator local = (GetActorQuat().Inverse() * world.Quaternion()).Rotator();
+	local.Roll = 0.f;
+	Controller->SetControlRotation(local);
+}
+
+void AVehicleElement::SetFirstPersonView(bool bFirstPerson)
+{
+	if (bFirstPerson && !HasFirstPersonView()) bFirstPerson = false;
+	if (bFirstPerson == bFirstPersonView) return;
+
+	// 控制器旋转换算：第三视角存世界朝向(Roll恒为0)，第一视角存相对车身的朝向。两边的Roll都丢掉：
+	// 第一视角的歪斜来自车身本身(UpdateFirstPersonCamera)，第三视角永远正着。
+	if (Controller) {
+		FRotator converted = bFirstPerson
+			? (GetActorQuat().Inverse() * Controller->GetControlRotation().Quaternion()).Rotator()
+			: (GetActorQuat() * GetFirstPersonLook().Quaternion()).Rotator();
+		converted.Roll = 0.f;
+		Controller->SetControlRotation(converted);
+	}
+	bFirstPersonView = bFirstPerson;
+	followCamera->SetActive(!bFirstPerson);
+	firstPersonCamera->SetActive(bFirstPerson);
+	SetPlayerCameraActive(Cast<APlayerController>(Controller) != nullptr);
+	if (bFirstPerson) UpdateFirstPersonCamera();
+}
+
+void AVehicleElement::UpdateFirstPersonCamera()
+{
+	// 相机挂在插槽上：相对变换=插槽(车身坐标)的逆*目标(车身坐标)。目标位置=插槽+偏移(偏移按车身坐标)，朝向=GetFirstPersonLook。
+	// 用相对变换而不是每帧设世界朝向：车身被物理挪动时相机跟着父组件一起动，不会比车身晚一帧。
+	const FQuat socketRotation = carMesh->GetSocketTransform(firstPersonSocket, RTS_Component).GetRotation();
+	const FQuat inverse = socketRotation.Inverse();
+	firstPersonCamera->SetRelativeLocationAndRotation(inverse.RotateVector(firstPersonOffset), inverse * GetFirstPersonLook().Quaternion());
 }
 
 bool AVehicleElement::AnyCharacterNear(UWorld* world, const FBox& box)
@@ -571,6 +642,7 @@ FRotator AVehicleElement::GetLookRotationLocal() const
 {
 	// 只有玩家的控制器旋转才是"镜头朝向"；AI控制器(AVehicleCommandController)的控制旋转没有意义，当成没有镜头。
 	if (!Cast<APlayerController>(Controller)) return FRotator::ZeroRotator;
+	if (bFirstPersonView) return GetFirstPersonLook().GetNormalized();
 	return GetActorTransform().InverseTransformRotation(Controller->GetControlRotation().Quaternion()).Rotator();
 }
 
@@ -793,13 +865,28 @@ void AVehicleElement::PawnClientRestart()
 
 	// APlayerController::OnPossess在PossessedBy之后才SetControlRotation(车身姿态)，所以只能在这里(其后的ClientRestart)改：
 	// 车歪着视角就一直歪，翻着则上下颠倒。只保留朝向(yaw)，roll强制归零、pitch放平；之后Look只改yaw/pitch。
+	// 第一视角(玩家选了、在驾驶、这辆车有)：控制器旋转改存相对车身的朝向，从正前方开始看；车翻着相机也跟着翻着。
 	if (APlayerController* playerController = Cast<APlayerController>(GetController())) {
-		playerController->SetControlRotation(FRotator(-15.f, GetActorRotation().Yaw, 0.f));
+		const AForeverPlayerController* foreverController = Cast<AForeverPlayerController>(playerController);
+		if (!bRideMode && foreverController && foreverController->IsFirstPersonView() && HasFirstPersonView()) {
+			SetFirstPersonView(true);
+			playerController->SetControlRotation(FRotator::ZeroRotator);
+			UpdateFirstPersonCamera();
+		}
+		else {
+			playerController->SetControlRotation(FRotator(-15.f, GetActorRotation().Yaw, 0.f));
+		}
 	}
 }
 
 void AVehicleElement::UnPossessed()
 {
+	// 下车/换手：相机换回第三视角(不换算控制器旋转，下车时交通组件会给人摆朝向)。玩家控制器上记的选择不变。
+	if (bFirstPersonView) {
+		bFirstPersonView = false;
+		followCamera->SetActive(true);
+		firstPersonCamera->SetActive(false);
+	}
 	SetPlayerCameraActive(false);
 	APlayerController* playerController = Cast<APlayerController>(GetController());
 	bExitKeyHeld = false;
@@ -860,6 +947,7 @@ void AVehicleElement::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	bindPressRelease(TEXT("VehiclePrimary"), &AVehicleElement::InputPrimaryPressed, &AVehicleElement::InputPrimaryReleased);
 	bindPressRelease(TEXT("VehicleSecondary"), &AVehicleElement::InputSecondaryPressed, &AVehicleElement::InputSecondaryReleased);
 	bindPressRelease(TEXT("FreeLook"), &AVehicleElement::InputFreeLookPressed, &AVehicleElement::InputFreeLookReleased);
+	enhancedInput->BindAction(keyBindings->GetAction(TEXT("ToggleView")), ETriggerEvent::Started, this, &AVehicleElement::InputToggleView);
 	// 滚轮用Triggered而不是Started：连续滚动时按键值每帧都不为0，动作一直处于激活状态，Started只在第一格触发一次，
 	// 后面的格都被吞掉(飞机上实测过)；Triggered每个有滚动的帧都触发。
 	enhancedInput->BindAction(keyBindings->GetAction(TEXT("ThrottleUp")), ETriggerEvent::Triggered, this, &AVehicleElement::InputWheelUp);
@@ -900,6 +988,15 @@ void AVehicleElement::InputWheelUp() { if (!bRideMode) ControlWheel(1.f); }
 void AVehicleElement::InputWheelDown() { if (!bRideMode) ControlWheel(-1.f); }
 void AVehicleElement::InputFreeLookPressed() { ControlFreeLook(true); }
 void AVehicleElement::InputFreeLookReleased() { ControlFreeLook(false); }
+
+void AVehicleElement::InputToggleView()
+{
+	// 搭乘固定第三视角；没有第一视角的车按V也不动(玩家的选择保留，下车后步行照旧)。
+	AForeverPlayerController* foreverController = Cast<AForeverPlayerController>(Controller);
+	if (bRideMode || !foreverController || !HasFirstPersonView()) return;
+	SetFirstPersonView(!bFirstPersonView);
+	foreverController->SetFirstPersonView(bFirstPersonView);
+}
 
 void AVehicleElement::MeetOptionFocusUp()
 {
@@ -1088,6 +1185,7 @@ void AVehicleElement::Tick(float DeltaTime)
 	UpdateExitHold();
 	UpdateLights();
 	UpdateFarShadow(DeltaTime);
+	if (bFirstPersonView) UpdateFirstPersonCamera();
 
 	if (!vehicle) return;
 

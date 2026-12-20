@@ -122,6 +122,8 @@ protected:
 	TObjectPtr<UInputMappingContext> inputLookMapping;
 
 	void ToggleCameraView();
+	// 换相机/网格可见性，不改玩家控制器上记的选择(ToggleCameraView才改)。PossessedBy按控制器的选择调，UnPossessed切回第三人称。
+	void SetFirstPersonView(bool bFirstPerson);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	bool bIsFirstPerson = false;

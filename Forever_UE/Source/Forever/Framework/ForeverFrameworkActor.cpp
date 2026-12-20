@@ -2217,7 +2217,9 @@ void AForeverFrameworkActor::RestoreControlledPawn(const FForeverPendingLoad& lo
 		}
 	}
 	if (hasPose && !root["controlYaw"].IsNull()) {
-		playerController->SetControlRotation(FRotator(root["controlPitch"].AsDouble(), root["controlYaw"].AsDouble(), 0.f));
+		const FRotator view(root["controlPitch"].AsDouble(), root["controlYaw"].AsDouble(), 0.f);
+		if (AVehicleElement* vehicleElement = Cast<AVehicleElement>(playerController->GetPawn())) vehicleElement->SetViewRotationWorld(view);
+		else playerController->SetControlRotation(view);
 	}
 }
 
