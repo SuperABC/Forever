@@ -34,9 +34,9 @@
       "building_office_low",
       "building_office_high",
       "building_office_middle",
-      "building_airport --skip",
-      "building_train_station --skip",
-      "building_port --skip",
+      "building_airport",
+      "building_train_station",
+      "building_port",
       "building_residence_middle",
       "building_residence_low",
       "building_church"
@@ -94,7 +94,7 @@
    ],
    "main_story" : "script_sample",
    "manufacture_mods" : [ "manufacture_farm", "manufacture_ranch", "manufacture_burger" ],
-   "map_size" : [ 256, 256 ],
+   "map_size" : [ 1024, 1024 ],
    "name_mods" : [ "name_chinese" ],
    "organization_mods" : [
       "organization_shop",
@@ -132,9 +132,7 @@
       "C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Story",
       "C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Audio"
    ],
-   "roadnet_mods" : [
-      "roadnet_file --path=C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Mod/Basic/small.roadnet"
-   ],
+   "roadnet_mods" : [ "roadnet_checkboard" ],
    "room_mods" : [
       "room_church_hall",
       "room_church_office",
@@ -176,7 +174,7 @@
       "room_clothing_cheap",
       "room_clothing_luxury"
    ],
-   "route_mods" : [ "route_air --skip", "route_train --skip", "route_bus --skip" ],
+   "route_mods" : [ "route_air", "route_train", "route_bus" ],
    "scheduler_mods" : [ "scheduler_basic" ],
    "script_mods" : [ "script_empty", "script_sample" ],
    "service_mods" : [
@@ -203,14 +201,7 @@
    "story_scripts" : [
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Sample/Resource/sample.script"
    ],
-   "terrain_mods" : [
-      "terrain_mountain --skip",
-      "terrain_ocean --skip",
-      "terrain_river --skip",
-      "terrain_empty",
-      "terrain_file --path=C:/Workspace/UE5/Projects/Forever/Forever_UE/Resource/Mod/Basic/small.terrain",
-      "terrain_beach"
-   ],
+   "terrain_mods" : [ "terrain_mountain", "terrain_ocean", "terrain_river", "terrain_beach" ],
    "vehicle_mods" : [
       "vehicle_plane",
       "vehicle_train",

@@ -19,3 +19,5 @@ props.glow("TrackTunnelGlow", "ffe9b0")
 props.glow("StreetLampGlow", "fff2d0")
 # 园区车行道的沥青：Quartz 的细碎石点压黑、加糙
 materials.mat("ZoneAsphalt", "Quartz", "47484b", rough_add=0.42)
+# 公交站牌的蓝色牌面(fam_traffic.py)
+materials.mat("SignBlue", "PaintMetal", "1b4f9c", wear=0.1)

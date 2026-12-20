@@ -176,6 +176,14 @@ public:
 	// InitVegetation/InitLamps之后、网格生成之前调用，返回拆掉的建筑数(含园区内部建筑)，见map.md"拆除"。
 	int DemolishAlongStrips(const std::vector<DemolishRequest>& strips, const std::function<bool(const Building*)>& keep);
 
+	// 删掉road的side(0/1)这一侧人行道上、沿路离t(弧长比例)不到5米的行道树和路灯，返回删掉的总数。只看人行道宽度以内的，
+	// 院子和园区里的树不动。行人出入口由InitLamps最后统一调一遍，公交站由Traffic::InitRoadsideStations摆站时调，见map.md"人行道让位"。
+	int ClearRoadside(Road* road, float t, int side);
+
+	// 路上离(x,y)最近处、行驶方向(dirX,dirY)右侧那条人行道的内侧边缘(没有停车道时就是车道和人行道的分界线)：位置、路面高度、朝向(弧度)。
+	// 那一侧没有人行道时是路的边缘。站牌摆在这里。
+	void GetSidewalkEdge(Road* road, float x, float y, float dirX, float dirY, float& outX, float& outY, float& outZ, float& outYaw) const;
+
 	const std::vector<Road*>& GetRoads() const;
 	const std::vector<Intersection*>& GetIntersections() const;
 	const std::vector<Node*>& GetExterns() const;
@@ -633,6 +641,10 @@ private:
 		const void* owner = nullptr;
 	};
 	std::vector<PendingRoadAccess> pendingBuildingRoadAccess;
+
+	// 行人出入口接到路上的位置：接导航时(还没种树)记下，InitLamps最后对每个调一次ClearRoadside后清空。
+	struct RoadsideSpot { Road* road; float t; int side; };
+	std::vector<RoadsideSpot> pedestrianAccessSpots;
 
 	// 一栋楼/一个园区(key=Building*/Zone*)往全局导航图里加的东西，拆除用(只在生成阶段维护，读档不重建，读档后不再拆)：
 	// 它独占的导航节点(导航图里与这些节点相邻的边都是它的)，以及它在路上挖的车行开口(road,t)。

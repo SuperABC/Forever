@@ -3,6 +3,7 @@
 #include "common/random.h"
 #include "common/utility.h"
 
+#include <algorithm>
 #include <cmath>
 
 
@@ -95,6 +96,12 @@ int Lamps::ExpandArea(const Quad& quad, float rotation, int num, float yaw,
 		placed++;
 	}
 	return placed;
+}
+
+int Lamps::RemoveIf(const function<bool(const LampInstance&)>& pred) {
+	size_t before = lamps.size();
+	lamps.erase(remove_if(lamps.begin(), lamps.end(), [&](const LampInstance& lamp) { return pred(lamp); }), lamps.end());
+	return static_cast<int>(before - lamps.size());
 }
 
 const vector<string>& Lamps::GetBlueprintPaths() const {

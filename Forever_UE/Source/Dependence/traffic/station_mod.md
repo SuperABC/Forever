@@ -8,7 +8,7 @@
 
 一个站点由三类端口和站内连线组成（占地矩形局部坐标，单向）：
 
-- `stops`：**停靠位**（1~n）。车辆停下上下客的位置，由 mod 指定，不再默认是进出口的中点——现在的火车站/机场实现仍把它放在进出口中点，以后做航站楼、停机坪这类"连线之外"的停靠位时不用改 Core。
+- `stops`：**停靠位**（1~n）。车辆停下上下客的位置，由 mod 指定，不再默认是进出口的中点——机场的实现仍放在进出口中点，火车站靠近出站口(见`station_train.md`)，以后做航站楼、停机坪这类"连线之外"的停靠位时不用改 Core。
 - `inlets`：**进站口**（1~n）。车辆从站外进入本站的接口。
 - `outlets`：**出站口**（1~n）。车辆从本站离开的接口。进出口分开是因为所有连线都是单向的。
 - `connections`：`StationConnectionSpec{fromKind,fromIndex,toKind,toIndex,curves}`，只允许三种：进站口→停靠位、停靠位→出站口、进站口→出站口（直通，**不停站穿过本站**时走它）。`curves` 是首尾相接的 `StationCurveSpec`（四个点都是占地矩形局部坐标+z，带 `mesh`/`meshUnit`），一条连线可以由多段贝塞尔组成，每段自带路线资产。
@@ -22,6 +22,8 @@
   2. 直接贴着道路摆：实现 static `AssignRoads()` 声明想贴哪些路、哪一侧，`Traffic::InitRoadsideStations()` 据此创建 `Station`，不经过 `Layout()`；这种站点只有一个停靠位（下标 0），没有进出站口和站内连线，由路网车道代替。公交站用这种方式。
 - **端口坐标换算**：`Building::LocalToWorld` 接的是"楼体局部坐标"，和占地矩形局部坐标之间的换算（抵消 `bodyOffset`）在 `Core/traffic/station.cpp` 里做，见 `station.md`——世界坐标和楼体 footprint 的偏移无关，楼体贴路、把深处让给跑道/站台不用改这里的数值。
 - **`SetProperty()` 两段式**：`stationType` 必须在 `SetProperty()` 里填（`AssignRoads` 是 static，没有实例）；Core 创建实例后立刻调一次，再调 `Layout()`。`direction` 是 `Building::GetDirection()` 缓存值，`sizeX/sizeY` 是占地矩形尺寸。
+- **站牌 `signMeshPath`（2026-12-20）**：贴路站点的站牌静态网格，空=没有，在 `SetProperty()` 里填。主程序每站摆一个，原尺寸：网格原点放在行驶方向右侧那条人行道的内侧边缘
+  （没有停车道时=车道和人行道的分界线，高度=路面），+X=行驶方向，+Y=人行道一侧，所以站牌在网格自己的坐标里往 +Y 偏。Core 摆好站后会清掉站前后 5 米人行道上的树和路灯，和模型大小无关。
 - **`AssignRoads()` 是 static 方法**：和 `BuildingMod::Assign`/`ZoneMod` 那组"按类型固定、不需要实例"的函数指针约定同一个模式，基类不声明，通过 `StationFactory::RegisterStation` 的函数指针参数注册。`RoadStationRequest.rightSide` 是"沿 Road Start->End 方向的右手边"（依赖 `Map::ComputeLaneAnchorPosition` 的 `perp0` 公式；+Y=南的坐标系下和直觉相反）。`RoadStationRequest.name` 非空时 Core 直接用它当站名(mod 保证全局唯一，如公交站的"路名+序号")，空则按 `"Station"+计数器`。
 
 - **可选的手动摆放函数（2026-11-23）**：想接编辑器手动站的 station mod 另外提供一个 static `AssignManualRoads(roads, const TransitData&, emit, context)`，通过 `StationFactory::RegisterManualAssign(id, fn)` 登记（没登记=不支持手动站，`AssignRoads` 和 `StationMod` 基类都不变）。理由和 `AssignRoads` 相同：它决定"哪里有站"，调用时还没有任何 `Station`/`StationMod` 实例。数据只读，mod 只处理 `stop.station==自己` 的站。`Traffic::InitRoadsideStations` 的防呆：数据里指向没登记手动函数的 station id 的站告警并忽略；站名重复丢弃后到的并告警（原来的 `insert_or_assign` 会静默覆盖并泄漏旧 `Station`）。

@@ -276,6 +276,7 @@ void AForeverFrameworkActor::BuildGenerationStages()
 			trafficFramework->BuildRouteDebugMesh(traffic);
 			trafficFramework->BuildTracks(traffic);
 			trafficFramework->BuildPiers(map, traffic);
+			trafficFramework->BuildStationSigns(map, traffic);
 		}
 
 		// 读档跳过了game_start(它本来会随机交给玩家一个市民)：按存档恢复玩家操控的市民/车辆。

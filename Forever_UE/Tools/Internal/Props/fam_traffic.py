@@ -55,3 +55,43 @@ def lamp(color):
 
 for _c in ("Red", "Yellow", "Green"):
     prop("SM_TrafficLight_" + _c, "traffic", keep_origin=True, nanite=False)(lamp(_c))
+
+
+SIGN_Y = -1.25     # 立杆离车道/人行道分界线的距离(建模 +Y 是左，负=右侧人行道)：和行道树对齐(人行道宽5米，树在四分之一处)
+
+
+@prop("SM_BusStop_Sign", "traffic", keep_origin=True)
+def bus_stop_sign(a):
+    """公交站牌：立杆 + 双面站牌 + 下面一块线路板。原点在车道和右侧人行道的分界线上(路面高度)，+X=公交行驶方向，
+    牌面垂直于道路(法线沿 X)，前后两面一样。牌面留空，没有文字。"""
+    with a.at((0, SIGN_Y, 0)):
+        a.span(-0.15, 0.15, -0.15, 0.15, 0.0, 0.17, "Concrete", bevel=0.01)                  # 基座(人行道比路面高，大半埋在里面)
+        a.cyl((0, 0, 0.17), (0, 0, 2.95), 0.038, "MetalDark", seg=24)                         # 立杆
+        a.cyl((0, 0, 2.95), (0, 0, 2.975), 0.044, "MetalBlack", seg=24)                       # 杆帽
+        for z in (2.24, 2.78, 1.16, 1.74):                                                    # 抱箍
+            a.cyl((0, 0, z), (0, 0, z + 0.03), 0.047, "MetalBlack", seg=24)
+        # 站牌：蓝色牌面 + 白边框，牌板套在杆上
+        a.span(-0.045, 0.045, -0.36, 0.36, 2.20, 2.85, "SignBlue", bevel=0.012)
+        for s in (-1, 1):
+            x0, x1 = sorted((s * 0.045, s * 0.052))
+            a.span(x0, x1, -0.335, 0.335, 2.800, 2.825, "MetalWhite", bevel=0.002)
+            a.span(x0, x1, -0.335, 0.335, 2.225, 2.250, "MetalWhite", bevel=0.002)
+            a.span(x0, x1, -0.335, -0.310, 2.250, 2.800, "MetalWhite", bevel=0.002)
+            a.span(x0, x1, 0.310, 0.335, 2.250, 2.800, "MetalWhite", bevel=0.002)
+            # 公交车图案(凸起的白色实体)：车身上半、车窗之间的立柱、车身下半、两个轮子
+            a.span(x0, x1, -0.200, 0.200, 2.640, 2.680, "MetalWhite", bevel=0.002)
+            for y in (-0.190, -0.065, 0.065, 0.190):
+                a.span(x0, x1, y - 0.010, y + 0.010, 2.540, 2.640, "MetalWhite", bevel=0.002)
+            a.span(x0, x1, -0.200, 0.200, 2.420, 2.540, "MetalWhite", bevel=0.002)
+            for y in (-0.120, 0.120):
+                a.cyl((x0, y, 2.400), (x1, y, 2.400), 0.038, "MetalWhite", seg=24)
+        # 线路板：白板 + 深色边框
+        a.span(-0.042, 0.042, -0.22, 0.22, 1.12, 1.80, "MetalWhite", bevel=0.008)
+        for s in (-1, 1):
+            x0, x1 = sorted((s * 0.042, s * 0.048))
+            a.span(x0, x1, -0.22, 0.22, 1.775, 1.800, "MetalDark", bevel=0.002)
+            a.span(x0, x1, -0.22, 0.22, 1.120, 1.145, "MetalDark", bevel=0.002)
+            a.span(x0, x1, -0.22, -0.195, 1.145, 1.775, "MetalDark", bevel=0.002)
+            a.span(x0, x1, 0.195, 0.22, 1.145, 1.775, "MetalDark", bevel=0.002)
+    a.hit_capsule((0, SIGN_Y, 0.0), (0, SIGN_Y, 2.95), 0.06)
+    a.hit(-0.05, 0.05, SIGN_Y - 0.36, SIGN_Y + 0.36, 2.20, 2.85)

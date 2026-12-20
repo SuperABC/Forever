@@ -41,6 +41,9 @@ public:
 	int ExpandArea(const Quad& quad, float rotation, int num, float yaw,
 		const std::string& blueprintPath, const PlaceFilter& filter);
 
+	// 删掉pred返回true的路灯，返回删掉的盏数。同Vegetation::RemoveIf。
+	int RemoveIf(const std::function<bool(const LampInstance&)>& pred);
+
 	const std::vector<std::string>& GetBlueprintPaths() const;
 	const std::vector<LampInstance>& GetLamps() const;
 

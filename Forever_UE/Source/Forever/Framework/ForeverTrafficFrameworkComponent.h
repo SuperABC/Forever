@@ -171,6 +171,9 @@ public:
 	// 画桥墩(Route::GetPiers)：ISM，墩底贴地形、墩顶贴桥面。必须在BuildTracks之后调(它负责清实例)。
 	void BuildPiers(Map* map, Traffic* traffic);
 
+	// 贴路站点(公交站)的站牌：有signMeshPath的每站一个实例，摆在行驶方向右侧人行道的内侧边缘。必须在BuildTracks之后调用(共用ISM缓存)。
+	void BuildStationSigns(Map* map, Traffic* traffic);
+
 	// 跳时间(jump_time)结束后调用：线路车的物理表示(实车位置)已经跟时刻表脱节，全部收回运动学、
 	// 以时刻表为准(不对齐实车进度)，靠近玩家的之后会被UpdatePhysicsHandoff重新切回物理。
 	void ResyncLineVehiclesAfterTimeSkip();

@@ -28,6 +28,16 @@
 - **`InitVegetation()`是整张地图最后一个生成阶段，必须在`InitBuildings()`之后**（行道树要避开`Road::GetOpenings`，此时Zone/Building/小路加的开口都已齐全）：`roadnet->LayoutTrees()`展开行道树，再对每栋building调`BuildingMod::LayoutTrees`、对每个园区调`ZoneMod::LayoutTrees`；三者的树请求（单棵/一排/一片）按各自参考系（`TreeFrame`：路网=整张地图不旋转、ratio相对地图宽高；building/zone=各自局部坐标）由`Vegetation::ExpandRequests`展开。过滤规则`CanPlaceTree`：越界、有水面、有hatch的格子不种。UE层通过`GetVegetation()`一次性读取，见`vegetation.md`。
 - **`InitLamps()`**紧跟其后：目前只有路网宿主，`roadnet->LayoutLamps()`用整图参考系由`Lamps::ExpandRequests`展开，过滤同`CanPlaceTree`。UE层通过`GetLamps()`读取，见`lamp.md`。
 
+### 人行道让位（ClearRoadside，2026-12-20）
+
+`ClearRoadside(road, t, side)`：树和灯都摆好之后，删掉`road`第`side`侧人行道上、沿路离`t`不到5米的行道树和路灯。5米写死在函数里，和门、站牌模型的大小无关；
+横向只看人行道宽度以内，院子、园区里的树不动。两处调用：
+- **行人出入口**：建筑(含园区里的)、园区大门、绿化区入口在接导航时(那时还没种树)把位置记进`pedestrianAccessSpots`，`InitLamps`最后统一清一遍。
+- **公交站**：`Traffic::InitRoadsideStations`每摆好一个站调一次(交通本来就在种树、放灯之后)。
+结果就是存档里的树和灯，读档不用再清。路网 mod 排树时不用管这两样，只避开车行开口和路口。
+
+`GetSidewalkEdge(road, x, y, dirX, dirY, ...)`：行驶方向右侧那条人行道的内侧边缘(没有停车道时=车道和人行道的分界线)的位置、路面高度、朝向，站牌摆在这里。
+
 ### InitRoadnet与导航图
 
 - **`InitRoadnet()`只能执行一次**：`roadnet`已存在（本次生成过，或读档由`MapSaveCodec`还原）时记日志直接返回，不重复构建，避免泄漏上一个`Roadnet`及重复灌导航图；`roadnet`由`~Map()`释放。

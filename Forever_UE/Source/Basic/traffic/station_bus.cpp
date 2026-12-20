@@ -76,6 +76,7 @@ const char* BusStation::GetName() {
 
 void BusStation::SetProperty() {
 	stationType = "bus";
+	signMeshPath = "/Game/Asset/Roadnet/Traffic/SM_BusStop_Sign.SM_BusStop_Sign"; // Tools/Internal/Props/fam_traffic.py
 }
 
 void BusStation::AssignRoads(const vector<Road*>& roads, RoadStationEmitFunc emit, void* context) {

@@ -9,6 +9,7 @@
 #include "map/building.h"
 #include "map/room.h"
 #include "map/vegetation.h"
+#include "map/zone.h"
 #include "map/roadnet.h"
 #include "populace/populace.h"
 #include "populace/citizen.h"
@@ -21,6 +22,7 @@
 #include "traffic/vehicle.h"
 #include "player/asset.h"
 #include "traffic/route.h"
+#include "traffic/station.h"
 #include "traffic/junction.h"
 #include "player/player.h"
 #include "story/event.h"
@@ -877,6 +879,83 @@ namespace {
 	}
 }
 
+// 人行道让位：贴路站点和建筑的行人出入口前后各5米，那一侧人行道上没有树和路灯；站牌原点在停靠车道右侧、人行道的内侧边缘上。
+void CheckRoadsides(TestWorld& world) {
+	TestRun& run = TestRun::Get();
+	constexpr float kHalfLength = 0.5f, kTolerance = 0.02f;
+	// 从人行道内侧边缘(x,y)、朝向yaw(右手边是人行道)量，沿路+-5米、人行道宽度以内还剩几棵树/几盏灯。
+	auto remaining = [&](float x, float y, float yaw, float width) {
+		const float c = cosf(yaw), s = sinf(yaw);
+		auto inside = [&](float px, float py) {
+			const float dx = px - x, dy = py - y;
+			const float along = dx * c + dy * s, right = -dx * s + dy * c;
+			return fabsf(along) < kHalfLength - kTolerance && right > kTolerance && right < width - kTolerance;
+		};
+		int count = 0;
+		for (const TreeInstance& tree : world.map->GetVegetation().GetTrees()) count += inside(tree.x, tree.y);
+		for (const LampInstance& lamp : world.map->GetLamps().GetLamps()) count += inside(lamp.x, lamp.y);
+		return count;
+	};
+	auto widthOf = [](const vector<float>& lanes) { float sum = 0.f; for (float w : lanes) sum += w; return sum; };
+
+	int stations = 0, blockedStations = 0, misplaced = 0;
+	for (const auto& [name, station] : world.traffic->GetStations()) {
+		Road* road = station ? station->GetAttachedRoad() : nullptr;
+		if (!road || station->GetStops().empty()) continue;
+		const StationPort& stop = station->GetStops()[0];
+		float x, y, z, yaw;
+		world.map->GetSidewalkEdge(road, stop.x, stop.y, stop.dirX, stop.dirY, x, y, z, yaw);
+		stations++;
+		// 从车道中心往右到边缘：至少半条车道(中间有停车道时更多)，沿行驶方向没有偏移。
+		const float right = -(x - stop.x) * stop.dirY + (y - stop.y) * stop.dirX;
+		const float along = (x - stop.x) * stop.dirX + (y - stop.y) * stop.dirY;
+		if (right < 0.1f || fabsf(along) > 0.1f || cosf(yaw) * stop.dirX + sinf(yaw) * stop.dirY < 0.99f) misplaced++;
+		const float width = max(widthOf(road->GetPedestrianLanes(0)), widthOf(road->GetPedestrianLanes(1)));
+		if (remaining(x, y, yaw, width) > 0) blockedStations++;
+	}
+	run.Metric("roadside.stations", stations, "");
+	run.Check(misplaced == 0, "a roadside station's sign spot is right of its lane, at the inner edge of the sidewalk", to_string(misplaced) + " of " + to_string(stations));
+	run.Check(blockedStations == 0, "no tree or lamp on the sidewalk within 5m of a roadside station", to_string(blockedStations) + " of " + to_string(stations));
+
+	int entrances = 0, blockedEntrances = 0;
+	auto checkEntrance = [&](Road* road, const Node* node) {
+		if (!road || !node || road->IsPathRoad() || road->GetPedestrianLanes(0).empty() || road->GetPedestrianLanes(1).empty()) return;
+		// 两侧人行道里离出入口近的那一侧。
+		float x[2], y[2], z, yaw[2];
+		world.map->GetSidewalkEdge(road, node->GetX(), node->GetY(), 1.f, 0.f, x[0], y[0], z, yaw[0]);
+		world.map->GetSidewalkEdge(road, node->GetX(), node->GetY(), -cosf(yaw[0]), -sinf(yaw[0]), x[1], y[1], z, yaw[1]);
+		const int side = hypotf(x[0] - node->GetX(), y[0] - node->GetY()) <= hypotf(x[1] - node->GetX(), y[1] - node->GetY()) ? 0 : 1;
+		entrances++;
+		if (remaining(x[side], y[side], yaw[side], widthOf(road->GetPedestrianLanes(0))) > 0) blockedEntrances++;
+	};
+	for (const auto& [name, building] : world.map->GetBuildings()) {
+		if (!building) continue;
+		for (const Node* node : building->GetOutsideNodes()) checkEntrance(building->GetBoundaryRoad(building->GetDirection()), node);
+	}
+	// 园区大门：接的是离门最近的那条边界路。
+	int gates = 0;
+	for (const auto& [name, zone] : world.map->GetZones()) {
+		if (!zone) continue;
+		for (const Node* node : zone->GetPedestrianAccessNodes()) {
+			Road* nearest = nullptr;
+			float best = 1e9f;
+			for (int direction = 0; direction < 4; direction++) {
+				Road* road = zone->GetBoundaryRoad(direction);
+				if (!road) continue;
+				float x, y, z, yaw;
+				world.map->GetSidewalkEdge(road, node->GetX(), node->GetY(), 1.f, 0.f, x, y, z, yaw);
+				const float distance = hypotf(x - node->GetX(), y - node->GetY());
+				if (distance < best) { best = distance; nearest = road; }
+			}
+			if (nearest) gates++;
+			checkEntrance(nearest, node);
+		}
+	}
+	run.Metric("roadside.gates", gates, "");
+	run.Metric("roadside.entrances", entrances, "");
+	run.Check(blockedEntrances == 0, "no tree or lamp on the sidewalk within 5m of a pedestrian entrance (buildings and zone gates)", to_string(blockedEntrances) + " of " + to_string(entrances));
+}
+
 void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	(void)options;
 	CheckUniqueNames(world);
@@ -892,6 +971,7 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	// 行道树/路灯总数(信息性，看roadnet mod有没有放；不同路网差异很大，不做通过条件)。
 	TestRun::Get().Metric("trees", static_cast<double>(world.map->GetVegetation().GetTrees().size()), "");
 	TestRun::Get().Metric("lamps", static_cast<double>(world.map->GetLamps().GetLamps().size()), "");
+	CheckRoadsides(world);
 	CheckCurvedLaneEdges(world);
 	CheckRouteLegGeometry(world);
 	CheckPedestrianConnectivity(world);

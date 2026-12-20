@@ -104,6 +104,11 @@ const string& Station::GetStationType() const {
 	return mod ? mod->stationType : empty;
 }
 
+const string& Station::GetSignMeshPath() const {
+	static const string empty;
+	return mod ? mod->signMeshPath : empty;
+}
+
 Building* Station::GetBuilding() const { return building; }
 
 const vector<StationPort>& Station::GetInlets() const { return inlets; }

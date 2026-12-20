@@ -1713,6 +1713,24 @@ void UForeverTrafficFrameworkComponent::BuildPiers(Map* map, Traffic* traffic) {
 	}
 }
 
+void UForeverTrafficFrameworkComponent::BuildStationSigns(Map* map, Traffic* traffic) {
+	if (!map || !traffic) return;
+	// 和轨道、桥墩共用同一套ISM缓存，所以必须在BuildTracks(开头清实例)之后调用。
+	int32 signCount = 0;
+	for (auto& [stationName, station] : traffic->GetStations()) {
+		Road* road = station ? station->GetAttachedRoad() : nullptr;
+		if (!road || station->GetStops().empty() || station->GetSignMeshPath().empty()) continue;
+		UInstancedStaticMeshComponent* ism = GetOrCreateTrackISM(station->GetSignMeshPath());
+		if (!ism) continue;
+		const StationPort& stop = station->GetStops()[0];
+		float x, y, z, yaw;
+		map->GetSidewalkEdge(road, stop.x, stop.y, stop.dirX, stop.dirY, x, y, z, yaw);
+		ism->AddInstance(FTransform(FRotator(0.f, FMath::RadiansToDegrees(yaw), 0.f), FVector(x, y, z) * TRAFFIC_WORLD_SCALE));
+		signCount++;
+	}
+	UE_LOG(LogTemp, Log, TEXT("UForeverTrafficFrameworkComponent::BuildStationSigns: %d station sign(s)."), signCount);
+}
+
 AVehicleElement* UForeverTrafficFrameworkComponent::FindVehicleElement(const FString& vehicleName) const {
 	const TObjectPtr<AVehicleElement>* found = activeVehicles.Find(vehicleName);
 	return found ? found->Get() : nullptr;

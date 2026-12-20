@@ -511,11 +511,25 @@ void TrainRoute::BuildTrack(const function<const string&(int, int)>& getTerrain,
 			if (totalLength < 1e-3f) { for (const TrackSegment& seg : chain) out.push_back(seg); return; }
 
 			int count = max(1, static_cast<int>(ceilf(totalLength / TRACK_SAMPLE_STEP)));
+			// 等间距采样；隧道两头各把最近的一个采样点挪到隧道口上：隧道段(带侧墙和顶)才会正好从开洞的尽头开始，不会晚一截。
+			vector<float> stations(count + 1);
+			for (int i = 0; i <= count; i++) stations[i] = totalLength * static_cast<float>(i) / static_cast<float>(count);
+			int lastMoved = 0;
+			vector<float> mouths;
+			for (const Zone& zone : zones) if (zone.tunnel) { mouths.push_back(zone.sIn); mouths.push_back(zone.sOut); }
+			if (reversed) { for (float& s : mouths) s = midLength - s; reverse(mouths.begin(), mouths.end()); }
+			for (float s : mouths) {
+				const float target = s / midLength * totalLength;
+				int nearest = max(lastMoved + 1, static_cast<int>(roundf(target / totalLength * static_cast<float>(count))));
+				if (nearest >= count || target <= stations[nearest - 1] || target >= stations[nearest + 1]) continue;
+				stations[nearest] = target;
+				lastMoved = nearest;
+			}
 			vector<float> sx(count + 1), sy(count + 1), arc(count + 1);
 			{
 				int cursor = 0;
 				for (int i = 0; i <= count; i++) {
-					float target = totalLength * static_cast<float>(i) / static_cast<float>(count);
+					float target = stations[i];
 					while (cursor + 1 < fine && fineArc[cursor + 1] < target) cursor++;
 					float span = fineArc[cursor + 1] - fineArc[cursor];
 					float f = span > 1e-9f ? (target - fineArc[cursor]) / span : 0.f;
@@ -544,6 +558,7 @@ void TrainRoute::BuildTrack(const function<const string&(int, int)>& getTerrain,
 				float base = a.z + (b.z - a.z) * fraction;
 				float dDepth;
 				float depth = depthAt(sMid, dDepth);
+				if (depth > 1.f - 1e-4f) { depth = 1.f; dDepth = 0.f; } // 隧道口上的采样点换算回来差一点点，也算到底了
 				// 链首/链尾各TRACK_STATION_FLAT_SAMPLES个采样点保持水平，不在车站范围内爬坡。
 				bool flatEnd = i < TRACK_STATION_FLAT_SAMPLES || i > count - TRACK_STATION_FLAT_SAMPLES;
 				if (!flatEnd && inRaise(sMid)) {

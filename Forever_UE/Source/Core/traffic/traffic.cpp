@@ -448,6 +448,8 @@ void Traffic::InitRoadsideStations(Map* map) {
 
 			stations.insert_or_assign(name, station);
 			createdCount++;
+			// 站牌立在行驶方向右侧的人行道上：那里已经种好的树、放好的灯清掉。
+			map->ClearRoadside(request.road, request.t, request.rightSide ? 0 : 1);
 		}
 	}
 

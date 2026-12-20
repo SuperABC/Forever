@@ -1130,8 +1130,55 @@ void Map::InitLamps() {
 		roadLamps = lamps.ExpandRequests(roadnet->GetLamps(), frame, [this, filter](float x, float y) {
 			return filter ? CanPlaceTree(x, y) : CheckXY((int)floorf(x), (int)floorf(y)); });
 	}
-	debugf(DebugLevel::Log, "Lamps road lamps=%d, total=%d, blueprints=%d.\n", roadLamps,
-		(int)lamps.GetLamps().size(), (int)lamps.GetBlueprintPaths().size());
+	// 树和灯都摆完了：行人出入口前面的清掉。
+	int cleared = 0;
+	for (const RoadsideSpot& spot : pedestrianAccessSpots) cleared += ClearRoadside(spot.road, spot.t, spot.side);
+	debugf(DebugLevel::Log, "Lamps road lamps=%d, total=%d, blueprints=%d; cleared %d tree(s)/lamp(s) in front of %d pedestrian entrance(s).\n", roadLamps,
+		(int)lamps.GetLamps().size(), (int)lamps.GetBlueprintPaths().size(), cleared, (int)pedestrianAccessSpots.size());
+	pedestrianAccessSpots.clear();
+}
+
+int Map::ClearRoadside(Road* road, float t, int side) {
+	constexpr float kHalfLength = 0.5f; // 沿路前后各5米
+	if (!road || road->GetPedestrianLanes(side).empty()) return 0;
+
+	Node base = road->GetPoint(t);
+	float tx, ty, tz;
+	road->GetTangent(t, tx, ty, tz);
+	float length = sqrtf(tx * tx + ty * ty);
+	if (length < 1e-6f) return 0;
+	tx /= length; ty /= length;
+
+	// 人行道的横向范围，从路的分界线往side那一侧量(同ComputeLaneAnchorPosition：side0在(-ty,tx)方向，整体按shift居中)。
+	const float shift = (road->GetSideWidth(0) - road->GetSideWidth(1)) * 0.5f;
+	const float sideSign = side == 0 ? 1.f : -1.f;
+	const float outer = road->GetSideWidth(side);
+	const float inner = outer - SumWidths(road->GetPedestrianLanes(side));
+	auto hit = [&](float x, float y) {
+		const float dx = x - base.GetX(), dy = y - base.GetY();
+		if (fabsf(dx * tx + dy * ty) >= kHalfLength) return false;
+		const float offset = (-dx * ty + dy * tx + shift) * sideSign;
+		return offset >= inner && offset <= outer;
+	};
+	return vegetation.RemoveIf([&](const TreeInstance& tree) { return hit(tree.x, tree.y); })
+		+ lamps.RemoveIf([&](const LampInstance& lamp) { return hit(lamp.x, lamp.y); });
+}
+
+void Map::GetSidewalkEdge(Road* road, float x, float y, float dirX, float dirY, float& outX, float& outY, float& outZ, float& outYaw) const {
+	const float t = ProjectPointOntoRoad(road, x, y);
+	Node base = road->GetPoint(t);
+	float tx, ty, tz;
+	road->GetTangent(t, tx, ty, tz);
+	const float length = max(1e-6f, sqrtf(tx * tx + ty * ty));
+	tx /= length; ty /= length;
+	const int side = dirX * tx + dirY * ty >= 0.f ? 0 : 1;
+	const float sideSign = side == 0 ? 1.f : -1.f;
+	const float shift = (road->GetSideWidth(0) - road->GetSideWidth(1)) * 0.5f;
+	const float offset = (road->GetSideWidth(side) - SumWidths(road->GetPedestrianLanes(side))) * sideSign - shift;
+	outX = base.GetX() - ty * offset;
+	outY = base.GetY() + tx * offset;
+	outZ = base.GetZ();
+	outYaw = atan2f(ty * sideSign, tx * sideSign);
 }
 
 const Lamps& Map::GetLamps() const {
@@ -1186,6 +1233,7 @@ void Map::FlushPendingBuildingRoadAccess() {
 			if (entry.isVehicle && entry.owner) entityNav[entry.owner].openings.emplace_back(road, entry.t);
 
 			if (!entry.isVehicle) {
+				pedestrianAccessSpots.push_back({ road, entry.t, entry.side });
 				Connection* conn = new Connection(*entry.outsideNode, *accessNode);
 				pedestrianNavGraph.AddEdge(entry.outsideNode->GetId(), accessNode->GetId(), conn);
 				pedestrianNavGraph.AddEdge(accessNode->GetId(), entry.outsideNode->GetId(), conn);
@@ -2363,6 +2411,9 @@ Node* Map::ConnectZoneAccessPoint(Zone* zone, float x, float y, float width, boo
 		opening.isVehicle = isVehicle;
 		hostRoad->AddOpening(opening);
 		entityNav[zone].openings.emplace_back(hostRoad, t);
+	}
+	else {
+		pedestrianAccessSpots.push_back({ hostRoad, t, side });
 	}
 
 	Node* zoneNode = MakeIsolatedAnchor(worldX, worldY, hostPoint.GetZ(), isVehicle ? "vehicle" : "pedestrian");

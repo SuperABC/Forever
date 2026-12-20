@@ -87,6 +87,11 @@ public:
 	std::vector<StationPortSpec> stops;
 	std::vector<StationConnectionSpec> connections;
 
+	// 贴路站点(AssignRoads摆的)的站牌静态网格软路径，空=没有站牌；挂建筑的站点不读。在SetProperty()里填。
+	// 网格原点放在车道和右侧人行道的分界线上(该侧人行道的内侧边缘，高度=路面)，+X=车辆行驶方向，+Y=右侧(人行道)，
+	// 所以站牌要在网格自己的坐标里往+Y偏到人行道上。主程序按原尺寸摆，不缩放。
+	std::string signMeshPath;
+
 	// 建筑Layout()之后Core调用一次,按这栋楼的实际朝向和占地尺寸(地图单位,Quad尺寸)填上面的端口和连线。
 	// 固定类型可在SetProperty()里直接填;挂道路的类型留空。
 	virtual void Layout(int direction, float sizeX, float sizeY) {}
