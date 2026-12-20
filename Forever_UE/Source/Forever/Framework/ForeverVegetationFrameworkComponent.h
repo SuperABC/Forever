@@ -6,6 +6,7 @@
 
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
+struct FModAsset;
 class UMaterialParameterCollection;
 class Map;
 
@@ -26,8 +27,8 @@ public:
 	void GenerateVegetation(Map* inMap);
 
 	// 运行时新增一棵树，mapX/mapY是地图element坐标，yaw是弧度，scale是最终缩放(不再叠加随机)，
-	// Z按地形高度自动取。mesh不在预加载列表里时现场加载一次(会打Warning)。返回树id，失败返回-1。
-	int32 AddTree(const FString& meshPath, float mapX, float mapY, float yaw, float scale);
+	// Z按地形高度自动取。资产没加载过时现场加载一次。返回树id，失败返回-1。
+	int32 AddTree(const FString& assetPath, const FString& animPath, float mapX, float mapY, float yaw, float scale);
 
 	// 按id删除一棵树，id不存在返回false。
 	bool RemoveTree(int32 treeId);
@@ -63,10 +64,11 @@ private:
 		bool bCasting = false;
 	};
 
-	// 加载网格(带缓存，失败记下不再重试)，返回nullptr表示失败。
-	UStaticMesh* LoadMesh(const FString& meshPath);
-	// 返回这个网格在location处该用的组件下标(树按格子，灌木只有一个)，没有就新建；加载失败返回INDEX_NONE。
-	int32 GetOrCreateComponent(const FString& meshPath, const FVector& location);
+	// 不是静态网格的树(骨骼网格/Actor)：交给UForeverPropFrameworkComponent按距离生成，没有统一的风摆和按格投影。
+	void AddPropTree(int32 treeId, const FModAsset& asset, const FTransform& transform);
+	TMap<int32, int32> propTrees; // 树id -> prop id
+	// 返回这个网格在location处该用的组件下标(树按格子，灌木只有一个)，没有就新建。
+	int32 GetOrCreateComponent(UStaticMesh* mesh, const FVector& location);
 	FTransform MakeTreeTransform(float mapX, float mapY, float yaw, float scale) const;
 	void RegisterInstance(int32 treeId, int32 meshIndex, int32 instanceIndex);
 
@@ -144,9 +146,6 @@ private:
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> meshComponents;
 	TArray<FComponentInfo> componentInfos;
 
-	UPROPERTY(Transient)
-	TMap<FString, TObjectPtr<UStaticMesh>> loadedMeshes;
-	TSet<FString> failedMeshes;
 	// "网格路径|格子X,格子Y"(灌木没有格子部分) -> 组件下标
 	TMap<FString, int32> componentIndexByKey;
 	// treeId -> 它当前所在的ISM和实例下标

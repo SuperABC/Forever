@@ -5,7 +5,7 @@
 ## 结构
 - 作为 `AForeverCharacter` 的常驻组件（市民以后装备武器也复用）。默认不 Tick，`BeginShowing()` 才打开：现在由 `AForeverCharacter::PossessedBy` 开启、`UnPossessed` 调 `EndShowing()` 销毁全部模型（换人/上车时模型跟着玩家的肩膀走）。
 - 数据源 `GetShoulderAsset(slot)`：现在 = 被玩家占有时读 `Player` 的左/右肩（`Player` 的肩膀是全局的），否则没有。市民有自己的装备时改这一个函数。
-- 武器 type（`asset->GetWeaponType()`，如 `weapon_pistol`）→ 临时构造 Core `Weapon` 读 `WeaponMod::firstPersonMeshPath`、`modelScale` 和各组偏移（`attachOffset`/`backOffset`/`anchorOffset`/`muzzleOffset`），缓存到 `defCache`。`firstPersonMeshPath` 以 `_C` 结尾 = Actor Blueprint 类（`LoadClass<AActor>`，整件武器，枪体+弹匣的相对位置在蓝图里，所以**不需要手动抄偏移**）；否则 = 单个 StaticMesh。Basic 的武器现在都是自制的单个 StaticMesh（`/Game/Asset/Weapon/Mesh/SM_Weapon_*`，`fam_weapon.py` 建模），所以走 StaticMesh 这条路。
+- 武器 type（`asset->GetWeaponType()`，如 `weapon_pistol`）→ 临时构造 Core `Weapon` 读 `WeaponMod::assetPath`、`modelScale` 和各组偏移（`attachOffset`/`backOffset`/`anchorOffset`/`muzzleOffset`），缓存到 `defCache`。`assetPath` 可以是静态网格、骨骼网格（`animPath`=动画）或 Actor 蓝图（整件武器，枪体+弹匣的相对位置在蓝图里，所以**不需要手动抄偏移**）。Basic 的武器现在都是自制的单个 StaticMesh（`/Game/Asset/Weapon/Mesh/SM_Weapon_*`，`fam_weapon.py` 建模），所以走 StaticMesh 这条路。
 - 模型用 `SpawnActor` 生成（Owner=角色，关碰撞、关 Tick），缩放取 `WeaponMod::modelScale`。自制武器网格是真实尺寸（`modelScale=1`），带 `sight`/`muzzle`/`grip` 插槽（相机没有 `sight` 和 `grip`）；瞄准时 `GetActiveSightTransform` 把激活那把枪的 `sight` 插槽世界变换交给 `AForeverCharacter` 放瞄具相机（见 `ForeverCharacter.md`“瞄具视角”），其余插槽代码里不读；**两个锚点都是枪托 = 模型原点**（+X 朝前），不需要算包围盒。
 
 ## 同步（背包没有变化事件，所以轮询）

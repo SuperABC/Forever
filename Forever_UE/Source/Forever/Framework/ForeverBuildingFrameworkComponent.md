@@ -82,7 +82,7 @@ Actor根组件下挂大量Static简单碰撞子组件"会做"焊接"（weld）�
   原来是外壳ISM自己带碰撞，每个实例一个物理体，全城约20万个，Chaos占1.18GB(OPTIMIZATION.md M1)；没有任何逻辑用到外壳ISM的命中实例编号。
 
 楼梯/坡道这类有真实3D资产的元素，和电梯轿厢(`isMovable=true`每帧播动画)、门
-(`UForeverDoorComponent`，独立开合动画)不纳入ISM，用`SpawnMesh`各自生成独立
+(`ADoorElement`，单独的Actor)不纳入ISM，用`SpawnMesh`各自生成独立
 `UStaticMeshComponent`（网格是边长100的单位方块，按layout矩形和层高非均匀缩放，见下面"每层网格"）——网格/材质/移动性各不相同、数量级
 也小，继续走独立组件路径(`nearComponentsByFloor`现在只记录这部分)。
 
@@ -301,7 +301,7 @@ UE对"同一个Actor根组件下挂大量Static简单碰撞子组件"会做"焊�
 
 ## 建筑预热(`WarmUpDecorations`，2026-12-06)
 
-加载界面的"预热建筑"阶段(`AForeverFrameworkActor`的生成步骤，排在"构建载具"之后、"预热物品"之前)调用。建筑的自定义模型(`BuildingMod::AddDecoration`，比如Sample mod里`building_church`整栋教堂的成品模型)只在走近(near LOD)时由`ABuildingElement::BuildDecorations`建组件，第一次`ResolveMesh`要在游戏线程里同步加载网格+材质+贴图(编辑器里还要等静态网格编译)，大模型会卡很久。`WarmUpDecorations`遍历全城建筑的`GetDecorations()`，按路径去重后逐个`ResolveMesh`(进`meshCache`，之后直接命中)，编辑器里`FinishCompilation`，再给每种网格临时注册一个`UStaticMeshComponent`立刻销毁(把模型自带碰撞的物理体创建也摊到加载界面)，最后打一行日志(预热了几种网格、用了几秒)。没覆盖的：第一次真正画出来时的着色器/PSO编译和贴图流送；园区(`ZoneMod`)的自定义模型不在这里。带动画的模型(骨骼网格+动画，2026-12-08)按"网格|动画"去重后走`AnimatedDecoration::WarmUp`，加载到的资产存进`animatedDecorationAssets`(UPROPERTY)防GC，不做临时注册。楼梯/坡道/墙的网格是另一处`PrewarmMeshes`(世界生成完后的第一帧)，没动。
+加载界面的"预热建筑"阶段(`AForeverFrameworkActor`的生成步骤，排在"构建载具"之后、"预热物品"之前)调用。建筑的自定义模型(`BuildingMod::AddDecoration`，比如Sample mod里`building_church`整栋教堂的成品模型)只在走近(near LOD)时由`ABuildingElement::BuildDecorations`建组件，第一次`ResolveMesh`要在游戏线程里同步加载网格+材质+贴图(编辑器里还要等静态网格编译)，大模型会卡很久。`WarmUpDecorations`遍历全城建筑的`GetDecorations()`，逐个`ResolveAsset`(进`UModAssetSubsystem`的缓存，之后直接命中)，静态网格去重后编辑器里`FinishCompilation`，再给每种网格临时注册一个`UStaticMeshComponent`立刻销毁(把模型自带碰撞的物理体创建也摊到加载界面)，最后打一行日志(预热了几种网格、用了几秒)。没覆盖的：第一次真正画出来时的着色器/PSO编译和贴图流送；园区(`ZoneMod`)的自定义模型不在这里。骨骼网格加载完就行，Actor顺带构造一次量包围盒，都不做临时注册。楼梯/坡道/墙的网格是另一处`PrewarmMeshes`(世界生成完后的第一帧)，没动。
 
 ## 依赖关系
 
@@ -321,4 +321,4 @@ UE对"同一个Actor根组件下挂大量Static简单碰撞子组件"会做"焊�
   `TryConsumeLodOpBudget`/`TryConsumeShellBudget`/`NotifyLodTransitionStarted`/`NotifyLodTransitionFinished`；
   `Source/Forever/Framework/ForeverStoryFrameworkComponent.cpp`（`ApplyControlChange`
   切换玩家控制权后调`RequestFreezeUntilLodSettled`）。
-- **露天家具的常驻ISM(`QueueShellProp`，2026-12-16)**：屋顶、露台的家具按(网格单元, 网格路径)分池，和外壳一起在`FlushShellInstances`里提交，同一套按距离开关阴影；材质用资产自己的，碰撞在每栋楼的组合碰撞体里(家具的碰撞响应，见上面"外壳ISM只画不碰")。`indoorFurnitureShadow`=室内家具(近处LOD)投不投影。
+- **露天家具的常驻ISM(`QueueShellProp`，2026-12-16)**：屋顶、露台的家具按(网格单元, 网格路径)分池，和外壳一起在`FlushShellInstances`里提交，同一套按距离开关阴影；材质用资产自己的，碰撞在每栋楼的组合碰撞体里(家具的碰撞响应，见上面"外壳ISM只画不碰")。`indoorFurnitureShadow`=室内家具(近处LOD)投不投影。窗也走这里；整件模型的逐实例数据在`FShellFrame`的5个之后多两个：房间灯的亮度和房间的随机数，窗玻璃材质用，提交后登记给`ForeverRoomLightFrameworkComponent`。

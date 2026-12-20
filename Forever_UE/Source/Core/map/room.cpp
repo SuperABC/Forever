@@ -203,7 +203,8 @@ void Room::LayoutFurniture() {
 	float baseZ = parentBuilding->GetFloorWorldZ(layer);
 	for (const FurnitureSpec& spec : mod->furniture) { // 只读，不改mod的容器(跨DLL分配器)
 		DecorationInstance instance;
-		instance.meshPath = spec.meshPath;
+		instance.assetPath = spec.assetPath;
+		instance.animPath = spec.animPath;
 		pair<float, float> world = LocalToWorld(spec.u / kMetersPerUnit, spec.v / kMetersPerUnit);
 		instance.x = world.first;
 		instance.y = world.second;
@@ -258,7 +259,8 @@ void Room::CreatePlacedAssets(AssetFactory& assetFactory, unordered_set<string>&
 	for (const RoomFixtureSpec& spec : mod->placedFixtures) {
 		AssetFixtureDesc desc;
 		desc.type = spec.type;
-		desc.meshPath = spec.meshPath;
+		desc.assetPath = spec.assetPath;
+		desc.animPath = spec.animPath;
 		desc.scaleX = spec.scaleX; desc.scaleY = spec.scaleY; desc.scaleZ = spec.scaleZ;
 		desc.scriptModName = spec.scriptModName;
 		desc.milestoneNames.assign(spec.milestoneNames.begin(), spec.milestoneNames.end());
@@ -271,7 +273,8 @@ void Room::CreatePlacedAssets(AssetFactory& assetFactory, unordered_set<string>&
 	for (const AssignedFixture& fixture : assignedFixtures) {
 		AssetFixtureDesc desc;
 		desc.type = fixture.type;
-		desc.meshPath = fixture.meshPath;
+		desc.assetPath = fixture.assetPath;
+		desc.animPath = fixture.animPath;
 		desc.scaleX = fixture.scaleX; desc.scaleY = fixture.scaleY; desc.scaleZ = fixture.scaleZ;
 		desc.scriptModName = fixture.scriptModName;
 		desc.milestoneNames = fixture.milestoneNames;

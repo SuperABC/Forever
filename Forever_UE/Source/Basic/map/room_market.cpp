@@ -68,5 +68,6 @@ void MarketRoom::Layout(const RoomLayoutInfo& info) {
 		if (!chest) p.Put("MarketShelfEnd", x, y0 + 0.8f - p.Deep("MarketShelfEnd") * 0.5f - 0.02f, 180);
 	}
 	FinishRoom(p, { true, true, false, false, true, true });
+	p.HangLamps("Lamp_Office");
 	p.Commit(*this);
 }

@@ -19,7 +19,7 @@
 
 - **后坐力**逐枪调：手枪轻(俯仰1.2~2、左右+-1.2)，步枪连发时准心明显上爬(0.8~1.5、+-0.8)，霰弹枪单发大(3~4.5、+-1.5)，狙击枪单发很大、左右漂得少(4~6、+-0.8)，仿PUBG手感，具体数值留给PIE里试。
 
-- **模型**是自制静态网格`/Game/Asset/Weapon/Mesh/SM_Weapon_Camera`(`firstPersonMeshPath`)，真实尺寸所以`modelScale=1`。`attachOffset*`/`backOffset*`是在Core基础位置上的微调，按新模型算的，还没在游戏里调过。
+- **模型**是自制静态网格`/Game/Asset/Weapon/Mesh/SM_Weapon_Camera`(`assetPath`)，真实尺寸所以`modelScale=1`。`attachOffset*`/`backOffset*`是在Core基础位置上的微调，按新模型算的，还没在游戏里调过。
 
 - **`ammoType`**对应`Basic/player`里的备弹资产(`asset_ammo_pistol`/`rifle`/`shotgun`/`sniper`)，换弹时从背包按这个type扣减。
 

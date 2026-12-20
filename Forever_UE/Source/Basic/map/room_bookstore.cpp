@@ -54,5 +54,6 @@ void BookstoreRoom::Layout(const RoomLayoutInfo& info) {
 	p.Any({ Wall::Left, Wall::Right, Wall::Near }, "Armchair_B");
 	p.Any({ Wall::Left, Wall::Right, Wall::Near }, "FloorLamp");
 	FinishRoom(p, { true, true, true, false, true, false });
+	p.HangLamps("Lamp_Shop");
 	p.Commit(*this);
 }

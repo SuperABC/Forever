@@ -34,5 +34,6 @@ void RanchRoom::Layout(const RoomLayoutInfo& info) {
 	p.Any({ Wall::Near, Wall::Left, Wall::Right }, "TrashBin_A");
 	p.Any({ Wall::Near, Wall::Left, Wall::Right, Wall::Far }, "CoatBoots");
 	p.Corner("MilkCans");
+	p.HangLamps("Lamp_Home");
 	p.Commit(*this);
 }

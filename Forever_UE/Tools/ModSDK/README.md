@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File new_mod_project.ps1 -Name MyMod -Destin
 - `ModWidget`：界面(控件蓝图 / Widget Blueprint，HUD、面板、准星)。新建控件蓝图时父类选它。里面能用 `GetOwnerActor`(打开这个界面的 Actor)、`ApplyChange`、`EvaluateNumber`/`EvaluateString`/`EvaluateBool`(读脚本变量，参数是脚本表达式，如 `$$self.hp / $$self.max_hp`)、`CloseSelf`，类默认值 `Initial Focus` 填打开时拿键盘焦点的控件名。显示它有三种办法：载具蓝图类默认值的 `Hud Widget Class`(玩家上车自动显示、下车自动关)；任何蓝图调 `Mod Widget Library` 的 `ShowWidget`/`HideWidget`；脚本里用 `open_widget`/`close_widget`。
 - 普通的 `Actor`：炮弹、自己做的特效等。任何蓝图都能调 `Forever Change Library` 里的 `ApplyChange`(直接执行任意一种 Change)、`SendScriptEvent`(给所属脚本发事件)。
 
-蓝图的路径写进你的 mod(C++ dll)或脚本里：载具 mod 的 `blueprintPath = "/MyMod/Tank/BP_Tank.BP_Tank_C"`，脚本里 `spawn_actor`/`spawn_effect` 的 `actor`/`effect` 字段写 `"/MyMod/Tank/BP_Shell"`。
+蓝图的路径写进你的 mod(C++ dll)或脚本里：载具 mod 的 `blueprintPath = "/MyMod/Tank/BP_Tank"`，脚本里 `spawn_actor` 的 `assetPath`、`spawn_effect` 的 `effect` 字段写 `"/MyMod/Tank/BP_Shell"`。哪个字段能填网格、哪个必须是继承某个父类的蓝图(载具、路灯、门)，见 `Source/Dependence/common/mod.md`“资产路径规则”。
 
 打开工程时日志里有一批 `CDO Constructor (...): Failed to find /Game/...`，是游戏的类默认引用的资产(输入、材质等)不在你的工程里，不影响做蓝图和打包。
 

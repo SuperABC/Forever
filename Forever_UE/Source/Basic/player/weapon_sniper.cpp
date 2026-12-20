@@ -27,7 +27,7 @@ void SniperWeapon::SetProperty() {
 	magazineCapacity = 5;
 	reloadDuration = 3.f;
 
-	firstPersonMeshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Sniper.SM_Weapon_Sniper";
+	assetPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Sniper.SM_Weapon_Sniper";
 
 	// 模型是真实尺寸，不缩放；挂载偏移是按新模型算的，没在游戏里调过。
 	modelScale = 1.f;

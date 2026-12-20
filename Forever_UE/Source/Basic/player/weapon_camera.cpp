@@ -31,7 +31,7 @@ void CameraWeapon::SetProperty() {
 	recoilYawMax = 0.f;
 
 	// 非"_C"结尾=单个StaticMesh；镜头已在模型里朝+X。
-	firstPersonMeshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Camera.SM_Weapon_Camera";
+	assetPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Camera.SM_Weapon_Camera";
 
 	// 模型是真实尺寸，不缩放；挂载偏移是按新模型算的，没在游戏里调过。
 	modelScale = 1.f;

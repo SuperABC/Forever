@@ -81,7 +81,7 @@ player->SetTime(Time(populace->GetCurrentYear(), 1, 1, 8));
 投掷物(`Asset::IsThrowable()`)可能在手上、手持容器里、背包及嵌套容器里。三个方法用同一套固定扫描顺序：
 **左手 -> 右手 -> 背包**，每个位置先看资产本身再递归进`contents`(子项按name排序，`unordered_map`遍历顺序
 不确定，不排序会让"按3切换"的顺序飘)。`CollectThrowables`按type合并数量并带上第一个堆叠的
-`meshPath`/`meshScale`(供UE侧显示预览模型)和`display`(`Asset::GetDisplayName()`，投掷列表显示)；`TakeOneThrowable`取出一个单位——堆叠`count>1`时`count-1`并
+`assetPath`/`meshScale`(供UE侧显示预览模型)和`display`(`Asset::GetDisplayName()`，投掷列表显示)；`TakeOneThrowable`取出一个单位——堆叠`count>1`时`count-1`并
 `SplitAsset(found, 1)`新建一个`count=1`的Asset(名字由mod保证唯一)，`count==1`时整个摘出，所有权交给
 调用方；`HasThrowableInHand`只认手槽里**直接**拿着的，在手持容器里面的不算(那只手仍被容器占用)。
 UE侧缓存/激活逻辑见`Source/Forever/Player/ForeverThrowableComponent.md`。

@@ -88,8 +88,8 @@ void Zone::Layout(int inDirection) {
 	for (const DecorationSpec& spec : mod->decorations) {
 		auto [worldX, worldY] = NorthPointToWorld(spec.position);
 		DecorationInstance decoration;
-		decoration.meshPath = spec.meshPath;
-		decoration.animationPath = spec.animationPath;
+		decoration.assetPath = spec.assetPath;
+		decoration.animPath = spec.animPath;
 		decoration.outdoor = spec.outdoor;
 		decoration.x = worldX;
 		decoration.y = worldY;
@@ -224,7 +224,7 @@ void Zone::BuildDoors(Map& map) {
 		};
 
 	for (const ZoneGateSpec& gate : gates) {
-		if (gate.door.mesh.empty()) continue;
+		if (gate.door.blueprintPath.empty()) continue;
 
 		bool alongY = (gate.direction == FACE_WEST || gate.direction == FACE_EAST);
 		float edgeX = (gate.direction == FACE_WEST) ? -halfX : (gate.direction == FACE_EAST ? halfX : 0.f);

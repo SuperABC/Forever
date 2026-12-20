@@ -88,7 +88,7 @@ void ChurchBuilding::Layout(int& direction, const Quad& quad,
 	AssignRoom(0, 1, "room_church_office", "component_church", 0);
 
 	DecorationSpec spec;
-	spec.meshPath = CHURCH_MESH_PATH;
+	spec.assetPath = CHURCH_MESH_PATH;
 	spec.position = { 0.5f, 0.f, 0.5f, 0.f }; // 模型原点就是楼体中心
 	spec.z = 0.f;
 	spec.scaleX = spec.scaleY = scaleXY;

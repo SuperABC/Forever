@@ -21,7 +21,7 @@
 - [ ] **房屋与车辆的交易**：买卖、过户名下的房产和车辆，以及对应的 event 和 change（原来没实现的 `give_estate`/`remove_estate`/`give_vehicle`/`remove_vehicle` 已删）（`Core/player/asset.md`、`change.md`）。
 - [ ] **转账**：个人、组织、政府之间互相转账的 event 和 change（原来没实现的 `bank_transaction` change 和 `transaction_result` 事件已删）（`Core/society/ledger.md`、`event.md`、`change.md`）。
 - [ ] **市民坐公共交通通勤**：现在市民通勤只有走路和开自己的车(`Traffic::BeginCommute`)，公交、火车、飞机只有玩家能坐。要做：①让市民会坐公共载具通勤：走到站、等车、上车、到站下车、再走到目的地(含换乘)。②人在公共载具上的时候也能开始导航：从所在载具接下来的停靠站起算，到合适的站下车，再继续走。③玩家在载具上切换操控别的市民(`change_control`)时，原来的角色留在车上继续导航回家；现在是先强制下车，再从下车的地方走回家(`UForeverPopulaceFrameworkComponent::WalkHomeFromHere`)（`Core/traffic/traffic.md`、`Core/traffic/route.md`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"、`ForeverStoryFrameworkComponent.md`）。
-- [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorComponent.md`）。
+- [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorElement.md`）。
 - [ ] **窗户可破坏和修复**：窗已经有模型和碰撞(`window_style.md`)，人和子弹都挡，但打不破。要做：武器(子弹、爆炸)能打破窗户，破了以后人和子弹能过；市民组织(物业、店主等)会主动把自己楼里破掉的窗修好（`building.md`、`ForeverDamage.md`）。
 - [ ] **原材料分配**：`StartProduce()` 的 `overallRatio` 按整个工坊统一限制，多条产线争同一种紧缺原料时怎么分要重新设计（`manufacture.md`）。
 - [ ] **火车驾驶**：线路车(火车)不能由玩家驾驶，`VehicleMod::drivable` 是预留的（`VehicleElement.md`"只给网格的线路车"）。
@@ -29,12 +29,12 @@
 - [ ] **线路载具倒车**：线路车(火车、公交)现在只会往前开，线路必须成环，到头靠几何掉头：火车在地图边界和掉头节点铺一段半圆轨道(`boundaryExtern`/`addUTurn`)，公交靠路口的 U 形连接回到对侧站。要让线路载具能倒着开，比如火车在尽头站停车后换向原路返回(不用铺半圆)，线路条目里要能表达"在这里换向"（`Dependence/traffic/route_mod.md`、`Basic/traffic/route_train.md`、`Core/traffic/route.md`、`Core/traffic/vehicle.md`、`VehicleElement.md`"线路车跟时刻表"）。
 - [ ] **路网站点名称显示与独立站点时刻表显示**：①路网站点(公交站)的站牌上显示站名和经过的线路名。现在站只有程序内部用的唯一编号(`BusStop_L0_S1`，自动生成的是路名加序号)，线路没有名字；要先有给人看的名字(地图编辑器里填，没填自动编号，同名可以重复，比如马路对面的两个站)。②独立站点(火车站、机场)的时刻屏显示真实的到发时刻，现在屏上是固定画面（`station_bus.md`、`route_bus.md`、`room_train_station.md`、`Core/traffic/route.md`"时刻表"）。
 - [ ] **路网自定义是否放置红绿灯**：现在多于两条路的路口全放，要能由路网(地图编辑器)指定哪些路口放（`junction.md`、`ForeverTrafficLightFrameworkComponent.md`）。
+- [ ] **填充曲线区域**：园区和建筑的地块都是矩形，曲线路、斜路围出来的格子不是矩形，地块和路之间会留下空隙，要想办法把这些空隙填上。现有的楼体空隙填充(`gapMaterial`)只铺矩形地块里楼体四周那一圈，管不到地块外面；绿化区(`Green`)支持任意多边形，可以参考（`building.md`"楼体空隙填充"、`green.md`、`roadnet_file.md`）。
 - [ ] **载具细节**：①**损毁(通用)**：所有载具都能受伤害——子弹、爆炸(`single_damage`/`area_damage`)和碰撞都扣耐久，耐久见底就坏掉(开不动、冒烟/起火之类的表现)，不按载具种类写死，各车型在载具蓝图/mod 里只填参数；现在子弹、爆炸打不坏载具（`ForeverDamage.md`）。②**油量(通用)**：所有载具都有油量，开车消耗、耗尽开不动，加油的入口另定；不只是飞机。③飞机专有的：起落架收放、襟翼；轮子没刷权重时不随转动画（`PlaneElement.md`）。④HUD：载具自带 HUD 的入口已有（`VehicleElement.md` 的 `hudWidgetClass`），飞机/船/汽车自己的 HUD 还没做，耐久和油量做好后要显示在上面。
 - [ ] **司机和乘客坐进车里**：现在上车后人物直接隐藏。自制的载具模型都带内饰和座位定位骨(`seat_driver`、`seat_passenger_N`，公交另有站位 `stand_N`，火车车厢是同名插槽)，还差逻辑：上车后把玩家和市民摆到座位上、播坐姿，开车通勤的市民和线路车的乘客也显示出来（`VehicleElement.md`、`vehicle_sedan.md`）。
 - [ ] **市民反击**：市民被攻击时只会逃跑，不会反击；`Player::TakeDamage` 现在没有调用方，有会反击的市民或敌人时再接上（`ForeverWeaponComponent.md`）。
 - [ ] **播放视频**：弹出一个 UI 播放视频(播放/暂停/跳过、播完自动关)。脚本用 change(新 ChangeKind) 触发，mod 和脚本也能用 Post 请求(RequestHandle，类型两个词，进 `Core/common/implement.md` 总表)触发和查询状态，做法参照音乐的 `music` change 和 `music track` 请求；视频来源规则同音乐/对话语音(/开头是 UE 资产，否则从 resource_paths 读文件)，播完/被跳过要发事件给脚本（`Core/player/music.md`、`ForeverMusicFrameworkComponent.md`、`Dependence/story/change.md`）。
 - [ ] **资源打包**：脚本、mod 图片、对话语音和音乐这些从 `resource_paths` 读的原始文件，现在靠 `pak.bat` 把 `Resource/` 做成 junction 指回开发目录才能读到，正式分发时要 stage 进包（`config.md`、`ForeverVoiceSubsystem.md`）。
-- [ ] **夜间室内灯光**：建筑和房间里现在没有任何灯，天黑后室内全靠自动曝光拉亮；街上只有路灯(`ALampElement`)。要让夜里房间开灯：室内用灯光照明，从外面看窗户是亮的；开关按时间走，也可以按房间里有没有人。灯多了很费，实时光源只给玩家附近、已加载楼层的房间(跟楼层近 LOD 一起加载卸载)，远处的楼只用窗户自发光材质（`ForeverSkyFrameworkComponent.md` 的夜间曝光、`ForeverBuildingFrameworkComponent.md`、`Core/map/room.md`、`LampElement.md`）。
 - [ ] **天气音效**：雨雪音效、雷声没做，闪电也没有（`ForeverWeatherFrameworkComponent.md`）。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。
 - [ ] **mod 声明水体(泳池等)**：现在 mod 只能继承水面材质(`MI_WaterSurface` 的子实例)做出看起来像水的网格，那里不能游泳、没有水下画面：游泳/浮力(`ForeverWater::QuerySurface`)和水下后处理只认地图地形格上的水。要给 mod 一个接口声明一块水体(位置、范围、水位、材质、光学参数)，并让查询和后处理按相机/角色所在的水体取参数；要改 Dependence（`Source/Forever/Water/WaterWave.md`、`ForeverWaterFrameworkComponent.md`"已知限制"、`Tools/Internal/WaterMaterial/README.md`"mod 用这套水"）。

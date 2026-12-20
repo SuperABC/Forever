@@ -376,10 +376,11 @@ void Route::EvaluateRun(const RouteRun& run, float t, float& x, float& y, float&
 	}
 }
 
-void Route::EvaluateLineArc(const RouteLine& line, float arc, float& x, float& y, float& z, float& yaw, float& pitch) const {
+Route::LinePoint Route::EvaluateLineArc(const RouteLine& line, float arc) const {
+	LinePoint point;
 	float total = 0.f;
 	for (const RouteRun& run : line.runs) total += run.length;
-	if (total <= 0.f) return;
+	if (total <= 0.f) return point;
 	arc = fmodf(arc, total);
 	if (arc < 0.f) arc += total;
 	for (size_t r = 0; r < line.runs.size(); r++) {
@@ -389,13 +390,14 @@ void Route::EvaluateLineArc(const RouteLine& line, float arc, float& x, float& y
 		for (size_t i = 0; i < run.pieces.size(); i++) {
 			const RoutePiece& piece = run.pieces[i];
 			if (arc <= before + piece.length || i + 1 == run.pieces.size()) {
-				piece.path->Evaluate(max(0.f, min(arc - before, piece.path->length)), x, y, z, yaw, pitch);
-				return;
+				piece.path->Evaluate(max(0.f, min(arc - before, piece.path->length)), point.x, point.y, point.z, point.yaw, point.pitch);
+				return point;
 			}
 			before += piece.length;
 		}
-		return;
+		return point;
 	}
+	return point;
 }
 
 void Route::FinalizeLine(RouteLine& line) const {
@@ -666,25 +668,49 @@ void Route::DriveVehicle(Vehicle* vehicle, const RouteLine& line, float localTim
 		bool dwelling = !driving && t - run.travelTime < mod->dwellSeconds;
 		if (!driving && !dwelling) { t -= run.travelTime + mod->dwellSeconds; runStartArc += run.length; continue; }
 
-		float x = 0.f, y = 0.f, z = 0.f, yaw = 0.f, pitch = 0.f;
-		EvaluateRun(run, driving ? t : run.travelTime, x, y, z, yaw, pitch);
-		vehicle->SetTransform(x, y, z, yaw);
+		if (dwelling && outDwellStation) *outDwellStation = run.toStation;
 		// 停靠时车身放平；行驶时instantiate/tiltAlongPath的线路跟着路径俯仰。
 		const bool tilt = mod->instantiate || mod->tiltAlongPath;
-		vehicle->SetPitch((driving && tilt) ? pitch : 0.f);
-		if (dwelling && outDwellStation) *outDwellStation = run.toStation;
 
-		// 多节车厢：从车头在线路上的弧长往后，每节退transitCarSpacing，沿线路取位姿(跨过run接缝、绕回一圈的起点都行)。
 		const vector<VehicleMod::TransitCar>& cars = vehicle->GetTransitCars();
 		const float spacing = vehicle->GetTransitCarSpacing();
-		if (!cars.empty() && spacing > 0.f) {
-			const float headArc = runStartArc + RunArcAtTime(run, driving ? t : run.travelTime);
-			for (size_t k = 0; k < cars.size(); k++) {
-				Vehicle::CarPose pose;
-				EvaluateLineArc(line, headArc - spacing * static_cast<float>(k + 1), pose.x, pose.y, pose.z, pose.yaw, pose.pitch);
-				if (!tilt) pose.pitch = 0.f;
-				vehicle->SetCarPose(k, pose);
+		if (cars.empty() || spacing <= 0.f) {
+			float x = 0.f, y = 0.f, z = 0.f, yaw = 0.f, pitch = 0.f;
+			EvaluateRun(run, driving ? t : run.travelTime, x, y, z, yaw, pitch);
+			vehicle->SetTransform(x, y, z, yaw);
+			vehicle->SetPitch((driving && tilt) ? pitch : 0.f);
+			return;
+		}
+
+		// 多节车厢(含车头)：每节的前后两端都落在线路上，车身是两端之间的弦。从车头前端往后每隔transitCarSpacing取一个端点，
+		// 上一节的后端就是下一节的前端(跨过run接缝、绕回一圈的起点都行)。
+		// 试过"中心切线+按曲率横移"(2026-12-20)，效果差：线路是分段曲线，接缝和端头掉头处曲率突变，车厢会横跳。
+		const float headArc = runStartArc + RunArcAtTime(run, driving ? t : run.travelTime);
+		float frontArc = headArc + spacing * 0.5f;
+		LinePoint front = EvaluateLineArc(line, frontArc);
+		for (size_t k = 0; k <= cars.size(); k++) {
+			const float rearArc = frontArc - spacing;
+			const LinePoint rear = EvaluateLineArc(line, rearArc);
+			const float dx = front.x - rear.x, dy = front.y - rear.y;
+			const float flat = sqrtf(dx * dx + dy * dy);
+			Vehicle::CarPose pose;
+			if (flat > spacing * 0.01f) {
+				pose.x = (front.x + rear.x) * 0.5f; pose.y = (front.y + rear.y) * 0.5f; pose.z = (front.z + rear.z) * 0.5f;
+				pose.yaw = ToDegrees(atan2f(dy, dx));
+				pose.pitch = ToDegrees(atan2f(front.z - rear.z, flat));
 			}
+			else { // 线路原路折回，两端重合，弦没有方向：退回中点的切线
+				const LinePoint middle = EvaluateLineArc(line, (frontArc + rearArc) * 0.5f);
+				pose.x = middle.x; pose.y = middle.y; pose.z = middle.z; pose.yaw = middle.yaw; pose.pitch = middle.pitch;
+			}
+			if (!tilt) pose.pitch = 0.f;
+			if (k == 0) {
+				vehicle->SetTransform(pose.x, pose.y, pose.z, pose.yaw);
+				vehicle->SetPitch(driving ? pose.pitch : 0.f);
+			}
+			else vehicle->SetCarPose(k - 1, pose);
+			front = rear;
+			frontArc = rearArc;
 		}
 		return;
 	}

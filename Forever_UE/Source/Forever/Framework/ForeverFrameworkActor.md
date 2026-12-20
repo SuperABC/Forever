@@ -116,7 +116,7 @@ populace/society的Tick回调、`UForeverStoryFrameworkComponent::BroadcastGameS
 ## 依赖关系
 
 - 依赖：13个域组件头文件；Core的`map/populace/society/industry/traffic/story/player`及各自`*_save.h`、`common/registry.h`/`config.h`/`error.h`/`implement.h`/`save.h`、`story/change.h`/`script.h`；
-  `Element/CitizenElement`/`VehicleElement`/`BuildingElement`/`DoorComponent`；`Mod/ForeverSaveSubsystem`；`Player/ForeverPlayerController`。
+  `Element/CitizenElement`/`VehicleElement`/`BuildingElement`/`DoorElement`；`Mod/ForeverSaveSubsystem`；`Player/ForeverPlayerController`。
 - 被`AForeverPlayerGameMode`引用：场景里没有已放置的实例时动态`SpawnActor`一个兜底，见`ForeverPlayerGameMode.md`。各域组件通过`Cast<AForeverFrameworkActor>(GetOwner())`取域指针。
 
 ## 跳时间(jump_time)

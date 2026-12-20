@@ -156,7 +156,7 @@ namespace {
 		Map* loaded = MapSaveCodec::Load(archive, error);
 		run.Check(loaded != nullptr, "map loads back for the furniture check", error);
 		if (!loaded) return;
-		size_t total = 0, mismatchedRooms = 0, missingBuildings = 0;
+		size_t total = 0, mismatchedRooms = 0, missingBuildings = 0, mismatchedWindows = 0;
 		size_t slotTotal = 0, offRoadSlots = 0, mismatchedSlotRooms = 0;
 		for (const auto& entry : world.map->GetBuildings()) {
 			auto other = loaded->GetBuildings().find(entry.first);
@@ -164,13 +164,21 @@ namespace {
 			const vector<Room*>& a = entry.second->GetRooms();
 			const vector<Room*>& b = other->second->GetRooms();
 			if (a.size() != b.size()) { mismatchedRooms++; continue; }
+			// 窗户属于哪个房间也要原样回来(夜里按房间亮)。
+			const size_t windowCount = entry.second->GetWindowInstances().size();
+			bool sameWindows = windowCount == other->second->GetWindowInstances().size();
+			for (size_t i = 0; sameWindows && i < windowCount; i++) {
+				const Room* wa = entry.second->GetWindowRoom(i), * wb = other->second->GetWindowRoom(i);
+				sameWindows = (wa == nullptr) == (wb == nullptr) && (!wa || wa->GetAddress() == wb->GetAddress());
+			}
+			if (!sameWindows) mismatchedWindows++;
 			for (size_t i = 0; i < a.size(); i++) {
 				const vector<DecorationInstance>& fa = a[i]->GetFurniture();
 				const vector<DecorationInstance>& fb = b[i]->GetFurniture();
 				total += fa.size();
 				bool same = fa.size() == fb.size();
 				for (size_t k = 0; same && k < fa.size(); k++) {
-					same = fa[k].meshPath == fb[k].meshPath && fa[k].x == fb[k].x && fa[k].y == fb[k].y && fa[k].z == fb[k].z &&
+					same = fa[k].assetPath == fb[k].assetPath && fa[k].animPath == fb[k].animPath && fa[k].x == fb[k].x && fa[k].y == fb[k].y && fa[k].z == fb[k].z &&
 						fa[k].yaw == fb[k].yaw && fa[k].scaleX == fb[k].scaleX && fa[k].scaleY == fb[k].scaleY && fa[k].scaleZ == fb[k].scaleZ;
 				}
 				if (!same) mismatchedRooms++;
@@ -190,6 +198,7 @@ namespace {
 		}
 		run.Metric("parking slots saved", static_cast<double>(slotTotal), "");
 		run.Metric("off-road parking slots saved", static_cast<double>(offRoadSlots), "");
+		run.Check(mismatchedWindows == 0, "windows keep their rooms after a save and load", to_string(mismatchedWindows) + " buildings");
 		run.Check(mismatchedSlotRooms == 0, "parking slots (geometry/categories/offRoad) survive the save round trip", to_string(mismatchedSlotRooms) + " rooms differ");
 		run.Metric("room furniture pieces", static_cast<double>(total), "");
 		run.Check(missingBuildings == 0, "every building comes back for the furniture check");
@@ -280,14 +289,14 @@ namespace {
 			};
 			auto sameAsset = [&](const Asset* a, const Asset* b) {
 				if (a->GetName() != b->GetName() || a->GetType() != b->GetType() || a->GetCount() != b->GetCount()) return false;
-				if (a->IsFixture() != b->IsFixture() || a->GetMobility() != b->GetMobility() || a->GetMeshPath() != b->GetMeshPath()) return false;
+				if (a->IsFixture() != b->IsFixture() || a->GetMobility() != b->GetMobility() || a->GetAssetPath() != b->GetAssetPath() || a->GetAnimPath() != b->GetAnimPath()) return false;
 				if (!sameGround(a->GetGround(), b->GetGround())) return false;
 				if (a->GetOptions() != b->GetOptions() || a->IsScriptStarted() != b->IsScriptStarted()) return false;
 				if ((a->GetScript() != nullptr) != (b->GetScript() != nullptr)) return false;
 				const AssetFixtureDesc* da = a->GetFixtureDesc();
 				const AssetFixtureDesc* db = b->GetFixtureDesc();
 				if ((da != nullptr) != (db != nullptr)) return false;
-				if (da && (da->type != db->type || da->meshPath != db->meshPath || da->scaleX != db->scaleX || da->scaleY != db->scaleY ||
+				if (da && (da->type != db->type || da->assetPath != db->assetPath || da->animPath != db->animPath || da->scaleX != db->scaleX || da->scaleY != db->scaleY ||
 					da->scaleZ != db->scaleZ || da->scriptModName != db->scriptModName || da->milestoneNames != db->milestoneNames)) return false;
 				return true;
 			};

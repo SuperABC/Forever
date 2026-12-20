@@ -17,6 +17,6 @@ void RpgAmmoAsset::SetProperty() {
 	weight = 2.0f;
 	size = 1.0f;
 	// 掉在地上时显示的网格：火箭弹本身(真实尺寸，长70cm)。
-	meshPath = "/Sample/Model/Mesh/SM_Weapon_RpgRocket.SM_Weapon_RpgRocket";
+	assetPath = "/Sample/Model/Mesh/SM_Weapon_RpgRocket.SM_Weapon_RpgRocket";
 	meshScale = 1.f;
 }

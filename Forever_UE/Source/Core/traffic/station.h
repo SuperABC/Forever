@@ -65,7 +65,8 @@ public:
 	Road* GetAttachedRoad() const { return attachedRoad; } // 贴路站点所在的道路，挂建筑的站为nullptr
 	const std::string& GetName() const;
 	const std::string& GetStationType() const; // mod->stationType
-	const std::string& GetSignMeshPath() const; // mod->signMeshPath，只对贴路站点有意义；空=没有站牌
+	const std::string& GetSignAssetPath() const; // mod->signAssetPath，只对贴路站点有意义；空=没有站牌
+	const std::string& GetSignAnimPath() const;
 	Building* GetBuilding() const; // 贴路站点返回nullptr
 
 	const std::vector<StationPort>& GetInlets() const;

@@ -920,9 +920,9 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			break;
 		}
 		case ChangeKind::SpawnActor: {
-			// direction/scale/speed/lifetime可以省略：不旋转、缩放1、用蓝图里的初速度、不限存活时间。
-			change = new SpawnActorChange(obj["actor"].AsString(), obj["position"].AsString(), obj["direction"].AsString(),
-				obj["scale"].AsString(), obj["speed"].AsString(), obj["lifetime"].AsString());
+			// direction/scale/speed/lifetime/animPath可以省略：不旋转、缩放1、用蓝图里的初速度、不限存活时间、静止。
+			change = new SpawnActorChange(obj["assetPath"].AsString(), obj["position"].AsString(), obj["direction"].AsString(),
+				obj["scale"].AsString(), obj["speed"].AsString(), obj["lifetime"].AsString(), obj["animPath"].AsString());
 			break;
 		}
 		case ChangeKind::SingleDamage: {

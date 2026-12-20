@@ -1328,8 +1328,9 @@ private:
 	std::string pitch;
 };
 
-// 在场景里放一个蓝图Actor(通用，不限于火箭弹：以后任何"脚本在某处放一个东西"都用它)。actor是蓝图类路径(表达式，
-// 如"/Sample/RPG7/Actor/BP_RPG7Rocket"，不含'.'自动补"_C")，加载不到不生成(打一条Warning)；position是"(x, y, z)"
+// 在场景里放一个东西(通用，不限于火箭弹：以后任何"脚本在某处放一个东西"都用它)。assetPath是Actor蓝图、静态网格或骨骼网格的
+// 路径(表达式，如"/Sample/RPG7/Actor/BP_RPG7Rocket"，见common/mod.md"资产路径规则")，给网格就生成一个只有这个网格的Actor；
+// animPath是骨骼网格的动画(表达式，留空=静止)。加载不到不生成(打一条Warning)；position是"(x, y, z)"
 // 表达式(如$$local.fire，必填，缺省/无效跳过)；direction同格式，Actor的+X轴朝向(如$$local.direction，留空=不旋转)；
 // scale整体缩放(表达式，留空=1)；speed初速度(表达式，UE单位/秒，留空=用蓝图里的值；只对带UProjectileMovementComponent的Actor有效)；
 // lifetime存活秒数(表达式，留空或<=0=不限，到时间自动销毁)。
@@ -1339,14 +1340,16 @@ private:
 class SpawnActorChange : public Change {
 public:
 	SpawnActorChange();
-	SpawnActorChange(std::string actor, std::string position, std::string direction = std::string(), std::string scale = std::string(),
-		std::string speed = std::string(), std::string lifetime = std::string());
+	SpawnActorChange(std::string assetPath, std::string position, std::string direction = std::string(), std::string scale = std::string(),
+		std::string speed = std::string(), std::string lifetime = std::string(), std::string animPath = std::string());
 	virtual ~SpawnActorChange();
 
 	static constexpr ChangeKind Kind = ChangeKind::SpawnActor;
 
-	void SetActor(std::string actor);
-	const std::string& GetActor() const;
+	void SetAssetPath(std::string assetPath);
+	const std::string& GetAssetPath() const;
+	void SetAnimPath(std::string animPath);
+	const std::string& GetAnimPath() const;
 	void SetPosition(std::string position);
 	const std::string& GetPosition() const;
 	void SetDirection(std::string direction);
@@ -1359,7 +1362,8 @@ public:
 	const std::string& GetLifetime() const;
 
 private:
-	std::string actor;
+	std::string assetPath;
+	std::string animPath;
 	std::string position;
 	std::string direction;
 	std::string scale;

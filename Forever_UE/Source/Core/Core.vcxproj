@@ -81,6 +81,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="common\class.cpp" />
+    <ClCompile Include="common\daylight.cpp" />
     <ClCompile Include="common\config.cpp" />
     <ClCompile Include="common\save.cpp" />
     <ClCompile Include="common\loader.cpp" />
@@ -134,6 +135,7 @@
     <ClCompile Include="map\green.cpp" />
     <ClCompile Include="map\building.cpp" />
     <ClCompile Include="map\room.cpp" />
+    <ClCompile Include="map\room_light.cpp" />
     <ClCompile Include="map\surface.cpp" />
     <ClCompile Include="map\component.cpp" />
     <ClCompile Include="map\door.cpp" />
@@ -154,6 +156,7 @@
 </ItemGroup>
   <ItemGroup>
     <ClInclude Include="common\class.h" />
+    <ClInclude Include="common\daylight.h" />
     <ClInclude Include="common\config.h" />
     <ClInclude Include="common\save.h" />
     <ClInclude Include="common\loader.h" />
@@ -206,6 +209,7 @@
     <ClInclude Include="map\green.h" />
     <ClInclude Include="map\building.h" />
     <ClInclude Include="map\room.h" />
+    <ClInclude Include="map\room_light.h" />
     <ClInclude Include="map\surface.h" />
     <ClInclude Include="map\component.h" />
     <ClInclude Include="map\door.h" />

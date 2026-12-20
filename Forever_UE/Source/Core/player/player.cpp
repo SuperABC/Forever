@@ -259,7 +259,7 @@ namespace {
 		if (asset->IsThrowable() && asset->GetCount() > 0) {
 			auto it = find_if(out.begin(), out.end(),
 				[&](const Player::ThrowableEntry& e) { return e.type == asset->GetType(); });
-			if (it == out.end()) out.push_back({ asset->GetType(), asset->GetCount(), asset->GetDisplayName(), asset->GetMeshPath(), asset->GetMeshScale() });
+			if (it == out.end()) out.push_back({ asset->GetType(), asset->GetCount(), asset->GetDisplayName(), asset->GetAssetPath(), asset->GetAnimPath(), asset->GetMeshScale() });
 			else it->count += asset->GetCount();
 		}
 		for (const Asset* child : SortedContents(asset)) CollectThrowablesFrom(child, out);
@@ -617,7 +617,8 @@ void PlayerSaveCodec::WriteAsset(const Asset* asset, ByteWriter& w) {
 		const AssetFixtureDesc& desc = *asset->fixture;
 		w.Str(desc.type);
 		w.Str(asset->name);
-		w.Str(desc.meshPath);
+		w.Str(desc.assetPath);
+		w.Str(desc.animPath);
 		w.F32(desc.scaleX); w.F32(desc.scaleY); w.F32(desc.scaleZ);
 		w.Str(desc.scriptModName);
 		w.U32(static_cast<uint32_t>(desc.milestoneNames.size()));
@@ -647,7 +648,8 @@ Asset* PlayerSaveCodec::ReadAsset(AssetFactory& factory, ByteReader& r) {
 		AssetFixtureDesc desc;
 		desc.type = r.Str();
 		string fixtureName = r.Str();
-		desc.meshPath = r.Str();
+		desc.assetPath = r.Str();
+		desc.animPath = r.Str();
 		desc.scaleX = r.F32(); desc.scaleY = r.F32(); desc.scaleZ = r.F32();
 		desc.scriptModName = r.Str();
 		uint32_t milestoneCount = r.U32();

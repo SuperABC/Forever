@@ -27,7 +27,8 @@ Weapon::Weapon(WeaponFactory* factory, const string& id) :
 
 	MOD_CALL(mod, mod->SetProperty());
 	type = mod->GetType();
-	firstPersonMeshPath = mod->firstPersonMeshPath;
+	assetPath = mod->assetPath;
+	animPath = mod->animPath;
 	gripSocketName = mod->gripSocketName;
 	// attachOffset/backOffset存的是"基础位置+mod微调"之后的最终位置，Getter读到的就是最终位置。
 	attachOffsetX = kAimBaseX + mod->attachOffsetX;
@@ -69,7 +70,8 @@ bool Weapon::IsValid() const { return mod != nullptr; }
 
 const string& Weapon::GetType() const { return type; }
 
-const string& Weapon::GetFirstPersonMeshPath() const { return firstPersonMeshPath; }
+const string& Weapon::GetAssetPath() const { return assetPath; }
+const string& Weapon::GetAnimPath() const { return animPath; }
 const string& Weapon::GetGripSocketName() const { return gripSocketName; }
 float Weapon::GetAttachOffsetX() const { return attachOffsetX; }
 float Weapon::GetAttachOffsetY() const { return attachOffsetY; }

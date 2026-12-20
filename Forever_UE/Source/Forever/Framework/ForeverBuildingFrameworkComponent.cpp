@@ -2,11 +2,12 @@
 
 #include "Framework/CoreGuard.h"
 
-#include "Element/AnimatedDecoration.h"
+#include "Element/ModProp.h"
 #include "Element/BuildingElement.h"
 #include "Element/FurnitureCollision.h"
 #include "Element/CompoundCollisionComponent.h"
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/ForeverRoomLightFrameworkComponent.h"
 
 #include "Engine/StaticMesh.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -133,18 +134,12 @@ UMaterialInstanceDynamic* UForeverBuildingFrameworkComponent::ResolveSurface(uin
 }
 
 UStaticMesh* UForeverBuildingFrameworkComponent::ResolveMesh(const string& softPath, UStaticMesh* fallback) {
-	if (softPath.empty()) return fallback;
+	UStaticMesh* mesh = UModAssetSubsystem::LoadStaticMesh(this, softPath, TEXT("建筑部件"));
+	return mesh ? mesh : fallback;
+}
 
-	FString key = UTF8_TO_TCHAR(softPath.c_str());
-	if (auto* found = meshCache.Find(key)) {
-		return *found;
-	}
-
-	UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, *key);
-	if (!mesh) return fallback;
-
-	meshCache.Add(key, mesh);
-	return mesh;
+FModAsset UForeverBuildingFrameworkComponent::ResolveAsset(const string& assetPath, const string& animPath) {
+	return UModAssetSubsystem::Load(this, assetPath, animPath, TEXT("建筑装饰/家具"));
 }
 
 void UForeverBuildingFrameworkComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -212,28 +207,15 @@ void UForeverBuildingFrameworkComponent::WarmUpDecorations() {
 	if (!frameworkActor || !frameworkActor->GetMap()) return;
 	const double startSeconds = FPlatformTime::Seconds();
 
-	// 全城所有建筑用到的自定义模型，按路径去重(同一种建筑通常用同一个模型)。带动画的(骨骼网格)单独预加载并持有。
-	TSet<FString> paths;
-	TSet<FString> animatedKeys;
+	// 全城所有建筑用到的自定义模型，按网格去重(同一种建筑通常用同一个模型)。骨骼网格加载完就行，Actor量一次包围盒(顺带构造一次)。
+	TArray<UStaticMesh*> loaded;
 	for (const auto& [name, building] : frameworkActor->GetMap()->GetBuildings()) {
 		if (!building) continue;
 		for (const DecorationInstance& decoration : building->GetDecorations()) {
-			if (decoration.meshPath.empty()) continue;
-			if (!decoration.animationPath.empty()) {
-				FString key = UTF8_TO_TCHAR((decoration.meshPath + "|" + decoration.animationPath).c_str());
-				if (!animatedKeys.Contains(key)) {
-					animatedKeys.Add(key);
-					AnimatedDecoration::WarmUp(decoration, animatedDecorationAssets);
-				}
-				continue;
-			}
-			paths.Add(UTF8_TO_TCHAR(decoration.meshPath.c_str()));
+			const FModAsset asset = ResolveAsset(decoration.assetPath, decoration.animPath);
+			if (asset.IsStaticMesh()) loaded.AddUnique(asset.staticMesh);
+			else if (asset.kind == EModAssetKind::Actor) UModAssetSubsystem::GetLocalBounds(this, asset);
 		}
-	}
-	TArray<UStaticMesh*> loaded;
-	for (const FString& path : paths) {
-		if (UStaticMesh* mesh = ResolveMesh(string(TCHAR_TO_UTF8(*path)), nullptr)) loaded.Add(mesh);
-		else UE_LOG(LogTemp, Warning, TEXT("UForeverBuildingFrameworkComponent::WarmUpDecorations: failed to load mesh %s"), *path);
 	}
 #if WITH_EDITOR
 	// 编辑器里网格是异步编译的，第一次用到时才等它编完；打包后的网格是烘焙好的，加载完就能用。
@@ -305,7 +287,7 @@ void UForeverBuildingFrameworkComponent::ShellCellRange(int32 cx, int32 cy, FVec
 	outMax = outMin + FVector2D(shellCellSize, shellCellSize);
 }
 
-UInstancedStaticMeshComponent* UForeverBuildingFrameworkComponent::CreateShellISM(UStaticMesh* mesh) {
+UInstancedStaticMeshComponent* UForeverBuildingFrameworkComponent::CreateShellISM(UStaticMesh* mesh, int32 customFloats) {
 	AActor* owner = GetOwner();
 	if (!owner || !mesh) return nullptr;
 	UInstancedStaticMeshComponent* ism = NewObject<UInstancedStaticMeshComponent>(owner, NAME_None, RF_Transient);
@@ -316,8 +298,8 @@ UInstancedStaticMeshComponent* UForeverBuildingFrameworkComponent::CreateShellIS
 	// 只画不碰：碰撞是每栋楼一个组合碰撞体(BuildShellCollision)。原来每个实例一个物理体，全城二十万个，Chaos占1GB多。
 	ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ism->SetGenerateOverlapEvents(false);
-	// 每实例自定义数据见FShellFrame，材质里用PerInstanceCustomData读。
-	ism->NumCustomDataFloats = FShellFrame::kFloats;
+	// 每实例自定义数据见FShellFrame和FShellPool::floats，材质里用PerInstanceCustomData读。
+	ism->NumCustomDataFloats = customFloats;
 	ism->SetCastShadow(false); // 提交后由UpdateShellShadows按距离开
 	return ism;
 }
@@ -370,7 +352,7 @@ void UForeverBuildingFrameworkComponent::QueueShellBox(AActor* collisionOwner, c
 	frame.Append(pool.pendingCustomData);
 }
 
-void UForeverBuildingFrameworkComponent::QueueShellProp(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FString& meshPath) {
+void UForeverBuildingFrameworkComponent::QueueShellProp(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FString& meshPath, const Room* lightRoom) {
 	if (collisionOwner) shellCollisionQueues.FindOrAdd(collisionOwner).props.Add({ meshPath, transform });
 	FShellPropKey key;
 	key.cx = ShellCellOf(cellPos.X);
@@ -378,8 +360,11 @@ void UForeverBuildingFrameworkComponent::QueueShellProp(AActor* collisionOwner, 
 	key.meshPath = meshPath;
 	FShellPool& pool = shellPropPools.FindOrAdd(key);
 	if (pool.pending.IsEmpty() && !pool.ism) ShellCellRange(key.cx, key.cy, pool.cellMin, pool.cellMax);
+	pool.floats = FShellFrame::kFloats + 2;
+	if (lightRoom) pool.windows.Emplace(pool.pending.Num(), lightRoom);
 	pool.pending.Add(transform);
 	FShellFrame().Append(pool.pendingCustomData);
+	pool.pendingCustomData.Append({ 0.f, UForeverRoomLightFrameworkComponent::WindowSeed(lightRoom) });
 }
 
 void UForeverBuildingFrameworkComponent::NotifyShellBuilt() {
@@ -394,10 +379,12 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 	const double startTime = FPlatformTime::Seconds();
 	int32 poolCount = 0;
 	int64 instanceCount = 0;
+	const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(owner);
+	UForeverRoomLightFrameworkComponent* roomLights = frameworkActor ? frameworkActor->GetRoomLightFramework() : nullptr;
 
 	auto commit = [&](FShellPool& pool, UStaticMesh* mesh, auto&& applyMaterials) {
 		if (pool.pending.IsEmpty()) return;
-		UInstancedStaticMeshComponent* ism = CreateShellISM(mesh);
+		UInstancedStaticMeshComponent* ism = CreateShellISM(mesh, pool.floats);
 		if (!ism) { pool.pending.Empty(); pool.pendingCustomData.Empty(); return; }
 		applyMaterials(ism);
 		// 整组件距离剔除(引擎在渲染时判断，不重建代理)：视点离该单元包围球超过这个距离就不画，含阴影；碰撞不受影响。
@@ -411,6 +398,8 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 		}
 		ism->MarkRenderStateDirty();
 		pool.ism = ism;
+		if (roomLights) for (const auto& [index, room] : pool.windows) roomLights->AddWindow(room, ism, index, FShellFrame::kFloats);
+		pool.windows.Empty();
 		poolCount++;
 		instanceCount += pool.pending.Num();
 		pool.pending.Empty();

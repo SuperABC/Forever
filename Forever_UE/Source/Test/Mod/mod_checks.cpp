@@ -353,7 +353,8 @@ namespace {
 				vector<FurnitureSpec> pieces(mod->furniture.begin(), mod->furniture.end());
 				for (const RoomFixtureSpec& fixture : mod->placedFixtures) {
 					FurnitureSpec piece;
-					piece.meshPath = fixture.meshPath;
+					piece.assetPath = fixture.assetPath;
+					piece.animPath = fixture.animPath;
 					piece.u = fixture.u; piece.v = fixture.v; piece.z = fixture.z; piece.yaw = fixture.yaw;
 					piece.scaleX = fixture.scaleX; piece.scaleY = fixture.scaleY; piece.scaleZ = fixture.scaleZ;
 					pieces.push_back(piece);
@@ -361,7 +362,7 @@ namespace {
 				}
 				for (const FurnitureSpec& spec : pieces) {
 					const RoomFurnitureDims* dims = nullptr;
-					string base = spec.meshPath.substr(spec.meshPath.rfind('/') + 1);
+					string base = spec.assetPath.substr(spec.assetPath.rfind('/') + 1);
 					base = base.substr(0, base.find('.'));
 					for (const RoomFurnitureDims& d : kRoomFurnitureCatalog) if (base == d.name) dims = &d;
 					int yaw = static_cast<int>(lround(spec.yaw));
@@ -480,6 +481,18 @@ namespace {
 		for (const auto& [tag, weight] : all.room.GetTags(context.modId)) {
 			if (tag.empty()) problems.push_back("room declares an empty tag");
 			CheckWeight(outcome, "room tag '" + tag + "'", weight);
+		}
+		// 灯的亮度：一天里各种情况都在0~1。
+		for (int quarter = 0; quarter < 96; quarter++) {
+			for (int kind = 0; kind < 8; kind++) {
+				RoomLightInfo info;
+				info.hour = quarter * 0.25f; info.night = kind & 1; info.player = kind & 2; info.citizens = kind & 4 ? 3 : 0;
+				const float brightness = mod->GetLightBrightness(info);
+				if (brightness >= 0.f && brightness <= 1.f) continue;
+				problems.push_back("room GetLightBrightness is outside [0,1]: " + to_string(brightness));
+				quarter = 96;
+				break;
+			}
 		}
 		CheckRoomLayouts(all.room, context.modId, outcome);
 	}

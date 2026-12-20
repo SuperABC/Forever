@@ -19,6 +19,7 @@ public:
 	virtual const char* GetType() const override { return "room_flat"; }
 	virtual const char* GetName() override;
 	virtual void SetProperty() override;
+	virtual float GetLightBrightness(const RoomLightInfo& info) const override; // 半夜关灯
 	// 随机户型+家具布局，设计见room_flat.md"家具布局"。
 	virtual void Layout(const RoomLayoutInfo& info) override;
 

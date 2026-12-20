@@ -18,6 +18,14 @@ enum ROOM_SURFACE : int {
 	ROOM_SURFACE_COUNT = 3,
 };
 
+// Core问房间灯该多亮时给的情况，见RoomMod::GetLightBrightness。
+struct RoomLightInfo {
+	float hour = 0.f;    // 游戏钟点0~24，带小数。每个房间会晚0~20分钟，免得全城同一刻开关灯(玩家所在的房间不晚)
+	bool night = false;  // 天黑了：日落前20分钟到日出后20分钟，随纬度和季节变
+	int citizens = 0;    // 在房间里的市民数，不算玩家操控的那个
+	bool player = false; // 玩家在不在这个房间里
+};
+
 // 设计见room_mod.md。
 class RoomMod {
 public:
@@ -39,13 +47,13 @@ public:
 	// (GetRandom可复现)。mod在这里用AddFurniture摆家具，info是房间局部矩形和门窗洞(米)，见feature.h。
 	// 默认什么都不摆。
 	virtual void Layout(const RoomLayoutInfo& info) { (void)info; }
-	// 摆一件家具(非虚helper，同BuildingMod::AddDecoration)：meshPath为空忽略。Core只读furniture，不改它(跨DLL分配器)。
-	void AddFurniture(const FurnitureSpec& spec) { if (!spec.meshPath.empty()) furniture.push_back(spec); }
+	// 摆一件家具(非虚helper，同BuildingMod::AddDecoration)：assetPath为空忽略。Core只读furniture，不改它(跨DLL分配器)。
+	void AddFurniture(const FurnitureSpec& spec) { if (!spec.assetPath.empty()) furniture.push_back(spec); }
 	std::vector<FurnitureSpec> furniture;
 	// 在Layout里往自己的房间里放物品(非虚helper，同AddFurniture；Core只读这两个vector)，见feature.h和room_mod.md：
 	// PlaceAsset=由AssetMod生成的普通物品(带物理、能捡走)；PlaceFixture=没有AssetMod的固定物品(只有网格+选项+脚本)。
 	void PlaceAsset(const RoomAssetSpec& spec) { if (!spec.assetType.empty() && spec.count > 0) placedAssets.push_back(spec); }
-	void PlaceFixture(const RoomFixtureSpec& spec) { if (!spec.type.empty() && !spec.meshPath.empty()) placedFixtures.push_back(spec); }
+	void PlaceFixture(const RoomFixtureSpec& spec) { if (!spec.type.empty() && !spec.assetPath.empty()) placedFixtures.push_back(spec); }
 	std::vector<RoomAssetSpec> placedAssets;
 	std::vector<RoomFixtureSpec> placedFixtures;
 
@@ -85,4 +93,9 @@ public:
 	// GetName用的static count,存档保存/读档恢复;没有计数器的类保持默认。
 	virtual int GetInstanceCounter() const { return -1; }
 	virtual void SetInstanceCounter(int) {}
+
+	// ---- 灯 ----
+	// 这个房间里的灯(Layout里用AddFurniture摆的、蓝图继承ALampElement的)和窗户该多亮，0~1。Core每隔几十帧问一次。
+	// 默认天黑且有人就亮；想常亮、按自己的时间亮就重写。不要在里面用随机数、不要改自己的状态。
+	virtual float GetLightBrightness(const RoomLightInfo& info) const { return info.night && (info.citizens > 0 || info.player) ? 1.f : 0.f; }
 };

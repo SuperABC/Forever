@@ -27,18 +27,18 @@ void RoadnetMod::AddTerrainFit(const Connection* connection, float t1, float t2,
 	BuildTerrainFit(connection, t1, t2, width, falloff, terrainFits);
 }
 
-void RoadnetMod::AddTreeSingle(const PointParams& position, float scale, const string& meshPath) {
-	trees.AddSingle(position, scale, meshPath);
+void RoadnetMod::AddTreeSingle(const PointParams& position, float scale, const string& assetPath, const string& animPath) {
+	trees.AddSingle(position, scale, assetPath, animPath);
 }
 
 void RoadnetMod::AddTreeLine(const PointParams& from, const PointParams& to, int num, float scale,
-	const string& meshPath) {
-	trees.AddLine(from, to, num, scale, meshPath);
+	const string& assetPath, const string& animPath) {
+	trees.AddLine(from, to, num, scale, assetPath, animPath);
 }
 
 void RoadnetMod::AddTreeArea(const PointParams& from, const PointParams& to, int num, float scale,
-	const string& meshPath) {
-	trees.AddArea(from, to, num, scale, meshPath);
+	const string& assetPath, const string& animPath) {
+	trees.AddArea(from, to, num, scale, assetPath, animPath);
 }
 
 void RoadnetMod::AddLampSingle(const PointParams& position, float rotationDegrees, const string& blueprintPath) {

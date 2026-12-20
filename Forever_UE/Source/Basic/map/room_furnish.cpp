@@ -171,9 +171,9 @@ namespace furnish {
 	float Planner::Deep(const string& name) const { const RoomFurnitureDims* d = Dims(name); return d ? d->depth * S : 0.f; }
 	float Planner::Tall(const string& name) const { const RoomFurnitureDims* d = Dims(name); return d ? d->height * S : 0.f; }
 
-	Rect Planner::Footprint(const string& name, float x, float y, int yaw) const {
+	Rect Planner::Footprint(const string& name, float x, float y, int yaw, float scale) const {
 		const bool sideways = yaw == 90 || yaw == -90;
-		const float ex = (sideways ? Deep(name) : Wide(name)) * 0.5f, ey = (sideways ? Wide(name) : Deep(name)) * 0.5f;
+		const float ex = (sideways ? Deep(name) : Wide(name)) * 0.5f * scale, ey = (sideways ? Wide(name) : Deep(name)) * 0.5f * scale;
 		return { x - ex, x + ex, y - ey, y + ey };
 	}
 
@@ -290,14 +290,15 @@ namespace furnish {
 		return false;
 	}
 
-	bool Planner::HangAt(const string& name, float x, float y, int yaw, float z) {
+	bool Planner::HangAt(const string& name, float x, float y, int yaw, float z, float scale) {
 		if (!Dims(name)) return false;
-		const Rect r = Footprint(name, x, y, yaw);
+		const Rect r = Footprint(name, x, y, yaw, scale);
+		const float tall = Tall(name) * scale;
 		if (r.x0 < 0.02f || r.y0 < 0.02f || r.x1 > W - 0.02f || r.y1 > D - 0.02f) return false;
-		if (z + Tall(name) > H - kCeilingGap + 0.005f) return false; // 不埋进天花板顶板
+		if (z + tall > H - kCeilingGap + 0.005f) return false; // 不埋进天花板顶板
 		for (const Rect& o : hung) if (r.Overlaps(o)) return false;
 		for (const Opening& window : windows) {
-			if (z >= window.z1 || z + Tall(name) <= window.z0) continue;
+			if (z >= window.z1 || z + tall <= window.z0) continue;
 			if (r.Overlaps(WallRect(window.wall, window.a0 - hangMargin, window.a1 + hangMargin, 1.1f))) return false;
 		}
 		for (const Opening& door : doors) {
@@ -307,12 +308,12 @@ namespace furnish {
 		// 底下有高家具顶着也不行。
 		for (const vector<Piece>* list : { &out, &others }) {
 			for (const Piece& piece : *list) {
-				if (Tall(piece.name) < 0.1f || piece.z + Tall(piece.name) < z - 0.02f || piece.z > z + Tall(name)) continue;
+				if (Tall(piece.name) < 0.1f || piece.z + Tall(piece.name) < z - 0.02f || piece.z > z + tall) continue;
 				if (r.Overlaps(Footprint(piece.name, piece.x, piece.y, piece.yaw))) return false;
 			}
 		}
 		hung.push_back(r);
-		out.push_back({ name, x, y, z, yaw });
+		out.push_back({ name, x, y, z, yaw, scale });
 		return true;
 	}
 
@@ -324,7 +325,7 @@ namespace furnish {
 
 	void Planner::Occupy(const FurnitureSpec& spec) {
 		Piece piece;
-		piece.name = spec.meshPath.substr(spec.meshPath.rfind('/') + 1);
+		piece.name = spec.assetPath.substr(spec.assetPath.rfind('/') + 1);
 		piece.name = piece.name.substr(0, piece.name.find('.'));
 		FromRoom(spec.u, spec.v, piece.x, piece.y);
 		piece.z = spec.z;
@@ -447,17 +448,55 @@ namespace furnish {
 		return placed;
 	}
 
+	int Planner::HangGrid(const string& name, int nx, int ny, float scale) {
+		if (openAir || !Dims(name)) return 0;
+		const float z = H - kCeilingGap - Tall(name) * scale, hw = W / nx * 0.5f, hd = D / ny * 0.5f;
+		// 每格里试的位置：按离格子中心的远近排好，所有格子共用。
+		vector<pair<float, float>> spots;
+		for (float dx = 0.f; dx <= hw; dx += 0.5f) {
+			for (float dy = 0.f; dy <= hd; dy += 0.5f) {
+				for (int sx : { 1, -1 }) for (int sy : { 1, -1 }) if ((dx > 0.f || sx > 0) && (dy > 0.f || sy > 0)) spots.push_back({ dx * sx, dy * sy });
+			}
+		}
+		stable_sort(spots.begin(), spots.end(), [](const auto& a, const auto& b) { return a.first * a.first + a.second * a.second < b.first * b.first + b.second * b.second; });
+		int placed = 0;
+		for (int i = 0; i < nx; i++) {
+			for (int j = 0; j < ny; j++) {
+				for (const auto& [dx, dy] : spots) {
+					const float x = W * (i + 0.5f) / nx + dx, y = D * (j + 0.5f) / ny + dy;
+					const Rect r = Footprint(name, x, y, 0, scale).Grown(0.3f);
+					if (any_of(blocked.begin(), blocked.end(), [&](const Rect& area) { return r.Overlaps(area); })) continue;
+					if (HangAt(name, x, y, 0, z, scale)) { placed++; break; }
+				}
+			}
+		}
+		return placed;
+	}
+
+	int Planner::HangLamps(const string& name) {
+		const bool two = W * D > 1000.f || max(W, D) > 2.f * min(W, D);
+		const int nx = two && W >= D ? 2 : 1, ny = two && W < D ? 2 : 1;
+		// 一盏灯要照到格子的角：半对角线12米以内用原大小，再远按比例放大，最多2倍。
+		const float reach = sqrtf(W * W / (nx * nx) + D * D / (ny * ny)) * 0.5f;
+		return HangGrid(name, nx, ny, min(2.f, max(1.f, reach / 12.f)));
+	}
+
+	string AssetPath(const string& name) {
+		if (name.rfind("Lamp_", 0) == 0) return "/Game/Asset/Room/Lamp/BP_" + name;
+		return "/Game/Asset/Room/Mesh/" + name + "." + name;
+	}
+
 	void Planner::Commit(RoomMod& mod) const {
 		for (const Piece& piece : out) {
 			FurnitureSpec spec;
-			spec.meshPath = "/Game/Asset/Room/Mesh/" + piece.name + "." + piece.name;
+			spec.assetPath = AssetPath(piece.name);
 			ToRoom(piece.x, piece.y, spec.u, spec.v);
 			int yaw = piece.yaw + (base == 2 ? 180 : base == 3 ? -90 : base == 1 ? 90 : 0);
 			while (yaw > 180) yaw -= 360;
 			while (yaw <= -180) yaw += 360;
 			spec.yaw = static_cast<float>(yaw);
 			spec.z = piece.z;
-			spec.scaleX = spec.scaleY = spec.scaleZ = S;
+			spec.scaleX = spec.scaleY = spec.scaleZ = S * piece.scale;
 			mod.AddFurniture(spec);
 		}
 	}

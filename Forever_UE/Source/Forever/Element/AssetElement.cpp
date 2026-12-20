@@ -13,6 +13,10 @@
 
 #include "player/asset.h"
 
+namespace {
+	const TCHAR* const kCubePath = TEXT("/Game/Asset/Common/Mesh/Cube.Cube");
+}
+
 AAssetElement::AAssetElement() {
 	mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	RootComponent = mesh;
@@ -36,14 +40,43 @@ AAssetElement::AAssetElement() {
 	}
 }
 
-UStaticMesh* AAssetElement::LoadAssetMesh(const std::string& meshPath) {
-	if (meshPath.empty()) return nullptr;
+FModAsset AAssetElement::LoadModel(const UObject* context, const std::string& assetPath, const std::string& animPath) {
+	if (assetPath.empty()) return FModAsset::FromStaticMesh(LoadObject<UStaticMesh>(nullptr, kCubePath));
+	const FModAsset loaded = UModAssetSubsystem::Load(context, assetPath, animPath, TEXT("物品"));
+	return loaded.IsValid() ? loaded : FModAsset::FromStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+}
 
-	if (UStaticMesh* loaded = LoadObject<UStaticMesh>(nullptr, UTF8_TO_TCHAR(meshPath.c_str()))) {
-		return loaded;
+FTransform AAssetElement::MakeBodyTransform(const UObject* context, const FModAsset& model, const FTransform& modelTransform) {
+	if (model.IsStaticMesh()) return modelTransform;
+	const FBox bounds = UModAssetSubsystem::GetLocalBounds(context, model);
+	const FVector size = (bounds.GetSize() * modelTransform.GetScale3D()).ComponentMax(FVector(1.f));
+	return FTransform(modelTransform.GetRotation(), modelTransform.TransformPosition(bounds.GetCenter()), size / 100.f); // Cube边长100cm、中心在原点
+}
+
+void AAssetElement::SetupModel() {
+	if (model.IsStaticMesh()) {
+		mesh->SetStaticMesh(model.staticMesh);
+		return;
 	}
-	UE_LOG(LogTemp, Warning, TEXT("资产网格加载失败: %s，回退引擎自带球体"), UTF8_TO_TCHAR(meshPath.c_str()));
-	return LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	// 方块只管物理：大小和位置由生成方按MakeBodyTransform给好，这里把模型反推回自己的原点和缩放，挂上去跟着动。
+	mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, kCubePath));
+	mesh->SetVisibility(false);
+	mesh->SetCastShadow(false);
+	const FBox bounds = UModAssetSubsystem::GetLocalBounds(this, model);
+	float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f;
+	asset->GetMeshScale3(scaleX, scaleY, scaleZ);
+	const FVector scale(scaleX, scaleY, scaleZ);
+	const FQuat rotation = GetActorQuat();
+	const FTransform transform(rotation, GetActorLocation() - rotation.RotateVector(bounds.GetCenter() * scale), scale);
+	visual = ModProp::Place(this, nullptr, model, transform);
+	if (AActor* placed = visual.actor.Get()) {
+		ModProp::MakeVisualOnly(placed);
+		placed->AttachToComponent(mesh, FAttachmentTransformRules::KeepWorldTransform);
+	}
+	else if (UPrimitiveComponent* comp = Cast<UPrimitiveComponent>(visual.component.Get())) {
+		comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		comp->AttachToComponent(mesh, FAttachmentTransformRules::KeepWorldTransform);
+	}
 }
 
 void AAssetElement::SpawnWarmup(UWorld* world, UStaticMesh* staticMesh, const FVector& location) {
@@ -64,17 +97,15 @@ void AAssetElement::Init(Asset* inAsset) {
 	// 缩放不在这里设：本Actor的根就是这个网格组件，缩放由生成方通过SpawnActorDeferred的
 	// Transform传入(物理体在BeginPlay时就按这个缩放创建)，见UForeverAssetFrameworkComponent::
 	// SpawnWorldAsset。
-	if (UStaticMesh* customMesh = LoadAssetMesh(asset->GetMeshPath())) {
-		mesh->SetStaticMesh(customMesh);
-	}
-
+	model = LoadModel(this, asset->GetAssetPath(), asset->GetAnimPath());
 	if (asset->IsFixture()) SetupFixture();
+	else SetupModel();
 	BuildProximityBox();
 }
 
 void AAssetElement::SetupFixture() {
 	// 固定物品不动：不模拟物理、不受重力。显示和阻挡已经在房间家具的ISM里(ABuildingElement::BuildRoomFurniture)，
-	// 这里的网格只用来给触发盒量包围盒，隐藏且不碰撞。
+	// 这里的网格用不上，隐藏且不碰撞。
 	mesh->SetSimulatePhysics(false);
 	mesh->SetEnableGravity(false);
 	mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -95,12 +126,11 @@ void AAssetElement::BuildProximityBox() {
 	scale.Z = FMath::Max(scale.Z, 0.01f);
 
 	UBoxComponent* box = NewObject<UBoxComponent>(this, NAME_None, RF_Transient);
-	UStaticMesh* staticMesh = mesh->GetStaticMesh();
-	if (asset->IsFixture() && staticMesh) {
-		// 固定物品(床之类)个头大：触发盒取网格包围盒，世界里水平方向各外扩80cm、上下各外扩20cm。
-		const FBoxSphereBounds bounds = staticMesh->GetBounds();
-		box->SetBoxExtent(bounds.BoxExtent + FVector(80.f, 80.f, 20.f) / scale);
-		box->SetRelativeLocation(bounds.Origin);
+	if (asset->IsFixture()) {
+		// 固定物品(床之类)个头大：触发盒取模型包围盒，世界里水平方向各外扩80cm、上下各外扩20cm。
+		const FBox bounds = UModAssetSubsystem::GetLocalBounds(this, model);
+		box->SetBoxExtent(bounds.GetExtent() + FVector(80.f, 80.f, 20.f) / scale);
+		box->SetRelativeLocation(bounds.GetCenter());
 		box->SetMobility(EComponentMobility::Static);
 	}
 	else {
@@ -190,6 +220,7 @@ void AAssetElement::EndPlay(const EEndPlayReason::Type EndPlayReason) {
 	// 被捡走/销毁时玩家可能还站在盒里，引擎不一定补发End：主动撤掉屏幕上这件资产的选项。
 	if (bPlayerInBox) HideOptions();
 	bPlayerInBox = false;
+	visual.Destroy();
 	asset = nullptr;
 	Super::EndPlay(EndPlayReason);
 }

@@ -1,6 +1,8 @@
 #include "Framework/ForeverZoneFrameworkComponent.h"
 
-#include "Element/AnimatedDecoration.h"
+#include "Element/ModProp.h"
+#include "Framework/ForeverPropFrameworkComponent.h"
+#include "Mod/ModAssetSubsystem.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "map/zone_mod.h"
@@ -238,26 +240,10 @@ void UForeverZoneFrameworkComponent::BuildDecorations(const Zone& zone) {
 		const FTransform worldTransform(FRotator(decoration.pitch, FMath::RadiansToDegrees(decoration.yaw), decoration.roll),
 			FVector(decoration.x * ZONE_WORLD_SCALE, decoration.y * ZONE_WORLD_SCALE, ZONE_HEIGHT_EPSILON + decoration.z * ZONE_WORLD_SCALE),
 			FVector(decoration.scaleX, decoration.scaleY, decoration.scaleZ));
-		// 带动画的：骨骼网格循环播放，见Element/AnimatedDecoration.md(园区装饰常驻，不随LOD销毁)。
-		if (!decoration.animationPath.empty()) {
-			AnimatedDecoration::Create(owner, owner->GetRootComponent(), decoration, worldTransform);
-			continue;
-		}
-		UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, UTF8_TO_TCHAR(decoration.meshPath.c_str()));
-		if (!mesh) {
-			UE_LOG(LogTemp, Warning, TEXT("UForeverZoneFrameworkComponent::BuildDecorations: failed to load mesh %s"),
-				UTF8_TO_TCHAR(decoration.meshPath.c_str()));
-			continue;
-		}
-		// 和ABuildingElement::BuildDecorations同一套摆法：缩放是资产原尺寸的倍数，Z贴园区地坪。
-		UStaticMeshComponent* comp = NewObject<UStaticMeshComponent>(owner, NAME_None, RF_Transient);
-		comp->SetStaticMesh(mesh);
-		comp->SetupAttachment(owner->GetRootComponent());
-		comp->SetMobility(EComponentMobility::Static);
-		comp->SetGenerateOverlapEvents(false);
-		comp->SetWorldTransform(worldTransform);
-		comp->RegisterComponent();
-		owner->AddInstanceComponent(comp);
+		// 静态网格常驻；骨骼网格和Actor按相机距离生成/销毁，见ForeverPropFrameworkComponent.md。
+		const FModAsset asset = UModAssetSubsystem::Load(this, decoration.assetPath, decoration.animPath, TEXT("园区装饰"));
+		if (asset.IsStaticMesh()) ModProp::Place(owner, owner->GetRootComponent(), asset, worldTransform);
+		else if (UForeverPropFrameworkComponent* props = owner->FindComponentByClass<UForeverPropFrameworkComponent>()) props->AddProp(asset, worldTransform);
 	}
 }
 
@@ -272,7 +258,7 @@ UInstancedStaticMeshComponent* UForeverZoneFrameworkComponent::GetOrCreateWallIS
 	AActor* owner = GetOwner();
 	if (!owner) return nullptr;
 
-	UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, *key);
+	UStaticMesh* mesh = UModAssetSubsystem::LoadStaticMesh(this, key, TEXT("围墙/园区路"));
 	if (!mesh) return nullptr;
 
 	UInstancedStaticMeshComponent* ism = NewObject<UInstancedStaticMeshComponent>(owner, NAME_None, RF_Transient);

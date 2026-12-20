@@ -8,9 +8,9 @@
 
 class Door;
 class Map;
-class UForeverDoorComponent;
+class ADoorElement;
 
-// 全图所有门(建筑门/房间门/园区大门)的流式加载：门从建筑LOD里独立出来，按玩家距离生成/销毁UForeverDoorComponent，
+// 全图所有门(建筑门/房间门/园区大门)的流式加载：门从建筑LOD里独立出来，按玩家距离生成/销毁ADoorElement(mod给的门蓝图)，
 // 距离跟随市民的流式加载(移动中市民的生成/销毁距离，见ForeverPopulaceFrameworkComponent)，和建筑近/远LOD无关。
 // 详见ForeverDoorFrameworkComponent.md。
 UCLASS()
@@ -31,11 +31,13 @@ private:
 	struct FDoorEntry {
 		Door* door = nullptr;
 		FVector location = FVector::ZeroVector; // 门洞中心(UE单位)
-		TWeakObjectPtr<UForeverDoorComponent> component;
+		TWeakObjectPtr<ADoorElement> element;
+		bool bBroken = false; // 蓝图加载不到或没继承ADoorElement，不再尝试
 	};
 
 	void SpawnDoor(FDoorEntry& entry);
 	void DespawnDoor(FDoorEntry& entry);
+	UClass* LoadDoorClass(const Door& door) const;
 	bool IsWorldGenerationDone() const;
 	FIntPoint CellOf(const FVector& location) const;
 
@@ -43,7 +45,7 @@ private:
 	TArray<FDoorEntry> entries;
 	// 空间网格：格子 -> entries下标，格子边长kGridCellSize。
 	TMap<FIntPoint, TArray<int32>> grid;
-	// 当前已生成组件的entries下标。
+	// 当前已生成的门的entries下标。
 	TSet<int32> activeEntries;
 
 	// 每帧最多生成几扇门：一扇门要建骨骼网格+动画实例+挡板+触发盒，比墙体/地板贵，批量进入范围时(传送、读档、

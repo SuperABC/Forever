@@ -41,8 +41,10 @@ public:
 	std::string productType;
 	// IsThrowable():投掷物(手雷/烟雾弹),与weapon正交。
 	bool throwable = false;
-	// 世界里(掉落物/投掷预览)显示的静态网格软路径,空=Forever层默认Cube占位;meshScale为整体缩放。
-	std::string meshPath;
+	// 世界里(掉落物/投掷预览)显示的模型：静态网格/骨骼网格/Actor蓝图(见common/mod.md"资产路径规则"),空=Forever层默认Cube占位;
+	// animPath=骨骼网格的动画;meshScale为整体缩放。骨骼网格和Actor的物理用一个和包围盒一样大的方块。
+	std::string assetPath;
+	std::string animPath;
 	float meshScale = 1.f;
 
 	// 资产的Script,两者都空=没有脚本也不挂选项触发盒,见asset_mod.md。

@@ -53,31 +53,34 @@ void ALampElement::RefreshLampEffects() {
 	}
 }
 
+ULightComponent* ALampElement::CreateLight(AActor* owner, const FLampLightSettings& settings) {
+	ULocalLightComponent* light = nullptr;
+	if (settings.type == ELampLightType::Spot) {
+		USpotLightComponent* spot = NewObject<USpotLightComponent>(owner, NAME_None, RF_Transient);
+		spot->SetInnerConeAngle(settings.innerConeAngle);
+		spot->SetOuterConeAngle(settings.outerConeAngle);
+		light = spot;
+	}
+	else {
+		light = NewObject<UPointLightComponent>(owner, NAME_None, RF_Transient);
+	}
+	light->SetIntensityUnits(ELightUnits::Candelas);
+	light->SetAttenuationRadius(settings.attenuationRadius);
+	light->SetMobility(EComponentMobility::Movable);
+	light->SetLightColor(settings.color);
+	light->SetIntensity(settings.intensity);
+	light->SetCastShadows(settings.castShadows);
+	light->SetupAttachment(owner->GetRootComponent());
+	return light;
+}
+
 void ALampElement::CreateRealLights() {
 	if (activeLights.Num() > 0) return; // 已经创建过，不重复
 
 	for (const FLampLightSettings& settings : lights) {
-		ULightComponent* light = nullptr;
-		if (settings.type == ELampLightType::Spot) {
-			USpotLightComponent* spot = NewObject<USpotLightComponent>(this);
-			spot->SetInnerConeAngle(settings.innerConeAngle);
-			spot->SetOuterConeAngle(settings.outerConeAngle);
-			light = spot;
-		}
-		else {
-			light = NewObject<UPointLightComponent>(this);
-		}
-		if (ULocalLightComponent* local = Cast<ULocalLightComponent>(light)) {
-			local->SetIntensityUnits(ELightUnits::Candelas);
-			local->SetAttenuationRadius(settings.attenuationRadius);
-		}
-		light->SetMobility(EComponentMobility::Movable);
-		light->SetLightColor(settings.color);
-		light->SetIntensity(settings.intensity);
-		light->SetCastShadows(settings.castShadows);
+		ULightComponent* light = CreateLight(this, settings);
 		// 不进Lumen全局光照(2026-12-19，同车灯，见AVehicleElement)：路灯不再把墙面打出反弹光，Lumen少算这些灯。
 		light->SetIndirectLightingIntensity(0.f);
-		light->SetupAttachment(GetRootComponent());
 		light->SetRelativeLocationAndRotation(settings.relativeLocation, settings.relativeRotation);
 		light->RegisterComponent();
 		activeLights.Add(light);

@@ -64,7 +64,8 @@ private:
 
 	// 武器type(WeaponMod的id)→模型路径+瞄准枪口位置，从WeaponMod读，缓存。
 	struct FWeaponVisualDef {
-		FString path;
+		FString assetPath;
+		FString animPath;
 		FVector aimOffset = FVector::ZeroVector;
 		FVector backOffset = FVector::ZeroVector; // 右肩的位置，左肩取反Y
 		FVector anchor = FVector::ZeroVector;
@@ -76,7 +77,7 @@ private:
 	Asset* GetShoulderAsset(int32 slot) const;
 
 	const FWeaponVisualDef* FindDef(const FString& weaponType);
-	AActor* SpawnVisualActor(const FString& path, float scale);
+	AActor* SpawnVisualActor(const FWeaponVisualDef& def);
 
 	void RebuildSlot(int32 index, Asset* asset);
 	void DestroySlot(int32 index);

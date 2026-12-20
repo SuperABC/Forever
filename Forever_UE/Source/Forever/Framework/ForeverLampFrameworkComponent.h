@@ -10,8 +10,8 @@ class UMaterialInstanceDynamic;
 class Map;
 class Time;
 
-// 全图路灯：Core(Map::GetLamps())里每盏灯生成一个ALampElement蓝图Actor，并按游戏时间统一开关灯
-// (晚上17点到次日早上7点亮，其余时间灭)。详见ForeverLampFrameworkComponent.md。
+// 全图路灯：Core(Map::GetLamps())里每盏灯生成一个ALampElement蓝图Actor，并统一开关灯
+// (日落前20分钟亮，日出后20分钟灭，见Source/Core/common/daylight.md)。详见ForeverLampFrameworkComponent.md。
 UCLASS()
 class FOREVER_API UForeverLampFrameworkComponent : public UForeverFrameworkComponent
 {
@@ -30,9 +30,9 @@ public:
 	// 按id删除一盏灯，id不存在返回false。
 	bool RemoveLamp(int32 lampId);
 
-	// 每帧由AForeverFrameworkActor::Tick调用：按游戏时间算出目标亮度，只在目标变化时才推给全部灯；
+	// 每帧由AForeverFrameworkActor::Tick调用：按日期和纬度算出天黑没黑，只在目标变化时才推给全部灯；
 	// 另外每updateInterval秒按玩家相机距离给灯切换近/远(SwitchNear/SwitchFar)。
-	void UpdateLamps(const Time& gameTime, float deltaTime);
+	void UpdateLamps(const Time& gameTime, double latitudeDegrees, float deltaTime);
 
 	// 当前昼夜亮度(0=白天灭灯，1=夜里亮灯)，还没推过时返回0。载具车灯(AVehicleElement)按它开关，和路灯同一个时间段。
 	float GetBrightness() const { return FMath::Max(currentBrightness, 0.f); }
@@ -61,13 +61,6 @@ private:
 
 	Map* map = nullptr; // 非持有,AForeverFrameworkActor拥有生命周期
 
-	// 亮灯时间段：[onHour, 24) 并 [0, offHour)。
-	UPROPERTY(EditAnywhere, Category = "Lamp")
-	int32 onHour = 17;
-
-	UPROPERTY(EditAnywhere, Category = "Lamp")
-	int32 offHour = 7;
-
 	// 近/远切换距离(cm)：远处的灯进入nearDistance变近，近处的灯超过farDistance才变远(两者之差是滞回，
 	// 避免在边界上反复切换)。updateInterval是两次近/远检查之间的间隔(秒)。
 	UPROPERTY(EditAnywhere, Category = "Lamp")
@@ -84,10 +77,6 @@ private:
 	TArray<FLampMeshPart> meshParts;
 	TMap<FString, int32> partByKey; // "蓝图类路径#组件名" -> meshParts下标
 	TMap<int32, TArray<TPair<int32, int32>>> lampInstances; // 灯id -> (meshParts下标, 实例下标)
-
-	UPROPERTY()
-	TMap<FString, TObjectPtr<UClass>> classByPath;
-	TSet<FString> failedPaths;
 
 	UPROPERTY()
 	TMap<int32, TObjectPtr<ALampElement>> lampActors;

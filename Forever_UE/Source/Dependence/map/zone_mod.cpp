@@ -3,20 +3,20 @@
 using namespace std;
 
 void ZoneMod::AddDecoration(const DecorationSpec& spec) {
-	if (spec.meshPath.empty()) return;
+	if (spec.assetPath.empty()) return;
 	decorations.push_back(spec);
 }
 
-void ZoneMod::AddTreeSingle(const PointParams& position, float scale, const string& meshPath) {
-	trees.AddSingle(position, scale, meshPath);
+void ZoneMod::AddTreeSingle(const PointParams& position, float scale, const string& assetPath, const string& animPath) {
+	trees.AddSingle(position, scale, assetPath, animPath);
 }
 
 void ZoneMod::AddTreeLine(const PointParams& from, const PointParams& to, int num, float scale,
-	const string& meshPath) {
-	trees.AddLine(from, to, num, scale, meshPath);
+	const string& assetPath, const string& animPath) {
+	trees.AddLine(from, to, num, scale, assetPath, animPath);
 }
 
 void ZoneMod::AddTreeArea(const PointParams& from, const PointParams& to, int num, float scale,
-	const string& meshPath) {
-	trees.AddArea(from, to, num, scale, meshPath);
+	const string& assetPath, const string& animPath) {
+	trees.AddArea(from, to, num, scale, assetPath, animPath);
 }

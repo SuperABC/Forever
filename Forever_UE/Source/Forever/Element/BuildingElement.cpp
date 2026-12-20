@@ -1,14 +1,15 @@
 #include "Element/BuildingElement.h"
 
-#include "Element/AnimatedDecoration.h"
 #include "Element/AssetElement.h"
 #include "Element/FurnitureCollision.h"
+#include "Element/LampElement.h"
 #include "Element/CompoundCollisionComponent.h"
 #include "Framework/CoreGuard.h"
 #include "Framework/ForeverAssetFrameworkComponent.h"
 
 #include "Framework/ForeverBuildingFrameworkComponent.h"
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/ForeverRoomLightFrameworkComponent.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Player/ForeverPlayerController.h"
 #include "UI/MeetOptionWidget.h"
@@ -435,8 +436,7 @@ void ABuildingElement::OnRoomOverlapBegin(UPrimitiveComponent* OverlappedCompone
 	Room* room = *roomPtr;
 
 	// 真实物理位置——不是老工程的剧情/场景语义，见Source/Core/player/asset.md、
-	// player.h"武器只挂肩膀"一节旁边的说明。假设房间之间不重叠(和BuildCollisionBox的
-	// 两侧+/-0.01防抖动设计目的一致)，不做"离开A但还在B里"的重叠区域判断。
+	// player.h"武器只挂肩膀"一节旁边的说明。同时碰着两个房间(站在门口)时算后进的那个，离开时的处理见OnRoomOverlapEnd。
 	if (AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()))) {
 		if (Player* player = frameworkActor->GetPlayer()) {
@@ -472,7 +472,15 @@ void ABuildingElement::OnRoomOverlapEnd(UPrimitiveComponent* OverlappedComponent
 	if (AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()))) {
 		if (Player* player = frameworkActor->GetPlayer()) {
-			player->SetCurrentRoom(nullptr);
+			// 人有宽度，过门时先碰到新房间、后离开旧房间：离开的不是当前房间就不动；离开的是当前房间(探头又退回来)，
+			// 换成身体还碰着的另一个房间，一个都没有才算不在房间里。
+			if (player->GetCurrentRoom() == room) {
+				Room* remaining = nullptr;
+				for (const auto& [box, other] : roomBoxLabels) {
+					if (box != OverlappedComponent && box && box->IsOverlappingActor(pawn)) { remaining = other; break; }
+				}
+				player->SetCurrentRoom(remaining);
+			}
 		}
 		if (UForeverStoryFrameworkComponent* storyFramework = frameworkActor->GetStoryFramework()) {
 			LeaveRoomEvent event(zoneNameOnly, buildingNameOnly, room->GetName());
@@ -1139,12 +1147,9 @@ void ABuildingElement::ClearNearSections() {
 		destroyElevatorComponent(front.trigger);
 	}
 	fronts.Empty();
-	for (USceneComponent* comp : nearDecorations) {
-		if (!comp) continue;
-		RemoveInstanceComponent(comp);
-		comp->DestroyComponent();
-	}
-	nearDecorations.Empty();
+	if (UForeverRoomLightFrameworkComponent* roomLights = GetRoomLights()) roomLights->RemoveLamps(this);
+	for (FModProp& prop : nearProps) prop.Destroy();
+	nearProps.Empty();
 	for (auto& pair : nearFurnitureISM) {
 		if (UInstancedStaticMeshComponent* ism = pair.Value) {
 			RemoveInstanceComponent(ism);
@@ -1175,63 +1180,81 @@ void ABuildingElement::BuildOpenAirFurniture() {
 		if (!room || !room->IsOpenAir()) continue;
 		const float baseZ = GetFurnitureBaseZ(room->GetLayer());
 		for (const DecorationInstance& item : room->GetFurniture()) {
-			framework->QueueShellProp(this, cell, FurnitureTransform(item, baseZ), UTF8_TO_TCHAR(item.meshPath.c_str()));
+			// 骨骼网格和Actor不能合并常驻，跟近处LOD走(GatherFloorFurniture)。
+			if (framework->ResolveAsset(item.assetPath, item.animPath).IsStaticMesh()) framework->QueueShellProp(this, cell, FurnitureTransform(item, baseZ), UTF8_TO_TCHAR(item.assetPath.c_str()));
 		}
 	}
 	// 室外常驻摆件(DecorationSpec::outdoor：花坛、长椅)：同样跟外壳一起合并、一直显示。站在1楼地面/空隙铺地的上表面上。
 	const float raise = kSlabThickness * BUILDING_WORLD_SCALE - BUILDING_SLAB_Z_SHIFT;
 	for (const DecorationInstance& item : building->GetDecorations()) {
-		if (!item.outdoor || !item.animationPath.empty() || item.meshPath.empty()) continue;
+		if (!item.outdoor || !framework->ResolveAsset(item.assetPath, item.animPath).IsStaticMesh()) continue;
 		framework->QueueShellProp(this, cell, FTransform(FRotator(item.pitch, FMath::RadiansToDegrees(item.yaw), item.roll),
 			FVector(item.x * BUILDING_WORLD_SCALE, item.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + raise + item.z * BUILDING_WORLD_SCALE),
-			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.meshPath.c_str()));
+			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.assetPath.c_str()));
 	}
 	// 窗(Building::BuildWindows按模板里窗洞的标签和mod的windowSpecs算好了位置和缩放)：同样常驻，远处也看得见，碰撞用资产自带的。
-	for (const DecorationInstance& item : building->GetWindowInstances()) {
-		if (item.meshPath.empty()) continue;
+	const std::vector<DecorationInstance>& windows = building->GetWindowInstances();
+	for (size_t i = 0; i < windows.size(); i++) {
+		const DecorationInstance& item = windows[i];
+		if (item.assetPath.empty()) continue;
 		framework->QueueShellProp(this, cell, FTransform(FRotator(0.f, FMath::RadiansToDegrees(item.yaw), 0.f),
 			FVector(item.x * BUILDING_WORLD_SCALE, item.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + item.z * BUILDING_WORLD_SCALE),
-			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.meshPath.c_str()));
+			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.assetPath.c_str()), building->GetWindowRoom(i));
 	}
 }
 
-void ABuildingElement::GatherFloorFurniture(int32 floorIndex, TMap<FString, TArray<FTransform>>& transformsByMesh) const {
-	if (!building) return;
+UForeverRoomLightFrameworkComponent* ABuildingElement::GetRoomLights() const {
+	const AForeverFrameworkActor* actor = framework.IsValid() ? Cast<AForeverFrameworkActor>(framework->GetOwner()) : nullptr;
+	return actor ? actor->GetRoomLightFramework() : nullptr;
+}
+
+void ABuildingElement::GatherFloorFurniture(int32 floorIndex, TMap<FString, TArray<FTransform>>& transformsByMesh, TArray<TPair<FModAsset, FTransform>>* props, TArray<FRoomLampPlacement>* lamps) const {
+	if (!building || !framework.IsValid()) return;
 	const int32 level = floorIndex - building->GetBasementCount();
 	const float baseZ = GetFurnitureBaseZ(level);
+	const std::vector<float>& floorHeights = building->GetFloorHeights();
+	const float floorBottom = BUILDING_HEIGHT_EPSILON + building->GetFloorWorldZ(level) * BUILDING_WORLD_SCALE;
+	const float floorTop = floorBottom + (floorIndex < static_cast<int32>(floorHeights.size()) ? floorHeights[floorIndex] : 0.4f) * BUILDING_WORLD_SCALE;
+	auto add = [&](const std::string& assetPath, const std::string& animPath, const FTransform& transform, bool bStaticElsewhere, const Room* room) {
+		const FModAsset asset = framework->ResolveAsset(assetPath, animPath);
+		if (asset.IsStaticMesh()) { if (!bStaticElsewhere) transformsByMesh.FindOrAdd(UTF8_TO_TCHAR(assetPath.c_str())).Add(transform); }
+		else if (asset.kind == EModAssetKind::Actor && asset.actorClass->IsChildOf(ALampElement::StaticClass())) { if (lamps) lamps->Add({ asset.actorClass, transform, room, floorBottom, floorTop }); }
+		else if (asset.IsValid() && props) props->Emplace(asset, transform);
+	};
 	for (Room* room : building->GetRooms()) {
 		if (!room || room->GetLayer() != level) continue;
-		// 露天房间的家具跟外壳一起常驻(BuildOpenAirFurniture)，不在近处LOD里。
-		if (!room->IsOpenAir()) {
-			for (const DecorationInstance& item : room->GetFurniture()) {
-				transformsByMesh.FindOrAdd(UTF8_TO_TCHAR(item.meshPath.c_str())).Add(FurnitureTransform(item, baseZ));
-			}
-		}
+		// 露天房间的静态网格家具跟外壳一起常驻(BuildOpenAirFurniture)，不在近处LOD里；骨骼网格和Actor仍在。
+		for (const DecorationInstance& item : room->GetFurniture()) add(item.assetPath, item.animPath, FurnitureTransform(item, baseZ), room->IsOpenAir(), room);
 		// 固定物品(床之类，没有AssetMod、不会被捡走/销毁)：显示和阻挡跟家具一起建，地面摆位是世界坐标(地图单位、度)。
 		// 弹选项的触发盒不在这里，进了这个房间才由物品组件挂上(UForeverAssetFrameworkComponent)。
 		for (const auto& [name, asset] : room->GetAssets()) {
-			if (!asset || !asset->IsFixture() || asset->GetMeshPath().empty()) continue;
+			if (!asset || !asset->IsFixture() || asset->GetAssetPath().empty()) continue;
 			const AssetGround& ground = asset->GetGround();
 			float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f;
 			asset->GetMeshScale3(scaleX, scaleY, scaleZ);
-			transformsByMesh.FindOrAdd(UTF8_TO_TCHAR(asset->GetMeshPath().c_str())).Add(FTransform(
+			add(asset->GetAssetPath(), asset->GetAnimPath(), FTransform(
 				FRotator(ground.pitch, ground.yaw, ground.roll),
 				FVector(ground.x * BUILDING_WORLD_SCALE, ground.y * BUILDING_WORLD_SCALE, baseZ + ground.z * BUILDING_WORLD_SCALE),
-				FVector(scaleX, scaleY, scaleZ)));
+				FVector(scaleX, scaleY, scaleZ)), false, room);
 		}
 	}
 }
 
 TArray<int32> ABuildingElement::GetFurnitureFloors() const {
-	// 有家具或固定物品的楼层(floorIndex=basements+level)；露天房间的家具跟外壳常驻，不算。
+	// 有家具或固定物品的楼层(floorIndex=basements+level)；露天房间的静态网格家具跟外壳常驻，不算。
 	TArray<int32> result;
 	if (!building) return result;
 	TSet<int32> levels;
 	for (Room* room : building->GetRooms()) {
 		if (!room) continue;
 		bool hasFixture = false;
-		for (const auto& [name, asset] : room->GetAssets()) hasFixture |= asset && asset->IsFixture() && !asset->GetMeshPath().empty();
-		if ((!room->GetFurniture().empty() && !room->IsOpenAir()) || hasFixture) levels.Add(room->GetLayer());
+		for (const auto& [name, asset] : room->GetAssets()) hasFixture |= asset && asset->IsFixture() && !asset->GetAssetPath().empty();
+		bool hasFurniture = !room->GetFurniture().empty();
+		if (hasFurniture && room->IsOpenAir()) {
+			hasFurniture = framework.IsValid() && std::any_of(room->GetFurniture().begin(), room->GetFurniture().end(),
+				[this](const DecorationInstance& item) { return !framework->ResolveAsset(item.assetPath, item.animPath).IsStaticMesh(); });
+		}
+		if (hasFurniture || hasFixture) levels.Add(room->GetLayer());
 	}
 	for (int32 i = 0; i < nearFloorCount; i++) if (levels.Contains(i - building->GetBasementCount())) result.Add(i);
 	return result;
@@ -1241,7 +1264,11 @@ void ABuildingElement::BuildRoomFurniture(int32 floorIndex) {
 	if (!building || !framework.IsValid()) return;
 	// 先按mesh聚合这一层所有房间的家具，再每种mesh一次AddInstances(批量，只重建一次树)。
 	TMap<FString, TArray<FTransform>> transformsByMesh;
-	GatherFloorFurniture(floorIndex, transformsByMesh);
+	TArray<TPair<FModAsset, FTransform>> props;
+	TArray<FRoomLampPlacement> lamps;
+	GatherFloorFurniture(floorIndex, transformsByMesh, &props, &lamps);
+	if (UForeverRoomLightFrameworkComponent* roomLights = GetRoomLights()) roomLights->AddLamps(this, elementRoot, lamps);
+	for (const auto& [asset, transform] : props) nearProps.Add(ModProp::Place(this, elementRoot, asset, transform));
 
 	for (auto& pair : transformsByMesh) {
 		TObjectPtr<UInstancedStaticMeshComponent>* found = nearFurnitureISM.Find(pair.Key);
@@ -1275,7 +1302,7 @@ void ABuildingElement::BuildFurnitureCollision(int32 floorIndex) {
 	if (!framework.IsValid() || !nearFurnitureCollisionByFloor.IsValidIndex(floorIndex)) return;
 	DeleteFurnitureCollision(floorIndex);
 	TMap<FString, TArray<FTransform>> transformsByMesh;
-	GatherFloorFurniture(floorIndex, transformsByMesh);
+	GatherFloorFurniture(floorIndex, transformsByMesh, nullptr, nullptr); // 骨骼网格和Actor自己带碰撞，灯不挡人
 	TArray<FCompoundCollisionItem> items;
 	for (const auto& [path, transforms] : transformsByMesh) {
 		const UStaticMesh* mesh = framework->ResolveMesh(TCHAR_TO_UTF8(*path), nullptr);
@@ -1382,32 +1409,14 @@ void ABuildingElement::EnqueueFurnitureCollision(bool build) {
 void ABuildingElement::BuildDecorations() {
 	if (!building || !framework.IsValid()) return;
 	for (const DecorationInstance& decoration : building->GetDecorations()) {
-		if (decoration.outdoor && decoration.animationPath.empty()) continue; // 室外常驻的跟外壳一起建，见BuildOpenAirFurniture
+		const FModAsset asset = framework->ResolveAsset(decoration.assetPath, decoration.animPath);
+		if (decoration.outdoor && asset.IsStaticMesh()) continue; // 室外常驻的跟外壳一起建，见BuildOpenAirFurniture
+		// 世界摆位Core已经按建筑朝向换算好；Z和楼层同一个地面基准(BUILDING_HEIGHT_EPSILON)。
+		// 缩放是资产原尺寸的倍数，不像楼梯那样按单位立方体拟合(SpawnMesh的约定不适用)。
 		const FTransform worldTransform(FRotator(decoration.pitch, FMath::RadiansToDegrees(decoration.yaw), decoration.roll),
 			FVector(decoration.x * BUILDING_WORLD_SCALE, decoration.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + decoration.z * BUILDING_WORLD_SCALE),
 			FVector(decoration.scaleX, decoration.scaleY, decoration.scaleZ));
-		// 带动画的：骨骼网格循环播放，见AnimatedDecoration.md。
-		if (!decoration.animationPath.empty()) {
-			if (USceneComponent* comp = AnimatedDecoration::Create(this, elementRoot, decoration, worldTransform)) nearDecorations.Add(comp);
-			continue;
-		}
-		UStaticMesh* mesh = framework->ResolveMesh(decoration.meshPath, nullptr);
-		if (!mesh) {
-			UE_LOG(LogTemp, Warning, TEXT("ABuildingElement::BuildDecorations: failed to load mesh %s"),
-				UTF8_TO_TCHAR(decoration.meshPath.c_str()));
-			continue;
-		}
-		// 世界摆位Core已经按建筑朝向换算好；Z和楼层同一个地面基准(BUILDING_HEIGHT_EPSILON)。
-		// 缩放是资产原尺寸的倍数，不像楼梯那样按单位立方体拟合(SpawnMesh的约定不适用)。
-		UStaticMeshComponent* comp = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
-		comp->SetStaticMesh(mesh);
-		comp->SetupAttachment(elementRoot);
-		comp->SetMobility(EComponentMobility::Static);
-		comp->SetGenerateOverlapEvents(false);
-		comp->SetWorldTransform(worldTransform);
-		comp->RegisterComponent();
-		AddInstanceComponent(comp);
-		nearDecorations.Add(comp);
+		nearProps.Add(ModProp::Place(this, elementRoot, asset, worldTransform));
 	}
 }
 

@@ -5,7 +5,7 @@
 - `OpenProgress`：开合度，0=全关，1=全开，按`DoorSpec::openSeconds`线性变化（缓动自己在动画蓝图里加）。
 - `OpenSide`：+1/-1，这次往组件本地+Y（墙法线）一侧还是另一侧开，永远是远离触发者的一侧；平开门的动画蓝图可用它决定转向，推拉门忽略。
 
-变量由`UForeverDoorComponent::TickComponent`每帧直接写（推送，不是动画实例自己拉取），见`DoorComponent.md`。没有`.cpp`——没有任何逻辑。
+变量由`ADoorElement::ApplyOpenProgress`在开关过程中每帧直接写（推送，不是动画实例自己拉取），见`DoorElement.md`。没有`.cpp`——没有任何逻辑。
 
 ## 做一个新门（UE里）
 1. 启用插件 **Skeletal Mesh Editing Tools**，对门的静态网格右键 **Convert to Skeletal Mesh**（Create New 骨架，网格原点会有一根 root 骨）。

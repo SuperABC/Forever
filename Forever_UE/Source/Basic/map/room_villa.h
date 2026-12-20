@@ -15,6 +15,7 @@ public:
 	virtual const char* GetType() const override { return "room_villa"; }
 	virtual const char* GetName() override;
 	virtual void SetProperty() override;
+	virtual float GetLightBrightness(const RoomLightInfo& info) const override; // 半夜关灯
 
 public:
 	// 存档保存/恢复下面这个命名计数器(count)，见Source/Dependence/common/mod.md。

@@ -23,7 +23,8 @@ struct AssetGround {
 // 固定物品的规格(没有AssetMod的物品)：显示网格、三轴缩放、脚本描述。见asset.md"固定物品"。
 struct AssetFixtureDesc {
 	std::string type;
-	std::string meshPath;
+	std::string assetPath;
+	std::string animPath;
 	float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f;
 	std::string scriptModName;
 	std::vector<std::string> milestoneNames;
@@ -53,10 +54,11 @@ public:
 
 	// 每种已启用的物品mod在世界里显示的网格(UE加载界面预热用)。网格路径只有建了mod实例、调过SetProperty才有，
 	// 所以每个id临时建一个实例读完就销毁。mod的命名计数器会因此跳过一个号，不恢复：计数器只用来保证名字唯一，
-	// 跳号不影响唯一。meshPath为空(UE用Cube占位)的也列出来。
+	// 跳号不影响唯一。assetPath为空(UE用Cube占位)的也列出来。
 	struct RegisteredMesh {
 		std::string id;
-		std::string meshPath;
+		std::string assetPath;
+		std::string animPath;
 		float meshScale = 1.f;
 	};
 	static std::vector<RegisteredMesh> CollectRegisteredMeshes(AssetFactory& factory);
@@ -78,7 +80,8 @@ public:
 	int GetUsesLeft() const;                  // 当前这一件(堆叠里最上面那件)还剩的次数；无限次/不能用时为0。随资产存档
 	const std::string& GetProductType() const; // 零售查价用的Product类型，空=不能买
 	bool IsThrowable() const;
-	const std::string& GetMeshPath() const; // 空=沿用Cube占位
+	const std::string& GetAssetPath() const; // 空=沿用Cube占位
+	const std::string& GetAnimPath() const;  // 骨骼网格的动画，空=静止
 	// 给玩家看的名字(AssetMod::GetDisplay())；mod没重写、固定物品(没有mod)时退回GetName()。
 	std::string GetDisplayName() const;
 	float GetMeshScale() const;
@@ -161,7 +164,8 @@ private:
 	int usesLeft = 0;
 	std::string productType;
 	bool throwableFlag = false;
-	std::string meshPath;
+	std::string assetPath;
+	std::string animPath;
 	float meshScale = 1.f;
 	AssetFixtureDesc* fixture = nullptr; // 固定物品才有，独占持有
 	AssetGround ground;

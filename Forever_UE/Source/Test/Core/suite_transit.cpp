@@ -12,6 +12,7 @@
 #include "traffic/route.h"
 #include "traffic/station.h"
 #include "traffic/traffic.h"
+#include "traffic/vehicle.h"
 
 using namespace std;
 
@@ -69,6 +70,71 @@ namespace {
 
 	}
 
+	// 多节车厢的车走一圈：每节(含车头)的车身都是线路上相距一节车长的两点之间的弦，各节依次往后差一节车长。
+	void CheckTransitCars(TestWorld& world, const Route::RouteLine& line) {
+		TestRun& run = TestRun::Get();
+		Vehicle* vehicle = nullptr;
+		for (const auto& [name, item] : world.traffic->GetVehicles()) {
+			if (item && item->GetRoute() && !item->GetTransitCars().empty()) { vehicle = item; break; }
+		}
+		run.Check(vehicle != nullptr, "the line has a vehicle with several cars");
+		if (!vehicle) return;
+		const float spacing = vehicle->GetTransitCarSpacing();
+
+		float total = 0.f;
+		for (const Route::RouteRun& leg : line.runs) total += leg.length;
+		auto chordAt = [&](float arc) {
+			auto pointAt = [&](float s, float& x, float& y) {
+				s = fmodf(s, total);
+				if (s < 0.f) s += total;
+				const TrackPath* path = nullptr;
+				float z, yaw, pitch;
+				for (const Route::RouteRun& leg : line.runs) {
+					for (const auto& piece : leg.pieces) {
+						path = piece.path.get();
+						if (s <= piece.length) { path->Evaluate(s, x, y, z, yaw, pitch); return; }
+						s -= piece.length;
+					}
+				}
+				path->Evaluate(path->length, x, y, z, yaw, pitch);
+			};
+			float fx, fy, rx, ry;
+			pointAt(arc + spacing * 0.5f, fx, fy);
+			pointAt(arc - spacing * 0.5f, rx, ry);
+			Vehicle::CarPose pose;
+			pose.x = (fx + rx) * 0.5f; pose.y = (fy + ry) * 0.5f;
+			pose.yaw = atan2f(fy - ry, fx - rx) * (180.f / 3.14159265f);
+			return pose;
+		};
+		constexpr float kArcStep = 0.01f;
+		vector<Vehicle::CarPose> chords;
+		for (int c = 0; c * kArcStep < total; c++) chords.push_back(chordAt(c * kArcStep));
+
+		// 车头在哪个弧长上：找最接近的弦；后面第k节应该正好是往后k节车长处的弦。
+		constexpr int kSteps = 400;
+		float maxDistance = 0.f, maxYaw = 0.f;
+		for (int i = 0; i < kSteps; i++) {
+			vehicle->GetRoute()->Update(static_cast<double>(line.period) * i / kSteps);
+			Vehicle::CarPose head;
+			vehicle->GetTransform(head.x, head.y, head.z, head.yaw);
+			size_t best = 0;
+			float bestScore = 1e30f;
+			for (size_t c = 0; c < chords.size(); c++) {
+				const float score = hypotf(head.x - chords[c].x, head.y - chords[c].y) + YawDifference(head.yaw, chords[c].yaw) * 0.01f;
+				if (score < bestScore) { bestScore = score; best = c; }
+			}
+			for (size_t k = 0; k <= vehicle->GetCarPoses().size(); k++) {
+				const Vehicle::CarPose pose = k == 0 ? head : vehicle->GetCarPoses()[k - 1];
+				const Vehicle::CarPose expected = chordAt(best * kArcStep - spacing * k);
+				maxDistance = max(maxDistance, hypotf(pose.x - expected.x, pose.y - expected.y));
+				maxYaw = max(maxYaw, YawDifference(pose.yaw, expected.yaw));
+			}
+		}
+		run.Check(vehicle->GetCarPoses().size() == vehicle->GetTransitCars().size(), "every trailing car has a pose");
+		run.Check(maxDistance < 0.03f, "both ends of every car sit on the line (car centre = middle of the chord)", to_string(maxDistance));
+		run.Check(maxYaw < 5.f, "every car points along its chord", to_string(maxYaw) + " deg");
+	}
+
 }
 
 void TransitSuiteBody(TestWorld& world, const TestOptions& options) {
@@ -89,6 +155,7 @@ void TransitSuiteBody(TestWorld& world, const TestOptions& options) {
 	run.Check(line.period > 0.f, "line period is positive", to_string(line.period));
 
 	CheckJoints(line, true);
+	CheckTransitCars(world, line);
 
 	// 铁轨：n0(40,120,z=0)的右手铁轨从(40,120.25)出发(+X方向的右手边是+Y)，左手铁轨到(40,119.75)结束，两轨相距0.5。
 	bool rightStart = false, leftEnd = false;
@@ -151,6 +218,7 @@ void TransitTwiceSuiteBody(TestWorld& world, const TestOptions& options) {
 	run.Check(b.fromStop == a.toStop && b.toStop == a.fromStop, "the second run goes back from the other track to the first");
 	run.Check(a.length > 20.f && b.length > 20.f, "each run goes out to the line end and back", to_string(a.length) + " / " + to_string(b.length));
 	CheckJoints(line, false);
+	CheckTransitCars(world, line);
 }
 
 void TransitBusSuiteBody(TestWorld& world, const TestOptions& options) {

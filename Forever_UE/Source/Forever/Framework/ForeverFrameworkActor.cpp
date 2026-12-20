@@ -40,13 +40,15 @@
 #include "Element/CitizenElement.h"
 #include "Element/VehicleElement.h"
 #include "Element/AssetElement.h"
-#include "Element/DoorComponent.h"
+#include "Element/DoorElement.h"
 #include "Framework/ForeverWeatherFrameworkComponent.h"
 #include "Framework/ForeverMusicFrameworkComponent.h"
 #include "Framework/ForeverDeathFrameworkComponent.h"
 #include "Framework/ForeverZoneFrameworkComponent.h"
 #include "Framework/ForeverGreenFrameworkComponent.h"
 #include "Framework/ForeverDoorFrameworkComponent.h"
+#include "Framework/ForeverPropFrameworkComponent.h"
+#include "Framework/ForeverRoomLightFrameworkComponent.h"
 #include "map/building.h"
 #include "map/zone.h"
 #include "Engine/World.h"
@@ -113,6 +115,8 @@ AForeverFrameworkActor::AForeverFrameworkActor()
 	zoneFramework = CreateDefaultSubobject<UForeverZoneFrameworkComponent>(TEXT("ZoneFramework"));
 	greenFramework = CreateDefaultSubobject<UForeverGreenFrameworkComponent>(TEXT("GreenFramework"));
 	doorFramework = CreateDefaultSubobject<UForeverDoorFrameworkComponent>(TEXT("DoorFramework"));
+	propFramework = CreateDefaultSubobject<UForeverPropFrameworkComponent>(TEXT("PropFramework"));
+	roomLightFramework = CreateDefaultSubobject<UForeverRoomLightFrameworkComponent>(TEXT("RoomLightFramework"));
 }
 
 // 政治域日志的UE落点：Core只产出"[polit] <游戏时间> <类别> k=v"单行文本，这里原样写进LogPolit(PIE日志里搜"LogPolit")。
@@ -1219,7 +1223,7 @@ bool AForeverFrameworkActor::ApplySelfOption(const std::string& nameExpression, 
 	case ScriptOwnerKind::Door: {
 		Door* door = static_cast<Door*>(owner);
 		if (add) door->AddOption(option); else door->RemoveOption(option);
-		if (UForeverDoorComponent* component = UForeverDoorComponent::FindForDoor(door)) component->RefreshOptions();
+		if (ADoorElement* element = ADoorElement::FindForDoor(door)) element->RefreshOptions();
 		return true;
 	}
 	case ScriptOwnerKind::ElevatorCabin: {
@@ -1267,7 +1271,7 @@ void AForeverFrameworkActor::RefreshInteractOptions(const std::string& name, con
 	if (map) {
 		if (all || category == "door") {
 			if (Door* door = map->FindDoorByName(name)) {
-				if (UForeverDoorComponent* component = UForeverDoorComponent::FindForDoor(door)) component->RefreshOptions();
+				if (ADoorElement* element = ADoorElement::FindForDoor(door)) element->RefreshOptions();
 			}
 		}
 		if (all || category == "elevator") {
@@ -1329,7 +1333,8 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 	}
 
 	// 纬度是全局设置(change/请求/主线脚本都能改)，每帧读，日月星按它走真实轨迹。
-	if (skyFramework) skyFramework->UpdateSky(*player->GetTime(), static_cast<float>(player->GetSettings().GetDouble(GlobalSettings::kLatitude, 30.0)));
+	const double latitude = player->GetSettings().GetDouble(GlobalSettings::kLatitude, 30.0);
+	if (skyFramework) skyFramework->UpdateSky(*player->GetTime(), static_cast<float>(latitude));
 
 	// 天气:先把"变了"广播成weather_change事件，再翻译成表现。必须在UpdateWind之前，风的倍数由它写入。
 	if (player->GetWeather().ConsumeChanged() && storyFramework) {
@@ -1342,7 +1347,8 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 		vegetationFramework->UpdateTreeShadows(DeltaTime);
 	}
 	// 路灯昼夜开关：只在亮度目标变化时才推给各盏灯。
-	if (lampFramework) lampFramework->UpdateLamps(*player->GetTime(), DeltaTime);
+	if (lampFramework) lampFramework->UpdateLamps(*player->GetTime(), latitude, DeltaTime);
+	if (roomLightFramework) roomLightFramework->UpdateRoomLights(map, *player->GetTime(), latitude, GetPlayerCitizen(), player->GetCurrentRoom(), DeltaTime);
 
 	// Job/Organization各自独立的DailyPlan/ExecNode调度(见populace.md/society.md"两套独立timer")。
 	// Change*的所有权在产出它们的JobMod/OrganizationMod上，这里只读使用。

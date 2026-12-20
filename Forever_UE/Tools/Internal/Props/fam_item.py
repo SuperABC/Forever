@@ -1,4 +1,4 @@
-# 物品掉在地上/摆在货架上时显示的模型(Source/Basic/player/asset_*.cpp 的 meshPath)：汉堡、生牛肉、麦捆、书、两种服装、木板箱、四种子弹盒。
+# 物品掉在地上/摆在货架上时显示的模型(Source/Basic/player/asset_*.cpp 的 assetPath)：汉堡、生牛肉、麦捆、书、两种服装、木板箱、四种子弹盒。
 # 真实尺寸，原点在包围盒底面中心，每件一个贴身的碰撞盒(带翻开硬盖的另加一块斜的)。武器类物品直接用 fam_weapon.py 的模型。
 # 不叠层：色带是把墙板分段换颜色(并排镶嵌)；带印刷的标签做成至少凸出 2 毫米的实体块，印刷面就是块的顶面(plaque)；
 # 肉上的脂肪纹是半埋的圆条。检查：TH=0.0015 ONLY=<名字> ../bpy_env/Scripts/python.exe coplanar.py -- fam_item

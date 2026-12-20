@@ -196,7 +196,8 @@ public:
 		int count = 0;
 		std::string display; // 取自该type第一个堆叠的Asset::GetDisplayName()，投掷列表显示用
 		// 取自该type第一个堆叠，供UE侧显示投掷预览模型(同type的资产网格相同)。
-		std::string meshPath;
+		std::string assetPath;
+		std::string animPath;
 		float meshScale = 1.f;
 	};
 	// 汇总身上所有投掷物，按type合并。扫描顺序固定：左手 -> 右手 -> 背包，每个位置先看资产

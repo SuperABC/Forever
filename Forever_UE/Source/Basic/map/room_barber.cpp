@@ -59,5 +59,6 @@ void BarberRoom::Layout(const RoomLayoutInfo& info) {
 		}
 	}
 	FinishRoom(p, { true, true, true, true, true, false });
+	p.HangLamps("Lamp_Shop");
 	p.Commit(*this);
 }

@@ -49,5 +49,6 @@ void CheapClothingRoom::Layout(const RoomLayoutInfo& info) {
 	p.Scatter({ 2.f, p.W - 2.f, 2.6f, 5.6f }, { "RackRound", "FoldTable" }, 3, { 0 });
 	for (int i = 0; i < 2; i++) p.Any({ Wall::Near, Wall::Left, Wall::Right }, i ? "Mannequin_B" : "Mannequin_A");
 	FinishRoom(p, { true, true, false, false, false, false });
+	p.HangLamps("Lamp_Shop");
 	p.Commit(*this);
 }

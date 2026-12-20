@@ -44,6 +44,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Input/ForeverKeyBindingSubsystem.h"
+#include "Mod/ModAssetSubsystem.h"
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
@@ -160,22 +161,22 @@ void AVehicleElement::SetupMeshOnly(Vehicle* inVehicle, int32 inCarIndex)
 	carMesh->BodyInstance.bSimulatePhysics = false;
 	bApplyWaterPhysics = false;
 
-	// 先按任意资产加载再判断骨骼/静态网格(直接LoadObject<T>类型不符会刷警告)。缩放和朝向修正加在子组件上，
+	// 静态网格、骨骼网格都行。缩放和朝向修正加在子组件上，
 	// 根组件保持1倍、朝向就是行驶方向，触发盒和相机不受影响。
 	// 后面的车厢用transitCars里自己那一节的网格；掉头摆的只是网格转180度，Actor的朝向每节都是行驶方向(下车点、坡度不用另外处理)。
 	const std::vector<VehicleMod::TransitCar>& cars = inVehicle->GetTransitCars();
 	const VehicleMod::TransitCar* trailing = carIndex > 0 && carIndex <= static_cast<int32>(cars.size()) ? &cars[carIndex - 1] : nullptr;
 	const std::string& meshPath = trailing ? trailing->meshPath : inVehicle->GetTransitMeshPath();
-	UObject* asset = meshPath.empty() ? nullptr : StaticLoadObject(UObject::StaticClass(), nullptr, UTF8_TO_TCHAR(meshPath.c_str()));
+	const FModAsset asset = UModAssetSubsystem::Load(this, meshPath, std::string(), TEXT("线路车车身"));
 	FVector scale(inVehicle->GetMeshScale());
 	float yawOffset = inVehicle->GetMeshYawOffsetDegrees() + (trailing && trailing->reversed ? 180.f : 0.f);
 	UPrimitiveComponent* body = nullptr;
-	if (USkeletalMesh* skeletal = Cast<USkeletalMesh>(asset)) {
+	if (USkeletalMesh* skeletal = asset.skeletalMesh) {
 		USkeletalMeshComponent* component = NewObject<USkeletalMeshComponent>(this, TEXT("MeshOnlyBody"));
 		component->SetSkeletalMesh(skeletal);
 		body = component;
 	}
-	else if (UStaticMesh* mesh = Cast<UStaticMesh>(asset)) {
+	else if (UStaticMesh* mesh = asset.staticMesh) {
 		UStaticMeshComponent* component = NewObject<UStaticMeshComponent>(this, TEXT("MeshOnlyBody"));
 		component->SetStaticMesh(mesh);
 		body = component;

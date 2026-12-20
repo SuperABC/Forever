@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Framework/ForeverFrameworkComponent.h"
+#include "Mod/ModAssetSubsystem.h"
 
 #include <string>
 
@@ -13,6 +14,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class Map;
 class Building;
+class Room;
 
 // 六材质槽Box网格的ISM池key：每个面一种材质，下标=Core的SURFACE_SIDE(西东北南上下)，和Box网格的槽位顺序一致。
 struct FBoxMaterialKey {
@@ -77,11 +79,14 @@ public:
 	UMaterialInstanceDynamic* ResolveMaterial(const std::string& softPath, UMaterialInstanceDynamic* fallback);
 	// 同上，按Core的材质编号(SurfaceStyle::materials，0=没指定)查：外壳有几十万个面，不能每个面都拼一次路径字符串。
 	UMaterialInstanceDynamic* ResolveSurface(uint16 id, UMaterialInstanceDynamic* fallback);
+	// 只认静态网格(楼梯、坡道、轿厢、窗，以及已经知道是静态网格的家具)。
 	UStaticMesh* ResolveMesh(const std::string& softPath, UStaticMesh* fallback);
+	// 自由摆放的(装饰、家具、固定物品)：静态网格/骨骼网格/Actor都行。
+	FModAsset ResolveAsset(const std::string& assetPath, const std::string& animPath);
 
 	// 加载界面的"预热建筑"阶段：把所有建筑的自定义模型(BuildingMod::AddDecoration，如Mohar整栋楼的成品模型)提前同步加载好
 	// (编辑器里等网格编译完)，每种网格再临时注册一个组件立刻销毁。这些模型只在走近(near LOD)时才建，不预热的话第一次走近
-	// 要在游戏线程里同步加载网格+材质+贴图，大模型会卡很久。加载完的网格留在meshCache里，之后BuildDecorations直接命中。
+	// 要在游戏线程里同步加载网格+材质+贴图，大模型会卡很久。加载完的资产留在UModAssetSubsystem的缓存里，之后BuildDecorations直接命中。
 	void WarmUpDecorations();
 
 	// 全地图共用的默认资产——ABuildingElement在没有mod覆盖时用这些做ResolveMaterial/
@@ -131,8 +136,9 @@ public:
 	// collisionOwner：这个实例的碰撞归哪个Actor(建筑Element)。外壳ISM只画不碰，碰撞在提交时按collisionOwner合成每栋楼一个组合碰撞体，见.md"碰撞"。
 	void QueueShellCube(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FShellFrame& frame, UMaterialInterface* material);
 	void QueueShellBox(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FShellFrame& frame, const FBoxMaterialKey& key);
-	// 常驻的整件模型(露天房间的家具：屋顶设备、露台桌椅)：和外壳同一套分单元合并、按距离投影，一直显示。碰撞用资产自带的。
-	void QueueShellProp(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FString& meshPath);
+	// 常驻的整件模型(露天房间的家具：屋顶设备、露台桌椅；窗)：和外壳同一套分单元合并、按距离投影，一直显示。碰撞用资产自带的。
+	// lightRoom：这是这个房间的一扇窗(走廊的窗不传)；房间灯亮着时玻璃发光，见ForeverRoomLightFrameworkComponent.md。
+	void QueueShellProp(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FString& meshPath, const Room* lightRoom = nullptr);
 	void RegisterShellBuilding() { expectedShellBuildings++; }
 	bool GetIndoorFurnitureShadow() const { return indoorFurnitureShadow; }
 	void NotifyShellBuilt();
@@ -187,7 +193,9 @@ private:
 	struct FShellPool {
 		UInstancedStaticMeshComponent* ism = nullptr;
 		TArray<FTransform> pending;
-		TArray<float> pendingCustomData; // 每实例FShellFrame::kFloats个
+		TArray<float> pendingCustomData; // 每实例floats个
+		int32 floats = FShellFrame::kFloats; // 整件模型多两个：房间灯亮度、房间的随机数(窗玻璃材质M_WindowGlass读)
+		TArray<TPair<int32, const Room*>> windows; // 实例下标 -> 房间，提交后登记给房间灯光组件
 		bool casting = false;
 		FVector2D cellMin, cellMax; // 这个单元的范围(地图单位)，按距离开阴影用
 	};
@@ -201,7 +209,7 @@ private:
 	void BuildShellCollision(UStaticMesh* boxMesh);
 	int32 ShellCellOf(float mapCoord) const;
 	void ShellCellRange(int32 cx, int32 cy, FVector2D& outMin, FVector2D& outMax) const;
-	UInstancedStaticMeshComponent* CreateShellISM(UStaticMesh* mesh);
+	UInstancedStaticMeshComponent* CreateShellISM(UStaticMesh* mesh, int32 customFloats);
 	void FlushShellInstances();
 	void UpdateShellShadows();
 	TMap<FShellCubeKey, FShellPool> shellCubePools;
@@ -254,16 +262,10 @@ private:
 	TObjectPtr<UStaticMesh> cubeMesh; // 单位立方体网格(/Game/Asset/Common/Mesh/Cube.Cube)，SpawnCube用
 
 	UPROPERTY()
-	TArray<TObjectPtr<UObject>> animatedDecorationAssets; // 带动画的自定义模型用到的骨骼网格/动画，WarmUpDecorations预加载后持有防GC
-
-	UPROPERTY()
 	TObjectPtr<UStaticMesh> defaultCabinMesh; // 默认电梯轿厢网格(/Game/Asset/Building/Mesh/SM_Cabin_Residence)
 
 	UPROPERTY()
 	TMap<FString, TObjectPtr<UMaterialInstanceDynamic>> materialCache; // 按软路径缓存MID(墙/地/顶/空隙填充材质共用一份缓存)
-
-	UPROPERTY()
-	TMap<FString, TObjectPtr<UStaticMesh>> meshCache; // 按软路径缓存UStaticMesh(楼梯/坡道网格)
 
 	// 固定基础材质(编辑器可覆盖)，CONVENTIONS.md §4的ConstructorHelpers模式。
 	UPROPERTY(EditDefaultsOnly, Category = "Building")

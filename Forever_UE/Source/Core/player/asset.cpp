@@ -20,7 +20,7 @@ vector<Asset::RegisteredMesh> Asset::CollectRegisteredMeshes(AssetFactory& facto
 		AssetMod* mod = factory.CreateAsset(id);
 		if (!mod) continue; // 没启用
 		MOD_CALL(mod, mod->SetProperty());
-		result.push_back({ id, mod->meshPath, mod->meshScale });
+		result.push_back({ id, mod->assetPath, mod->animPath, mod->meshScale });
 		factory.DestroyAsset(mod);
 	}
 	return result;
@@ -45,7 +45,8 @@ Asset::Asset(AssetFactory* factory, const string& id) :
 	usesLeft = mod->usable > 0 ? mod->usable : 0;
 	productType = mod->productType;
 	throwableFlag = mod->throwable;
-	meshPath = mod->meshPath;
+	assetPath = mod->assetPath;
+	animPath = mod->animPath;
 	meshScale = mod->meshScale;
 
 	InitScript(mod->scriptModName, mod->milestoneNames);
@@ -57,7 +58,8 @@ Asset::Asset(const AssetFixtureDesc& desc, const string& uniqueName) :
 	mobility = AssetMobility::Fixed;
 	name = uniqueName;
 	type = desc.type;
-	meshPath = desc.meshPath;
+	assetPath = desc.assetPath;
+	animPath = desc.animPath;
 	InitScript(desc.scriptModName, desc.milestoneNames); // 可能抛(脚本mod没启用/里程碑文件有错)，所以放在分配fixture之前
 	fixture = new AssetFixtureDesc(desc);
 }
@@ -114,7 +116,8 @@ int Asset::GetUsable() const { return usableUses; }
 int Asset::GetUsesLeft() const { return usesLeft; }
 const std::string& Asset::GetProductType() const { return productType; }
 bool Asset::IsThrowable() const { return throwableFlag; }
-const string& Asset::GetMeshPath() const { return meshPath; }
+const string& Asset::GetAssetPath() const { return assetPath; }
+const string& Asset::GetAnimPath() const { return animPath; }
 float Asset::GetMeshScale() const { return meshScale; }
 bool Asset::IsContainer() const { return volume > 0.f; }
 bool Asset::IsFixture() const { return mobility == AssetMobility::Fixed; }

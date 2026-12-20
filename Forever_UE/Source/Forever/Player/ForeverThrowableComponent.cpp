@@ -4,6 +4,8 @@
 
 #include "Element/AssetElement.h"
 #include "Element/CitizenElement.h"
+#include "Element/ModProp.h"
+#include "Mod/ModAssetSubsystem.h"
 #include "Framework/ForeverAssetFrameworkComponent.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
@@ -33,10 +35,7 @@ UForeverThrowableComponent::UForeverThrowableComponent()
 
 void UForeverThrowableComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (previewMesh) {
-		previewMesh->DestroyComponent();
-		previewMesh = nullptr;
-	}
+	if (AActor* preview = previewActor.Get()) preview->Destroy();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -80,7 +79,7 @@ void UForeverThrowableComponent::Refresh()
 	});
 	entries.clear();
 	for (const Player::ThrowableEntry& entry : fresh) {
-		entries.push_back({ entry.type, entry.count, entry.display, entry.meshPath, entry.meshScale });
+		entries.push_back({ entry.type, entry.count, entry.display, entry.assetPath, entry.animPath, entry.meshScale });
 	}
 
 	if (!IsActive() || IndexOfType(activeType) >= 0) return;
@@ -203,7 +202,7 @@ void UForeverThrowableComponent::TickComponent(float DeltaTime, ELevelTick TickT
 
 	AForeverCharacter* character = GetCharacter();
 	if (!character || !IsActive() || !character->IsAiming()) {
-		if (previewMesh) HidePreview();
+		if (previewActor.IsValid()) HidePreview();
 		return;
 	}
 	UpdatePreview();
@@ -232,30 +231,28 @@ void UForeverThrowableComponent::UpdatePreview()
 	if (result.HitResult.bBlockingHit) points.Add(result.HitResult.Location);
 	UpdatePathMesh(points, result.HitResult.bBlockingHit);
 
-	// 起点模型：和掉落物同一套网格/缩放。
-	int32 index = IndexOfType(activeType);
-	const std::string meshPath = index >= 0 ? entries[index].meshPath : std::string();
-	float meshScale = index >= 0 ? entries[index].meshScale : 1.f;
-
-	bool bNewMesh = false;
-	if (!previewMesh) {
-		previewMesh = NewObject<UStaticMeshComponent>(GetOwner(), NAME_None, RF_Transient);
-		previewMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		previewMesh->SetCastShadow(false);
-		previewMesh->SetupAttachment(GetOwner()->GetRootComponent());
-		previewMesh->RegisterComponent();
-		bNewMesh = true;
+	// 起点模型：和掉落物同一个模型、同一个缩放。
+	const int32 index = IndexOfType(activeType);
+	const FThrowableEntry empty;
+	const FThrowableEntry& entry = index >= 0 ? entries[index] : empty;
+	const std::string key = entry.assetPath + "|" + entry.animPath + "|" + std::to_string(entry.meshScale);
+	if (!previewActor.IsValid() || previewKey != key) {
+		if (AActor* old = previewActor.Get()) old->Destroy();
+		previewKey = key;
+		FActorSpawnParameters spawnParams;
+		spawnParams.Owner = GetOwner();
+		spawnParams.ObjectFlags |= RF_Transient;
+		// 没指定模型时落地的是100cm的Cube，预览不跟着放那么大，缩到手雷大小。
+		const FTransform transform(FRotator::ZeroRotator, start, FVector(entry.assetPath.empty() ? 0.1f : entry.meshScale));
+		AActor* preview = ModProp::SpawnActor(GetWorld(), AAssetElement::LoadModel(this, entry.assetPath, entry.animPath), transform, spawnParams);
+		ModProp::MakeVisualOnly(preview);
+		if (preview) preview->ForEachComponent<UPrimitiveComponent>(true, [](UPrimitiveComponent* component) { component->SetCastShadow(false); });
+		previewActor = preview;
 	}
-	if (bNewMesh || previewMeshPath != meshPath) {
-		UStaticMesh* mesh = AAssetElement::LoadAssetMesh(meshPath);
-		if (!mesh) mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Asset/Common/Mesh/Cube.Cube"));
-		previewMesh->SetStaticMesh(mesh);
-		// 没指定meshPath时落地的是100cm的Cube，预览不跟着放那么大，缩到手雷大小。
-		previewMesh->SetWorldScale3D(FVector(meshPath.empty() ? 0.1f : meshScale));
-		previewMeshPath = meshPath;
+	if (AActor* preview = previewActor.Get()) {
+		preview->SetActorLocation(start);
+		preview->SetActorHiddenInGame(false);
 	}
-	previewMesh->SetWorldLocation(start);
-	previewMesh->SetVisibility(true);
 }
 
 void UForeverThrowableComponent::UpdatePathMesh(const TArray<FVector>& points, bool bHit)
@@ -336,7 +333,7 @@ void UForeverThrowableComponent::UpdatePathMesh(const TArray<FVector>& points, b
 
 void UForeverThrowableComponent::HidePreview()
 {
-	if (previewMesh) previewMesh->SetVisibility(false);
+	if (AActor* preview = previewActor.Get()) preview->SetActorHiddenInGame(true);
 	if (pathMesh) pathMesh->SetVisibility(false);
 }
 

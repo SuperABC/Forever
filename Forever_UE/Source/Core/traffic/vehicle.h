@@ -31,7 +31,7 @@ public:
 	const std::string& GetTransitMeshPath() const; // mod->transitMeshPath，mod为空返回空字符串
 	float GetMeshScale() const; // mod->meshTransform.scale，mod为空返回1.f
 	float GetMeshYawOffsetDegrees() const; // mod->meshTransform.yawOffsetDegrees，mod为空返回0.f
-	// 车头后面拖着的车厢(mod->transitCars，mod为空=没有)。每节当前的位姿由Route::Update沿线路往后量出来写进carPoses
+	// 车头后面拖着的车厢(mod->transitCars，mod为空=没有)。每节当前的位姿(前后两端在线路上、车身是弦)由Route::Update写进carPoses
 	// (地图单位、角度制，和SetTransform/SetPitch同一套)，纯运行时，不进存档。
 	struct CarPose { float x = 0.f, y = 0.f, z = 0.f, yaw = 0.f, pitch = 0.f; };
 	const std::vector<VehicleMod::TransitCar>& GetTransitCars() const;

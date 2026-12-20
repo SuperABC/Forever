@@ -1,5 +1,8 @@
 #include "Player/ForeverWeaponVisualComponent.h"
 
+#include "Element/ModProp.h"
+#include "Mod/ModAssetSubsystem.h"
+
 #include "Framework/CoreGuard.h"
 
 #include "Player/ForeverCharacter.h"
@@ -8,10 +11,7 @@
 
 #include "AnimationRuntime.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
-#include "Engine/StaticMesh.h"
-#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -71,56 +71,31 @@ const UForeverWeaponVisualComponent::FWeaponVisualDef* UForeverWeaponVisualCompo
 		// 临时构造一个Core Weapon只为读WeaponMod的字段，读完就释放(析构自己走Factory销毁mod)。
 		Weapon weapon(&Registry::Get().GetWeaponFactory(), std::string(TCHAR_TO_UTF8(*weaponType)));
 		if (weapon.IsValid()) {
-			def.path = UTF8_TO_TCHAR(weapon.GetFirstPersonMeshPath().c_str());
+			def.assetPath = UTF8_TO_TCHAR(weapon.GetAssetPath().c_str());
+			def.animPath = UTF8_TO_TCHAR(weapon.GetAnimPath().c_str());
 			def.aimOffset = FVector(weapon.GetAttachOffsetX(), weapon.GetAttachOffsetY(), weapon.GetAttachOffsetZ());
 			def.backOffset = FVector(weapon.GetBackOffsetX(), weapon.GetBackOffsetY(), weapon.GetBackOffsetZ());
 			def.modelScale = weapon.GetModelScale();
 			def.anchor = FVector(weapon.GetAnchorOffsetX(), weapon.GetAnchorOffsetY(), weapon.GetAnchorOffsetZ());
 			def.muzzle = FVector(weapon.GetMuzzleOffsetX(), weapon.GetMuzzleOffsetY(), weapon.GetMuzzleOffsetZ());
 		}
-		if (def.path.IsEmpty()) {
-			UE_LOG(LogTemp, Warning, TEXT("UForeverWeaponVisualComponent: weapon %s has no model path (firstPersonMeshPath), nothing to show."), *weaponType);
+		if (def.assetPath.IsEmpty()) {
+			UE_LOG(LogTemp, Warning, TEXT("UForeverWeaponVisualComponent: weapon %s has no model path (assetPath), nothing to show."), *weaponType);
 		}
 		cached = &defCache.Add(weaponType, def);
 	}
-	return cached->path.IsEmpty() ? nullptr : cached;
+	return cached->assetPath.IsEmpty() ? nullptr : cached;
 }
 
-AActor* UForeverWeaponVisualComponent::SpawnVisualActor(const FString& path, float scale) {
-	UWorld* world = GetWorld();
+AActor* UForeverWeaponVisualComponent::SpawnVisualActor(const FWeaponVisualDef& def) {
 	AActor* owner = GetOwner();
-	if (!world || !owner) return nullptr;
-
+	if (!owner) return nullptr;
 	FActorSpawnParameters params;
 	params.Owner = owner;
-	params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	FTransform transform(FRotator::ZeroRotator, owner->GetActorLocation(), FVector(scale));
-
-	AActor* actor = nullptr;
-	if (path.EndsWith(TEXT("_C"))) {
-		// Actor Blueprint类(整件武器：枪体+弹匣的相对位置都在蓝图里)。
-		UClass* actorClass = LoadClass<AActor>(nullptr, *path);
-		if (!actorClass) {
-			UE_LOG(LogTemp, Warning, TEXT("UForeverWeaponVisualComponent: failed to load weapon blueprint class %s."), *path);
-			return nullptr;
-		}
-		actor = world->SpawnActor<AActor>(actorClass, transform, params);
-	} else {
-		// 单个StaticMesh。
-		UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, *path);
-		if (!mesh) {
-			UE_LOG(LogTemp, Warning, TEXT("UForeverWeaponVisualComponent: failed to load weapon mesh %s."), *path);
-			return nullptr;
-		}
-		AStaticMeshActor* meshActor = world->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), transform, params);
-		if (meshActor) {
-			meshActor->SetMobility(EComponentMobility::Movable);
-			meshActor->GetStaticMeshComponent()->SetStaticMesh(mesh);
-		}
-		actor = meshActor;
-	}
+	// Actor蓝图=整件武器(枪体+弹匣的相对位置都在蓝图里)；网格=只有这个网格的Actor。
+	AActor* actor = ModProp::SpawnActor(GetWorld(), UModAssetSubsystem::Load(this, def.assetPath, def.animPath, TEXT("手持武器")),
+		FTransform(FRotator::ZeroRotator, owner->GetActorLocation(), FVector(def.modelScale)), params);
 	if (!actor) return nullptr;
-
 	actor->SetActorEnableCollision(false);
 	actor->SetActorTickEnabled(false);
 	return actor;
@@ -140,13 +115,13 @@ void UForeverWeaponVisualComponent::RebuildSlot(int32 index, Asset* asset) {
 	const FWeaponVisualDef* def = FindDef(UTF8_TO_TCHAR(asset->GetWeaponType().c_str()));
 	if (!def) return;
 
-	AActor* actor = SpawnVisualActor(def->path, def->modelScale);
+	AActor* actor = SpawnVisualActor(*def);
 	if (!actor) return;
 
 	// 两个锚点都是枪托=模型原点，不需要算包围盒；只打一行缩放后的实测尺寸，调缩放时对照。
 	FBox box = actor->GetComponentsBoundingBox(/*bNonColliding=*/true).ShiftBy(-actor->GetActorLocation());
 	UE_LOG(LogTemp, Log, TEXT("UForeverWeaponVisualComponent: %s scaled model size %.1f x %.1f x %.1f cm, x from %.1f to %.1f."),
-		*def->path, box.GetSize().X, box.GetSize().Y, box.GetSize().Z, box.Min.X, box.Max.X);
+		*def->assetPath, box.GetSize().X, box.GetSize().Y, box.GetSize().Z, box.Min.X, box.Max.X);
 
 	FSlotVisual& visual = slots[index];
 	visual.actor = actor;

@@ -1107,7 +1107,7 @@ void Map::InitVegetation() {
 	}
 
 	debugf(DebugLevel::Log, "Vegetation road trees=%d, building trees=%d, zone trees=%d, green trees=%d, total=%d, meshes=%d.\n", roadTrees, buildingTrees, zoneTrees, greenTrees,
-		(int)vegetation.GetTrees().size(), (int)vegetation.GetMeshPaths().size());
+		(int)vegetation.GetTrees().size(), (int)vegetation.GetTreeAssets().size());
 }
 
 const Vegetation& Map::GetVegetation() const {
@@ -4650,14 +4650,14 @@ namespace {
 	};
 
 	void WriteDoorSpec(const DoorSpec& s, ByteWriter& w) {
-		w.Str(s.mesh); w.Str(s.animClass); w.Str(s.name); w.Str(s.scriptModName);
+		w.Str(s.blueprintPath); w.Str(s.name); w.Str(s.scriptModName);
 		WriteStrings(s.milestoneNames, w);
 		w.I32(s.access); w.F32(s.openSeconds);
 		w.F32(s.widthScale); w.F32(s.heightScale); w.I32(s.thicknessFollowsHeight ? 1 : 0);
 	}
 	DoorSpec ReadDoorSpec(ByteReader& r) {
 		DoorSpec s;
-		s.mesh = r.Str(); s.animClass = r.Str(); s.name = r.Str(); s.scriptModName = r.Str();
+		s.blueprintPath = r.Str(); s.name = r.Str(); s.scriptModName = r.Str();
 		s.milestoneNames = ReadStrings(r);
 		s.access = r.I32(); s.openSeconds = r.F32();
 		s.widthScale = r.F32(); s.heightScale = r.F32(); s.thicknessFollowsHeight = r.I32() != 0;
@@ -4667,8 +4667,8 @@ namespace {
 	void WriteDecorations(const vector<DecorationInstance>& v, ByteWriter& w) {
 		w.U32(static_cast<uint32_t>(v.size()));
 		for (const DecorationInstance& d : v) {
-			w.Str(d.meshPath);
-			w.Str(d.animationPath);
+			w.Str(d.assetPath);
+			w.Str(d.animPath);
 			w.U8(d.outdoor ? 1 : 0);
 			w.F32(d.x); w.F32(d.y); w.F32(d.z);
 			w.F32(d.yaw); w.F32(d.pitch); w.F32(d.roll);
@@ -4678,8 +4678,8 @@ namespace {
 	vector<DecorationInstance> ReadDecorations(ByteReader& r) {
 		vector<DecorationInstance> v(r.U32());
 		for (DecorationInstance& d : v) {
-			d.meshPath = r.Str();
-			d.animationPath = r.Str();
+			d.assetPath = r.Str();
+			d.animPath = r.Str();
 			d.outdoor = r.U8() != 0;
 			d.x = r.F32(); d.y = r.F32(); d.z = r.F32();
 			d.yaw = r.F32(); d.pitch = r.F32(); d.roll = r.F32();
@@ -5684,6 +5684,7 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 		w.Str(building->gapMaterialPath);
 		WriteDecorations(building->decorations, w);
 		WriteDecorations(building->windowInstances, w);
+		for (int room : building->windowRooms) w.I32(room);
 		w.U32(static_cast<uint32_t>(building->floorSpecs.size()));
 		for (int level : SortedKeys(building->floorSpecs)) {
 			const FloorLayoutSpec& s = building->floorSpecs.at(level);
@@ -5981,6 +5982,8 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 		building->gapMaterialPath = r.Str();
 		building->decorations = ReadDecorations(r);
 		building->windowInstances = ReadDecorations(r);
+		building->windowRooms.resize(building->windowInstances.size());
+		for (int& room : building->windowRooms) room = r.I32();
 		uint32_t specCount = r.U32();
 		for (uint32_t j = 0; j < specCount && !r.Failed(); j++) {
 			int level = r.I32();
@@ -6277,22 +6280,23 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 
 void MapSaveCodec::WriteVegetation(const Map& map, ByteWriter& w) {
 	const Vegetation& v = map.vegetation;
-	WriteStrings(v.meshPaths, w);
+	w.U32(static_cast<uint32_t>(v.treeAssets.size()));
+	for (const TreeAsset& asset : v.treeAssets) { w.Str(asset.assetPath); w.Str(asset.animPath); }
 	w.U32(static_cast<uint32_t>(v.trees.size()));
 	for (const TreeInstance& tree : v.trees) {
-		w.I32(tree.id); w.F32(tree.x); w.F32(tree.y); w.F32(tree.yaw); w.F32(tree.scale); w.I32(tree.meshIndex);
+		w.I32(tree.id); w.F32(tree.x); w.F32(tree.y); w.F32(tree.yaw); w.F32(tree.scale); w.I32(tree.assetIndex);
 	}
 	w.I32(v.nextId);
 }
 
 bool MapSaveCodec::ReadVegetation(Map& map, ByteReader& r, string& error) {
 	Vegetation& v = map.vegetation;
-	v.meshPaths = ReadStrings(r);
-	v.meshIndices.clear();
-	for (size_t i = 0; i < v.meshPaths.size(); i++) v.meshIndices[v.meshPaths[i]] = static_cast<int>(i);
+	v.treeAssets.resize(r.U32());
+	for (TreeAsset& asset : v.treeAssets) { asset.assetPath = r.Str(); asset.animPath = r.Str(); }
+	v.RebuildAssetIndices();
 	v.trees.resize(r.U32());
 	for (TreeInstance& tree : v.trees) {
-		tree.id = r.I32(); tree.x = r.F32(); tree.y = r.F32(); tree.yaw = r.F32(); tree.scale = r.F32(); tree.meshIndex = r.I32();
+		tree.id = r.I32(); tree.x = r.F32(); tree.y = r.F32(); tree.yaw = r.F32(); tree.scale = r.F32(); tree.assetIndex = r.I32();
 	}
 	v.nextId = r.I32();
 	if (r.Failed()) {

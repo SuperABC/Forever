@@ -16,7 +16,7 @@
 			"goal": "",
 			"changes": [
 				{ "type": "sound_effect", "sound": "\"/Sample/T-34-85/Sound/tank_fire\"", "position": "$$local.position" },
-				{ "type": "spawn_actor", "actor": "\"/Sample/T-34-85/Actor/BP_TankShell\"", "position": "$$local.position", "direction": "$$local.direction",
+				{ "type": "spawn_actor", "assetPath": "\"/Sample/T-34-85/Actor/BP_TankShell\"", "position": "$$local.position", "direction": "$$local.direction",
 					"speed": "8000", "lifetime": "10" }
 			],
 			"dialogs": [],

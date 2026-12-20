@@ -1701,6 +1701,39 @@ void UForeverTestSubsystem::TickStreaming()
 		if (Walker && Elapsed < 8.0) return;
 		Check(!Walker && bStreamSawFade && Elapsed > 1.5 && StreamCitizen->GetWalkDestination() == StreamDestination,
 			TEXT("streaming: the walking citizen fades out and goes on in Core"), FString::Printf(TEXT("%s after %.1fs, fade seen %d"), Walker ? TEXT("still there") : TEXT("removed"), Elapsed, bStreamSawFade));
+		// 找同一层共用一面墙的两个房间，站到A里靠墙的地方等房间盒建出来。
+		for (const auto& [Name, B] : Actor->GetMap()->GetBuildings()) {
+			const std::vector<Room*>& Rooms = B->GetRooms();
+			for (size_t I = 0; I < Rooms.size() && !StreamRoomA; I++) for (size_t K = I + 1; K < Rooms.size() && !StreamRoomA; K++) {
+				const Room* A = Rooms[I]; const Room* C = Rooms[K];
+				if (A->GetLayer() != 0 || C->GetLayer() != 0 || A->IsOpenAir() || C->IsOpenAir()) continue;
+				const float Dx = C->GetPosX() - A->GetPosX(), Gap = FMath::Abs(Dx) - (A->GetSizeX() + C->GetSizeX()) * 0.5f;
+				const float Low = FMath::Max(A->GetPosY() - A->GetSizeY() * 0.5f, C->GetPosY() - C->GetSizeY() * 0.5f), High = FMath::Min(A->GetPosY() + A->GetSizeY() * 0.5f, C->GetPosY() + C->GetSizeY() * 0.5f);
+				if (FMath::Abs(Gap) > 0.002f || High - Low < 0.3f) continue;
+				const float Sign = Dx > 0.f ? 1.f : -1.f, WallX = A->GetPosX() + Sign * A->GetSizeX() * 0.5f, WallY = (Low + High) * 0.5f;
+				const auto [X0, Y0] = B->LocalToWorld(WallX, WallY); const auto [X1, Y1] = B->LocalToWorld(WallX + Sign, WallY);
+				StreamRoomA = Rooms[I]; StreamRoomB = Rooms[K];
+				StreamFrom = FVector(X0 * kTestWorldScale, Y0 * kTestWorldScale, B->GetFloorWorldZ(0) * kTestWorldScale + 150.f);
+				StreamRoomDirection = FVector(X1 - X0, Y1 - Y0, 0.f).GetSafeNormal();
+			}
+			if (StreamRoomA) break;
+		}
+		if (!StreamRoomA) { EndStreaming(); return; } // 这张图没有相邻的房间
+		PlaceStreamPlayer(StreamFrom - StreamRoomDirection * 150.f);
+		break;
+	}
+	case EStreamStep::RoomSwitch: {
+		Player* Core = Actor->GetPlayer();
+		if (Core->GetCurrentRoom() != StreamRoomA && Elapsed < 20.0) return;
+		Check(Core->GetCurrentRoom() == StreamRoomA, TEXT("streaming: the player is in the first room"));
+		// 人有宽度：过墙那一刻同时碰着两个房间，先碰到新的、后离开旧的。
+		PlaceStreamPlayer(StreamFrom);
+		PlaceStreamPlayer(StreamFrom + StreamRoomDirection * 150.f);
+		Check(Core->GetCurrentRoom() == StreamRoomB, TEXT("streaming: walking into the next room switches the player's room"), Core->GetCurrentRoom() ? UTF8_TO_TCHAR(Core->GetCurrentRoom()->GetAddress().c_str()) : TEXT("no room"));
+		// 探过去一点又退回来，还在原来的房间。
+		PlaceStreamPlayer(StreamFrom);
+		PlaceStreamPlayer(StreamFrom + StreamRoomDirection * 150.f);
+		Check(Core->GetCurrentRoom() == StreamRoomB, TEXT("streaming: stepping back from the doorway keeps the player's room"), Core->GetCurrentRoom() ? UTF8_TO_TCHAR(Core->GetCurrentRoom()->GetAddress().c_str()) : TEXT("no room"));
 		EndStreaming();
 		return;
 	}
@@ -1722,6 +1755,268 @@ void UForeverTestSubsystem::EndStreaming()
 		if (Player->GetCitizen() && Player->GetCitizen()->GetCurrentRoom()) Player->TeleportToRoom(Player->GetCitizen()->GetCurrentRoom());
 	}
 	WriteReport(TEXT("streaming"));
+	BeginTimedSuites();
+}
+
+// ---------------------------------------------------------------- assets
+// mod资产路径规则(2026-12-20，Dependence/common/mod.md"资产路径规则")：加载入口、三种类型的摆放和按距离生成、骨骼网格/Actor物品的物理、门Actor。
+// 用主程序自带的资产当样本，不认具体mod。
+namespace {
+	const TCHAR* const kAssetStatic = TEXT("/Engine/BasicShapes/Cube");
+	const TCHAR* const kAssetSkeletal = TEXT("/Game/Asset/Animal/Cow/SKM_Cow");
+	const TCHAR* const kAssetAnim = TEXT("/Game/Asset/Animal/Cow/A_Cow_Graze");
+	const TCHAR* const kAssetActor = TEXT("/Game/Asset/Roadnet/Lamp/BP_StreetLamp");
+	constexpr float kAssetItemScale = 0.1f; // 牛、路灯缩小了当物品
+
+	// 只在这个套件里存在的物品mod：模型由id决定。
+	class TestItemMod : public AssetMod {
+	public:
+		explicit TestItemMod(bool bActor) : actor(bActor), name((bActor ? "test_item_actor" : "test_item_skeletal") + std::to_string(++serial)) {}
+		const char* GetType() const override { return actor ? "test_item_actor" : "test_item_skeletal"; }
+		const char* GetName() override { return name.c_str(); }
+		bool UnitTest(TestPrintFn) override { return true; }
+		void SetProperty() override {
+			assetPath = TCHAR_TO_UTF8(actor ? kAssetActor : kAssetSkeletal);
+			if (!actor) animPath = TCHAR_TO_UTF8(kAssetAnim);
+			meshScale = kAssetItemScale;
+		}
+	private:
+		bool actor;
+		std::string name;
+		static int serial;
+	};
+	int TestItemMod::serial = 0;
+
+	AssetFactory& TestItemFactory() {
+		static AssetFactory Factory;
+		static bool bReady = false;
+		if (!bReady) {
+			bReady = true;
+			const auto Destroy = [](AssetMod* Mod) { delete static_cast<TestItemMod*>(Mod); };
+			Factory.SetModArgs({ { "test_item_skeletal", "" }, { "test_item_actor", "" } });
+			Factory.RegisterAsset("test_item_skeletal", [](const std::string&) -> AssetMod* { return new TestItemMod(false); }, Destroy);
+			Factory.RegisterAsset("test_item_actor", [](const std::string&) -> AssetMod* { return new TestItemMod(true); }, Destroy);
+		}
+		return Factory;
+	}
+
+	int32 CountDoorsAt(UWorld* World, const FVector& Location) {
+		int32 Count = 0;
+		for (TActorIterator<ADoorElement> It(World); It; ++It) if (FVector::Dist(It->GetActorLocation(), Location) < 1.f) Count++;
+		return Count;
+	}
+}
+
+void UForeverTestSubsystem::BeginAssets()
+{
+	bAssetsDone = true;
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	UForeverPropFrameworkComponent* Props = Actor ? Actor->GetPropFramework() : nullptr;
+	UModAssetSubsystem* Loader = World ? World->GetSubsystem<UModAssetSubsystem>() : nullptr;
+	Check(Controller && Controller->GetPawn() && Props && Loader, TEXT("assets: loader and prop streaming are available"));
+	if (!Controller || !Controller->GetPawn() || !Props || !Loader) { EndAssets(); return; }
+
+	// ---- 加载入口：按实际类型认，后缀可省，错误只报一次
+	const TCHAR* Who = TEXT("测试");
+	const FModAsset Static = UModAssetSubsystem::Load(World, kAssetStatic, FString(), Who);
+	const FModAsset Skeletal = UModAssetSubsystem::Load(World, kAssetSkeletal, kAssetAnim, Who);
+	const FModAsset Scene = UModAssetSubsystem::Load(World, kAssetActor, FString(), Who);
+	Check(Static.kind == EModAssetKind::StaticMesh && Static.staticMesh, TEXT("assets: a static mesh path loads without the object name"));
+	Check(Skeletal.kind == EModAssetKind::SkeletalMesh && Skeletal.skeletalMesh && Skeletal.animation && !Skeletal.animClass, TEXT("assets: a skeletal mesh path loads with its animation"));
+	Check(Scene.kind == EModAssetKind::Actor && Scene.actorClass, TEXT("assets: a blueprint path loads its class without _C"));
+	const FString ActorPath = kAssetActor, ActorName = FPackageName::GetShortName(ActorPath);
+	Check(UModAssetSubsystem::Load(World, ActorPath + TEXT(".") + ActorName, FString(), Who).actorClass == Scene.actorClass
+		&& UModAssetSubsystem::Load(World, ActorPath + TEXT(".") + ActorName + TEXT("_C"), FString(), Who).actorClass == Scene.actorClass,
+		TEXT("assets: every way to write a blueprint path gives the same class"));
+	Check(!UModAssetSubsystem::Load(World, FString(), FString(), Who).IsValid(), TEXT("assets: an empty path is nothing"));
+	auto WarnsOnce = [&](const TCHAR* Name, TFunctionRef<bool()> LoadsNothing) {
+		const int32 Before = Loader->GetWarningCount();
+		const bool bNothing = LoadsNothing() && LoadsNothing();
+		Check(bNothing && Loader->GetWarningCount() == Before + 1, FString::Printf(TEXT("assets: %s is refused with one warning"), Name),
+			FString::Printf(TEXT("%d warnings"), Loader->GetWarningCount() - Before));
+	};
+	WarnsOnce(TEXT("a missing path"), [&] { return !UModAssetSubsystem::Load(World, FString(TEXT("/Game/NoSuchFolder/NoSuchAsset")), FString(), Who).IsValid(); });
+	WarnsOnce(TEXT("an asset of an unsupported type"), [&] { return !UModAssetSubsystem::Load(World, FString(kAssetAnim), FString(), Who).IsValid(); });
+	WarnsOnce(TEXT("a blueprint where only a static mesh fits"), [&] { return UModAssetSubsystem::LoadStaticMesh(World, ActorPath, Who) == nullptr; });
+	WarnsOnce(TEXT("a door blueprint with the wrong parent class"), [&] { return UModAssetSubsystem::LoadClassOf(World, ActorPath, ADoorElement::StaticClass(), Who) == nullptr; });
+	WarnsOnce(TEXT("an animation on a static mesh"), [&] { return UModAssetSubsystem::Load(World, FString(kAssetStatic), FString(kAssetAnim), Who).animation == nullptr; });
+	const FVector LampSize = UModAssetSubsystem::GetLocalBounds(World, Scene).GetSize();
+	Check(LampSize.Z > 300.f && LampSize.Z < 1500.f, TEXT("assets: the bounds of a blueprint cover its meshes"), LampSize.ToString());
+
+	PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+	bAssetsFlowChanged = true;
+	SetTimeFlow(0.001); // 没人走动，门不会被别人推开
+
+	// ---- 摆放：三种各登记一件，物品各放一件在玩家身边的半空
+	const FVector At = Controller->GetPawn()->GetActorLocation();
+	AssetPropIds.Reset();
+	for (const FModAsset& Asset : { Static, Skeletal, Scene }) AssetPropIds.Add(Props->AddProp(Asset, FTransform(At + FVector(0.f, 0.f, 3000.f + 1000.f * AssetPropIds.Num()))));
+	AssetItems.Reset();
+	for (const char* Id : { "test_item_skeletal", "test_item_actor" }) {
+		Asset* Item = new Asset(&TestItemFactory(), Id);
+		const FVector Location = At + FVector(0.f, 0.f, 60.f + 90.f * AssetItems.Num());
+		AssetItems.Add(Item);
+		AAssetElement* Element = Actor->GetPlayer()->AddWorldAsset(Item, AssetGround()) ? Actor->GetAssetFramework()->SpawnWorldAsset(Item, Location) : nullptr;
+		if (Element) Element->Launch(FVector(80.f, 0.f, 0.f), nullptr);
+	}
+	// 脚本放一个网格。
+	ScriptContext Context;
+	Context.self = Actor->GetStory()->GetMainScript();
+	Context.system = Actor->GetStory()->GetSystemScript();
+	Context.global = Actor->GetStory()->GetGlobalScript();
+	const SpawnActorChange Spawn(Q(TCHAR_TO_UTF8(kAssetSkeletal)), Q("(" + std::to_string(At.X) + ", " + std::to_string(At.Y) + ", " + std::to_string(At.Z + 2500.f) + ")"), "", "", "", "1.5", Q(TCHAR_TO_UTF8(kAssetAnim)));
+	Actor->GetStoryFramework()->ApplySpawnActor(&Spawn, Context);
+	AssetsStep = 0;
+	AssetsStepStart = World->GetTimeSeconds();
+	Phase = EPhase::AssetsRun;
+}
+
+void UForeverTestSubsystem::TickAssets()
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	if (!World) { EndAssets(); return; }
+	UForeverPropFrameworkComponent* Props = Actor->GetPropFramework();
+	const double Elapsed = World->GetTimeSeconds() - AssetsStepStart;
+	auto Next = [&] { AssetsStep++; AssetsStepStart = World->GetTimeSeconds(); };
+	auto CountSpawnedCows = [&] {
+		int32 Count = 0;
+		for (TActorIterator<ASkeletalMeshActor> It(World); It; ++It) if (It->GetSkeletalMeshComponent()->GetSkeletalMeshAsset() && It->GetSkeletalMeshComponent()->IsPlaying()) Count++;
+		return Count;
+	};
+	ADoorElement* Element = AssetsDoor ? ADoorElement::FindForDoor(AssetsDoor) : nullptr;
+	const FVector DoorAt = AssetsDoor ? ADoorElement::MakeTransform(*AssetsDoor).GetLocation() : FVector::ZeroVector;
+	const FVector DoorOut = AssetsDoor ? FVector(FMath::Cos(AssetsDoor->GetYaw()), FMath::Sin(AssetsDoor->GetYaw()), 0.f) : FVector::ForwardVector;
+	const FVector Up(0.f, 0.f, 100.f);
+
+	switch (AssetsStep) {
+	case 0: {
+		if (Elapsed < 1.0) return;
+		const FModProp Mesh = Props->GetProp(AssetPropIds[0]), Cow = Props->GetProp(AssetPropIds[1]), Lamp = Props->GetProp(AssetPropIds[2]);
+		const USkeletalMeshComponent* CowMesh = Cast<USkeletalMeshComponent>(Cow.component.Get());
+		Check(Cast<UStaticMeshComponent>(Mesh.component.Get()) && CowMesh && CowMesh->IsPlaying() && Lamp.actor.IsValid(), TEXT("assets: a static mesh, an animated skeletal mesh and an actor are placed near the camera"));
+		Check(CountSpawnedCows() == 1, TEXT("assets: spawn_actor turns a skeletal mesh into an animated actor"), FString::Printf(TEXT("%d"), CountSpawnedCows()));
+		AssetsSavedSpawn = Props->spawnDistance;
+		AssetsSavedDespawn = Props->despawnDistance;
+		Props->spawnDistance = Props->despawnDistance = 1.f; // 相当于相机走远
+		AssetsLamp = Lamp.actor;
+		Next();
+		return;
+	}
+	case 1:
+		if (Elapsed < 1.5) return;
+		Check(Props->GetSpawnedCount() == 0 && !AssetsLamp.IsValid(), TEXT("assets: placed things are removed when the camera is far"), FString::Printf(TEXT("%d left"), Props->GetSpawnedCount()));
+		Check(CountSpawnedCows() == 0, TEXT("assets: a spawn_actor mesh obeys its lifetime"));
+		Props->spawnDistance = AssetsSavedSpawn;
+		Props->despawnDistance = AssetsSavedDespawn;
+		Next();
+		return;
+	case 2: {
+		if (Elapsed < 1.0) return;
+		Check(Props->GetSpawnedCount() == 3, TEXT("assets: placed things come back when the camera returns"), FString::Printf(TEXT("%d"), Props->GetSpawnedCount()));
+		for (int32 Id : AssetPropIds) Props->RemoveProp(Id);
+		Check(Props->GetSpawnedCount() == 0, TEXT("assets: unregistered things are gone at once"));
+		// 物品此时已经落地3秒多：方块停住、没穿过地板，模型跟着方块。
+		const float Feet = World->GetFirstPlayerController()->GetPawn()->GetActorLocation().Z - 100.f;
+		for (Asset* Item : AssetItems) {
+			const FString Type = UTF8_TO_TCHAR(Item->GetType().c_str());
+			AAssetElement* Body = Actor->GetAssetFramework()->FindElementByName(UTF8_TO_TCHAR(Item->GetName().c_str()));
+			UStaticMeshComponent* Box = Body ? Cast<UStaticMeshComponent>(Body->GetRootComponent()) : nullptr;
+			Check(Box && Box->IsSimulatingPhysics() && !Box->IsVisible() && Box->GetPhysicsLinearVelocity().Size() < 30.f && Body->GetActorLocation().Z > Feet - 60.f,
+				FString::Printf(TEXT("assets: %s falls and rests on the floor"), *Type), Body ? FString::Printf(TEXT("z %.0f above feet, speed %.0f"), Body->GetActorLocation().Z - Feet, Box ? Box->GetPhysicsLinearVelocity().Size() : -1.f) : TEXT("no element"));
+			if (!Body || !Box) continue;
+			// 看得见的模型：包围盒要和方块重合。
+			FBox Visible(ForceInit);
+			auto Gather = [&](const AActor* Owner) {
+				Owner->ForEachComponent<UMeshComponent>(false, [&](const UMeshComponent* Part) { if (Part != Box && Part->IsVisible()) Visible += Part->Bounds.GetBox(); });
+			};
+			Gather(Body);
+			TArray<AActor*> Attached;
+			Body->GetAttachedActors(Attached);
+			for (const AActor* Child : Attached) Gather(Child);
+			const FVector Offset = Visible.IsValid ? Visible.GetCenter() - Body->GetActorLocation() : FVector(1000.f);
+			Check(Offset.Size() < 60.f, FString::Printf(TEXT("assets: the model of %s follows its body"), *Type), Offset.ToString());
+			TWeakObjectPtr<AActor> Child = Attached.IsEmpty() ? nullptr : Attached[0];
+			Actor->GetAssetFramework()->DestroyWorldAsset(Item);
+			Check(!Actor->GetAssetFramework()->FindElementByName(UTF8_TO_TCHAR(Item->GetName().c_str())) && !Child.IsValid(), FString::Printf(TEXT("assets: %s leaves nothing behind"), *Type));
+		}
+		for (Asset* Item : AssetItems) delete Actor->GetPlayer()->RemoveWorldAsset(Item->GetName());
+		AssetItems.Reset();
+
+		// ---- 门：挑一扇玩家能过、没脚本的平地门，玩家站到门外7米
+		for (Door* D : Actor->GetMap()->GetAllDoors()) {
+			if (!D || D->GetScript() || D->GetKind() == DOOR_KIND_ZONE || D->GetAccess() == DOOR_ACCESS_LOCKED || !D->CanPass(nullptr, true)) continue;
+			if (!AssetsDoor || D->GetId() < AssetsDoor->GetId()) AssetsDoor = D;
+		}
+		Check(AssetsDoor != nullptr, TEXT("assets: a door to test"));
+		if (!AssetsDoor) { EndAssets(); return; }
+		PlaceStreamPlayer(ADoorElement::MakeTransform(*AssetsDoor).GetLocation() + FVector(FMath::Cos(AssetsDoor->GetYaw()), FMath::Sin(AssetsDoor->GetYaw()), 0.f) * 700.f + Up);
+		Next();
+		return;
+	}
+	case 3: {
+		if (!Element && Elapsed < 10.0) return;
+		if (Elapsed < 1.5) return;
+		Check(Element && CountDoorsAt(World, DoorAt) == 1 && Element->GetOpenProgress() == 0.f, TEXT("assets: a door near the player is spawned once, closed"));
+		FHitResult Hit;
+		const bool bBlocked = World->LineTraceSingleByChannel(Hit, DoorAt + DoorOut * 60.f + Up, DoorAt - DoorOut * 60.f + Up, ECC_Pawn);
+		Check(bBlocked && Hit.GetActor() == Element, TEXT("assets: a closed door blocks the way"), Hit.GetActor() ? Hit.GetActor()->GetName() : TEXT("nothing hit"));
+		PlaceStreamPlayer(DoorAt + DoorOut * 90.f + Up);
+		Next();
+		return;
+	}
+	case 4: {
+		if (Elapsed < 2.5) return;
+		Check(Element && Element->GetOpenProgress() == 1.f, TEXT("assets: the door opens for the player"), FString::Printf(TEXT("%.2f"), Element ? Element->GetOpenProgress() : -1.f));
+		PlaceStreamPlayer(DoorAt + DoorOut * 700.f + Up);
+		Next();
+		return;
+	}
+	case 5:
+		if (Elapsed < 4.0) return;
+		Check(Element && Element->GetOpenProgress() == 0.f && !Element->IsActorTickEnabled(), TEXT("assets: the door closes behind the player and goes to sleep"));
+		AssetsDoorAccess = static_cast<int32>(AssetsDoor->GetAccess());
+		AssetsDoor->SetAccess(DOOR_ACCESS_LOCKED);
+		PlaceStreamPlayer(DoorAt + DoorOut * 90.f + Up);
+		Next();
+		return;
+	case 6:
+		if (Elapsed < 2.0) return;
+		Check(Element && Element->GetOpenProgress() == 0.f, TEXT("assets: a locked door stays shut"));
+		AssetsDoor->SetAccess(static_cast<DOOR_ACCESS_TYPE>(AssetsDoorAccess));
+		PlaceStreamPlayer(DoorAt + DoorOut * 30000.f + FVector(0.f, 0.f, 3000.f));
+		Next();
+		return;
+	case 7:
+		if (Element && Elapsed < 15.0) return;
+		Check(!Element && CountDoorsAt(World, DoorAt) == 0, TEXT("assets: a far door is removed"));
+		PlaceStreamPlayer(DoorAt + DoorOut * 700.f + Up);
+		Next();
+		return;
+	case 8:
+		if (!Element && Elapsed < 15.0) return;
+		Check(Element && CountDoorsAt(World, DoorAt) == 1, TEXT("assets: the door comes back once"), FString::Printf(TEXT("%d"), CountDoorsAt(World, DoorAt)));
+		EndAssets();
+		return;
+	default:
+		EndAssets();
+		return;
+	}
+}
+
+void UForeverTestSubsystem::EndAssets()
+{
+	if (bAssetsFlowChanged) SetTimeFlow(PerfSavedFlow);
+	AssetsDoor = nullptr;
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	if (ACitizenElement* Player = World ? Cast<ACitizenElement>(World->GetFirstPlayerController()->GetPawn()) : nullptr) {
+		Player->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		if (Player->GetCitizen() && Player->GetCitizen()->GetCurrentRoom()) Player->TeleportToRoom(Player->GetCitizen()->GetCurrentRoom());
+	}
+	WriteReport(TEXT("assets"));
 	BeginTimedSuites();
 }
 

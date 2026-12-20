@@ -39,5 +39,6 @@ void TicketHallRoom::Layout(const RoomLayoutInfo& info) {
 	CeilingSign(p, "SignHang_Ticket", p.W * 0.5f, p.D * 0.45f, 180);
 	p.Grid({ 3.2f, p.W - 3.2f, 3.2f, y - 5.4f }, { "WaitSeatDouble" }, 0, 1.6f, 2.4f, 12);
 	FinishRoom(p, { true, true, true, false, true, true });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

@@ -14,7 +14,7 @@
 - 网格是自己建的`/Game/Asset/Item/Mesh/SM_Item_Burger`，`meshScale=1.5`。
 - `GetName()`必须全局唯一：`GetType()`+id现拼，计数器存档见`Dependence/common/mod.md`。
 
-- **网格**(2026-11-26)：`meshPath = /Game/Asset/Item/Mesh/SM_Item_Burger`(自己建的汉堡)，`meshScale = 1.5`。之前没填，掉在地上是1米的占位方块。
+- **网格**(2026-11-26)：`assetPath = /Game/Asset/Item/Mesh/SM_Item_Burger`(自己建的汉堡)，`meshScale = 1.5`。之前没填，掉在地上是1米的占位方块。
 - **"捡起"选项**(2026-11-26)：脚本加了`ready`(`game_start`时`add_option`"捡起")和`pick`(`pick_asset`)两个里程碑，汉堡在地上时(丢出去的、仓库里摆着的)玩家走近就能捡。
 
 ## 参数

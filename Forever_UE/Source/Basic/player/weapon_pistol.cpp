@@ -28,7 +28,7 @@ void PistolWeapon::SetProperty() {
 	reloadDuration = 2.f;
 
 	// 武器模型：自己建的静态网格(Tools/Internal/Props/fam_weapon.py)，带瞄具和sight/muzzle/grip插槽，见weapon_mod.h/ForeverWeaponVisualComponent.md。
-	firstPersonMeshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Pistol.SM_Weapon_Pistol";
+	assetPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Pistol.SM_Weapon_Pistol";
 
 	// 模型是真实尺寸(长20cm)，不缩放。
 	modelScale = 1.f;

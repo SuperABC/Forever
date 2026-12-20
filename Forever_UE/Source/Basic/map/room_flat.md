@@ -31,6 +31,10 @@ Room域的默认实现。`SetProperty()`里按类型声明房间的功能属性(
 - **墙上的东西**(2026-12-16)：家具排完以后借共用布局库(`room_furnish.md`)挂空调、窗帘(窗两侧，不挡窗)和挂画，已摆的家具用`Planner::Occupy`登记进去避让。
 - **局限**：没有隔墙(开放式摆放)；家具碰撞存在网格资产里(见`Forever/Element/FurnitureCollision.md`)；市民寻路不感知家具；预览页只是俯视方块，真实观感要进游戏看。
 
+## 灯(2026-12-20)
+
+天花板中间一盏住宅吸顶灯`Lamp_Home`，长边超过短边2倍的户型两盏(`furnish::Planner::HangLamps`)。重写`GetLightBrightness`：午夜到早上6点关灯，玩家在屋里就留着；其余时间按默认(天黑且有人就亮)。
+
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/room_mod.h`(`RoomMod`基类)、`room_furniture_catalog.h`(生成的尺寸表)、`common/random.h`。

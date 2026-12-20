@@ -46,8 +46,7 @@ Zone* Door::GetZone() const { return zone; }
 Building* Door::GetBuilding() const { return building; }
 Room* Door::GetRoom() const { return room; }
 
-const string& Door::GetMesh() const { return spec.mesh; }
-const string& Door::GetAnimClass() const { return spec.animClass; }
+const string& Door::GetBlueprintPath() const { return spec.blueprintPath; }
 float Door::GetOpenSeconds() const { return spec.openSeconds; }
 float Door::GetWidthScale() const { return spec.widthScale; }
 float Door::GetHeightScale() const { return spec.heightScale; }
@@ -107,6 +106,6 @@ const DoorSpec* ResolveDoorSpec(const unordered_map<string, DoorSpec>& doorSpecs
 	if (tag.empty()) return nullptr;
 	auto it = doorSpecs.find(tag);
 	if (it == doorSpecs.end()) return nullptr;
-	if (it->second.mesh.empty()) return nullptr;
+	if (it->second.blueprintPath.empty()) return nullptr;
 	return &it->second;
 }

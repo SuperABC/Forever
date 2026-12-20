@@ -432,6 +432,8 @@ public:
 	const std::vector<DecorationInstance>& GetDecorations() const;
 	// 窗洞里的窗(mod->windowSpecs按标签解析)，BuildWindows算好世界摆位和缩放，UE层跟外壳一起建、一直显示。
 	const std::vector<DecorationInstance>& GetWindowInstances() const { return windowInstances; }
+	// 第index扇窗(GetWindowInstances的下标)属于哪个房间，走廊的窗返回nullptr。房间的灯亮着时窗户也亮。
+	Room* GetWindowRoom(size_t index) const;
 
 	// mod声明式字段在Layout()时拷贝下来的快照——UE层/Traffic读这几份，不直接读mod：读档时mod是
 	// 重新创建的空实例(Layout不会再跑，见map.md)，mod->floors/elevators/stationMod都是空的。
@@ -596,6 +598,7 @@ private:
 	std::string gapMaterialPath;
 	std::vector<DecorationInstance> decorations;
 	std::vector<DecorationInstance> windowInstances;
+	std::vector<int> windowRooms; // 和windowInstances一一对应，rooms的下标，-1=走廊
 	// mod->floors/elevators/stationMod的快照，见GetFloorSpec注释。
 	std::unordered_map<int, FloorLayoutSpec> floorSpecs;
 	std::vector<ElevatorSpec> elevators;

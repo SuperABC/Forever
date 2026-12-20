@@ -47,5 +47,6 @@ void StallRoom::Layout(const RoomLayoutInfo& info) {
 	for (float x : { 1.6f, p.W - 1.6f }) p.Table("FoldTableSmall", { "PlasticStool" }, x, p.D * 0.55f, 0, 1, true);
 	p.HangAny({ Wall::Far }, "MenuBoard", 2.65f);
 	p.Corner("TrashBin_A");
+	p.HangLamps("Lamp_Shop");
 	p.Commit(*this);
 }

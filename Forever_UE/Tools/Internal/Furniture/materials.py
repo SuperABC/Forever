@@ -2,6 +2,7 @@
 #   BaseColor = T_D / mean * tint (mean只对中性套有意义，自带颜色的套mean=1，tint是乘色)
 #   Roughness = ORM.g * rough + rough_add,  Metallic = ORM.b
 # normal=法线强度(默认1)，wear=棱边磨损的强度(顶点色G)，emissive=自发光倍数，glass=不透明度(抖动镂空，仍走Nanite)。
+# lamp=房间灯的灯罩，值是亮到1时的亮度(尼特)：主材质 M_RoomLamp，实际亮度再乘逐实例数据0(房间灯光组件写)。
 # atlas=True的直接用图集UV，不平铺。
 
 
@@ -91,6 +92,9 @@ for _n in ("Goods", "Books", "Posters", "Signs"):
 mat("Screen", "Screens", atlas=True, rough=0.12, emissive=1.0)
 mat("LightPanel", "Gloss", "fff4de", emissive=2.5)
 mat("LightCool", "Gloss", "e6f2ff", emissive=2.5)
+mat("LampGlowWarm", "Gloss", "ffdfb4", lamp=700.0, emissive=2.5)
+mat("LampGlowNeutral", "Gloss", "fff0dc", lamp=1400.0, emissive=2.5)
+mat("LampGlowCool", "Gloss", "eaf3ff", lamp=700.0, emissive=2.5)
 mat("LampShade", "Linen", "f2e2bd", emissive=0.25)
 mat("LedGreen", "Gloss", "28e070", emissive=2.0)
 mat("LedRed", "Gloss", "f02a20", emissive=2.0)

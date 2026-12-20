@@ -10,12 +10,11 @@
 
 // ---------------------------------------------------------------- 门
 
-// 一扇门的外观/交互描述,mesh为空=只是门洞不放门,见feature.md。
-// 门是骨骼动画：Forever层只把"开合度"(0=全关,1=全开)喂给动画蓝图,模型怎么动完全由骨骼网格+动画蓝图决定。
+// 一扇门的外观/交互描述,blueprintPath为空=只是门洞不放门,见feature.md。
+// 门是一个蓝图Actor：主程序只给出"开合度"(0=全关,1=全开),模型怎么动由蓝图决定(骨骼动画，或自己移动网格)。
 struct DoorSpec {
 	// ---- 外观 ----
-	std::string mesh;                         // 门的骨骼网格资产软路径(含门框，会动的部分绑在骨上)；空=只是门洞，不放门
-	std::string animClass;                    // 动画蓝图类软路径(…_C，父类是UDoorAnimInstance)；空=用基类，门不动
+	std::string blueprintPath;                // 门的蓝图类软路径，父类必须是ADoorElement；空=只是门洞，不放门
 
 	// ---- 交互 ----
 	std::string name;                         // 门名；非空才创建Script，见door.h"Script"一节
@@ -47,14 +46,15 @@ struct DoorSpec {
 
 // ---------------------------------------------------------------- 植被
 
-// 植被请求:mod只描述位置/数量/mesh/基础缩放,展开由Core的Vegetation统一做;
+// 植被请求:mod只描述位置/数量/资产(assetPath+animPath，见common/mod.md"资产路径规则")/基础缩放,展开由Core的Vegetation统一做;
 // 坐标参考系由宿主决定,详见feature.md"植被"一节。
 
 // 单棵树：种在position处。
 struct TreeSingleSpec {
 	PointParams position{};
 	float scale = 1.f;
-	std::string meshPath;
+	std::string assetPath;
+	std::string animPath;
 };
 
 // 一排树：沿from->to均匀种num棵(含两端，num==1时种在中点)。
@@ -63,7 +63,8 @@ struct TreeLineSpec {
 	PointParams to{};
 	int num = 0;
 	float scale = 1.f;
-	std::string meshPath;
+	std::string assetPath;
+	std::string animPath;
 };
 
 // 一片树：from/to是一个矩形的两个对角，在矩形内均匀随机种num棵。矩形沿宿主参考系的轴向，
@@ -73,18 +74,19 @@ struct TreeAreaSpec {
 	PointParams to{};
 	int num = 0;
 	float scale = 1.f;
-	std::string meshPath;
+	std::string assetPath;
+	std::string animPath;
 };
 
-// 三种请求的统一存储,RoadnetMod/ZoneMod/BuildingMod各持有一份(成员trees)。num<=0或meshPath为空的请求直接忽略。
+// 三种请求的统一存储,RoadnetMod/ZoneMod/BuildingMod各持有一份(成员trees)。num<=0或assetPath为空的请求直接忽略。
 struct TreeRequests {
 	std::vector<TreeSingleSpec> singles;
 	std::vector<TreeLineSpec> lines;
 	std::vector<TreeAreaSpec> areas;
 
-	void AddSingle(const PointParams& position, float scale, const std::string& meshPath);
-	void AddLine(const PointParams& from, const PointParams& to, int num, float scale, const std::string& meshPath);
-	void AddArea(const PointParams& from, const PointParams& to, int num, float scale, const std::string& meshPath);
+	void AddSingle(const PointParams& position, float scale, const std::string& assetPath, const std::string& animPath = "");
+	void AddLine(const PointParams& from, const PointParams& to, int num, float scale, const std::string& assetPath, const std::string& animPath = "");
+	void AddArea(const PointParams& from, const PointParams& to, int num, float scale, const std::string& assetPath, const std::string& animPath = "");
 };
 
 // ---------------------------------------------------------------- 路灯
@@ -142,22 +144,24 @@ struct WindowSpec {
 // ---------------------------------------------------------------- 建筑自定义模型
 
 // 建筑mod放置的一个模型(BuildingMod::AddDecoration记录),位置/yaw按face=2定义,
-// 详见feature.md"建筑自定义模型"一节。animationPath非空时meshPath是骨骼网格，循环播放这段动画。
+// 详见feature.md"建筑自定义模型"一节。
+// 本文件里成对出现的assetPath/animPath都按同一套规则(common/mod.md"资产路径规则")：assetPath可以是静态网格、骨骼网格
+// 或任意Actor蓝图，按加载出来的实际类型处理；animPath只对骨骼网格有用(动画序列=循环播放，动画蓝图=跑动画蓝图)，空=静止。
 struct DecorationSpec {
-	std::string meshPath;                        // StaticMesh资产软路径；animationPath非空时是SkeletalMesh
+	std::string assetPath;                       // 静态网格/骨骼网格/Actor蓝图
 	PointParams position{ 0.5f, 0.f, 0.5f, 0.f }; // 楼体局部(xRatio,xOffset,yRatio,yOffset)，和.layout模板PointParams同一套约定，默认楼体中心
 	float z = 0.f;                               // 离地高度(地图单位)
 	float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f; // 资产原尺寸的倍数(不做包围盒拟合)
 	float yaw = 0.f, pitch = 0.f, roll = 0.f;    // 度；yaw按face=2定义，会叠加朝向和建筑旋转
-	std::string animationPath;                   // 动画序列软路径，空=静态模型；非空=骨骼网格循环播放(随机起始时间)
-	bool outdoor = false;                        // 室外常驻的静态摆件(花坛、长椅)：不随近处LOD拆掉，远处也看得见；只对静态模型有效
+	std::string animPath;                        // 骨骼网格的动画，空=静止
+	bool outdoor = false;                        // 室外常驻的摆件(花坛、长椅)：不随近处LOD拆掉，远处也看得见；只对静态网格有效
 };
 
 // DecorationSpec换算后的世界摆位(Core算好,UE层只读):x/y/z地图单位,yaw弧度(已叠加朝向和宿主旋转),
 // pitch/roll度。建筑和园区共用。
 struct DecorationInstance {
-	std::string meshPath;
-	std::string animationPath;                   // 同DecorationSpec，空=静态模型
+	std::string assetPath;
+	std::string animPath;
 	bool outdoor = false;                        // 同DecorationSpec
 	float x = 0.f, y = 0.f, z = 0.f;
 	float yaw = 0.f;
@@ -170,7 +174,8 @@ struct DecorationInstance {
 // 换算)，z是离这一层地板的高度(地图单位)。fixtureType非空=固定物品(同RoomFixtureSpec：没有AssetMod，带选项检测盒和脚本，
 // 比如能睡的床)，空=纯家具。详见feature.md"建筑摆进房间的家具"。
 struct BuildingFurnitureSpec {
-	std::string meshPath;                            // StaticMesh资产软路径；网格原点在底面中心、+X朝正面
+	std::string assetPath;                           // 静态网格/骨骼网格/Actor蓝图；原点在底面中心、+X朝正面
+	std::string animPath;                            // 骨骼网格的动画，空=静止
 	PointParams position{ 0.5f, 0.f, 0.5f, 0.f };    // 楼体局部(xRatio,xOffset,yRatio,yOffset)，同DecorationSpec
 	float z = 0.f;                                   // 离这一层地板的高度(地图单位)
 	float yaw = 0.f;                                 // 度，按face=2定义：0=朝东(+x)，90=朝南(+y)
@@ -219,7 +224,8 @@ struct RoomLayoutInfo {
 // 房间mod放置的一件家具(RoomMod::AddFurniture记录)，位置是房间局部系(米，原点在房间角上)，
 // 和DecorationSpec不同，不需要考虑朝向：Core按房间朝向换算成DecorationInstance。
 struct FurnitureSpec {
-	std::string meshPath;                           // StaticMesh资产软路径
+	std::string assetPath;                          // 静态网格/骨骼网格/Actor蓝图
+	std::string animPath;                           // 骨骼网格的动画，空=静止
 	float u = 0.f, v = 0.f;                         // 家具原点(资产原点，通常是底面中心)在房间局部系的位置(米)
 	float z = 0.f;                                  // 离地板高度(米)
 	float yaw = 0.f;                                // 度，0=朝正面(+v)
@@ -237,12 +243,13 @@ struct RoomAssetSpec {
 	float yaw = 0.f;
 };
 
-// 房间mod在自己房间里放的一件固定物品(RoomMod::PlaceFixture记录)：没有AssetMod，只有一个显示用的网格、
-// 一个弹选项用的检测盒(UE层按网格包围盒外扩)和一组脚本描述；不能移动、不做物理模拟，但像家具一样挡人。
+// 房间mod在自己房间里放的一件固定物品(RoomMod::PlaceFixture记录)：没有AssetMod，只有一个显示用的模型、
+// 一个弹选项用的检测盒(UE层按模型包围盒外扩)和一组脚本描述；不能移动、不做物理模拟，但像家具一样挡人。
 // 坐标约定和FurnitureSpec完全一样；网格原点在底面中心、+X朝正面。
 struct RoomFixtureSpec {
 	std::string type;      // 这类固定物品叫什么(比如"bed")，脚本里的$$self.type，也用来拼名字
-	std::string meshPath;  // StaticMesh资产软路径
+	std::string assetPath; // 静态网格/骨骼网格/Actor蓝图
+	std::string animPath;  // 骨骼网格的动画，空=静止
 	float u = 0.f, v = 0.f;
 	float z = 0.f;
 	float yaw = 0.f;

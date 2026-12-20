@@ -54,5 +54,6 @@ void LuxuryClothingRoom::Layout(const RoomLayoutInfo& info) {
 	p.Any({ Wall::Near, Wall::Left, Wall::Right }, "Sofa2_A");
 	p.Scatter({ 2.5f, p.W - 2.5f, 3.f, p.D - 3.f }, { "ShopBench" }, 2, { 0, 90 });
 	FinishRoom(p, { true, false, true, true, false, false });
+	p.HangLamps("Lamp_Shop");
 	p.Commit(*this);
 }

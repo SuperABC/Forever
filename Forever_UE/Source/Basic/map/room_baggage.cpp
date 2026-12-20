@@ -36,5 +36,6 @@ void BaggageRoom::Layout(const RoomLayoutInfo& info) {
 	p.HangAny({ Wall::Left, Wall::Right, Wall::Far }, "WallBoardFlight", 2.1f);
 	CeilingSign(p, "SignHang_Baggage", p.W * 0.5f, p.D * 0.5f, 0);
 	FinishRoom(p, { true, true, false, false, true, true });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

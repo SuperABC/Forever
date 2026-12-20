@@ -70,5 +70,6 @@ void BurgerFactoryRoom::Layout(const RoomLayoutInfo& info) {
 	p.Scatter({ 3.f, p.W - 3.f, 3.f, p.D - 3.f }, { "Forklift", "HandPallet" }, 2, { 0, 90, 180 }, 60);
 	for (int i = 0; i < 2; i++) p.Any({ Wall::Near, Wall::Left, Wall::Right }, "ExtinguisherBox");
 	FinishRoom(p, { false, true, false, false, true, false });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

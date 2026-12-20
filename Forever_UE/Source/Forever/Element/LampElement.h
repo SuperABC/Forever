@@ -50,7 +50,7 @@ struct FLampLightSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FRotator relativeRotation = FRotator(-90.0, 0.0, 0.0);
 
-	// 是否投影。路灯数量多，默认关。
+	// 是否投影。路灯数量多，默认关；房间灯要开，不然光会穿墙穿楼板。
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool castShadows = false;
 };
@@ -91,7 +91,8 @@ struct FLampMeshSettings
 	bool hasCollision = true;
 };
 
-// 路灯的基类Actor：每盏灯一个实例，由UForeverLampFrameworkComponent生成并按昼夜、距离驱动。
+// 灯的基类Actor。路灯：每盏灯一个实例，由UForeverLampFrameworkComponent生成并按昼夜、距离驱动。
+// 房间灯(当家具摆在房间里)：只借蓝图里的网格和lights参数，不生成实例，见ForeverRoomLightFrameworkComponent.md。
 // 近处用真实光源、远处用光斑Decal，详见LampElement.md。
 UCLASS()
 class FOREVER_API ALampElement : public AActor
@@ -118,6 +119,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Lamp")
 	bool IsNear() const { return bNear; }
+
+	// 按一条光源参数建一个光源组件(归owner、挂在它的根上，还没注册)。路灯和房间灯(UForeverRoomLightFrameworkComponent)共用。
+	static ULightComponent* CreateLight(AActor* owner, const FLampLightSettings& settings);
+	const TArray<FLampLightSettings>& GetLightSettings() const { return lights; }
 
 	// 灯杆网格的共享ISM参数，框架组件按这种灯的蓝图类读取。
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Lamp|Mesh")

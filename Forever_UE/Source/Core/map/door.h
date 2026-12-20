@@ -17,7 +17,7 @@ enum DOOR_KIND_TYPE : int { DOOR_KIND_ZONE, DOOR_KIND_BUILDING, DOOR_KIND_ROOM }
 // Map::CreateDoor按这个顺序转换。
 enum DOOR_ACCESS_TYPE : int { DOOR_ACCESS_OPEN, DOOR_ACCESS_OWNER, DOOR_ACCESS_LOCKED };
 
-// 一扇真正放了门扇的门的运行期实体(mesh为空的纯门洞不会创建)，外观/开关方式来自创建时的DoorSpec快照，设计见door.md
+// 一扇真正放了门扇的门的运行期实体(blueprintPath为空的纯门洞不会创建)，外观/开关方式来自创建时的DoorSpec快照，设计见door.md
 class Door {
 	// 存档：MapSaveCodec直接读写私有字段(map.md)。
 	friend class MapSaveCodec;
@@ -41,8 +41,7 @@ public:
 	Building* GetBuilding() const;
 	Room* GetRoom() const;
 
-	const std::string& GetMesh() const;           // 一定非空(为空的根本不会创建Door)
-	const std::string& GetAnimClass() const;      // 动画蓝图类路径，可为空
+	const std::string& GetBlueprintPath() const;  // 一定非空(为空的根本不会创建Door)
 	float GetOpenSeconds() const;
 	float GetWidthScale() const;                  // 见DoorSpec::widthScale/heightScale/thicknessFollowsHeight
 	float GetHeightScale() const;
@@ -94,6 +93,6 @@ private:
 	std::vector<std::string> options;
 };
 
-// 建筑门/房间门的放置判定：tag为空/查不到/mesh为空返回nullptr(只是门洞)。园区门不走这个函数，见zone.cpp
+// 建筑门/房间门的放置判定：tag为空/查不到/blueprintPath为空返回nullptr(只是门洞)。园区门不走这个函数，见zone.cpp
 const DoorSpec* ResolveDoorSpec(const std::unordered_map<std::string, DoorSpec>& doorSpecs,
 	const std::string& tag);

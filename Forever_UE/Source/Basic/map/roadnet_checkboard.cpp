@@ -206,7 +206,7 @@ void CheckboardRoadnet::DistributeRoadnet(int width, int height,
 	auto addRoad = [&](const string& name, const Node& n1, const Node& n2, float startSlope = 0.f, float endSlope = 0.f) {
 		bool n1Tunnel = n1.GetZ() < 0.f;
 		bool n2Tunnel = n2.GetZ() < 0.f;
-		const string meshPath = meshPathFor(false);
+		const string assetPath = meshPathFor(false);
 		const string tunnelMeshPath = meshPathFor(true);
 
 		if (n1Tunnel != n2Tunnel) {
@@ -223,14 +223,14 @@ void CheckboardRoadnet::DistributeRoadnet(int width, int height,
 			Node splitNode = noLevelPart ? tunnelNode
 				: Node("roadnet", groundNode.GetX() + ux * TUNNEL_HATCH_LENGTH, groundNode.GetY() + uy * TUNNEL_HATCH_LENGTH, tunnelNode.GetZ());
 
-			roads.emplace_back(name, groundNode, flatNode, meshPath, meshUnit);
+			roads.emplace_back(name, groundNode, flatNode, assetPath, meshUnit);
 			plantable.push_back(0); // 行道树/路灯只放在平地/贴合的路上；隧道口(挖洞)段和隧道内的段不放
 			addControls(roads.back(), groundNode, flatNode);
 			configureLanes(roads.back());
 			setSidewalkFree(roads.back());
 			AddTunnelHatch(&roads.back(), 0.f, 1.f, roads.back().GetTotalWidth());
 
-			roads.emplace_back(name, flatNode, splitNode, meshPath, meshUnit);
+			roads.emplace_back(name, flatNode, splitNode, assetPath, meshUnit);
 			plantable.push_back(0);
 			addControls(roads.back(), flatNode, splitNode);
 			configureLanes(roads.back());
@@ -246,7 +246,7 @@ void CheckboardRoadnet::DistributeRoadnet(int width, int height,
 			return;
 		}
 
-		roads.emplace_back(name, n1, n2, (n1Tunnel && n2Tunnel) ? tunnelMeshPath : meshPath, meshUnit);
+		roads.emplace_back(name, n1, n2, (n1Tunnel && n2Tunnel) ? tunnelMeshPath : assetPath, meshUnit);
 		plantable.push_back((n1Tunnel && n2Tunnel) ? 0 : 1);
 		bool level = fabsf(n1.GetZ() - n2.GetZ()) < 1e-4f && fabsf(startSlope) < 1e-6f && fabsf(endSlope) < 1e-6f;
 		if (!level) addControls(roads.back(), n1, n2, startSlope, endSlope);

@@ -4,6 +4,9 @@
 #include "GameFramework/Actor.h"
 #include <string>
 
+#include "Element/ModProp.h"
+#include "Mod/ModAssetSubsystem.h"
+
 #include "AssetElement.generated.h"
 
 class UStaticMeshComponent;
@@ -30,10 +33,12 @@ public:
 
 	Asset* GetAsset() const { return asset; }
 
-	// 按AssetMod::meshPath加载网格：路径为空返回nullptr(调用方沿用Cube占位)；路径非空但加载
-	// 失败(比如项目球体还没复制进Content)时打Warning并回退引擎自带的球体。投掷预览模型也
-	// 用这个函数，保证和掉落物同一份网格。
-	static UStaticMesh* LoadAssetMesh(const std::string& meshPath);
+	// 按AssetMod::assetPath/animPath加载模型(静态网格/骨骼网格/Actor)：路径为空返回默认Cube占位；路径非空但加载失败时
+	// 打Warning并回退引擎自带的球体，所以返回值总是有效的。投掷预览模型也用这个函数，保证和掉落物同一个模型。
+	static FModAsset LoadModel(const UObject* context, const std::string& assetPath, const std::string& animPath);
+	// 普通物品生成时Actor的变换。静态网格就是原样(Actor的根是网格本身)；骨骼网格和Actor的根是一个和包围盒一样大的方块，
+	// 所以缩放是盒子大小、位置要从模型原点挪到盒子中心。modelTransform=模型原点处的变换(缩放=物品缩放)。
+	static FTransform MakeBodyTransform(const UObject* context, const FModAsset& model, const FTransform& modelTransform);
 
 	// 加载界面预热：用这个网格临时生成一个物品实体(不Init，没有Asset)再立刻销毁，把组件注册/物理体创建的一次性开销
 	// 摊到加载界面(同UForeverTrafficFrameworkComponent::WarmVehicleClasses)。mesh为空用默认Cube。
@@ -85,6 +90,11 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> mesh;
+
+	// 骨骼网格/Actor的物品：mesh是看不见的方块(管物理和碰撞)，看得见的是这个，挂在mesh上。
+	void SetupModel();
+	FModAsset model;
+	FModProp visual;
 
 	Asset* asset = nullptr; // 非owning，见类注释
 };

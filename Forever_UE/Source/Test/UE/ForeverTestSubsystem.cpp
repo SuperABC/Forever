@@ -22,6 +22,17 @@
 #include "UnrealClient.h"
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Element/DoorElement.h"
+#include "Element/AssetElement.h"
+#include "Mod/ModAssetSubsystem.h"
+#include "Animation/SkeletalMeshActor.h"
+#include "Framework/ForeverAssetFrameworkComponent.h"
+#include "Framework/ForeverPropFrameworkComponent.h"
+#include "Framework/ForeverStoryFrameworkComponent.h"
+#include "map/door.h"
+#include "player/asset.h"
+#include "player/asset_factory.h"
+#include "player/asset_mod.h"
 #include "Framework/ForeverLampFrameworkComponent.h"
 #include "map/geometry.h"
 #include "traffic/junction.h"
@@ -243,6 +254,9 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 	case EPhase::StreamRun:
 		TickStreaming();
 		break;
+	case EPhase::AssetsRun:
+		TickAssets();
+		break;
 	case EPhase::SaveLoadSave:
 		RunSaveLoadSave();
 		break;
@@ -294,6 +308,9 @@ void UForeverTestSubsystem::BeginTimedSuites()
 	}
 	else if (WantSuite(TEXT("streaming")) && !bStreamDone) {
 		BeginStreaming();
+	}
+	else if (WantSuite(TEXT("assets")) && !bAssetsDone) {
+		BeginAssets();
 	}
 	else if (WantSuite(TEXT("detour")) && !bDetourDone) {
 		BeginDetour();

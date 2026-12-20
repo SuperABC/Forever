@@ -30,7 +30,7 @@ void RpgWeapon::SetProperty() {
 
 	// 发射器是空的(火箭弹是开火时才出现的独立Actor)。模型是自己建的(Forever_UE/Tools/Internal/Props/fam_weapon.py)：原点在筒尾轴线上、
 	// 筒口朝+X，左侧带光学瞄具和折叠机械瞄具，网格上有sight/muzzle/grip三个插槽。资产在Sample插件里(/Sample/Model)，外部mod的武器验证用。
-	firstPersonMeshPath = "/Sample/Model/Mesh/SM_Weapon_Rpg.SM_Weapon_Rpg";
+	assetPath = "/Sample/Model/Mesh/SM_Weapon_Rpg.SM_Weapon_Rpg";
 
 	// 3D变换：缩放和枪口位置按实测模型尺寸估(见weapon_rpg.md)，挂载偏移先沿用步枪，后面再调。
 	modelScale = 1.f;

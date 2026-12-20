@@ -45,5 +45,6 @@ void PhoneRoom::Layout(const RoomLayoutInfo& info) {
 	p.Grid({ 3.f, p.W - 3.f, 4.f, p.D - 3.6f }, { "PhoneTable" }, 90, 2.0f, 1.4f);
 	p.HangAny({ Wall::Left }, "WallArt_C", 1.9f);
 	FinishRoom(p, { true, true, true, false, true, false });
+	p.HangLamps("Lamp_Shop");
 	p.Commit(*this);
 }

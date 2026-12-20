@@ -26,7 +26,7 @@ void RifleWeapon::SetProperty() {
 	magazineCapacity = 30;
 	reloadDuration = 1.5f;
 
-	firstPersonMeshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Rifle.SM_Weapon_Rifle";
+	assetPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Rifle.SM_Weapon_Rifle";
 
 	// 模型是真实尺寸(长90cm)，不缩放。
 	modelScale = 1.f;

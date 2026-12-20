@@ -9,7 +9,7 @@
 - **没有`Fire()`/`ApplyRecoil()`这类虚方法**：开火/命中判定整个放在Forever层的`UForeverWeaponComponent`里，直接读这些字段计算，不需要`WeaponMod`反过来调用UE接口。伤害不在`WeaponMod`里：开火后每颗弹丸向武器自己的脚本发`weapon_fire`事件，特效和伤害由脚本的`spawn_effect`/`single_damage`等Change完成。`scriptModName`/`milestoneNames`指定武器脚本(同`AssetMod`)，都空则没有脚本、开火事件不发。
 - **`SetProperty()`两段式**：具体子类在这里填字段，不在构造函数里赋值；调用点在Core层`Weapon::Weapon()`构造函数里，创建完实例后立刻调一次。
 - **武器和`Asset`背包系统靠"同一个id字符串"桥接**，不靠字段关联：`WeaponMod`自己不持有assetId，见`Core/player/player.h`的`ActivateShoulderWeapon()`/`Core/player/asset.md`。
-- **资产引用**：`firstPersonMeshPath`是UE软路径，以`_C`结尾=整件武器的Actor Blueprint类，否则=单个StaticMesh；留空=没有模型，开火/伤害/换弹逻辑不受影响。
+- **资产引用**：`assetPath`(+`animPath`)是静态网格、骨骼网格或Actor蓝图(整件武器，见`common/mod.md`"资产路径规则")；留空=没有模型，开火/伤害/换弹逻辑不受影响。
 - **挂载和锚点**(两个锚点都是枪托，模型原点在枪托/握把附近，+X朝前)：`attachOffset*`是瞄准时枪托相对基础位置(`Core/player/weapon.cpp`的`kAimBase*`)的偏移；`backOffset*`是背枪时相对基础位置(`kBackBase*`)的偏移，写的是右肩，左肩自动把Y取反；`modelScale`是模型缩放；`anchorOffset*`是"枪托"在模型自己坐标系里的位置(缩放后，默认0=模型原点)；`muzzleOffset*`是枪口在模型坐标系里的位置，开火弹道debugLine从这里画出。
 - **射击参数**：`fireRate`(最小开火间隔，秒)/`fullAuto`/`maxRange`/`baseSpread`(散射半角，度，圆锥内随机)。
 - **弹药**：`magazineCapacity`/`reloadDuration`/`ammoType`(换弹时从Player背包按这个type扣备弹，`Player::ConsumeByType`)。

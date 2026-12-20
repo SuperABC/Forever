@@ -20,6 +20,6 @@ void RifleWeaponAsset::SetProperty() {
 	weaponType = "weapon_rifle";
 	milestoneNames = { "asset_test" }; // 测试脚本：捡起/获得/扣除/丢弃选项，见Resource/Story/asset_test.script
 	// 掉在地上/摆在房间里时显示的网格：武器自己的模型(真实尺寸)。
-	meshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Rifle.SM_Weapon_Rifle";
+	assetPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Rifle.SM_Weapon_Rifle";
 	meshScale = 1.f;
 }

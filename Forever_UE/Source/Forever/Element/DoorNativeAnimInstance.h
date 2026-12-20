@@ -35,7 +35,7 @@ private:
 	float MaxAngle = 90.f;
 };
 
-// 不需要动画蓝图的门动画：DoorSpec::animClass 写 "/Script/Forever.DoorNativeAnimInstance"。
+// 不需要动画蓝图的门动画：门蓝图的DoorMesh选它(DoorNativeAnimInstance)。
 // 骨骼名以 leaf 开头的是平开门扇(单开一根 leaf，双开 leaf_l、leaf_r)，名叫 panel 的是上掀门板。
 UCLASS(transient)
 class FOREVER_API UDoorNativeAnimInstance : public UDoorAnimInstance

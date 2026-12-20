@@ -177,7 +177,7 @@ public:
 	void AssignParking(int level, int slot, const ParkingSlotSpec& spec);
 
 	// 往第level层第slot个single槽位的房间里直接摆一件家具/固定物品(户型固定的建筑自己摆，不经房间mod的Layout)，
-	// 位置是楼体局部坐标、按face=2定义，见feature.h的BuildingFurnitureSpec。meshPath为空忽略；槽位上没有房间的那几件被跳过。
+	// 位置是楼体局部坐标、按face=2定义，见feature.h的BuildingFurnitureSpec。assetPath为空忽略；槽位上没有房间的那几件被跳过。
 	void AssignFurniture(int level, int slot, const BuildingFurnitureSpec& spec);
 
 	// 声明一台电梯(轿厢+门口),同一口井可声明多台(楼层范围不能重叠,重叠的后一条被跳过)。
@@ -221,11 +221,11 @@ public:
 	std::unordered_map<std::string, DoorSpec> doorSpecs;
 
 	// 在LayoutTrees里提交树请求(记进trees),参考系见building_mod.md。
-	void AddTreeSingle(const PointParams& position, float scale, const std::string& meshPath);
+	void AddTreeSingle(const PointParams& position, float scale, const std::string& assetPath, const std::string& animPath = "");
 	void AddTreeLine(const PointParams& from, const PointParams& to, int num, float scale,
-		const std::string& meshPath);
+		const std::string& assetPath, const std::string& animPath = "");
 	void AddTreeArea(const PointParams& from, const PointParams& to, int num, float scale,
-		const std::string& meshPath);
+		const std::string& assetPath, const std::string& animPath = "");
 	TreeRequests trees;
 
 	// 放一个自定义StaticMesh(如成品建筑模型),在Layout()里调用,见feature.h的DecorationSpec。

@@ -106,15 +106,15 @@ private:
 		std::string type;
 		int count = 0;
 		std::string display; // Asset::GetDisplayName()，投掷列表显示用
-		std::string meshPath;
+		std::string assetPath;
+		std::string animPath;
 		float meshScale = 1.f;
 	};
 	std::vector<FThrowableEntry> entries;
 
-	// 瞄准时显示在投掷起点的模型(用资产自己的meshPath/meshScale)。
-	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> previewMesh;
-	std::string previewMeshPath; // 当前previewMesh已经设成了哪个路径，避免每帧重复加载
+	// 瞄准时显示在投掷起点的模型(用资产自己的assetPath/animPath/meshScale)，关掉碰撞，每帧挪到起点。
+	TWeakObjectPtr<AActor> previewActor;
+	std::string previewKey; // 当前previewActor是哪个模型，避免每帧重建
 
 	// 预览曲线：朝向摄像机的平面带(程序化网格)，每帧重建。
 	UPROPERTY()

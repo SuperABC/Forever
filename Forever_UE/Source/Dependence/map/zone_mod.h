@@ -107,11 +107,11 @@ public:
 		const std::unordered_map<int, Road*>& boundaryRoads) {}
 
 	// 在LayoutTrees里提交树请求(记进trees),参考系是园区quad、按朝北写,见zone_mod.md。
-	void AddTreeSingle(const PointParams& position, float scale, const std::string& meshPath);
+	void AddTreeSingle(const PointParams& position, float scale, const std::string& assetPath, const std::string& animPath = "");
 	void AddTreeLine(const PointParams& from, const PointParams& to, int num, float scale,
-		const std::string& meshPath);
+		const std::string& assetPath, const std::string& animPath = "");
 	void AddTreeArea(const PointParams& from, const PointParams& to, int num, float scale,
-		const std::string& meshPath);
+		const std::string& assetPath, const std::string& animPath = "");
 	TreeRequests trees;
 
 	// 子类还必须实现static Assign(lots, emit, context)(基类不声明),通过RegisterZone注册,见zone_mod.md。

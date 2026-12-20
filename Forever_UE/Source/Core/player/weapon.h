@@ -32,7 +32,8 @@ public:
 	void EnsureScript();
 	Script* GetScript() const;
 
-	const std::string& GetFirstPersonMeshPath() const;
+	const std::string& GetAssetPath() const;
+	const std::string& GetAnimPath() const;
 	const std::string& GetGripSocketName() const;
 	float GetAttachOffsetX() const;
 	float GetAttachOffsetY() const;
@@ -79,7 +80,8 @@ private:
 	std::string type;
 	Script* script = nullptr;
 
-	std::string firstPersonMeshPath;
+	std::string assetPath;
+	std::string animPath;
 	std::string gripSocketName;
 	float attachOffsetX = 0.f;
 	float attachOffsetY = 0.f;

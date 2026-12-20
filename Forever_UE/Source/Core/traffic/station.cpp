@@ -104,9 +104,14 @@ const string& Station::GetStationType() const {
 	return mod ? mod->stationType : empty;
 }
 
-const string& Station::GetSignMeshPath() const {
+const string& Station::GetSignAnimPath() const {
 	static const string empty;
-	return mod ? mod->signMeshPath : empty;
+	return mod ? mod->signAnimPath : empty;
+}
+
+const string& Station::GetSignAssetPath() const {
+	static const string empty;
+	return mod ? mod->signAssetPath : empty;
 }
 
 Building* Station::GetBuilding() const { return building; }

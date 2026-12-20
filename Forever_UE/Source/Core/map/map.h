@@ -17,6 +17,7 @@
 #include "map/door.h"
 #include "map/vegetation.h"
 #include "map/lamp.h"
+#include "map/room_light.h"
 
 #include "common/handle.h"
 
@@ -482,6 +483,9 @@ public:
 	// 拍平所有building的component，供Society::Init(Society不知道Map/Building)。
 	std::vector<Component*> GetAllComponents() const;
 
+	// 房间灯光，UE层每帧推进(要纬度和玩家所在房间，Map不知道)，见room_light.md。
+	RoomLights& GetRoomLights() { return roomLights; }
+
 	// 空实现：Map域没有每帧逻辑，保持各域统一的Tick形状，见map.md。
 	void Tick(const Time& currentTime, bool crossedDay, RequestHandle* request);
 
@@ -512,6 +516,7 @@ private:
 	mutable std::unordered_map<std::string, TerrainAppearance> terrainAppearances;
 	mutable bool terrainAppearancesBuilt = false;
 
+	RoomLights roomLights;
 	Vegetation vegetation;
 	Lamps lamps;
 

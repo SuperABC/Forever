@@ -9,6 +9,8 @@
 #include "Kismet/GameplayStatics.h"
 
 #include "Element/LampElement.h"
+#include "Mod/ModAssetSubsystem.h"
+#include "common/daylight.h"
 #include "common/utility.h"
 #include "map/map.h"
 
@@ -80,10 +82,8 @@ bool UForeverLampFrameworkComponent::RemoveLamp(int32 lampId) {
 	return true;
 }
 
-void UForeverLampFrameworkComponent::UpdateLamps(const Time& gameTime, float deltaTime) {
-	int hour = gameTime.GetHour();
-	bool night = hour >= onHour || hour < offHour;
-	float target = night ? 1.f : 0.f;
+void UForeverLampFrameworkComponent::UpdateLamps(const Time& gameTime, double latitudeDegrees, float deltaTime) {
+	float target = Daylight::Compute(gameTime, latitudeDegrees).IsNight(Daylight::HourOf(gameTime)) ? 1.f : 0.f;
 	if (target != currentBrightness) {
 		currentBrightness = target;
 		ApplyEmissive(target);
@@ -122,17 +122,7 @@ void UForeverLampFrameworkComponent::UpdateNearFar() {
 }
 
 UClass* UForeverLampFrameworkComponent::GetOrLoadClass(const FString& blueprintPath) {
-	if (TObjectPtr<UClass>* found = classByPath.Find(blueprintPath)) return *found;
-	if (failedPaths.Contains(blueprintPath)) return nullptr;
-
-	UClass* lampClass = LoadClass<ALampElement>(nullptr, *blueprintPath);
-	if (!lampClass) {
-		UE_LOG(LogTemp, Warning, TEXT("UForeverLampFrameworkComponent: failed to load lamp blueprint %s."), *blueprintPath);
-		failedPaths.Add(blueprintPath);
-		return nullptr;
-	}
-	classByPath.Add(blueprintPath, lampClass);
-	return lampClass;
+	return UModAssetSubsystem::LoadClassOf(this, blueprintPath, ALampElement::StaticClass(), TEXT("路灯"));
 }
 
 ALampElement* UForeverLampFrameworkComponent::SpawnLamp(UClass* lampClass, float mapX, float mapY, float yaw) {

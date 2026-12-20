@@ -61,7 +61,7 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
   `param`是每次启动由剧情传入的动态参数（经`Puzzle::SetParam`→`PuzzleMod::SetParam`），跟`config.json` `puzzle_mods`的静态args是两回事，也不进存档（谜题进行中不能存档）。
 - **`ApplyEnterVehicle` / `ApplyBoardVehicle` / `ApplyLeaveVehicle` / `ApplyForceLeave`**：求值载具名后转发给`UForeverTrafficFrameworkComponent`的同名方法（`ApplyForceLeave`的载具名可为空，`bForce=true`）。
 - **`ApplyOpenShop`**：由执行Change的Job脚本反查所属组织，打开商店界面并让它记住该组织（购买时付款给它）。
-- **`ApplySpawnActor`**（`spawn_actor`，2026-11-18；2026-12-10改）：求值蓝图类路径(不含`.`补`_C`)/`position`/`direction`(+X朝向)/`scale`/`speed`/`lifetime`，`SpawnActorDeferred`生成。`Instigator`=触发这次执行的Actor(`GetEventSender()`，是Pawn就用它，否则用它的Instigator)，没有就是玩家当前操控的Pawn。生成后`RegisterActorOwner(actor, context)`登记它属于执行这个Change的脚本；`speed`>0且Actor带`UProjectileMovementComponent`时在`FinishSpawning`之前写`InitialSpeed`；`lifetime`>0时`SetLifeSpan`。加载不到类/位置无效：打Warning跳过。
+- **`ApplySpawnActor`**（`spawn_actor`，2026-11-18；2026-12-10改）：求值`assetPath`/`animPath`(`UModAssetSubsystem`加载；给网格就用引擎的网格Actor，`ModProp::ActorClassOf`/`SetupActor`)/`position`/`direction`(+X朝向)/`scale`/`speed`/`lifetime`，`SpawnActorDeferred`生成。`Instigator`=触发这次执行的Actor(`GetEventSender()`，是Pawn就用它，否则用它的Instigator)，没有就是玩家当前操控的Pawn。生成后`RegisterActorOwner(actor, context)`登记它属于执行这个Change的脚本；`speed`>0且Actor带`UProjectileMovementComponent`时在`FinishSpawning`之前写`InitialSpeed`；`lifetime`>0时`SetLifeSpan`。加载不到类/位置无效：打Warning跳过。
 - **`ApplyPayWage`**：该组织给被操控市民发一笔工资（`Economy::PayWage`，代扣所得税）。玩家有没有真的去上班不影响每日工资结算，这是手动打工额外拿的一份。
 
 ## Dialog展示：排队 + 分支选项

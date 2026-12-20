@@ -7,7 +7,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/GameplayStatics.h"
-#include "Misc/PackageName.h"
+#include "Mod/ModAssetSubsystem.h"
 #include "Player/ForeverExplosionShake.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -72,19 +72,11 @@ AActor* AForeverExplosionEffect::Spawn(UWorld* world, const FVector& location, c
 {
 	if (!world) return nullptr;
 
-	// 路径只写包路径时补上蓝图生成类的名字(<名>_C)。
 	UClass* effectClass = AForeverExplosionEffect::StaticClass();
 	if (!effectClassPath.IsEmpty()) {
-		FString path = effectClassPath;
-		if (!path.Contains(TEXT("."))) {
-			path += TEXT(".") + FPackageName::GetShortName(path) + TEXT("_C");
-		}
 		// 指定了蓝图却加载不到(没装对应mod/plugin)：不生成任何特效(不回退默认爆炸)，只打一条日志。
-		effectClass = LoadClass<AActor>(nullptr, *path);
-		if (!effectClass) {
-			UE_LOG(LogTemp, Warning, TEXT("特效蓝图加载失败，不生成特效: %s"), *path);
-			return nullptr;
-		}
+		effectClass = UModAssetSubsystem::LoadClassOf(world, effectClassPath, AActor::StaticClass(), TEXT("特效"));
+		if (!effectClass) return nullptr;
 	}
 	FVector safeNormal = normal.GetSafeNormal();
 	if (safeNormal.IsNearlyZero()) safeNormal = FVector::UpVector;

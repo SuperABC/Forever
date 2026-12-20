@@ -59,5 +59,6 @@ void OfficeRoom::Layout(const RoomLayoutInfo& info) {
 	}
 	Desks(p, { desk0, desk1, p.D > 7.5f ? 2.8f : 1.6f, p.D - (meeting ? 7.2f : 0.5f) });
 	FinishRoom(p, { true, true, true, true, true, false });
+	p.HangLamps("Lamp_Office");
 	p.Commit(*this);
 }

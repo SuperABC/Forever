@@ -1,14 +1,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/Actor.h"
 
-#include "DoorComponent.generated.h"
+#include "DoorElement.generated.h"
 
 class Door;
 class Citizen;
-class USkeletalMesh;
 class UDoorAnimInstance;
 class UBoxComponent;
 class UPrimitiveComponent;
@@ -33,44 +32,66 @@ private:
 	FBoxSphereBounds doorLocalBounds = FBoxSphereBounds(FVector::ZeroVector, FVector(50.f), 50.f);
 };
 
-// 自动门：骨骼网格门+触发盒+挡板+开合度，绑定Core端Door*，挂在框架Actor上，由UForeverDoorFrameworkComponent按玩家距离流式生成/销毁。门禁判定是Door::CanPass()，这里只负责"谁进触发盒→该不该开→开合度插值→写给动画实例"，
-// 模型怎么动由动画蓝图决定，实现要点见DoorComponent.md。
+// 自动门的基类Actor：触发盒+挡板+开合度，绑定Core端Door*，由UForeverDoorFrameworkComponent按玩家距离流式生成/销毁。
+// mod的门蓝图(DoorSpec::blueprintPath)必须继承它，模型挂在DoorRoot下面，两种做法(可以混用)：
+//   骨骼动画：给自带的DoorMesh选骨骼网格和动画类(父类UDoorAnimInstance)，开合度自动写进动画实例；
+//   自己动：重写事件OnOpenProgressChanged，用开合度移动/转动自己加的网格。
+// 门禁判定是Door::CanPass()，这里只负责"谁进触发盒→该不该开→开合度插值"，实现要点见DoorElement.md。
 UCLASS()
-class FOREVER_API UForeverDoorComponent : public USceneComponent
+class FOREVER_API ADoorElement : public AActor
 {
 	GENERATED_BODY()
 
 public:
-	UForeverDoorComponent();
+	ADoorElement();
 
-	// 绑定Core端Door*，按Door的世界坐标/朝向/外观生成骨骼门/挡板/触发盒。
+	// 这扇门该生成在哪：门洞底边中点，+X沿墙，+Y=墙外法线。
+	static FTransform MakeTransform(const Door& door);
+	// 绑定Core端Door*(生成之后立刻调一次)：按门洞尺寸缩放模型，建挡板和触发盒。
 	void Init(Door* inDoor);
 	// 交互选项在运行中变了(add_option/remove_option，由AForeverFrameworkActor::RefreshInteractOptions
 	// 在游戏线程上调用)：重新烘焙cachedOptions；玩家正站在旁边时同步替换MeetOption列表里的选项。
 	void RefreshOptions();
 
-	// 当前存在的门组件(按Door*查)，供RefreshInteractOptions找到要刷新的那一扇门。门组件按距离
+	// 当前存在的门(按Door*查)，供RefreshInteractOptions找到要刷新的那一扇门。门按距离
 	// 流式创建/销毁，没生成时返回nullptr。
-	static UForeverDoorComponent* FindForDoor(const Door* door);
+	static ADoorElement* FindForDoor(const Door* door);
 
-	virtual void OnComponentDestroyed(bool bDestroyingHierarchy) override;
+	// 开合度：0=全关，1=全开。
+	UFUNCTION(BlueprintPure, Category = "Door")
+	float GetOpenProgress() const { return openProgress; }
 
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
-		FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void Tick(float DeltaTime) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	// 置空door(Tick/Overlap回调都要先判空)。
-	void ClearDoor() { door = nullptr; }
+protected:
+	// 开合度变了(开关过程中每帧一次，刚生成时按0调一次)。progress 0~1按DoorSpec::openSeconds线性变化，缓动自己加；
+	// side=这次往哪一侧开：+1=往Actor的+Y(墙外法线)一侧，-1=往另一侧，永远是远离触发者的一侧。
+	// 这个事件之外不要在门蓝图里用Event Tick：门全关后Actor停止Tick。
+	UFUNCTION(BlueprintImplementableEvent, Category = "Door")
+	void OnOpenProgressChanged(float progress, float side);
+
+	// 门的全部模型挂在它下面，按门洞缩放的是它；触发盒和挡板不在里面。
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door")
+	TObjectPtr<USceneComponent> doorRoot;
+
+	// 骨骼动画门的网格，不用就空着。
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door")
+	TObjectPtr<UDoorMeshComponent> doorMesh;
 
 private:
-	// 骨骼网格门：按门洞宽高对齐包围盒——X、Y等比缩放(系数=门宽/包围盒宽，厚度跟着等比，绕Z的平开不变形)，
-	// Z独立缩放到门高；包围盒中心落在(0,0,门高/2)。见door.md"实际摆位"一节。
-	// outWidth/outHeight：缩放后门实际的宽/高(cm)，挡板、触发盒按它摆。
-	void BuildSkeletalDoor(USkeletalMesh* mesh, float doorWidth, float doorHeight, float& outWidth, float& outHeight);
-	// 挡板：门关着时挡人(骨骼网格自己不带碰撞)，开到一半以上放行。
+	// 按门洞宽高缩放doorRoot：X、Y等比(系数=门宽/包围盒宽，绕Z的平开不变形)，Z独立缩放到门高；包围盒中心落在(0,0,门高/2)。
+	// 规则见DoorSpec::widthScale/heightScale/thicknessFollowsHeight。outWidth/outHeight：缩放后门实际的宽/高(cm)，挡板、触发盒按它摆。
+	void FitModel(float doorWidth, float doorHeight, float& outWidth, float& outHeight);
+	// doorRoot下面全部网格在关门姿势下的包围盒(doorRoot坐标系，缩放前)，没有网格返回无效的盒子。
+	FBox MeasureModel() const;
+	// 把开合度写给动画实例，并通知蓝图。
+	void ApplyOpenProgress();
+	// 挡板：门关着时挡人，开到一半以上放行。
 	void BuildBlocker(float doorWidth, float doorHeight);
 	void BuildTriggerBox(float doorWidth, float doorHeight);
 
-	// 门从全关开始打开时调用一次，按approacher在门平面哪一侧(组件本地Y的正负)记下OpenSide：
+	// 门从全关开始打开时调用一次，按approacher在门平面哪一侧(本地Y的正负)记下OpenSide：
 	// 从房间外靠近就往房间内开，从房间内靠近就往外开。门已经开着(或正在关、还没关严)时不调用，
 	// 避免门在半空中反向翻转。
 	void ChooseOpenSide(AActor* approacher);
@@ -94,10 +115,7 @@ private:
 
 	Door* door = nullptr;
 
-	static TMap<const Door*, TWeakObjectPtr<UForeverDoorComponent>> componentsByDoor;
-
-	UPROPERTY()
-	TObjectPtr<UDoorMeshComponent> doorMesh;
+	static TMap<const Door*, TWeakObjectPtr<ADoorElement>> elementsByDoor;
 
 	UPROPERTY()
 	TObjectPtr<UBoxComponent> blocker;
@@ -109,10 +127,12 @@ private:
 	// 秒再关，见door.md"开关状态"一节。TWeakObjectPtr防止Actor销毁后变成悬空指针。
 	TSet<TWeakObjectPtr<AActor>> passers;
 	float closeAtTime = -1.f; // <0表示没有正在倒计时的关门请求
-	float passerCheckTimer = 0.f; // 门开着时每隔一段时间核对passers，见TickComponent
+	float passerCheckTimer = 0.f; // 门开着时每隔一段时间核对passers，见Tick
 	bool bWantsOpen = false;
 	float openProgress = 0.f; // 0=全关，1=全开，Tick()按openSeconds插值趋近bWantsOpen对应的目标
 	float openSide = 1.f;     // 见ChooseOpenSide
+	float notifiedProgress = -1.f; // 上一次通知蓝图的开合度和方向
+	float notifiedSide = 0.f;
 
 	// 动画实例的暂停：全关且空闲时，先多Tick一帧把0写给动画实例并让它评估一次，再暂停动画、停Tick。
 	bool bAnimPaused = false;

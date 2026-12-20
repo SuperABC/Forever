@@ -2,7 +2,8 @@
 
 #include "Framework/CoreGuard.h"
 
-#include "Element/DoorComponent.h"
+#include "Element/DoorElement.h"
+#include "Mod/ModAssetSubsystem.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverPopulaceFrameworkComponent.h"
 
@@ -44,29 +45,34 @@ void UForeverDoorFrameworkComponent::GenerateDoors(Map* inMap) {
 			(door->GetZ() + door->GetHeight() * 0.5f) * DOOR_WORLD_SCALE);
 		int32 index = entries.Add(entry);
 		grid.FindOrAdd(CellOf(entry.location)).Add(index);
+		LoadDoorClass(*door); // 在加载界面把门蓝图连同网格加载好(有缓存，同一种门只加载一次)
 	}
 }
 
 void UForeverDoorFrameworkComponent::SpawnDoor(FDoorEntry& entry) {
-	AActor* owner = GetOwner();
-	if (!owner || !entry.door) return;
+	UWorld* world = GetWorld();
+	if (!world || !entry.door) return;
+	UClass* doorClass = LoadDoorClass(*entry.door);
+	if (!doorClass) {
+		entry.bBroken = true;
+		return;
+	}
+	FActorSpawnParameters params;
+	params.ObjectFlags |= RF_Transient;
+	params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ADoorElement* element = world->SpawnActor<ADoorElement>(doorClass, ADoorElement::MakeTransform(*entry.door), params);
+	if (!element) return;
+	element->Init(entry.door);
+	entry.element = element;
+}
 
-	UForeverDoorComponent* comp = NewObject<UForeverDoorComponent>(owner, NAME_None, RF_Transient);
-	comp->SetupAttachment(owner->GetRootComponent());
-	comp->RegisterComponent();
-	comp->Init(entry.door);
-	owner->AddInstanceComponent(comp);
-	entry.component = comp;
+UClass* UForeverDoorFrameworkComponent::LoadDoorClass(const Door& door) const {
+	return UModAssetSubsystem::LoadClassOf(this, UTF8_TO_TCHAR(door.GetBlueprintPath().c_str()), ADoorElement::StaticClass(), TEXT("门"));
 }
 
 void UForeverDoorFrameworkComponent::DespawnDoor(FDoorEntry& entry) {
-	UForeverDoorComponent* comp = entry.component.Get();
-	entry.component.Reset();
-	if (!comp) return;
-	// 与原来建筑销毁近景LOD门的流程一致：先置空Door*(Tick/Overlap回调判空)，再摘掉实例组件并销毁。
-	comp->ClearDoor();
-	if (AActor* owner = GetOwner()) owner->RemoveInstanceComponent(comp);
-	comp->DestroyComponent();
+	if (ADoorElement* element = entry.element.Get()) element->Destroy();
+	entry.element.Reset();
 }
 
 void UForeverDoorFrameworkComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -97,7 +103,7 @@ void UForeverDoorFrameworkComponent::TickComponent(float DeltaTime, ELevelTick T
 	int32 despawned = 0;
 	for (auto it = activeEntries.CreateIterator(); it; ++it) {
 		FDoorEntry& entry = entries[*it];
-		if (!entry.component.IsValid()) { it.RemoveCurrent(); continue; }
+		if (!entry.element.IsValid()) { it.RemoveCurrent(); continue; }
 		if (despawned >= FMath::Max(1, maxDespawnsPerFrame)) break;
 		if (UForeverPopulaceFrameworkComponent::StreamingDistanceBetween(playerLoc, entry.location) > despawnLimit) {
 			DespawnDoor(entry);
@@ -115,7 +121,7 @@ void UForeverDoorFrameworkComponent::TickComponent(float DeltaTime, ELevelTick T
 			const TArray<int32>* cell = grid.Find(FIntPoint(center.X + dx, center.Y + dy));
 			if (!cell) continue;
 			for (int32 index : *cell) {
-				if (activeEntries.Contains(index)) continue;
+				if (activeEntries.Contains(index) || entries[index].bBroken) continue;
 				const float dist = UForeverPopulaceFrameworkComponent::StreamingDistanceBetween(playerLoc, entries[index].location);
 				if (dist < spawnLimit) spawnCandidates.Emplace(dist, index);
 			}
@@ -128,7 +134,7 @@ void UForeverDoorFrameworkComponent::TickComponent(float DeltaTime, ELevelTick T
 		if (spawned >= FMath::Max(1, maxSpawnsPerFrame)) break;
 		FDoorEntry& entry = entries[candidate.Value];
 		SpawnDoor(entry);
-		if (entry.component.IsValid()) activeEntries.Add(candidate.Value);
+		if (entry.element.IsValid()) activeEntries.Add(candidate.Value);
 		spawned++;
 	}
 	CORE_GUARD_END

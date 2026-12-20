@@ -188,6 +188,22 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 - 必须**先比版本再调别的**：读id列表、依赖列表返回的是`std::vector<std::string>`，布局不一致时连这一步都可能越界。
   `GetDependenceVersion`只返回`int`，不受布局影响。
 
+### 资产路径规则(2026-12-20)
+
+mod 和脚本里填的 UE 资源路径，看字段名就知道能填什么：
+
+| 字段 | 能填什么 | 用在哪 |
+|---|---|---|
+| `assetPath` + `animPath` | 静态网格、骨骼网格、任意 Actor 蓝图 | 自由摆放的：装饰、家具、固定物品、物品、树、站牌(`signAssetPath`/`signAnimPath`)、手持武器、脚本 `spawn_actor` |
+| `blueprintPath` | 必须继承指定父类的蓝图 | 路灯和房间灯 `ALampElement`(房间灯当家具摆，填在 `assetPath`，见 `room_mod.md`"灯")、门 `ADoorElement`、载具 `AVehicleElement` |
+| `mesh` / `...MeshPath` | 只能是静态网格(线路车的车身 `transitMeshPath` 也认骨骼网格) | 重复铺或拉伸的：路、铁轨、围墙、园区路、桥墩、楼梯、坡道、轿厢、窗 |
+
+- **写法**：可以只写包路径(`/MyMod/Tree/SM_Tree`)，`.名字` 和 `_C` 都能省，写全了也行。主程序按加载出来的实际类型处理，不看后缀。
+- **`animPath`** 只对骨骼网格有用：动画序列=循环播放(起始时间随机，动画要原地、没有根运动)，动画蓝图=跑动画蓝图，空=静止。
+- **填错了**(路径不存在、类型不对、没继承父类)：日志里一条 Warning 写明用途、路径和原因，同一条只报一次；这一件不摆，或用占位模型(物品用球体、楼梯用默认楼梯)。
+- **Actor 的限制**：不存状态，走远会销毁、回来重新生成，要记住的状态放脚本变量；不能合并渲染，家具这种成百上千的别用 Actor；当物品或投掷物用时只当模型(碰撞和物理由主程序的方块负责)，瞄准预览也会生成一个。
+- 加载入口是 `Source/Forever/Mod/ModAssetSubsystem.md`，怎么摆见 `Source/Forever/Element/ModProp.md`。材质、贴图、声音、界面的路径不归这条管。
+
 ### 依赖关系
 
 - 依赖：`common/random.h`(`RandomHost`)、`common/utility.h`(`DebugSink`)，其余只用标准库。

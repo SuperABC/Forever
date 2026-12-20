@@ -190,8 +190,9 @@ private:
 	static float RunArcAtTime(const RouteRun& run, float t);
 	static float RunTimeAtArc(const RouteRun& run, float s);
 	void EvaluateRun(const RouteRun& run, float t, float& x, float& y, float& z, float& yaw, float& pitch) const;
-	// 沿整条线路(一圈，runs首尾相接)在弧长arc处的位姿；arc对一圈总长取模。多节车厢往后量位置用。
-	void EvaluateLineArc(const RouteLine& line, float arc, float& x, float& y, float& z, float& yaw, float& pitch) const;
+	// 沿整条线路(一圈，runs首尾相接)在弧长arc处的位置和切线方向；arc对一圈总长取模。多节车厢量每节两端的位置用。
+	struct LinePoint { float x = 0.f, y = 0.f, z = 0.f, yaw = 0.f, pitch = 0.f; };
+	LinePoint EvaluateLineArc(const RouteLine& line, float arc) const;
 	void FinalizeLine(RouteLine& line) const;
 
 	// 沿line按localTime(已经对线路总周期取模)驱动一辆车。outDwellStation：这一刻载具正停靠在哪个站(没有停靠=nullptr)，

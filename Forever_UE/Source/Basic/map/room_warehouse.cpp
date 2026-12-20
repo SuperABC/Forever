@@ -58,5 +58,6 @@ void WarehouseRoom::Layout(const RoomLayoutInfo& info) {
 	p.Scatter({ 1.f, p.W - 1.f, 2.5f, p.D - 1.f }, { "PalletBoxes_A", "PalletBoxes_B", "PalletBoxes_C" }, p.W * p.D > 200.f ? 4 : 2, { 0, 90 });
 	p.Scatter({ 1.f, p.W - 1.f, 2.5f, p.D - 1.f }, { "HandPallet", "StepLadder" }, 2, { 0, 90, 180 });
 	FinishRoom(p, { false, true, false, false, true, true });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

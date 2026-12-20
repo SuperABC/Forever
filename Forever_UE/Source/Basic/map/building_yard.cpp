@@ -186,7 +186,7 @@ namespace {
 				return true;
 			}
 			DecorationSpec spec;
-			spec.meshPath = std::string("/Game/Asset/Room/Mesh/") + name + "." + name;
+			spec.assetPath = std::string("/Game/Asset/Room/Mesh/") + name + "." + name;
 			spec.position = PointParams{ 0.f, x / kMeters, 0.f, y / kMeters };
 			spec.yaw = yaw;
 			spec.scaleX = spec.scaleY = spec.scaleZ = scale;

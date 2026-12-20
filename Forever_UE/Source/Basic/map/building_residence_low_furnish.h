@@ -82,6 +82,42 @@ namespace villa_furnish {
 			Decor(kind);
 		}
 
+		// 天花板中间一盏吸顶灯，长边超过短边2倍的房间两盏(和公共房间的furnish::Planner::HangLamps同一个规则，别墅没有上千平米的房间)。
+		// ceiling=地板面到天花板底面的真实高度(米)。中间有高柜子就往旁边挪，找不到就不挂。
+		void HangLamps(float ceiling) {
+			const RoomFurnitureDims* lamp = Dims("Lamp_Home");
+			if (!lamp) return;
+			const bool two = std::max(W, D) > 2.f * std::min(W, D);
+			const int nx = two && W >= D ? 2 : 1, ny = two && W < D ? 2 : 1;
+			const float reach = std::sqrt(W * W / (nx * nx) + D * D / (ny * ny)) * 0.5f * VILLA_FURNITURE_SCALE;
+			const float scale = std::min(2.f, std::max(1.f, reach / 12.f));
+			const float z = ceiling / VILLA_FURNITURE_SCALE - lamp->height * scale, half = lamp->width * 0.5f * scale;
+			const size_t furniture = out.size();
+			auto clear = [&](float x, float y) {
+				const Box box{ x - half, y - half, x + half, y + half };
+				for (size_t k = 0; k < furniture; k++) {
+					const RoomFurnitureDims* other = Dims(out[k].name);
+					if (!other || out[k].z + other->height < z) continue;
+					const float far = std::max(other->width, other->depth) * 0.5f;
+					if (box.Overlaps({ out[k].x - far, out[k].y - far, out[k].x + far, out[k].y + far })) return false;
+				}
+				return true;
+			};
+			for (int i = 0; i < nx; i++) {
+				for (int j = 0; j < ny; j++) {
+					const float cx = W * (i + 0.5f) / nx, cy = D * (j + 0.5f) / ny;
+					for (float shift : { 0.f, 0.1f, -0.1f, 0.2f, -0.2f }) {
+						const float x = cx + (W >= D ? shift * W / nx : 0.f), y = cy + (W < D ? shift * D / ny : 0.f);
+						if (!clear(x, y)) continue;
+						Piece piece;
+						piece.name = "Lamp_Home"; piece.x = x; piece.y = y; piece.z = z; piece.scale = scale;
+						out.push_back(piece);
+						break;
+					}
+				}
+			}
+		}
+
 		// 放大回真实尺寸的结果。
 		std::vector<Piece> Result() const {
 			std::vector<Piece> result = out;
@@ -688,7 +724,7 @@ namespace villa_furnish {
 
 	// 给villa('a'~'h')这套别墅的所有房间摆家具。bodyWidth/bodyDepth是楼体在模板系里的真实尺寸(米，x向/y向)，
 	// 房间的矩形和门窗洞按户型表里的比例+偏移换算。
-	inline std::vector<Placed> FurnishVilla(char villa, float bodyWidth, float bodyDepth, RandomFn random) {
+	inline std::vector<Placed> FurnishVilla(char villa, float bodyWidth, float bodyDepth, float ceiling, RandomFn random) {
 		const float kMetersPerUnit = 10.f; // 地图单位1=10米
 		std::vector<Placed> result;
 		for (const VillaRoomDef& room : kVillaRooms) {
@@ -707,6 +743,7 @@ namespace villa_furnish {
 			for (int i = 0; i < room.doorCount; i++) { const VillaOpeningDef& o = kVillaDoors[room.doorBegin + i]; span(o, a0, a1); planner.AddDoor(o.wall, a0, a1); }
 			for (int i = 0; i < room.windowCount; i++) { const VillaOpeningDef& o = kVillaWindows[room.windowBegin + i]; span(o, a0, a1); planner.AddWindow(o.wall, a0, a1); }
 			planner.Run(room.kind);
+			planner.HangLamps(ceiling);
 			for (Piece piece : planner.Result()) {
 				piece.x += x0; piece.y += y0;
 				result.push_back({ room.level, room.slot, piece });

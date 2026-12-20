@@ -228,7 +228,7 @@ namespace {
 				occupied.push_back(box);
 			}
 			FurnitureSpec spec;
-			spec.meshPath = string(kMeshRoot) + name + "." + name;
+			spec.assetPath = string(kMeshRoot) + name + "." + name;
 			spec.u = cu; spec.v = cv; spec.z = z; spec.yaw = static_cast<float>(yaw);
 			spec.scaleX = spec.scaleY = spec.scaleZ = scale;
 			out.push_back(spec);
@@ -748,12 +748,12 @@ void FlatRoom::Layout(const RoomLayoutInfo& info) {
 		spec.u *= S; spec.v *= S; spec.z *= S;
 		spec.scaleX *= S; spec.scaleY *= S; spec.scaleZ *= S;
 		decor.Occupy(spec);
-		if (spec.meshPath.find("/Bed_") != string::npos) {
+		if (spec.assetPath.find("/Bed_") != string::npos) {
 			// 床不当纯装饰：放成一件固定物品(没有AssetMod，只有网格+选项+脚本)，玩家走近弹"睡觉"，
 			// 见Resource/Story/fixture_bed.script。位置/朝向/缩放和它作为家具时完全一样。
 			RoomFixtureSpec bed;
 			bed.type = "bed";
-			bed.meshPath = spec.meshPath;
+			bed.assetPath = spec.assetPath;
 			bed.u = spec.u; bed.v = spec.v; bed.z = spec.z; bed.yaw = spec.yaw;
 			bed.scaleX = spec.scaleX; bed.scaleY = spec.scaleY; bed.scaleZ = spec.scaleZ;
 			bed.milestoneNames = { "fixture_bed" };
@@ -770,5 +770,12 @@ void FlatRoom::Layout(const RoomLayoutInfo& info) {
 	for (int i = 0; i < (area > 90.f ? 2 : 1); i++) decor.HangAny(walls, "AcWall", min(2.75f, info.height - 0.7f));
 	for (int i = 0; i < (area < 40.f ? 1 : area < 150.f ? 2 : 4); i++) decor.HangAny(walls, furnish::Pick({ "WallArt_A", "WallArt_B", "WallArt_C", "WallArt_D" }), 1.4f);
 	decor.Curtains();
+	decor.HangLamps("Lamp_Home");
 	decor.Commit(*this);
+}
+
+float FlatRoom::GetLightBrightness(const RoomLightInfo& info) const {
+	// 午夜到早上6点睡觉关灯，玩家在屋里就留着。
+	if (info.hour < 6.f && !info.player) return 0.f;
+	return RoomMod::GetLightBrightness(info);
 }

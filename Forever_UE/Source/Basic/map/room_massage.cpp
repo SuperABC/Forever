@@ -59,5 +59,6 @@ void MassageRoom::Layout(const RoomLayoutInfo& info) {
 	p.Any({ Wall::Near, Wall::Left, Wall::Right }, "OfficeSofa");
 	p.Any({ Wall::Left, Wall::Right }, "Locker");
 	FinishRoom(p, { true, true, true, true, true, false });
+	p.HangLamps("Lamp_Shop");
 	p.Commit(*this);
 }

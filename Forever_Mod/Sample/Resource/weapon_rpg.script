@@ -18,7 +18,7 @@
 				{ "type": "set_value", "variable": "self.user.shooter", "value": "$$local.shooter" },
 				{ "type": "set_value", "variable": "self.user.weapon", "value": "$$local.weapon" },
 				{ "type": "sound_effect", "sound": "\"/Sample/RPG7/Sound/rocket_launch\"", "position": "$$local.fire" },
-				{ "type": "spawn_actor", "actor": "\"/Sample/RPG7/Actor/BP_RPG7Rocket\"", "position": "$$local.fire", "direction": "$$local.direction" }
+				{ "type": "spawn_actor", "assetPath": "\"/Sample/RPG7/Actor/BP_RPG7Rocket\"", "position": "$$local.fire", "direction": "$$local.direction" }
 			],
 			"dialogs": [],
 			"subsequences": []

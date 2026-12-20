@@ -288,4 +288,8 @@ static const RoomFurnitureDims kRoomFurnitureCatalog[] = {
 	{ "Dumpster", 1.200f, 2.000f, 1.400f },
 	{ "ContainerSmall", 2.400f, 3.000f, 2.500f },
 	{ "CableReel", 1.250f, 1.400f, 1.250f },
+	{ "Lamp_Home", 0.520f, 0.520f, 0.105f },
+	{ "Lamp_Office", 0.600f, 1.200f, 0.070f },
+	{ "Lamp_Shop", 0.900f, 0.900f, 0.400f },
+	{ "Lamp_Pendant", 0.560f, 0.560f, 0.950f },
 };

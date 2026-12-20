@@ -64,5 +64,6 @@ void PhotoRoom::Layout(const RoomLayoutInfo& info) {
 	p.Any({ other, Wall::Near }, "ShopBench");
 	for (int i = 0; i < 5; i++) p.HangAny({ Wall::Left, Wall::Right }, Pick({ "WallArt_A", "WallArt_B", "WallArt_C", "WallArt_D" }), 1.35f);
 	FinishRoom(p, { true, true, true, false, false, false });
+	p.HangLamps("Lamp_Shop");
 	p.Commit(*this);
 }

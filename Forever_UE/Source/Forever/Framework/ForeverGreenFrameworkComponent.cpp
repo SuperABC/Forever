@@ -3,6 +3,9 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 
+#include "Framework/ForeverPropFrameworkComponent.h"
+#include "Mod/ModAssetSubsystem.h"
+
 #include "map/map.h"
 #include "map/green.h"
 
@@ -13,16 +16,10 @@ UForeverGreenFrameworkComponent::UForeverGreenFrameworkComponent() {
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-UInstancedStaticMeshComponent* UForeverGreenFrameworkComponent::GetOrCreateISM(const FString& meshPath) {
-	if (TObjectPtr<UInstancedStaticMeshComponent>* found = meshInstances.Find(meshPath)) return *found;
+UInstancedStaticMeshComponent* UForeverGreenFrameworkComponent::GetOrCreateISM(UStaticMesh* mesh) {
+	if (TObjectPtr<UInstancedStaticMeshComponent>* found = meshInstances.Find(mesh)) return *found;
 	AActor* owner = GetOwner();
 	if (!owner) return nullptr;
-	UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, *meshPath);
-	if (!mesh) {
-		UE_LOG(LogTemp, Warning, TEXT("UForeverGreenFrameworkComponent: failed to load mesh %s"), *meshPath);
-		meshInstances.Add(meshPath, nullptr); // 记下失败，同一路径不再重试刷屏
-		return nullptr;
-	}
 	UInstancedStaticMeshComponent* ism = NewObject<UInstancedStaticMeshComponent>(owner, NAME_None, RF_Transient);
 	ism->SetStaticMesh(mesh);
 	ism->SetupAttachment(owner->GetRootComponent());
@@ -30,7 +27,7 @@ UInstancedStaticMeshComponent* UForeverGreenFrameworkComponent::GetOrCreateISM(c
 	ism->SetGenerateOverlapEvents(false);
 	ism->RegisterComponent();
 	owner->AddInstanceComponent(ism);
-	meshInstances.Add(meshPath, ism);
+	meshInstances.Add(mesh, ism);
 	return ism;
 }
 
@@ -39,20 +36,18 @@ void UForeverGreenFrameworkComponent::GenerateGreens(Map* inMap) {
 	for (const Green* green : inMap->GetGreens()) {
 		if (!green) continue;
 		for (const DecorationInstance& decoration : green->GetDecorations()) {
-			// 绿化区的模型全走ISM，不支持带动画的(骨骼网格)。
-			if (!decoration.animationPath.empty()) {
-				UE_LOG(LogTemp, Warning, TEXT("UForeverGreenFrameworkComponent: animated decoration %s is not supported in greens, skipped."),
-					UTF8_TO_TCHAR(decoration.meshPath.c_str()));
-				continue;
-			}
-			UInstancedStaticMeshComponent* ism = GetOrCreateISM(UTF8_TO_TCHAR(decoration.meshPath.c_str()));
-			if (!ism) continue;
+			const FModAsset asset = UModAssetSubsystem::Load(this, decoration.assetPath, decoration.animPath, TEXT("绿化区装饰"));
+			if (!asset.IsValid()) continue;
 			// Core给的z是离地高度(地图单位)，UE层加上该处地形高度；缩放是资产原尺寸的倍数。
 			const float ground = inMap->SampleHeight(decoration.x, decoration.y);
 			FTransform transform(FRotator(decoration.pitch, FMath::RadiansToDegrees(decoration.yaw), decoration.roll),
 				FVector(decoration.x * GREEN_WORLD_SCALE, decoration.y * GREEN_WORLD_SCALE, (ground + decoration.z) * GREEN_WORLD_SCALE),
 				FVector(decoration.scaleX, decoration.scaleY, decoration.scaleZ));
-			ism->AddInstance(transform);
+			// 静态网格合并成ISM常驻；骨骼网格和Actor按相机距离生成/销毁，见ForeverPropFrameworkComponent.md。
+			if (!asset.IsStaticMesh()) {
+				if (UForeverPropFrameworkComponent* props = GetOwner()->FindComponentByClass<UForeverPropFrameworkComponent>()) props->AddProp(asset, transform);
+			}
+			else if (UInstancedStaticMeshComponent* ism = GetOrCreateISM(asset.staticMesh)) ism->AddInstance(transform);
 		}
 	}
 }

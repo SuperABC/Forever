@@ -43,6 +43,7 @@ LAMP_MASTER = "/Game/Asset/Roadnet/Traffic/M_TrafficLamp"
 GLASS_MASTER = "/Game/Asset/Common/Material/M_Glass"              # 半透明玻璃(车窗、窗、门)
 GLOW_MASTER = "/Game/Asset/Roadnet/Lamp/M_LampGlow"               # 路灯灯头：发光 = Color × EmissiveStrength
 FOLIAGE_MASTER = "/Game/Asset/Vegetation/Material/M_Foliage"      # 植物：家具表面公式 + 双面 + 随风摆
+WINDOW_MASTER = "/Game/Asset/Window/Material/M_WindowGlass"       # 窗玻璃：家具玻璃(抖动镂空) + 房间亮灯时发光、有的拉着窗帘
 TREE_MASTER = "/Game/Asset/Vegetation/Material/M_Tree"            # 树：双面、压低高光、三层风摆(整树弯 + 大枝摆 + 叶片抖) + 阵风
 WIND_MPC = "/Game/Asset/Vegetation/Material/MPC_Wind"             # 风参数表，C++ 每帧写(ForeverVegetationFrameworkComponent)
 if SAMPLE_PROJECT:
@@ -144,7 +145,8 @@ class Graph:
         self.m.set_editor_property("used_with_nanite", nanite)
         mel.layout_material_expressions(self.m)
         mel.recompile_material(self.m)
-        eal.save_loaded_asset(self.m, False)
+        if not eal.save_loaded_asset(self.m, False):           # 游戏或编辑器开着时文件被占用，存不进去
+            raise RuntimeError("save failed (is the game or the editor open?): " + self.path)
 
 
 def build_part_master():
@@ -275,6 +277,60 @@ def build_glow_master():
     g.out(g.node("Constant", -300, 150, r=0.3), "", "MP_ROUGHNESS")
     g.out(g.op("Multiply", -200, 300, color, g.scalar("EmissiveStrength", 0.0, -600, 300)), "", "MP_EMISSIVE_COLOR")
     g.save(ism=True, nanite=True)
+    return g.m
+
+
+def build_window_master():
+    """窗玻璃：表面和镂空同家具玻璃 M_FurnitureGlass，另外按房间灯的亮度发光(逐实例数据，ForeverBuildingFrameworkComponent 写)：
+    5=这扇窗的房间灯亮度0~1，6=每扇窗固定的随机数0~1(明暗、色温、拉不拉窗帘)。窗户上亮下暗(顶点色B=离窗底的高度)；
+    拉着窗帘的整面更不透明，有竖褶。离得近时玻璃几乎不发光，直接看见屋里。"""
+    g = Graph(WINDOW_MASTER)
+    uv = g.node("TextureCoordinate", -1500, 0)
+    furniture_surface(g, g.op("Multiply", -1300, 0, uv, g.scalar("UVScale", 1.0, -1500, 120)))
+
+    def custom(name, kind, code, inputs, x, y):
+        n = g.node("Custom", x, y)
+        n.set_editor_property("output_type", getattr(E.CustomMaterialOutputType, kind))
+        n.set_editor_property("description", name)
+        pins = []
+        for pin_name, _ in inputs:
+            pin = E.CustomInput()
+            pin.set_editor_property("input_name", pin_name)
+            pins.append(pin)
+        n.set_editor_property("inputs", pins)
+        n.set_editor_property("code", code)
+        for pin_name, (source, out) in inputs:
+            g.link(source, out, n, pin_name)
+        return n
+    light = g.node("PerInstanceCustomData", -1500, 1500, data_index=5, const_default_value=0.0)
+    seed = g.node("PerInstanceCustomData", -1500, 1600, data_index=6, const_default_value=0.0)
+    dist = g.node("PixelDepth", -1500, 1700)
+    near = custom("Nearness", "CMOT_FLOAT1", "return saturate((Depth - Near) / max(Far - Near, 1.0));",
+                  [("Depth", (dist, "")), ("Near", (g.scalar("GlowNear", 1500.0, -1750, 1750), "")), ("Far", (g.scalar("GlowFar", 4000.0, -1750, 1850), ""))], -1200, 1700)
+    curtain = custom("Curtain", "CMOT_FLOAT1", "return frac(Seed * 17.31) < Share ? 1.0 : 0.0;",
+                     [("Seed", (seed, "")), ("Share", (g.scalar("CurtainShare", 0.35, -1750, 1950), ""))], -1200, 1850)
+    glow = custom("WindowGlow", "CMOT_FLOAT3",
+                  "float3 open = LitColor * lerp(0.45, 1.0, smoothstep(0.0, 1.0, Height));\n"
+                  "float folds = 0.82 + 0.18 * sin(P.x * 0.42 + Seed * 40.0) * sin(P.x * 0.17 + Seed * 90.0);\n"
+                  "float3 drawn = LitColor * float3(1.0, 0.80, 0.58) * (0.38 + 0.22 * Height) * folds;\n"
+                  "float level = 0.55 + 0.45 * frac(Seed * 7.77);\n"
+                  "float3 tone = lerp(float3(1, 1, 1), float3(0.86, 0.98, 1.22), frac(Seed * 3.13) * 0.6);\n"
+                  "return lerp(open, drawn, Curtain) * tone * level * Nits * Light * lerp(NearShare, 1.0, Distance);",
+                  [("LitColor", (g.node("VectorParameter", -1750, 2050, parameter_name="LitColor", default_value=E.LinearColor(1, 0.6, 0.3, 1)), "")),
+                   ("Height", (g.node("VertexColor", -1750, 2200), "B")), ("P", (g.node("LocalPosition", -1750, 2300), "")), ("Seed", (seed, "")), ("Curtain", (curtain, "")),
+                   ("Nits", (g.scalar("LitNits", 4.2, -1750, 2400), "")), ("Light", (light, "")), ("NearShare", (g.scalar("NearShare", 0.4, -1750, 2500), "")), ("Distance", (near, ""))], -800, 2000)
+    g.out(glow, "", "MP_EMISSIVE_COLOR")
+    g.m.set_editor_property("blend_mode", E.BlendMode.BLEND_MASKED)
+    g.m.set_editor_property("dither_opacity_mask", False)
+    # 抖动噪声同 M_FurnitureGlass(原因见 Furniture/import_furniture.py)；亮灯时远处的玻璃挡住屋里(远处没有室内几何)，拉窗帘的近处也不透明。
+    mask = custom("FrameDither", "CMOT_FLOAT1",
+                  "float a = lerp(Alpha, 0.9, Light * max(Distance, Curtain * 0.8));\n"
+                  "float2 p = floor(Parameters.SvPosition.xy) + 5.588238 * float(View.StateFrameIndex % 64);\n"
+                  "float n = frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));\nreturn n < a ? 1.0 : 0.0;",
+                  [("Alpha", (g.scalar("Opacity", 0.3, -1200, 2300), "")), ("Light", (light, "")), ("Distance", (near, "")), ("Curtain", (curtain, ""))], -800, 2300)
+    g.out(mask, "", "MP_OPACITY_MASK")
+    g.m.set_editor_property("opacity_mask_clip_value", 0.5)
+    g.save()
     return g.m
 
 
@@ -574,7 +630,7 @@ def do_masters():
     rebuild = token == "1"
     wanted = [(GLASS_MASTER, build_glass_master), (TREE_MASTER, build_tree_master)]
     if not SAMPLE_PROJECT:                                     # Sample 插件只要玻璃主材质(路灯发光、植物用不上)
-        wanted = [(PART_MASTER, build_part_master), (LAMP_MASTER, build_lamp_master)] + wanted + [(GLOW_MASTER, build_glow_master), (FOLIAGE_MASTER, build_foliage_master)]
+        wanted = [(PART_MASTER, build_part_master), (LAMP_MASTER, build_lamp_master)] + wanted + [(GLOW_MASTER, build_glow_master), (WINDOW_MASTER, build_window_master), (FOLIAGE_MASTER, build_foliage_master)]
     for path, fn in wanted:
         if rebuild or (token not in ("", "0", "1") and token.lower() in path.lower()) or not eal.does_asset_exist(path):
             fn()
@@ -656,7 +712,11 @@ def do_materials():
             s = spec(name)
             glass = s.get("glass") is not None
             master = {"part": part_master, "foliage": foliage_master, "tree": tree_master}.get(MASTER_OF[kind], furn)
-            mel.set_material_instance_parent(mi, glass_m if glass else master)
+            lit = s.get("lit") if glass else None
+            mel.set_material_instance_parent(mi, eal.load_asset(WINDOW_MASTER) if lit else glass_m if glass else master)
+            if lit:
+                c = lin(hex3(lit))
+                mel.set_material_instance_vector_parameter_value(mi, "LitColor", unreal.LinearColor(c[0], c[1], c[2], 1))
             tex, atlas = s["tex"], bool(s.get("atlas"))
             info = tex_info.get(tex, {"size": 1.0, "mean": 1.0})
             tint = [1.0, 1.0, 1.0] if atlas else [v / info["mean"] for v in lin(s["tint"])]
@@ -669,6 +729,8 @@ def do_materials():
                 values.update(UVScale=1.0, RoughMul=0.0, RoughAdd=s.get("rough", 0.5), NormalStrength=0.0)
             if glass:
                 values["Opacity"] = s["glass"]
+            if lit:
+                del values["Emissive"]       # 窗玻璃的发光只看房间灯
             for k, v in values.items():
                 mel.set_material_instance_scalar_parameter_value(mi, k, v)
         mel.update_material_instance(mi)

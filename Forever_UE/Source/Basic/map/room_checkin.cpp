@@ -42,5 +42,6 @@ void CheckinRoom::Layout(const RoomLayoutInfo& info) {
 	p.HangAny({ Wall::Near, Wall::Left, Wall::Right }, "WallBoardFlight", 2.0f);
 	CeilingSign(p, "SignHang_Checkin", p.W * 0.5f, p.D * 0.3f, 180);
 	FinishRoom(p, { true, true, true, false, true, true });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

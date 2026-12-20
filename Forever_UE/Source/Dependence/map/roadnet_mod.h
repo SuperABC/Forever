@@ -111,11 +111,11 @@ public:
 	bool filterRoadPlants = true;
 
 	// 工具方法(非虚):在LayoutTrees里提交树请求(记进trees),参考系为整张地图,见roadnet_mod.md。
-	void AddTreeSingle(const PointParams& position, float scale, const std::string& meshPath);
+	void AddTreeSingle(const PointParams& position, float scale, const std::string& assetPath, const std::string& animPath = "");
 	void AddTreeLine(const PointParams& from, const PointParams& to, int num, float scale,
-		const std::string& meshPath);
+		const std::string& assetPath, const std::string& animPath = "");
 	void AddTreeArea(const PointParams& from, const PointParams& to, int num, float scale,
-		const std::string& meshPath);
+		const std::string& assetPath, const std::string& animPath = "");
 	TreeRequests trees;
 
 	// 工具方法(非虚):在LayoutLamps里提交路灯请求(记进lamps),参考系同树。

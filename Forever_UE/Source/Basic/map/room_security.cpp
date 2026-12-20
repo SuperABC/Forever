@@ -41,5 +41,6 @@ void SecurityRoom::Layout(const RoomLayoutInfo& info) {
 	p.HangAny({ Wall::Left, Wall::Right }, "NoticeBoard", 1.5f);
 	CeilingSign(p, "SignHang_Security", p.W * 0.5f, p.D * 0.3f, 180);
 	FinishRoom(p, { true, true, false, false, false, true });
+	p.HangLamps("Lamp_Office");
 	p.Commit(*this);
 }

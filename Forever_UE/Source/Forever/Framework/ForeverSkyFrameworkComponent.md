@@ -18,7 +18,7 @@
   `AForeverFrameworkActor::Tick`每帧从`Player::GetSettings()`读了传给`UpdateSky`，见`Core/player/settings.md`)。
 - **世界方向**：东+X、北-Y、上+Z(本项目+Y=南，见`Core/map/map.md`)。`CelestialToWorld(纬度, 赤纬, 时角)`把天球上的点换成世界方向，时角0=正中(北半球在正南)。
 - **太阳**：黄经从春分(约第81天)起均匀走一年，赤纬=asin(sin23.44°·sin黄经)(四季)，时角=(钟点-12)×15°。所以太阳东升西落，北半球正午在南边，
-  日出日落随纬度和季节变：cos(半昼弧)=-tan纬度·tan赤纬，超出[-1,1]是极昼/极夜(`sunriseHour`/`sunsetHour`)。
+  黄经、赤纬、日出日落在`Core/common/daylight`里算，路灯、车灯、室内灯用同一份。日出日落随纬度和季节变：cos(半昼弧)=-tan纬度·tan赤纬，超出[-1,1]是极昼/极夜(`sunriseHour`/`sunsetHour`)。
 - **太阳光**：照度`kSunMaxIntensity(100000)×天气光照系数`，不按高度打折：贴地平线时的变暗、变红交给大气透射率(大气光源按穿过大气的透射率衰减，
   太阳在地平线下时地面照不到直射光)。太阳落到地平线下约6度(`kTwilightSinAlt`=高度正弦0.1，民用晨昏蒙影)以内灯还当太阳，强度渐到0，
   高空大气还亮着，有晚霞和曙光；再往下才改扮月光(见"夜空")。颜色按太阳高度插值：贴地平线橙红，高度正弦0.35以上接近白色。

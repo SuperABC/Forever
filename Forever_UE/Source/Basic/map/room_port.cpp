@@ -39,5 +39,6 @@ void PortRoom::Layout(const RoomLayoutInfo& info) {
 	for (int i = 0; i < 2; i++) p.Any({ Wall::Near, Wall::Far }, "ChargeStation");
 	for (float f : { 0.25f, 0.75f }) CeilingSign(p, "SignHang_Ferry", p.W * f, p.D * 0.5f, 180);
 	FinishRoom(p, { true, false, true, false, true, true });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

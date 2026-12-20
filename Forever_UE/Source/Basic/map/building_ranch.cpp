@@ -123,7 +123,7 @@ void RanchBuilding::Layout(int& direction, const Quad& quad,
 
 	// 空调外机：贴着小屋背面(南墙)外侧、靠西角，坐在室外地面上(空地的板比层底高2cm单位=20cm)。屋里的挂机由房间mod摆。
 	DecorationSpec outdoor;
-	outdoor.meshPath = "/Game/Asset/Room/Mesh/AcOutdoor.AcOutdoor";
+	outdoor.assetPath = "/Game/Asset/Room/Mesh/AcOutdoor.AcOutdoor";
 	outdoor.position = PointParams{ 0.f, 0.13f, 1.f, 0.034f };
 	outdoor.z = 0.02f;
 	outdoor.yaw = 90.f; // 正面朝南(离开墙)
@@ -151,9 +151,9 @@ void RanchBuilding::Layout(int& direction, const Quad& quad,
 		if (tooClose) continue;
 		cows.push_back({ x, y });
 		DecorationSpec cow;
-		cow.meshPath = kCowMesh;
+		cow.assetPath = kCowMesh;
 		const char* animation = kCowAnimations[GetRandom(kCowAnimationCount)];
-		cow.animationPath = std::string("/Game/Asset/Animal/Cow/") + animation + "." + animation;
+		cow.animPath = std::string("/Game/Asset/Animal/Cow/") + animation + "." + animation;
 		cow.position = NorthPoint(x - hutX0, y - hutY0);
 		cow.yaw = static_cast<float>(GetRandom(360));
 		cow.scaleX = cow.scaleY = cow.scaleZ = kCowScale;

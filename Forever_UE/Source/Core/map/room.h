@@ -140,7 +140,7 @@ public:
 	// 建筑mod用BuildingMod::AssignFurniture直接摆进这个房间的家具/固定物品(世界摆位由Building算好)，见building.md。
 	// 家具并进furniture(和房间mod自己摆的一起存档、一起显示)；固定物品先记着，等CreatePlacedAssets建成Asset。
 	struct AssignedFixture {
-		std::string type, meshPath, scriptModName;
+		std::string type, assetPath, animPath, scriptModName;
 		std::vector<std::string> milestoneNames;
 		float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f;
 		float x = 0.f, y = 0.f, z = 0.f; // 世界摆位(地图单位)
@@ -179,6 +179,10 @@ public:
 	void RemoveResident(Citizen* citizen);
 	// 住宅里还有没有活着、没离城的住户(没有任何户的住宅=空房，见Map::PickVacantResidence)。
 	bool HasActiveResident() const;
+
+	// 灯的亮度0~1，RoomLights算好写进来(room_light.md)，不存档。
+	float GetLightBrightness() const { return lightBrightness; }
+	void SetLightBrightness(float value) { lightBrightness = value; }
 
 	const std::vector<Citizen*>& GetOccupants() const;
 	void AddOccupant(Citizen* citizen);
@@ -223,6 +227,7 @@ private:
 	std::string tag;
 	Node* navigationNode = nullptr;
 	bool openAir = false; // 见IsOpenAir
+	float lightBrightness = 0.f; // 见GetLightBrightness
 	std::vector<ParkingSlot*> parkingSlots; // 持有所有权
 
 	std::vector<Door*> doorEntities;

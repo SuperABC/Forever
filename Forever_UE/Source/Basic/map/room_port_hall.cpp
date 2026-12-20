@@ -42,5 +42,6 @@ void PortHallRoom::Layout(const RoomLayoutInfo& info) {
 	for (int i = 0; i < 3; i++) p.Any({ Wall::Left, Wall::Right, Wall::Near, Wall::Far }, "TrashBin_B");
 	CeilingSign(p, "SignHang_Security", p.W * 0.5f, p.D * 0.5f, 180);
 	FinishRoom(p, { true, false, true, false, true, true });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

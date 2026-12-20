@@ -9,14 +9,20 @@
 #include <utility>
 
 
-// 一棵展开好的树：位置(地图element单位，世界坐标)、绕Z轴旋转(弧度)、最终缩放、mesh下标
-// (指向Vegetation::GetMeshPaths())。高度不在这里存——UE层按Map::SampleHeight现场取。
+// 一种树用的资产(去重后登记，规则见Dependence/common/mod.md"资产路径规则")。
+struct TreeAsset {
+	std::string assetPath;
+	std::string animPath;
+};
+
+// 一棵展开好的树：位置(地图element单位，世界坐标)、绕Z轴旋转(弧度)、最终缩放、资产下标
+// (指向Vegetation::GetTreeAssets())。高度不在这里存——UE层按Map::SampleHeight现场取。
 struct TreeInstance {
 	int id = 0;
 	float x = 0.f, y = 0.f;
 	float yaw = 0.f;
 	float scale = 1.f;
-	int meshIndex = 0;
+	int assetIndex = 0;
 };
 
 // 世界坐标(地图element单位)下的一排树/一片树——Core内部用，由宿主参考系里的TreeLineSpec/
@@ -27,14 +33,16 @@ struct TreeLineRequest {
 	float toX = 0.f, toY = 0.f;
 	int num = 0;
 	float scale = 1.f;
-	std::string meshPath;
+	std::string assetPath;
+	std::string animPath;
 };
 
 struct TreeAreaRequest {
 	Quad quad;
 	int num = 0;
 	float scale = 1.f;
-	std::string meshPath;
+	std::string assetPath;
+	std::string animPath;
 };
 
 // 宿主(路网/园区/建筑)的参考系：toLocal把宿主参考系里的PointParams换算成宿主局部坐标(轴向沿
@@ -57,27 +65,28 @@ public:
 	// 把一个宿主的全部请求(singles/lines/areas)按frame换算成世界坐标后逐个展开，返回实际种下的棵数。
 	int ExpandRequests(const TreeRequests& requests, const TreeFrame& frame, const PlaceFilter& filter);
 
-	// 去重登记mesh路径，返回它在GetMeshPaths()里的下标。
-	int RegisterMesh(const std::string& meshPath);
+	// 去重登记一种树的资产，返回它在GetTreeAssets()里的下标。
+	int RegisterAsset(const std::string& assetPath, const std::string& animPath);
 
 	// 世界坐标(x,y)种一棵，被过滤掉返回0。
-	int ExpandSingle(float x, float y, float scale, const std::string& meshPath, const PlaceFilter& filter);
+	int ExpandSingle(float x, float y, float scale, const std::string& assetPath, const std::string& animPath, const PlaceFilter& filter);
 	// 沿线段均匀展开(含两端，num==1时取中点)，返回实际种下的棵数。
 	int ExpandLine(const TreeLineRequest& request, const PlaceFilter& filter);
 	// 在request.quad局部范围内均匀随机采样，再绕quad中心旋转rotation(弧度)，返回实际种下的棵数。
 	int ExpandArea(const TreeAreaRequest& request, float rotation, const PlaceFilter& filter);
 
-	const std::vector<std::string>& GetMeshPaths() const;
+	const std::vector<TreeAsset>& GetTreeAssets() const;
 	const std::vector<TreeInstance>& GetTrees() const;
 
 	// 删掉满足pred的树(拆除楼体/园区时清掉范围内的树)，返回删掉的棵数。
 	int RemoveIf(const std::function<bool(const TreeInstance&)>& pred);
 
 private:
-	void AddTree(float x, float y, float baseScale, int meshIndex);
+	void AddTree(float x, float y, float baseScale, int assetIndex);
+	void RebuildAssetIndices(); // 按treeAssets重建assetIndices(读档后)
 
-	std::vector<std::string> meshPaths;
-	std::unordered_map<std::string, int> meshIndices;
+	std::vector<TreeAsset> treeAssets;
+	std::unordered_map<std::string, int> assetIndices; // "assetPath|animPath" -> 下标
 	std::vector<TreeInstance> trees;
 	int nextId = 0;
 };

@@ -36,7 +36,7 @@ mesh生成，以及可开关的导航图调试可视化。模式上参照`Foreve
     补的矩形中心在`±(总宽-pedWidth)/2`（沿side0方向为正，side0取正）。横断面布局见`Map::ComputeLaneAnchorPosition`。
   - **其余**（两侧都开口、该侧本来没人行道、资产没配/加载失败）：整条路宽换成一块`Road`材质的扁平cube（旧行为）。
   无人行道资产命名同普通资产（`default_左车行_左停车_左人行_右车行_右停车_右人行`，去掉的那一侧人行数为0），
-  由RoadnetMod在建路时用`Road::SetSidewalkFreeMesh`配好，不用旋转；加载失败只警告一次（`failedRoadMeshes`）。
+  由RoadnetMod在建路时用`Road::SetSidewalkFreeMesh`配好，不用旋转；加载失败只警告一次（`UModAssetSubsystem`）。
   `BuildRoadInstances`按`unit`铺不出至少一节实例的短缺口，同样退化成`AppendFlatRoadCube`扁平cube，不留视觉空隙。
 - **路口mesh是直线简化版**（`BuildJunctionMeshes`）：每个`RoadJunction`的`approaches`已经按
   夹角排好序，把`curbRight[i]`/`curbLeft[i]`两两相邻连成边界点序列（`(right_i,left_i)`是

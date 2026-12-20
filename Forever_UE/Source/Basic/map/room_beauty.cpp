@@ -52,5 +52,6 @@ void BeautyRoom::Layout(const RoomLayoutInfo& info) {
 	p.Any({ lounge, Wall::Near }, "Sofa2_A");
 	p.Line(lounge, { "WallShelf_B", "DisplayCase" }, 3.2f, p.D * 0.6f, 0.2f, 3);
 	FinishRoom(p, { true, true, true, true, false, false });
+	p.HangLamps("Lamp_Shop");
 	p.Commit(*this);
 }

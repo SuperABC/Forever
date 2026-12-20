@@ -8,11 +8,11 @@
 
 ## 关键设计
 
-- **加载放在最开始，运行时只增删实例**——`GenerateVegetation(map)`先对`GetMeshPaths()`逐个
-  `LoadMesh`(加载失败打Warning，那个mesh的树全部跳过)，再按组件(`GetOrCreateComponent`：灌木一个网格一个，树按格子)分组，
+- **加载放在最开始，运行时只增删实例**——`GenerateVegetation(map)`先对`GetTreeAssets()`逐个
+  加载(`UModAssetSubsystem`，失败打Warning，那种树全部跳过)，再按组件(`GetOrCreateComponent`：灌木一个网格一个，树按格子)分组，
   每个ISM只调一次`AddInstances`批量添加(只触发一次渲染数据更新)。之后`AddTree`/`RemoveTree`只增删
-  实例(落到新格子时会新建那个格子的组件)；`AddTree`遇到没预加载过的mesh会现场加载一次并打Warning，正常情况下不应该发生。
-- **只支持StaticMesh**——ISM只能实例化StaticMesh，蓝图Actor不能这样批量渲染。
+  实例(落到新格子时会新建那个格子的组件)；`AddTree`遇到没加载过的资产会现场加载一次。
+- **骨骼网格和Actor的树(2026-12-20)**——不能合并成ISM，`AddPropTree`交给`ForeverPropFrameworkComponent`按相机距离逐个生成，`RemoveTree`一样能删。没有统一的风摆、按格投影和远处显示，只适合零星几棵。
 - **树id和实例下标的映射**——ISM开了`SetRemoveSwap()`(基类ISM支持)，删除时最后一个实例会被挪到被删的位置；
   `treeSlots`(treeId→组件+实例下标)和`instanceTreeIds`(每个ISM的实例下标→treeId)两张表在
   `RemoveTree`里一起修正。初始树沿用Core的`TreeInstance::id`，运行时新增的id接着往后数。

@@ -937,8 +937,8 @@ void Building::Layout(int inputDirection, const BuildingLayoutLibrary& library,
 			PointParams p = BuildingLayoutLibrary::InversePoint(spec.position, face);
 			auto [worldX, worldY] = LocalToWorld(p[0] * bodySizeX + p[1], p[2] * bodySizeY + p[3]);
 			DecorationInstance decoration;
-			decoration.meshPath = spec.meshPath;
-			decoration.animationPath = spec.animationPath;
+			decoration.assetPath = spec.assetPath;
+			decoration.animPath = spec.animPath;
 			decoration.outdoor = spec.outdoor;
 			decoration.x = worldX;
 			decoration.y = worldY;
@@ -1078,7 +1078,8 @@ void Building::BuildAssignedFurniture() {
 			const float yaw = GetRotation() + (faceYawDegrees + spec.yaw) * degToRad;
 			if (spec.fixtureType.empty()) {
 				DecorationInstance instance;
-				instance.meshPath = spec.meshPath;
+				instance.assetPath = spec.assetPath;
+				instance.animPath = spec.animPath;
 				instance.x = worldX; instance.y = worldY; instance.z = baseZ + spec.z;
 				instance.yaw = yaw;
 				instance.scaleX = spec.scaleX; instance.scaleY = spec.scaleY; instance.scaleZ = spec.scaleZ;
@@ -1086,7 +1087,8 @@ void Building::BuildAssignedFurniture() {
 			} else {
 				Room::AssignedFixture fixture;
 				fixture.type = spec.fixtureType;
-				fixture.meshPath = spec.meshPath;
+				fixture.assetPath = spec.assetPath;
+				fixture.animPath = spec.animPath;
 				fixture.scriptModName = spec.scriptModName;
 				fixture.milestoneNames.assign(spec.milestoneNames.begin(), spec.milestoneNames.end());
 				fixture.scaleX = spec.scaleX; fixture.scaleY = spec.scaleY; fixture.scaleZ = spec.scaleZ;
@@ -1507,9 +1509,10 @@ void Building::FitOpenings() {
 
 void Building::BuildWindows() {
 	windowInstances.clear();
+	windowRooms.clear();
 	if (mod->windowSpecs.empty()) return;
 	constexpr float kWallInset = 0.0025f; // 墙体中心比元素边线往里偏2.5厘米(见BuildingElement.cpp的墙体偏移)
-	auto build = [&](const WallHole& holes, const DoorTags& tags, float centerX, float centerY, float sizeX, float sizeY, int level) {
+	auto build = [&](const WallHole& holes, const DoorTags& tags, float centerX, float centerY, float sizeX, float sizeY, int level, int roomIndex) {
 		int idx = basements + level;
 		if (idx < 0 || idx >= static_cast<int>(floorHeights.size())) return;
 		float floorHeight = floorHeights[idx];
@@ -1541,7 +1544,7 @@ void Building::BuildWindows() {
 					float localY = (face.alongY ? along : face.acrossFixed) - normalY * kWallInset;
 					pair<float, float> world = LocalToWorld(localX, localY);
 					DecorationInstance window;
-					window.meshPath = spec.mesh;
+					window.assetPath = spec.mesh;
 					window.outdoor = true;
 					window.x = world.first;
 					window.y = world.second;
@@ -1551,18 +1554,25 @@ void Building::BuildWindows() {
 					window.scaleX = each / spec.width;
 					window.scaleZ = height / spec.height;
 					windowInstances.push_back(window);
+					windowRooms.push_back(roomIndex);
 				}
 			}
 		}
 	};
 	for (Floor& floor : floors) {
 		for (const Corridor& corridor : floor.GetCorridors()) {
-			build(corridor.GetWindows(), corridor.GetWindowTags(), corridor.GetPosX(), corridor.GetPosY(), corridor.GetSizeX(), corridor.GetSizeY(), floor.GetLevel());
+			build(corridor.GetWindows(), corridor.GetWindowTags(), corridor.GetPosX(), corridor.GetPosY(), corridor.GetSizeX(), corridor.GetSizeY(), floor.GetLevel(), -1);
 		}
 	}
-	for (Room* room : rooms) {
-		build(room->GetWindows(), room->GetWindowTags(), room->GetPosX(), room->GetPosY(), room->GetSizeX(), room->GetSizeY(), room->GetLayer());
+	for (size_t i = 0; i < rooms.size(); i++) {
+		const Room* room = rooms[i];
+		build(room->GetWindows(), room->GetWindowTags(), room->GetPosX(), room->GetPosY(), room->GetSizeX(), room->GetSizeY(), room->GetLayer(), static_cast<int>(i));
 	}
+}
+
+Room* Building::GetWindowRoom(size_t index) const {
+	const int room = index < windowRooms.size() ? windowRooms[index] : -1;
+	return room >= 0 && room < static_cast<int>(rooms.size()) ? rooms[room] : nullptr;
 }
 
 void Building::BuildDoors(Map& map) {

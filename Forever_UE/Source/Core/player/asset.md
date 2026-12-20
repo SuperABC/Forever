@@ -52,16 +52,16 @@ N>0=这一件剩余次数-1，降到0才用完一件(`count--`，下一件剩余
 工业系统的`Product`(小麦/牛肉/汉堡)和对应的资产(`asset_wheat`/`asset_beef`/`asset_burger`)目前没有
 代码上的关联，id也不同(`product_wheat`/`asset_wheat`)；以后要互相换算时同样加一个显式字段，不要靠id相等。
 
-## 投掷物与世界网格：`throwable`/`meshPath`/`meshScale`
+## 投掷物与世界网格：`throwable`/`assetPath`/`meshScale`
 
 `AssetMod`上三个字段原样拷贝到`Asset`：`throwable`(`IsThrowable()`)标记投掷物(手雷/烟雾弹)，和`weapon`正交——
-投掷物mobility为Object，能拿在手上、放进容器，不能挂肩膀；`meshPath`是资产在世界里(掉落物/投掷预览)显示的UE
+投掷物mobility为Object，能拿在手上、放进容器，不能挂肩膀；`assetPath`是资产在世界里(掉落物/投掷预览)显示的UE
 静态网格软路径，空=沿用Forever层默认的Cube占位；`meshScale`是整体缩放(100cm直径的球体当手雷要缩到0.1)。这些
 字段由`SetProperty()`填，不存档(读档时从mod重新派生)。**改`AssetMod`基类字段必须重编`Forever_Mod`下的外部Mod DLL。**
 
 ## 各物品mod的网格：`CollectRegisteredMeshes`(2026-11-27)
 
-UE加载界面预热物品网格要知道每种已启用物品mod的`meshPath`/`meshScale`，但这两个字段只有建了mod实例、调过`SetProperty`才有，所以每个id临时建一个实例，读完就销毁。mod的命名计数器因此跳过一个号，**不恢复**：计数器只用来保证名字唯一，跳号不影响唯一(用户确认，2026-11-27)。CoreTest world套件检查每个启用的物品mod都列出来、汉堡带网格。
+UE加载界面预热物品网格要知道每种已启用物品mod的`assetPath`/`meshScale`，但这两个字段只有建了mod实例、调过`SetProperty`才有，所以每个id临时建一个实例，读完就销毁。mod的命名计数器因此跳过一个号，**不恢复**：计数器只用来保证名字唯一，跳号不影响唯一(用户确认，2026-11-27)。CoreTest world套件检查每个启用的物品mod都列出来、汉堡带网格。
 
 ## 依赖关系
 
@@ -83,7 +83,7 @@ UE加载界面预热物品网格要知道每种已启用物品mod的`meshPath`/`
 `Asset(const AssetFixtureDesc& desc, const std::string& uniqueName)`构造的就是固定物品，`mod`和`factory`为空、
 `mobility = AssetMobility::Fixed`、`IsValid()`恒为true、`IsFixture()`为true。它只有三样东西：
 
-- 一个显示用的网格(`meshPath`)和三轴缩放(`GetMeshScale3`；普通物品三轴都是`meshScale`)；
+- 一个显示用的网格(`assetPath`)和三轴缩放(`GetMeshScale3`；普通物品三轴都是`meshScale`)；
 - 一组脚本描述(`scriptModName`/`milestoneNames`，和普通物品一样经`MakeScript`建脚本；两项都空就没有脚本、也就没有选项)；
 - 一个类型名(`type`，脚本里的`$$self.type`)。弹选项的检测盒由UE层按网格包围盒外扩，不在规格里。
 

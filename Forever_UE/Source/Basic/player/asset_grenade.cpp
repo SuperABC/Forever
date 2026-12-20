@@ -17,7 +17,7 @@ void GrenadeAsset::SetProperty() {
 	weight = 0.4f;
 	size = 0.3f;
 	throwable = true;
-	meshPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Grenade.SM_Weapon_Grenade";
+	assetPath = "/Game/Asset/Weapon/Mesh/SM_Weapon_Grenade.SM_Weapon_Grenade";
 	meshScale = 1.f;
 	// 脚本：扔出后(throw_asset)计时，到时生成爆炸特效并销毁自己，见Resource/Story/asset_grenade.script。
 	milestoneNames = { "asset_grenade" };

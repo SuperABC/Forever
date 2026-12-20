@@ -5,6 +5,7 @@
 #include "building_style.h"
 #include "door_style.h"
 #include "building_yard.h"
+#include "room_furnish.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -120,7 +121,7 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	// 外墙按体块配色，从一楼到屋顶露台的栏板同一种；一楼室外地面：pavement=入户路和门廊，driveway=车库门口的车道，yard=院子，gap和院子同一种。
 	building_style::ApplyInterior(*this, building_style::Interior::Residence);
 	building_style::ApplyScheme(*this, kSchemes);
-	doorSpecs["entrance"] = door_style::Make("SKM_Door_HomeDouble"); // 别墅的入户门是双开实木门(带亮子)，不是公共建筑的双开玻璃门；门洞2x3米(c、d两套墙短，1.8米宽)
+	doorSpecs["entrance"] = door_style::Make("BP_Door_HomeDouble"); // 别墅的入户门是双开实木门(带亮子)，不是公共建筑的双开玻璃门；门洞2x3米(c、d两套墙短，1.8米宽)
 	building_style::Set(*this, "pavement", "Flagstone");
 	building_style::Set(*this, "driveway", "OutdoorConcrete");
 	building_style::Set(*this, "yard", "Grass");
@@ -150,10 +151,10 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	const bool templateAlongX = (face == FACE_NORTH || face == FACE_SOUTH);
 	const float bodyWidthMeters = (templateAlongX ? bodyX : bodyY) * kMetersPerUnit;
 	const float bodyDepthMeters = (templateAlongX ? bodyY : bodyX) * kMetersPerUnit;
-	for (const villa_furnish::Placed& placed : villa_furnish::FurnishVilla(villa.key[0], bodyWidthMeters, bodyDepthMeters, [](int n) { return GetRandom(n); })) {
+	for (const villa_furnish::Placed& placed : villa_furnish::FurnishVilla(villa.key[0], bodyWidthMeters, bodyDepthMeters, kFloorHeight * kMetersPerUnit - furnish::kCeilingGap, [](int n) { return GetRandom(n); })) {
 		const villa_furnish::Piece& piece = placed.piece;
 		BuildingFurnitureSpec spec;
-		spec.meshPath = "/Game/Asset/Room/Mesh/" + piece.name + "." + piece.name;
+		spec.assetPath = furnish::AssetPath(piece.name);
 		spec.position = { 0.f, piece.x / kMetersPerUnit, 0.f, piece.y / kMetersPerUnit };
 		spec.z = piece.z / kMetersPerUnit;
 		spec.yaw = piece.yaw;

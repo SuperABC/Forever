@@ -1,6 +1,6 @@
 # 把 make_furniture.py 生成的家具导入主工程(步骤见README.md)：
 #   /Game/Asset/Room/Texture/T_<套名>_{D,N,ORM}     共用贴图(1K)
-#   /Game/Asset/Room/Material/M_Furniture           不透明主材质；M_FurnitureGlass 玻璃(抖动镂空，Nanite不支持半透明)
+#   /Game/Asset/Room/Material/M_Furniture           不透明主材质；M_FurnitureGlass 玻璃(抖动镂空，Nanite不支持半透明)；M_RoomLamp 房间灯的灯罩
 #   /Game/Asset/Room/Material/MI_<材质名>            材质实例，参数来自 materials.py(只建furniture.json里用到的)
 #   /Game/Asset/Room/Mesh/<名字>                     StaticMesh：一律开Nanite；简单碰撞=furniture.json的collision(盒/胶囊)
 # 运行(关掉打开着的编辑器；可重复运行，已存在则覆盖)：
@@ -169,9 +169,45 @@ def build_master(name, glass):
     return m
 
 
+def build_lamp_master():
+    """房间灯的灯罩：发光 = Color × EmissiveStrength(尼特) × 逐实例数据0(房间亮度0~1)。没写过逐实例数据时按1(蓝图编辑器里看得到亮的样子)。"""
+    path = MATERIAL_DIR + "/M_RoomLamp"
+    m = eal.load_asset(path) if eal.does_asset_exist(path) else tools.create_asset("M_RoomLamp", MATERIAL_DIR, unreal.Material, unreal.MaterialFactoryNew())
+    mel.delete_all_material_expressions(m)
+
+    def node(cls, x, y, **props):
+        n = mel.create_material_expression(m, getattr(unreal, "MaterialExpression" + cls), x, y)
+        for k, v in props.items():
+            n.set_editor_property(k, v)
+        return n
+    color = node("VectorParameter", -800, 0, parameter_name="Color", default_value=unreal.LinearColor(1, 0.9, 0.75, 1))
+    base = node("Multiply", -300, 0, const_b=0.75)
+    mel.connect_material_expressions(color, "", base, "A")
+    mel.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(node("Constant", -300, 150, r=0.45), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    strength = node("ScalarParameter", -800, 300, parameter_name="EmissiveStrength", default_value=700.0)
+    level = node("PerInstanceCustomData", -800, 420, data_index=0, const_default_value=1.0)
+    a = node("Multiply", -550, 330)
+    mel.connect_material_expressions(strength, "", a, "A")
+    mel.connect_material_expressions(level, "", a, "B")
+    b = node("Multiply", -300, 300)
+    mel.connect_material_expressions(color, "", b, "A")
+    mel.connect_material_expressions(a, "", b, "B")
+    mel.connect_material_property(b, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("used_with_nanite", True)
+    mel.layout_material_expressions(m)
+    mel.recompile_material(m)
+    eal.save_loaded_asset(m, False)
+    return m
+
+
 def do_materials():
     names, _ = used_sets()
-    masters = {False: build_master("M_Furniture", False), True: build_master("M_FurnitureGlass", True)}
+    # 只导几件时(FURNITURE_ONLY)家具主材质已经在，不重建
+    only = os.environ.get("FURNITURE_ONLY", "") and eal.does_asset_exist(MATERIAL_DIR + "/M_Furniture")
+    masters = {glass: eal.load_asset(MATERIAL_DIR + "/" + n) if only else build_master(n, glass) for glass, n in ((False, "M_Furniture"), (True, "M_FurnitureGlass"))}
+    lamp_master = build_lamp_master() if any(materials.M[n].get("lamp") for n in names) else None
     white = None
     for name in sorted(names):
         s = materials.M[name]
@@ -179,6 +215,15 @@ def do_materials():
         glass = s.get("glass") is not None
         path = "%s/MI_%s" % (MATERIAL_DIR, name)
         mi = eal.load_asset(path) if eal.does_asset_exist(path) else tools.create_asset("MI_" + name, MATERIAL_DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        if s.get("lamp"):
+            mel.set_material_instance_parent(mi, lamp_master)
+            mel.clear_all_material_instance_parameters(mi)
+            c = lin(s["tint"])
+            mel.set_material_instance_vector_parameter_value(mi, "Color", unreal.LinearColor(c[0], c[1], c[2], 1))
+            mel.set_material_instance_scalar_parameter_value(mi, "EmissiveStrength", s["lamp"])
+            mel.update_material_instance(mi)
+            eal.save_loaded_asset(mi, False)
+            continue
         mel.set_material_instance_parent(mi, masters[glass])
         mel.clear_all_material_instance_parameters(mi)
         info = tex_info.get(tex, {"size": 1.0, "mean": 1.0})

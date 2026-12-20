@@ -22,6 +22,6 @@ void BookAsset::SetProperty() {
 	milestoneNames.insert(milestoneNames.end(), extraScripts.begin(), extraScripts.end()); // --script追加的脚本
 	productType = "product_book"; // 商店按这个Product的零售价卖
 	// 掉在地上/摆在房间里时显示的网格：自己建的模型(真实尺寸，放大1.5倍是为了第三人称看得清)。
-	meshPath = "/Game/Asset/Item/Mesh/SM_Item_Book.SM_Item_Book";
+	assetPath = "/Game/Asset/Item/Mesh/SM_Item_Book.SM_Item_Book";
 	meshScale = 1.5f;
 }

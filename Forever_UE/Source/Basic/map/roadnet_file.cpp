@@ -233,8 +233,8 @@ void FileRoadnet::DistributeRoadnet(int width, int height,
 				i, lanes[0], lanes[1], lanes[2], lanes[3], lanes[4], lanes[5]);
 		}
 		const string variant = kind == "tunnel" ? "t" : kind == "bridge" ? "b" : "";
-		string meshPath = MeshPathFor(asset, lanes, variant);
-		roads.emplace_back(roadName, fromIt->second, toIt->second, meshPath, MESH_UNIT);
+		string assetPath = MeshPathFor(asset, lanes, variant);
+		roads.emplace_back(roadName, fromIt->second, toIt->second, assetPath, MESH_UNIT);
 		Road& road = roads.back();
 		treeTags.push_back(entry["treeTag"].IsString() ? entry["treeTag"].AsString() : "");
 		lampTags.push_back(entry["lampTag"].IsString() ? entry["lampTag"].AsString() : "");

@@ -38,8 +38,9 @@ public:
 	std::vector<std::string> milestoneNames;
 
 	// ---- 资产引用 ----
-	// 武器模型UE软路径,以"_C"结尾=Actor Blueprint类,否则=单个StaticMesh;留空=没有模型(判定逻辑不受影响)。
-	std::string firstPersonMeshPath;
+	// 武器模型：静态网格/骨骼网格/Actor蓝图(见common/mod.md"资产路径规则");留空=没有模型(判定逻辑不受影响)。animPath=骨骼网格的动画。
+	std::string assetPath;
+	std::string animPath;
 
 	// ---- 挂载 ----
 	// 固定挂载点(角色骨骼名,留空=挂在角色Root上);开火判定读mesh的实际世界坐标,与此字符串无关。

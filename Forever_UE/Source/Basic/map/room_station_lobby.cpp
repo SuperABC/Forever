@@ -35,5 +35,6 @@ void StationLobbyRoom::Layout(const RoomLayoutInfo& info) {
 	p.Scatter({ 1.f, p.W - 1.f, 1.f, p.D - 1.f }, { "PlantBig_A", "PlantBig_B" }, 4, { 0 });
 	p.Scatter({ 1.f, p.W - 1.f, 1.f, p.D - 1.f }, { "TrashBin_B" }, 2, { 0, 180 });
 	p.Scatter({ 1.f, p.W - 1.f, 1.f, p.D - 1.f }, { "ChargeStation" }, 1, { 0, 180 });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

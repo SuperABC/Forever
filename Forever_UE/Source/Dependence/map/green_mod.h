@@ -60,11 +60,11 @@ public:
 	std::vector<DecorationSpec> decorations;
 
 	// 树请求，参考系同上(包围盒)；Core展开时丢弃多边形外的点。
-	void AddTreeSingle(const PointParams& position, float scale, const std::string& meshPath);
+	void AddTreeSingle(const PointParams& position, float scale, const std::string& assetPath, const std::string& animPath = "");
 	void AddTreeLine(const PointParams& from, const PointParams& to, int num, float scale,
-		const std::string& meshPath);
+		const std::string& assetPath, const std::string& animPath = "");
 	void AddTreeArea(const PointParams& from, const PointParams& to, int num, float scale,
-		const std::string& meshPath);
+		const std::string& assetPath, const std::string& animPath = "");
 	TreeRequests trees;
 
 	// ---- 工具(非虚，编进各自DLL，内部用GetRandom，Core在mod实例的RandomScope里调Layout) ----

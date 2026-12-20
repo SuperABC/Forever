@@ -48,5 +48,6 @@ void SolidStorageRoom::Layout(const RoomLayoutInfo& info) {
 	p.Scatter({ 2.5f, p.W - 2.5f, 3.f, p.D - 1.f }, { "PalletBoxes_A", "PalletBoxes_B", "PalletBoxes_C" }, static_cast<int>(p.D / 7.f) + 1, { 0, 90 }, 80);
 	p.Scatter({ 2.5f, p.W - 2.5f, 3.f, p.D - 1.f }, { "HandPallet", "StepLadder", "CageTrolley" }, 3, { 0, 90, 180 }, 60);
 	FinishRoom(p, { false, true, false, false, true, true });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

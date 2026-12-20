@@ -1526,13 +1526,13 @@ const std::string& SoundEffectChange::GetPitch() const {
 }
 
 SpawnActorChange::SpawnActorChange() :
-	Change(Kind), actor(), position(), direction(), scale(), speed(), lifetime() {
+	Change(Kind), assetPath(), animPath(), position(), direction(), scale(), speed(), lifetime() {
 
 }
 
-SpawnActorChange::SpawnActorChange(std::string actor, std::string position, std::string direction, std::string scale,
-	std::string speed, std::string lifetime) :
-	Change(Kind), actor(move(actor)), position(move(position)), direction(move(direction)), scale(move(scale)),
+SpawnActorChange::SpawnActorChange(std::string assetPath, std::string position, std::string direction, std::string scale,
+	std::string speed, std::string lifetime, std::string animPath) :
+	Change(Kind), assetPath(move(assetPath)), animPath(move(animPath)), position(move(position)), direction(move(direction)), scale(move(scale)),
 	speed(move(speed)), lifetime(move(lifetime)) {
 
 }
@@ -1541,12 +1541,20 @@ SpawnActorChange::~SpawnActorChange() {
 
 }
 
-void SpawnActorChange::SetActor(std::string actor) {
-	this->actor = move(actor);
+void SpawnActorChange::SetAssetPath(std::string assetPath) {
+	this->assetPath = move(assetPath);
 }
 
-const std::string& SpawnActorChange::GetActor() const {
-	return actor;
+const std::string& SpawnActorChange::GetAssetPath() const {
+	return assetPath;
+}
+
+void SpawnActorChange::SetAnimPath(std::string animPath) {
+	this->animPath = move(animPath);
+}
+
+const std::string& SpawnActorChange::GetAnimPath() const {
+	return animPath;
 }
 
 void SpawnActorChange::SetPosition(std::string position) {

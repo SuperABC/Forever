@@ -6,7 +6,7 @@
 #include "DoorAnimInstance.generated.h"
 
 // 门的动画实例基类：只暴露"开合度"这一个轴，模型怎么动完全由继承它的动画蓝图决定(AnimGraph里读OpenProgress，
-// 用Transform (Modify) Bone或Sequence Evaluator驱动门扇骨)。变量由UForeverDoorComponent每帧写入，见DoorAnimInstance.md。
+// 用Transform (Modify) Bone或Sequence Evaluator驱动门扇骨)。变量由ADoorElement每帧写入，见DoorAnimInstance.md。
 UCLASS()
 class FOREVER_API UDoorAnimInstance : public UAnimInstance
 {

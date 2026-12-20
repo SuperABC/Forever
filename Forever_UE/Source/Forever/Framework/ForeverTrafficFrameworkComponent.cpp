@@ -37,6 +37,8 @@
 #include "player/player.h"
 #include "populace/populace.h"
 #include "Framework/ForeverPopulaceFrameworkComponent.h"
+#include "Framework/ForeverPropFrameworkComponent.h"
+#include "Mod/ModAssetSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -404,7 +406,7 @@ bool UForeverTrafficFrameworkComponent::IsNearJunction(const FVector& location) 
 }
 
 AVehicleElement* UForeverTrafficFrameworkComponent::SpawnCar(FCarEntry& entry, bool bCheckSpace) {
-	UClass* vehicleClass = LoadClass<AVehicleElement>(nullptr, *entry.blueprintPath);
+	UClass* vehicleClass = UModAssetSubsystem::LoadClassOf(this, entry.blueprintPath, AVehicleElement::StaticClass(), TEXT("载具"));
 	if (!vehicleClass) {
 		UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::SpawnCar: 加载车辆蓝图失败，路径=%s，车辆=%s"),
 			*entry.blueprintPath, *entry.name);
@@ -791,7 +793,7 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnRouteVehicle(Vehicle* v
 	UClass* vehicleClass = nullptr;
 	const string& blueprintPath = vehicle->GetBlueprintPath();
 	if (!blueprintPath.empty()) {
-		vehicleClass = LoadClass<AVehicleElement>(nullptr, UTF8_TO_TCHAR(blueprintPath.c_str()));
+		vehicleClass = UModAssetSubsystem::LoadClassOf(this, UTF8_TO_TCHAR(blueprintPath.c_str()), AVehicleElement::StaticClass(), TEXT("线路车"));
 		if (!vehicleClass) {
 			UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::SpawnRouteVehicle: 线路车 %s 的载具蓝图加载失败(%s)，改用transitMeshPath的网格"),
 				UTF8_TO_TCHAR(vehicle->GetName().c_str()), UTF8_TO_TCHAR(blueprintPath.c_str()));
@@ -1596,11 +1598,8 @@ UInstancedStaticMeshComponent* UForeverTrafficFrameworkComponent::GetOrCreateTra
 	AActor* owner = GetOwner();
 	if (!owner) return nullptr;
 
-	UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, *key);
-	if (!mesh) {
-		debugf(DebugLevel::Warning, "UForeverTrafficFrameworkComponent::GetOrCreateTrackISM: failed to load track mesh %s.\n", meshPath.c_str());
-		return nullptr;
-	}
+	UStaticMesh* mesh = UModAssetSubsystem::LoadStaticMesh(this, key, TEXT("轨道/桥墩/站牌"));
+	if (!mesh) return nullptr;
 
 	UInstancedStaticMeshComponent* ism = NewObject<UInstancedStaticMeshComponent>(owner, NAME_None, RF_Transient);
 	ism->SetStaticMesh(mesh);
@@ -1719,13 +1718,18 @@ void UForeverTrafficFrameworkComponent::BuildStationSigns(Map* map, Traffic* tra
 	int32 signCount = 0;
 	for (auto& [stationName, station] : traffic->GetStations()) {
 		Road* road = station ? station->GetAttachedRoad() : nullptr;
-		if (!road || station->GetStops().empty() || station->GetSignMeshPath().empty()) continue;
-		UInstancedStaticMeshComponent* ism = GetOrCreateTrackISM(station->GetSignMeshPath());
-		if (!ism) continue;
+		if (!road || station->GetStops().empty() || station->GetSignAssetPath().empty()) continue;
+		const FModAsset asset = UModAssetSubsystem::Load(this, station->GetSignAssetPath(), station->GetSignAnimPath(), TEXT("站牌"));
+		if (!asset.IsValid()) continue;
 		const StationPort& stop = station->GetStops()[0];
 		float x, y, z, yaw;
 		map->GetSidewalkEdge(road, stop.x, stop.y, stop.dirX, stop.dirY, x, y, z, yaw);
-		ism->AddInstance(FTransform(FRotator(0.f, FMath::RadiansToDegrees(yaw), 0.f), FVector(x, y, z) * TRAFFIC_WORLD_SCALE));
+		const FTransform transform(FRotator(0.f, FMath::RadiansToDegrees(yaw), 0.f), FVector(x, y, z) * TRAFFIC_WORLD_SCALE);
+		// 静态网格合并成ISM；骨骼网格和Actor按相机距离生成/销毁，见ForeverPropFrameworkComponent.md。
+		if (!asset.IsStaticMesh()) {
+			if (UForeverPropFrameworkComponent* props = GetOwner()->FindComponentByClass<UForeverPropFrameworkComponent>()) props->AddProp(asset, transform);
+		}
+		else if (UInstancedStaticMeshComponent* ism = GetOrCreateTrackISM(station->GetSignAssetPath())) ism->AddInstance(transform);
 		signCount++;
 	}
 	UE_LOG(LogTemp, Log, TEXT("UForeverTrafficFrameworkComponent::BuildStationSigns: %d station sign(s)."), signCount);
@@ -1824,7 +1828,7 @@ bool UForeverTrafficFrameworkComponent::CanUseParkedProxy(const FCarEntry& entry
 	if (navTargets.Contains(entry.name) || lineVehicleStates.Contains(entry.name)) return false;
 	if (const TWeakObjectPtr<AVehicleCommandController>* driver = carDrivers.Find(entry.name); driver && driver->IsValid()) return false;
 	// 飞机和船有自己的收回规则/浮力，不用替身(只看引擎侧的通用载具类，不认识具体车型)。
-	UClass* vehicleClass = LoadClass<AVehicleElement>(nullptr, *entry.blueprintPath);
+	UClass* vehicleClass = UModAssetSubsystem::LoadClassOf(this, entry.blueprintPath, AVehicleElement::StaticClass(), TEXT("载具"));
 	return vehicleClass && !vehicleClass->IsChildOf(APlaneElement::StaticClass()) && !vehicleClass->IsChildOf(ABoatElement::StaticClass());
 }
 
@@ -1844,7 +1848,7 @@ const FParkedVehicleLook* UForeverTrafficFrameworkComponent::GetProxyLook(UClass
 
 AParkedVehicleProxy* UForeverTrafficFrameworkComponent::SpawnParkedProxy(FCarEntry& entry, bool bFadeIn) {
 	if (entry.proxy.IsValid()) return entry.proxy.Get();
-	UClass* vehicleClass = LoadClass<AVehicleElement>(nullptr, *entry.blueprintPath);
+	UClass* vehicleClass = UModAssetSubsystem::LoadClassOf(this, entry.blueprintPath, AVehicleElement::StaticClass(), TEXT("载具"));
 	const FParkedVehicleLook* look = GetProxyLook(vehicleClass, entry.location);
 	if (!look) return nullptr;
 
@@ -1900,7 +1904,7 @@ void UForeverTrafficFrameworkComponent::WarmVehicleClasses() {
 	for (const FCarEntry& entry : carEntries) {
 		if (entry.blueprintPath.IsEmpty() || donePaths.Contains(entry.blueprintPath)) continue;
 		donePaths.Add(entry.blueprintPath);
-		UClass* vehicleClass = LoadClass<AVehicleElement>(nullptr, *entry.blueprintPath);
+		UClass* vehicleClass = UModAssetSubsystem::LoadClassOf(this, entry.blueprintPath, AVehicleElement::StaticClass(), TEXT("载具"));
 		if (!vehicleClass || warmedVehicleClasses.Contains(vehicleClass)) continue; // 加载失败的警告留给真正SpawnCar时报；预热过的不再生成
 		warmedVehicleClasses.Add(vehicleClass);
 

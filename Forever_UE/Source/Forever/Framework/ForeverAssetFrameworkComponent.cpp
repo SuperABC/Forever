@@ -120,43 +120,51 @@ void UForeverAssetFrameworkComponent::WarmUpAssets() {
 	if (!framework || !world) return;
 	UForeverBuildingFrameworkComponent* buildingFramework = framework->GetBuildingFramework();
 
-	// 可移动物品的网格(生成AAssetElement用)和家具/固定物品的网格(建筑组件建家具ISM用)分开收集。
-	TSet<FString> assetMeshes, furnitureMeshes;
-	for (const Asset::RegisteredMesh& registered : Asset::CollectRegisteredMeshes(Registry::Get().GetAssetFactory())) {
-		assetMeshes.Add(UTF8_TO_TCHAR(registered.meshPath.c_str())); // 空串=Cube占位，也预热一次
-	}
+	// 可移动物品的模型(生成AAssetElement用)和家具/固定物品的模型(建筑组件建家具用)分开收集。静态网格编译好、骨骼网格加载完就行，
+	// Actor量一次包围盒(顺带构造一次)。
+	TArray<UStaticMesh*> loaded;
+	TArray<UStaticMesh*> assetLoaded;
+	int32 furnitureCount = 0, otherCount = 0;
+	TSet<FString> seen;
+	auto warm = [&](const FModAsset& asset) {
+		if (asset.IsStaticMesh()) loaded.AddUnique(asset.staticMesh);
+		else if (asset.IsValid()) { otherCount++; UModAssetSubsystem::GetLocalBounds(this, asset); }
+	};
+	auto warmItem = [&](const std::string& assetPath, const std::string& animPath) {
+		bool bSeen = false;
+		seen.Add(TEXT("item|") + FString(UTF8_TO_TCHAR((assetPath + "|" + animPath).c_str())), &bSeen);
+		if (bSeen) return;
+		const FModAsset model = AAssetElement::LoadModel(this, assetPath, animPath); // 空串=Cube占位，也预热一次
+		warm(model);
+		if (model.IsStaticMesh()) assetLoaded.AddUnique(model.staticMesh);
+	};
+	auto warmFurniture = [&](const std::string& assetPath, const std::string& animPath) {
+		if (assetPath.empty() || !buildingFramework) return;
+		bool bSeen = false;
+		seen.Add(FString(UTF8_TO_TCHAR((assetPath + "|" + animPath).c_str())), &bSeen);
+		if (bSeen) return;
+		furnitureCount++;
+		warm(buildingFramework->ResolveAsset(assetPath, animPath));
+	};
+	for (const Asset::RegisteredMesh& registered : Asset::CollectRegisteredMeshes(Registry::Get().GetAssetFactory())) warmItem(registered.assetPath, registered.animPath);
 	if (Map* map = framework->GetMap()) {
 		for (const auto& [buildingName, building] : map->GetBuildings()) {
 			if (!building) continue;
 			for (Room* room : building->GetRooms()) {
 				if (!room) continue;
-				for (const DecorationInstance& item : room->GetFurniture()) {
-					if (!item.meshPath.empty()) furnitureMeshes.Add(UTF8_TO_TCHAR(item.meshPath.c_str()));
-				}
+				for (const DecorationInstance& item : room->GetFurniture()) warmFurniture(item.assetPath, item.animPath);
 				for (const auto& [name, asset] : room->GetAssets()) {
 					if (!asset) continue;
-					(asset->IsFixture() ? furnitureMeshes : assetMeshes).Add(UTF8_TO_TCHAR(asset->GetMeshPath().c_str()));
+					if (asset->IsFixture()) warmFurniture(asset->GetAssetPath(), asset->GetAnimPath());
+					else warmItem(asset->GetAssetPath(), asset->GetAnimPath());
 				}
 			}
 		}
 	}
 	if (Player* player = framework->GetPlayer()) {
 		for (const auto& [name, entry] : player->GetWorldAssets()) {
-			if (entry.asset) assetMeshes.Add(UTF8_TO_TCHAR(entry.asset->GetMeshPath().c_str()));
+			if (entry.asset) warmItem(entry.asset->GetAssetPath(), entry.asset->GetAnimPath());
 		}
-	}
-	furnitureMeshes.Remove(FString());
-
-	TArray<UStaticMesh*> loaded;
-	TArray<UStaticMesh*> assetLoaded;
-	for (const FString& path : furnitureMeshes) {
-		UStaticMesh* mesh = buildingFramework ? buildingFramework->ResolveMesh(TCHAR_TO_UTF8(*path), nullptr) : nullptr;
-		if (mesh) loaded.AddUnique(mesh);
-	}
-	for (const FString& path : assetMeshes) {
-		UStaticMesh* mesh = path.IsEmpty() ? nullptr : AAssetElement::LoadAssetMesh(TCHAR_TO_UTF8(*path));
-		if (path.IsEmpty() || mesh) assetLoaded.Add(mesh); // nullptr=Cube占位
-		if (mesh) loaded.AddUnique(mesh);
 	}
 	for (UStaticMesh* mesh : loaded) warmedMeshes.AddUnique(mesh);
 #if WITH_EDITOR
@@ -166,7 +174,7 @@ void UForeverAssetFrameworkComponent::WarmUpAssets() {
 	// 每种物品网格临时生成一个实体再销毁：物理体等一次性开销也摊到加载界面。放在地图中心很高的地方，同一帧销毁。
 	const FVector warmLocation(0.f, 0.f, 500000.f);
 	for (UStaticMesh* mesh : assetLoaded) AAssetElement::SpawnWarmup(world, mesh, warmLocation);
-	UE_LOG(LogTemp, Log, TEXT("UForeverAssetFrameworkComponent: warmed %d item meshes and %d furniture meshes."), assetLoaded.Num(), furnitureMeshes.Num());
+	UE_LOG(LogTemp, Log, TEXT("UForeverAssetFrameworkComponent: warmed %d item meshes, %d kinds of furniture (%d skeletal meshes/actors)."), assetLoaded.Num(), furnitureCount, otherCount);
 }
 
 AAssetElement* UForeverAssetFrameworkComponent::SpawnElementFor(Asset* asset) {
@@ -183,25 +191,28 @@ AAssetElement* UForeverAssetFrameworkComponent::SpawnElementFor(Asset* asset) {
 	if (AAssetElement* existing = entry.element.Get()) return existing;
 
 	// 缩放走Transform：本Actor的根就是网格组件，物理体在FinishSpawning时按最终的网格和缩放创建。
-	// 没指定meshPath的资产保持Cube占位、缩放1。
+	// 没指定assetPath的资产保持Cube占位、缩放1。
 	float scaleX = 1.f, scaleY = 1.f, scaleZ = 1.f;
-	if (!asset->GetMeshPath().empty()) asset->GetMeshScale3(scaleX, scaleY, scaleZ);
+	if (!asset->GetAssetPath().empty()) asset->GetMeshScale3(scaleX, scaleY, scaleZ);
 	FVector location = entry.location;
 	const bool restOnBottom = !asset->IsFixture() && asset->GetGround().restOnBottom;
+	const FModAsset model = AAssetElement::LoadModel(this, asset->GetAssetPath(), asset->GetAnimPath());
 	if (asset->IsFixture()) {
 		location.Z += ASSET_FIXTURE_HEIGHT_EPSILON;
 	}
 	else if (restOnBottom) {
 		// 房间mod布局时给的z是"底面该落的高度"：按网格包围盒把原点抬上去(网格原点不一定在底面)。
-		UStaticMesh* staticMesh = AAssetElement::LoadAssetMesh(asset->GetMeshPath());
-		if (!staticMesh) staticMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Asset/Common/Mesh/Cube.Cube"));
-		if (staticMesh) {
-			const FBoxSphereBounds bounds = staticMesh->GetBounds();
-			location.Z += -(bounds.Origin.Z - bounds.BoxExtent.Z) * scaleZ + ASSET_REST_HEIGHT_EPSILON;
-		}
+		location.Z += -UModAssetSubsystem::GetLocalBounds(this, model).Min.Z * scaleZ + ASSET_REST_HEIGHT_EPSILON;
 	}
 
+	// 骨骼网格/Actor的物品，Actor原点在包围盒中心(见AAssetElement::MakeBodyTransform)。房间布局给的是模型原点，要换算一次；
+	// 其余情况(掉落、存档、重新生成)记的就是Actor原点，只取缩放。
 	FTransform transform(entry.rotation, location, FVector(scaleX, scaleY, scaleZ));
+	if (!asset->IsFixture() && !model.IsStaticMesh()) {
+		const FTransform body = AAssetElement::MakeBodyTransform(this, model, transform);
+		if (restOnBottom) location = body.GetLocation();
+		transform = FTransform(body.GetRotation(), location, body.GetScale3D());
+	}
 	AAssetElement* element = GetWorld()->SpawnActorDeferred<AAssetElement>(
 		AAssetElement::StaticClass(), transform, nullptr, nullptr,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);

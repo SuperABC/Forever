@@ -32,7 +32,16 @@
   新增一种路灯只需要新建`LampElement`的蓝图子类、摆网格/Decal、填这些参数，不用改C++。
 - 根组件是空`SceneComponent`，Tick关闭(状态只在变化时由框架组件推送)。灯不持有任何Core对象，没有`Init`。
 
+## 当房间灯用(2026-12-20)
+
+房间mod把这种蓝图当家具摆进房间时，主程序只读它的静态网格和`lights`，不生成实例，事件图不会跑，见`ForeverRoomLightFrameworkComponent.md`。
+要求：灯罩材质读逐实例数据0(现成的`M_RoomLamp`)；`lights`里`castShadows`要开，不然光会穿墙；光源放在灯的网格外面(略低于灯面)。
+`CreateLight(owner, 参数)`按一条参数建光源，路灯和房间灯共用。
+
 ## 不参与间接光照(2026-12-19)
+
+只说路灯；房间灯参与。
+
 
 `CreateRealLights`建的真光源都设`IndirectLightingIntensity=0`，不进Lumen全局光照(同车灯，见`Element/VehicleElement.md`)。
 半径、亮度等仍由路灯mod的`FLampLightSettings`决定。

@@ -34,5 +34,6 @@ void AirportOfficeRoom::Layout(const RoomLayoutInfo& info) {
 	p.HangAny({ Wall::Near, Wall::Far, Wall::Left, Wall::Right }, "NoticeBoard", 1.5f);
 	Desks(p, { 2.2f, p.W - 2.2f, 2.8f, p.D - 6.5f });
 	FinishRoom(p, { true, true, true, false, true, true });
+	p.HangLamps("Lamp_Office");
 	p.Commit(*this);
 }

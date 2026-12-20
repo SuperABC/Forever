@@ -38,7 +38,7 @@ Core 对站/线的类型完全不关心，也不计算任何连线几何：几�
 - **每条线路的车辆数**：`RouteLine::vehicleCount`(`Assemble` 从 `mod->lineVehicleCounts[线路下标]` 填，没给就是 0)；`GetLineVehicleCount(lineIdx)` 取它，<=0 按 1 辆。`Traffic::InitTransitVehicles` 按它给每条线路创建车。不存档(读档时车辆按名字恢复)。
 - `Vehicle::IsPhysicsDriven()` 为真时 `Update` 跳过该车，时刻表相位照常累计。
 
-**多节车厢**(2026-12-18)：车型有`transitCars`时，`DriveVehicle`算完车头后，按车头在整条线路(一圈，runs首尾相接)上的弧长往后每节退`transitCarSpacing`，用`EvaluateLineArc`取位姿写进`Vehicle::SetCarPose`(跨run接缝、绕回一圈起点都行；俯仰规则和车头一样)。停站时车头停在停靠位，后面的车厢在进站那一段上。
+**多节车厢**(2026-12-18)：车型有`transitCars`时，每节(含车头)的前后两端都落在线路上，车身是两端之间的弦(2026-12-20，以前是中心落在线路上、朝向取切线，弯道上两端会甩出轨道)。`DriveVehicle`按车头中心在整条线路(一圈，runs首尾相接)上的弧长，从车头前端往后每隔`transitCarSpacing`用`EvaluateLineArc`取一个端点，上一节的后端就是下一节的前端(N节取N+1个点；跨run接缝、绕回一圈起点都行)；中心=两端中点，朝向/俯仰=弦的方向(俯仰规则同单节车)，车头写`SetTransform`、后面的写`Vehicle::SetCarPose`。两端重合(原路折回)时退回中点的切线。试过"朝向取切线、中心按曲率横移"，接缝和端头掉头处曲率突变，车厢会横跳，弃用。`CoreTest --suite transit`逐节核对。停站时车头停在停靠位，后面的车厢在进站那一段上。
 
 ## 物理接管支持
 

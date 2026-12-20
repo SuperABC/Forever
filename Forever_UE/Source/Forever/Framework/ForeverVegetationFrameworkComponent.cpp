@@ -8,6 +8,9 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 
+#include "Framework/ForeverPropFrameworkComponent.h"
+#include "Mod/ModAssetSubsystem.h"
+
 #include "map/map.h"
 
 #define VEGETATION_WORLD_SCALE 1000.f
@@ -24,24 +27,25 @@ void UForeverVegetationFrameworkComponent::GenerateVegetation(Map* inMap) {
 	if (!map) return;
 
 	const Vegetation& vegetation = map->GetVegetation();
-	const auto& meshPaths = vegetation.GetMeshPaths();
+	const auto& treeAssets = vegetation.GetTreeAssets();
 	const auto& trees = vegetation.GetTrees();
 
-	// 第一步：所有mesh一次性加载(失败的打Warning，那个mesh的树全部跳过)。
-	TArray<FString> paths;
-	for (const auto& path : meshPaths) {
-		paths.Add(UTF8_TO_TCHAR(path.c_str()));
-		LoadMesh(paths.Last());
-	}
+	// 第一步：所有资产一次性加载(失败的打Warning，那种树全部跳过)。
+	TArray<FModAsset> assets;
+	for (const TreeAsset& asset : treeAssets) assets.Add(UModAssetSubsystem::Load(this, asset.assetPath, asset.animPath, TEXT("树")));
 
 	// 第二步：按组件分组(树按格子)，每个组件只调一次AddInstances(批量添加比逐个AddInstance快得多，而且只触发一次渲染数据更新)。
 	TMap<int32, TArray<FTransform>> transforms;
 	TMap<int32, TArray<int32>> treeIds;
 	for (const TreeInstance& tree : trees) {
 		nextTreeId = FMath::Max(nextTreeId, tree.id + 1);
-		if (tree.meshIndex < 0 || tree.meshIndex >= paths.Num()) continue;
+		if (!assets.IsValidIndex(tree.assetIndex) || !assets[tree.assetIndex].IsValid()) continue;
 		const FTransform treeTransform = MakeTreeTransform(tree.x, tree.y, tree.yaw, tree.scale);
-		const int32 componentIndex = GetOrCreateComponent(paths[tree.meshIndex], treeTransform.GetLocation());
+		if (!assets[tree.assetIndex].IsStaticMesh()) {
+			AddPropTree(tree.id, assets[tree.assetIndex], treeTransform);
+			continue;
+		}
+		const int32 componentIndex = GetOrCreateComponent(assets[tree.assetIndex].staticMesh, treeTransform.GetLocation());
 		if (componentIndex == INDEX_NONE) continue;
 		transforms.FindOrAdd(componentIndex).Add(treeTransform);
 		treeIds.FindOrAdd(componentIndex).Add(tree.id);
@@ -61,15 +65,18 @@ void UForeverVegetationFrameworkComponent::GenerateVegetation(Map* inMap) {
 	}
 	for (const FComponentInfo& info : componentInfos) if (info.bTree) treeComponents++;
 	UE_LOG(LogTemp, Log, TEXT("UForeverVegetationFrameworkComponent: %d meshes, %d components (%d tree cells), %d trees."),
-		loadedMeshes.Num(), meshComponents.Num(), treeComponents, total);
+		assets.Num(), meshComponents.Num(), treeComponents, total);
 }
 
-int32 UForeverVegetationFrameworkComponent::AddTree(const FString& meshPath, float mapX, float mapY, float yaw, float scale) {
-	if (!loadedMeshes.Contains(meshPath) && !failedMeshes.Contains(meshPath)) {
-		UE_LOG(LogTemp, Warning, TEXT("UForeverVegetationFrameworkComponent: mesh %s was not preloaded, loading at runtime."), *meshPath);
-	}
+int32 UForeverVegetationFrameworkComponent::AddTree(const FString& assetPath, const FString& animPath, float mapX, float mapY, float yaw, float scale) {
+	const FModAsset asset = UModAssetSubsystem::Load(this, assetPath, animPath, TEXT("树"));
+	if (!asset.IsValid()) return -1;
 	const FTransform treeTransform = MakeTreeTransform(mapX, mapY, yaw, scale);
-	const int32 componentIndex = GetOrCreateComponent(meshPath, treeTransform.GetLocation());
+	if (!asset.IsStaticMesh()) {
+		AddPropTree(nextTreeId, asset, treeTransform);
+		return nextTreeId++;
+	}
+	const int32 componentIndex = GetOrCreateComponent(asset.staticMesh, treeTransform.GetLocation());
 	if (componentIndex == INDEX_NONE) return -1;
 
 	UInstancedStaticMeshComponent* ism = meshComponents[componentIndex];
@@ -81,7 +88,18 @@ int32 UForeverVegetationFrameworkComponent::AddTree(const FString& meshPath, flo
 	return treeId;
 }
 
+void UForeverVegetationFrameworkComponent::AddPropTree(int32 treeId, const FModAsset& asset, const FTransform& transform) {
+	AActor* owner = GetOwner();
+	UForeverPropFrameworkComponent* props = owner ? owner->FindComponentByClass<UForeverPropFrameworkComponent>() : nullptr;
+	if (props) propTrees.Add(treeId, props->AddProp(asset, transform));
+}
+
 bool UForeverVegetationFrameworkComponent::RemoveTree(int32 treeId) {
+	int32 propId = 0;
+	if (propTrees.RemoveAndCopyValue(treeId, propId)) {
+		if (UForeverPropFrameworkComponent* props = GetOwner()->FindComponentByClass<UForeverPropFrameworkComponent>()) props->RemoveProp(propId);
+		return true;
+	}
 	FTreeSlot slot;
 	if (!treeSlots.RemoveAndCopyValue(treeId, slot)) return false;
 
@@ -165,28 +183,15 @@ void UForeverVegetationFrameworkComponent::UpdateWind(float deltaTime) {
 	}
 }
 
-UStaticMesh* UForeverVegetationFrameworkComponent::LoadMesh(const FString& meshPath) {
-	if (const TObjectPtr<UStaticMesh>* found = loadedMeshes.Find(meshPath)) return *found;
-	if (failedMeshes.Contains(meshPath)) return nullptr;
-	UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, *meshPath);
-	if (!mesh) {
-		UE_LOG(LogTemp, Warning, TEXT("UForeverVegetationFrameworkComponent: failed to load tree mesh %s."), *meshPath);
-		failedMeshes.Add(meshPath); // 记下失败，不重复尝试
-		return nullptr;
-	}
-	loadedMeshes.Add(meshPath, mesh);
-	return mesh;
-}
-
-int32 UForeverVegetationFrameworkComponent::GetOrCreateComponent(const FString& meshPath, const FVector& location) {
+int32 UForeverVegetationFrameworkComponent::GetOrCreateComponent(UStaticMesh* mesh, const FVector& location) {
 	AActor* owner = GetOwner();
-	UStaticMesh* mesh = LoadMesh(meshPath);
 	if (!owner || !mesh) return INDEX_NONE;
 
 	// 按网格本身的高度(包围盒，cm，不含实例缩放)分灌木和树(组件不认识具体mod，不看路径)。
 	const float meshHeight = mesh->GetBounds().BoxExtent.Z * 2.f;
 	const bool bTree = meshHeight >= shrubHeight;
 	FIntPoint cell = FIntPoint::ZeroValue;
+	const FString meshPath = mesh->GetPathName();
 	FString key = meshPath;
 	if (bTree) {
 		const float size = FMath::Max(1.f, treeCellSize);

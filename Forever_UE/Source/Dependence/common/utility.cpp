@@ -640,15 +640,13 @@ int Time::DaysBetween(const Time& start, const Time& end) {
 		totalDays += Time::DaysInYear(year);
 	}
 
-	// 计算开始日期在当年的天数
-	Time startYearStart(start.GetYear(), 1, 1);
-	int startDays = (start - startYearStart).GetDay();
-
-	// 计算结束日期在当年的天数
-	Time endYearStart(end.GetYear(), 1, 1);
-	int endDays = (end - endYearStart).GetDay();
-
-	return totalDays + endDays - startDays;
+	// 各自是当年的第几天(前面几个月的天数+几号)
+	auto dayOfYear = [](const Time& time) {
+		int days = time.GetDay();
+		for (int month = 1; month < time.GetMonth(); month++) days += DaysInMonth(time.GetYear(), month);
+		return days;
+	};
+	return totalDays + dayOfYear(end) - dayOfYear(start);
 }
 
 void Time::NormalizeTime() {

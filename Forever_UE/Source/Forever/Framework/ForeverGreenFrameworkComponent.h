@@ -22,8 +22,8 @@ public:
 	void GenerateGreens(Map* inMap);
 
 private:
-	UInstancedStaticMeshComponent* GetOrCreateISM(const FString& meshPath);
+	UInstancedStaticMeshComponent* GetOrCreateISM(UStaticMesh* mesh);
 
 	UPROPERTY()
-	TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> meshInstances;
+	TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UInstancedStaticMeshComponent>> meshInstances;
 };

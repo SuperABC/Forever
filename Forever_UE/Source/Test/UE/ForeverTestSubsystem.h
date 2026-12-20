@@ -6,6 +6,8 @@
 #include "ForeverTestSubsystem.generated.h"
 
 class AForeverFrameworkActor;
+class Asset;
+class Door;
 class FForeverPerfRecorder;
 class FForeverStackSampler;
 
@@ -25,7 +27,7 @@ private:
 	struct FCheck { FString Name; bool bPassed; FString Detail; };
 	struct FMetric { FString Name; double Value; FString Unit; };
 
-	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, NightSkip, NightSettle, NightRun, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideSkip, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, DetourSettle, DetourRun, StreamRun, Finish };
+	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, NightSkip, NightSettle, NightRun, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideSkip, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, DetourSettle, DetourRun, StreamRun, AssetsRun, Finish };
 
 	bool Tick(float DeltaTime);
 	void Check(bool bPassed, const FString& Name, const FString& Detail = FString());
@@ -40,6 +42,10 @@ private:
 	void EndStreaming();
 	void NextStreamStep();
 	void PlaceStreamPlayer(const FVector& Location);
+	// assets：资产路径加载入口、三种类型的摆放和按距离生成、骨骼网格/Actor物品、门Actor，见ForeverTestSuites.inl。
+	void BeginAssets();
+	void TickAssets();
+	void EndAssets();
 	void BeginRide();
 	void TickRide(float DeltaTime);
 	void BeginTraffic();
@@ -163,8 +169,18 @@ private:
 	double TrafficStart = 0.0, TrafficLastHop = 0.0, TrafficSeconds = 300.0;
 	int32 TrafficHops = 0, TrafficPeakVehicles = 0, TrafficCursor = 0;
 	TArray<float> TrafficFrames;
+	// assets：当前第几步，见TickAssets。
+	bool bAssetsDone = false, bAssetsFlowChanged = false;
+	int32 AssetsStep = 0;
+	double AssetsStepStart = 0.0;
+	TArray<int32> AssetPropIds;
+	TArray<Asset*> AssetItems;
+	TWeakObjectPtr<AActor> AssetsLamp;
+	float AssetsSavedSpawn = 0.f, AssetsSavedDespawn = 0.f;
+	Door* AssetsDoor = nullptr;
+	int32 AssetsDoorAccess = 0;
 	// streaming：飞机、停着的车、走路的市民各自的收回条件和渐显渐隐，步骤见TickStreaming。
-	enum class EStreamStep : uint8 { PlaneFly, PlaneGlide, PlaneLow, CarAppear, CarProxy, CarFadeOut, CarFadeBack, CarPromote, CarGone, CitizenWalk, CitizenGone, Count };
+	enum class EStreamStep : uint8 { PlaneFly, PlaneGlide, PlaneLow, CarAppear, CarProxy, CarFadeOut, CarFadeBack, CarPromote, CarGone, CitizenWalk, CitizenGone, RoomSwitch, Count };
 	bool bStreamDone = false, bStreamFlowChanged = false, bStreamSawFade = false;
 	EStreamStep StreamStep = EStreamStep::PlaneFly;
 	double StreamStepStart = 0.0;
@@ -175,6 +191,10 @@ private:
 	TWeakObjectPtr<class ACitizenElement> StreamWalker;
 	class Citizen* StreamCitizen = nullptr;
 	class Room* StreamDestination = nullptr;
+	// 相邻两个房间：公共墙上一点(StreamFrom)和从A指向B的方向，测玩家穿过去时所在房间跟着换。
+	class Room* StreamRoomA = nullptr;
+	class Room* StreamRoomB = nullptr;
+	FVector StreamRoomDirection = FVector::ZeroVector;
 	// ride：依次搭乘飞机/火车各一段时间，记录帧时间，检查玩家一直在车上。
 	TArray<FString> RideCategories;
 	int32 RideIndex = 0;

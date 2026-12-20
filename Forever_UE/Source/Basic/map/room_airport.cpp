@@ -40,5 +40,6 @@ void AirportRoom::Layout(const RoomLayoutInfo& info) {
 	CeilingSign(p, "SignHang_Gate", p.W * 0.5f, p.D * 0.5f, 180);
 	p.Grid({ 2.6f, p.W - 2.6f, 3.2f, p.D - 4.4f }, { "WaitSeatDouble" }, 0, 1.5f, 1.8f);
 	FinishRoom(p, { true, false, true, false, true, true });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

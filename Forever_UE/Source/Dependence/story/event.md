@@ -130,7 +130,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
   - 例：坦克蓝图在左键按下且冷却到了时调 `SendVehicleAction("fire", "muzzle")`；载具脚本里写
     ```
     "triggers": [ { "type": "actor_event", "name": "\"fire\"" } ],
-    "changes": [ { "type": "spawn_actor", "actor": "\"/Sample/...\"", "position": "$$local.position", "direction": "$$local.direction" } ]
+    "changes": [ { "type": "spawn_actor", "assetPath": "\"/Sample/...\"", "position": "$$local.position", "direction": "$$local.direction" } ]
     ```
     蓝图只管"什么时候开炮"，放什么、放哪个由脚本决定。
 

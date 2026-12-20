@@ -10,6 +10,9 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Element/ModProp.h"
+#include "Mod/ModAssetSubsystem.h"
+
 #include "BuildingElement.generated.h"
 
 class UProceduralMeshComponent;
@@ -27,6 +30,7 @@ class Building;
 class Floor;
 class Room;
 struct SurfaceStyle;
+struct FRoomLampPlacement;
 struct FHitResult;
 class UForeverBuildingFrameworkComponent;
 
@@ -94,7 +98,7 @@ private:
 	};
 
 	// 电梯轿厢/门口共有的交互快照：interactNameOnly/cachedOptions是烘焙好的快照，弹出/收起选项只读它们，
-	// 不解引用Core对象——和UForeverDoorComponent同一套安全原则。
+	// 不解引用Core对象——和ADoorElement同一套安全原则。
 	struct FElevatorInteract {
 		FString interactNameOnly;
 		TArray<FString> cachedOptions;
@@ -183,8 +187,11 @@ private:
 	void EnqueueNearTeardown(bool countTransition);
 	// 只建/拆家具碰撞的一串(楼已经是近处)。
 	void EnqueueFurnitureCollision(bool build);
-	// 这一层(floorIndex)要建家具/固定物品的楼层号集合里有没有它；网格路径->这层的实例变换。
-	void GatherFloorFurniture(int32 floorIndex, TMap<FString, TArray<FTransform>>& outTransformsByMesh) const;
+	// 这一层(floorIndex)要建家具/固定物品的楼层号集合里有没有它；静态网格：路径->这层的实例变换；
+	// 骨骼网格和Actor放进outProps(不要就传nullptr)。
+	class UForeverRoomLightFrameworkComponent* GetRoomLights() const;
+	// 继承ALampElement的Actor是灯，单独放进outLamps(为空就不收)，不当普通Actor摆。
+	void GatherFloorFurniture(int32 floorIndex, TMap<FString, TArray<FTransform>>& outTransformsByMesh, TArray<TPair<FModAsset, FTransform>>* outProps, TArray<FRoomLampPlacement>* outLamps) const;
 	void BuildFurnitureCollision(int32 floorIndex);
 	void DeleteFurnitureCollision(int32 floorIndex);
 	void DeleteFloorNear(int32 floorIndex);
@@ -267,8 +274,9 @@ private:
 	// 电梯轿厢，近处LOD专属，DeleteAllNearMeshes时一并清空。
 	TArray<FElevatorCabin> cabins;
 	TArray<FElevatorFront> fronts;
-	// 自定义模型(BuildDecorations产出)，近处LOD专属，DeleteAllNearMeshes时一并清空。
-	TArray<TObjectPtr<USceneComponent>> nearDecorations; // 静态模型是UStaticMeshComponent，带动画的是USkeletalMeshComponent
+	// 自定义模型(BuildDecorations产出)，近处LOD专属，ClearNearSections时销毁。
+	// 家具/固定物品里的骨骼网格和Actor(BuildRoomFurniture产出)也放在这里。
+	TArray<FModProp> nearProps;
 	// 房间家具ISM(BuildRoomFurniture产出)：key=mesh路径，近处LOD专属，ClearNearSections时销毁。碰撞用网格资产自带的简单碰撞。
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> nearFurnitureISM;

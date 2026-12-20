@@ -19,6 +19,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 
+#include "common/daylight.h"
 #include "common/utility.h"
 
 UForeverSkyFrameworkComponent::UForeverSkyFrameworkComponent() {
@@ -31,7 +32,6 @@ namespace {
 	const TCHAR* kSkyDomeMaterialPath = TEXT("/Game/Asset/Sky/Material/M_NightSky.M_NightSky");
 	constexpr float kSkyDomeRadius = 5000000.f; // cm，50km
 	constexpr double kSynodicMonthDays = 29.530589;
-	constexpr double kTropicalYearDays = 365.2422;
 	// 2000-01-06 18:14(UTC)新月距公元元年的天数，FDateTime刻度。
 	const double kNewMoonEpochDays = FDateTime(2000, 1, 6, 18, 14).GetTicks() / static_cast<double>(ETimespan::TicksPerDay);
 	constexpr float kMoonOrbitTilt = 5.f; // 度
@@ -180,30 +180,24 @@ void UForeverSkyFrameworkComponent::UpdateSky(const Time& currentTime, float lat
 	const double hours = currentTime.GetHour() + currentTime.GetMinute() / 60.0 + currentTime.GetSecond() / 3600.0 + currentTime.GetMillisecond() / 3600000.0;
 	// 日月星的位置全由纬度+游戏日期+时刻算出，不用存档。天数从公元元年起(FDateTime刻度)，日期不合法时按1月1日。
 	double days = hours / 24.0;
-	int32 dayOfYear = 1;
 	if (FDateTime::Validate(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay(), 0, 0, 0, 0)) {
 		const FDateTime date(currentTime.GetYear(), currentTime.GetMonth(), currentTime.GetDay());
 		days += static_cast<double>(date.GetTicks() / ETimespan::TicksPerDay);
-		dayOfYear = date.GetDayOfYear();
 	}
 	const double lat = FMath::DegreesToRadians(FMath::Clamp<double>(latitudeDegrees, -90.0, 90.0));
 
-	// 太阳：黄经按春分(约第81天)起算均匀走一年，赤纬=asin(sin黄赤交角·sin黄经)，一年在±23.44度之间变(四季)。
+	// 太阳的黄经、赤纬和日出日落在Core里算(路灯、室内灯也用同一份)，见Core/common/daylight.md。
 	// 时角=(钟点-12)×15度，钟点就当太阳时(不做时差修正)。赤经近似取黄经，用来定星空的恒星时。
-	const double sunLongitude = 2.0 * PI * (dayOfYear - 81 + hours / 24.0) / kTropicalYearDays;
-	const double sunDecl = FMath::Asin(FMath::Sin(kObliquity) * FMath::Sin(sunLongitude));
+	const Daylight::Sun sun = Daylight::Compute(currentTime, latitudeDegrees);
+	const double sunLongitude = sun.longitude, sunDecl = sun.declination;
 	const double sunHour = 2.0 * PI * (hours - 12.0) / 24.0;
 	sunDirection = CelestialToWorld(lat, sunDecl, sunHour);
 
-	// 日出日落：cos(半昼弧)=-tan纬度·tan赤纬，超出[-1,1]是极昼/极夜。
-	const double cosHalfDay = -FMath::Tan(lat) * FMath::Tan(sunDecl);
 	float day = 0.f, ambient = 0.f;
-	if (cosHalfDay <= -1.0) day = ambient = 1.f; // 极昼
-	else if (cosHalfDay >= 1.0) day = 0.f;  // 极夜
-	else {
-		const float halfDayHours = static_cast<float>(FMath::Acos(cosHalfDay) * 12.0 / PI);
-		sunriseHour = 12.f - halfDayHours;
-		sunsetHour = 12.f + halfDayHours;
+	if (sun.polarDay) day = ambient = 1.f;
+	else if (!sun.polarNight) {
+		sunriseHour = sun.sunrise;
+		sunsetHour = sun.sunset;
 		// 白天系数：日出前twilightHours开始亮、日出后twilightHours到满；日落对称。
 		const float h = static_cast<float>(hours), w = FMath::Max(0.1f, twilightHours);
 		day = FMath::Min(SmoothStep01((h - (sunriseHour - w)) / (2.f * w)), SmoothStep01(((sunsetHour + w) - h) / (2.f * w)));

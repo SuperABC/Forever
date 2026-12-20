@@ -34,5 +34,6 @@ void FarmRoom::Layout(const RoomLayoutInfo& info) {
 	p.Any({ Wall::Near, Wall::Left, Wall::Right }, "TrashBin_A");
 	p.Any({ Wall::Near, Wall::Left, Wall::Right, Wall::Far }, "ToolRack");
 	p.Corner("FeedStack");
+	p.HangLamps("Lamp_Home");
 	p.Commit(*this);
 }

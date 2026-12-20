@@ -1,9 +1,9 @@
 # DoorNativeAnimInstance：不用动画蓝图的门动画
 
-自制的门(`/Game/Asset/Door/Mesh/SKM_Door_*`，`Tools/Internal/Props/fam_door.py`)都用它：`DoorSpec::animClass` 写
+自制的门(`/Game/Asset/Door/Mesh/SKM_Door_*`，`Tools/Internal/Props/fam_door.py`)都用它：门蓝图(`/Game/Asset/Door/Actor/BP_Door_*`，`Tools/Internal/Props/make_door_actors.py`生成)的 `DoorMesh` 动画类选它。
 `/Script/Forever.DoorNativeAnimInstance`，不需要再给每扇门做动画蓝图。
 
-- 继承 `UDoorAnimInstance`，`UForeverDoorComponent` 照常每帧写 `OpenProgress`、`OpenSide`。
+- 继承 `UDoorAnimInstance`，`ADoorElement` 照常每帧写 `OpenProgress`、`OpenSide`。
 - 重写动画代理的 `Evaluate`(同 `VehicleWheelAnimInstance` 的做法)，按骨骼名驱动：
   - 名字以 `leaf` 开头：平开门扇，绕竖轴转。单开门一根 `leaf`，双开门 `leaf_l`、`leaf_r`。骨骼放在合页那条竖边上；合页在门洞哪一侧由骨骼的 X 坐标判断。
   - 名字是 `panel`：上掀门板，绕门洞宽度方向的轴翻到水平。骨骼放在门板顶边。

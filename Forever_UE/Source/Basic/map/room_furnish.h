@@ -55,7 +55,15 @@ namespace furnish {
 		bool Hang(Wall wall, const std::string& name, float along, float z);
 		// 在一面墙上找位置挂，fractions是依次试的位置比例。
 		bool HangAny(const std::vector<Wall>& walls, const std::string& name, float z);
-		bool HangAt(const std::string& name, float x, float y, int yaw, float z);
+		bool HangAt(const std::string& name, float x, float y, int yaw, float z, float scale = 1.f); // scale：在统一放大倍数之外再放大
+
+		// 夜里自动亮的灯(Lamp_开头的四种，见room_furnish.md"灯")：一间只挂一盏，在天花板中间；面积超过1000㎡或长边超过短边2倍的挂两盏，沿长边排。
+		// 灯随它负责的面积放大(1~2倍)，光强和照射范围跟着变大。要在别的家具都摆完之后调用，露天房间不挂。返回几盏。
+		int HangLamps(const std::string& name);
+		// 公共房间的默认灯：高大空间挂工矿吊灯，普通层高挂办公灯盘。
+		int HangHallLamps() { return HangLamps(H > 6.5f ? "Lamp_Pendant" : "Lamp_Office"); }
+		// 天花板上按nx×ny格挂，每格一盏，挂在离格子中心最近、不在楼梯/坡道/电梯/车位上方、又不碰别的东西的地方，找不到就不挂。
+		int HangGrid(const std::string& name, int nx, int ny, float scale = 1.f);
 
 		// 在area里按行列摆满：一件占(cellX, cellY)，行列间隔gapX/gapY，整体居中。names循环取。返回件数。
 		int Grid(const Rect& area, const std::vector<std::string>& names, int yaw, float gapX, float gapY, int maxCount = 0);
@@ -90,7 +98,7 @@ namespace furnish {
 
 	private:
 		struct Opening { Wall wall; float a0, a1, z0, z1; };
-		struct Piece { std::string name; float x, y, z; int yaw; };
+		struct Piece { std::string name; float x, y, z; int yaw; float scale = 1.f; };
 		int base = 0;                        // 门朝向坐标系相对房间局部系(u,v)转了几个90度，见.cpp
 		float roomU = 0.f, roomV = 0.f;
 		std::vector<Opening> doors, windows;
@@ -105,12 +113,15 @@ namespace furnish {
 		Wall WallFromRoom(int roomWall) const;
 		float WallLength(Wall wall) const { return wall == Wall::Near || wall == Wall::Far ? W : D; }
 		static int WallYaw(Wall wall);
-		Rect Footprint(const std::string& name, float x, float y, int yaw) const;
+		Rect Footprint(const std::string& name, float x, float y, int yaw, float scale = 1.f) const;
 		Rect WallRect(Wall wall, float a0, float a1, float depth) const;
 		bool CrossesPath(const Rect& r) const;
 		bool HidesWindow(const Rect& r, float top) const; // 顶高top的落地件是不是挡了窗
 		void AgainstPoint(Wall wall, const std::string& name, float along, float off, float& x, float& y) const;
 	};
+
+	// 尺寸表里的名字 -> 资产路径：Lamp_开头的是灯蓝图(继承ALampElement)，其余是网格。
+	std::string AssetPath(const std::string& name);
 
 	// 随机小工具(走GetRandom，跟着房间mod的随机流)。
 	bool Chance(int percent);

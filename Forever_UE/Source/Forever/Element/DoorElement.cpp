@@ -1,4 +1,4 @@
-#include "Element/DoorComponent.h"
+#include "Element/DoorElement.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -15,7 +15,9 @@
 #include "Animation/AnimInstance.h"
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 
 #define DOOR_WORLD_SCALE 1000.f // 地图单位->UE单位，和Building/ZoneWorldScale同一个数值
@@ -27,91 +29,71 @@
 #define DOOR_BLOCKER_OPEN_THRESHOLD 0.5f // 开合度到这个值以上挡板放行
 #define DOOR_PASSER_CHECK_INTERVAL 0.5f // 门开着时核对passers的间隔(秒)：EndOverlap漏掉(Pawn被流式销毁等)时靠它自己关上
 
-namespace {
-	// 门资产缓存：按软路径缓存已解析的骨骼网格/动画蓝图类，避免每扇门Init()各自Load(近LOD生成会变卡)；
-	// 用TWeakObjectPtr避免永久持有资产不被GC。
-	TMap<FString, TWeakObjectPtr<USkeletalMesh>> GDoorMeshCache;
-	TMap<FString, TWeakObjectPtr<UClass>> GDoorAnimClassCache;
+TMap<const Door*, TWeakObjectPtr<ADoorElement>> ADoorElement::elementsByDoor;
 
-	USkeletalMesh* LoadDoorMesh(const FString& path) {
-		if (path.IsEmpty()) return nullptr;
-		if (TWeakObjectPtr<USkeletalMesh>* cached = GDoorMeshCache.Find(path)) {
-			if (USkeletalMesh* mesh = cached->Get()) return mesh;
-		}
-		USkeletalMesh* mesh = LoadObject<USkeletalMesh>(nullptr, *path);
-		GDoorMeshCache.Add(path, mesh);
-		return mesh;
-	}
-
-	// 动画蓝图类，加载失败或没配路径回退到UDoorAnimInstance基类(门不动)。
-	UClass* LoadDoorAnimClass(const FString& path) {
-		if (!path.IsEmpty()) {
-			if (TWeakObjectPtr<UClass>* cached = GDoorAnimClassCache.Find(path)) {
-				if (UClass* animClass = cached->Get()) return animClass;
-			}
-			UClass* animClass = LoadClass<UAnimInstance>(nullptr, *path);
-			if (animClass) {
-				GDoorAnimClassCache.Add(path, animClass);
-				return animClass;
-			}
-			UE_LOG(LogTemp, Warning, TEXT("UForeverDoorComponent: 门动画蓝图加载失败，回退到UDoorAnimInstance: %s"), *path);
-		}
-		return UDoorAnimInstance::StaticClass();
-	}
+ADoorElement::ADoorElement() {
+	PrimaryActorTick.bCanEverTick = true; // 全关且空闲时自己关掉，见Tick末尾
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	doorRoot = CreateDefaultSubobject<USceneComponent>(TEXT("DoorRoot"));
+	doorRoot->SetupAttachment(RootComponent);
+	doorMesh = CreateDefaultSubobject<UDoorMeshComponent>(TEXT("DoorMesh"));
+	doorMesh->SetupAttachment(doorRoot);
+	doorMesh->SetCanEverAffectNavigation(false);
+	doorMesh->SetGenerateOverlapEvents(false);
+	// 没渲染的门不评估姿势(省CPU)；刚生成时还没被渲染的初始姿势由Init里的同步评估保证是关着的。
+	doorMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	// 门是小物件，不投阴影：骨骼网格的动态阴影会让虚拟阴影图(VSM)每个门都做一遍标记，门多的场景开销很大。
+	doorMesh->SetCastShadow(false);
 }
 
-UForeverDoorComponent::UForeverDoorComponent() {
-	PrimaryComponentTick.bCanEverTick = true;
-}
-
-TMap<const Door*, TWeakObjectPtr<UForeverDoorComponent>> UForeverDoorComponent::componentsByDoor;
-
-UForeverDoorComponent* UForeverDoorComponent::FindForDoor(const Door* door) {
-	const TWeakObjectPtr<UForeverDoorComponent>* found = componentsByDoor.Find(door);
+ADoorElement* ADoorElement::FindForDoor(const Door* door) {
+	const TWeakObjectPtr<ADoorElement>* found = elementsByDoor.Find(door);
 	return found ? found->Get() : nullptr;
 }
 
-void UForeverDoorComponent::OnComponentDestroyed(bool bDestroyingHierarchy) {
+void ADoorElement::EndPlay(const EEndPlayReason::Type EndPlayReason) {
 	if (door) {
-		const TWeakObjectPtr<UForeverDoorComponent>* found = componentsByDoor.Find(door);
-		if (found && found->Get() == this) componentsByDoor.Remove(door);
+		const TWeakObjectPtr<ADoorElement>* found = elementsByDoor.Find(door);
+		if (found && found->Get() == this) elementsByDoor.Remove(door);
 	}
-	// 只销毁父组件时，子组件(门网格/挡板/触发盒)会被提升挂到别处而不是销毁，残留的关着的旧门留在原位，
-	// 和新生成的门叠在一起(开了新门，旧门仍挡着)。这里显式销毁。
-	TArray<USceneComponent*> children;
-	GetChildrenComponents(true, children);
-	for (USceneComponent* child : children) {
-		if (child && child->GetOuter() == this) child->DestroyComponent();
-	}
-	doorMesh = nullptr;
-	Super::OnComponentDestroyed(bDestroyingHierarchy);
+	door = nullptr; // Overlap回调都先判空
+	Super::EndPlay(EndPlayReason);
 }
 
-void UForeverDoorComponent::Init(Door* inDoor) {
+FTransform ADoorElement::MakeTransform(const Door& door) {
+	// Door::GetYaw()是墙体外法线方向(弧度)——门自己的local X要对齐"沿墙"方向(资产约定"X轴=沿墙方向")，
+	// 和法线正好相差90度，见door.md"坐标约定"一节。
+	return FTransform(FRotator(0.f, FMath::RadiansToDegrees(door.GetYaw()) - 90.f, 0.f),
+		FVector(door.GetX(), door.GetY(), door.GetZ()) * DOOR_WORLD_SCALE);
+}
+
+void ADoorElement::Init(Door* inDoor) {
 	door = inDoor;
 	if (!door) return;
-	componentsByDoor.Add(door, this);
+	elementsByDoor.Add(door, this);
 
-	// Door::GetYaw()是墙体外法线方向(弧度)——这个组件自己的local X要对齐"沿墙"方向(资产
-	// 约定"X轴=沿墙方向")，和法线正好相差90度，见door.md"坐标约定"一节。
-	float componentYawDegrees = FMath::RadiansToDegrees(door->GetYaw()) - 90.f;
-	SetWorldLocation(FVector(door->GetX() * DOOR_WORLD_SCALE, door->GetY() * DOOR_WORLD_SCALE,
-		door->GetZ() * DOOR_WORLD_SCALE));
-	SetWorldRotation(FRotator(0.f, componentYawDegrees, 0.f));
-
-	float doorWidth = door->GetWidth() * DOOR_WORLD_SCALE;
-	float doorHeight = door->GetHeight() * DOOR_WORLD_SCALE;
-
-	USkeletalMesh* mesh = LoadDoorMesh(UTF8_TO_TCHAR(door->GetMesh().c_str()));
-	if (!mesh) {
-		UE_LOG(LogTemp, Warning, TEXT("UForeverDoorComponent::Init: 门资产加载失败: %s (交互名=%s)"),
-			UTF8_TO_TCHAR(door->GetMesh().c_str()), UTF8_TO_TCHAR(door->GetInteractName().c_str()));
-		return;
+	if (doorMesh->GetSkeletalMeshAsset()) {
+		if (doorMesh->GetPhysicsAsset()) {
+			// 骨骼网格带Physics Asset：门扇的碰撞盒挂在door骨上，kinematic随动画转动，开着的门扇也挡人。
+			// 只做查询碰撞(挡角色/载具)，不模拟物理，也不产生重叠事件(否则会和自己的触发盒互相触发)。
+			doorMesh->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+			doorMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			// 第三人称弹簧臂用Camera通道探测：开着的门扇正好横在镜头和角色之间时，镜头会被忽进忽出而闪烁，所以忽略Camera。
+			doorMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+		} else {
+			doorMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision); // 没有Physics Asset：只靠BuildBlocker的挡板挡关着的门
+		}
 	}
 
-	// 门实际的宽高由缩放规则决定(见BuildSkeletalDoor)，挡板/触发盒按实际尺寸摆，不一定等于门洞尺寸。
-	float actualWidth = doorWidth, actualHeight = doorHeight;
-	BuildSkeletalDoor(mesh, doorWidth, doorHeight, actualWidth, actualHeight);
+	// 门实际的宽高由缩放规则决定(见FitModel)，挡板/触发盒按实际尺寸摆，不一定等于门洞尺寸。
+	float actualWidth = 0.f, actualHeight = 0.f;
+	FitModel(door->GetWidth() * DOOR_WORLD_SCALE, door->GetHeight() * DOOR_WORLD_SCALE, actualWidth, actualHeight);
+	// 立刻按开合度0同步评估一次姿势，保证第一帧就是关着的。
+	ApplyOpenProgress();
+	if (doorMesh->GetSkeletalMeshAsset()) {
+		doorMesh->TickAnimation(0.f, false);
+		doorMesh->RefreshBoneTransforms();
+	}
 	BuildBlocker(actualWidth, actualHeight);
 	BuildTriggerBox(actualWidth, actualHeight);
 
@@ -122,74 +104,84 @@ void UForeverDoorComponent::Init(Door* inDoor) {
 	}
 }
 
-void UForeverDoorComponent::BuildSkeletalDoor(USkeletalMesh* mesh, float doorWidth, float doorHeight, float& outWidth, float& outHeight) {
-	UDoorMeshComponent* comp = NewObject<UDoorMeshComponent>(this, NAME_None, RF_Transient);
-	comp->SetSkeletalMeshAsset(mesh);
-	if (mesh->GetPhysicsAsset()) {
-		// 骨骼网格带Physics Asset：门扇的碰撞盒挂在door骨上，kinematic随动画转动，开着的门扇也挡人。
-		// 只做查询碰撞(挡角色/载具)，不模拟物理，也不产生重叠事件(否则会和自己的触发盒互相触发)。
-		comp->SetCollisionProfileName(TEXT("BlockAllDynamic"));
-		comp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-		// 第三人称弹簧臂用Camera通道探测：开着的门扇正好横在镜头和角色之间时，镜头会被忽进忽出而闪烁，所以忽略Camera。
-		comp->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
-		comp->SetGenerateOverlapEvents(false);
-		comp->SetCanEverAffectNavigation(false);
-	} else {
-		comp->SetCollisionEnabled(ECollisionEnabled::NoCollision); // 没有Physics Asset：只靠BuildBlocker的挡板挡关着的门
+FBox ADoorElement::MeasureModel() const {
+	FBox box(ForceInit);
+	const FTransform rootInverse = doorRoot->GetComponentTransform().Inverse();
+	TArray<USceneComponent*> children;
+	doorRoot->GetChildrenComponents(/*bIncludeAllDescendants=*/true, children);
+	for (const USceneComponent* child : children) {
+		const FTransform relative = child->GetComponentTransform() * rootInverse;
+		// 骨骼网格取资产自带的(参考姿势=关门)，不取组件的(会随动画变)。
+		if (const USkeletalMeshComponent* skeletal = Cast<USkeletalMeshComponent>(child)) {
+			if (const USkeletalMesh* asset = skeletal->GetSkeletalMeshAsset()) box += asset->GetBounds().GetBox().TransformBy(relative);
+		}
+		else if (const UStaticMeshComponent* mesh = Cast<UStaticMeshComponent>(child)) {
+			if (const UStaticMesh* asset = mesh->GetStaticMesh()) box += asset->GetBounds().GetBox().TransformBy(relative);
+		}
 	}
-	comp->SetAnimationMode(EAnimationMode::AnimationBlueprint);
-	comp->SetAnimInstanceClass(LoadDoorAnimClass(UTF8_TO_TCHAR(door->GetAnimClass().c_str())));
-	// 没渲染的门不评估姿势(省CPU)；刚生成时还没被渲染的初始姿势由下面的同步评估保证是关着的。
-	comp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
-	// 门是小物件，不投阴影：骨骼网格的动态阴影会让虚拟阴影图(VSM)每个门都做一遍标记，门多的场景开销很大。
-	comp->SetCastShadow(false);	comp->SetupAttachment(this);
-	comp->RegisterComponent();
+	return box;
+}
 
-	// 立刻按开合度0同步评估一次姿势，保证第一帧就是关着的。
-	comp->InitAnim(true);
-	if (UDoorAnimInstance* anim = Cast<UDoorAnimInstance>(comp->GetAnimInstance())) {
-		anim->OpenProgress = 0.f;
-		anim->OpenSide = openSide;
+void ADoorElement::FitModel(float doorWidth, float doorHeight, float& outWidth, float& outHeight) {
+	outWidth = doorWidth;
+	outHeight = doorHeight;
+	const FBox box = MeasureModel();
+	if (!box.IsValid) {
+		UE_LOG(LogTemp, Warning, TEXT("ADoorElement: %s 的DoorRoot下面没有网格(模型要挂在DoorRoot下)"), *GetClass()->GetPathName());
+		return;
 	}
-	comp->TickAnimation(0.f, false);
-	comp->RefreshBoneTransforms();
 
 	// 缩放规则(DoorSpec::widthScale/heightScale/thicknessFollowsHeight)：
 	//  宽度(X)：widthScale非0直接用，否则=门洞宽/包围盒宽。
 	//  高度(Z)：heightScale非0直接用；否则园区门跟随宽度缩放(没有门洞高度的概念)，建筑/房间门=门洞高/包围盒高。
 	//  厚度(Y)：thicknessFollowsHeight为false跟随宽度缩放，为true跟随高度缩放。
 	// 包围盒中心落在(0,0,实际高/2)，不管资产pivot在哪。
-	FBoxSphereBounds bounds = mesh->GetBounds();
-	FVector extent = bounds.BoxExtent;
-	float scaleX = door->GetWidthScale() > KINDA_SMALL_NUMBER ? door->GetWidthScale()
+	const FVector extent = box.GetExtent(), center = box.GetCenter();
+	const float scaleX = door->GetWidthScale() > KINDA_SMALL_NUMBER ? door->GetWidthScale()
 		: (extent.X > KINDA_SMALL_NUMBER ? doorWidth / (2.f * extent.X) : 1.f);
 	float scaleZ;
 	if (door->GetHeightScale() > KINDA_SMALL_NUMBER) scaleZ = door->GetHeightScale();
 	else if (door->GetKind() == DOOR_KIND_ZONE) scaleZ = scaleX;
 	else scaleZ = extent.Z > KINDA_SMALL_NUMBER ? doorHeight / (2.f * extent.Z) : 1.f;
 	const bool thicknessFollowsHeight = door->GetThicknessFollowsHeight();
-	float scaleY = thicknessFollowsHeight ? scaleZ : scaleX;
-	FVector scale(scaleX, scaleY, scaleZ);
-	comp->SetRelativeScale3D(scale);
+	const float scaleY = thicknessFollowsHeight ? scaleZ : scaleX;
+	const FVector scale(scaleX, scaleY, scaleZ);
 	outWidth = 2.f * extent.X * scaleX;
 	outHeight = 2.f * extent.Z * scaleZ;
-
-	comp->SetRelativeLocation(FVector(0.f, 0.f, outHeight * 0.5f) -
-		FVector(scale.X * bounds.Origin.X, scale.Y * bounds.Origin.Y, scale.Z * bounds.Origin.Z));
+	doorRoot->SetRelativeScale3D(scale);
+	doorRoot->SetRelativeLocation(FVector(0.f, 0.f, outHeight * 0.5f) - scale * center);
 
 	// 包围盒(网格局部空间，UDoorMeshComponent::CalcBounds里再乘组件变换)：门扇绕铰链(在门洞边缘)转开，最远扫到离门洞
 	// 约一个门宽的位置(厚度跟随高度的掀开门是一个门高)，两个方向都可能(OpenSide)，所以Y方向在原厚度上加这么多
 	// (世界尺寸要除以Y缩放换回网格局部)；X、Z保持网格自带范围。
 	// 默认的包围盒每帧按动画重算，跟不上门扇姿势会被剔除成一帧有一帧无；等比放大又会让包围球过大拖慢阴影/灯光。
-	const float sweepWorld = thicknessFollowsHeight ? outHeight : outWidth;
-	FVector doorExtent(extent.X, extent.Y + sweepWorld / FMath::Max(scaleY, KINDA_SMALL_NUMBER), extent.Z);
-	comp->SetDoorLocalBounds(FBoxSphereBounds(bounds.Origin, doorExtent, doorExtent.Size()));
-	comp->UpdateBounds();
-
-	doorMesh = comp;
+	if (const USkeletalMesh* asset = doorMesh->GetSkeletalMeshAsset()) {
+		const FBoxSphereBounds bounds = asset->GetBounds();
+		const float sweepWorld = thicknessFollowsHeight ? outHeight : outWidth;
+		const FVector doorExtent(bounds.BoxExtent.X, bounds.BoxExtent.Y + sweepWorld / FMath::Max(scaleY, KINDA_SMALL_NUMBER), bounds.BoxExtent.Z);
+		doorMesh->SetDoorLocalBounds(FBoxSphereBounds(bounds.Origin, doorExtent, doorExtent.Size()));
+		doorMesh->UpdateBounds();
+	}
 }
 
-void UForeverDoorComponent::BuildBlocker(float doorWidth, float doorHeight) {
+void ADoorElement::ApplyOpenProgress() {
+	// 骨骼动画门：写给动画实例，模型怎么动由动画类决定(缓动也在里面加)。
+	if (doorMesh->GetSkeletalMeshAsset()) {
+		if (UDoorAnimInstance* anim = Cast<UDoorAnimInstance>(doorMesh->GetAnimInstance())) {
+			anim->OpenProgress = openProgress;
+			anim->OpenSide = openSide;
+		} else if (doorMesh->GetAnimInstance() && !bWarnedAnimClass) {
+			bWarnedAnimClass = true;
+			UE_LOG(LogTemp, Warning, TEXT("ADoorElement: %s 的DoorMesh动画类没有继承DoorAnimInstance，门不会动"), *GetClass()->GetPathName());
+		}
+	}
+	if (openProgress == notifiedProgress && openSide == notifiedSide) return;
+	notifiedProgress = openProgress;
+	notifiedSide = openSide;
+	OnOpenProgressChanged(openProgress, openSide);
+}
+
+void ADoorElement::BuildBlocker(float doorWidth, float doorHeight) {
 	UBoxComponent* box = NewObject<UBoxComponent>(this, NAME_None, RF_Transient);
 	box->SetBoxExtent(FVector(doorWidth * 0.5f, DOOR_BLOCKER_THICKNESS * 0.5f, doorHeight * 0.5f));
 	box->SetRelativeLocation(FVector(0.f, 0.f, doorHeight * 0.5f));
@@ -198,14 +190,14 @@ void UForeverDoorComponent::BuildBlocker(float doorWidth, float doorHeight) {
 	box->SetCanEverAffectNavigation(false);
 	box->SetHiddenInGame(true);
 	box->SetMobility(EComponentMobility::Movable);
-	box->SetupAttachment(this);
+	box->SetupAttachment(RootComponent);
 	box->RegisterComponent();
 
 	blocker = box;
 	bBlockerEnabled = true;
 }
 
-void UForeverDoorComponent::BuildTriggerBox(float doorWidth, float doorHeight) {
+void ADoorElement::BuildTriggerBox(float doorWidth, float doorHeight) {
 	UBoxComponent* box = NewObject<UBoxComponent>(this, NAME_None, RF_Transient);
 	// 门两侧各伸出1.5米；车行门伸出4米。注意单位：DOOR_WORLD_SCALE是地图单位->UE单位(1地图单位=10米)，
 	// 这里的米数必须先换算成地图单位(米数/10)再乘DOOR_WORLD_SCALE，否则触发范围会放大10倍。
@@ -216,9 +208,9 @@ void UForeverDoorComponent::BuildTriggerBox(float doorWidth, float doorHeight) {
 	box->SetRelativeLocation(FVector(0.f, 0.f, doorHeight * 0.5f));
 	box->SetCollisionProfileName(TEXT("Trigger"));
 	box->SetMobility(EComponentMobility::Movable);
-	box->SetupAttachment(this);
-	box->OnComponentBeginOverlap.AddDynamic(this, &UForeverDoorComponent::OnOverlapBegin);
-	box->OnComponentEndOverlap.AddDynamic(this, &UForeverDoorComponent::OnOverlapEnd);
+	box->SetupAttachment(RootComponent);
+	box->OnComponentBeginOverlap.AddDynamic(this, &ADoorElement::OnOverlapBegin);
+	box->OnComponentEndOverlap.AddDynamic(this, &ADoorElement::OnOverlapEnd);
 	box->RegisterComponent();
 	// 门是按距离流式生成的：玩家可能已经站在触发盒里(开局、读档、切换控制权、下车)，此时不会有"进入"动作。
 	// 先静默刷新重叠记录(不发通知，否则建筑的房间碰撞盒等静态物体也会触发开门)，再只对已经在里面的Pawn
@@ -233,7 +225,7 @@ void UForeverDoorComponent::BuildTriggerBox(float doorWidth, float doorHeight) {
 	trigger = box;
 }
 
-void UForeverDoorComponent::ResolvePasserIdentity(AActor* actor, Citizen*& outCitizen, bool& outIsPlayer) const {
+void ADoorElement::ResolvePasserIdentity(AActor* actor, Citizen*& outCitizen, bool& outIsPlayer) const {
 	outCitizen = nullptr;
 	outIsPlayer = false;
 
@@ -263,11 +255,11 @@ void UForeverDoorComponent::ResolvePasserIdentity(AActor* actor, Citizen*& outCi
 	// Door::CanPass。
 }
 
-void UForeverDoorComponent::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+void ADoorElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
 	// 门只响应Pawn(玩家/市民/载具)：Trigger预设会和WorldStatic/WorldDynamic/PhysicsBody等一切重叠，
 	// 建筑碰撞盒、电梯轿厢、被扔出的物品等非Pawn进盒子既不该开门，也可能很久不离开让门常开。
-	if (!door || !OtherActor || OtherActor == GetOwner() || !OtherActor->IsA<APawn>()) return;
+	if (!door || !OtherActor || OtherActor == this || !OtherActor->IsA<APawn>()) return;
 
 	Citizen* citizen = nullptr;
 	bool isPlayer = false;
@@ -297,7 +289,7 @@ void UForeverDoorComponent::OnOverlapBegin(UPrimitiveComponent* OverlappedCompon
 	}
 }
 
-void UForeverDoorComponent::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+void ADoorElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
 	if (!OtherActor || !OtherActor->IsA<APawn>()) return;
 
@@ -310,7 +302,7 @@ void UForeverDoorComponent::OnOverlapEnd(UPrimitiveComponent* OverlappedComponen
 	RemoveMeetOptions(OtherActor);
 }
 
-void UForeverDoorComponent::RemoveMeetOptions(AActor* actor) {
+void ADoorElement::RemoveMeetOptions(AActor* actor) {
 	APawn* playerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (actor != playerPawn || !door || door->GetScript() == nullptr) return;
 
@@ -321,15 +313,15 @@ void UForeverDoorComponent::RemoveMeetOptions(AActor* actor) {
 	}
 }
 
-void UForeverDoorComponent::ChooseOpenSide(AActor* approacher) {
+void ADoorElement::ChooseOpenSide(AActor* approacher) {
 	if (!approacher) return;
-	// 组件本地+Y就是墙法线方向(local X=沿墙，见Init里componentYaw=法线yaw-90)。触发者在
+	// 本地+Y就是墙法线方向(local X=沿墙，见MakeTransform)。触发者在
 	// +Y一侧就往-Y开，反之往+Y开——永远往远离触发者的一侧推开。
-	float approacherLocalY = GetComponentTransform().InverseTransformPosition(approacher->GetActorLocation()).Y;
+	float approacherLocalY = GetActorTransform().InverseTransformPosition(approacher->GetActorLocation()).Y;
 	openSide = approacherLocalY >= 0.f ? -1.f : 1.f;
 }
 
-void UForeverDoorComponent::UpdateOpenState() {
+void ADoorElement::UpdateOpenState() {
 	// passers先清理掉已经失效的弱指针，避免悬空Actor一直占着"该开门"的状态。
 	for (auto it = passers.CreateIterator(); it; ++it) {
 		if (!it->IsValid()) it.RemoveCurrent();
@@ -346,13 +338,12 @@ void UForeverDoorComponent::UpdateOpenState() {
 	bAnimPaused = false;
 	idleTicks = 0;
 	if (doorMesh) doorMesh->bPauseAnims = false;
-	SetComponentTickEnabled(true);
+	SetActorTickEnabled(true);
 }
 
-void UForeverDoorComponent::TickComponent(float DeltaTime, ELevelTick TickType,
-	FActorComponentTickFunction* ThisTickFunction) {
-	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	CORE_GUARD_BEGIN("UForeverDoorComponent::TickComponent")
+void ADoorElement::Tick(float DeltaTime) {
+	Super::Tick(DeltaTime);
+	CORE_GUARD_BEGIN("ADoorElement::Tick")
 
 	// 兜底核对：EndOverlap可能漏掉(Pawn在盒内被按距离流式销毁、被隐藏/关碰撞...)，passers里就会留着
 	// 已经不在盒里的项，门永远开着。门开着时隔一段时间用触发盒的实际重叠记录核对一次。
@@ -384,17 +375,7 @@ void UForeverDoorComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	float speed = openSeconds > 0.f ? 1.f / openSeconds : 1.f;
 	openProgress = FMath::FInterpConstantTo(openProgress, target, DeltaTime, speed);
 
-	// 把开合度写给动画实例，模型怎么动由动画蓝图决定(缓动也在动画蓝图里加)。
-	if (doorMesh) {
-		if (UDoorAnimInstance* anim = Cast<UDoorAnimInstance>(doorMesh->GetAnimInstance())) {
-			anim->OpenProgress = openProgress;
-			anim->OpenSide = openSide;
-		} else if (!bWarnedAnimClass) {
-			bWarnedAnimClass = true;
-			UE_LOG(LogTemp, Warning, TEXT("UForeverDoorComponent: 门的动画实例不是UDoorAnimInstance(动画蓝图父类要选DoorAnimInstance)，门不会动: %s"),
-				door ? UTF8_TO_TCHAR(door->GetAnimClass().c_str()) : TEXT(""));
-		}
-	}
+	ApplyOpenProgress();
 
 	// 挡板：关着挡人，开到阈值以上放行；只在状态变化时切换。
 	if (blocker) {
@@ -410,7 +391,7 @@ void UForeverDoorComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		if (++idleTicks >= 2) {
 			if (doorMesh) doorMesh->bPauseAnims = true;
 			bAnimPaused = true;
-			SetComponentTickEnabled(false);
+			SetActorTickEnabled(false);
 		}
 	} else {
 		idleTicks = 0;
@@ -418,7 +399,7 @@ void UForeverDoorComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	CORE_GUARD_END
 }
 
-void UForeverDoorComponent::RefreshOptions() {
+void ADoorElement::RefreshOptions() {
 	if (!door) return;
 	cachedOptions.Reset();
 	for (const std::string& option : door->GetOptions()) {

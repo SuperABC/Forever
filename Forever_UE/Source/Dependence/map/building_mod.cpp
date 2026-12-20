@@ -76,7 +76,7 @@ void BuildingMod::AssignParking(int level, int slot, const ParkingSlotSpec& spec
 }
 
 void BuildingMod::AssignFurniture(int level, int slot, const BuildingFurnitureSpec& spec) {
-	if (spec.meshPath.empty()) return;
+	if (spec.assetPath.empty()) return;
 	furniture[{level, slot}].push_back(spec);
 }
 
@@ -88,21 +88,21 @@ void BuildingMod::AssignElevator(int shaftIndex, int minFloor, int maxFloor, str
 		std::move(frontScriptModName), std::move(frontMilestoneNames) });
 }
 
-void BuildingMod::AddTreeSingle(const PointParams& position, float scale, const string& meshPath) {
-	trees.AddSingle(position, scale, meshPath);
+void BuildingMod::AddTreeSingle(const PointParams& position, float scale, const string& assetPath, const string& animPath) {
+	trees.AddSingle(position, scale, assetPath, animPath);
 }
 
 void BuildingMod::AddTreeLine(const PointParams& from, const PointParams& to, int num, float scale,
-	const string& meshPath) {
-	trees.AddLine(from, to, num, scale, meshPath);
+	const string& assetPath, const string& animPath) {
+	trees.AddLine(from, to, num, scale, assetPath, animPath);
 }
 
 void BuildingMod::AddTreeArea(const PointParams& from, const PointParams& to, int num, float scale,
-	const string& meshPath) {
-	trees.AddArea(from, to, num, scale, meshPath);
+	const string& assetPath, const string& animPath) {
+	trees.AddArea(from, to, num, scale, assetPath, animPath);
 }
 
 void BuildingMod::AddDecoration(const DecorationSpec& spec) {
-	if (spec.meshPath.empty()) return;
+	if (spec.assetPath.empty()) return;
 	decorations.push_back(spec);
 }

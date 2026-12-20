@@ -25,6 +25,7 @@
 | `import_props.py` | 导入 UE：主材质、材质实例、静态网格、碰撞、插槽（跳过骨骼网格） |
 | `import_rigs.py` | 导入骨骼网格：骨架、物理资产（门：门扇跟随动画的盒 + 固定部分；载具：`rig_physics.py` 里的车身盒）、材质槽 |
 | `make_vehicle_actors.py` | 给载具骨骼网格建载具蓝图（`/Game/Asset/Vehicle/Actor`）：复制同类蓝图，换网格、轮半径、灯罩和前灯位置；车灯参数调 `set_vehicle_lights.apply` |
+| `make_door_actors.py` | 给门骨骼网格建门蓝图（`/Game/Asset/Door/Actor/BP_Door_*`，父类 `ADoorElement`）：只设 `DoorMesh` 的网格和动画类。新增一种门：`fam_door.py` 建模 → 导入 → 跑它 → 在 `Source/Basic/map/door_style.h` 登记 |
 | `packed.py`、`packed_palette.json` | 载具材质合并(`kinds.KINDS` 里 `packed=True` 的类别)：普通材质并进一个槽 `VehiclePacked`，编号写进 UV1；编号表只增不删、随 git 提交；导入时建主材质 `M_VehiclePacked` 和贴图数组、自动生成 LOD。做法见 `Source/Basic/traffic/vehicle_common.md` |
 | `set_vehicle_lights.py` | 主程序载具蓝图里的车灯：半径上限 18 米、间接光强度 0(不进 Lumen)。改了上限就重跑一次(关着编辑器) |
 | `make_lamp_actor.py` | 路灯蓝图 `/Game/Asset/Roadnet/Lamp/BP_StreetLamp` |

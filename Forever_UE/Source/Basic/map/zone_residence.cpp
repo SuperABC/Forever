@@ -242,7 +242,7 @@ void ResidenceZone::Layout(int direction, const Quad& quad,
 	// 园区装饰(朝北坐标：原点在园区西北角、大门在北边正中，地图单位)。摆件和步道比地块高0.02(园区铺地的顶面)。
 	auto put = [this](const char* mesh, float x, float y, float yaw, float scaleX, float scaleY) {
 		DecorationSpec spec;
-		spec.meshPath = mesh;
+		spec.assetPath = mesh;
 		spec.position = PointParams{ 0.f, x, 0.f, y };
 		spec.z = 0.02f;
 		spec.yaw = yaw;

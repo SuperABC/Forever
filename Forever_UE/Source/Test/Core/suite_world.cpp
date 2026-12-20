@@ -2,12 +2,14 @@
 
 #include "test_framework.h"
 
+#include "common/daylight.h"
 #include "common/registry.h"
 #include "industry/industry.h"
 #include "industry/storage.h"
 #include "map/map.h"
 #include "map/building.h"
 #include "map/room.h"
+#include "map/room_light.h"
 #include "map/vegetation.h"
 #include "map/zone.h"
 #include "map/roadnet.h"
@@ -360,6 +362,63 @@ namespace {
 		run.Check(inverted == 0, "every pier top is above its bottom", to_string(inverted) + " of " + to_string(piers.size()));
 	}
 
+	// 日出日落：低纬度昼夜接近各半，高纬度夏天极昼、冬天极夜；亮灯时段比日落早20分钟、比日出晚20分钟。
+	void CheckDaylight() {
+		TestRun& run = TestRun::Get();
+		run.Check(Time::DaysBetween(Time(2026, 1, 1), Time(2026, 6, 21)) == 171 && Time::DaysBetween(Time(2024, 2, 28), Time(2025, 3, 1)) == 367, "DaysBetween counts months and leap days");
+		const Daylight::Sun equator = Daylight::Compute(Time(2026, 3, 21, 12), 0.0);
+		run.Check(fabs(equator.sunrise - 6.f) < 0.1f && fabs(equator.sunset - 18.f) < 0.1f, "the equator has sunrise at 6 and sunset at 18", to_string(equator.sunrise) + " / " + to_string(equator.sunset));
+		const Daylight::Sun winter = Daylight::Compute(Time(2026, 12, 21, 12), 30.0), summer = Daylight::Compute(Time(2026, 6, 21, 12), 30.0);
+		run.Check(winter.sunset < 17.5f && summer.sunset > 18.5f, "at 30N the sun sets earlier in winter than in summer", to_string(winter.sunset) + " / " + to_string(summer.sunset));
+		run.Check(Daylight::Compute(Time(2026, 6, 21, 12), 80.0).polarDay && !Daylight::Compute(Time(2026, 6, 21, 12), 80.0).IsNight(0.f), "80N has polar day in June, lamps stay off");
+		run.Check(Daylight::Compute(Time(2026, 12, 21, 12), 80.0).polarNight && Daylight::Compute(Time(2026, 12, 21, 12), 80.0).IsNight(12.f), "80N has polar night in December, lamps stay on");
+		const float margin = Daylight::kLampMarginMinutes / 60.f;
+		run.Check(winter.IsNight(winter.sunset - margin + 0.02f) && !winter.IsNight(winter.sunset - margin - 0.02f)
+			&& winter.IsNight(winter.sunrise + margin - 0.02f) && !winter.IsNight(winter.sunrise + margin + 0.02f), "lamps switch at sunset minus and sunrise plus the margin");
+	}
+
+	// 房间灯：每个房间的亮度在0~1；玩家所在的房间马上按它的mod给的亮度走；窗户记的房间和窗在同一层。
+	void CheckRoomLights(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		RoomLights lights;
+		vector<Room*> changed, rooms;
+		const double latitude = 30.0;
+		const Time night(2026, 1, 1, 21);
+		lights.Update(*world.map, night, latitude, nullptr, nullptr, changed);
+		int outOfRange = 0, lit = 0, windows = 0, wrongFloor = 0, wrongPlayerRoom = 0;
+		for (const auto& [name, building] : world.map->GetBuildings()) {
+			for (Room* room : building->GetRooms()) {
+				rooms.push_back(room);
+				const float brightness = room->GetLightBrightness();
+				if (!(brightness >= 0.f && brightness <= 1.f)) outOfRange++;
+				if (brightness > 0.f) lit++;
+			}
+			const vector<DecorationInstance>& instances = building->GetWindowInstances();
+			for (size_t i = 0; i < instances.size(); i++) {
+				const Room* room = building->GetWindowRoom(i);
+				if (!room) continue;
+				windows++;
+				const float bottom = building->GetFloorWorldZ(room->GetLayer()), height = building->GetFloorHeights()[building->GetBasementCount() + room->GetLayer()];
+				if (instances[i].z < bottom - 1e-3f || instances[i].z > bottom + height + 1e-3f) wrongFloor++;
+			}
+		}
+		run.Metric("rooms lit at 21:00", lit, "");
+		run.Metric("windows that belong to a room", windows, "");
+		run.Check(static_cast<int>(changed.size()) == lit, "the first update reports every room whose light went on", to_string(changed.size()) + " reported, " + to_string(lit) + " lit");
+		run.Check(outOfRange == 0, "room light brightness stays in [0,1]", to_string(outOfRange) + " rooms");
+		run.Check(wrongFloor == 0, "every window belongs to a room on its own floor", to_string(wrongFloor) + " of " + to_string(windows));
+		const size_t step = max<size_t>(1, rooms.size() / 200);
+		for (size_t i = 0; i < rooms.size(); i += step) {
+			Room* room = rooms[i];
+			lights.Update(*world.map, night, latitude, nullptr, room, changed);
+			RoomLightInfo info;
+			info.hour = Daylight::HourOf(night); info.night = true; info.player = true;
+			info.citizens = static_cast<int>(room->GetOccupants().size());
+			if (room->GetLightBrightness() != min(1.f, max(0.f, room->GetMod()->GetLightBrightness(info)))) wrongPlayerRoom++;
+		}
+		run.Check(wrongPlayerRoom == 0, "the player's room follows its mod at once", to_string(wrongPlayerRoom) + " rooms");
+	}
+
 	void CheckBuildings(TestWorld& world) {
 		TestRun& run = TestRun::Get();
 		int badHeights = 0, roomsWithoutBuilding = 0, buildings = 0;
@@ -545,7 +604,7 @@ namespace {
 						if (asset->GetType() == "bed") { beds++; bedHere = true; }
 						if (!sampleFixture) sampleFixture = asset;
 						const bool ok = asset->IsValid() && asset->GetMobility() == AssetMobility::Fixed && asset->GetFixtureDesc() &&
-							!asset->GetMeshPath().empty() && asset->GetScript() != nullptr && !ground.restOnBottom &&
+							!asset->GetAssetPath().empty() && asset->GetScript() != nullptr && !ground.restOnBottom &&
 							assetName.rfind(room->GetAddress(), 0) == 0;
 						if (!ok) { badFixtures++; if (firstBad.empty()) firstBad = "fixture " + assetName; }
 					}
@@ -556,7 +615,7 @@ namespace {
 				}
 				if (bedHere) {
 					for (const DecorationInstance& item : room->GetFurniture()) {
-						if (item.meshPath.find("/Bed_") != string::npos) bedsAsFurniture++;
+						if (item.assetPath.find("/Bed_") != string::npos) bedsAsFurniture++;
 					}
 				}
 				if (room->GetType() == "room_warehouse") {
@@ -595,7 +654,7 @@ namespace {
 		for (const string& id : factory.GetRegisteredIds()) if (factory.CheckRegistered(id)) enabled++;
 		const vector<Asset::RegisteredMesh> meshes = Asset::CollectRegisteredMeshes(factory);
 		bool burgerHasMesh = false;
-		for (const Asset::RegisteredMesh& mesh : meshes) if (mesh.id == "asset_burger") burgerHasMesh = !mesh.meshPath.empty();
+		for (const Asset::RegisteredMesh& mesh : meshes) if (mesh.id == "asset_burger") burgerHasMesh = !mesh.assetPath.empty();
 		run.Metric("registered asset meshes", static_cast<double>(meshes.size()), "");
 		run.Check(meshes.size() == enabled, "CollectRegisteredMeshes lists every enabled asset mod", to_string(meshes.size()) + " of " + to_string(enabled));
 		if (factory.CheckRegistered("asset_burger")) run.Check(burgerHasMesh, "the burger asset mod reports its mesh path", "");
@@ -961,6 +1020,8 @@ void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckUniqueNames(world);
 	RecordMemory("world: before checks");
 	CheckBuildings(world);
+	CheckDaylight();
+	CheckRoomLights(world);
 	CheckElevators(world);
 	CheckTerrainSampling(world);
 	CheckPiers(world);

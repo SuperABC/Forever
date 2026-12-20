@@ -41,5 +41,6 @@ void TrainStationRoom::Layout(const RoomLayoutInfo& info) {
 	p.Line(Wall::Far, { "ChargeStation", "TrashBin_B" }, p.W * 0.3f, p.W * 0.7f, 5.f, 4);
 	p.Line(Wall::Far, { "PlantBig_A", "PlantBig_B" }, 1.f, p.W - 1.f, 12.f, 6);
 	FinishRoom(p, { false, false, false, false, true, true });
+	p.HangHallLamps();
 	p.Commit(*this);
 }

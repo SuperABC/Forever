@@ -1,4 +1,6 @@
 #include "Framework/ForeverStoryFrameworkComponent.h"
+#include "Element/ModProp.h"
+#include "Mod/ModAssetSubsystem.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -1375,17 +1377,13 @@ void UForeverStoryFrameworkComponent::ApplyCloseWidget(const CloseWidgetChange* 
 void UForeverStoryFrameworkComponent::ApplySpawnActor(const SpawnActorChange* change, const ScriptContext& context) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ApplySpawnActor")
 	UWorld* world = GetWorld();
-	if (!world || change->GetActor().empty()) return;
+	if (!world || change->GetAssetPath().empty()) return;
 
-	FString path = UTF8_TO_TCHAR(ToString(EvaluateExpression(change->GetActor(), context)).c_str());
-	if (path.IsEmpty()) return;
-	// 路径只写包路径时补上蓝图生成类的名字(<名>_C)，同AForeverExplosionEffect::Spawn。
-	if (!path.Contains(TEXT("."))) path += TEXT(".") + FPackageName::GetShortName(path) + TEXT("_C");
-	UClass* actorClass = LoadClass<AActor>(nullptr, *path);
-	if (!actorClass) {
-		UE_LOG(LogTemp, Warning, TEXT("spawn_actor: failed to load actor class %s, skipped."), *path);
-		return;
-	}
+	// 网格也行：生成一个只有这个网格的Actor(ModProp)。
+	const string animPath = change->GetAnimPath().empty() ? string() : ToString(EvaluateExpression(change->GetAnimPath(), context));
+	const FModAsset asset = UModAssetSubsystem::Load(this, ToString(EvaluateExpression(change->GetAssetPath(), context)), animPath, TEXT("spawn_actor"));
+	UClass* actorClass = ModProp::ActorClassOf(asset);
+	if (!actorClass) return;
 
 	FVector location;
 	if (change->GetPosition().empty() ||
@@ -1422,6 +1420,7 @@ void UForeverStoryFrameworkComponent::ApplySpawnActor(const SpawnActorChange* ch
 	AActor* actor = world->SpawnActorDeferred<AActor>(actorClass, transform, nullptr, instigator,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!actor) return;
+	ModProp::SetupActor(actor, asset);
 	RegisterActorOwner(actor, context);
 	if (speed > 0.f) {
 		if (UProjectileMovementComponent* movement = actor->FindComponentByClass<UProjectileMovementComponent>()) {

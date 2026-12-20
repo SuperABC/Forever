@@ -22,7 +22,7 @@
   2. 直接贴着道路摆：实现 static `AssignRoads()` 声明想贴哪些路、哪一侧，`Traffic::InitRoadsideStations()` 据此创建 `Station`，不经过 `Layout()`；这种站点只有一个停靠位（下标 0），没有进出站口和站内连线，由路网车道代替。公交站用这种方式。
 - **端口坐标换算**：`Building::LocalToWorld` 接的是"楼体局部坐标"，和占地矩形局部坐标之间的换算（抵消 `bodyOffset`）在 `Core/traffic/station.cpp` 里做，见 `station.md`——世界坐标和楼体 footprint 的偏移无关，楼体贴路、把深处让给跑道/站台不用改这里的数值。
 - **`SetProperty()` 两段式**：`stationType` 必须在 `SetProperty()` 里填（`AssignRoads` 是 static，没有实例）；Core 创建实例后立刻调一次，再调 `Layout()`。`direction` 是 `Building::GetDirection()` 缓存值，`sizeX/sizeY` 是占地矩形尺寸。
-- **站牌 `signMeshPath`（2026-12-20）**：贴路站点的站牌静态网格，空=没有，在 `SetProperty()` 里填。主程序每站摆一个，原尺寸：网格原点放在行驶方向右侧那条人行道的内侧边缘
+- **站牌 `signAssetPath`（2026-12-20）**：贴路站点的站牌，空=没有，静态网格、骨骼网格(动画填`signAnimPath`)、Actor蓝图都行(`common/mod.md`"资产路径规则")，在 `SetProperty()` 里填。主程序每站摆一个，原尺寸：网格原点放在行驶方向右侧那条人行道的内侧边缘
   （没有停车道时=车道和人行道的分界线，高度=路面），+X=行驶方向，+Y=人行道一侧，所以站牌在网格自己的坐标里往 +Y 偏。Core 摆好站后会清掉站前后 5 米人行道上的树和路灯，和模型大小无关。
 - **`AssignRoads()` 是 static 方法**：和 `BuildingMod::Assign`/`ZoneMod` 那组"按类型固定、不需要实例"的函数指针约定同一个模式，基类不声明，通过 `StationFactory::RegisterStation` 的函数指针参数注册。`RoadStationRequest.rightSide` 是"沿 Road Start->End 方向的右手边"（依赖 `Map::ComputeLaneAnchorPosition` 的 `perp0` 公式；+Y=南的坐标系下和直觉相反）。`RoadStationRequest.name` 非空时 Core 直接用它当站名(mod 保证全局唯一，如公交站的"路名+序号")，空则按 `"Station"+计数器`。
 

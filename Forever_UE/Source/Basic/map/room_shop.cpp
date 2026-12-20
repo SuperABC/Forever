@@ -44,5 +44,6 @@ void ShopRoom::Layout(const RoomLayoutInfo& info) {
 	p.Grid({ 2.6f, p.W - 2.6f, 4.2f, p.D - 2.4f }, { "Gondola_A" }, 90, 1.7f, 0.0f);
 	p.Any({ Wall::Near }, "BasketStack");
 	FinishRoom(p, { true, true, true, false, true, false });
+	p.HangLamps("Lamp_Shop");
 	p.Commit(*this);
 }

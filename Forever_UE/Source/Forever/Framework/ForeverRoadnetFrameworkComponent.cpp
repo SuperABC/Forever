@@ -7,6 +7,7 @@
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 #include "UObject/UObjectGlobals.h"
+#include "Mod/ModAssetSubsystem.h"
 
 #include "map/map.h"
 #include "map/geometry.h"
@@ -350,13 +351,8 @@ UInstancedStaticMeshComponent* UForeverRoadnetFrameworkComponent::GetOrCreateRoa
 	AActor* owner = GetOwner();
 	if (!owner) return nullptr;
 
-	if (failedRoadMeshes.Contains(key)) return nullptr;
-	UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, *key);
-	if (!mesh) {
-		failedRoadMeshes.Add(key);
-		UE_LOG(LogTemp, Warning, TEXT("UForeverRoadnetFrameworkComponent: 道路资产加载失败: %s"), *key);
-		return nullptr;
-	}
+	UStaticMesh* mesh = UModAssetSubsystem::LoadStaticMesh(this, key, TEXT("道路/桥墩"));
+	if (!mesh) return nullptr;
 
 	UInstancedStaticMeshComponent* ism = NewObject<UInstancedStaticMeshComponent>(owner, NAME_None, RF_Transient);
 	ism->SetStaticMesh(mesh);

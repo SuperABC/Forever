@@ -42,5 +42,6 @@ void MeetingRoom::Layout(const RoomLayoutInfo& info) {
 	const float chairDeep = p.Deep("ConfChair"), rowGap = 0.75f;
 	p.Grid({ 2.2f, p.W - 2.2f, 3.2f, p.D - 5.f }, { "ConfChair" }, 0, 0.10f, rowGap + chairDeep * 0.1f);
 	FinishRoom(p, { true, true, true, true, true, true });
+	p.HangLamps("Lamp_Office");
 	p.Commit(*this);
 }

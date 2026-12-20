@@ -2,15 +2,15 @@
 
 ## 职责
 
-`Door`：一扇真正放了门扇的门的运行期实体——只有`DoorSpec.mesh`非空才会被
-`Map::CreateDoor`创建，纯门洞（没标签/查不到spec/mesh为空）永远不会有对应的`Door`
+`Door`：一扇真正放了门扇的门的运行期实体——只有`DoorSpec.blueprintPath`非空才会被
+`Map::CreateDoor`创建，纯门洞（没标签/查不到spec/blueprintPath为空）永远不会有对应的`Door`
 实例。外观/开关方式全部来自创建时传入的`DoorSpec`快照，门本身没有需要多态的行为，
 所以不做`DoorMod`/`DoorFactory`这套mod机制（和`BuildingMod::Layout()`/
 `UForeverWeaponComponent`同一个取舍理由）。
 
 `ResolveDoorSpec`：建筑门/房间门的放置判定——按tag查`doorSpecs`表，查不到/tag为空/
-mesh为空都返回nullptr（只是门洞）。园区门不走这个函数，直接在`Zone::BuildDoors`里判断
-`gate.door.mesh`是否为空。
+blueprintPath为空都返回nullptr（只是门洞）。园区门不走这个函数，直接在`Zone::BuildDoors`里判断
+`gate.door.blueprintPath`是否为空。
 
 ## 关键设计
 
@@ -28,7 +28,7 @@ mesh为空都返回nullptr（只是门洞）。园区门不走这个函数，直
   指针（`Populace::Init`只是`Map::Checkin(const Populace&)`的一次性参数，不长期持有），
   没有办法把名字反查成真正的`Citizen*`。所以`Door::Register(const std::string&
   citizenName, bool pass)`存名字，`CanPass(const Citizen* who, ...)`里用`who->GetName()`和存的
-  名字比对，不是指针比对——`who`本身是调用方（Forever层`UForeverDoorComponent`，手上有
+  名字比对，不是指针比对——`who`本身是调用方（Forever层`ADoorElement`，手上有
   `ACitizenElement::GetCitizen()`拿到的真实指针）传进来的真指针，只是"登记表"这一份
   数据存的是字符串。
 - **`CanPass`判定顺序**：
@@ -43,7 +43,7 @@ mesh为空都返回nullptr（只是门洞）。园区门不走这个函数，直
   字符串/枚举转换表；脚本里的`set_door`只能设常开/常锁两种：`access`是布尔表达式，`true`→`Open`，
   `false`→`Locked`(`Map::ApplyChange`里`EvaluateExpressionBool`)。`Owner`模式只来自mod的`DoorSpec::access`
   初始值。
-- **Core不存开合状态**：门的外观是骨骼网格+动画蓝图（`GetMesh()`/`GetAnimClass()`），开合度`openProgress`(0~1)由Forever层`UForeverDoorComponent`按触发盒和`GetOpenSeconds()`自己插值，再喂给动画蓝图；Core只管"谁能过"（`CanPass`）。没有Slide/Swing/单双扇/随机朝向这些概念，见`Forever/Element/DoorComponent.md`。
+- **Core不存开合状态**：门的外观是mod给的蓝图（`GetBlueprintPath()`，父类`ADoorElement`），开合度`openProgress`(0~1)由`ADoorElement`按触发盒和`GetOpenSeconds()`自己插值；Core只管"谁能过"（`CanPass`）。没有Slide/Swing/单双扇/随机朝向这些概念，见`Forever/Element/DoorElement.md`。
 
 ## 依赖关系
 
@@ -55,5 +55,5 @@ mesh为空都返回nullptr（只是门洞）。园区门不走这个函数，直
 - 被谁依赖：`Source/Core/map/map.h`（`CreateDoor`/`FindDoorByName`/`GetAllDoors`/
   `ApplyChange`四个Change分支）、`Source/Core/map/zone.h`/`building.h`/`room.h`
   （各自的`doorEntities`持有`Door*`的生命周期）、
-  `Source/Forever/Element/DoorComponent.h`（UE层读几何/外观驱动
+  `Source/Forever/Element/DoorElement.h`（UE层读几何/外观驱动
   实际渲染和开合）。

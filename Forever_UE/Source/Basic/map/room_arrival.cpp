@@ -37,5 +37,6 @@ void ArrivalRoom::Layout(const RoomLayoutInfo& info) {
 	p.Any({ Wall::Near, Wall::Left, Wall::Right }, "TrashBin_B");
 	CeilingSign(p, "SignHang_Exit", p.W * 0.5f, p.D * 0.45f, 0);
 	FinishRoom(p, { true, false, true, false, true, true });
+	p.HangHallLamps();
 	p.Commit(*this);
 }
