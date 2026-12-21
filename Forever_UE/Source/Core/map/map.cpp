@@ -37,6 +37,7 @@
 #include "common/implement.h"
 #include "map/zone.h"
 #include "map/building.h"
+#include "traffic/route.h"
 #include <vector>
 
 
@@ -1079,9 +1080,87 @@ void Map::ComputeGreenEdgeGaps(const vector<float>& xy, const vector<Lot*>& edge
 	}
 }
 
-void Map::BuildGreenGround(const Green* green, vector<float>& xyz, vector<int>& tris) const {
+void Map::BuildGreenGroundWalls(const vector<float>& polygon, const vector<GroundRunInfo>& runs, vector<float>& walls) const {
+	const int n = static_cast<int>(polygon.size() / 2);
+	auto emit = [&](float x0, float y0, float x1, float y1, float z, float nx, float ny) {
+		if ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) < 1e-10f) return;
+		walls.insert(walls.end(), { x0, y0, x1, y1, z, nx, ny });
+	};
+	// 格子(x,y)上铺了地面吗(可建设、高度=z)。
+	auto ground = [&](int x, int y, float z) { return IsConstruction(x, y) && fabsf(GetHeight(x, y) - z) < kHeightEps; };
+
+	// 1) 多边形的边：落在每条矩形里的那一段(Liang-Barsky裁剪)。多边形有符号面积>0，里面在边的左手边，朝外的法线是右手边(dy,-dx)。
+	//    边正好压在两行的分界线上时两行都会裁到它：只留"往里挪一点还在这条矩形里"的那一行。
+	for (int i = 0; i < n; i++) {
+		const float ax = polygon[2 * i], ay = polygon[2 * i + 1], bx = polygon[2 * ((i + 1) % n)], by = polygon[2 * ((i + 1) % n) + 1];
+		const float dx = bx - ax, dy = by - ay, length = sqrtf(dx * dx + dy * dy);
+		if (length < 1e-6f) continue;
+		const float nx = dy / length, ny = -dx / length;
+		for (const GroundRunInfo& run : runs) {
+			const float rx0 = static_cast<float>(run.x0), rx1 = static_cast<float>(run.x1 + 1), ry0 = static_cast<float>(run.y), ry1 = static_cast<float>(run.y + 1);
+			float t0 = 0.f, t1 = 1.f;
+			bool inside = true;
+			auto clip = [&](float p, float q) { // p*t <= q
+				if (fabsf(p) < 1e-12f) { if (q < 0.f) inside = false; return; }
+				const float t = q / p;
+				if (p < 0.f) t0 = max(t0, t); else t1 = min(t1, t);
+			};
+			clip(-dx, ax - rx0); clip(dx, rx1 - ax); clip(-dy, ay - ry0); clip(dy, ry1 - ay);
+			if (!inside || t1 - t0 <= 1e-6f) continue;
+			const float mx = ax + dx * (t0 + t1) * 0.5f - nx * 1e-3f, my = ay + dy * (t0 + t1) * 0.5f - ny * 1e-3f;
+			if (mx <= rx0 || mx >= rx1 || my <= ry0 || my >= ry1) continue;
+			emit(ax + dx * t0, ay + dy * t0, ax + dx * t1, ay + dy * t1, run.z, nx, ny);
+		}
+	}
+
+	// 2) 矩形条自己的边里，挨着没铺地面的格子、又落在多边形里面的部分。
+	auto insidePart = [&](float x0, float y0, float x1, float y1, float z, float nx, float ny) {
+		// 和多边形每条边的交点把这条格子边切开，每一小段中点在多边形里(而且不贴着多边形的边，那部分归第1类)就留下。
+		vector<float> cuts = { 0.f, 1.f };
+		const float ex = x1 - x0, ey = y1 - y0;
+		for (int i = 0; i < n; i++) {
+			const float ax = polygon[2 * i], ay = polygon[2 * i + 1], bx = polygon[2 * ((i + 1) % n)], by = polygon[2 * ((i + 1) % n) + 1];
+			const float fx = bx - ax, fy = by - ay, denom = ex * fy - ey * fx;
+			if (fabsf(denom) < 1e-12f) continue;
+			const float t = ((ax - x0) * fy - (ay - y0) * fx) / denom, u = ((ax - x0) * ey - (ay - y0) * ex) / denom;
+			if (t > 0.f && t < 1.f && u >= 0.f && u <= 1.f) cuts.push_back(t);
+		}
+		sort(cuts.begin(), cuts.end());
+		float start = -1.f;
+		for (size_t k = 0; k + 1 < cuts.size(); k++) {
+			const float m = (cuts[k] + cuts[k + 1]) * 0.5f, px = x0 + ex * m, py = y0 + ey * m;
+			const bool keep = cuts[k + 1] - cuts[k] > 1e-6f && PointInPolygon(polygon, px, py) && DistanceToPolygonBoundary(polygon, px, py) > 1e-4f;
+			if (keep && start < 0.f) start = cuts[k];
+			if (!keep && start >= 0.f) { emit(x0 + ex * start, y0 + ey * start, x0 + ex * cuts[k], y0 + ey * cuts[k], z, nx, ny); start = -1.f; }
+		}
+		if (start >= 0.f) emit(x0 + ex * start, y0 + ey * start, x1, y1, z, nx, ny);
+	};
+	for (const GroundRunInfo& run : runs) {
+		const float y = static_cast<float>(run.y);
+		// 左右两头：条是按"连续、等高"取到最长的，两头外面的格子一定没铺(或高度不同)。
+		insidePart(static_cast<float>(run.x0), y + 1.f, static_cast<float>(run.x0), y, run.z, -1.f, 0.f);
+		insidePart(static_cast<float>(run.x1 + 1), y, static_cast<float>(run.x1 + 1), y + 1.f, run.z, 1.f, 0.f);
+		// 上下两条边：逐格看上/下一行的格子，挨着没铺的连成一段。
+		for (int side = 0; side < 2; side++) {
+			const int ny = side == 0 ? run.y - 1 : run.y + 1;
+			const float ey = side == 0 ? y : y + 1.f, normalY = side == 0 ? -1.f : 1.f;
+			int start = -1;
+			for (int x = run.x0; x <= run.x1 + 1; x++) {
+				const bool open = x <= run.x1 && !ground(x, ny, run.z);
+				if (open && start < 0) start = x;
+				if (!open && start >= 0) {
+					insidePart(static_cast<float>(start), ey, static_cast<float>(x), ey, run.z, 0.f, normalY);
+					start = -1;
+				}
+			}
+		}
+	}
+}
+
+void Map::BuildGreenGround(const Green* green, vector<float>& xyz, vector<int>& tris, vector<float>* walls) const {
 	xyz.clear();
 	tris.clear();
+	if (walls) walls->clear();
 	if (!green || green->GetGroundMaterialPath().empty()) return;
 	const vector<float>& polygon = green->GetPolygon();
 	vector<int> triangles;
@@ -1093,8 +1172,7 @@ void Map::BuildGreenGround(const Green* green, vector<float>& xyz, vector<int>& 
 	green->GetBounds(minX, minY, maxX, maxY);
 	const int gx0 = max(0, static_cast<int>(floorf(minX))), gy0 = max(0, static_cast<int>(floorf(minY)));
 	const int gx1 = min(width - 1, static_cast<int>(ceilf(maxX)) - 1), gy1 = min(height - 1, static_cast<int>(ceilf(maxY)) - 1);
-	struct Run { int y, x0, x1; float z; };
-	vector<Run> runs;
+	vector<GroundRunInfo> runs;
 	for (int y = gy0; y <= gy1; y++) {
 		for (int x = gx0; x <= gx1;) {
 			if (!IsConstruction(x, y)) { x++; continue; }
@@ -1117,14 +1195,20 @@ void Map::BuildGreenGround(const Green* green, vector<float>& xyz, vector<int>& 
 			tx0 = min(tx0, tri[2 * k]); tx1 = max(tx1, tri[2 * k]);
 			ty0 = min(ty0, tri[2 * k + 1]); ty1 = max(ty1, tri[2 * k + 1]);
 		}
-		for (const Run& run : runs) {
+		for (const GroundRunInfo& run : runs) {
 			if (run.y + 1 <= ty0 || run.y >= ty1 || run.x1 + 1 <= tx0 || run.x0 >= tx1) continue;
 			if (!ClipConvexToRect(tri, static_cast<float>(run.x0), static_cast<float>(run.y), static_cast<float>(run.x1 + 1), static_cast<float>(run.y + 1), piece)) continue;
 			int base = static_cast<int>(xyz.size() / 3), count = static_cast<int>(piece.size() / 2);
 			for (int k = 0; k < count; k++) { xyz.push_back(piece[2 * k]); xyz.push_back(piece[2 * k + 1]); xyz.push_back(run.z); }
-			for (int k = 1; k + 1 < count; k++) { tris.push_back(base); tris.push_back(base + k); tris.push_back(base + k + 1); }
+			for (int k = 1; k + 1 < count; k++) {
+				// 裁剪点离顶点只差十万分之一时会切出面积几乎为0的三角形(float坐标下甚至算成0或负的)，跳过：不到1平方毫米，看不出来。
+				const float area2 = (piece[2 * k] - piece[0]) * (piece[2 * (k + 1) + 1] - piece[1]) - (piece[2 * (k + 1)] - piece[0]) * (piece[2 * k + 1] - piece[1]);
+				if (area2 <= 2e-8f) continue;
+				tris.push_back(base); tris.push_back(base + k); tris.push_back(base + k + 1);
+			}
 		}
 	}
+	if (walls) BuildGreenGroundWalls(polygon, runs, *walls);
 }
 
 Road* Map::ResolveFrontageRoad(Road* host, float px, float py) const {
@@ -1381,6 +1465,75 @@ void Map::InitLamps() {
 	debugf(DebugLevel::Log, "Lamps road lamps=%d, total=%d, blueprints=%d; cleared %d tree(s)/lamp(s) in front of %d pedestrian entrance(s).\n", roadLamps,
 		(int)lamps.GetLamps().size(), (int)lamps.GetBlueprintPaths().size(), cleared, (int)pedestrianAccessSpots.size());
 	pedestrianAccessSpots.clear();
+}
+
+int Map::ClearPlantsUnderRoads(const vector<const Route*>& routes,
+	const function<float(const string&, const string&)>& plantHeight) {
+	if (!plantHeight || vegetation.GetTrees().empty()) return 0;
+	constexpr float kMinClearance = 0.05f; // 路面比植物根高出50cm以上才算在头顶上：贴地的路、路边的植物都不算
+	constexpr float kSampleStep = 0.2f;    // 沿路每2米取一个点，折线近似曲线
+
+	// 每种植物的高度只问一次，不到50cm的植物不可能被路压到，直接不查。
+	const vector<TreeAsset>& assets = vegetation.GetTreeAssets();
+	vector<float> heights(assets.size(), 0.f);
+	bool anyTall = false;
+	for (size_t i = 0; i < assets.size(); i++) {
+		heights[i] = plantHeight(assets[i].assetPath, assets[i].animPath);
+		anyTall = anyTall || heights[i] > kMinClearance;
+	}
+	if (!anyTall) return 0;
+
+	// 头顶上可能有的东西：路网的每条路(半宽=路总宽/2)，加实例化、不借路网的线路轨道(半宽=轨道占地/2)，范围同桥墩的障碍。
+	// 每条按kSampleStep切成带高度的小段，登记进它(按半宽外扩后)盖到的每个格子。
+	struct Piece { float x0, y0, z0, x1, y1, z1, halfWidth; };
+	vector<Piece> pieces;
+	unordered_map<long long, vector<int>> cells;
+	auto cellKey = [](int x, int y) { return (static_cast<long long>(x) << 32) ^ static_cast<unsigned int>(y); };
+	auto addConnection = [&](const Connection& connection, float halfWidth) {
+		int count = max(1, static_cast<int>(ceilf(connection.CalcDistance() / kSampleStep)));
+		Node previous = connection.GetPoint(0.f);
+		for (int i = 1; i <= count; i++) {
+			Node current = connection.GetPoint(static_cast<float>(i) / static_cast<float>(count));
+			Piece piece{ previous.GetX(), previous.GetY(), previous.GetZ(), current.GetX(), current.GetY(), current.GetZ(), halfWidth };
+			int index = static_cast<int>(pieces.size());
+			pieces.push_back(piece);
+			int x0 = static_cast<int>(floorf(min(piece.x0, piece.x1) - halfWidth)), x1 = static_cast<int>(floorf(max(piece.x0, piece.x1) + halfWidth));
+			int y0 = static_cast<int>(floorf(min(piece.y0, piece.y1) - halfWidth)), y1 = static_cast<int>(floorf(max(piece.y0, piece.y1) + halfWidth));
+			for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) cells[cellKey(x, y)].push_back(index);
+			previous = current;
+		}
+	};
+	for (const Road* road : GetRoads()) if (road) addConnection(*road, road->GetTotalWidth() * 0.5f);
+	for (const Route* route : routes) {
+		if (!route || !route->ShouldInstantiate() || route->UsesRoadnet()) continue;
+		for (const shared_ptr<TrackPath>& path : route->GetTrackPaths()) {
+			if (!path) continue;
+			for (const Connection* connection : path->connections) if (connection) addConnection(*connection, route->GetTrackWidth() * 0.5f);
+		}
+	}
+
+	int removed = vegetation.RemoveIf([&](const TreeInstance& tree) {
+		if (tree.assetIndex < 0 || tree.assetIndex >= static_cast<int>(heights.size())) return false;
+		float height = heights[tree.assetIndex] * tree.scale;
+		if (height <= kMinClearance) return false;
+		auto it = cells.find(cellKey(static_cast<int>(floorf(tree.x)), static_cast<int>(floorf(tree.y))));
+		if (it == cells.end()) return false;
+		float root = SampleHeight(tree.x, tree.y);
+		for (int index : it->second) {
+			const Piece& piece = pieces[index];
+			float dx = piece.x1 - piece.x0, dy = piece.y1 - piece.y0;
+			float lengthSq = dx * dx + dy * dy;
+			float u = lengthSq > 1e-12f ? ((tree.x - piece.x0) * dx + (tree.y - piece.y0) * dy) / lengthSq : 0.f;
+			u = max(0.f, min(1.f, u));
+			float ox = tree.x - (piece.x0 + dx * u), oy = tree.y - (piece.y0 + dy * u);
+			if (ox * ox + oy * oy > piece.halfWidth * piece.halfWidth) continue;
+			float z = piece.z0 + (piece.z1 - piece.z0) * u;
+			if (z > root + kMinClearance && z < root + height) return true;
+		}
+		return false;
+		});
+	debugf(DebugLevel::Log, "Vegetation: removed %d plant(s) under roads/tracks (%d road pieces).\n", removed, static_cast<int>(pieces.size()));
+	return removed;
 }
 
 int Map::ClearRoadside(Road* road, float t, int side) {

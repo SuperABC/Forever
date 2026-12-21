@@ -30,9 +30,9 @@ function trapezoid() {
 	const pts = res.pts;
 	assert.ok(ME.greenSignedArea(pts) > 0);
 	assert.ok(!ME.ringSelfIntersects(pts));
-	// 顶点在路边而不是路中心：下底那条路中心 y=140，路边 y=139；地块下边 y=115。
-	assert.ok(pts.every((p) => p[1] <= 139 + 1e-3), '下边界应该在路边(y=139)，不能到路中心');
-	assert.ok(pts.some((p) => near(p[1], 139)), '应该有顶点落在下底的路边上');
+	// 顶点在路边往路里伸0.5m(ROAD_OVERLAP)，而不是路中心：下底那条路中心 y=140，路边 y=139，伸进去到 139.05；地块下边 y=115。
+	assert.ok(pts.every((p) => p[1] <= 139.05 + 1e-3), '下边界应该在路边往里0.5m(y=139.05)，不能到路中心');
+	assert.ok(pts.some((p) => near(p[1], 139.05, 0.02)), '应该有顶点落在下底路边往里0.5m的线上(圆角外扩+化简，差1~2cm)');
 	assert.ok(hasPoint(pts, 110, 115) && hasPoint(pts, 130, 115), '地块的两个下角点应该是多边形顶点');
 	assert.ok(ME.pointInRing(120, 130, pts));
 	assert.ok(!ME.pointInRing(120, 110, pts), '地块里面不属于绿化');
@@ -62,8 +62,8 @@ function trapezoid() {
 	const { m } = trapezoid();
 	const res = ME.fillGreenAt(m, 120, 120);
 	assert.ok(!res.error, res.error);
-	assert.strictEqual(res.pts.length, 4, '梯形内缩后还是4个顶点，实际 ' + res.pts.length);
-	assert.ok(res.pts.some((p) => near(p[1], 101)) && res.pts.some((p) => near(p[1], 139)));
+	assert.ok(res.pts.length >= 4 && res.pts.length <= 8, '梯形内缩后(往路里伸时拐角是圆角，化简后多一两个点)顶点很少，实际 ' + res.pts.length);
+	assert.ok(res.pts.some((p) => near(p[1], 100.95, 0.02)) && res.pts.some((p) => near(p[1], 139.05, 0.02)), '四边都往路里伸0.5m ' + JSON.stringify(res.pts));
 }
 
 // ---- 点在路上/地块上 ----
@@ -120,9 +120,10 @@ function trapezoid() {
 	const res = ME.fillGreenAt(m, 130, 120);
 	assert.ok(!res.error, res.error);
 	assert.ok(res.pts.length > 6 && res.pts.length < 40, '弯路边的顶点数 ' + res.pts.length);
-	// 每个顶点离弯路中心线至少 半宽-容差
+	// 每个顶点离弯路中心线至少 半宽-0.5m(往路里伸的)-容差；贴着弯路的那些顶点确实伸进了路里
 	const curve = m.roads[0];
-	for (const p of res.pts) assert.ok(ME.nearestOnRoad(m, curve, p[0], p[1]).dist >= 1 - 0.06, '顶点压到弯路路面上了');
+	for (const p of res.pts) assert.ok(ME.nearestOnRoad(m, curve, p[0], p[1]).dist >= 1 - 0.05 - 0.06, '顶点伸进弯路太多了');
+	assert.ok(res.pts.filter((p) => ME.nearestOnRoad(m, curve, p[0], p[1]).dist < 0.99).length >= 3, '贴着弯路的顶点要伸进路里');
 }
 
 // ---- 相邻地块：手画的绿化区，一条边贴着两块地时取重叠最长的；离得远的不算 ----
@@ -203,10 +204,10 @@ assert.ok(near(flipAreas[0], flipAreas[1], 1e-6), '角点绕向不影响结果 '
 	const a = ME.fillGreenAt(m, 130, 110), b = ME.fillGreenAt(m, 110, 130);
 	assert.ok(!a.error, a.error); assert.ok(!b.error, b.error);
 	assert.ok(!ME.ringSelfIntersects(a.pts) && !ME.ringSelfIntersects(b.pts));
-	// 右上那片：x 120..139(路边)，y 101(路边)..120
-	assert.ok(a.pts.every((p) => p[0] >= 120 - 1e-3 && p[1] <= 120 + 1e-3), JSON.stringify(a.pts));
-	assert.ok(near(a.area, 19 * 19, 0.5), '面积 ' + a.area);
-	assert.ok(b.pts.every((p) => p[0] <= 120 + 1e-3 && p[1] >= 120 - 1e-3), JSON.stringify(b.pts));
+	// 右上那片：x 120..139.05(路边往里0.5m)，y 100.95..120。地块角和路相接的地方往路里伸时会多出不到0.5m的一小块(在路面上)，所以边界放宽0.05。
+	assert.ok(a.pts.every((p) => p[0] >= 120 - 0.05 - 1e-3 && p[1] <= 120 + 0.05 + 1e-3), JSON.stringify(a.pts));
+	assert.ok(near(a.area, 19.05 * 19.05, 0.5), '面积 ' + a.area);
+	assert.ok(b.pts.every((p) => p[0] <= 120 + 0.05 + 1e-3 && p[1] >= 120 - 0.05 - 1e-3), JSON.stringify(b.pts));
 }
 
 // ---- 路拐弯的外侧：路面带只画到节点，外侧缺的那个角由 junctionKites 补上，填充的边界在补角的外沿 ----
@@ -226,7 +227,7 @@ assert.ok(near(flipAreas[0], flipAreas[1], 1e-6), '角点绕向不影响结果 '
 	ME.touch();
 	const res = ME.fillGreenAt(m, 150, 90);
 	assert.ok(!res.error, res.error);
-	assert.ok(hasPoint(res.pts, 141, 99, 0.02), '空地的内角顶点在拐弯外侧的尖上(141,99)，不是缺一块 ' + JSON.stringify(res.pts));
+	assert.ok(hasPoint(res.pts, 140.95, 99.05, 0.02), '空地的内角顶点在拐弯外侧的尖上(141,99)往路里伸0.5m的地方，不是缺一块 ' + JSON.stringify(res.pts));
 }
 // ---- 斜路和地块边夹的尖角：合缝时尖角会被削掉，扩回时要和原始空地求交把它补回来(以前会在尖角处留下几米到十几米长的缝) ----
 for (const deg of [4, 8, 15, 30]) {
@@ -243,8 +244,71 @@ for (const deg of [4, 8, 15, 30]) {
 	const res = ME.fillGreenAt(m, 125, 150);
 	assert.ok(!res.error, res.error);
 	assert.ok(!ME.ringSelfIntersects(res.pts));
-	const tipY = 100 + (119.6 + 1 / Math.cos(deg * Math.PI / 180) - 120) / tan;   // 斜路东边线(中心线偏半宽1)和 x=120 的交点
+	// 斜路东边线(中心线偏半宽1)和 x=120 的交点。往路里伸是"离绿化区0.5m以内的路面"(圆角)，贴着地块西边的最高点还在这个尖上：
+	// 尖角不会沿角平分线往路里扎(那样会一直扎到路中间)。
+	const tipY = 100 + (119.6 + 1 / Math.cos(deg * Math.PI / 180) - 120) / tan;
 	const top = Math.min(...res.pts.filter((p) => near(p[0], 120, 0.01)).map((p) => p[1]));
-	assert.ok(Math.abs(top - tipY) < 0.02, `${deg}度的尖角要补到 y=${tipY.toFixed(3)}，实际 ${top}`);
+	assert.ok(top > tipY - 0.055 && top < tipY + 0.02, `${deg}度的尖角要补到 y=${tipY.toFixed(3)}，实际 ${top}`);
+}
+// ---- 收尾时在地块角点处补顶点：要补到离角点最近的那条边上 ----
+// 细长尖角(路边和地块边夹的)里两条边离地块角点都不到3cm，以前补到了先遇到的那条(路边)上，结果边界自相交、整块被拒绝(small 地图上 (149.55,34.71) 那条缝)。
+{
+	const outline = [[148.2613, 35.2453], [148.113, 33.989], [155.838, 33.78], [161.177, 33.636], [161.375, 33.631], [161.553, 33.629]];
+	const corner = [161.2981, 33.6609];   // 地块角点：在闭合边 (161.553,33.629)->(148.2613,35.2453) 上，离路边那条边也不到3cm
+	const pts = ME.fillFinishRing(outline, [corner], false);
+	assert.ok(!ME.ringSelfIntersects(pts), '补完角点不能自相交 ' + JSON.stringify(pts));
+	const k = pts.findIndex((p) => near(p[0], corner[0], 1e-6) && near(p[1], corner[1], 1e-6));
+	assert.ok(k >= 0, '角点要补成顶点');
+	const prev = pts[(k + pts.length - 1) % pts.length], next = pts[(k + 1) % pts.length];
+	assert.ok((near(prev[0], 161.553) && near(next[0], 148.2613)) || (near(next[0], 161.553) && near(prev[0], 148.2613)), '角点补在闭合边上 ' + JSON.stringify(pts));
+}
+// ---- 往路里伸只能伸0.5m：任何顶点都不能在路面里扎得比路边深0.5m以上(以前斜接外扩会让尖角沿角平分线一直扎到路中间) ----
+// 顺便测路口面：宽路(3宽)的尽头接一条窄路(2宽)、夹角小于180度，交接处内侧的缺口是路口，不是空地。
+function maxRoadDepth(m, pts) {
+	let worst = 0;
+	for (const p of pts) for (const r of m.roads) {
+		const hit = ME.nearestOnRoad(m, r, p[0], p[1]);
+		if (hit.t > 1e-4 && hit.t < 1 - 1e-4) worst = Math.max(worst, ME.roadWidth(r) / 2 - hit.dist);
+	}
+	for (const p of pts) for (const n of m.nodes) {
+		const hull = ME.junctionHull(m, n);
+		if (hull && ME.pointInRing(p[0], p[1], hull.pts)) {
+			// 路口面里：离路口面边界的距离就是扎进去的深度
+			let d = Infinity;
+			for (let i = 0; i < hull.pts.length; i++) d = Math.min(d, ME.segDistance(hull.pts[i], hull.pts[(i + 1) % hull.pts.length], p[0], p[1]));
+			worst = Math.max(worst, d);
+		}
+	}
+	return worst;
+}
+{
+	const m = ME.newModel(256, 256);
+	const at = (x, y) => { const n = ME.pickNode(m, x, y, 0.2); return n ? { node: n.id } : { x, y }; };
+	const road = (a, b, lanes) => { const r = ME.addRoad(m, { a, b }); assert.ok(!r.error, r.error); if (lanes) r.road.lanes = lanes; return r.road; };
+	// 竖直的宽路从北往下到(120,140)结束，接一条往西南斜下去的窄路；外面一圈普通路围起来。
+	road(at(120, 100), at(120, 140), [2, 0, 1, 2, 0, 1]);   // 宽3
+	road(at(120, 140), at(105, 170));                        // 宽2
+	road(at(90, 100), at(120, 100)); road(at(120, 100), at(150, 100)); road(at(150, 100), at(150, 170));
+	road(at(150, 170), at(105, 170)); road(at(105, 170), at(90, 170)); road(at(90, 170), at(90, 100));
+	ME.touch();
+	assert.ok(ME.junctionHull(m, ME.pickNode(m, 120, 140, 0.2)), '宽窄两条路相接的节点有路口面');
+	const res = ME.fillGreenAt(m, 100, 130);
+	assert.ok(!res.error, res.error);
+	const depth = maxRoadDepth(m, res.pts);
+	assert.ok(depth <= 0.05 + 0.01, '顶点扎进路面/路口 ' + depth.toFixed(3) + '(最多0.05) ' + JSON.stringify(res.pts));
+}
+for (const deg of [4, 8, 15, 30]) {
+	const m = ME.newModel(256, 256);
+	const at = (x, y) => { const n = ME.pickNode(m, x, y, 0.2); return n ? { node: n.id } : { x, y }; };
+	const road = (a, b) => { const r = ME.addRoad(m, { a, b }); assert.ok(!r.error, r.error); return r.road; };
+	road(at(90, 100), at(120, 100)); road(at(120, 100), at(160, 100));
+	road(at(160, 100), at(160, 160)); road(at(160, 160), at(90, 160)); road(at(90, 160), at(90, 100));
+	road(at(119.6, 100), at(119.6 - Math.tan(deg * Math.PI / 180) * 60, 160));
+	ME.addLot(m, ME.pickNode(m, 120, 100, 0.2).id, ME.pickNode(m, 160, 100, 0.2).id, 40, 'AREA_RESIDENCE_HIGH');
+	ME.touch();
+	const res = ME.fillGreenAt(m, 125, 150);
+	assert.ok(!res.error, res.error);
+	const depth = maxRoadDepth(m, res.pts);
+	assert.ok(depth <= 0.05 + 0.01, `${deg}度：顶点扎进路面 ${depth.toFixed(3)}(最多0.05)`);
 }
 console.log('test_fill OK');

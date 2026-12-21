@@ -13,8 +13,11 @@
 
 // 地图单位(10m) -> UE单位(cm)，和Zone/Building一致。
 #define GREEN_WORLD_SCALE 1000.f
-// 绿化区地面比可建设地面高这么多(cm)：和建筑楼体空隙地面、园区地面一样(20cm，和人行道齐平)，挨着的地方接得上。
-#define GREEN_GROUND_HEIGHT 20.f
+// 绿化区地面比可建设地面高这么多(cm)：比建筑楼体空隙地面、园区地面、人行道(20cm)低一点点。编辑器填充时贴着路的边往路里伸了0.5m，
+// 压在人行道下面，差0.05cm免得和人行道顶面打架(z-fighting；差0.01cm远处还会闪)。
+#define GREEN_GROUND_HEIGHT 19.95f
+// 侧壁往地面以下伸这么多(cm)：地形网格画在采样高度+2cm，侧壁底边埋进去才看不到缝。
+#define GREEN_WALL_DEPTH 5.f
 
 UForeverGreenFrameworkComponent::UForeverGreenFrameworkComponent() {
 	PrimaryComponentTick.bCanEverTick = false;
@@ -70,9 +73,9 @@ void UForeverGreenFrameworkComponent::BuildGrounds(Map* inMap) {
 		if (!green) continue;
 		const std::string& materialPath = green->GetGroundMaterialPath();
 		if (materialPath.empty()) continue;
-		std::vector<float> xyz;
+		std::vector<float> xyz, walls;
 		std::vector<int> tris;
-		inMap->BuildGreenGround(green, xyz, tris);
+		inMap->BuildGreenGround(green, xyz, tris, &walls);
 		if (tris.empty()) continue;
 
 		UMaterialInterface* material = LoadObject<UMaterialInterface>(nullptr, UTF8_TO_TCHAR(materialPath.c_str()));
@@ -121,6 +124,20 @@ void UForeverGreenFrameworkComponent::BuildGrounds(Map* inMap) {
 		// 法线全部朝上：材质靠VertexNormalWS判断水平面。
 		TArray<FVector> normals;
 		normals.Init(FVector::UpVector, count);
+		// 侧壁：地面边缘一圈竖面，从地面顶往下立到地形里，免得看出是飘着的面片。不加下表面。
+		// 正反两种绕序都加(只有朝外那面看得到)，法线朝外。
+		for (size_t w = 0; w + 6 < walls.size(); w += 7) {
+			const float x0 = walls[w] * GREEN_WORLD_SCALE, y0 = walls[w + 1] * GREEN_WORLD_SCALE;
+			const float x1 = walls[w + 2] * GREEN_WORLD_SCALE, y1 = walls[w + 3] * GREEN_WORLD_SCALE;
+			const float top = walls[w + 4] * GREEN_WORLD_SCALE + GREEN_GROUND_HEIGHT, bottom = walls[w + 4] * GREEN_WORLD_SCALE - GREEN_WALL_DEPTH;
+			const FVector normal(walls[w + 5], walls[w + 6], 0.f);
+			const int32 base = vertices.Num();
+			vertices.Add(FVector(x0, y0, bottom)); vertices.Add(FVector(x1, y1, bottom));
+			vertices.Add(FVector(x1, y1, top)); vertices.Add(FVector(x0, y0, top));
+			for (int32 k = 0; k < 4; k++) { normals.Add(normal); uvs.Add(FVector2D(vertices[base + k].X / GREEN_WORLD_SCALE, vertices[base + k].Z / GREEN_WORLD_SCALE)); }
+			const int32 order[] = { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };
+			for (int32 index : order) triangles.Add(base + index);
+		}
 		groundMesh->CreateMeshSection(section, vertices, triangles, normals, uvs, TArray<FColor>(), TArray<FProcMeshTangent>(), true);
 		groundMesh->SetMaterial(section, material);
 		section++;

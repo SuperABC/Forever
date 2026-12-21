@@ -27,7 +27,7 @@
 ## 地面(2026-12-21)
 
 - mod 在 `LayoutGreen` 里设 `addGround=true` 就铺一层地面：材质=最长相邻材质，没有就用 mod 的 `defaultGroundMaterial`，两个都空就不铺(`GetGroundMaterialPath()` 为空)。`GetGroundRotation()`=贡献最长材质的那栋楼/园区的朝向(地面纹理和它的楼体空隙地面对齐)，用默认材质时为 0(按世界坐标平铺)。
-- 三角形由 `Map::BuildGreenGround(green, xyz, tris)` 现算，不进存档：多边形耳切(`TriangulatePolygon`)，包围盒里每一行把连续、等高的可建设格子并成一条矩形，每个三角形和每条相交的矩形求交(`ClipConvexToRect`)，交出来的凸多边形按扇形拆成三角形，z=那条矩形的高度。**不可建设的格子不铺**(mod 开了也不铺)；可建设格子按定义 3×3 邻域等高，所以地面每一块都是平的。三角形有符号面积>0，单位地图单位；UE 再加 20cm(和楼体空隙地面、园区地面、人行道齐平)，不投影，见 `ForeverGreenFrameworkComponent.md`。
+- 三角形由 `Map::BuildGreenGround(green, xyz, tris)` 现算，不进存档：多边形耳切(`TriangulatePolygon`)，包围盒里每一行把连续、等高的可建设格子并成一条矩形，每个三角形和每条相交的矩形求交(`ClipConvexToRect`)，交出来的凸多边形按扇形拆成三角形，z=那条矩形的高度。**不可建设的格子不铺**(mod 开了也不铺)；可建设格子按定义 3×3 邻域等高，所以地面每一块都是平的。三角形有符号面积>0，单位地图单位；UE 再加 19.95cm(编辑器填充时贴着路的边往路里伸了 0.5m 压在人行道下面，比人行道顶面低一点点免得打架)，不投影。`BuildGreenGround` 还可以给出**侧壁**：地面外轮廓的线段(多边形边落在铺了地面的格子上的部分，加上铺了和没铺的格子之间、落在多边形里的格子边)，带高度和朝外的法线，UE 从地面顶往下立一圈竖面，免得看出是飘着的面片(不加下表面)，见 `ForeverGreenFrameworkComponent.md`。
 
 ## 存档
 

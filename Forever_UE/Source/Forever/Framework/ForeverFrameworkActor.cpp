@@ -83,6 +83,7 @@
 #include "Framework/ForeverLampFrameworkComponent.h"
 #include "Mod/ForeverSaveSubsystem.h"
 #include "Mod/ForeverModSubsystem.h"
+#include "Mod/ModAssetSubsystem.h"
 #include "Components/SceneComponent.h"
 
 AForeverFrameworkActor::AForeverFrameworkActor()
@@ -254,7 +255,11 @@ void AForeverFrameworkActor::BuildGenerationStages()
 	add(TEXT("栽种植被"), [this]() { BuildMapVegetation(); });
 	add(TEXT("布置路灯"), [this]() { BuildMapLamps(); });
 	// 交通要在地形网格之前构建:instantiate线路(火车)铺轨要请求地形抬升/挖隧道洞(Map::ApplyTerrainFits/AddHatch)。
-	add(TEXT("构建交通"), [this]() { EnsureTrafficGenerated(); });
+	add(TEXT("构建交通"), [this]() {
+		EnsureTrafficGenerated();
+		// 铁路线这时才铺好，桥下的植物要等它一起清。
+		ClearPlantsUnderRoads();
+	});
 	// Core数据全部算完才统一生成UE网格(Roadnet要采样地形/水面，Zone/Building要用Roadnet产出的Lot)。
 	add(TEXT("生成地形模型"), [this]() { GenerateTerrainMesh(); });
 	add(TEXT("生成道路模型"), [this]() { GenerateRoadnetMesh(); });
@@ -1837,6 +1842,20 @@ void AForeverFrameworkActor::BuildMapVegetation()
 {
 		// 要等路网开口/园区/建筑/房间生成完，行道树才能避开出入口。
 	if (!bMapRestored) map->InitVegetation();
+}
+
+void AForeverFrameworkActor::ClearPlantsUnderRoads()
+{
+	if (bMapRestored || !map) return;
+	std::vector<const Route*> routes;
+	if (traffic) for (const auto& [name, route] : traffic->GetRoutes()) routes.push_back(route);
+	// 植物高度=模型包围盒顶(原点在根部)，cm换成地图单位；加载失败的资产返回0，不检查。
+	map->ClearPlantsUnderRoads(routes, [this](const std::string& assetPath, const std::string& animPath) {
+		const FModAsset asset = UModAssetSubsystem::Load(this, assetPath, animPath, TEXT("树"));
+		if (!asset.IsValid()) return 0.f;
+		const FBox bounds = UModAssetSubsystem::GetLocalBounds(this, asset);
+		return bounds.IsValid ? static_cast<float>(bounds.Max.Z) / 1000.f : 0.f;
+	});
 }
 
 void AForeverFrameworkActor::BuildMapLamps()

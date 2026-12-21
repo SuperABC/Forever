@@ -31,6 +31,14 @@ mesh下标）。由`Map`持有（`Map::GetVegetation()`），UE层`UForeverVeget
 - **不存高度**——Z由UE层按`Map::SampleHeight`(含细化高度)现场取，不在Core里重复存一份。
 - `id`从0递增，目前只供诊断/UE层映射使用；运行时的增删在UE层组件里做，Core这份是初始列表。
 
+## 桥下(2026-12-21)
+
+`Map::ClearPlantsUnderRoads(routes, plantHeight)`：交通建好之后(铁路线这时才铺好)UE调一次，只新开局，读档的植被来自存档、已经清过。
+- 植物高度Core不知道(模型是UE资产)：`plantHeight(assetPath, animPath)`由UE按模型包围盒顶量好给(地图单位、未缩放，原点在根部)，每种资产只问一次；乘这株的最终缩放得到它的高度。
+- 只查高度超过0.05(50cm)的植物：根=`SampleHeight`，顶=根+高度。头顶上的路面比根高0.05以上、又比顶低，就删掉这株。比的是路面高度，不扣桥板厚度。
+- "头顶上的路面"：路网的每条路(半宽=路总宽/2)，加实例化、不借路网的线路轨道(半宽=轨道占地/2)，和桥墩的障碍同一套。每条每0.2切一小段，按格子索引；植物根所在的点落在某段的半宽内，就取那一点的路面高度比较。只看根的位置，不看树冠宽度。
+- 隧道(路面比根低)、贴地的路(路面和根差不到50cm)都不会删。CoreTest/ModHost没有UE，不调，植被不受影响。
+
 ## 依赖关系
 
 - 依赖：`map/feature.h`(Dependence)、`common/utility.h`(`GetRandom`/`GetRandomNormal`)。

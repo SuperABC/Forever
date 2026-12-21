@@ -356,6 +356,22 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 			if (item.road < 0 || item.road >= static_cast<int>(roads.size())) continue;
 			site.links.push_back(item);
 		}
+		// 每条边相邻的地块(output.lots下标，-1=没有)：换算成lots下标(无效地块被跳过、下标会错开，同presets)。
+		// 长度和顶点数对不上就整组不要(当作都不相邻)。
+		const JsonValue& lotOfEdge = entry["lots"];
+		if (lotOfEdge.IsArray()) {
+			if (lotOfEdge.size() != points.size()) {
+				debugf(DebugLevel::Warning, "SmallRoadnet greens[%u].lots has %u entries but %u points, ignored.\n", i, lotOfEdge.size(), points.size());
+			}
+			else {
+				site.lots.assign(points.size(), -1);
+				for (unsigned int k = 0; k < lotOfEdge.size(); k++) {
+					if (!lotOfEdge[k].IsNumeric()) continue;
+					int outputLot = lotOfEdge[k].AsInt();
+					if (outputLot >= 0 && outputLot < static_cast<int>(lotOfOutput.size())) site.lots[k] = lotOfOutput[outputLot];
+				}
+			}
+		}
 		greens.push_back(std::move(site));
 	}
 

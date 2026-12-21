@@ -136,6 +136,37 @@
 	}
 	function roadLength(model, road) { return roadGeom(model, road).len; }
 
+	// 路口面：节点上每条路的路面带在节点处是平头截断的，几条路宽度不同、夹角又小于180度时，交接处内侧会空出一个缺口
+	// (游戏里那里是路口网格)。把每条路在节点处的两个路边端点(节点±法线×半宽)和节点本身取凸包，当成路口面补上。
+	// 节点上少于2条路、或凸包面积≈0(两条路正好一直线、等宽)返回null。accept(road)筛路(可省)。返回 {pts:[[x,y]...], road(最宽的那条)}。
+	function junctionHull(net, node, accept) {
+		const pts = [[node.x, node.y]];
+		let widest = null, arms = 0;
+		for (const r of roadsAt(net, node.id)) {
+			if (r.a === r.b || (accept && !accept(r))) continue;
+			const q = quadOf(net, r);
+			const toward = r.a === node.id ? (q.c || q.p1) : (q.c || q.p0);
+			const dx = toward[0] - node.x, dy = toward[1] - node.y, len = Math.hypot(dx, dy);
+			if (len < 1e-9) continue;
+			const hw = roadWidth(r) / 2, nx = -dy / len * hw, ny = dx / len * hw;
+			pts.push([node.x + nx, node.y + ny], [node.x - nx, node.y - ny]);
+			if (!widest || roadWidth(r) > roadWidth(widest)) widest = r;
+			arms++;
+		}
+		if (arms < 2) return null;
+		// 凸包(单调链)
+		pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+		const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+		const lower = [], upper = [];
+		for (const p of pts) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 1e-12) lower.pop(); lower.push(p); }
+		for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 1e-12) upper.pop(); upper.push(p); }
+		const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
+		if (hull.length < 3) return null;
+		let area = 0;
+		for (let i = 0; i < hull.length; i++) { const a = hull[i], b = hull[(i + 1) % hull.length]; area += a[0] * b[1] - b[0] * a[1]; }
+		return Math.abs(area) / 2 < 1e-6 ? null : { pts: hull, road: widest };
+	}
+
 	// 路口外侧的"补角"。路面带只画到节点(平头)，拐弯的外侧会缺一个楔形(游戏里的路口会把它补上)：
 	// 把节点上的路按离开方向的角度排序，相邻两条夹角大于180度的那一侧，两条路的路边线各自往回延长到相交，
 	// 和节点围成一个四边形(交点离得太远=夹角太尖，只补三角形)。accept(road)筛路(可省)。返回 [{pts:[[x,y]...], road}]。
@@ -785,6 +816,7 @@
 	ME.polyline = polyline;
 	ME.roadLength = roadLength;
 	ME.junctionKites = junctionKites;
+	ME.junctionHull = junctionHull;
 	ME.nearestOnRoad = nearestOnRoad;
 	ME.tangentAt = tangentAt;
 	ME.pickNode = pickNode;

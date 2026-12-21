@@ -14,7 +14,7 @@
   - 从上一次切掉的位置接着找耳朵；数值误差找不到耳朵时取被挡最少的凸角硬切，不会卡死。
   - 输出统一成有符号面积>0(和规整后的多边形同向)，输入绕向随意。
   - 测试：CoreTest `polygon` 套件(手写形状、几百个固定种子随机形状、编辑器在真实地图上填出来的多边形 `Tools/MapEditor/samples/fill_polygons.json`，顺逆时针各一遍：面积和、同向、重心在内、两两不重叠)。
-- **`ClipConvexToRect`**：凸多边形和轴对齐矩形求交(Sutherland-Hodgman)，结果和输入同向，空/面积≈0返回false。绿化区地面把三角形切到可建设格子上用。
+- **`ClipConvexToRect`**：凸多边形和轴对齐矩形求交(Sutherland-Hodgman)，结果和输入同向、去掉了共线点(三角形顶点正好落在裁剪线上时会出现，按扇形拆会拆出面积为0的三角形)，空/面积≈0返回false。绿化区地面把三角形切到可建设格子上用。
 - **`SignedDistanceToPolygon`**：内部为正的到边界距离，`GreenMod::FindLargestCircle`的单元格优先队列(polylabel式)用它：距离函数是1-Lipschitz，已有圆的"到圆边缘距离"取min后仍是1-Lipschitz，所以剪枝照样成立。
 
 ## 依赖关系

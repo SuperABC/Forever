@@ -148,7 +148,8 @@ namespace {
 		// 地面三角形
 		vector<float> xyz;
 		vector<int> tris;
-		map.BuildGreenGround(green, xyz, tris);
+		vector<float> walls;
+		map.BuildGreenGround(green, xyz, tris, &walls);
 		if (ground.empty()) {
 			run.Check(xyz.empty() && tris.empty(), label + ": a green without ground material builds no ground");
 			return;
@@ -156,14 +157,15 @@ namespace {
 		string bad;
 		double area = 0.0;
 		const int vertexCount = static_cast<int>(xyz.size() / 3);
-		for (size_t i = 0; i + 2 < tris.size() && bad.empty(); i += 3) {
+		for (size_t i = 0; i + 2 < tris.size(); i += 3) {   // 发现问题也接着累加面积，面积检查要用
 			const int a = tris[i], b = tris[i + 1], c = tris[i + 2];
 			if (a < 0 || b < 0 || c < 0 || a >= vertexCount || b >= vertexCount || c >= vertexCount) { bad = "index out of range"; break; }
 			const double ta = 0.5 * ((double(xyz[3 * b]) - xyz[3 * a]) * (double(xyz[3 * c + 1]) - xyz[3 * a + 1]) - (double(xyz[3 * c]) - xyz[3 * a]) * (double(xyz[3 * b + 1]) - xyz[3 * a + 1]));
-			if (ta <= 0.0) { bad = "triangle " + to_string(i / 3) + " has area " + to_string(ta); break; }
 			area += ta;
+			if (ta <= 1e-9 && bad.empty()) bad = "triangle " + to_string(i / 3) + " has area " + to_string(ta);
 			const float cx = (xyz[3 * a] + xyz[3 * b] + xyz[3 * c]) / 3.f, cy = (xyz[3 * a + 1] + xyz[3 * b + 1] + xyz[3 * c + 1]) / 3.f;
 			const int ex = static_cast<int>(floorf(cx)), ey = static_cast<int>(floorf(cy));
+			if (!bad.empty()) continue;
 			if (!PointInPolygon(polygon, cx, cy)) bad = "triangle " + to_string(i / 3) + " is outside the polygon";
 			else if (!map.IsConstruction(ex, ey)) bad = "triangle " + to_string(i / 3) + " is on an unbuildable cell";
 			for (int v : { a, b, c }) {
@@ -181,6 +183,31 @@ namespace {
 		run.Check(fabs(area - expected) <= tolerance, label + ": ground area equals the buildable part of the polygon",
 			"ground " + to_string(area) + ", buildable " + to_string(expected) + ", polygon " + to_string(polygonArea) + ", tolerance " + to_string(tolerance));
 		if (polygonArea - expected > 1.0) skippedUnbuildable++;
+
+		// 侧壁：每段都把铺了地面的一侧(往法线反方向挪一点)和没铺的一侧(往法线方向挪一点)分开，高度是铺了的那一侧格子的高度。
+		// 整块都可建设时，侧壁就是多边形的一圈，总长=周长；有没铺的部分时比周长长(多出没铺那块的一圈)。
+		auto isGround = [&](float x, float y, float z) {
+			const int ex = static_cast<int>(floorf(x)), ey = static_cast<int>(floorf(y));
+			return PointInPolygon(polygon, x, y) && DistanceToPolygonBoundary(polygon, x, y) > 1e-4f && map.IsConstruction(ex, ey) && fabsf(map.GetHeight(ex, ey) - z) < 1e-5f;
+		};
+		string wallBad;
+		double wallLength = 0.0;
+		for (size_t w = 0; w + 6 < walls.size(); w += 7) {
+			const float x0 = walls[w], y0 = walls[w + 1], x1 = walls[w + 2], y1 = walls[w + 3], z = walls[w + 4], nx = walls[w + 5], ny = walls[w + 6];
+			wallLength += hypot(double(x1) - x0, double(y1) - y0);
+			if (fabsf(hypotf(nx, ny) - 1.f) > 1e-3f || fabsf(nx * (x1 - x0) + ny * (y1 - y0)) > 1e-4f) { if (wallBad.empty()) wallBad = "wall " + to_string(w / 7) + " normal is not a unit vector perpendicular to it"; continue; }
+			const float mx = (x0 + x1) * 0.5f, my = (y0 + y1) * 0.5f, e = 2e-3f;
+			if (!isGround(mx - nx * e, my - ny * e, z) && wallBad.empty()) wallBad = "wall " + to_string(w / 7) + " does not have ground on its inner side";
+			if (isGround(mx + nx * e, my + ny * e, z) && wallBad.empty()) wallBad = "wall " + to_string(w / 7) + " has ground on its outer side";
+		}
+		run.Check(wallBad.empty() && !walls.empty(), label + ": every side wall separates the ground from where there is none, facing out", wallBad.empty() ? to_string(walls.size() / 7) + " walls" : wallBad);
+		const double perimeter = Perimeter(polygon);
+		if (polygonArea - expected <= 1.0) {
+			run.Check(fabs(wallLength - perimeter) < 1e-3 * perimeter, label + ": a fully buildable green's side walls run once around the polygon", "walls " + to_string(wallLength) + " vs perimeter " + to_string(perimeter));
+		}
+		else {
+			run.Check(wallLength > perimeter * 0.5, label + ": a green with an unbuildable part still has side walls around its ground", "walls " + to_string(wallLength) + " vs perimeter " + to_string(perimeter));
+		}
 	}
 
 	void CheckSaveRoundTrip(TestWorld& world) {

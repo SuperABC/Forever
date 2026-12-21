@@ -340,6 +340,16 @@ bool ClipConvexToRect(const vector<float>& xy, float x0, float y0, float x1, flo
 		next.push_back(p);
 	}
 	while (next.size() > 1 && fabs(next.back().first - next.front().first) <= kDuplicateTol && fabs(next.back().second - next.front().second) <= kDuplicateTol) next.pop_back();
+	// 去掉共线的点(三角形的顶点正好落在裁剪线上时会出现)：调用方按扇形拆三角形，共线点会拆出面积为0的三角形。
+	for (size_t k = 0; next.size() >= 3 && k < next.size();) {
+		const size_t m = next.size();
+		const auto& a = next[(k + m - 1) % m];
+		const auto& b = next[k];
+		const auto& c = next[(k + 1) % m];
+		const double abx = b.first - a.first, aby = b.second - a.second, bcx = c.first - b.first, bcy = c.second - b.second;
+		if (fabs(Cross(abx, aby, bcx, bcy)) <= 1e-9 * sqrt((abx * abx + aby * aby) * (bcx * bcx + bcy * bcy))) next.erase(next.begin() + k);
+		else k++;
+	}
 	if (next.size() < 3) return false;
 	for (const auto& p : next) { out.push_back(static_cast<float>(p.first)); out.push_back(static_cast<float>(p.second)); }
 	if (fabs(PolygonSignedArea(out)) <= kEps) { out.clear(); return false; }

@@ -3,7 +3,7 @@
 //
 // 做法：以点击处为中心取一个边长 2*range 的方框(夹到地图内)，方框 − 所有障碍物，取包含点击点的那一块。
 //  - 障碍物：地面层道路(平地/两种贴合/隧道口)的路面带=中心线向两侧各偏半个路宽，画到节点为止(平头)，
-//    拐弯外侧缺的那个角用 ME.junctionKites 补上(和2D里画的路面一致)；地块缩进后的矩形(ME.lotRects，就是界面上画出来的那一块：
+//    拐弯外侧缺的那个角用 ME.junctionKites 补上，宽窄不同的路相接处内侧的缺口用 ME.junctionHull 补上(和2D里画的路面一致)；地块缩进后的矩形(ME.lotRects，就是界面上画出来的那一块：
 //    没有路的边上手动留的缩进是空地，可以填)；已有绿化区；
 //    地面层的独立线路(按铁轨占地宽)。隧道和桥不算(它们不占地面)。
 //  - 缝隙：相邻的地块之间、地块和路之间经常有零宽或者极窄的缝(两块地共用一个角、两条边差一点点不共线)。
@@ -12,6 +12,7 @@
 //    超出去的部分被障碍物裁掉，边界正好回到路边/地块边上，合缝时被削掉的细尖角(比如路边和地块边夹的小角)也一起回来。
 //    求交时开 StrictlySimple：只在一点相碰的两片空地拆成两个多边形，结果不会"自己碰自己"。
 //    代价：整条都窄于 2*CLOSE_DIST(1m) 的空地条带填不到(它在合缝时就和这一块断开了)。
+//  - 贴着路的边最后再往路中心伸 ROAD_OVERLAP(0.5m)：游戏里弯路是一节节刚性路面拼的，和按采样折线算的路边对不齐，伸进去压在人行道下面。
 //  - 这一块碰到了方框的边(而那条边不是地图边界) = 空地没闭合或者超出范围上限 → 拒绝，不会卡死。
 //  - 这一块中间有孤立的障碍物(带洞) → 拒绝(绿化区是单环，表示不了洞)。
 //  - 结果化简(弯路的路边按 SIMPLIFY_TOL 折线化；化简后万一自交就退回不化简的轮廓)，并在相邻地块的角点处补顶点：
@@ -25,6 +26,9 @@
 	const SIMPLIFY_TOL = 0.03;          // 化简容差(element)，0.3m
 	const CLOSE_DIST = 0.05;            // 合缝距离(element)，0.5m：窄于1m的缝当成不存在
 	const MITER_OUT = 10;               // 障碍物外扩时尖角保留到多尖(约11.5度以内才削平)
+	const MERGE_OVERLAP = 0.003;        // 往路里伸的那一条和原结果多重叠这么多(element，3cm)再合并，免得取整误差留下细缝
+	const ROAD_OVERLAP = 0.05;          // 填充结果贴着路的边往路中心伸这么多(element，0.5m)，压在人行道下面盖住弯路拼接的缝
+	const REPAIR_DISTANCES = [0.002, 0.01, 0.03]; // 轮廓自相交时修补用的去点距离(地图单位)：2cm、10cm、30cm，从小到大试
 	const MITER_RESTORE = 50;           // 空地扩回来时尖角保留到多尖(约2.3度)：多出来的部分反正会被原始空地裁掉
 	const CORNER_SNAP = 0.03;           // 顶点离地块角点这么近就吸到角点上；角点落在边上这么近就在那里补一个顶点
 	const MIN_HOLE_AREA = 0.05;         // 小于这个面积(element²)的洞当数值误差，忽略
@@ -85,6 +89,14 @@
 		g.bands.set(key, out);
 		return out;
 	}
+	// 闭合多边形整体圆角外扩delta(element)：结果=离原多边形不超过delta的所有点。
+	function growRound(CL, paths, delta) {
+		const co = new CL.ClipperOffset(2, 0.002 * SCALE);
+		co.AddPaths(paths, CL.JoinType.jtRound, CL.EndType.etClosedPolygon);
+		const out = new CL.Paths();
+		co.Execute(out, delta * SCALE);
+		return out;
+	}
 	// 闭合多边形整体外扩delta(element)。
 	function grow(CL, paths, delta, miter) {
 		const co = new CL.ClipperOffset(miter, 0.01 * SCALE);
@@ -96,7 +108,7 @@
 
 	// 收集(x0,y0,x1,y1)范围内的障碍物：{paths:[整数多边形...], lots:[{id,corners}], owners:[{kind,id,path}](用来报告"洞是谁")}
 	function collectObstacles(CL, model, x0, y0, x1, y1) {
-		const paths = [], owners = [];
+		const paths = [], owners = [], roadPaths = [];   // roadPaths：只有路网道路的路面带和路口补角(填充结果往路里伸的时候用)
 		const outside = (bx0, by0, bx1, by1) => bx1 < x0 || bx0 > x1 || by1 < y0 || by0 > y1;
 		const ground = (r) => !!GROUND_TYPES[r.type];
 		const addBands = (net, kind, halfOf, kites) => {
@@ -106,12 +118,14 @@
 				if (!g) continue;
 				const half = halfOf(r);
 				if (half <= 0 || outside(g.x0 - half, g.y0 - half, g.x1 + half, g.y1 + half)) continue;
-				for (const p of bandPaths(CL, g, half)) { paths.push(p); owners.push({ kind, id: r.id, path: p }); }
+				for (const p of bandPaths(CL, g, half)) { paths.push(p); owners.push({ kind, id: r.id, path: p }); if (kind === 'road') roadPaths.push(p); }
 			}
 			if (!kites) return;
 			for (const n of net.nodes) {
 				if (outside(n.x - 8, n.y - 8, n.x + 8, n.y + 8)) continue;
-				for (const k of ME.junctionKites(net, n, ground)) paths.push(ringOf(CL, k.pts));
+				for (const k of ME.junctionKites(net, n, ground)) { const p = ringOf(CL, k.pts); paths.push(p); if (kind === 'road') roadPaths.push(p); }
+				const hull = ME.junctionHull(net, n, ground);   // 路口面：宽窄不同的路相接处内侧的缺口
+				if (hull) { const p = ringOf(CL, hull.pts); paths.push(p); if (kind === 'road') roadPaths.push(p); }
 			}
 		};
 		addBands(model, 'road', (r) => ME.roadWidth(r) / 2, true);
@@ -131,7 +145,7 @@
 			const p = ringOf(CL, g.pts);
 			paths.push(p); owners.push({ kind: 'green', id: g.id, path: p });
 		}
-		return { paths, owners, lots };
+		return { paths, owners, lots, roadPaths };
 	}
 
 	// 轮廓收尾：吸到地块角点、在落在边中间的地块角点处补顶点、去重、统一成有符号面积>0。simplify=false时不做折线化简。
@@ -140,15 +154,21 @@
 		for (const p of pts) {
 			for (const c of corners) if (Math.hypot(p[0] - c[0], p[1] - c[1]) < CORNER_SNAP) { p[0] = c[0]; p[1] = c[1]; break; }
 		}
+		// 落在边上的地块角点补成顶点：补到离它最近的那条边上(细长尖角里两条边可能都离它不到3cm，补错边会自相交)；补完自相交就不补。
 		for (const c of corners) {
 			if (pts.some((p) => Math.hypot(p[0] - c[0], p[1] - c[1]) < CORNER_SNAP)) continue;
+			let best = -1, bestDist = CORNER_SNAP;
 			for (let i = 0; i < pts.length; i++) {
 				const a = pts[i], b = pts[(i + 1) % pts.length], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
 				if (l2 < 1e-12) continue;
 				const f = ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2;
 				if (f <= 0 || f >= 1) continue;
-				if (Math.hypot(c[0] - (a[0] + dx * f), c[1] - (a[1] + dy * f)) < CORNER_SNAP) { pts.splice(i + 1, 0, [c[0], c[1]]); break; }
+				const dist = Math.hypot(c[0] - (a[0] + dx * f), c[1] - (a[1] + dy * f));
+				if (dist < bestDist) { bestDist = dist; best = i; }
 			}
+			if (best < 0) continue;
+			pts.splice(best + 1, 0, [c[0], c[1]]);
+			if (ME.ringSelfIntersects(pts)) pts.splice(best + 1, 1);
 		}
 		pts = pts.filter((p, i) => { const q = pts[(i + pts.length - 1) % pts.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6; });
 		if (pts.length >= 3 && ME.greenSignedArea(pts) < 0) pts.reverse();
@@ -184,6 +204,61 @@
 		};
 		visit(tree.Childs());
 		return best ? best.node.Contour() : null;
+	}
+
+	// 填充结果往路里伸：离结果 ROAD_OVERLAP 以内的路面(结果按圆角外扩，和路面带+路口补角的并集求交)，扣掉别的障碍物
+	// (路有时压着地块的角，不能伸进地块/线路/别的绿化区)，再和结果合并。取包含pt的那块。失败返回null。
+	// 必须用圆角外扩：尖角(路边和地块边夹的)用斜接外扩会沿着角平分线扎出去很远，一直扎到路中间。
+	function extendIntoRoads(CL, ring, roadPaths, otherPaths, pt) {
+		if (!roadPaths.length) return null;
+		const roads = new CL.Paths();
+		{
+			const c = new CL.Clipper();
+			c.AddPaths(roadPaths, CL.PolyType.ptSubject, true);
+			c.Execute(CL.ClipType.ctUnion, roads, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
+		}
+		const band = new CL.Paths();
+		{
+			const c = new CL.Clipper();
+			c.AddPaths(growRound(CL, [ring], ROAD_OVERLAP), CL.PolyType.ptSubject, true);
+			// 路面也外扩一点点再求交：结果的边界和路面边界是分别取整的，可能差1cm，不重叠的话合并后会留下一条细缝。
+			c.AddPaths(grow(CL, roads, MERGE_OVERLAP, MITER_OUT), CL.PolyType.ptClip, true);
+			c.Execute(CL.ClipType.ctIntersection, band, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
+		}
+		if (!band.length) return null;
+		if (otherPaths.length) {
+			const c = new CL.Clipper(), rest = new CL.Paths();
+			c.AddPaths(band, CL.PolyType.ptSubject, true);
+			c.AddPaths(otherPaths, CL.PolyType.ptClip, true);
+			c.Execute(CL.ClipType.ctDifference, rest, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
+			if (!rest.length) return null;
+			band.length = 0;
+			for (const p of rest) band.push(p);
+		}
+		const c = new CL.Clipper();
+		c.StrictlySimple = true;
+		c.AddPath(ring, CL.PolyType.ptSubject, true);
+		c.AddPaths(band, CL.PolyType.ptClip, true);
+		const tree = new CL.PolyTree();
+		c.Execute(CL.ClipType.ctUnion, tree, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
+		for (const node of tree.Childs()) {
+			if (!node.IsHole() && CL.Clipper.PointInPolygon(pt, node.Contour()) !== 0) return node.Contour();
+		}
+		return null;
+	}
+
+	// 轮廓修补：去掉相距不到d(地图单位)的点和几乎共线的点(Clipper.CleanPolygon)，再整理成严格简单多边形，取包含pt的那块(没有就取最大的)。
+	function repairRing(CL, outline, d, pt) {
+		const cleaned = CL.Clipper.CleanPolygon(outline.map(toInt), d * SCALE);
+		if (cleaned.length < 3) return null;
+		let best = null, bestArea = 0;
+		for (const p of CL.Clipper.SimplifyPolygon(cleaned, CL.PolyFillType.pftNonZero)) {
+			const area = Math.abs(CL.Clipper.Area(p));
+			if (area <= 0) continue;
+			if (CL.Clipper.PointInPolygon(pt, p) !== 0) return p.map((q) => [q.X / SCALE, q.Y / SCALE]);
+			if (area > bestArea) { bestArea = area; best = p; }
+		}
+		return best ? best.map((q) => [q.X / SCALE, q.Y / SCALE]) : null;
 	}
 
 	// 测试用：(x,y)所在的原始空地(方框 − 不合缝的障碍物，严格简单)那一块的面积，点不在空地上返回0。
@@ -271,14 +346,24 @@
 		}
 
 		// 扩回原来的边界：外扩后和原始空地(方框 − 不合缝的障碍物)求交，取包含点击点的那一块(找不到就取最大的)。
-		const ring = restoreFace(CL, face.Contour(), box, raw, toInt([x, y]));
+		let ring = restoreFace(CL, face.Contour(), box, raw, toInt([x, y]));
 		if (!ring) return { error: '这片空地太小' };
+		// 贴着路的边往路里伸 ROAD_OVERLAP：弯路在游戏里是一节节刚性路面拼的，和这里按采样折线算的路边对不齐，会露出缝；
+		// 伸进去压在人行道下面(游戏里绿化地面比人行道低一点)就看不出来了。只往路里伸，不伸进地块/线路/别的绿化区。
+		ring = extendIntoRoads(CL, ring, obstacles.roadPaths, obstacles.paths.filter((p) => !obstacles.roadPaths.includes(p)), toInt([x, y])) || ring;
 
 		const outline = ring.map((p) => [p.X / SCALE, p.Y / SCALE]);
 		const corners = [];
 		for (const rc of obstacles.lots) for (const c of rc.corners) corners.push([c[0], c[1]]);
 		let pts = finishRing(outline, corners, true);
 		if (pts.length >= 3 && ME.ringSelfIntersects(pts)) pts = finishRing(outline, corners, false);
+		// 还自相交：多半是细长尖角的尖上有几个挤在一起的点，某个点差不到1cm就压到了对面的边上(整数坐标里是简单多边形，
+		// 换回小数后差一点点就算相交)。逐步加大距离把挤在一起/几乎共线的点去掉，再让Clipper重新整理成简单多边形。
+		for (const d of REPAIR_DISTANCES) {
+			if (pts.length >= 3 && !ME.ringSelfIntersects(pts)) break;
+			const repaired = repairRing(CL, outline, d, toInt([x, y]));
+			if (repaired) pts = finishRing(repaired, corners, false);
+		}
 		if (pts.length < 3) return { error: '这片空地太小' };
 		const area = ME.greenSignedArea(pts);
 		if (area < 1e-3) return { error: '这片空地太小' };
@@ -292,5 +377,6 @@
 	ME.simplifyRing = simplifyRing;
 	ME.fillGreenAt = fillGreenAt;
 	ME.fillFreeAreaAt = fillFreeAreaAt;
+	ME.fillFinishRing = finishRing;   // 测试用
 	if (typeof module !== 'undefined') module.exports = ME;
 })(typeof window !== 'undefined' ? window : globalThis);

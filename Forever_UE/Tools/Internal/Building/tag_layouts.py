@@ -326,6 +326,33 @@ class Template:
             return None                                     # 走廊之间、走廊通房间(门算房间的)
         return self.family.get("door", "room") if width <= 2.65 else None
 
+    def vehicle_hole(self, e, d, q):
+        """车行导航从这个洞口过(车行节点落在洞口上，或车行线段/节点连线穿过洞口)：这是车走的口子，不装门。"""
+        size = self.sizes[0]
+        nav = self.data.get("vehicleNavigation") or {}
+        W, H = size
+        pt = lambda p: (p[0] * W + p[1], p[2] * H + p[3])
+        nodes = [pt(n["position"]) for n in nav.get("nodes", [])]
+        segs = [(pt(l["begin"]), pt(l["end"])) for l in nav.get("lines", [])]
+        segs += [(nodes[c["begin"]["idx"]], nodes[c["end"]["idx"]]) for c in nav.get("connections", [])
+                 if c["begin"]["type"] == "node" and c["end"]["type"] == "node"]
+        r = self.rects[size][e.label]
+        lo, hi = (r[1], r[3]) if d < 2 else (r[0], r[2])
+        a, b = sorted((lo + q[0] * (hi - lo) + q[1], lo + q[4] * (hi - lo) + q[5]))
+        edge = {0: r[0], 1: r[2], 2: r[1], 3: r[3]}[d]
+        along = (lambda p: p[1]) if d < 2 else (lambda p: p[0])
+        across = (lambda p: p[0]) if d < 2 else (lambda p: p[1])
+        for p in nodes:
+            if abs(across(p) - edge) <= PROBE and a - 1e-6 <= along(p) <= b + 1e-6:
+                return True
+        for p0, p1 in segs:
+            u0, u1 = across(p0) - edge, across(p1) - edge
+            if u0 * u1 < 0:
+                t = u0 / (u0 - u1)
+                if a - 1e-6 <= along(p0) + t * (along(p1) - along(p0)) <= b + 1e-6:
+                    return True
+        return False
+
     def inner_side(self, e, d, q):
         """d 面上洞口 q 的中点往墙外探一点，另一侧是不是室内元素。"""
         size = self.sizes[0]
@@ -380,6 +407,8 @@ class Template:
                     prev = entry.get("tag")
                     if prev in DOOR_SIZE and abs(q[0] - q[4]) < 1e-9 and abs(self.hole_width(e, d, q) - DOOR_SIZE[prev][0]) < 1e-4:
                         tag = prev                          # 已经改成固定尺寸的门(比原来宽，按宽度判会认不出)：沿用原标签
+                    if tag and self.vehicle_hole(e, d, q):
+                        tag = None                          # 车行出入口：只是洞
                     counts[tag] += 1
                     if tag:
                         q = list(q[:2]) + [1, -DOOR_HEIGHT] + list(q[4:])   # 装门的洞只开到3米高(从天花板往下量：层高-0.3)，上面是墙

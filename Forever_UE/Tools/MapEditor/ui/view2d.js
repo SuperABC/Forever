@@ -278,6 +278,13 @@
 				for (const p of k.pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
 				out.push({ z: n.z || 0, cls: 1.5, kind: 'junc', pts: k.pts, road: k.road, x0, y0, x1, y1 });
 			}
+			// 路口面：宽窄不同的路相接处内侧的缺口(绿化填充也按它算)
+			const hull = ME.junctionHull(m, n, solid);
+			if (hull) {
+				let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+				for (const p of hull.pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+				out.push({ z: n.z || 0, cls: 1.5, kind: 'junc', pts: hull.pts, road: hull.road, x0, y0, x1, y1 });
+			}
 		}
 		const tv = ME.transitView(m);
 		for (const c of tv.roads) { const g = ME.roadGeom(tv, c); if (g) chunkSegs(tv, c, g, TRANSIT_WIDTH / 2, out, { kind: 'tconn', conn: c, geom: g }); }

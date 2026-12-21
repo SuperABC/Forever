@@ -45,5 +45,5 @@ bool SegmentsIntersect(float ax, float ay, float bx, float by, float cx, float c
 bool TriangulatePolygon(const std::vector<float>& xy, std::vector<int>& triangles);
 
 // 凸多边形(任意绕向)和轴对齐矩形[x0,x1]×[y0,y1]求交(Sutherland-Hodgman)，结果(扁平xy，和输入同向)写进out。
-// 交为空或面积≈0时out为空、返回false。绿化区地面把三角形切到可建设格子上用。
+// 结果去掉了共线点(按扇形拆三角形不会出现面积为0的)。交为空或面积≈0时out为空、返回false。绿化区地面把三角形切到可建设格子上用。
 bool ClipConvexToRect(const std::vector<float>& xy, float x0, float y0, float x1, float y1, std::vector<float>& out);

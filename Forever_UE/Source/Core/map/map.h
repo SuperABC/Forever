@@ -239,11 +239,16 @@ public:
 	// 通过检查的圆接入行人导航图。必须在InitBuildings()之后(接路要用FlushPendingBuildingRoadAccess的断开顺序)、
 	// InitVegetation()之前，详见map.md"InitGreens"。
 	void InitGreens();
+	// BuildGreenGround的格子行段：第y行、x0..x1这几个可建设格子连成一条、等高z。
+	struct GroundRunInfo { int y, x0, x1; float z; };
 
 	// 绿化区地面(见green.md"地面")：把绿化区多边形剖分成三角形，只留可建设格子上的部分，每块取所在格子的高度(地图单位；
 	// UE再加20cm)。xyz=顶点(x,y,z三个一组)，tris=三角形顶点下标(三个一组，有符号面积>0，和规整后的多边形同向)。
 	// 绿化区不铺地面(GetGroundMaterialPath()为空)或剖分失败时两个都清空。结果不进存档，读档后现算。
-	void BuildGreenGround(const Green* green, std::vector<float>& xyz, std::vector<int>& tris) const;
+	// walls(可省)：地面边缘的侧壁(UE从地面往下立一圈竖面，免得看出是飘着的面片)，每段7个数 {x0,y0,x1,y1,z,nx,ny}：
+	// 线段两端、所在地面的高度、朝外的单位法线(指向没铺地面的一侧)。地面的外轮廓就是侧壁：多边形边落在铺了地面的格子上的部分，
+	// 加上铺了的格子和没铺的格子(不可建设或高度不同)之间、落在多边形里面的那些格子边。
+	void BuildGreenGround(const Green* green, std::vector<float>& xyz, std::vector<int>& tris, std::vector<float>* walls = nullptr) const;
 
 	// 植被是最后一个阶段，必须在InitBuildings()之后(行道树要避开Road::GetOpenings)：路网/building/zone各自展开树请求，
 	// 过滤规则见CanPlaceTree，详见vegetation.md。
@@ -252,6 +257,12 @@ public:
 	// 路灯：紧跟InitVegetation()之后调用(开口同样已经齐全)。目前只有路网宿主：
 	// roadnet->LayoutLamps()展开后交给Lamps，过滤规则同CanPlaceTree，见lamp.md。
 	void InitLamps();
+
+	// 清掉路下面的植物：路面(路网的路、实例化线路的轨道)在植物正上方，比植物根高0.05(50cm)以上、又比植物顶端低，就删掉这株。
+	// 交通建好之后调一次(铁路线这时才有)，只新开局；读档的植被来自存档。plantHeight(assetPath, animPath)返回这种植物
+	// 从根到顶的高度(地图单位，未缩放)，Core不认识模型，由UE量好给；返回<=0的不检查。返回删掉的株数，见vegetation.md"桥下"。
+	int ClearPlantsUnderRoads(const std::vector<const Route*>& routes,
+		const std::function<float(const std::string&, const std::string&)>& plantHeight);
 
 	// 住宅房间折算的目标人口(累计容量<住宅房间数两倍时取房间数，否则取容量一半)，供Populace::Init，假定InitBuildings已跑完。
 	int ComputeAccommodationTarget() const;
@@ -408,6 +419,9 @@ public:
 	// 平行、两端离绿化边所在直线都不超过0.1(1m)，就把它在绿化边上的投影记成一段，材质=那栋楼/园区的GetGapMaterialPath()。
 	// 没盖到的部分是空串。longest=所有边上段长加起来最长的非空材质(并列取先出现的，没有=空串)，
 	// longestRotation=贡献这种材质最多的那栋楼/园区的GetRotation()(地面纹理按它对齐)。xy是已规整的多边形。
+	// BuildGreenGround的侧壁(见它的注释)。
+	void BuildGreenGroundWalls(const std::vector<float>& polygon, const std::vector<GroundRunInfo>& runs, std::vector<float>& walls) const;
+
 	void ComputeGreenEdgeGaps(const std::vector<float>& xy, const std::vector<Lot*>& edgeLots,
 		std::vector<std::vector<GreenGapSegment>>& edgeGaps, std::string& longest, float& longestRotation) const;
 

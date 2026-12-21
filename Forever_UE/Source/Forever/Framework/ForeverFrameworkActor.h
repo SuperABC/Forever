@@ -80,6 +80,8 @@ public:
 	void BuildMapZones();
 	void BuildMapBuildings();
 	void BuildMapVegetation();
+	// 交通建好之后清掉路/轨道下面会穿出来的植物(只新开局)，植物高度按模型包围盒量，见.md。
+	void ClearPlantsUnderRoads();
 	void BuildMapLamps();
 	void GenerateTerrainMesh();
 	void GenerateRoadnetMesh();

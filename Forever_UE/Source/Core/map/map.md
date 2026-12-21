@@ -26,6 +26,7 @@
 ### 植被与路灯
 
 - **`InitVegetation()`是整张地图最后一个生成阶段，必须在`InitBuildings()`之后**（行道树要避开`Road::GetOpenings`，此时Zone/Building/小路加的开口都已齐全）：`roadnet->LayoutTrees()`展开行道树，再对每栋building调`BuildingMod::LayoutTrees`、对每个园区调`ZoneMod::LayoutTrees`；三者的树请求（单棵/一排/一片）按各自参考系（`TreeFrame`：路网=整张地图不旋转、ratio相对地图宽高；building/zone=各自局部坐标）由`Vegetation::ExpandRequests`展开。过滤规则`CanPlaceTree`：越界、有水面、有hatch的格子不种。UE层通过`GetVegetation()`一次性读取，见`vegetation.md`。
+- **`ClearPlantsUnderRoads(routes, plantHeight)`**(2026-12-21)：交通建好之后UE调一次(只新开局)，路/轨道路面在植物正上方、比根高50cm以上又比植物顶低的就删掉，植物高度由UE按模型量好传进来，见`vegetation.md`"桥下"。
 - **`InitLamps()`**紧跟其后：目前只有路网宿主，`roadnet->LayoutLamps()`用整图参考系由`Lamps::ExpandRequests`展开，过滤同`CanPlaceTree`。UE层通过`GetLamps()`读取，见`lamp.md`。
 
 ### 人行道让位（ClearRoadside，2026-12-20）
