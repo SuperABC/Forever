@@ -1,6 +1,6 @@
 {
 	"source": {
-		"version": 2,
+		"version": 3,
 		"mapW": 256,
 		"mapH": 256,
 		"nodes": [
@@ -146,6 +146,7 @@
 				"b": 2,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -164,6 +165,7 @@
 				"b": 4,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -182,6 +184,7 @@
 				"b": 2,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -200,6 +203,7 @@
 				"b": 7,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -218,6 +222,7 @@
 				"b": 4,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -236,6 +241,7 @@
 				"b": 12,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -254,6 +260,7 @@
 				"b": 12,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -272,6 +279,7 @@
 				"b": 10,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -293,6 +301,7 @@
 					60
 				],
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					2,
 					0,
@@ -311,6 +320,7 @@
 				"b": 19,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -329,6 +339,7 @@
 				"b": 21,
 				"ctrl": null,
 				"type": "mouth",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -347,6 +358,7 @@
 				"b": 23,
 				"ctrl": null,
 				"type": "tunnel",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -365,6 +377,7 @@
 				"b": 25,
 				"ctrl": null,
 				"type": "mouth",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -383,6 +396,7 @@
 				"b": 27,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -401,6 +415,7 @@
 				"b": 29,
 				"ctrl": null,
 				"type": "bridge",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -419,6 +434,7 @@
 				"b": 31,
 				"ctrl": null,
 				"type": "bridge",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -437,6 +453,7 @@
 				"b": 31,
 				"ctrl": null,
 				"type": "bridge",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -455,6 +472,7 @@
 				"b": 35,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -473,6 +491,7 @@
 				"b": 38,
 				"ctrl": null,
 				"type": "hug",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -491,6 +510,7 @@
 				"b": 37,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -509,6 +529,7 @@
 				"b": 42,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -527,6 +548,7 @@
 				"b": 18,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -545,6 +567,7 @@
 				"b": 40,
 				"ctrl": null,
 				"type": "ground",
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -570,7 +593,8 @@
 					null,
 					null,
 					null
-				]
+				],
+				"presets": []
 			},
 			{
 				"id": 47,
@@ -583,7 +607,8 @@
 					null,
 					null,
 					null
-				]
+				],
+				"presets": []
 			}
 		],
 		"greens": [
@@ -615,7 +640,8 @@
 						"x": 45,
 						"y": 150
 					}
-				]
+				],
+				"modId": ""
 			},
 			{
 				"id": 49,
@@ -645,9 +671,16 @@
 						185
 					]
 				],
-				"links": []
+				"links": [],
+				"modId": ""
 			}
 		],
+		"transit": {
+			"nodes": [],
+			"conns": [],
+			"loops": [],
+			"roadLines": []
+		},
 		"nextId": 50
 	},
 	"output": {
@@ -813,6 +846,7 @@
 				"from": "n1",
 				"to": "n2",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -830,6 +864,7 @@
 				"from": "n2",
 				"to": "n4",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -847,6 +882,7 @@
 				"from": "n6",
 				"to": "n2",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -864,6 +900,7 @@
 				"from": "n2",
 				"to": "n7",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -881,6 +918,7 @@
 				"from": "n10",
 				"to": "n4",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -898,6 +936,7 @@
 				"from": "n4",
 				"to": "n12",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -915,6 +954,7 @@
 				"from": "n7",
 				"to": "n12",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -932,6 +972,7 @@
 				"from": "n6",
 				"to": "n10",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -956,6 +997,7 @@
 						1
 					]
 				],
+				"asset": "default",
 				"lanes": [
 					2,
 					0,
@@ -973,6 +1015,7 @@
 				"from": "n18",
 				"to": "n19",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1003,6 +1046,7 @@
 						1
 					]
 				],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1012,6 +1056,8 @@
 					1
 				],
 				"kind": "mouth",
+				"treeTag": "",
+				"lampTag": "",
 				"wallTo": true
 			},
 			{
@@ -1019,6 +1065,7 @@
 				"from": "n21",
 				"to": "n23",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1027,7 +1074,9 @@
 					0,
 					1
 				],
-				"kind": "tunnel"
+				"kind": "tunnel",
+				"treeTag": "",
+				"lampTag": ""
 			},
 			{
 				"name": "路26",
@@ -1047,6 +1096,7 @@
 						1
 					]
 				],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1056,6 +1106,8 @@
 					1
 				],
 				"kind": "mouth",
+				"treeTag": "",
+				"lampTag": "",
 				"wallFrom": true
 			},
 			{
@@ -1063,6 +1115,7 @@
 				"from": "n25",
 				"to": "n27",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1093,6 +1146,7 @@
 						1
 					]
 				],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1102,6 +1156,8 @@
 					1
 				],
 				"kind": "bridge",
+				"treeTag": "",
+				"lampTag": "",
 				"chain": 0,
 				"order": 0,
 				"reverse": false
@@ -1111,6 +1167,7 @@
 				"from": "n29",
 				"to": "n31",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1120,6 +1177,8 @@
 					1
 				],
 				"kind": "bridge",
+				"treeTag": "",
+				"lampTag": "",
 				"chain": 0,
 				"order": 1,
 				"reverse": false
@@ -1142,6 +1201,7 @@
 						1
 					]
 				],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1151,6 +1211,8 @@
 					1
 				],
 				"kind": "bridge",
+				"treeTag": "",
+				"lampTag": "",
 				"chain": 0,
 				"order": 2,
 				"reverse": true
@@ -1160,6 +1222,7 @@
 				"from": "n33",
 				"to": "n35",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1177,6 +1240,7 @@
 				"from": "n37",
 				"to": "n38",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1194,6 +1258,7 @@
 				"from": "n40",
 				"to": "n37",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1211,6 +1276,7 @@
 				"from": "n38",
 				"to": "n42",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1228,6 +1294,7 @@
 				"from": "n7",
 				"to": "n18",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1245,6 +1312,7 @@
 				"from": "n18",
 				"to": "n40",
 				"controls": [],
+				"asset": "default",
 				"lanes": [
 					1,
 					0,
@@ -1263,19 +1331,23 @@
 				"corners": [
 					[
 						40,
-						60
+						60,
+						0
 					],
 					[
 						70,
-						60
+						60,
+						0
 					],
 					[
 						70,
-						90
+						90,
+						0
 					],
 					[
 						40,
-						90
+						90,
+						0
 					]
 				],
 				"margin": [
@@ -1296,19 +1368,23 @@
 				"corners": [
 					[
 						40,
-						30
+						30,
+						0
 					],
 					[
 						70,
-						30
+						30,
+						0
 					],
 					[
 						70,
-						60
+						60,
+						0
 					],
 					[
 						40,
-						60
+						60,
+						0
 					]
 				],
 				"margin": [
@@ -1351,6 +1427,13 @@
 						"edge": 0,
 						"road": 19
 					}
+				],
+				"id": "",
+				"lots": [
+					-1,
+					-1,
+					-1,
+					-1
 				]
 			},
 			{
@@ -1380,7 +1463,16 @@
 						185
 					]
 				],
-				"links": []
+				"links": [],
+				"id": "",
+				"lots": [
+					-1,
+					-1,
+					-1,
+					-1,
+					-1,
+					-1
+				]
 			}
 		]
 	}

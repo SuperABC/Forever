@@ -200,6 +200,8 @@ void FileRoadnet::DistributeRoadnet(int width, int height,
 		string type = entry["type"].IsString() ? entry["type"].AsString() : "plain";
 		if (type == "intersection") {
 			intersections.emplace_back(x, y, z);
+			// signal:false = 编辑器里把这个路口的红绿灯关了(缺省=有灯)。
+			if (entry["signal"].IsBool() && !entry["signal"].AsBool()) intersections.back().SetSignal(false);
 			nodes.emplace(nodeKey, static_cast<const Node&>(intersections.back()));
 		}
 		else {
@@ -360,6 +362,22 @@ void FileRoadnet::DistributeRoadnet(int width, int height,
 			if (item.road < 0 || item.road >= static_cast<int>(roads.size())) continue;
 			site.links.push_back(item);
 		}
+		// 每条边相邻的地块(output.lots下标，-1=没有)：换算成lots下标(无效地块被跳过、下标会错开，同presets)。
+		// 长度和顶点数对不上就整组不要(当作都不相邻)。
+		const JsonValue& lotOfEdge = entry["lots"];
+		if (lotOfEdge.IsArray()) {
+			if (lotOfEdge.size() != points.size()) {
+				debugf(DebugLevel::Warning, "FileRoadnet greens[%u].lots has %u entries but %u points, ignored.\n", i, lotOfEdge.size(), points.size());
+			}
+			else {
+				site.lots.assign(points.size(), -1);
+				for (unsigned int k = 0; k < lotOfEdge.size(); k++) {
+					if (!lotOfEdge[k].IsNumeric()) continue;
+					int outputLot = lotOfEdge[k].AsInt();
+					if (outputLot >= 0 && outputLot < static_cast<int>(lotOfOutput.size())) site.lots[k] = lotOfOutput[outputLot];
+				}
+			}
+		}
 		greens.push_back(std::move(site));
 	}
 
@@ -384,6 +402,7 @@ void FileRoadnet::DistributeRoadnet(int width, int height,
 		preset.x0 = NumberOr(rect[0], 0.f); preset.x1 = NumberOr(rect[1], 0.f);
 		preset.y0 = NumberOr(rect[2], 0.f); preset.y1 = NumberOr(rect[3], 0.f);
 		preset.outputIndex = static_cast<int>(i);
+		if (entry["name"].IsString()) preset.name = entry["name"].AsString();
 		presets.push_back(std::move(preset));
 	}
 
@@ -452,6 +471,8 @@ void FileRoadnet::DistributeRoadnet(int width, int height,
 			}
 			TransitData::Loop loop;
 			loop.route = entry["route"].AsString();
+			if (entry["name"].IsString()) loop.name = entry["name"].AsString();
+			if (entry["vehicles"].IsNumeric()) loop.vehicles = entry["vehicles"].AsInt();   // 0=不投放载具；缺省/负数=route mod的默认
 			for (unsigned int k = 0; k < itemArray.size(); k++) {
 				const JsonValue& item = itemArray[k];
 				TransitData::Item parsed;
@@ -482,6 +503,7 @@ void FileRoadnet::DistributeRoadnet(int width, int height,
 			if (!entry["route"].IsString() || !stopArray.IsArray()) continue;
 			TransitData::RoadLine line;
 			line.route = entry["route"].AsString();
+			if (entry["name"].IsString()) line.name = entry["name"].AsString();
 			for (unsigned int k = 0; k < stopArray.size(); k++) {
 				const JsonValue& stop = stopArray[k];
 				if (!stop["road"].IsNumeric() || !stop["station"].IsString()) continue;
@@ -491,6 +513,7 @@ void FileRoadnet::DistributeRoadnet(int width, int height,
 				parsed.x = NumberOr(stop["x"], 0.f); parsed.y = NumberOr(stop["y"], 0.f);
 				parsed.rightSide = !(stop["side"].IsNumeric() && stop["side"].AsInt() == 1);
 				parsed.station = stop["station"].AsString();
+				if (stop["name"].IsString()) parsed.name = stop["name"].AsString();
 				line.stops.push_back(std::move(parsed));
 			}
 			if (line.stops.size() >= 2) transit.roadLines.push_back(std::move(line));

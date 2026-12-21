@@ -1,10 +1,12 @@
 // 独立线路(火车铁轨/飞机航线)编辑模型 + 线路环 + 导出(纯逻辑，无DOM)。
 //
+// 依赖 model.js、roadnet.js。
 // 模型(source.transit，挂在 model.transit，和路网分开存，id与路网共用 model.nextId)：
 //   nodes: [{id, x, y, z}]                                   线路节点，z=节点高度(element,10m)
 //   conns: [{id, a, b, ctrl:[x,y]|null, type, routeId}]      线路连线(二次Bezier，同路网)；type: ground/hug(路面贴合地形)/fit(地形贴合路面)/mouth/tunnel/bridge
 //          routeId = route mod 的id(如 route_train / route_air)，''=还没填；同一个node上的连线routeId必须一致(连线规则保证)。
-//   loops: [{id, routeId, items:[{kind:'preset', ref:预设id, stop}|{kind:'node', ref:节点id}]}]
+//   loops: [{id, routeId, name?, vehicles?, items:[{kind:'preset', ref:预设id, stop}|{kind:'node', ref:节点id}]}]
+//          name=给玩家看的线路名(可空)；vehicles=计划车辆数：0=这条线不投放载具，缺省/负数=用route mod的默认值。
 //          线路环：依次经过 预设建筑 / 线路节点，首尾相接成环。stop只对preset有意义(node恒不停)，默认false。
 // 导出(output.transit)见 Source/Basic/map/roadnet_file.md：
 //   {nodes:[{x,y,z}], conns:[{from,to,ctrl,kind,route}], loops:[{route, items:[{preset:output.presets下标,stop}|{node:output.transit.nodes下标}]}]}
@@ -23,14 +25,16 @@
 	// 给 roadnet.js 的 validateNet/validateCross 用的线路网：view + 警告文案。
 	function net(model) {
 		return Object.assign(view(model), {
+			kind: 'tconn', nodeKind: 'tnode',
 			label: (c) => `线路连线${c.id}${c.routeId ? '(' + c.routeId + ')' : ''}`,
 			nodeLabel: (n) => `线路节点${n.id}(城外连接点)`,
 			crossHint: '(线路之间不会自动建交叉节点，错开高度或改成在交点处相连)',
 			checkTerrainHeight: false,   // 线路不检查平地段高度和地形是否对得上(飞机航线节点高度就是飞行高度；铁轨悬空/埋地由用户自己定)
 		});
 	}
-	const nodeOf = (model, id) => ensure(model).nodes.find((n) => n.id === id);
-	const connOf = (model, id) => ensure(model).conns.find((c) => c.id === id);
+	const W = ME.W;
+	const nodeOf = (model, id) => ME.nodeOf(view(model), id);
+	const connOf = (model, id) => ME.roadOf(view(model), id);
 	const loopOf = (model, id) => ensure(model).loops.find((l) => l.id === id);
 
 	// 路线id → 颜色(字符串哈希→色相)。空id=灰。
@@ -55,16 +59,12 @@
 	// 这个node上连着的线路id集合(忽略空id)。
 	function nodeRouteIds(model, nodeId) {
 		const ids = new Set();
-		for (const c of ensure(model).conns) if ((c.a === nodeId || c.b === nodeId) && c.routeId) ids.add(c.routeId);
+		for (const c of ME.roadsAt(view(model), nodeId)) if (c.routeId) ids.add(c.routeId);
 		return ids;
 	}
-	function nodeDegree(model, nodeId) {
-		let d = 0;
-		for (const c of ensure(model).conns) { if (c.a === nodeId) d++; if (c.b === nodeId) d++; }
-		return d;
-	}
+	function nodeDegree(model, nodeId) { return ME.nodeDegree(view(model), nodeId); }
 	const quadOf = (model, c) => ME.quadOf(view(model), c);
-	const connLength = (model, c) => { const p = ME.polyline(quadOf(model, c)); return p[p.length - 1].s; };
+	const connLength = (model, c) => ME.roadGeom(view(model), c).len;
 	const zProfile = (model, c, ctx) => ME.profileOf(view(model), c, ctx || { height: () => 0 });
 
 	function pickNode(model, x, y, radius) {
@@ -74,8 +74,11 @@
 	}
 	function pickConn(model, x, y, radius) {
 		let best = null;
-		for (const c of ensure(model).conns) {
-			const hit = ME.nearestOnRoad(view(model), c, x, y);
+		const v = view(model);
+		for (const c of v.roads) {
+			const g = ME.roadGeom(v, c);
+			if (!g || x < g.x0 - radius || x > g.x1 + radius || y < g.y0 - radius || y > g.y1 + radius) continue;
+			const hit = ME.nearestOnRoad(v, c, x, y);
 			if (hit.dist <= radius && (!best || hit.dist < best.dist)) best = { conn: c, t: hit.t, dist: hit.dist, x: hit.x, y: hit.y };
 		}
 		return best;
@@ -382,9 +385,9 @@
 		};
 		const conns = [];
 		for (const c of t.conns) {
-			if (!c.routeId) { warnings.push(`线路连线${c.id}没有填route id，已跳过`); continue; }
+			if (!c.routeId) { W(warnings, [['tconn', c.id]], `线路连线${c.id}没有填route id，已跳过`); continue; }
 			const a = nodeOf(model, c.a), b = nodeOf(model, c.b);
-			if (!a || !b) { warnings.push(`线路连线${c.id}的节点已不存在，已跳过`); continue; }
+			if (!a || !b) { W(warnings, [['tconn', c.id]], `线路连线${c.id}的节点已不存在，已跳过`); continue; }
 			const entry = { from: nodeIndexOf(c.a), to: nodeIndexOf(c.b), ctrl: c.ctrl ? [c.ctrl[0], c.ctrl[1]] : null, kind: c.type, route: c.routeId };
 			entry.pieces = connPieces(model, c, ctx);
 			// 隧道口靠隧道的那一端加端墙；桥按经过度数2节点的连续桥归链(chain/order/reverse)，和路网一样由编辑器决定。
@@ -397,16 +400,20 @@
 			const items = [];
 			for (const it of l.items) {
 				if (it.kind === 'node') {
-					if (!nodeOf(model, it.ref)) { warnings.push(`线路环${l.id}的节点已不存在，该项已跳过`); continue; }
+					if (!nodeOf(model, it.ref)) { W(warnings, [['tloop', l.id]], `线路环${l.id}的节点已不存在，该项已跳过`); continue; }
 					items.push({ node: nodeIndexOf(it.ref) });
 				} else {
-					if (!presetIdx.has(it.ref)) { warnings.push(`线路环${l.id}引用的预设${it.ref}无效(没放置成功或所在地块被跳过)，该项已跳过`); continue; }
+					if (!presetIdx.has(it.ref)) { W(warnings, [['tloop', l.id], ['preset', it.ref]], `线路环${l.id}引用的预设${it.ref}无效(没放置成功或所在地块被跳过)，该项已跳过`); continue; }
 					items.push({ preset: presetIdx.get(it.ref), stop: !!it.stop });
 				}
 			}
-			if (items.length < 2) { warnings.push(`线路环${l.id}有效项不足2个，已跳过`); continue; }
-			if (!items.some((it) => it.stop)) warnings.push(`线路环${l.id}(${l.routeId})没有设置停站，游戏里这条环会被丢弃`);
-			loops.push({ route: l.routeId, items });
+			if (items.length < 2) { W(warnings, [['tloop', l.id]], `线路环${l.id}有效项不足2个，已跳过`); continue; }
+			if (!items.some((it) => it.stop)) W(warnings, [['tloop', l.id]], `线路环${l.id}(${l.routeId})没有设置停站，游戏里这条环会被丢弃`);
+			const entry = { route: l.routeId, items };
+			// 显示名和计划车辆数(都可缺省)：vehicles 只在用户填了非负整数时写，0=不投放载具。
+			if (l.name) entry.name = l.name;
+			if (Number.isInteger(l.vehicles) && l.vehicles >= 0) entry.vehicles = l.vehicles;
+			loops.push(entry);
 		}
 		if (conns.length || loops.length || outNodes.length) output.transit = { nodes: outNodes, conns, loops };
 	}

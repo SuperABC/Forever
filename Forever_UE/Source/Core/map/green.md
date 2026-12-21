@@ -16,9 +16,22 @@
 - **随机点**：`RandomPointInCircle(i)`圆内均匀(半径取sqrt)，用于导航终点；调用方负责随机作用域(UE层的测试入口用`FMath`)。
 - 不记录"玩家在哪块绿化里"，也没有包围盒注册表；只有市民对象记自己在哪块绿化(`Citizen::GetCurrentGreen()`)。
 
+## 边的材质段(2026-12-21)
+
+- 路网文件给每条边记了相邻的地块(`.roadnet` `greens[].lots` → `RoadnetMod::GreenSite::lots` → `Roadnet::GreenSite::edgeLots`)。`Map::InitGreens` 在所有园区、建筑落地之后调 `Map::ComputeGreenEdgeGaps`，把每条边切成若干段，每段记下挨着的那栋楼/园区的楼体空隙填充材质(`GetGapMaterialPath()`，UE软路径)，没挨着就是空串。
+- 候选：中心落在相邻地块矩形里的园区、不属于园区的建筑(地块上没有记录自己有哪些建筑，按几何判断归属)；园区内部的建筑贴着园区边界时盖过园区那一段。候选 quad(建筑是含空隙一圈的整个 quad)的某条边和绿化边平行、两端离绿化边所在直线都不超过 0.1(1m，和编辑器判断相邻的容差一样)，就把它在绿化边上的投影记成一段。相邻两段材质不同(同材质合并)，段正好盖住 [0,1]。
+- **最长相邻材质**：所有边上段长加起来最长的非空材质(并列取先出现的；候选按名字排序遍历，结果稳定)，同时记下贡献最多的那栋楼/园区的朝向。
+- 段和最长材质原样交给 mod(`GreenShape::edgeGaps/longestGap`)。这次 Core 自己只用最长材质；每条边的段是给以后 mod 按边自定地面材质准备的。
+- 线路拆楼(`DemolishAlongStrips`)在绿化区之后，快照存的是字符串，楼拆了段也不变。
+
+## 地面(2026-12-21)
+
+- mod 在 `LayoutGreen` 里设 `addGround=true` 就铺一层地面：材质=最长相邻材质，没有就用 mod 的 `defaultGroundMaterial`，两个都空就不铺(`GetGroundMaterialPath()` 为空)。`GetGroundRotation()`=贡献最长材质的那栋楼/园区的朝向(地面纹理和它的楼体空隙地面对齐)，用默认材质时为 0(按世界坐标平铺)。
+- 三角形由 `Map::BuildGreenGround(green, xyz, tris)` 现算，不进存档：多边形耳切(`TriangulatePolygon`)，包围盒里每一行把连续、等高的可建设格子并成一条矩形，每个三角形和每条相交的矩形求交(`ClipConvexToRect`)，交出来的凸多边形按扇形拆成三角形，z=那条矩形的高度。**不可建设的格子不铺**(mod 开了也不铺)；可建设格子按定义 3×3 邻域等高，所以地面每一块都是平的。三角形有符号面积>0，单位地图单位；UE 再加 20cm(和楼体空隙地面、园区地面、人行道齐平)，不投影，见 `ForeverGreenFrameworkComponent.md`。
+
 ## 存档
 
-`map.cpp`在structures段末尾追加greens块：mod id+mod状态、名字、多边形、links(road下标)、保留的圆(含节点id)、装饰物快照；读档`CreateGreen`+`ReadModState`再回填，**不重跑Layout**。按项目约定没升版本。
+`map.cpp`在structures段末尾追加greens块：mod id+mod状态、名字、多边形、links(road下标)、保留的圆(含节点id)、装饰物快照、每条边的材质段、地面材质和朝向(2026-12-21加)；地面三角形不存，读档后现算；读档`CreateGreen`+`ReadModState`再回填，**不重跑Layout**。按项目约定没升版本。
 
 ## 依赖关系
 

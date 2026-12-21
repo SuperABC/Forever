@@ -64,6 +64,11 @@ public:
 	bool IsValid() const; // mod非空
 	Road* GetAttachedRoad() const { return attachedRoad; } // 贴路站点所在的道路，挂建筑的站为nullptr
 	const std::string& GetName() const;
+	// 给玩家看的站名：编辑器里起了名字就是它，否则退回GetName()。GetName()是唯一键(线路靠它找站)，不适合直接显示。
+	const std::string& GetDisplayName() const;
+	// 编辑器里起的名字本身(没起=空串)。
+	const std::string& GetCustomName() const { return display; }
+	void SetDisplayName(const std::string& text) { display = text; }
 	const std::string& GetStationType() const; // mod->stationType
 	const std::string& GetSignAssetPath() const; // mod->signAssetPath，只对贴路站点有意义；空=没有站牌
 	const std::string& GetSignAnimPath() const;
@@ -86,6 +91,7 @@ private:
 	StationFactory* factory = nullptr;
 	StationMod* mod = nullptr;
 	std::string name;
+	std::string display; // 给玩家看的名字(可空)，随存档保存
 	Building* building = nullptr;
 	Road* attachedRoad = nullptr; // 贴路站点专用，没有building时EnsureRoadLink靠这个找路
 	Map* linkedMap = nullptr; // EnsureRoadLink时登记过辅助导航节点的Map，~Station据此注销（Traffic总是先于Map销毁）

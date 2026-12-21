@@ -52,7 +52,7 @@ public:
 	bool UsesRoadnet() const;
 	bool ShouldInstantiate() const;
 	float GetTrackWidth() const;
-	// 第lineIndex条线路上的车辆数：mod为这条线路指定了(lineVehicleCounts)就用它，否则1辆。
+	// 第lineIndex条线路上的车辆数：mod为这条线路指定了(lineVehicleCounts，>=0)就用它——0=这条线不投放载具；没指定(缺项/负数)=1辆。
 	int GetLineVehicleCount(size_t lineIndex) const;
 
 	// 一段行驶路径的一块：path的全长，加这一块的速度上限(通过不停站的站内直通连线上限是passSpeed，其余是run的基础速度)。
@@ -80,7 +80,8 @@ public:
 	struct RouteLine {
 		std::vector<RouteRun> runs;
 		float period = 0.f;
-		int vehicleCount = 0; // 这条线路上的车辆数，Assemble按mod->lineVehicleCounts填
+		int vehicleCount = -1; // 这条线路上的车辆数，Assemble按mod->lineVehicleCounts填；负数=mod没指定(按1辆)，0=不投放
+		std::string display;   // 给玩家看的线路名(编辑器里起的)，空=没有
 	};
 
 	// 收集map里stationType==mod->stationType的所有Station，调mod->LayoutRoute()；instantiate线路再调BuildTrack；
@@ -205,6 +206,8 @@ private:
 
 	// Build()里mod->LayoutRoute用的站点表，RouteEndpoint::station就是这张表的下标；存档靠它把下标换成站点名。
 	std::vector<Station*> stopStations;
+	// 和mod->lines一一对应的线路显示名：Build()时从mod->lineDisplays拷过来，随存档保存(读档不重跑LayoutRoute)；Assemble填进RouteLine::display。
+	std::vector<std::string> lineDisplays;
 
 	std::vector<GraphNode> graphNodes;
 	std::vector<std::vector<GraphEdge>> graphEdges;

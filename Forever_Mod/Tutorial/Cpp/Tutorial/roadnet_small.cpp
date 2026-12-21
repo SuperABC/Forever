@@ -29,7 +29,7 @@
 #define PIER_RADIUS 0.2f
 
 // 行道树/路灯的"default" tag资产，和roadnet_checkboard.cpp完全一致(两个mod互不include，常量各抄一份)。
-#define TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Poplar_L.SM_Tree_Poplar_L" // 主工程的行道树：杨树大树(高10.5米)
+#define TREE_MESH_PATH "/Game/Asset/Vegetation/Mesh/SM_Tree_Poplar_L.SM_Tree_Poplar_L" // 行道树：杨树大树(高10.5米)，见plant_style.h
 #define TREE_SCALE 1.f
 #define TREE_SPACING 1.f
 #define TREE_SIDEWALK_RATIO 0.25f
@@ -194,6 +194,8 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 		string type = entry["type"].IsString() ? entry["type"].AsString() : "plain";
 		if (type == "intersection") {
 			intersections.emplace_back(x, y, z);
+			// signal:false = 编辑器里把这个路口的红绿灯关了(缺省=有灯)。
+			if (entry["signal"].IsBool() && !entry["signal"].AsBool()) intersections.back().SetSignal(false);
 			nodes.emplace(nodeKey, static_cast<const Node&>(intersections.back()));
 		}
 		else {
@@ -378,6 +380,7 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 		preset.x0 = NumberOr(rect[0], 0.f); preset.x1 = NumberOr(rect[1], 0.f);
 		preset.y0 = NumberOr(rect[2], 0.f); preset.y1 = NumberOr(rect[3], 0.f);
 		preset.outputIndex = static_cast<int>(i);
+		if (entry["name"].IsString()) preset.name = entry["name"].AsString();
 		presets.push_back(std::move(preset));
 	}
 
@@ -446,6 +449,8 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 			}
 			TransitData::Loop loop;
 			loop.route = entry["route"].AsString();
+			if (entry["name"].IsString()) loop.name = entry["name"].AsString();
+			if (entry["vehicles"].IsNumeric()) loop.vehicles = entry["vehicles"].AsInt();   // 0=不投放载具；缺省/负数=route mod的默认
 			for (unsigned int k = 0; k < itemArray.size(); k++) {
 				const JsonValue& item = itemArray[k];
 				TransitData::Item parsed;
@@ -476,6 +481,7 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 			if (!entry["route"].IsString() || !stopArray.IsArray()) continue;
 			TransitData::RoadLine line;
 			line.route = entry["route"].AsString();
+			if (entry["name"].IsString()) line.name = entry["name"].AsString();
 			for (unsigned int k = 0; k < stopArray.size(); k++) {
 				const JsonValue& stop = stopArray[k];
 				if (!stop["road"].IsNumeric() || !stop["station"].IsString()) continue;
@@ -485,6 +491,7 @@ void SmallRoadnet::DistributeRoadnet(int width, int height,
 				parsed.x = NumberOr(stop["x"], 0.f); parsed.y = NumberOr(stop["y"], 0.f);
 				parsed.rightSide = !(stop["side"].IsNumeric() && stop["side"].AsInt() == 1);
 				parsed.station = stop["station"].AsString();
+				if (stop["name"].IsString()) parsed.name = stop["name"].AsString();
 				line.stops.push_back(std::move(parsed));
 			}
 			if (line.stops.size() >= 2) transit.roadLines.push_back(std::move(line));

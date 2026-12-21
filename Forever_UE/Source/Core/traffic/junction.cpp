@@ -148,8 +148,8 @@ void JunctionTraffic::BuildFromMap(const Map& map) {
 				}
 			}
 		}
-		// 红绿灯：只有多于两条路的路口才有。
-		if (approachList.size() > 2) {
+		// 红绿灯：只有多于两条路的路口才有；路网可以关掉个别路口(Intersection::HasSignal)。
+		if (approachList.size() > 2 && junction->GetNode()->HasSignal()) {
 			vector<float> angles;
 			vector<bool> hasInbound;
 			for (const RoadJunctionApproach& approach : approachList) {

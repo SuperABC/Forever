@@ -15,6 +15,9 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+#include "Rendering/DrawElements.h"
+#include "Styling/CoreStyle.h"
+#include "Fonts/SlateFontInfo.h"
 
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
@@ -612,6 +615,41 @@ FVector2D UMapWidget::ComputeCoverSize(const FVector2D& viewportSize) const {
 		viewportSize.X / FMath::Max(mapGridWidth, 1),
 		viewportSize.Y / FMath::Max(mapGridHeight, 1));
 	return FVector2D(mapGridWidth * coverScale, mapGridHeight * coverScale);
+}
+
+// 站名：只画在编辑器里起了名字的站(Station::GetCustomName非空)。挂在建筑上的站(火车站/机场)放大到每格>=kStationNameMinScale像素就画，
+// 贴路站(公交站)数量多，要放大到每格>=kRoadStationNameMinScale像素才画。位置取法和DrawTransitOverlay画圆圈一致。
+int32 UMapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements,
+	int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const {
+	int32 layer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
+	if (GetVisibility() == ESlateVisibility::Collapsed || !bEverDrawn) return layer;
+	AForeverFrameworkActor* framework = GetFramework();
+	const Traffic* traffic = framework ? framework->GetTraffic() : nullptr;
+	if (!traffic) return layer;
+	constexpr float kStationNameMinScale = 2.f, kRoadStationNameMinScale = 6.f;
+	const FVector2D viewSize = AllottedGeometry.GetLocalSize();
+	const float scale = static_cast<float>(WorldToLocalIn(viewSize, 1.f, 0.f).X - WorldToLocalIn(viewSize, 0.f, 0.f).X); // 每格多少个控件本地像素
+	if (scale < kStationNameMinScale) return layer;
+	FSlateFontInfo font = FCoreStyle::GetDefaultFontStyle("Bold", 11);
+	font.OutlineSettings.OutlineSize = 1;
+	font.OutlineSettings.OutlineColor = FLinearColor(0.f, 0.f, 0.f, 0.85f);
+	layer++;
+	for (const auto& [stationName, station] : traffic->GetStations()) {
+		if (!station || !station->IsValid() || station->GetCustomName().empty()) continue;
+		const Building* stationBuilding = station->GetBuilding();
+		if (!stationBuilding && scale < kRoadStationNameMinScale) continue;
+		float x = 0.f, y = 0.f;
+		if (stationBuilding) { x = stationBuilding->GetPosX(); y = stationBuilding->GetPosY(); }
+		else if (!station->GetStops().empty()) { x = station->GetStops().front().x; y = station->GetStops().front().y; }
+		else continue;
+		const FVector2D local = WorldToLocalIn(viewSize, x, y);
+		if (local.X < -100.f || local.Y < -20.f || local.X > viewSize.X + 20.f || local.Y > viewSize.Y + 20.f) continue;
+		const float radius = FMath::Max(3.f, scale * (stationBuilding ? 2.5f : 1.2f)); // 同DrawTransitOverlay里圆圈的半径
+		const FVector2D pos(local.X + radius + 4.f, local.Y - 8.f);
+		FSlateDrawElement::MakeText(OutDrawElements, layer, AllottedGeometry.ToPaintGeometry(FSlateLayoutTransform(FVector2f(pos))),
+			FText::FromString(UTF8_TO_TCHAR(station->GetCustomName().c_str())), font, ESlateDrawEffect::None, FLinearColor::White);
+	}
+	return layer;
 }
 
 FVector2D UMapWidget::WorldToLocal(float x, float y) const {

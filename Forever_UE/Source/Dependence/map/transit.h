@@ -44,9 +44,12 @@ struct TransitData {
 		int node = -1;
 	};
 	// 一个闭环：首尾相接。
+	// name=给玩家看的线路名(编辑器里起的，空=没起)；vehicles=计划车辆数：0=这条线不投放载具，负数=没填(用route mod自己的默认)。
 	struct Loop {
 		std::string route;
 		std::vector<Item> items;
+		std::string name;
+		int vehicles = -1;
 	};
 
 	// 路网路线(公交)的一个站：贴在路网某条路的某一侧。road=roadnet output.roads的下标(= Map::GetRoads()的下标)，
@@ -57,11 +60,13 @@ struct TransitData {
 		float x = 0.f, y = 0.f;
 		bool rightSide = true;
 		std::string station;
+		std::string name; // 给玩家看的站名(编辑器里起的，空=没起，用自动名)
 	};
 	// 一条公交环线：站依次首尾相接。route=所属route mod id(route_bus)。
 	struct RoadLine {
 		std::string route;
 		std::vector<RoadStop> stops;
+		std::string name; // 给玩家看的线路名(空=没起)
 	};
 
 	std::vector<Node> nodes;

@@ -146,7 +146,10 @@ void BusStation::AssignManualRoads(const vector<Road*>& roads, const TransitData
 				debugf(DebugLevel::Warning, "BusStation manual stop L%d S%d: no free spot on road '%s', placed at the requested position.\n", static_cast<int>(lineIndex), static_cast<int>(stopIndex), road->GetName().c_str());
 				position = target;
 			}
-			emit(context, RoadStationRequest{ road, position / length, rightSide, BusStopName(static_cast<int>(lineIndex), static_cast<int>(stopIndex)) });
+			// name是Core里的唯一键(route_bus按同一个名字连线)；编辑器里起的站名只当显示名。
+			RoadStationRequest request{ road, position / length, rightSide, BusStopName(static_cast<int>(lineIndex), static_cast<int>(stopIndex)) };
+			request.display = stop.name;
+			emit(context, request);
 		}
 	}
 }

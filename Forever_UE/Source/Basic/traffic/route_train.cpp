@@ -943,7 +943,8 @@ void TrainRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 	}
 
 	// ---- 线路 ----
-	for (const vector<ManualLineEntry>& line : plan.lines) {
+	for (size_t lineIndex = 0; lineIndex < plan.lines.size(); lineIndex++) {
+		const vector<ManualLineEntry>& line = plan.lines[lineIndex];
 		vector<RouteLineEntry> entries;
 		for (const ManualLineEntry& entry : line) {
 			RouteLineEntry out;
@@ -957,7 +958,10 @@ void TrainRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 		}
 		if (entries.size() < 2) { debugf(DebugLevel::Warning, "TrainRoute manual: a line has fewer than 2 waypoints, dropped.\n"); continue; }
 		lines.push_back(std::move(entries));
-		lineVehicleCounts.push_back(kVehiclesPerTrainLine);
+		// 环上填了计划车辆数(0=不投放)就用它，没填用默认；环的名字当线路显示名。
+		const TransitData::Loop& loop = data.loops[static_cast<size_t>(plan.lineLoops[lineIndex])];
+		lineVehicleCounts.push_back(loop.vehicles >= 0 ? loop.vehicles : kVehiclesPerTrainLine);
+		lineDisplays.push_back(loop.name);
 	}
 	debugf(DebugLevel::Log, "TrainRoute manual: %d rail pairs, %d turn/gap links, %d lines.\n",
 		static_cast<int>(manualPairs.size()), static_cast<int>(links.size()) - 2 * static_cast<int>(manualPairs.size()), static_cast<int>(lines.size()));

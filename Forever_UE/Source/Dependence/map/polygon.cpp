@@ -177,60 +177,171 @@ bool PolygonSelfIntersects(const vector<float>& xy) {
 	return false;
 }
 
+namespace {
+	// 三角化的工作顶点：坐标(double) + 在输入里的顶点序号。
+	struct TriVertex {
+		double x, y;
+		int index;
+	};
+
+	// 两点距离小于它当作重合(地图单位，1e-6=0.01mm)。
+	constexpr double kDuplicateTol = 1e-6;
+	// 剖分前：三点夹角的sin小于它当作共线(含折返尖刺a→b→a)，去掉中间那个点。输入是float，真正共线的点算出来的sin
+	// 本来就有1e-6量级的误差；去掉的面积不超过0.5·|ab|·|bc|·1e-5，宽度不到1mm。
+	constexpr double kInputCollinearSin = 1e-5;
+	// 剖分中：切掉耳朵后两边的点只在真正共线时才去掉(避免切出面积为0的三角形)。这里不能用上面那个宽松的值：
+	// 已经切出去的三角形用到了这个点，再按"几乎共线"删掉它，剩下的部分会和已切出的三角形有一条细缝重叠。
+	constexpr double kClipCollinearSin = 1e-9;
+
+	bool NearlyCollinear(const TriVertex& a, const TriVertex& b, const TriVertex& c, double sinTol) {
+		double abx = b.x - a.x, aby = b.y - a.y, bcx = c.x - b.x, bcy = c.y - b.y;
+		double la = sqrt(abx * abx + aby * aby), lb = sqrt(bcx * bcx + bcy * bcy);
+		if (la < kDuplicateTol || lb < kDuplicateTol) return true;
+		return fabs(Cross(abx, aby, bcx, bcy)) <= sinTol * la * lb;
+	}
+
+	// 反复去掉重合点和共线点，直到没有为止(可能剩不到3个点)。
+	void PruneCollinear(vector<TriVertex>& v, double sinTol) {
+		bool changed = true;
+		while (changed && v.size() >= 3) {
+			changed = false;
+			for (size_t k = 0; k < v.size() && v.size() >= 3;) {
+				size_t m = v.size();
+				if (NearlyCollinear(v[(k + m - 1) % m], v[k], v[(k + 1) % m], sinTol)) {
+					v.erase(v.begin() + k);
+					changed = true;
+				}
+				else k++;
+			}
+		}
+	}
+
+	inline bool SamePoint(const TriVertex& p, const TriVertex& q) {
+		return fabs(p.x - q.x) <= kDuplicateTol && fabs(p.y - q.y) <= kDuplicateTol;
+	}
+
+	// 以v[k]为耳尖的三角形(v[k-1], v[k], v[k+1])里(含边上)有几个别的顶点。sign=多边形绕向(+1/-1)。
+	// 和三角形顶点重合的点(多边形在同一点相碰)不算。limit>0时数到limit就停。
+	int EarBlockers(const vector<TriVertex>& v, size_t k, double sign, int limit) {
+		size_t m = v.size();
+		const TriVertex& a = v[(k + m - 1) % m];
+		const TriVertex& b = v[k];
+		const TriVertex& c = v[(k + 1) % m];
+		int count = 0;
+		for (size_t q = 0; q < m; q++) {
+			if (q == k || q == (k + 1) % m || q == (k + m - 1) % m) continue;
+			const TriVertex& p = v[q];
+			if (SamePoint(p, a) || SamePoint(p, b) || SamePoint(p, c)) continue;
+			double d1 = Cross(b.x - a.x, b.y - a.y, p.x - a.x, p.y - a.y) * sign;
+			double d2 = Cross(c.x - b.x, c.y - b.y, p.x - b.x, p.y - b.y) * sign;
+			double d3 = Cross(a.x - c.x, a.y - c.y, p.x - c.x, p.y - c.y) * sign;
+			if (d1 >= -kEps && d2 >= -kEps && d3 >= -kEps) {
+				count++;
+				if (limit > 0 && count >= limit) return count;
+			}
+		}
+		return count;
+	}
+}
+
 bool TriangulatePolygon(const vector<float>& xy, vector<int>& triangles) {
 	triangles.clear();
 	int n = VertexCount(xy);
 	if (n < 3) return false;
 	double area = PolygonSignedArea(xy);
 	if (fabs(area) < kEps) return false;
-	double sign = area > 0.0 ? 1.0 : -1.0;
+	const double sign = area > 0.0 ? 1.0 : -1.0;
 
-	vector<int> idx(n);
-	for (int i = 0; i < n; i++) idx[i] = i;
-	auto px = [&](int v) { return static_cast<double>(xy[2 * v]); };
-	auto py = [&](int v) { return static_cast<double>(xy[2 * v + 1]); };
+	vector<TriVertex> v;
+	v.reserve(n);
+	for (int i = 0; i < n; i++) v.push_back({ static_cast<double>(xy[2 * i]), static_cast<double>(xy[2 * i + 1]), i });
+	PruneCollinear(v, kInputCollinearSin);
 
-	int guard = 0;
-	while (idx.size() > 3 && guard++ < 10 * n * n) {
-		int m = static_cast<int>(idx.size());
-		bool clipped = false;
-		for (int k = 0; k < m && !clipped; k++) {
-			int a = idx[(k + m - 1) % m], b = idx[k], c = idx[(k + 1) % m];
-			double cr = Cross(px(b) - px(a), py(b) - py(a), px(c) - px(a), py(c) - py(a)) * sign;
-			if (cr <= kEps) continue; // 凹角或共线，不是耳朵
-			bool ok = true;
-			for (int q = 0; q < m && ok; q++) {
-				int v = idx[q];
-				if (v == a || v == b || v == c) continue;
-				// 与三角形顶点重合的点(多边形在同一点相碰)不算挡住
-				if ((px(v) == px(a) && py(v) == py(a)) || (px(v) == px(b) && py(v) == py(b))
-					|| (px(v) == px(c) && py(v) == py(c))) continue;
-				double d1 = Cross(px(b) - px(a), py(b) - py(a), px(v) - px(a), py(v) - py(a)) * sign;
-				double d2 = Cross(px(c) - px(b), py(c) - py(b), px(v) - px(b), py(v) - py(b)) * sign;
-				double d3 = Cross(px(a) - px(c), py(a) - py(c), px(v) - px(c), py(v) - py(c)) * sign;
-				if (d1 >= -kEps && d2 >= -kEps && d3 >= -kEps) ok = false;
+	// 输出的三角形统一成和"规整后的多边形"同向(有符号面积>0)：输入是反向的就把每个三角形的后两个点对调。
+	auto emit = [&](const TriVertex& a, const TriVertex& b, const TriVertex& c) {
+		triangles.push_back(a.index);
+		if (sign > 0.0) { triangles.push_back(b.index); triangles.push_back(c.index); }
+		else { triangles.push_back(c.index); triangles.push_back(b.index); }
+	};
+
+	size_t start = 0;
+	while (v.size() > 3) {
+		size_t m = v.size(), ear = m;
+		// 从上一次切掉的位置接着找，三角形不会都挤成一个扇形。
+		for (size_t step = 0; step < m && ear == m; step++) {
+			size_t k = (start + step) % m;
+			const TriVertex& a = v[(k + m - 1) % m];
+			const TriVertex& b = v[k];
+			const TriVertex& c = v[(k + 1) % m];
+			if (Cross(b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y) * sign <= kEps) continue; // 凹角，不是耳朵
+			if (EarBlockers(v, k, sign, 1) == 0) ear = k;
+		}
+		if (ear == m) {
+			// 数值误差兜底(严格的简单多边形总有耳朵，走到这里多半是几乎相碰的顶点)：取被挡住最少的凸角硬切，
+			// 一样多时取三角形面积大的。连凸角都没有才算失败。
+			int bestBlock = -1;
+			double bestArea = 0.0;
+			for (size_t k = 0; k < m; k++) {
+				const TriVertex& a = v[(k + m - 1) % m];
+				const TriVertex& b = v[k];
+				const TriVertex& c = v[(k + 1) % m];
+				double cr = Cross(b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y) * sign;
+				if (cr <= kEps) continue;
+				int block = EarBlockers(v, k, sign, 0);
+				if (bestBlock < 0 || block < bestBlock || (block == bestBlock && cr > bestArea)) { bestBlock = block; bestArea = cr; ear = k; }
 			}
-			if (!ok) continue;
-			triangles.push_back(a);
-			triangles.push_back(b);
-			triangles.push_back(c);
-			idx.erase(idx.begin() + k);
-			clipped = true;
+			if (ear == m) {
+				triangles.clear();
+				return false;
+			}
 		}
-		if (clipped) continue;
-		// 找不到耳朵：多半是共线退化点，丢掉一个近似共线的顶点继续。
-		int drop = -1;
-		for (int k = 0; k < m; k++) {
-			int a = idx[(k + m - 1) % m], b = idx[k], c = idx[(k + 1) % m];
-			if (fabs(Cross(px(b) - px(a), py(b) - py(a), px(c) - px(a), py(c) - py(a))) <= 1e-7) { drop = k; break; }
-		}
-		if (drop < 0) return false;
-		idx.erase(idx.begin() + drop);
+		emit(v[(ear + m - 1) % m], v[ear], v[(ear + 1) % m]);
+		v.erase(v.begin() + ear);
+		start = ear % v.size();
+		PruneCollinear(v, kClipCollinearSin); // 切掉耳朵后，耳朵两边的点可能变成共线
 	}
-	if (idx.size() == 3) {
-		triangles.push_back(idx[0]);
-		triangles.push_back(idx[1]);
-		triangles.push_back(idx[2]);
-	}
+	if (v.size() == 3) emit(v[0], v[1], v[2]);
 	return !triangles.empty();
+}
+
+bool ClipConvexToRect(const vector<float>& xy, float x0, float y0, float x1, float y1, vector<float>& out) {
+	out.clear();
+	int n = VertexCount(xy);
+	if (n < 3 || x1 <= x0 || y1 <= y0) return false;
+	vector<pair<double, double>> poly, next;
+	poly.reserve(n + 4);
+	for (int i = 0; i < n; i++) poly.emplace_back(xy[2 * i], xy[2 * i + 1]);
+	// 依次用4个半平面裁(Sutherland-Hodgman)。axis=0看x、1看y；keepAbove=保留 >= bound 的一侧。
+	auto clip = [&](int axis, double bound, bool keepAbove) {
+		next.clear();
+		size_t m = poly.size();
+		for (size_t i = 0; i < m; i++) {
+			const auto& p = poly[i];
+			const auto& q = poly[(i + 1) % m];
+			double vp = axis == 0 ? p.first : p.second, vq = axis == 0 ? q.first : q.second;
+			bool inP = keepAbove ? vp >= bound : vp <= bound, inQ = keepAbove ? vq >= bound : vq <= bound;
+			if (inP) next.push_back(p);
+			if (inP != inQ) {
+				double t = (bound - vp) / (vq - vp);
+				if (axis == 0) next.emplace_back(bound, p.second + (q.second - p.second) * t);
+				else next.emplace_back(p.first + (q.first - p.first) * t, bound);
+			}
+		}
+		poly.swap(next);
+	};
+	clip(0, x0, true);
+	if (poly.size() >= 3) clip(0, x1, false);
+	if (poly.size() >= 3) clip(1, y0, true);
+	if (poly.size() >= 3) clip(1, y1, false);
+	// 去掉相邻重合点(顶点正好落在裁剪线上时会出现)
+	next.clear();
+	for (const auto& p : poly) {
+		if (!next.empty() && fabs(next.back().first - p.first) <= kDuplicateTol && fabs(next.back().second - p.second) <= kDuplicateTol) continue;
+		next.push_back(p);
+	}
+	while (next.size() > 1 && fabs(next.back().first - next.front().first) <= kDuplicateTol && fabs(next.back().second - next.front().second) <= kDuplicateTol) next.pop_back();
+	if (next.size() < 3) return false;
+	for (const auto& p : next) { out.push_back(static_cast<float>(p.first)); out.push_back(static_cast<float>(p.second)); }
+	if (fabs(PolygonSignedArea(out)) <= kEps) { out.clear(); return false; }
+	return true;
 }

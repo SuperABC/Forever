@@ -574,6 +574,7 @@ void Map::PlacePresets() {
 		placed.id = preset.modId; placed.lot = placer; placed.adaptiveParent = parent;
 		placed.quad = placedQuad; placed.boundaryRoads = std::move(boundaryRoads); placed.direction = preset.direction;
 		placed.outputIndex = preset.outputIndex;
+		placed.name = preset.name;
 		placed.area = lot->GetArea();   // 子块的分区不一定继承，随机退化按顶层lot的分区算
 		pendingBuildingPresets.push_back(std::move(placed));
 	}
@@ -705,7 +706,10 @@ void Map::InitBuildings() {
 			}
 		}
 		if (!ok) debugf(DebugLevel::Warning, "preset \"%s\" created nothing (no random candidate for the lot area, e.g. placeholder area); space is reserved.\n", placed.id.c_str());
-		else if (created && placed.outputIndex >= 0) presetOfBuilding[created] = placed.outputIndex;
+		else if (created) {
+			if (placed.outputIndex >= 0) presetOfBuilding[created] = placed.outputIndex;
+			if (!placed.name.empty()) presetNameOfBuilding[created] = placed.name;
+		}
 	}
 	pendingBuildingPresets.clear();
 
@@ -843,10 +847,23 @@ void Map::InitGreens() {
 			if (!road || edge < 0 || edge >= n) continue;
 			links.push_back({ edge, road });
 		}
+		// 每条边相邻的地块(和顶点等长才用)。
+		vector<Lot*> edgeLots;
+		if (static_cast<int>(site.edgeLots.size()) == n) edgeLots = site.edgeLots;
 		// 规整成有符号面积>0；顶点顺序翻转后，原来第i条边(i->i+1)变成第(n-2-i)条边。
 		if (EnsurePositiveArea(xy)) {
 			for (Green::Link& link : links) link.edge = (n - 2 - link.edge + 2 * n) % n;
+			if (!edgeLots.empty()) {
+				vector<Lot*> flipped(n, nullptr);
+				for (int e = 0; e < n; e++) flipped[(n - 2 - e + 2 * n) % n] = edgeLots[e];
+				edgeLots.swap(flipped);
+			}
 		}
+		// 每条边按相邻地块里建筑/园区的占地切成材质段(此时所有园区、建筑都已落地)。
+		vector<vector<GreenGapSegment>> edgeGaps;
+		string longestGap;
+		float longestRotation = 0.f;
+		ComputeGreenEdgeGaps(xy, edgeLots, edgeGaps, longestGap, longestRotation);
 
 		// 路网指定了id：用指定的mod，不走随机(也不消耗随机数)；该id没注册/没启用就告警并退化成下面的权重随机。
 		GreenMod* mod = nullptr;
@@ -877,7 +894,7 @@ void Map::InitGreens() {
 		}
 		if (!mod) { skipped++; continue; }
 		Green* green = new Green(&greenFactory, mod);
-		green->Layout(xy, links);
+		green->Layout(xy, links, edgeGaps, longestGap, longestRotation);
 
 		// 行人导航：圆心 -> 边上最近点 -> 路上的访问点(访问点统一在最后按物理顺序接)。
 		for (Green::Circle& circle : green->circles) {
@@ -914,6 +931,231 @@ void Map::InitGreens() {
 
 	FlushPendingBuildingRoadAccess();
 	debugf(DebugLevel::Log, "Greens created=%d, skipped=%d, circles=%d.\n", created, skipped, circleCount);
+}
+
+namespace {
+	// 绿化边和建筑/园区quad边贴在一起的容差(地图单位，0.1=1m)：和编辑器判断"绿化区的边挨着地块"(greens.js的ADJ_DIST)同一个值。
+	constexpr float kGreenGapTol = 0.1f;
+
+	// 旋转矩形(中心cx,cy、边长sx,sy、朝向rot)的4个角，按顺序首尾相连。
+	void RotatedQuadCorners(float cx, float cy, float sx, float sy, float rot, float (&xs)[4], float (&ys)[4]) {
+		const float c = cosf(rot), s = sinf(rot), hx = sx * 0.5f, hy = sy * 0.5f;
+		const float lx[4] = { -hx, hx, hx, -hx }, ly[4] = { -hy, -hy, hy, hy };
+		for (int i = 0; i < 4; i++) { xs[i] = cx + lx[i] * c - ly[i] * s; ys[i] = cy + lx[i] * s + ly[i] * c; }
+	}
+
+	// 点是否在旋转矩形(4个角按顺序)里，边界上算在里面。
+	bool PointInRotatedQuad(float px, float py, const float (&xs)[4], const float (&ys)[4]) {
+		bool anyPositive = false, anyNegative = false;
+		for (int i = 0; i < 4; i++) {
+			int j = (i + 1) % 4;
+			float c = (xs[j] - xs[i]) * (py - ys[i]) - (ys[j] - ys[i]) * (px - xs[i]);
+			if (c > 1e-6f) anyPositive = true;
+			if (c < -1e-6f) anyNegative = true;
+		}
+		return !(anyPositive && anyNegative);
+	}
+
+	// 绿化边上材质段的候选：一栋楼或一个园区的quad。layer 0=园区/不属于园区的建筑，1=园区内部的建筑(盖过园区那一段)。
+	struct GapCandidate {
+		float xs[4], ys[4];
+		std::string material;
+		float rotation = 0.f;
+		int layer = 0;
+	};
+}
+
+void Map::ComputeGreenEdgeGaps(const vector<float>& xy, const vector<Lot*>& edgeLots,
+	vector<vector<GreenGapSegment>>& edgeGaps, string& longest, float& longestRotation) const {
+	const int n = static_cast<int>(xy.size() / 2);
+	edgeGaps.assign(n, vector<GreenGapSegment>{ GreenGapSegment{} });
+	longest.clear();
+	longestRotation = 0.f;
+	if (static_cast<int>(edgeLots.size()) != n) return;
+
+	// 每块相邻地块上的候选(按需建，同一块地被几条边用到时只建一次)。地块没有记录自己上面的建筑/园区，按"中心落在地块里"判断归属。
+	unordered_map<const Lot*, vector<GapCandidate>> candidatesOf;
+	auto candidates = [&](const Lot* lot) -> const vector<GapCandidate>& {
+		auto found = candidatesOf.find(lot);
+		if (found != candidatesOf.end()) return found->second;
+		vector<GapCandidate>& list = candidatesOf[lot];
+		float lotXs[4], lotYs[4];
+		for (int i = 0; i < 4; i++) { auto v = lot->GetVertex(i); lotXs[i] = v.first; lotYs[i] = v.second; }
+		auto addQuad = [&](float cx, float cy, float sx, float sy, float rot, const string& material, int layer) {
+			GapCandidate candidate;
+			RotatedQuadCorners(cx, cy, sx, sy, rot, candidate.xs, candidate.ys);
+			candidate.material = material;
+			candidate.rotation = rot;
+			candidate.layer = layer;
+			list.push_back(std::move(candidate));
+		};
+		// 按名字排序遍历，同一张图每次结果一样(并列时"先出现"的材质才稳定)。
+		vector<pair<string, Zone*>> zoneList(zones.begin(), zones.end());
+		sort(zoneList.begin(), zoneList.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+		for (const auto& [name, zone] : zoneList) {
+			if (!zone || !PointInRotatedQuad(zone->GetPosX(), zone->GetPosY(), lotXs, lotYs)) continue;
+			addQuad(zone->GetPosX(), zone->GetPosY(), zone->GetSizeX(), zone->GetSizeY(), zone->GetRotation(), zone->GetGapMaterialPath(), 0);
+			for (Building* member : zone->GetInternalBuildings()) {
+				if (member) addQuad(member->GetPosX(), member->GetPosY(), member->GetSizeX(), member->GetSizeY(), member->GetRotation(), member->GetGapMaterialPath(), 1);
+			}
+		}
+		vector<pair<string, Building*>> buildingList(buildings.begin(), buildings.end());
+		sort(buildingList.begin(), buildingList.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+		for (const auto& [name, building] : buildingList) {
+			if (!building || building->GetParentZone() || !PointInRotatedQuad(building->GetPosX(), building->GetPosY(), lotXs, lotYs)) continue;
+			addQuad(building->GetPosX(), building->GetPosY(), building->GetSizeX(), building->GetSizeY(), building->GetRotation(), building->GetGapMaterialPath(), 0);
+		}
+		return list;
+	};
+
+	// 材质 -> 总长；(材质, 候选) -> 贡献的长度，取贡献最多的候选的朝向。都按出现顺序记，并列时取先出现的。
+	vector<pair<string, float>> totals;
+	vector<tuple<string, const GapCandidate*, float>> contributions;
+
+	for (int e = 0; e < n; e++) {
+		const Lot* lot = edgeLots[e];
+		if (!lot) continue;
+		const float ax = xy[2 * e], ay = xy[2 * e + 1], bx = xy[2 * ((e + 1) % n)], by = xy[2 * ((e + 1) % n) + 1];
+		const float length = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+		if (length < 1e-6f) continue;
+		const float ux = (bx - ax) / length, uy = (by - ay) / length;
+
+		// 每个候选在这条边上盖住的区间[t0,t1]，按层次先后排(后面的盖过前面的)。
+		struct Cover { float t0, t1; const GapCandidate* who; };
+		vector<Cover> covers;
+		for (int layer = 0; layer <= 1; layer++) {
+			for (const GapCandidate& candidate : candidates(lot)) {
+				if (candidate.layer != layer) continue;
+				for (int k = 0; k < 4; k++) {
+					int m = (k + 1) % 4;
+					float d0 = (candidate.xs[k] - ax) * -uy + (candidate.ys[k] - ay) * ux;
+					float d1 = (candidate.xs[m] - ax) * -uy + (candidate.ys[m] - ay) * ux;
+					if (fabsf(d0) > kGreenGapTol || fabsf(d1) > kGreenGapTol) continue;
+					float t0 = ((candidate.xs[k] - ax) * ux + (candidate.ys[k] - ay) * uy) / length;
+					float t1 = ((candidate.xs[m] - ax) * ux + (candidate.ys[m] - ay) * uy) / length;
+					if (t0 > t1) swap(t0, t1);
+					t0 = max(t0, 0.f);
+					t1 = min(t1, 1.f);
+					if ((t1 - t0) * length > 1e-4f) covers.push_back({ t0, t1, &candidate });
+				}
+			}
+		}
+		if (covers.empty()) continue;
+
+		// 按所有区间端点切成小段，每小段取盖住它的最后一个候选(没人盖=空串)，再把相邻同材质的合并。
+		vector<float> cuts = { 0.f, 1.f };
+		for (const Cover& cover : covers) { cuts.push_back(cover.t0); cuts.push_back(cover.t1); }
+		sort(cuts.begin(), cuts.end());
+		cuts.erase(unique(cuts.begin(), cuts.end(), [length](float a, float b) { return (b - a) * length <= 1e-4f; }), cuts.end());
+		cuts.back() = 1.f;
+		vector<GreenGapSegment> segments;
+		for (size_t i = 0; i + 1 < cuts.size(); i++) {
+			float t0 = cuts[i], t1 = cuts[i + 1], mid = (t0 + t1) * 0.5f;
+			const GapCandidate* owner = nullptr;
+			for (const Cover& cover : covers) if (cover.t0 <= mid && mid <= cover.t1) owner = cover.who;
+			const string& material = owner ? owner->material : string();
+			if (owner && !material.empty()) {
+				float piece = (t1 - t0) * length;
+				auto total = find_if(totals.begin(), totals.end(), [&](const auto& item) { return item.first == material; });
+				if (total == totals.end()) totals.emplace_back(material, piece);
+				else total->second += piece;
+				auto contribution = find_if(contributions.begin(), contributions.end(), [&](const auto& item) { return get<1>(item) == owner; });
+				if (contribution == contributions.end()) contributions.emplace_back(material, owner, piece);
+				else get<2>(*contribution) += piece;
+			}
+			if (!segments.empty() && segments.back().material == material) segments.back().t1 = t1;
+			else segments.push_back({ t0, t1, material });
+		}
+		edgeGaps[e] = std::move(segments);
+	}
+
+	float best = 0.f;
+	for (const auto& [material, total] : totals) {
+		if (total > best) { best = total; longest = material; }
+	}
+	float most = 0.f;
+	for (const auto& [material, who, piece] : contributions) {
+		if (material == longest && piece > most) { most = piece; longestRotation = who->rotation; }
+	}
+}
+
+void Map::BuildGreenGround(const Green* green, vector<float>& xyz, vector<int>& tris) const {
+	xyz.clear();
+	tris.clear();
+	if (!green || green->GetGroundMaterialPath().empty()) return;
+	const vector<float>& polygon = green->GetPolygon();
+	vector<int> triangles;
+	if (!TriangulatePolygon(polygon, triangles)) return;
+
+	// 包围盒覆盖的格子里，每一行把连续、等高的可建设格子并成一条矩形(格子(x,y)占[x,x+1]×[y,y+1])。
+	// 可建设格子的3x3邻域等高，格子本身是平的；不可建设的格子不铺。
+	float minX, minY, maxX, maxY;
+	green->GetBounds(minX, minY, maxX, maxY);
+	const int gx0 = max(0, static_cast<int>(floorf(minX))), gy0 = max(0, static_cast<int>(floorf(minY)));
+	const int gx1 = min(width - 1, static_cast<int>(ceilf(maxX)) - 1), gy1 = min(height - 1, static_cast<int>(ceilf(maxY)) - 1);
+	struct Run { int y, x0, x1; float z; };
+	vector<Run> runs;
+	for (int y = gy0; y <= gy1; y++) {
+		for (int x = gx0; x <= gx1;) {
+			if (!IsConstruction(x, y)) { x++; continue; }
+			float z = GetHeight(x, y);
+			int start = x;
+			while (x + 1 <= gx1 && IsConstruction(x + 1, y) && fabsf(GetHeight(x + 1, y) - z) < kHeightEps) x++;
+			runs.push_back({ y, start, x, z });
+			x++;
+		}
+	}
+
+	// 每个三角形和每条相交的矩形求交，交出来的凸多边形按扇形拆成三角形。
+	vector<float> tri(6), piece;
+	for (size_t i = 0; i + 2 < triangles.size(); i += 3) {
+		float tx0 = FLT_MAX, ty0 = FLT_MAX, tx1 = -FLT_MAX, ty1 = -FLT_MAX;
+		for (int k = 0; k < 3; k++) {
+			int v = triangles[i + k];
+			tri[2 * k] = polygon[2 * v];
+			tri[2 * k + 1] = polygon[2 * v + 1];
+			tx0 = min(tx0, tri[2 * k]); tx1 = max(tx1, tri[2 * k]);
+			ty0 = min(ty0, tri[2 * k + 1]); ty1 = max(ty1, tri[2 * k + 1]);
+		}
+		for (const Run& run : runs) {
+			if (run.y + 1 <= ty0 || run.y >= ty1 || run.x1 + 1 <= tx0 || run.x0 >= tx1) continue;
+			if (!ClipConvexToRect(tri, static_cast<float>(run.x0), static_cast<float>(run.y), static_cast<float>(run.x1 + 1), static_cast<float>(run.y + 1), piece)) continue;
+			int base = static_cast<int>(xyz.size() / 3), count = static_cast<int>(piece.size() / 2);
+			for (int k = 0; k < count; k++) { xyz.push_back(piece[2 * k]); xyz.push_back(piece[2 * k + 1]); xyz.push_back(run.z); }
+			for (int k = 1; k + 1 < count; k++) { tris.push_back(base); tris.push_back(base + k); tris.push_back(base + k + 1); }
+		}
+	}
+}
+
+Road* Map::ResolveFrontageRoad(Road* host, float px, float py) const {
+	if (!host || !host->GetControls().empty()) return host;
+	const Node a = host->GetStart(), b = host->GetEnd();
+	const float dx = b.GetX() - a.GetX(), dy = b.GetY() - a.GetY();
+	const float length = sqrtf(dx * dx + dy * dy);
+	if (length < 1e-6f) return host;
+	const float ux = dx / length, uy = dy / length;
+	const float along = (px - a.GetX()) * ux + (py - a.GetY()) * uy; // 点沿host方向离起点多远(不夹取)
+	constexpr float kEndTolerance = 1e-3f;  // 正好对着端点算在host上
+	constexpr float kLineTolerance = 0.1f;  // 共线：另一段的两个端点离host所在直线都不超过这么远
+	constexpr float kHeightTolerance = 0.05f;
+	if (along >= -kEndTolerance && along <= length + kEndTolerance) return host;
+
+	Road* best = nullptr;
+	float bestGap = numeric_limits<float>::max();
+	for (Road* candidate : GetRoads()) {
+		if (!candidate || candidate == host || !candidate->GetControls().empty()) continue;
+		const Node c = candidate->GetStart(), e = candidate->GetEnd();
+		auto offLine = [&](const Node& n) { return fabsf((n.GetY() - a.GetY()) * ux - (n.GetX() - a.GetX()) * uy); };
+		if (offLine(c) > kLineTolerance || offLine(e) > kLineTolerance) continue;
+		if (fabsf(c.GetZ() - a.GetZ()) > kHeightTolerance || fabsf(e.GetZ() - a.GetZ()) > kHeightTolerance) continue;
+		const float s0 = (c.GetX() - a.GetX()) * ux + (c.GetY() - a.GetY()) * uy, s1 = (e.GetX() - a.GetX()) * ux + (e.GetY() - a.GetY()) * uy;
+		const float lo = min(s0, s1), hi = max(s0, s1);
+		if (hi - lo < 1e-6f || along < lo - kEndTolerance || along > hi + kEndTolerance) continue;
+		// 同一条直线上可能有好几段都盖得住(不该出现重叠，但防一手)：取离host最近的那一段。
+		const float gap = lo >= length ? lo - length : (hi <= 0.f ? -hi : 0.f);
+		if (gap < bestGap) { bestGap = gap; best = candidate; }
+	}
+	return best ? best : host;
 }
 
 float Map::ProjectPointOntoRoad(Road* road, float px, float py) {
@@ -983,11 +1225,12 @@ void Map::MergeBuildingNavigation(Building* building, const BuildingNavResult& r
 
 	// building在Road哪一侧+对应弧长比例t——行人/车辆的outside端点接路网都要用这同一套算法，
 	// 拆成一个lambda共用。
-	auto computeRoadSide = [&](Node* outsideNode, float& outT, bool& outUseForwardSide) {
-		outT = ProjectPointOntoRoad(road, outsideNode->GetX(), outsideNode->GetY());
-		Node basePoint = road->GetPoint(outT);
+	// host=这个点正对着的那段路：building登记的边界路只有一条，那条边跨了几段共线的路时由ResolveFrontageRoad换到真正对着的那段。
+	auto computeRoadSide = [&](Road* host, Node* outsideNode, float& outT, bool& outUseForwardSide) {
+		outT = ProjectPointOntoRoad(host, outsideNode->GetX(), outsideNode->GetY());
+		Node basePoint = host->GetPoint(outT);
 		float tdx, tdy, tdz;
-		road->GetTangent(outT, tdx, tdy, tdz);
+		host->GetTangent(outT, tdx, tdy, tdz);
 		float tlen = sqrtf(tdx * tdx + tdy * tdy);
 		if (tlen < 1e-6f) tlen = 1.f;
 			// 右手边是(-tdy,tdx)：本项目+Y=南，见ComputeLaneAnchorPosition实现处。
@@ -1003,11 +1246,12 @@ void Map::MergeBuildingNavigation(Building* building, const BuildingNavResult& r
 		// 不在这里push进navAnchorNodes：outsideNode本来就在result.nodes里，再push会在~Map()时double free。
 		if (!road) continue; // 没有边界Road(mod没能选出方向)：只留在result.nodes里，不连路网
 
+		Road* host = ResolveFrontageRoad(road, outsideNode->GetX(), outsideNode->GetY());
 		float t; bool useForwardSide;
-		computeRoadSide(outsideNode, t, useForwardSide);
+		computeRoadSide(host, outsideNode, t, useForwardSide);
 
 		// 只记下来，不立即AddRoadAccessNode：同一条路上的断开必须按物理位置(t)排序，见FlushPendingBuildingRoadAccess。
-		pendingBuildingRoadAccess.push_back({ road, t, useForwardSide, outsideNode, false, false, building });
+		pendingBuildingRoadAccess.push_back({ host, t, useForwardSide, outsideNode, false, false, building });
 	}
 
 	// 显式标记的入口/出口("entrance"/"exit"端点)：方向直接由清单决定，同一个node可以同时
@@ -1017,9 +1261,10 @@ void Map::MergeBuildingNavigation(Building* building, const BuildingNavResult& r
 		bool isExit = pass == 1;
 		const vector<Node*>& markedNodes = isExit ? result.vehicleExitNodes : result.vehicleEntranceNodes;
 		for (Node* markedNode : markedNodes) {
+			Road* host = ResolveFrontageRoad(road, markedNode->GetX(), markedNode->GetY());
 			float t; bool useForwardSide;
-			computeRoadSide(markedNode, t, useForwardSide);
-			pendingBuildingRoadAccess.push_back({ road, t, useForwardSide, markedNode, true, isExit, building });
+			computeRoadSide(host, markedNode, t, useForwardSide);
+			pendingBuildingRoadAccess.push_back({ host, t, useForwardSide, markedNode, true, isExit, building });
 		}
 	}
 }
@@ -1848,6 +2093,12 @@ int Map::GetPresetIndexOfBuilding(const Building* building) const {
 	return it == presetOfBuilding.end() ? -1 : it->second;
 }
 
+const string& Map::GetPresetNameOfBuilding(const Building* building) const {
+	static const string empty;
+	auto it = presetNameOfBuilding.find(building);
+	return it == presetNameOfBuilding.end() ? empty : it->second;
+}
+
 const string& Map::GetPathRoadMaterial() const {
 	static const string empty;
 	return roadnet ? roadnet->GetPathRoadMaterial() : empty;
@@ -2377,6 +2628,7 @@ Node* Map::ConnectZoneAccessPoint(Zone* zone, float x, float y, float width, boo
 	if (!hostRoad) return nullptr;
 
 	auto [worldX, worldY] = ZoneLocalToWorld(zone, x, y);
+	hostRoad = ResolveFrontageRoad(hostRoad, worldX, worldY); // 这条边跨几段共线的路时，换到入口正对着的那一段
 
 	// 投影到hostRoad中心线求弧长比例t(曲线host也准确)，和BreakThroughLine内部同一套算法。
 	float t = ProjectPointOntoRoad(hostRoad, worldX, worldY);
@@ -5138,7 +5390,7 @@ void MapSaveCodec::WriteRoadnet(const Map& map, const SaveTables& t, ByteWriter&
 		w.U32(static_cast<uint32_t>(roadnet->externs.size()));
 		for (const Node* node : roadnet->externs) WriteNode(*node, w);
 		w.U32(static_cast<uint32_t>(roadnet->intersections.size()));
-		for (const Intersection* node : roadnet->intersections) WriteNode(*node, w);
+		for (const Intersection* node : roadnet->intersections) { WriteNode(*node, w); w.U8(node->HasSignal() ? 1 : 0); }
 		WriteHatches(roadnet->hatches, w);
 		// 桥墩：选位结果直接存(读档不重跑PlacePiers)；墩底不存，UE画时贴当时的地形。
 		w.U32(static_cast<uint32_t>(roadnet->piers.size()));
@@ -5275,7 +5527,11 @@ bool MapSaveCodec::ReadRoadnet(Map& map, LoadTables& t, ByteReader& r, string& e
 		uint32_t externCount = r.U32();
 		for (uint32_t i = 0; i < externCount && !r.Failed(); i++) roadnet->externs.push_back(new Node(ReadNode(r)));
 		uint32_t intersectionCount = r.U32();
-		for (uint32_t i = 0; i < intersectionCount && !r.Failed(); i++) roadnet->intersections.push_back(new Intersection(ReadNode(r)));
+		for (uint32_t i = 0; i < intersectionCount && !r.Failed(); i++) {
+			Intersection* node = new Intersection(ReadNode(r));
+			node->SetSignal(r.U8() != 0);   // 红绿灯开关：读档不重跑roadnet mod，必须存
+			roadnet->intersections.push_back(node);
+		}
 		roadnet->hatches = ReadHatches(r);
 		uint32_t pierCount = r.U32();
 		for (uint32_t i = 0; i < pierCount && !r.Failed(); i++) {
@@ -5888,6 +6144,14 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 			w.I32(t.AnchorRef(circle.footNode));
 		}
 		WriteDecorations(green->decorations, w);
+		// 每条边的材质段、地面材质和朝向(2026-12-21加，没升版本)
+		w.U32(static_cast<uint32_t>(green->edgeGaps.size()));
+		for (const auto& segments : green->edgeGaps) {
+			w.U32(static_cast<uint32_t>(segments.size()));
+			for (const GreenGapSegment& segment : segments) { w.F32(segment.t0); w.F32(segment.t1); w.Str(segment.material); }
+		}
+		w.Str(green->groundMaterial);
+		w.F32(green->groundRotation);
 	}
 }
 
@@ -6265,6 +6529,19 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 			green->circles.push_back(circle);
 		}
 		green->decorations = ReadDecorations(r);
+		uint32_t edgeCount = r.U32();
+		for (uint32_t j = 0; j < edgeCount && !r.Failed(); j++) {
+			uint32_t segmentCount = r.U32();
+			vector<GreenGapSegment> segments;
+			for (uint32_t k = 0; k < segmentCount && !r.Failed(); k++) {
+				GreenGapSegment segment;
+				segment.t0 = r.F32(); segment.t1 = r.F32(); segment.material = r.Str();
+				segments.push_back(std::move(segment));
+			}
+			green->edgeGaps.push_back(std::move(segments));
+		}
+		green->groundMaterial = r.Str();
+		green->groundRotation = r.F32();
 	}
 
 	if (r.Failed()) {

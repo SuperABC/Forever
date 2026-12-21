@@ -477,6 +477,7 @@ ManualPlan PlanManualRoute(const TransitData& data, const string& routeId, const
 			}
 		}
 		plan.lines.push_back(std::move(entries));
+		plan.lineLoops.push_back(static_cast<int>(loopIndex));
 	}
 
 	plan.conns.assign(usedConns.begin(), usedConns.end());

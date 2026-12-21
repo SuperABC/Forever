@@ -1,5 +1,11 @@
-// 地块(lot)：由两个节点A、B和一个带符号的深度决定一个矩形(A→B为一条边，深度沿其法线方向伸出)。
-// 模型：{id, a, b, depth, area, margin:[西,东,北,南]各项null=自动}。导出格式见 Source/Basic/map/roadnet_file.md。
+// 地块(lot)：由两个基准点A、B和一个带符号的深度决定一个矩形(A→B为一条边，深度沿其法线方向伸出)。
+// 基准点 a/b = 节点id(数字)，或者 {road, t}(落在某条路中间的点：跟着这条路走，路被切开/删掉时自动换算，见 remapLotAnchors/releaseLotAnchors)。
+//   所以地块的一条边可以只占一条路的一部分，角点不必在路口上。
+// 四条边各自沿着哪些路是按几何自动检测的(describeLot)：一条边被若干条共线的直路完整盖住就算临街，
+//   这些路可以比边长(边只占路的一部分)，也可以是首尾相连的几段。
+// 模型：{id, a, b, depth, area, margin:[西,东,北,南]各项null=自动, frontRoad?:[西,东,北,南]各项=路id|null, presets:[{id,modId,name?,dir,x0,x1,y0,y1}]}。
+//   一条边可以由几段首尾相连、共线的直路组成(中间隔着路网节点)；游戏里每条边只能登记一条路，frontRoad[方向]=登记哪一段(null/缺省=最长的一段)。
+//   preset.name=给玩家看的名字(车站名，可空)。导出格式见 Source/Basic/map/roadnet_file.md。依赖 model.js、roadnet.js。
 // 方向标签必须和Core(Lot::SetPosition 4节点版)一致：先把4个角按相对中心的atan2(y,x)降序排序得到n0..n3，
 //   西=边(n3,n0)  东=边(n1,n2)  北=边(n2,n3)  南=边(n0,n1)；margin/boundary都按这个标签(0西1东2北3南)。
 (function (root) {
@@ -14,20 +20,38 @@
 	];
 	const DIRECTION_NAMES = ['西', '东', '北', '南'];
 	const END_EPS = 0.06;
+	const W = ME.W;
 
 	// 高度比较容差，和ME.HEIGHT_EPS(terrain.js)/Core的kHeightEps同值；lots.js在terrain.js之前被测试单独加载时也能用。
 	const heightEps = () => (ME.HEIGHT_EPS !== undefined ? ME.HEIGHT_EPS : 1e-5);
 
-	// 地块高度z：两个基准节点z的均值(游戏里Lot::z取各角z均值，4个角z相同)。节点不存在返回0。
+	// 基准点引用是不是"路中间的点" {road, t}。
+	const isRoadRef = (ref) => ref !== null && typeof ref === 'object';
+	const sameRef = (p, q) => (isRoadRef(p) ? isRoadRef(q) && p.road === q.road && Math.abs(p.t - q.t) < 1e-9 : p === q);
+	// 解析基准点：{x, y, z, node(节点对象|null), road(路对象|null), t}；节点/路已不存在返回null。
+	// 路中间的点：位置=路在参数t处的点，高度按两端节点线性插值(能当地块边界的路本来就是水平的)。
+	function lotAnchor(model, ref) {
+		if (isRoadRef(ref)) {
+			const r = ME.roadOf(model, ref.road);
+			const a = r && ME.nodeOf(model, r.a), b = r && ME.nodeOf(model, r.b);
+			if (!a || !b) return null;
+			const p = ME.evalQuad(ME.quadOf(model, r), ref.t);
+			return { x: p[0], y: p[1], z: (a.z || 0) + ((b.z || 0) - (a.z || 0)) * ref.t, node: null, road: r, t: ref.t };
+		}
+		const n = ME.nodeOf(model, ref);
+		return n ? { x: n.x, y: n.y, z: n.z || 0, node: n, road: null, t: 0 } : null;
+	}
+
+	// 地块高度z：两个基准点z的均值(游戏里Lot::z取各角z均值，4个角z相同)。基准点不存在返回0。
 	function lotZ(model, lot) {
-		const a = ME.nodeOf(model, lot.a), b = ME.nodeOf(model, lot.b);
+		const a = lotAnchor(model, lot.a), b = lotAnchor(model, lot.b);
 		if (!a || !b) return 0;
-		return ((a.z || 0) + (b.z || 0)) / 2;
+		return (a.z + b.z) / 2;
 	}
 
 	// 矩形4个角(A, B, B+n*d, A+n*d)；depth带符号。每个角 [x, y, z]，z=地块高度(lotZ)。
 	function lotCorners(model, lot) {
-		const a = ME.nodeOf(model, lot.a), b = ME.nodeOf(model, lot.b);
+		const a = lotAnchor(model, lot.a), b = lotAnchor(model, lot.b);
 		if (!a || !b) return null;
 		const dx = b.x - a.x, dy = b.y - a.y;
 		const len = Math.hypot(dx, dy);
@@ -46,20 +70,69 @@
 		return { nodes, edges: { 0: [nodes[3], nodes[0]], 1: [nodes[1], nodes[2]], 2: [nodes[2], nodes[3]], 3: [nodes[0], nodes[1]] } };
 	}
 
-	// 找刚好贴在这条边上的用户road(两个端点各落在边的两个端点上)，且必须是展开后只有1段的直线地面路(Core的边界Road是单条Road)。
-	// 地块和路不同高就不算相邻：路必须水平(两端z差<=HEIGHT_EPS)且高度等于地块z(zLot，差<=HEIGHT_EPS)；zLot省略时不检查高度(只检查水平)。
-	function boundaryRoadFor(model, edge, roadPieces, zLot) {
+	// 能当地块边界的路：直线的平地/地形贴合路面路、导出后只有1段(Core的边界Road是单条Road)、水平(两端z差<=HEIGHT_EPS)；
+	// 地块和路不同高就不算相邻：给了zLot时路的高度还要等于zLot。
+	function isBoundaryRoad(model, r, roadPieces, zLot) {
+		if ((r.type !== 'ground' && r.type !== 'fit') || r.ctrl) return false;
+		const pieces = roadPieces.get(r.id);
+		if (!pieces || pieces.length !== 1) return false;
+		const a = ME.nodeOf(model, r.a), b = ME.nodeOf(model, r.b);
+		if (!a || !b) return false;
+		if (Math.abs((a.z || 0) - (b.z || 0)) > heightEps()) return false;
+		if (zLot !== undefined && Math.abs((a.z || 0) - zLot) > heightEps()) return false;
+		return true;
+	}
+	// 把线段 p→q 完整盖住的直路：路的两端都在这条线段所在的直线上(偏差<END_EPS)，沿线投影连起来没有缺口地盖住整条线段。
+	// 路可以伸出线段两头(线段只占路的一部分)，也可以是首尾相连的几段。accept(road)筛路。
+	// 返回按沿线顺序的 [{road, s0, s1}](s=沿p→q的距离，已夹到[0,L]；s1-s0=这条路盖住的长度)，盖不住返回null。
+	function coverChain(model, p, q, accept) {
+		const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy);
+		if (L < 1e-9) return null;
+		const ux = dx / L, uy = dy / L, items = [];
 		for (const r of model.roads) {
-			if ((r.type !== 'ground' && r.type !== 'fit') || r.ctrl) continue;
-			const pieces = roadPieces.get(r.id);
-			if (!pieces || pieces.length !== 1) continue;
+			if (r.ctrl || r.a === r.b) continue;
 			const a = ME.nodeOf(model, r.a), b = ME.nodeOf(model, r.b);
-			if (Math.abs((a.z || 0) - (b.z || 0)) > heightEps()) continue;
-			if (zLot !== undefined && Math.abs((a.z || 0) - zLot) > heightEps()) continue;
-			const d = (p, q) => Math.hypot(p[0] - q.x, p[1] - q.y);
-			if ((d(edge[0], a) < END_EPS && d(edge[1], b) < END_EPS) || (d(edge[0], b) < END_EPS && d(edge[1], a) < END_EPS)) return r;
+			if (!a || !b) continue;
+			const ax = a.x - p[0], ay = a.y - p[1], bx = b.x - p[0], by = b.y - p[1];
+			if (Math.abs(ay * ux - ax * uy) > END_EPS || Math.abs(by * ux - bx * uy) > END_EPS) continue;
+			let s0 = ax * ux + ay * uy, s1 = bx * ux + by * uy;
+			if (s0 > s1) { const t = s0; s0 = s1; s1 = t; }
+			if (s1 < END_EPS || s0 > L - END_EPS || !accept(r)) continue;
+			items.push({ road: r, s0: Math.max(0, s0), s1: Math.min(L, s1) });
 		}
-		return null;
+		items.sort((m, n) => m.s0 - n.s0);
+		const chain = [];
+		let cur = 0;
+		for (const it of items) {
+			if (it.s0 > cur + END_EPS) return null;
+			if (it.s1 <= cur + END_EPS) continue;   // 被前面的路完全盖住的重复路
+			chain.push(it); cur = it.s1;
+		}
+		return chain.length && cur >= L - END_EPS ? chain : null;
+	}
+	// 这条边(edge=[p,q])上的边界路：把它完整盖住的若干条边界路(一条也算)，按沿边顺序；没有返回null。
+	// 数组上带一个不可枚举的 spans(和路一一对应的 {road, s0, s1})，frontRoadOf 用它挑"盖住最长的那段"。
+	function boundaryChainFor(model, edge, roadPieces, zLot) {
+		const spans = coverChain(model, edge[0], edge[1], (r) => isBoundaryRoad(model, r, roadPieces, zLot));
+		if (!spans) return null;
+		const chain = spans.map((s) => s.road);
+		Object.defineProperty(chain, 'spans', { value: spans, enumerable: false });
+		return chain;
+	}
+	// 一条边登记在哪一段路名下：lot.frontRoad[d]指定且在链里就用它，否则取盖住这条边最长的一段。
+	function frontRoadOf(model, lot, d, chain) {
+		if (!chain || !chain.length) return null;
+		const want = lot.frontRoad ? lot.frontRoad[d] : null;
+		if (want !== null && want !== undefined) { const hit = chain.find((r) => r.id === want); if (hit) return hit; }
+		const cover = (i) => (chain.spans ? chain.spans[i].s1 - chain.spans[i].s0 : ME.roadLength(model, chain[i]));
+		let best = chain[0], bl = cover(0);
+		for (let i = 1; i < chain.length; i++) { const l = cover(i); if (l > bl + 1e-9) { best = chain[i]; bl = l; } }
+		return best;
+	}
+	// (兼容旧接口)这条边登记的那条路，没有返回null。
+	function boundaryRoadFor(model, edge, roadPieces, zLot) {
+		const chain = boundaryChainFor(model, edge, roadPieces, zLot);
+		return chain ? frontRoadOf(model, {}, 0, chain) : null;
 	}
 
 	function inRect(x, y, nodes) {
@@ -91,7 +164,7 @@
 	}
 
 	// ---- 建地块的强制规则 ----
-	// 1) 前两次点击选的两个节点a、b之间必须正好有一条直线路(地块的第一条边)，而且：
+	// 1) 前两次点击选的两个基准点a、b(节点，或路中间的点)之间必须整条沿着直线路(一条路或它的一部分，或首尾相连的几段)，而且每段：
 	//    平地路(ground)：两端高度相同，并且都等于该处地形高度(TERRAIN_MATCH_EPS)；
 	//    地形贴合路面(fit)：两端高度相同(地形会被拉到路面上，不要求等于现有地形)。
 	//    其他类型(路面贴合地形/隧道口/隧道/桥)或曲线路都不行。地块高度=这条路的高度。
@@ -99,28 +172,33 @@
 	// AREA_PLACEHOLDER(占位分区)不受这些约束(它本来就允许放在非平地上)。
 	const TERRAIN_MATCH_EPS = 1e-4;
 	const ROAD_TYPE_NAMES = { ground: '平地', hug: '路面贴合地形', fit: '地形贴合路面', mouth: '隧道口', tunnel: '隧道', bridge: '桥' };
-	function lotBaseRoadCheck(model, terrain, aId, bId) {
-		const a = ME.nodeOf(model, aId), b = ME.nodeOf(model, bId);
-		if (!a || !b) return { error: '节点不存在' };
-		const candidates = model.roads.filter((r) => (r.a === aId && r.b === bId) || (r.a === bId && r.b === aId));
-		if (!candidates.length) return { error: '这两个节点之间没有路：地块的第一条边必须正好是一条路，请先画好这条路，再点它的两个端点' };
-		const za = a.z || 0, zb = b.z || 0;
-		let reason = '';
-		for (const r of candidates) {
+	function lotBaseRoadCheck(model, terrain, aRef, bRef) {
+		const A = lotAnchor(model, aRef), B = lotAnchor(model, bRef);
+		if (!A || !B) return { error: '节点不存在' };
+		if (Math.hypot(B.x - A.x, B.y - A.y) < 1e-9) return { error: '两个点重合' };
+		const spans = coverChain(model, [A.x, A.y], [B.x, B.y], () => true);
+		if (!spans) {
+			// 两个点在同一条曲线路上(或者就是它的两端)：单独说明是曲线的问题。
+			const on = (r, P) => P.road === r || (P.node && (r.a === P.node.id || r.b === P.node.id));
+			if (model.roads.some((r) => r.ctrl && on(r, A) && on(r, B))) return { error: '这条路是曲线，地块的第一条边必须是直线路' };
+			return { error: '这两点之间没有路：地块的第一条边必须整条都沿着路(一条路或它的一部分，或沿直线首尾相连的几段路)，请先画好路，再点这条边的两个端点' };
+		}
+		let z = null;
+		for (const { road: r } of spans) {
+			const na = ME.nodeOf(model, r.a), nb = ME.nodeOf(model, r.b), za = na.z || 0, zb = nb.z || 0;
 			const typeName = ROAD_TYPE_NAMES[r.type] || r.type;
-			if (r.ctrl) { reason = '这条路是曲线，地块的第一条边必须是直线路'; continue; }
-			if (r.type !== 'ground' && r.type !== 'fit') { reason = `这条路是"${typeName}"，地块的第一条边只能是"平地"路(两端高度=地形高度)或"地形贴合路面"的路`; continue; }
-			if (Math.abs(za - zb) > heightEps()) { reason = `这条路两端高度不同(${za} / ${zb})，地块的第一条边必须两端等高`; continue; }
+			if (r.type !== 'ground' && r.type !== 'fit') return { error: `这条路是"${typeName}"，地块的第一条边只能是"平地"路(两端高度=地形高度)或"地形贴合路面"的路` };
+			if (Math.abs(za - zb) > heightEps()) return { error: `这条路两端高度不同(${za} / ${zb})，地块的第一条边必须两端等高` };
+			if (z !== null && Math.abs(za - z) > heightEps()) return { error: `这条边上的几段路高度不一样(${z} / ${za})，地块的第一条边必须等高` };
+			z = za;
 			if (r.type === 'ground' && terrain) {
-				const ta = terrain.sampleHeight(a.x, a.y), tb = terrain.sampleHeight(b.x, b.y);
+				const ta = terrain.sampleHeight(na.x, na.y), tb = terrain.sampleHeight(nb.x, nb.y);
 				if (Math.abs(za - ta) > TERRAIN_MATCH_EPS || Math.abs(zb - tb) > TERRAIN_MATCH_EPS) {
-					reason = `这条平地路的端点高度(${za} / ${zb})和地形高度(${ta.toFixed(4)} / ${tb.toFixed(4)})不一致：平地路要两端都贴着地形，否则请改用"地形贴合路面"`;
-					continue;
+					return { error: `这条平地路的端点高度(${za} / ${zb})和地形高度(${ta.toFixed(4)} / ${tb.toFixed(4)})不一致：平地路要两端都贴着地形，否则请改用"地形贴合路面"` };
 				}
 			}
-			return { road: r, z: (za + zb) / 2 };
 		}
-		return { error: reason };
+		return { road: spans[0].road, roads: spans.map((sp) => sp.road), z: (A.z + B.z) / 2 };
 	}
 
 	// 单位格[x,x+1]x[y,y+1]和凸四边形(nodes)面积是否有重叠(分离轴法；只是贴边/贴角不算)。
@@ -185,23 +263,58 @@
 		return changed;
 	}
 
+	// a、b：基准点引用(节点id 或 {road, t})。
 	function addLot(model, a, b, depth, area) {
-		const lot = { id: model.nextId++, a, b, depth, area: area || 'AREA_RESIDENCE_HIGH', margin: [null, null, null, null], presets: [] };
+		const own = (ref) => (isRoadRef(ref) ? { road: ref.road, t: ref.t } : ref);
+		const lot = { id: model.nextId++, a: own(a), b: own(b), depth, area: area || 'AREA_RESIDENCE_HIGH', margin: [null, null, null, null], presets: [] };
 		model.lots.push(lot);
 		return lot;
 	}
 
-	// 自动margin和边界信息(UI显示用)。返回 {directions:[{name, road|null, margin}], corners}
+	// 路(roadId)在参数t处被切成两段(前半段还叫roadId，后半段是secondId，切点是节点nodeId)：挂在这条路上的基准点跟着换算。
+	// 正好落在切点上的改成挂在新节点上。roadnet.js 的 splitRoadAt 切完后调。
+	function remapLotAnchors(model, roadId, t, secondId, nodeId) {
+		const first = ME.roadOf(model, roadId), second = ME.roadOf(model, secondId);
+		const total = (first ? ME.roadLength(model, first) : 0) + (second ? ME.roadLength(model, second) : 0);
+		for (const lot of model.lots) {
+			for (const key of ['a', 'b']) {
+				const ref = lot[key];
+				if (!isRoadRef(ref) || ref.road !== roadId) continue;
+				if (Math.abs(ref.t - t) * total < END_EPS) lot[key] = nodeId;
+				else if (ref.t < t) lot[key] = { road: roadId, t: ref.t / t };
+				else lot[key] = { road: secondId, t: (ref.t - t) / (1 - t) };
+			}
+		}
+	}
+	// 这些路马上要被删掉：挂在它们上面的基准点原地变成一个独立节点(地块留在原处；之后再画一条路穿过这个节点，地块就又接回去了)。
+	// 必须在真正删路之前调(删了就算不出位置了)。
+	function releaseLotAnchors(model, roadIds) {
+		for (const lot of model.lots) {
+			for (const key of ['a', 'b']) {
+				const ref = lot[key];
+				if (!isRoadRef(ref) || !roadIds.has(ref.road)) continue;
+				const p = lotAnchor(model, ref);
+				if (p) lot[key] = ME.addNode(model, p.x, p.y, false, p.z).id;
+			}
+		}
+	}
+	// 基准点引用还有效吗(节点/路还在)。
+	function lotRefsValid(model, lot) { return !!lotAnchor(model, lot.a) && !!lotAnchor(model, lot.b); }
+
+	// 自动margin和边界信息。返回 {corners, ordered, directions:[{name, road(登记的那条)|null, roads(这条边跨的全部路), auto, margin, custom}]}
+	// 自动缩进=这条边上最宽那条路的半宽。
 	function describeLot(model, lot, roadPieces) {
 		const corners = lotCorners(model, lot);
 		if (!corners) return null;
 		const ordered = orderCorners(corners);
 		const directions = [];
 		for (let d = 0; d < 4; d++) {
-			const road = roadPieces ? boundaryRoadFor(model, ordered.edges[d], roadPieces, corners[0][2]) : null;
-			const auto = road ? ME.roadWidth(road) / 2 : 0;
+			const roads = (roadPieces ? boundaryChainFor(model, ordered.edges[d], roadPieces, corners[0][2]) : null) || [];
+			const road = frontRoadOf(model, lot, d, roads);
+			let auto = 0;
+			for (const r of roads) auto = Math.max(auto, ME.roadWidth(r) / 2);
 			const custom = lot.margin && lot.margin[d] !== null && lot.margin[d] !== undefined ? lot.margin[d] : null;
-			directions.push({ name: DIRECTION_NAMES[d], road, auto, margin: custom !== null ? custom : auto, custom });
+			directions.push({ name: DIRECTION_NAMES[d], road, roads, auto, margin: custom !== null ? custom : auto, custom });
 		}
 		return { corners, ordered, directions };
 	}
@@ -405,42 +518,70 @@
 	}
 
 	function exportLots(model, terrain, output, roadPieces, warnings) {
+		// 地块id→output.lots下标(不可枚举，不写进文件)：绿化区导出"每条边相邻的地块"时用；被跳过的地块没有下标。
+		Object.defineProperty(output, 'lotIndexById', { value: new Map(), enumerable: false, configurable: true });
 		for (const lot of model.lots) {
+			const ref = [['lot', lot.id]];
 			const info = describeLot(model, lot, roadPieces);
-			if (!info) { warnings.push(`地块${lot.id}的节点已不存在或深度为0，已跳过`); continue; }
+			if (!info) { W(warnings, ref, `地块${lot.id}的节点已不存在或深度为0，已跳过`); continue; }
 			const boundary = {};
 			const margin = [];
+			let cx = 0, cy = 0;
+			for (const c of info.corners) { cx += c[0] / 4; cy += c[1] / 4; }
 			for (let d = 0; d < 4; d++) {
 				const dir = info.directions[d];
 				margin.push(dir.margin);
 				if (dir.road) boundary[String(d)] = roadPieces.get(dir.road.id)[0];
+				if (dir.roads.length > 1) {
+					// 一条边跨了几段路：宽度不一样时自动缩进按最宽的算，窄的那段前面会多留一条空地。
+					const widths = dir.roads.map((r) => ME.roadWidth(r));
+					if (Math.max(...widths) - Math.min(...widths) > 1e-6) W(warnings, ref.concat(dir.roads.map((r) => ['road', r.id])), `地块${lot.id}${dir.name}边跨的几段路宽度不一样，缩进按最宽的算`);
+					// 中间节点上不能有路伸进地块这一侧。
+					const e = info.ordered.edges[d], mx = (e[0][0] + e[1][0]) / 2, my = (e[0][1] + e[1][1]) / 2;
+					const inX = cx - mx, inY = cy - my, chainIds = new Set(dir.roads.map((r) => r.id));
+					for (let k = 0; k + 1 < dir.roads.length; k++) {
+						const r0 = dir.roads[k], r1 = dir.roads[k + 1];
+						const mid = r0.a === r1.a || r0.a === r1.b ? r0.a : r0.b;
+						const m = ME.nodeOf(model, mid);
+						for (const r of ME.roadsAt(model, mid)) {
+							if (chainIds.has(r.id)) continue;
+							const o = r.ctrl ? { x: r.ctrl[0], y: r.ctrl[1] } : ME.nodeOf(model, r.a === mid ? r.b : r.a);
+							if (o && (o.x - m.x) * inX + (o.y - m.y) * inY > 1e-6) W(warnings, [['lot', lot.id], ['road', r.id]], `地块${lot.id}${dir.name}边中间的节点${mid}上有路(路${r.id})伸进了地块`, [m.x, m.y]);
+						}
+					}
+				}
 			}
 			// 地块边长不能被margin吃光。
 			const [n0, n1, n2] = info.ordered.nodes;
 			const len1 = Math.hypot(n1[0] - n0[0], n1[1] - n0[1]), len2 = Math.hypot(n2[0] - n1[0], n2[1] - n1[1]);
 			if (len1 - margin[0] - margin[1] <= 0.05 || len2 - margin[2] - margin[3] <= 0.05) {
-				warnings.push(`地块${lot.id}的缩进把地块吃光了，已跳过`);
+				W(warnings, ref, `地块${lot.id}的缩进把地块吃光了，已跳过`);
 				continue;
 			}
 			// 游戏里地块(缩进后)任一条边小于MIN_LOT_EXTENT(30m)就直接不要：不按权重填建筑，预设也放不下。
 			const shortSide = Math.min(len1 - margin[0] - margin[1], len2 - margin[2] - margin[3]);
-			if (shortSide < MIN_LOT_EXTENT - 1e-6) warnings.push(`地块${lot.id}有一条边只有${(shortSide * 10).toFixed(1)}m(缩进后)，不到${MIN_LOT_EXTENT * 10}m，游戏里这块地不会放建筑`);
+			if (shortSide < MIN_LOT_EXTENT - 1e-6) W(warnings, ref, `地块${lot.id}有一条边只有${(shortSide * 10).toFixed(1)}m(缩进后)，不到${MIN_LOT_EXTENT * 10}m，游戏里这块地不会放建筑`);
 			const bad = lot.area === 'AREA_PLACEHOLDER' ? 0 : nonBuildableCount(terrain, info.corners);   // 占位分区不检查可建设性(允许放在非平地上)
-			if (bad > 0) warnings.push(`地块${lot.id}有${bad}个格子不是可建设区域(自身或3×3邻域内高度不平，或贴着地图边缘)，建筑会悬空或被埋进地里；可以用地形的"抹平"笔刷把地块下抹成同一高度`);
-			const na = ME.nodeOf(model, lot.a), nb = ME.nodeOf(model, lot.b);
-			if (Math.abs((na.z || 0) - (nb.z || 0)) > heightEps()) warnings.push(`地块${lot.id}的两个基准节点高度不一致(${na.z || 0} / ${nb.z || 0})，地块按平均高度放置`);
+			if (bad > 0) W(warnings, ref, `地块${lot.id}有${bad}个格子不是可建设区域(自身或3×3邻域内高度不平，或贴着地图边缘)，建筑会悬空或被埋进地里；可以用地形的"抹平"笔刷把地块下抹成同一高度`);
+			const na = lotAnchor(model, lot.a), nb = lotAnchor(model, lot.b);
+			if (Math.abs(na.z - nb.z) > heightEps()) W(warnings, ref, `地块${lot.id}的两个基准点高度不一致(${na.z} / ${nb.z})，地块按平均高度放置`);
+			// 四条边都没有沿着路：游戏里这块地上的建筑没有出入口(占位分区本来就可以不靠路)。
+			if (lot.area !== 'AREA_PLACEHOLDER' && info.directions.every((dd) => !dd.road)) W(warnings, ref, `地块${lot.id}没有任何一条边沿着路(边要整条落在直线的"平地"或"地形贴合路面"路上，而且和地块等高)，游戏里这块地上的建筑接不到路`);
 			output.lots.push({
 				corners: info.corners.map((c) => [c[0], c[1], c[2]]),
 				margin, boundary, area: lot.area,
 			});
+			output.lotIndexById.set(lot.id, output.lots.length - 1);
 			const replay = (lot.presets && lot.presets.length) ? replayPresets(model, lot, roadPieces) : null;
 			if (replay) {
 				output.presets = output.presets || [];
 				lot.presets.forEach((p, i) => {
-					const step = replay.steps[i];
-					if (!step.placed) { warnings.push(`地块${lot.id}的预设${p.id}无效：${step.error}，已跳过`); return; }
-					if (!p.modId) warnings.push(`地块${lot.id}的预设${p.id}还没有填id(游戏里会按这块地的分区权重随机放一栋建筑；占位分区则只占位)`);
-					output.presets.push({ lot: output.lots.length - 1, id: p.modId || '', direction: p.dir, rect: [p.x0, p.x1, p.y0, p.y1] });
+					const step = replay.steps[i], pref = [['preset', p.id], ['lot', lot.id]];
+					if (!step.placed) { W(warnings, pref, `地块${lot.id}的预设${p.id}无效：${step.error}，已跳过`); return; }
+					if (!p.modId) W(warnings, pref, `地块${lot.id}的预设${p.id}还没有填id(游戏里会按这块地的分区权重随机放一栋建筑；占位分区则只占位)`);
+					const entry = { lot: output.lots.length - 1, id: p.modId || '', direction: p.dir, rect: [p.x0, p.x1, p.y0, p.y1] };
+					if (p.name) entry.name = p.name;   // 给玩家看的名字(车站名)
+					output.presets.push(entry);
 					// presetId→output.presets下标，给transit导出用(不可枚举，不会写进文件)
 					if (!output.presetIndexById) Object.defineProperty(output, 'presetIndexById', { value: new Map(), enumerable: false });
 					output.presetIndexById.set(p.id, output.presets.length - 1);
@@ -452,10 +593,19 @@
 	ME.AREAS = AREAS;
 	ME.DIRECTION_NAMES = DIRECTION_NAMES;
 	ME.lotCorners = lotCorners;
+	ME.lotAnchor = lotAnchor;
+	ME.isLotRoadRef = isRoadRef;
+	ME.sameLotRef = sameRef;
+	ME.coverChain = coverChain;
+	ME.remapLotAnchors = remapLotAnchors;
+	ME.releaseLotAnchors = releaseLotAnchors;
+	ME.lotRefsValid = lotRefsValid;
 	ME.lotZ = lotZ;
 	ME.orderCorners = orderCorners;
 	ME.addLot = addLot;
 	ME.describeLot = describeLot;
+	ME.boundaryChainFor = boundaryChainFor;
+	ME.boundaryRoadFor = boundaryRoadFor;
 	ME.insetCorners = insetCorners;
 	ME.nonBuildableCount = nonBuildableCount;
 	ME.lotBaseRoadCheck = lotBaseRoadCheck;

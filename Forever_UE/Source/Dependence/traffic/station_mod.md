@@ -33,3 +33,7 @@
 
 - 依赖：`Dependence/map/geometry.h`（`PointParams`/`Road`）。
 - 被谁依赖：`Core/traffic/station.h`、`traffic.cpp`、`route_mod.h`（`TrackSegment`）、`Basic/traffic/station_*.h`。
+
+## 贴路站点的显示名(2026-12-21)
+
+`RoadStationRequest::display`：给玩家看的站名，可空、不要求唯一。`name` 仍然是 Core 里的唯一键(线路靠它找站)。Core 存进 `Station`，`Station::GetDisplayName()` 在 display 为空时退回 name。

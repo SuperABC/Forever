@@ -1,7 +1,9 @@
 // 路网路线(公交)：公交站点放在路网某条路的某一侧，一串站首尾相接成一条环线。纯逻辑，无DOM。
 //
+// 依赖 model.js、roadnet.js、transit.js。
 // 模型(挂在 model.transit.roadLines，id与路网共用 model.nextId)：
-//   roadLines: [{id, route:'route_bus', stops:[{id, road:路id, t:路上Bezier参数, side:0|1, station:'station_bus'}]}]
+//   roadLines: [{id, route:'route_bus', name?, stops:[{id, road:路id, t:路上Bezier参数, side:0|1, station:'station_bus', name?}]}]
+//   name=给玩家看的线路名/站名(可空，空=游戏自动起名)。
 //   side0 = 沿 a→b 的右手边(横向偏移方向(-fy,fx)，行车方向 a→b，对应 lanes[0..2])；side1 = 另一侧(b→a，lanes[3..5])。
 //   环首尾隐含相接(最后一站→第一站)，不存重复项。
 // 导出(output.transit.roadLines)见 Source/Basic/map/roadnet_file.md：
@@ -17,6 +19,7 @@
 	const MIN_STOP_GAP = 1e-3; // 同一路侧上两站的t至少差这么多
 
 	const lines = (model) => { const t = ME.ensureTransit(model); if (!t.roadLines) t.roadLines = []; return t.roadLines; };
+	const W = ME.W;
 	const lineOf = (model, id) => lines(model).find((l) => l.id === id);
 	function stopOf(model, id) {
 		for (const line of lines(model)) {
@@ -52,7 +55,8 @@
 		const pad = maxDist === undefined ? SNAP_PAD : maxDist;
 		let best = null;
 		for (const road of model.roads) {
-			const hw = ME.roadWidth(road) / 2;
+			const hw = ME.roadWidth(road) / 2, g = ME.roadGeom(model, road), r = hw + pad;
+			if (!g || x < g.x0 - r || x > g.x1 + r || y < g.y0 - r || y > g.y1 + r) continue;
 			const hit = ME.nearestOnRoad(model, road, x, y);
 			if (hit.dist > hw + pad) continue;
 			if (!best || hit.dist < best.hit.dist) best = { road, hit };
@@ -172,6 +176,49 @@
 		hit.line.stops.splice(hit.index, 1);
 		if (hit.line.stops.length < 2) deleteBusLine(model, hit.line.id);
 	}
+	// 线上哪一段(站i→站i+1)的行车路线离(x,y)最近：{index, dist}；paths=linePaths的结果(可省，省了现算)。没有通的段返回null。
+	function nearestHop(model, line, x, y, paths) {
+		const hops = paths || linePaths(model, line);
+		let best = null;
+		hops.forEach((hop, index) => {
+			if (!hop) return;
+			for (let i = 0; i + 1 < hop.pts.length; i++) {
+				const a = hop.pts[i], b = hop.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+				const f = l2 > 1e-12 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
+				const d = Math.hypot(x - (a[0] + dx * f), y - (a[1] + dy * f));
+				if (!best || d < best.dist) best = { index, dist: d };
+			}
+		});
+		return best;
+	}
+	// 在线line的第index站之后插入一个站(at={road,t,side}，一般是busSnap的结果)：前一站→新站、新站→后一站都要开得通。返回 {stop}|{error}。
+	function insertBusStop(model, lineId, index, at, station) {
+		const line = lineOf(model, lineId);
+		if (!line) return { error: '公交线不存在' };
+		const n = line.stops.length, prev = line.stops[index], next = line.stops[(index + 1) % n];
+		if (!prev || !next) return { error: '位置不对' };
+		const stop = { id: 0, road: at.road, t: at.t, side: at.side, station: station || prev.station || BUS_STATION_IDS[0] };
+		const g = driveEdges(model);
+		if (!busPath(model, prev, stop, g)) return { error: '从上一站开不到这里，不能在这里加站' };
+		if (!busPath(model, stop, next, g)) return { error: '从这里开不到下一站，不能在这里加站' };
+		stop.id = model.nextId++;
+		line.stops.splice(index + 1, 0, stop);
+		return { stop };
+	}
+	// 把一个站挪到at={road,t,side}：前一站→它、它→后一站都要开得通，否则不动。返回 {stop}|{error}。
+	function moveBusStop(model, stopId, at) {
+		const hit = stopOf(model, stopId);
+		if (!hit) return { error: '站不存在' };
+		const road = ME.roadOf(model, at.road);
+		if (!road || !sideHasLane(road, at.side)) return { error: '这一侧没有车行道，不能放公交站' };
+		const n = hit.line.stops.length, prev = hit.line.stops[(hit.index + n - 1) % n], next = hit.line.stops[(hit.index + 1) % n];
+		const moved = { road: at.road, t: at.t, side: at.side };
+		const g = driveEdges(model);
+		if (!busPath(model, prev, moved, g)) return { error: '从上一站开不到这里' };
+		if (!busPath(model, moved, next, g)) return { error: '从这里开不到下一站' };
+		hit.stop.road = at.road; hit.stop.t = at.t; hit.stop.side = at.side;
+		return { stop: hit.stop };
+	}
 	// 路没了的站删掉，线不足2站的整条删。
 	function cleanupBusLines(model) {
 		const t = model.transit;
@@ -198,16 +245,20 @@
 			const stops = [];
 			for (const s of line.stops) {
 				const road = ME.roadOf(model, s.road);
-				if (!road) { warnings.push(`公交线${line.id}的一个站所在的路已不存在，该站已跳过`); continue; }
-				if (!sideHasLane(road, s.side)) { warnings.push(`公交线${line.id}的站${s.id}所在一侧没有车行道，该站已跳过`); continue; }
+				if (!road) { W(warnings, [['bline', line.id], ['bstop', s.id]], `公交线${line.id}的一个站所在的路已不存在，该站已跳过`); continue; }
+				if (!sideHasLane(road, s.side)) { W(warnings, [['bstop', s.id], ['bline', line.id]], `公交线${line.id}的站${s.id}所在一侧没有车行道，该站已跳过`); continue; }
 				const pieces = roadPieces ? roadPieces.get(road.id) : null;
-				if (!pieces || !pieces.length) { warnings.push(`公交线${line.id}的站${s.id}所在的路没有导出，该站已跳过`); continue; }
+				if (!pieces || !pieces.length) { W(warnings, [['bstop', s.id], ['bline', line.id]], `公交线${line.id}的站${s.id}所在的路没有导出，该站已跳过`); continue; }
 				const k = ME.pieceIndexAt(pieceRanges ? pieceRanges.get(road.id) : null, s.t);
 				const p = ME.evalQuad(ME.quadOf(model, road), s.t);
-				stops.push({ road: pieces[Math.min(k, pieces.length - 1)], x: p[0], y: p[1], side: s.side, station: s.station });
+				const entry = { road: pieces[Math.min(k, pieces.length - 1)], x: p[0], y: p[1], side: s.side, station: s.station };
+				if (s.name) entry.name = s.name;
+				stops.push(entry);
 			}
-			if (stops.length < 2) { warnings.push(`公交线${line.id}有效站不足2个，已跳过`); continue; }
-			out.push({ route: line.route || BUS_ROUTE_ID, stops });
+			if (stops.length < 2) { W(warnings, [['bline', line.id]], `公交线${line.id}有效站不足2个，已跳过`); continue; }
+			const entry = { route: line.route || BUS_ROUTE_ID, stops };
+			if (line.name) entry.name = line.name;
+			out.push(entry);
 		}
 		if (!out.length) return;
 		if (!output.transit) output.transit = { nodes: [], conns: [], loops: [] };
@@ -231,6 +282,9 @@
 	ME.deleteBusLine = deleteBusLine;
 	ME.deleteBusStop = deleteBusStop;
 	ME.cleanupBusLines = cleanupBusLines;
+	ME.busNearestHop = nearestHop;
+	ME.insertBusStop = insertBusStop;
+	ME.moveBusStop = moveBusStop;
 	ME.remapBusStops = remapBusStops;
 	ME.exportBusLines = exportBusLines;
 	if (typeof module !== 'undefined') module.exports = ME;

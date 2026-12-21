@@ -126,8 +126,10 @@ public:
 	virtual void AddExtern(const RouteExternNode& node) { externs.push_back(node); }
 	virtual void AddLink(const RouteLinkSpec& link) { links.push_back(link); }
 	virtual void AddLine(const std::vector<RouteLineEntry>& line) { lines.push_back(line); }
-	// 和lines一一对应：每条线路上跑几辆车。LayoutRoute里可选填；缺项或<=0时按1辆。车辆相位在一圈内均匀分布。
+	// 和lines一一对应：每条线路上跑几辆车。LayoutRoute里可选填；缺项或负数=1辆，0=这条线不投放载具。车辆相位在一圈内均匀分布。
 	std::vector<int> lineVehicleCounts;
+	// 和lines一一对应：每条线路给玩家看的名字。LayoutRoute里可选填；缺项或空串=没有名字。Core在Build时拷走并随存档保存。
+	std::vector<std::string> lineDisplays;
 	// BuildTrack的输出，宿主(Route::Build)读走：隧道口挖洞/抬升贴地/拆除请求。
 	std::vector<TerrainHatch> hatches;
 	std::vector<TerrainFitRequest> terrainFits;

@@ -170,6 +170,14 @@ public:
 
 	// 无析构
 	~Intersection();
+
+	// 这个路口放不放红绿灯。默认放：路口交通只给连着多于两条路的路口建信号表(Core/traffic/junction.md)，
+	// roadnet mod可以用SetSignal(false)关掉个别路口(roadnet_file读output.nodes[].signal)。随路网存档。
+	bool HasSignal() const;
+	void SetSignal(bool enabled);
+
+private:
+	bool signal = true;
 };
 
 // 车道分裂/开口标记,挂在Road自身。产出方:Map::AddRoadAccessNode(断开导航图车道并选中车道)、

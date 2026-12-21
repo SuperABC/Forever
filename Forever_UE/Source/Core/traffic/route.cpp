@@ -101,7 +101,7 @@ bool Route::UsesRoadnet() const { return mod && mod->useRoadnet; }
 bool Route::ShouldInstantiate() const { return mod && mod->instantiate; }
 float Route::GetTrackWidth() const { return mod ? mod->trackWidth : 0.f; }
 int Route::GetLineVehicleCount(size_t lineIndex) const {
-	if (lineIndex < lines.size() && lines[lineIndex].vehicleCount > 0) return lines[lineIndex].vehicleCount;
+	if (lineIndex < lines.size() && lines[lineIndex].vehicleCount >= 0) return lines[lineIndex].vehicleCount;   // 0=不投放
 	return 1;
 }
 
@@ -140,6 +140,7 @@ void Route::Build(Map* map, const vector<Station*>& stations) {
 	auto [mapSizeX, mapSizeY] = map->GetSize();
 	MOD_CALL(mod, mod->SetManualTransit(&map->GetTransit())); // 编辑器手工线路(--skip的mod用)，指向Map/Roadnet拥有的数据，Build结束后撤掉
 	MOD_CALL(mod, mod->LayoutRoute(infos, mapSizeX, mapSizeY));
+	lineDisplays.assign(mod->lineDisplays.begin(), mod->lineDisplays.end()); // 只读地拷到Core自己的堆上
 
 	// instantiate线路：让mod按地形把每条link的几何改成最终形状(过山抬升/挖隧道)，请求转发给
 	// Map——和Map::InitRoadnet对路网的做法一致，所以Traffic必须在地形网格生成之前构建。读档不走这里
@@ -541,7 +542,8 @@ void Route::Assemble(Map* map) {
 			}
 			if (!valid) continue;
 			FinalizeLine(line);
-			line.vehicleCount = modLineIdx < mod->lineVehicleCounts.size() ? mod->lineVehicleCounts[modLineIdx] : 0;
+			line.vehicleCount = modLineIdx < mod->lineVehicleCounts.size() ? mod->lineVehicleCounts[modLineIdx] : -1;
+			if (modLineIdx < lineDisplays.size()) line.display = lineDisplays[modLineIdx];
 			lines.push_back(std::move(line));
 		}
 		return;
@@ -643,7 +645,8 @@ void Route::Assemble(Map* map) {
 			debugf(DebugLevel::Warning, "Route::Assemble: 线路%s的一条线路在寻路图里不可达(没有停靠位或站间连线不通)，整条线路丢弃。\n", name.c_str());
 			continue;
 		}
-		line.vehicleCount = modLineIdx < mod->lineVehicleCounts.size() ? mod->lineVehicleCounts[modLineIdx] : 0;
+		line.vehicleCount = modLineIdx < mod->lineVehicleCounts.size() ? mod->lineVehicleCounts[modLineIdx] : -1;
+		if (modLineIdx < lineDisplays.size()) line.display = lineDisplays[modLineIdx];
 		lines.push_back(std::move(line));
 	}
 }

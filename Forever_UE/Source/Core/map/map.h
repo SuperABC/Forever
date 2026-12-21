@@ -215,12 +215,15 @@ public:
 		std::unordered_map<int, Road*> boundaryRoads;
 		int direction = 0;
 		int outputIndex = -1;          // Roadnet::Preset::outputIndex，落地后登记进presetOfBuilding
+		std::string name;              // Roadnet::Preset::name，落地后登记进presetNameOfBuilding
 		AREA_TYPE area = AREA_NONE;    // 顶层lot的分区：id落空时按它的权重随机退化(PickRandomBuildingId)
 	};
 	std::string PickRandomBuildingId(AREA_TYPE area);
 	std::vector<PlacedPreset> pendingBuildingPresets;
 	// 预设落地成功的建筑 -> 预设在.roadnet output.presets里的原下标。线路环按它找到站(Route::Build填RouteStationInfo::presetIndex)。不存档(读档不重新Build线路)。
 	std::unordered_map<const Building*, int> presetOfBuilding;
+	// 预设落地成功的建筑 -> 预设的显示名(编辑器里起的，没起名的不登记)。Traffic::InitStations拿它当站点显示名。不存档(站点显示名自己存)。
+	std::unordered_map<const Building*, std::string> presetNameOfBuilding;
 	void PlacePresets();
 	bool CreateZoneAt(const std::string& id, Lot* lot, const Quad& placedQuad, const std::unordered_map<int, Road*>& boundaryRoads, int direction);
 	bool CreateBuildingAt(const std::string& id, Lot* lot, Lot* adaptiveParent, const Quad& placedQuad, const std::unordered_map<int, Road*>& boundaryRoads, int direction, Building** created = nullptr);
@@ -236,6 +239,11 @@ public:
 	// 通过检查的圆接入行人导航图。必须在InitBuildings()之后(接路要用FlushPendingBuildingRoadAccess的断开顺序)、
 	// InitVegetation()之前，详见map.md"InitGreens"。
 	void InitGreens();
+
+	// 绿化区地面(见green.md"地面")：把绿化区多边形剖分成三角形，只留可建设格子上的部分，每块取所在格子的高度(地图单位；
+	// UE再加20cm)。xyz=顶点(x,y,z三个一组)，tris=三角形顶点下标(三个一组，有符号面积>0，和规整后的多边形同向)。
+	// 绿化区不铺地面(GetGroundMaterialPath()为空)或剖分失败时两个都清空。结果不进存档，读档后现算。
+	void BuildGreenGround(const Green* green, std::vector<float>& xyz, std::vector<int>& tris) const;
 
 	// 植被是最后一个阶段，必须在InitBuildings()之后(行道树要避开Road::GetOpenings)：路网/building/zone各自展开树请求，
 	// 过滤规则见CanPlaceTree，详见vegetation.md。
@@ -340,6 +348,8 @@ public:
 	const TransitData& GetTransit() const;
 	// 该建筑是不是路网预设放出来的：是返回预设在output.presets里的原下标，否则-1。
 	int GetPresetIndexOfBuilding(const Building* building) const;
+	// 这栋建筑如果是路网预设放的、且预设起了名字，返回那个名字，否则空串。
+	const std::string& GetPresetNameOfBuilding(const Building* building) const;
 
 	// 车行/行人导航图只读访问，供Forever层可视化/未来Traffic域寻路使用。key/邻接id都是锚点
 	// Node::GetId()，锚点本身的坐标通过GetNavAnchorNodes()（路口/车道分裂新增锚点）+
@@ -386,6 +396,20 @@ public:
 		float worldX = 0.f, worldY = 0.f, worldZ = 0.f;
 	};
 	bool GetLaneSegmentAt(Road* road, float x, float y, float dirX, float dirY, LaneSegment& out) const;
+
+	// 地块/建筑/园区的每条边只登记一条边界路(host)，但那条边可能跨了几段首尾相连、共线的直路(中间隔着路网节点，
+	// 比如对面有岔路的T口把路拆成两段)。点(px,py)沿host方向的投影落在host范围之外时，说明它正对着的是另一段：
+	// 在路网里找和host共线、同高、范围盖住这个投影的直路，返回它；找不到(或host本来就对)返回host。host是曲线时不处理。
+	// 建筑/园区/车站接路(入口位置、路缘开口、行道树路灯避让)都先过这一步，否则投影会被夹到host的端点上。见map.md"边界路跨多段"。
+	Road* ResolveFrontageRoad(Road* host, float px, float py) const;
+
+	// 绿化区每条边的材质段(见green.md"边的材质段")：edgeLots[i]=边i相邻的地块(nullptr=没有，可以整个为空)。
+	// 地块里中心落在地块内的园区、不属于园区的建筑是候选，园区内部的建筑贴着园区边界时盖过园区那一段；候选quad的某条边和绿化边
+	// 平行、两端离绿化边所在直线都不超过0.1(1m)，就把它在绿化边上的投影记成一段，材质=那栋楼/园区的GetGapMaterialPath()。
+	// 没盖到的部分是空串。longest=所有边上段长加起来最长的非空材质(并列取先出现的，没有=空串)，
+	// longestRotation=贡献这种材质最多的那栋楼/园区的GetRotation()(地面纹理按它对齐)。xy是已规整的多边形。
+	void ComputeGreenEdgeGaps(const std::vector<float>& xy, const std::vector<Lot*>& edgeLots,
+		std::vector<std::vector<GreenGapSegment>>& edgeGaps, std::string& longest, float& longestRotation) const;
 
 	// 车辆/行人导航测试用，详见map.md"路径规划"
 	struct NavPoint { float x = 0.f, y = 0.f, z = 0.f; };

@@ -26,3 +26,7 @@
 
 - 依赖：`Core/map/building.h`、`Core/map/map.h`、`traffic/station_mod.h`/`station_factory.h`。
 - 被谁依赖：`Core/traffic/route.cpp`（读端口、调 `EnsureRoadLink`）、`traffic.cpp`（创建站点）、`traffic.cpp`、UE 侧调试绘制。
+
+## 显示名(2026-12-21)
+
+`display`(给玩家看的名字，可空)：`GetDisplayName()` = display 非空用它，否则退回 `GetName()`；`GetCustomName()` 返回 display 本身。来源：贴路站 = `RoadStationRequest::display`(station_bus 的手动站填编辑器里的站名)，挂在建筑上的站 = 那栋建筑的预设名(`Map::GetPresetNameOfBuilding`)。随站点存档(名字后面、种类字节之后)。`GetName()` 仍是唯一键，线路靠它找站，不要拿显示名当键。

@@ -35,7 +35,7 @@ Core 对站/线的类型完全不关心，也不计算任何连线几何：几�
 
 - `Update(elapsedSeconds)` 是纯函数式（`elapsedSeconds` 是 `double`，对 `period` 取模之后的一圈内时间才转 `float`）：每辆车 `localTime = (elapsedSeconds + 均匀相位 + phaseAdjust) mod period`，逐 run 累减"行驶耗时+停靠耗时"，落在行驶区间用 `EvaluateRun`，落在停靠区间停在该 run 终点（`SetPitch(0)`），停靠事件报 `run.toStation`。俯仰角只在行驶时、instantiate 或 `tiltAlongPath` 的线路才非零。
 - 停站/离站边沿检测：和 `lastStopStation` 比较，在→不在=leaving，不在→在=entering，A→B=先 A leaving 再 B entering；`ConsumeStopEvents()` 取走；读档后 `SilenceInitialStopEvents()` 让第一次 Update 只记状态不发事件。Core 不碰 script，由 `AForeverFrameworkActor::Tick` 转发为 `enter_stop`/`leave_stop`。
-- **每条线路的车辆数**：`RouteLine::vehicleCount`(`Assemble` 从 `mod->lineVehicleCounts[线路下标]` 填，没给就是 0)；`GetLineVehicleCount(lineIdx)` 取它，<=0 按 1 辆。`Traffic::InitTransitVehicles` 按它给每条线路创建车。不存档(读档时车辆按名字恢复)。
+- **每条线路的车辆数**：`RouteLine::vehicleCount`(`Assemble` 从 `mod->lineVehicleCounts[线路下标]` 填，没给就是 -1)；`GetLineVehicleCount(lineIdx)` 取它：负数(mod 没指定)按 1 辆，**0 = 这条线不投放载具**(2026-12-21，编辑器里线路环的"计划车辆数"填 0)。`Traffic::InitTransitVehicles` 按它给每条线路创建车。不存档(读档时车辆按名字恢复)。
 - `Vehicle::IsPhysicsDriven()` 为真时 `Update` 跳过该车，时刻表相位照常累计。
 
 **多节车厢**(2026-12-18)：车型有`transitCars`时，每节(含车头)的前后两端都落在线路上，车身是两端之间的弦(2026-12-20，以前是中心落在线路上、朝向取切线，弯道上两端会甩出轨道)。`DriveVehicle`按车头中心在整条线路(一圈，runs首尾相接)上的弧长，从车头前端往后每隔`transitCarSpacing`用`EvaluateLineArc`取一个端点，上一节的后端就是下一节的前端(N节取N+1个点；跨run接缝、绕回一圈起点都行)；中心=两端中点，朝向/俯仰=弦的方向(俯仰规则同单节车)，车头写`SetTransform`、后面的写`Vehicle::SetCarPose`。两端重合(原路折回)时退回中点的切线。试过"朝向取切线、中心按曲率横移"，接缝和端头掉头处曲率突变，车厢会横跳，弃用。`CoreTest --suite transit`逐节核对。停站时车头停在停靠位，后面的车厢在进站那一段上。
@@ -70,3 +70,7 @@ mod 在 `BuildTrack` 里用 `AddPier(mesh, chains, defaultSpacing, minSpacing, r
 ## 手动线路（2026-11-23）
 
 `Route::Build` 在 `LayoutRoute` 之前把 `map->GetTransit()` 通过 `RouteMod::SetManualTransit` 交给 mod（只读指针），`BuildTrack` 之后清空；每个 `RouteStationInfo` 带 `presetIndex`（`Map::GetPresetIndexOfBuilding(station->GetBuilding())`，非预设建筑=-1）。mod 带 `--skip` 时据此从线路环找站，规划见 `route_mod.md`"手动线路"。Core 自己的规划/寻路没有新逻辑：extern 途经点、停靠、站穿过不停（`EDGE_THROUGH`）原本就支持，`transit` 套件（CoreTest）覆盖了火车的这条路径。
+
+## 线路显示名(2026-12-21)
+
+`Route::lineDisplays`(和 `mod->lines` 一一对应)：`Build` 在 `LayoutRoute` 之后从 `mod->lineDisplays` 拷到 Core 自己的堆上，`Assemble` 填进 `RouteLine::display`。存档时跟在每条线路的条目后面写一个字符串，读档直接读回(不经过 mod)。

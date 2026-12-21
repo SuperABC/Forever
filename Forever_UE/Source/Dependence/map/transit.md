@@ -18,3 +18,8 @@
 ## 依赖关系
 
 无（只用 `<array>`/`<string>`/`<vector>`）。被 `roadnet_mod.h`、`route_mod.h` 包含；用法见 `route_mod.md`"手动线路"。
+
+## 显示名和计划车辆数(2026-12-21)
+
+- `Loop::name`、`RoadLine::name`、`RoadStop::name`：编辑器里起的名字，给玩家看的，可空、不要求唯一。route/station mod 在手动布局(`--skip`)里把它们填进 `RouteMod::lineDisplays`、`RoadStationRequest::display`；Core 里站点和线路的唯一键(`Station::GetName`、线路下标)不受影响。
+- `Loop::vehicles`：计划车辆数。0=这条线不投放载具；负数(默认 -1)=没填，用 route mod 自己的默认。route_train/route_air 的手动布局按它填 `lineVehicleCounts`。

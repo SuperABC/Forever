@@ -83,6 +83,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> junctionMesh;
 
+	// 架空(桥上)的路口：单独一张、照常投影；贴地的在junctionMesh里，不投影。
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> junctionElevatedMesh;
+
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> junctionMaterial;
 

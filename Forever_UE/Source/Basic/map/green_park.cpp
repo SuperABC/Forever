@@ -1,5 +1,6 @@
 #include "green_park.h"
 
+#include "building_style.h"
 #include "plant_style.h"
 
 #include <algorithm>
@@ -25,6 +26,10 @@ const char* ParkGreen::GetName() {
 }
 
 void ParkGreen::LayoutGreen() {
+	// 地面：跟着相邻建筑的楼体空隙材质铺(Core取最长的那种)，四周没有建筑时铺草地。
+	addGround = true;
+	defaultGroundMaterial = building_style::Material("Grass");
+
 	// 只放一个活动圆：多边形能容纳的最大圆。
 	float cx, cy, r;
 	if (FindLargestCircle(cx, cy, r)) AddCircle(cx, cy, r * PARK_CIRCLE_SCALE);

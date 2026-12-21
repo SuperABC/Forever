@@ -219,6 +219,8 @@ void UForeverZoneFrameworkComponent::BuildGround(const Zone& zone) {
 	UProceduralMeshComponent* comp = NewObject<UProceduralMeshComponent>(owner, NAME_None, RF_Transient);
 	comp->SetupAttachment(owner->GetRootComponent());
 	comp->SetMobility(EComponentMobility::Static);
+	// 不投影：贴地的薄片影子看不见，程序网格又不是Nanite，投影会走虚拟阴影的非Nanite路径。
+	comp->SetCastShadow(false);
 	comp->bUseAsyncCooking = false;
 	TArray<FVector> normals;
 	normals.Init(FVector::UpVector, vertices.Num());

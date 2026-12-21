@@ -2,13 +2,7 @@
 // 输出 transit.terrain / transit.roadnet，供 CoreTest 的 transit 套件(见 Source/Test/README.md)读取；同时校验导出里的下标/停站。
 const fs = require('fs');
 const path = require('path');
-require('../js/terrain.js');
-require('../js/io.js');
-require('../js/roadnet.js');
-require('../js/lots.js');
-require('../js/greens.js');
-require('../js/transit.js');
-const ME = globalThis.ME;
+const ME = require('../core');
 const outDir = process.argv[2] || path.join(__dirname, '..', 'samples');
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -39,11 +33,13 @@ const loop = ME.addTLoop(m, [{ kind: 'preset', ref: s1.id }, { kind: 'node', ref
 if (loop.error) throw new Error(loop.error);
 ME.setLoopStop(m, loop.loop.id, 0, true);
 ME.setLoopStop(m, loop.loop.id, 3, true);
+loop.loop.name = 'Loop A'; loop.loop.vehicles = 2;   // 线路显示名、计划车辆数(CoreTest 的 transit 套件查这两个值)
+s1.name = 'Central';                                  // 车站预设的名字 = 游戏里这个站的显示名；s2 不起名
 
 const { output, warnings } = ME.exportRoadnet(m, t);
 if (warnings.length) console.log('warnings:', warnings);
 const tr = output.transit;
-if (!tr || tr.conns.length !== 2 || tr.loops.length !== 1 || tr.loops[0].items.length !== 4) throw new Error('transit导出不对: ' + JSON.stringify(tr));
+if (!tr || tr.conns.length !== 2 || tr.loops.length !== 1 || tr.loops[0].items.length !== 4 || tr.loops[0].name !== 'Loop A' || tr.loops[0].vehicles !== 2) throw new Error('transit导出不对: ' + JSON.stringify(tr));
 fs.writeFileSync(path.join(outDir, 'transit.terrain'), Buffer.from(ME.writeTerrain(t)));
 fs.writeFileSync(path.join(outDir, 'transit.roadnet'), ME.writeRoadnet(m, output));
 console.log('transit', JSON.stringify(tr));
@@ -80,6 +76,7 @@ console.log('transit', JSON.stringify(tr));
 	if (lp.error) throw new Error(lp.error);
 	ME.setLoopStop(b.m, lp.loop.id, 0, true);
 	ME.setLoopStop(b.m, lp.loop.id, 2, true);
+	lp.loop.vehicles = 0;   // 计划 0 辆：线路照常规划，但游戏里不投放载具
 	const exported = ME.exportRoadnet(b.m, b.t);
 	if (exported.warnings.length) console.log('warnings(hub):', exported.warnings);
 	fs.writeFileSync(path.join(outDir, 'transit_hub.terrain'), Buffer.from(ME.writeTerrain(b.t)));
@@ -91,10 +88,11 @@ console.log('transit', JSON.stringify(tr));
 // 游戏里station_bus按这些站摆放(避开路面开口)，route_bus --skip连成线。
 {
 	const b = baseModel();
-	require('../js/busline.js');
+	
 	const roads = b.m.roads.slice(0, 4);
 	const r = ME.addBusLine(b.m, roads.map((road) => ({ road: road.id, t: 0.5, side: 0 })));
 	if (r.error) throw new Error(r.error);
+	r.line.name = 'Bus 1'; r.line.stops[0].name = 'North Gate';   // 线路和第一个站起名，其余站不起名
 	const exported = ME.exportRoadnet(b.m, b.t);
 	if (exported.warnings.length) console.log('warnings(bus):', exported.warnings);
 	const rl = exported.output.transit.roadLines;

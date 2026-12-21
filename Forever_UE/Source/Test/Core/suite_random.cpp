@@ -302,9 +302,12 @@ SuiteBody FindSuiteBody(const std::string& name) {
 	if (name == "green") return GreenSuiteBody;
 	if (name == "presets") return PresetsSuiteBody;
 	if (name == "plateau") return PlateauSuiteBody;
+	if (name == "frontage") return FrontageSuiteBody;
+	if (name == "green_ground") return GreenGroundSuiteBody;
 	if (name == "polit") return PolitSuiteBody;
 	if (name == "transit") return TransitSuiteBody;
-	if (name == "transit_twice" || name == "transit_hub") return TransitTwiceSuiteBody;
+	if (name == "transit_twice") return TransitTwiceSuiteBody;
+	if (name == "transit_hub") return TransitHubSuiteBody;
 	if (name == "transit_bus") return TransitBusSuiteBody;
 	if (name == "unload") return UnloadSuiteBody;
 	if (name == "fault") return FaultSuiteBody;

@@ -37,6 +37,10 @@ void GreenMod::Layout(const GreenShape& shape) {
 	maxX = shape.maxX;
 	maxY = shape.maxY;
 	linked = shape.linked;
+	edgeGaps = shape.edgeGaps;
+	longestGap = shape.longestGap;
+	addGround = false;
+	defaultGroundMaterial.clear();
 	circles.clear();
 	decorations.clear();
 	trees = TreeRequests();

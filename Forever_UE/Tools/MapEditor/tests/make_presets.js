@@ -2,11 +2,7 @@
 // 输出 presets.terrain / presets.roadnet / presets_expect.json(编辑器模拟器算出的期望：每个预设放置后的世界坐标矩形)，供 CoreTest 的 presets 套件对照。
 const fs = require('fs');
 const path = require('path');
-require('../js/terrain.js');
-require('../js/io.js');
-require('../js/roadnet.js');
-require('../js/lots.js');
-const ME = globalThis.ME;
+const ME = require('../core');
 const outDir = process.argv[2] || path.join(__dirname, '..', 'samples');
 fs.mkdirSync(outDir, { recursive: true });
 

@@ -98,6 +98,7 @@ Station::~Station() {
 bool Station::IsValid() const { return mod != nullptr; }
 
 const string& Station::GetName() const { return name; }
+const string& Station::GetDisplayName() const { return display.empty() ? name : display; }
 
 const string& Station::GetStationType() const {
 	static const string empty;
@@ -132,6 +133,7 @@ const StationRoadLink* Station::EnsureRoadLink(Map* map, int stopIndex) {
 	if (!road) return nullptr;
 
 	const StationPort& port = stops[stopIndex];
+	if (building) road = map->ResolveFrontageRoad(road, port.x, port.y); // 建筑那条边跨几段共线的路时，换到停靠位正对着的那一段
 	Map::LaneSegment segment;
 	if (!map->GetLaneSegmentAt(road, port.x, port.y, port.dirX, port.dirY, segment)) {
 		return nullptr;

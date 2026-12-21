@@ -1,6 +1,6 @@
 {
 	"source": {
-		"version": 2,
+		"version": 3,
 		"mapW": 256,
 		"mapH": 256,
 		"nodes": [
@@ -154,7 +154,8 @@
 						"x0": 0,
 						"x1": 10,
 						"y0": 0,
-						"y1": 10
+						"y1": 10,
+						"name": "Central"
 					},
 					{
 						"id": 13,
@@ -234,7 +235,9 @@
 							"ref": 13,
 							"stop": true
 						}
-					]
+					],
+					"name": "Loop A",
+					"vehicles": 2
 				}
 			],
 			"roadLines": []
@@ -421,7 +424,8 @@
 					10,
 					0,
 					10
-				]
+				],
+				"name": "Central"
 			},
 			{
 				"lot": 0,
@@ -524,7 +528,9 @@
 							"preset": 1,
 							"stop": true
 						}
-					]
+					],
+					"name": "Loop A",
+					"vehicles": 2
 				}
 			]
 		}

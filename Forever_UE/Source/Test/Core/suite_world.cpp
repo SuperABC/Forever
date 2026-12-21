@@ -725,8 +725,8 @@ namespace {
 			const int id = junction->GetNode()->GetId();
 			const auto& approaches = junction->GetApproaches();
 			const string where = "junction " + to_string(id);
-			if (approaches.size() <= 2) {
-				if (traffic.HasSignal(id)) fail(where + " has a signal with only " + to_string(approaches.size()) + " roads");
+			if (approaches.size() <= 2 || !junction->GetNode()->HasSignal()) {
+				if (traffic.HasSignal(id)) fail(where + (approaches.size() <= 2 ? " has a signal with only " + to_string(approaches.size()) + " roads" : " has a signal although the roadnet switched it off"));
 				continue;
 			}
 			const vector<int>* groups = traffic.GetSignalGroups(id);
@@ -828,6 +828,24 @@ namespace {
 		if (!firstCollision.empty()) run.Note(firstCollision);
 		if (signalJunctions > 0 && crosswalkChecks == 0) fail("no crosswalk found at any signal junction");
 		run.Check(bad == 0, "junctions with more than two roads get signal groups that pair the straightest roads and cover every inbound road", firstBad);
+		// 路网可以关掉个别路口的红绿灯(Intersection::SetSignal(false)，编辑器里的"红绿灯"复选框)：关掉的路口没有信号表、激活也没有灯，其它路口不受影响。
+		for (const RoadJunction* junction : world.map->GetJunctions()) {
+			if (!junction || !junction->GetNode() || junction->GetApproaches().size() <= 2 || !junction->GetNode()->HasSignal()) continue;
+			Intersection* node = junction->GetNode();
+			const int id = node->GetId();
+			node->SetSignal(false);
+			JunctionTraffic off;
+			off.BuildFromMap(*world.map);
+			off.SetSignalActive(id, true, 0.0);
+			bool lit = false;
+			for (size_t i = 0; i < junction->GetApproaches().size(); i++) if (off.GetSignal(id, static_cast<int>(i), 1.0) != JunctionTraffic::Signal::None) lit = true;
+			size_t others = 0;
+			for (const RoadJunction* other : world.map->GetJunctions()) if (other && other->GetNode() && other != junction && off.HasSignal(other->GetNode()->GetId())) others++;
+			node->SetSignal(true);
+			run.Check(!off.HasSignal(id) && !lit && others + 1 == signalJunctions, "a junction whose signal is switched off by the roadnet has no signal table; the others keep theirs",
+				"junction " + to_string(id) + " hasSignal=" + to_string(off.HasSignal(id)) + " lit=" + to_string(lit) + " others=" + to_string(others) + "/" + to_string(signalJunctions));
+			break;
+		}
 		if (signalJunctions == 0) run.Note("no junction with more than two roads in this seed's world, signal grouping not exercised");
 	}
 

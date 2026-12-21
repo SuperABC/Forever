@@ -2,12 +2,7 @@
 // 建线校验(含最后一站→第一站)、路被切开后站重挂、删路清理、导出road下标/警告、存读往返。
 'use strict';
 const assert = require('assert');
-require('../js/io.js');
-require('../js/roadnet.js');
-require('../js/lots.js');
-require('../js/greens.js');
-require('../js/transit.js');
-const ME = require('../js/busline.js');
+const ME = require('../core');
 
 const TWO_WAY = ME.LANE_PRESETS[0].lanes;      // 双向2车道
 const ONE_AB = [2, 0, 1, 0, 0, 1];             // 单向 a→b

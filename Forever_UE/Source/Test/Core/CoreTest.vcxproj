@@ -111,6 +111,9 @@
     <ClCompile Include="suite_route.cpp" />
     <ClCompile Include="suite_green.cpp" />
     <ClCompile Include="suite_plateau.cpp" />
+    <ClCompile Include="suite_frontage.cpp" />
+    <ClCompile Include="suite_green_ground.cpp" />
+    <ClCompile Include="suite_polygon.cpp" />
     <ClCompile Include="suite_unload.cpp" />
     <ClCompile Include="suite_terrain.cpp" />
     <ClCompile Include="suite_fault.cpp" />

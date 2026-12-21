@@ -2,12 +2,7 @@
 // 用来验证游戏侧 terrain_file / roadnet_file 能读(RoadnetViz/CoreTest)。输出 demo.terrain 和 demo.roadnet。
 const fs = require('fs');
 const path = require('path');
-require('../js/terrain.js');
-require('../js/io.js');
-require('../js/roadnet.js');
-require('../js/lots.js');
-require('../js/greens.js');
-const ME = globalThis.ME;
+const ME = require('../core');
 
 const outDir = process.argv[2] || path.join(__dirname, '..', 'samples');
 fs.mkdirSync(outDir, { recursive: true });

@@ -1,6 +1,6 @@
 {
 	"source": {
-		"version": 2,
+		"version": 3,
 		"mapW": 256,
 		"mapH": 256,
 		"nodes": [

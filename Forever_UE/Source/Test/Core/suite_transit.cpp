@@ -71,6 +71,13 @@ namespace {
 	}
 
 	// 多节车厢的车走一圈：每节(含车头)的车身都是线路上相距一节车长的两点之间的弦，各节依次往后差一节车长。
+	// 绑在这条线路(route)上的载具数。
+	int CountRouteVehicles(TestWorld& world, const Route* route) {
+		int count = 0;
+		for (const auto& [name, item] : world.traffic->GetVehicles()) if (item && item->GetRoute() == route) count++;
+		return count;
+	}
+
 	void CheckTransitCars(TestWorld& world, const Route::RouteLine& line) {
 		TestRun& run = TestRun::Get();
 		Vehicle* vehicle = nullptr;
@@ -157,6 +164,19 @@ void TransitSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckJoints(line, true);
 	CheckTransitCars(world, line);
 
+	// 编辑器里填的显示名和计划车辆数(夹具：环叫Loop A、计划2辆；s0所在的车站预设叫Central，s1没起名)。
+	run.Check(line.display == "Loop A", "the loop's name became the line's display name", line.display);
+	run.Check(train->GetLineVehicleCount(0) == 2 && CountRouteVehicles(world, train) == 2, "the loop's planned vehicle count is the number of vehicles on the line",
+		to_string(train->GetLineVehicleCount(0)) + " planned / " + to_string(CountRouteVehicles(world, train)) + " created");
+	int namedStations = 0, fallbackStations = 0;
+	for (const auto& [name, station] : world.traffic->GetStations()) {
+		if (!station || !station->IsValid() || station->GetStationType() != "train") continue;
+		if (station->GetCustomName() == "Central" && station->GetDisplayName() == "Central" && station->GetName() != "Central") namedStations++;
+		else if (station->GetCustomName().empty() && station->GetDisplayName() == station->GetName()) fallbackStations++;
+	}
+	run.Check(namedStations == 1, "the named station preset gave exactly its station a display name (the unique name stays)", to_string(namedStations));
+	run.Check(fallbackStations >= 1, "a station without a custom name shows its internal name", to_string(fallbackStations));
+
 	// 铁轨：n0(40,120,z=0)的右手铁轨从(40,120.25)出发(+X方向的右手边是+Y)，左手铁轨到(40,119.75)结束，两轨相距0.5。
 	bool rightStart = false, leftEnd = false;
 	float bridgeTopZ = -1e9f;
@@ -195,8 +215,8 @@ void TransitSuiteBody(TestWorld& world, const TestOptions& options) {
 	run.Check(maxJointSlope > 0.01f, "climbing rails keep their grade at interior joints (no flat steps)", to_string(maxJointSlope));
 }
 
-void TransitTwiceSuiteBody(TestWorld& world, const TestOptions& options) {
-	(void)options;
+// expectVehicles=false：夹具里这个环的计划车辆数填了0，线路照常规划，但不投放载具。
+static void TransitTwiceChecks(TestWorld& world, bool expectVehicles) {
 	TestRun& run = TestRun::Get();
 	const Route* train = nullptr;
 	for (const auto& [name, route] : world.traffic->GetRoutes()) {
@@ -218,7 +238,22 @@ void TransitTwiceSuiteBody(TestWorld& world, const TestOptions& options) {
 	run.Check(b.fromStop == a.toStop && b.toStop == a.fromStop, "the second run goes back from the other track to the first");
 	run.Check(a.length > 20.f && b.length > 20.f, "each run goes out to the line end and back", to_string(a.length) + " / " + to_string(b.length));
 	CheckJoints(line, false);
-	CheckTransitCars(world, line);
+	if (expectVehicles) {
+		CheckTransitCars(world, line);
+		return;
+	}
+	run.Check(train->GetLineVehicleCount(0) == 0 && CountRouteVehicles(world, train) == 0, "a line planned with 0 vehicles has no vehicle",
+		to_string(train->GetLineVehicleCount(0)) + " planned / " + to_string(CountRouteVehicles(world, train)) + " created");
+}
+
+void TransitTwiceSuiteBody(TestWorld& world, const TestOptions& options) {
+	(void)options;
+	TransitTwiceChecks(world, true);
+}
+
+void TransitHubSuiteBody(TestWorld& world, const TestOptions& options) {
+	(void)options;
+	TransitTwiceChecks(world, false);
 }
 
 void TransitBusSuiteBody(TestWorld& world, const TestOptions& options) {
@@ -237,6 +272,9 @@ void TransitBusSuiteBody(TestWorld& world, const TestOptions& options) {
 		if (!station || !station->IsValid() || station->GetStationType() != "bus") continue;
 		if (name.rfind("BusStop_L0_S", 0) != 0) { otherBusStations++; continue; }
 		manualStations++;
+		// 显示名：夹具里只有第一个站起了名(North Gate)，其余退回内部编号。
+		if (name == "BusStop_L0_S0") run.Check(station->GetDisplayName() == "North Gate", "a named bus stop shows its custom name", station->GetDisplayName());
+		else run.Check(station->GetCustomName().empty() && station->GetDisplayName() == name, "an unnamed bus stop shows its internal name", station->GetDisplayName());
 		const Road* road = station->GetAttachedRoad();
 		run.Check(road != nullptr && station->GetStops().size() == 1, "a manual bus stop is attached to a road with one stop", name);
 		if (!road || station->GetStops().empty()) continue;
@@ -271,6 +309,7 @@ void TransitBusSuiteBody(TestWorld& world, const TestOptions& options) {
 	if (lines.empty()) return;
 	const Route::RouteLine& line = lines[0];
 	run.Check(line.runs.size() == 4, "four stops -> four runs around the loop", to_string(line.runs.size()));
+	run.Check(line.display == "Bus 1", "the bus line's name became its display name", line.display);
 	run.Check(line.period > 0.f && line.vehicleCount >= 1, "the line has a period and at least one bus", to_string(line.period) + " / " + to_string(line.vehicleCount));
 	for (size_t r = 0; r < line.runs.size(); r++) {
 		const Route::RouteRun& leg = line.runs[r];

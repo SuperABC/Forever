@@ -376,13 +376,22 @@ Intersection::Intersection(const Node& node) : Node(node) {
 
 }
 
-Intersection::Intersection(const Intersection& other) : Node(other) {
+Intersection::Intersection(const Intersection& other) : Node(other), signal(other.signal) {
 
 }
 
 Intersection& Intersection::operator=(const Intersection& other) {
 	Node::operator=(other);
+	signal = other.signal;
 	return *this;
+}
+
+bool Intersection::HasSignal() const {
+	return signal;
+}
+
+void Intersection::SetSignal(bool enabled) {
+	signal = enabled;
 }
 
 Intersection::~Intersection() {

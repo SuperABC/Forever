@@ -15,4 +15,4 @@
 - **内嵌版(`Tools/MapEmbed`)**：`terrain_file.cpp` 里 `// [map_embed:load begin]`/`// [map_embed:load end]` 之间是"按 --path 读文件进 `data`"的一段，`embed_map.py` 拿这两个文件当模板生成内嵌数据的 mod 时只换掉这一段(加类名/id/显示名/`--path` 解析几处替换)。改这两个文件要保持标记和那几处写法，改完把已生成的内嵌 mod 重新生成一遍。
 
 ## 依赖关系
-只依赖 Dependence（`map/terrain_mod.h`、`common/utility.h`）。编辑器侧读写见 `Tools/MapEditor/js/io.js`。
+只依赖 Dependence（`map/terrain_mod.h`、`common/utility.h`）。编辑器侧读写见 `Tools/MapEditor/core/io.js`。

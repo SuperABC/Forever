@@ -16,3 +16,7 @@
 
 - 依赖：`Dependence/traffic/route_mod.h`。
 - 被谁依赖：`Basic/basic.cpp`；`Core/traffic/route.cpp`、`traffic.cpp`。
+
+## 2026-12-21
+
+手动线路(`LayoutManual`)把 `TransitData::RoadLine::name` 填进 `lineDisplays`(公交线的显示名，可空)。

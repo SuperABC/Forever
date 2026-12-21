@@ -130,6 +130,8 @@ public:
 		std::vector<float> xy;
 		std::vector<std::pair<int, Road*>> links; // (边下标, 路)
 		std::string modId; // 指定的green mod id，空=按权重随机
+		// 每条边相邻的地块(指向本Roadnet自己的Lot副本，nullptr=没有)，和顶点等长；mod没给=空。
+		std::vector<Lot*> edgeLots;
 	};
 	const std::vector<GreenSite>& GetGreenSites() const;
 
@@ -140,6 +142,7 @@ public:
 		int direction = 0;
 		float x0 = 0.f, x1 = 0.f, y0 = 0.f, y1 = 0.f;
 		int outputIndex = -1; // 预设在.roadnet output.presets里的原下标(线路环引用预设靠它)
+		std::string name;     // 给玩家看的名字(RoadnetMod::PlacementPreset::name)
 	};
 	const std::vector<Preset>& GetPresets() const;
 

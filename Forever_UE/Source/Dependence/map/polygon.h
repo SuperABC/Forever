@@ -39,5 +39,11 @@ bool PolygonSelfIntersects(const std::vector<float>& xy);
 bool SegmentsIntersect(float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy);
 
 // 耳切三角化。输出三角形顶点下标(3个一组，下标指向顶点序号而不是xy下标)，三角形面积之和等于多边形面积。
-// 顶点少于3个或退化时返回false。内部会自己判断绕向，不要求先EnsurePositiveArea。
+// 内部会自己判断绕向，不要求先EnsurePositiveArea；输出的三角形统一成有符号面积>0(和规整后的多边形同向)。
+// 重合点、共线点(含折返尖刺)先去掉，所以三角形个数可能少于n-2、有的顶点不被用到，但不会有面积几乎为0的三角形。
+// 顶点少于3个或退化时返回false。数值误差导致找不到耳朵时取被挡最少的凸角硬切(不会卡死)。
 bool TriangulatePolygon(const std::vector<float>& xy, std::vector<int>& triangles);
+
+// 凸多边形(任意绕向)和轴对齐矩形[x0,x1]×[y0,y1]求交(Sutherland-Hodgman)，结果(扁平xy，和输入同向)写进out。
+// 交为空或面积≈0时out为空、返回false。绿化区地面把三角形切到可建设格子上用。
+bool ClipConvexToRect(const std::vector<float>& xy, float x0, float y0, float x1, float y1, std::vector<float>& out);

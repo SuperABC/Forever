@@ -6,8 +6,9 @@
 
 ## 关键设计
 
-- **Core→mod 只读输入 `GreenShape`**：`xy`(顶点，有符号面积>0，可凹)、包围盒、`linked`(有没有边连到真实道路)。`Layout(shape)`基类实现把它们**拷进mod自己的成员**(在mod所在DLL里执行，容器分配器不会错位，见memory cross_dll_allocator_crash)，清空上次输出后调子类的虚函数`LayoutGreen()`；子类不覆盖`Layout`。Core只调虚函数，绝不直接改mod的容器。
+- **Core→mod 只读输入 `GreenShape`**：`xy`(顶点，有符号面积>0，可凹)、包围盒、`linked`(有没有边连到真实道路)、`edgeGaps`(每条边按相邻建筑/园区切成的材质段 `GreenGapSegment{t0,t1,material}`，正好盖住[0,1]，没挨着=空串)、`longestGap`(段长加起来最长的非空材质)，规则见`Core/map/green.md`"边的材质段"。`Layout(shape)`基类实现把它们**拷进mod自己的成员**(在mod所在DLL里执行，容器分配器不会错位，见memory cross_dll_allocator_crash)，清空上次输出后调子类的虚函数`LayoutGreen()`；子类不覆盖`Layout`。Core只调虚函数，绝不直接改mod的容器。
 - **输出是值类型**：`circles`(`GreenCircle{x,y,r}`，世界坐标地图单位)、`decorations`(`DecorationSpec`，位置相对**包围盒**：`(0,0)`=西北角，ratio乘包围盒宽高再加offset；不旋转)、`trees`(`TreeRequests`，参考系同装饰物)。Core拷走后丢弃多边形外的装饰物/树点，所以mod可以按包围盒随便撒。
+- **地面**(2026-12-21)：`addGround`(默认false)、`defaultGroundMaterial`(UE软路径)，基类`Layout`先复位再调`LayoutGreen`，子类在里面设。铺的话材质取`longestGap`，没有就用默认材质，两个都空不铺；只铺可建设格子，高度=可建设地面+20cm(和楼体空隙地面、园区地面一样)，三角形由Core算(见`Core/map/green.md`"地面")。
 - **圆的校验在Core**(见`Core/map/green.md`)：圆心必须在多边形内；连了路的绿化区里，每个圆按"圆心到各连路边的**线段最短距离**(垂足在段外取端点)"从近到远试，取第一条使"圆心→线段最近点"整条连线都在多边形内的边，都不行就丢弃该圆。mod不用自己管连通性，可以多给候选圆。
 - **工具(非虚，编进各自DLL)**：
   - `FindLargestCircle(cx,cy,r)`：多边形内**避开已`AddCircle`的圆**之后还能放下的最大圆(polylabel式单元格优先队列，精度0.01=10cm，剩余半径<0.01返回false)。**不会自动加进circles**，调用方决定最终半径(可缩小)再`AddCircle`——这样连续调用可以得到互不重叠的多个圆。

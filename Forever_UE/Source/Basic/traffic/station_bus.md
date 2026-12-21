@@ -20,3 +20,7 @@
 
 - 依赖：`Dependence/traffic/station_mod.h`、`Dependence/map/geometry.h`
   (`FACE_DIRECTION`/`PointParams`/`Road`)。
+
+## 2026-12-21
+
+手动站(`AssignManualRoads`)：`RoadStationRequest::name` 仍是 `BusStopName(线下标, 站下标)`(唯一键，route_bus 按它连线)，编辑器里起的站名(`TransitData::RoadStop::name`)填进 `display`。

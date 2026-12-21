@@ -1,0 +1,506 @@
+{
+	"source": {
+		"version": 3,
+		"mapW": 256,
+		"mapH": 256,
+		"nodes": [
+			{
+				"id": 1,
+				"x": 100,
+				"y": 100,
+				"z": 0
+			},
+			{
+				"id": 2,
+				"x": 120,
+				"y": 100,
+				"z": 0
+			},
+			{
+				"id": 3,
+				"x": 140,
+				"y": 100,
+				"z": 0
+			},
+			{
+				"id": 4,
+				"x": 140,
+				"y": 140,
+				"z": 0
+			},
+			{
+				"id": 5,
+				"x": 100,
+				"y": 140,
+				"z": 0
+			},
+			{
+				"id": 11,
+				"x": 120,
+				"y": 0,
+				"z": 0,
+				"extern": true
+			}
+		],
+		"roads": [
+			{
+				"id": 6,
+				"a": 1,
+				"b": 2,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路6",
+				"tree": "",
+				"lamp": ""
+			},
+			{
+				"id": 7,
+				"a": 2,
+				"b": 3,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路7",
+				"tree": "",
+				"lamp": ""
+			},
+			{
+				"id": 8,
+				"a": 3,
+				"b": 4,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路8",
+				"tree": "",
+				"lamp": ""
+			},
+			{
+				"id": 9,
+				"a": 4,
+				"b": 5,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路9",
+				"tree": "",
+				"lamp": ""
+			},
+			{
+				"id": 10,
+				"a": 5,
+				"b": 1,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路10",
+				"tree": "",
+				"lamp": ""
+			},
+			{
+				"id": 12,
+				"a": 11,
+				"b": 2,
+				"ctrl": null,
+				"type": "ground",
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"name": "路12",
+				"tree": "",
+				"lamp": ""
+			}
+		],
+		"lots": [
+			{
+				"id": 13,
+				"a": 1,
+				"b": 3,
+				"depth": 40,
+				"area": "AREA_RESIDENCE_HIGH",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": [
+					{
+						"id": 14,
+						"modId": "",
+						"dir": 2,
+						"x0": 2,
+						"x1": 12,
+						"y0": 0,
+						"y1": 10
+					},
+					{
+						"id": 15,
+						"modId": "",
+						"dir": 2,
+						"x0": 26,
+						"x1": 36,
+						"y0": 0,
+						"y1": 10
+					}
+				],
+				"frontRoad": [
+					null,
+					null,
+					6,
+					null
+				]
+			},
+			{
+				"id": 16,
+				"a": {
+					"road": 12,
+					"t": 0.4
+				},
+				"b": {
+					"road": 12,
+					"t": 0.7
+				},
+				"depth": -20,
+				"area": "AREA_RESIDENCE_HIGH",
+				"margin": [
+					null,
+					null,
+					null,
+					null
+				],
+				"presets": [
+					{
+						"id": 17,
+						"modId": "",
+						"dir": 0,
+						"x0": 0,
+						"x1": 10,
+						"y0": 10,
+						"y1": 20
+					}
+				]
+			}
+		],
+		"greens": [],
+		"transit": {
+			"nodes": [],
+			"conns": [],
+			"loops": [],
+			"roadLines": []
+		},
+		"nextId": 18
+	},
+	"output": {
+		"nodes": [
+			{
+				"id": "n1",
+				"x": 100,
+				"y": 100,
+				"z": 0,
+				"type": "intersection"
+			},
+			{
+				"id": "n2",
+				"x": 120,
+				"y": 100,
+				"z": 0,
+				"type": "intersection"
+			},
+			{
+				"id": "n3",
+				"x": 140,
+				"y": 100,
+				"z": 0,
+				"type": "intersection"
+			},
+			{
+				"id": "n4",
+				"x": 140,
+				"y": 140,
+				"z": 0,
+				"type": "intersection"
+			},
+			{
+				"id": "n5",
+				"x": 100,
+				"y": 140,
+				"z": 0,
+				"type": "intersection"
+			},
+			{
+				"id": "n11",
+				"x": 120,
+				"y": 0,
+				"z": 0,
+				"type": "extern"
+			}
+		],
+		"roads": [
+			{
+				"name": "路6",
+				"from": "n1",
+				"to": "n2",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "",
+				"lampTag": ""
+			},
+			{
+				"name": "路7",
+				"from": "n2",
+				"to": "n3",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "",
+				"lampTag": ""
+			},
+			{
+				"name": "路8",
+				"from": "n3",
+				"to": "n4",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "",
+				"lampTag": ""
+			},
+			{
+				"name": "路9",
+				"from": "n4",
+				"to": "n5",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "",
+				"lampTag": ""
+			},
+			{
+				"name": "路10",
+				"from": "n5",
+				"to": "n1",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "",
+				"lampTag": ""
+			},
+			{
+				"name": "路12",
+				"from": "n11",
+				"to": "n2",
+				"controls": [],
+				"asset": "default",
+				"lanes": [
+					1,
+					0,
+					1,
+					1,
+					0,
+					1
+				],
+				"kind": "ground",
+				"treeTag": "",
+				"lampTag": ""
+			}
+		],
+		"lots": [
+			{
+				"corners": [
+					[
+						100,
+						100,
+						0
+					],
+					[
+						140,
+						100,
+						0
+					],
+					[
+						140,
+						140,
+						0
+					],
+					[
+						100,
+						140,
+						0
+					]
+				],
+				"margin": [
+					1,
+					1,
+					1,
+					1
+				],
+				"boundary": {
+					"0": 4,
+					"1": 2,
+					"2": 0,
+					"3": 3
+				},
+				"area": "AREA_RESIDENCE_HIGH"
+			},
+			{
+				"corners": [
+					[
+						120,
+						40,
+						0
+					],
+					[
+						120,
+						70,
+						0
+					],
+					[
+						140,
+						70,
+						0
+					],
+					[
+						140,
+						40,
+						0
+					]
+				],
+				"margin": [
+					1,
+					0,
+					0,
+					0
+				],
+				"boundary": {
+					"0": 5
+				},
+				"area": "AREA_RESIDENCE_HIGH"
+			}
+		],
+		"greens": [],
+		"presets": [
+			{
+				"lot": 0,
+				"id": "",
+				"direction": 2,
+				"rect": [
+					2,
+					12,
+					0,
+					10
+				]
+			},
+			{
+				"lot": 0,
+				"id": "",
+				"direction": 2,
+				"rect": [
+					26,
+					36,
+					0,
+					10
+				]
+			},
+			{
+				"lot": 1,
+				"id": "",
+				"direction": 0,
+				"rect": [
+					0,
+					10,
+					10,
+					20
+				]
+			}
+		]
+	}
+}

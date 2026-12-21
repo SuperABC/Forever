@@ -74,6 +74,9 @@ public:
 		std::vector<float> xy;   // 顶点{x0,y0,x1,y1,...}，地图单位，宿主会规整成有符号面积>0
 		std::vector<Link> links;
 		std::string modId;       // 指定的green mod id；空=Core按权重随机选。id没注册/没启用时Core也退化成随机
+		// 每条边相邻的地块：和顶点等长，第i项=边i(points[i]->points[i+1])挨着的地块在lots里的下标，-1=没有。
+		// 可以为空(=都没有)。Core按它把边切成材质段(见green_mod.h的GreenShape::edgeGaps)。
+		std::vector<int> lots;
 	};
 	std::vector<GreenSite> greens;
 
@@ -86,6 +89,7 @@ public:
 		int direction = 0;
 		float x0 = 0.f, x1 = 0.f, y0 = 0.f, y1 = 0.f;
 		int outputIndex = -1; // 该预设在.roadnet output.presets里的原下标(解析时丢弃无效项会让presets下标错位，线路环靠它引用预设)
+		std::string name;     // 给玩家看的名字(编辑器里给预设起的，如车站名；空=没起)。落成建筑后，挂在这栋建筑上的站点用它当显示名
 	};
 	std::vector<PlacementPreset> presets;
 

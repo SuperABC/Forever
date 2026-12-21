@@ -54,3 +54,7 @@
 
 - 自动化测试管线在 `Source/Test`（`Source/Test/README.md`），不属于 Tools。
 - 新机器环境搭建见仓库根目录 `ENVIRONMENT.md`。
+
+## MapEditor 2026-12-21 重写
+
+`Tools/MapEditor` 整体重写(source version 3，结构/操作见它的 README)：新增选择模式、车道开关、路口红绿灯开关、地块边跨多段路、绿化填充和相邻地块、线路/站点命名、线路环计划车辆数、警告点击定位、按高度遮挡，2D 性能大幅提升。测试：`node tests/test_*.js`(9 组)；`node tests/reexport.js <x.roadnet>` 不开界面重新导出一份地图。同日第二轮：地块的角点可以落在路的中间(一条边只占一条路的一部分)、四条边临不临街自动检测、Alt 拖把手调整矩形；绿化填充重写(合缝、路口补角、障碍物绕向统一)；非选择模式按住 Alt 有悬停高亮；文字标注挪到覆盖层。

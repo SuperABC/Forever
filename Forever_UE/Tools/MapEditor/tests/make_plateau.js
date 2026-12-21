@@ -3,11 +3,7 @@
 // 输出 plateau.terrain / plateau.roadnet，供 CoreTest 的 plateau 套件(检查建筑/园区/导航节点的地坪高度)。
 const fs = require('fs');
 const path = require('path');
-require('../js/terrain.js');
-require('../js/io.js');
-require('../js/roadnet.js');
-require('../js/lots.js');
-const ME = globalThis.ME;
+const ME = require('../core');
 const outDir = process.argv[2] || path.join(__dirname, '..', 'samples');
 fs.mkdirSync(outDir, { recursive: true });
 

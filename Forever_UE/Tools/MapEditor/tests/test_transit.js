@@ -1,12 +1,6 @@
 // node tests/test_transit.js —— 独立线路：route id连线规则、切分继承、最短路、线路环(默认不停站/停站只对预设)、导出下标与警告、存读往返、旧模型迁移。
 const assert = require('assert');
-require('../js/terrain.js');
-require('../js/io.js');
-require('../js/roadnet.js');
-require('../js/lots.js');
-require('../js/greens.js');
-require('../js/transit.js');
-const ME = globalThis.ME;
+const ME = require('../core');
 const T = new ME.Terrain(256, 256);
 const free = (x, y, z) => ({ x, y, z });
 

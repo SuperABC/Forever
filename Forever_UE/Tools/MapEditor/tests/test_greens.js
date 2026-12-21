@@ -1,11 +1,6 @@
 // node tests/test_greens.js —— 绿化区：闭环/自交检查、凹多边形、连路解析(路被切开后仍能找回)、导出逆时针与边号重映射、旧模型迁移。
 const assert = require('assert');
-require('../js/terrain.js');
-require('../js/io.js');
-require('../js/roadnet.js');
-require('../js/lots.js');
-require('../js/greens.js');
-const ME = globalThis.ME;
+const ME = require('../core');
 const free = (x, y) => ({ x, y });
 const t = new ME.Terrain(256, 256);
 

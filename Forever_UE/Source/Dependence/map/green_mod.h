@@ -8,11 +8,23 @@
 #include <vector>
 
 
+// 绿化区一条边上的一段：[t0,t1]是沿这条边(起点t=0到终点t=1)的比例，material=这一段挨着的建筑/园区的
+// 楼体空隙填充材质(BuildingMod/ZoneMod::gapMaterial，UE软路径)，没挨着建筑或那栋楼没设材质=空串。
+struct GreenGapSegment {
+	float t0 = 0.f, t1 = 1.f;
+	std::string material;
+};
+
 // Core把一块绿化多边形交给mod的只读输入，设计见green_mod.md。
 struct GreenShape {
 	std::vector<float> xy;       // 顶点{x0,y0,x1,y1,...}，地图单位(1=10m)，有符号面积>0，首尾不重复，可以是凹多边形
 	float minX = 0.f, minY = 0.f, maxX = 0.f, maxY = 0.f; // 包围盒
 	bool linked = false;         // 是否有至少一条边连到了真实道路
+	// 每条边按相邻地块里建筑/园区的实际占地切成的材质段：edgeGaps[i]=边i的若干段，按t从小到大，正好盖住[0,1]，
+	// 相邻两段材质不同。边不挨地块=一段空串。
+	std::vector<std::vector<GreenGapSegment>> edgeGaps;
+	// 所有边上段长加起来最长的那种非空材质(并列取先出现的)；一段都没有=空串。
+	std::string longestGap;
 };
 
 // 市民活动圆(绿化局部=世界坐标，地图单位)。
@@ -48,6 +60,14 @@ public:
 	std::vector<float> polygon;
 	float minX = 0.f, minY = 0.f, maxX = 0.f, maxY = 0.f;
 	bool linked = false;
+	std::vector<std::vector<GreenGapSegment>> edgeGaps; // 见GreenShape::edgeGaps
+	std::string longestGap;                             // 见GreenShape::longestGap
+
+	// ---- 地面(LayoutGreen里设置；Layout先复位成不铺) ----
+	// 是否给绿化区铺一层地面。铺的话材质取longestGap，没有就取defaultGroundMaterial，两个都空就不铺。
+	// 只铺在可建设格子上，高度=可建设地面+20cm(和楼体空隙地面一样)，由Core算三角形、UE铺网格。
+	bool addGround = false;
+	std::string defaultGroundMaterial; // UE软路径，同gapMaterial的写法
 
 	// ---- 输出(值类型，Core读走快照) ----
 	// 市民活动圆。Core会按"接路的边+圆心到边的最短连线必须在多边形内"过滤，保留下来的重新编号。

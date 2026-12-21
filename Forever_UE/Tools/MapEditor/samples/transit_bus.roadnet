@@ -1,6 +1,6 @@
 {
 	"source": {
-		"version": 2,
+		"version": 3,
 		"mapW": 256,
 		"mapH": 256,
 		"nodes": [
@@ -183,7 +183,8 @@
 							"road": 3,
 							"t": 0.5,
 							"side": 0,
-							"station": "station_bus"
+							"station": "station_bus",
+							"name": "North Gate"
 						},
 						{
 							"id": 15,
@@ -206,7 +207,8 @@
 							"side": 0,
 							"station": "station_bus"
 						}
-					]
+					],
+					"name": "Bus 1"
 				}
 			]
 		},
@@ -419,7 +421,8 @@
 							"x": 120,
 							"y": 100,
 							"side": 0,
-							"station": "station_bus"
+							"station": "station_bus",
+							"name": "North Gate"
 						},
 						{
 							"road": 1,
@@ -442,7 +445,8 @@
 							"side": 0,
 							"station": "station_bus"
 						}
-					]
+					],
+					"name": "Bus 1"
 				}
 			]
 		}

@@ -82,6 +82,7 @@ struct ManualPlan {
 	std::vector<ManualGap> gaps;                     // 编辑器里的虚线：端口到端口的缺口，去重
 	std::vector<ManualPort> hubs;                    // 缺口→缺口夹着的节点需要一个中心点；掉头的节点同时有Hub(到达)和HubOut(离开)两项
 	std::vector<std::vector<ManualLineEntry>> lines; // 每个环一条线路
+	std::vector<int> lineLoops;                      // 和lines一一对应：这条线路来自哪个环(TransitData::loops下标)，取环的名字/计划车辆数用
 	std::vector<std::string> warnings;               // 丢弃项/环的原因，调用方debugf
 };
 // 规划：stations是LayoutRoute收到的站点表(下标即上面的station)，presetIndex匹配线路环里的预设。

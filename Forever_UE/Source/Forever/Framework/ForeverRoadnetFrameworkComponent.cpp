@@ -24,6 +24,8 @@
 // 开口cube/路口mesh等的高度偏移，避免和地形网格共面z-fighting
 // (和ForeverTerrainFrameworkComponent.cpp的HEIGHT_EPSILON同类问题)；相对10m一格的尺度可忽略。
 #define ROADNET_HEIGHT_EPSILON 10.f
+// 路口中心比该处地形高出这么多(地图单位，0.05=50cm)算架空(桥上)，单独一张网格照常投影。
+#define JUNCTION_ELEVATED_HEIGHT 0.05f
 
 // 导航图debug可视化用的box/ribbon尺寸(世界单位)，经验值：纯平面(单一Z高度)在PIE里看不见，
 // 必须有真正的厚度(50，约5cm)才稳定可见。
@@ -106,18 +108,28 @@ void UForeverRoadnetFrameworkComponent::GenerateRoadnet(Map* inMap) {
 	}
 
 	// 路口/开口/小路都是不动的地面：Static才进虚拟阴影贴图的静态缓存层(车和人经过时只重画它们自己，见.md"阴影缓存")。
-	// Mobility要在RegisterComponent前设好(同Zone/Building)。路口可能在桥上，所以照常投影。
+	// Mobility要在RegisterComponent前设好(同Zone/Building)。
+	// 投影：程序网格不是Nanite，投影会走虚拟阴影的非Nanite路径(编辑器报警告、多一份开销)，贴地的薄片投出来的影子又看不见，
+	// 所以开口、小路、贴地的路口都不投影；只有架空的路口(桥上)单独一张网格照常投影，不然桥下会漏一块光。
 	openingMesh = NewObject<UProceduralMeshComponent>(owner, TEXT("RoadOpenings"));
 	openingMesh->SetMobility(EComponentMobility::Static);
+	openingMesh->SetCastShadow(false);
 	openingMesh->SetupAttachment(owner->GetRootComponent());
 	openingMesh->RegisterComponent();
 	owner->AddInstanceComponent(openingMesh);
 
 	junctionMesh = NewObject<UProceduralMeshComponent>(owner, TEXT("RoadJunctions"));
 	junctionMesh->SetMobility(EComponentMobility::Static);
+	junctionMesh->SetCastShadow(false);
 	junctionMesh->SetupAttachment(owner->GetRootComponent());
 	junctionMesh->RegisterComponent();
 	owner->AddInstanceComponent(junctionMesh);
+
+	junctionElevatedMesh = NewObject<UProceduralMeshComponent>(owner, TEXT("RoadJunctionsElevated"));
+	junctionElevatedMesh->SetMobility(EComponentMobility::Static);
+	junctionElevatedMesh->SetupAttachment(owner->GetRootComponent());
+	junctionElevatedMesh->RegisterComponent();
+	owner->AddInstanceComponent(junctionElevatedMesh);
 
 	// 连着真实路口的那一端收缩tiling，面积让给路口mesh；收缩距离必须用同一个approach.setback，
 	// 否则和路缘角点外移量对不上(见.md)。
@@ -204,6 +216,7 @@ void UForeverRoadnetFrameworkComponent::BuildPathRoadMeshes() {
 	if (!pathRoadMesh) {
 		pathRoadMesh = NewObject<UProceduralMeshComponent>(owner, TEXT("PathRoads"));
 		pathRoadMesh->SetMobility(EComponentMobility::Static);
+		pathRoadMesh->SetCastShadow(false); // 地块里的小路贴着地，不投影(见上面开口那段注释)
 		pathRoadMesh->SetupAttachment(owner->GetRootComponent());
 		pathRoadMesh->RegisterComponent();
 		owner->AddInstanceComponent(pathRoadMesh);
@@ -669,9 +682,13 @@ void UForeverRoadnetFrameworkComponent::AppendFlatRoadCube(Road* road, float cen
 void UForeverRoadnetFrameworkComponent::BuildJunctionMeshes() {
 	if (!map || !junctionMesh) return;
 
-	TArray<FVector> vertices;
-	TArray<int32> triangles;
-	TArray<FVector2D> uvs;
+	// 贴地的路口和架空的路口(中心比地形高出JUNCTION_ELEVATED_HEIGHT以上，即桥上)各一份：前者不投影，后者照常投影。
+	struct FJunctionBuffers {
+		TArray<FVector> vertices;
+		TArray<int32> triangles;
+		TArray<FVector2D> uvs;
+	};
+	FJunctionBuffers ground, elevated;
 
 	for (RoadJunction* junction : map->GetJunctions()) {
 		const vector<RoadJunctionApproach>& approaches = junction->GetApproaches();
@@ -679,6 +696,10 @@ void UForeverRoadnetFrameworkComponent::BuildJunctionMeshes() {
 
 		Intersection* node = junction->GetNode();
 		if (!node) continue;
+		FJunctionBuffers& buffer = node->GetZ() - map->SampleHeight(node->GetX(), node->GetY()) > JUNCTION_ELEVATED_HEIGHT ? elevated : ground;
+		TArray<FVector>& vertices = buffer.vertices;
+		TArray<int32>& triangles = buffer.triangles;
+		TArray<FVector2D>& uvs = buffer.uvs;
 
 		// 中心点/curb点各自取真实曲线高度(node->GetZ()/ap.curbZ，地图单位)：隧道场景下路口可能埋在
 		// 地下，curb点沿不同road采样高度不一定相同(见roadnet.h curbZ注释)，扇形三角化允许顶点独立取高度。
@@ -725,9 +746,13 @@ void UForeverRoadnetFrameworkComponent::BuildJunctionMeshes() {
 		}
 	}
 
-	if (triangles.Num() == 0) return;
-	junctionMesh->CreateMeshSection(0, vertices, triangles,
-		TArray<FVector>(), uvs, TArray<FColor>(), TArray<FProcMeshTangent>(), true);
-	if (junctionMaterial) junctionMesh->SetMaterial(0, junctionMaterial);
+	auto commit = [this](UProceduralMeshComponent* mesh, const FJunctionBuffers& buffer) {
+		if (!mesh || buffer.triangles.Num() == 0) return;
+		mesh->CreateMeshSection(0, buffer.vertices, buffer.triangles,
+			TArray<FVector>(), buffer.uvs, TArray<FColor>(), TArray<FProcMeshTangent>(), true);
+		if (junctionMaterial) mesh->SetMaterial(0, junctionMaterial);
+	};
+	commit(junctionMesh, ground);
+	commit(junctionElevatedMesh, elevated);
 }
 

@@ -371,7 +371,8 @@ void AirRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 	}
 
 	// 线路
-	for (const vector<ManualLineEntry>& line : plan.lines) {
+	for (size_t lineIndex = 0; lineIndex < plan.lines.size(); lineIndex++) {
+		const vector<ManualLineEntry>& line = plan.lines[lineIndex];
 		vector<RouteLineEntry> entries;
 		for (const ManualLineEntry& entry : line) {
 			RouteLineEntry out;
@@ -381,6 +382,10 @@ void AirRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 		}
 		if (entries.size() < 2) { debugf(DebugLevel::Warning, "AirRoute manual: a line has fewer than 2 waypoints, dropped.\n"); continue; }
 		lines.push_back(std::move(entries));
+		// 环上填了计划车辆数(0=不投放)就用它，没填(负数)交给Core按默认1架；环的名字当线路显示名。
+		const TransitData::Loop& loop = data.loops[static_cast<size_t>(plan.lineLoops[lineIndex])];
+		lineVehicleCounts.push_back(loop.vehicles);
+		lineDisplays.push_back(loop.name);
 	}
 	debugf(DebugLevel::Log, "AirRoute manual: %d links, %d lines.\n", static_cast<int>(links.size()), static_cast<int>(lines.size()));
 }

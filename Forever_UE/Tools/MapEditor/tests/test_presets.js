@@ -1,10 +1,6 @@
 // node tests/test_presets.js —— 园区/建筑预设：lot本地坐标系、free pool模拟器(对应Core的RequestPlacement)、吸附、导出。
 const assert = require('assert');
-require('../js/terrain.js');
-require('../js/io.js');
-require('../js/roadnet.js');
-require('../js/lots.js');
-const ME = globalThis.ME;
+const ME = require('../core');
 const free = (x, y) => ({ x, y });
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 

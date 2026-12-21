@@ -323,7 +323,8 @@ void Roadnet::DistributeRoadnet(int width, int height,
 		lots.push_back(newLot);
 	}
 
-	// 绿化区：xy按值拷贝，links里的road下标翻译成本Roadnet自己的Road*(下标越界的link丢弃)。
+	// 绿化区：xy按值拷贝，links里的road下标翻译成本Roadnet自己的Road*(下标越界的link丢弃)，
+	// lots(每条边相邻的地块)翻译成Lot*(越界=nullptr；长度和顶点数对不上整组不要)。
 	greenSites.clear();
 	for (const RoadnetMod::GreenSite& site : mod->greens) {
 		GreenSite copy;
@@ -332,6 +333,10 @@ void Roadnet::DistributeRoadnet(int width, int height,
 		for (const RoadnetMod::GreenSite::Link& link : site.links) {
 			if (link.road < 0 || link.road >= static_cast<int>(roads.size())) continue;
 			copy.links.emplace_back(link.edge, roads[link.road]);
+		}
+		if (site.lots.size() * 2 == site.xy.size()) {
+			copy.edgeLots.reserve(site.lots.size());
+			for (int index : site.lots) copy.edgeLots.push_back(index >= 0 && index < static_cast<int>(lots.size()) ? lots[index] : nullptr);
 		}
 		greenSites.push_back(std::move(copy));
 	}
@@ -346,6 +351,7 @@ void Roadnet::DistributeRoadnet(int width, int height,
 		copy.direction = p.direction;
 		copy.x0 = p.x0; copy.x1 = p.x1; copy.y0 = p.y0; copy.y1 = p.y1;
 		copy.outputIndex = p.outputIndex;
+		copy.name = p.name;
 		presets.push_back(std::move(copy));
 	}
 	transit = mod->transit; // 值类型，在Core堆上深拷贝

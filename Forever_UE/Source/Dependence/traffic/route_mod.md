@@ -65,3 +65,8 @@ MapEditor 的"线路"工具可以手动设计火车/飞机线路：**实体线�
 - **`RouteStationInfo::presetIndex`**：站所在建筑是路网预设放出来的，则为该预设在 `.roadnet output.presets` 里的原下标（`PlacementPreset::outputIndex`→`Map::GetPresetIndexOfBuilding`），否则 -1。线路环里的预设项靠它找站（站名是 `"Station"+计数器`，哈希序，不稳定，不能用来引用）。
 - 规划部分（线路环→用到的连线、节点转向、缺口、停靠线路）是火车/飞机共用的纯函数 `PlanManualRoute`（`Basic/traffic/route_common.h`），见 `route_common.md`；两个 mod 各自把规划落成自己的几何，见 `route_train.md`/`route_air.md`。
 - Core 一侧**不需要新逻辑**：extern 途经点、站停靠、站穿过不停（`EDGE_THROUGH`，按 `passSpeed`）原本就支持。
+
+## 线路车辆数和显示名(2026-12-21)
+
+- `lineVehicleCounts`(和 `lines` 一一对应)：缺项或**负数** = 1 辆；**0 = 这条线不投放载具**(以前 <=0 都按 1 辆)；正数 = 这么多辆。只影响新开局(读档的载具来自存档)。
+- `lineDisplays`(和 `lines` 一一对应，可不填)：每条线路给玩家看的名字。Core 在 `Route::Build` 里拷走(`Route::RouteLine::display`)并随存档保存，读档不需要 mod 再填。

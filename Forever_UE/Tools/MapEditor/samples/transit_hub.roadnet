@@ -1,6 +1,6 @@
 {
 	"source": {
-		"version": 2,
+		"version": 3,
 		"mapW": 256,
 		"mapH": 256,
 		"nodes": [
@@ -208,7 +208,8 @@
 							"kind": "node",
 							"ref": 15
 						}
-					]
+					],
+					"vehicles": 0
 				}
 			],
 			"roadLines": []
@@ -441,7 +442,8 @@
 						{
 							"node": 1
 						}
-					]
+					],
+					"vehicles": 0
 				}
 			]
 		}

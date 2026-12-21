@@ -52,14 +52,28 @@ string Green::GetAddress() const {
 	return links.front().road->GetName() + " -1 " + name;
 }
 
+const vector<vector<GreenGapSegment>>& Green::GetEdgeGaps() const {
+	return edgeGaps;
+}
+
+const string& Green::GetGroundMaterialPath() const {
+	return groundMaterial;
+}
+
+float Green::GetGroundRotation() const {
+	return groundRotation;
+}
+
 string Green::GetCircleAddress(int circleIndex) const {
 	if (links.empty()) return "";
 	return GetAddress() + " " + to_string(circleIndex);
 }
 
-void Green::Layout(const vector<float>& xy, const vector<Link>& inLinks) {
+void Green::Layout(const vector<float>& xy, const vector<Link>& inLinks,
+	const vector<vector<GreenGapSegment>>& inEdgeGaps, const string& longestGap, float longestRotation) {
 	polygon = xy;
 	links = inLinks;
+	edgeGaps = inEdgeGaps;
 	PolygonBounds(polygon, minX, minY, maxX, maxY);
 
 	GreenShape shape;
@@ -69,10 +83,20 @@ void Green::Layout(const vector<float>& xy, const vector<Link>& inLinks) {
 	shape.maxX = maxX;
 	shape.maxY = maxY;
 	shape.linked = !links.empty();
+	shape.edgeGaps = edgeGaps;
+	shape.longestGap = longestGap;
 
 	{
 		RandomScope scope(RandomRegistry::GetInstanceStream(mod));
 		MOD_CALL(mod, mod->Layout(shape));
+	}
+
+	// 地面：mod要铺时，有相邻材质用最长的那种(纹理朝向跟着那栋楼/园区)，没有就用mod的默认材质(按世界坐标平铺)。
+	groundMaterial.clear();
+	groundRotation = 0.f;
+	if (mod->addGround) {
+		if (!longestGap.empty()) { groundMaterial = longestGap; groundRotation = longestRotation; }
+		else groundMaterial = mod->defaultGroundMaterial;
 	}
 
 	// 装饰物：包围盒系 -> 世界坐标，多边形外的丢弃。

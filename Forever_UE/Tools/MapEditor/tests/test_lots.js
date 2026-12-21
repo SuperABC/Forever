@@ -1,10 +1,6 @@
 // node tests/test_lots.js —— 地块：方向标签、边界road、margin、导出、可建造检查。
 const assert = require('assert');
-require('../js/terrain.js');
-require('../js/io.js');
-require('../js/roadnet.js');
-require('../js/lots.js');
-const ME = globalThis.ME;
+const ME = require('../core');
 const free = (x, y) => ({ x, y });
 
 const m = ME.newModel(256, 256);
@@ -26,14 +22,15 @@ const t = new ME.Terrain(256, 256);
 const { output, warnings } = ME.exportRoadnet(m, t);
 assert.strictEqual(output.lots.length, 1);
 const out = output.lots[0];
-// 北边(2)是nw-ne的那条路；其余三边没有路。
+// 北边(2)是nw-ne的那条路；西边、东边各自落在一条更长的路上(只占那条路的一部分，进深30<路长40)，也算临街；南边没有路。
 // 轴对齐时：南边(3)=第一条(nw-ne)路在北侧还是南侧由几何决定，这里 A-B 在最北，所以是北(2)。
 const north = out.boundary['2'];
 assert.ok(north !== undefined, 'north boundary missing: ' + JSON.stringify(out.boundary));
 assert.strictEqual(out.margin[2], 1); // 2车道+2人行道=4条*0.5=宽2，半宽1
-assert.strictEqual(out.margin[0], 0);
-assert.strictEqual(out.margin[1], 0);
+assert.strictEqual(out.margin[0], 1);
+assert.strictEqual(out.margin[1], 1);
 assert.strictEqual(out.margin[3], 0);
+assert.deepStrictEqual(Object.keys(out.boundary).sort(), ['0', '1', '2']);
 assert.ok(!warnings.some((w) => w.includes('不是可建设区域')));
 
 // 自定义缩进覆盖自动值。
@@ -61,7 +58,7 @@ const o = ME.orderCorners(c2);
 assert.strictEqual(new Set(Object.values(o.edges).map((e) => JSON.stringify(e))).size, 4);
 
 
-// 非0高度地块：地块z=两个基准节点z的均值，corners带第3个数；路必须水平且和地块等高才算边界路；基准节点高度不一致报警告；平台上可建设性只看极差。
+// 非0高度地块：地块z=两个基准节点z的均值，corners带第3个数；路必须水平且和地块等高才算边界路；基准点高度不一致报警告；平台上可建设性只看极差。
 {
 	const H = 3.7;
 	const m3 = ME.newModel(256, 256);
@@ -76,7 +73,7 @@ assert.strictEqual(new Set(Object.values(o.edges).map((e) => JSON.stringify(e)))
 	t3.beginStroke(); t3.brush('flatten', 120, 120, 60, { strength: 1, target: H, allowFlat: true }); t3.endStroke();
 	const r3 = ME.exportRoadnet(m3, t3);
 	assert.ok(!r3.warnings.some((w) => w.includes('不是可建设区域')), '抹平到H的平台上可建: ' + r3.warnings.join('|'));
-	assert.ok(!r3.warnings.some((w) => w.includes('基准节点高度不一致')));
+	assert.ok(!r3.warnings.some((w) => w.includes('基准点高度不一致')));
 	const o3 = r3.output.lots[0];
 	assert.ok(o3.corners.every((c) => c.length === 3 && c[2] === H), JSON.stringify(o3.corners));
 	assert.ok(o3.boundary['2'] !== undefined && o3.boundary['0'] !== undefined && o3.boundary['1'] !== undefined && o3.boundary['3'] !== undefined, '四边都有同高的路');
@@ -93,15 +90,15 @@ assert.strictEqual(new Set(Object.values(o.edges).map((e) => JSON.stringify(e)))
 	m3.nodes.find((n) => n.id === ids[3]).z = H + 0.5;
 	const o5 = ME.exportRoadnet(m3, t3).output.lots[0];
 	assert.deepStrictEqual(Object.keys(o5.boundary), ['2'], '只有和地块同高的北边路是边界: ' + JSON.stringify(o5.boundary));
-	// 基准节点高度不一致 -> 警告，z取均值
+	// 基准点高度不一致 -> 警告，z取均值
 	const m4 = ME.newModel(256, 256);
 	const p = ME.addNode(m4, 100, 100, false, 2), q = ME.addNode(m4, 120, 100, false, 2.5);
 	const l4 = ME.addLot(m4, p.id, q.id, 10, 'AREA_TEST');
 	assert.strictEqual(ME.lotZ(m4, l4), 2.25);
-	assert.ok(ME.exportRoadnet(m4, new ME.Terrain(256, 256)).warnings.some((w) => w.includes('基准节点高度不一致')));
+	assert.ok(ME.exportRoadnet(m4, new ME.Terrain(256, 256)).warnings.some((w) => w.includes('基准点高度不一致')));
 	// 容差：z差4e-6不算不一致，也不影响边界判断
 	q.z = 2 + 4e-6;
-	assert.ok(!ME.exportRoadnet(m4, new ME.Terrain(256, 256)).warnings.some((w) => w.includes('基准节点高度不一致')));
+	assert.ok(!ME.exportRoadnet(m4, new ME.Terrain(256, 256)).warnings.some((w) => w.includes('基准点高度不一致')));
 }
 // 建地块的强制规则：基准路校验 + 足迹抹平 + 锁定掩码。
 {
@@ -177,5 +174,93 @@ assert.strictEqual(new Set(Object.values(o.edges).map((e) => JSON.stringify(e)))
 	t.height[probe] = 1.234;
 	t.beginStroke(); ME.flattenLotTerrain(t, mm, lot2, lock1); t.endStroke();
 	assert.strictEqual(t.height[probe], Math.fround(1.234), '别的地块足迹里的格子不动');
+}
+
+// ---- 地块的一条边只占一条路的一部分：基准点落在路中间 {road, t} ----
+{
+	const T = new ME.Terrain(256, 256);
+	const build = () => {
+		const mm = ME.newModel(256, 256);
+		// 一条东西向的长路 y=100, x=50..150；它的东端再接一段共线的路 150..200；北边 y=80 还有一条平行的路 50..150。
+		const main = ME.addRoad(mm, { a: { x: 50, y: 100 }, b: { x: 150, y: 100 } }).road;
+		const ext = ME.addRoad(mm, { a: { node: main.b }, b: { x: 200, y: 100 } }).road;
+		const par = ME.addRoad(mm, { a: { x: 50, y: 80 }, b: { x: 150, y: 80 } }).road;
+		return { mm, main, ext, par };
+	};
+	const near = (a, b) => Math.abs(a - b) < 1e-9;
+	{
+		const { mm, main } = build();
+		// 沿路边 x=75..125(占这条100长的路中间一半)，往南伸20。
+		const chk = ME.lotBaseRoadCheck(mm, T, { road: main.id, t: 0.25 }, { road: main.id, t: 0.75 });
+		assert.ok(!chk.error && chk.roads.length === 1 && chk.roads[0] === main, JSON.stringify(chk.error));
+		const lot = ME.addLot(mm, { road: main.id, t: 0.25 }, { road: main.id, t: 0.75 }, 20, 'AREA_RESIDENCE_HIGH');
+		const cs = ME.lotCorners(mm, lot);
+		assert.deepStrictEqual(cs.map((c) => [c[0], c[1]]), [[75, 100], [125, 100], [125, 120], [75, 120]]);
+		const out = ME.exportRoadnet(mm, T);
+		assert.strictEqual(out.output.lots.length, 1);
+		assert.deepStrictEqual(Object.keys(out.output.lots[0].boundary), ['2'], '只有沿路的那条边(北)临街');
+		assert.strictEqual(out.output.lots[0].margin[2], 1);
+		assert.ok(!out.warnings.some((w) => w.includes('没有任何一条边沿着路')));
+		// 路在节点处被拖歪：基准点跟着路走，边不再是直线路的一部分时照样导出(只是可能不再临街)。
+		// 把路在地块中间切开(t=0.5)：a留在前半段、b落到后半段，位置不变，这条边现在跨两段路。
+		const node = ME.splitRoadAt(mm, main.id, 0.5);
+		ME.touch();
+		assert.ok(ME.isLotRoadRef(lot.a) && lot.a.road === main.id && near(lot.a.t, 0.5));
+		assert.ok(ME.isLotRoadRef(lot.b) && lot.b.road !== main.id && near(lot.b.t, 0.5));
+		assert.deepStrictEqual(ME.lotCorners(mm, lot).map((c) => [c[0], c[1]]), [[75, 100], [125, 100], [125, 120], [75, 120]]);
+		const info = ME.describeLot(mm, lot, ME.roadPieceMap(mm, { height: () => 0 }));
+		const north = info.directions[2];
+		assert.strictEqual(north.roads.length, 2, '切开后这条边跨两段路');
+		assert.ok(node && node.x === 100);
+		// 正好切在基准点上：基准点改成挂在新节点上。
+		const n2 = ME.splitRoadAt(mm, main.id, 0.5);   // 前半段 50..100 的中点=75=a所在的位置
+		ME.touch();
+		assert.strictEqual(lot.a, n2.id);
+		assert.deepStrictEqual(ME.lotCorners(mm, lot).map((c) => [c[0], c[1]]), [[75, 100], [125, 100], [125, 120], [75, 120]]);
+		// 删掉b所在的路：b原地变成独立节点，地块还在原处(之后再画一条路穿过它就又接回去)。
+		const bRoad = lot.b.road;
+		ME.deleteRoad(mm, bRoad);
+		ME.touch();
+		assert.ok(mm.lots.includes(lot) && typeof lot.b === 'number' && ME.nodeOf(mm, lot.b));
+		assert.deepStrictEqual(ME.lotCorners(mm, lot).map((c) => [c[0], c[1]]), [[75, 100], [125, 100], [125, 120], [75, 120]]);
+	}
+	{
+		// 一条边跨两段共线的路、而且两头都只占一部分：a在主路3/4处(x=125)，b在延长段的中点(x=175)。
+		const { mm, main, ext } = build();
+		const chk = ME.lotBaseRoadCheck(mm, T, { road: main.id, t: 0.75 }, { road: ext.id, t: 0.5 });
+		assert.ok(!chk.error && chk.roads.length === 2);
+		const lot = ME.addLot(mm, { road: main.id, t: 0.75 }, { road: ext.id, t: 0.5 }, 20, 'AREA_RESIDENCE_HIGH');
+		const info = ME.describeLot(mm, lot, ME.roadPieceMap(mm, { height: () => 0 }));
+		const d = info.directions.find((x) => x.roads.length);
+		assert.deepStrictEqual(d.roads.map((r) => r.id).sort(), [main.id, ext.id].sort());
+		lot.b = { road: ext.id, t: 0.8 };   // 现在延长段盖住40、主路盖住25：登记在盖住更长的那段名下
+		assert.strictEqual(ME.describeLot(mm, lot, ME.roadPieceMap(mm, { height: () => 0 })).directions.find((x) => x.roads.length).road, ext);
+		lot.frontRoad = [null, null, null, null]; lot.frontRoad[info.directions.indexOf(d)] = main.id;   // 手动指定优先
+		assert.strictEqual(ME.describeLot(mm, lot, ME.roadPieceMap(mm, { height: () => 0 })).directions.find((x) => x.roads.length).road, main);
+	}
+	{
+		// 往北伸20：对边正好落在平行的那条路上(也只占它的一部分) → 两条边都临街。
+		const { mm, main, par } = build();
+		const lot = ME.addLot(mm, { road: main.id, t: 0.25 }, { road: main.id, t: 0.75 }, -20, 'AREA_RESIDENCE_HIGH');
+		const info = ME.describeLot(mm, lot, ME.roadPieceMap(mm, { height: () => 0 }));
+		const withRoad = info.directions.filter((x) => x.road).map((x) => x.road.id).sort();
+		assert.deepStrictEqual(withRoad, [main.id, par.id].sort());
+		// 对边差一点没落在路上(进深19)：只剩一条边临街。
+		lot.depth = -19;
+		assert.strictEqual(ME.describeLot(mm, lot, ME.roadPieceMap(mm, { height: () => 0 })).directions.filter((x) => x.road).length, 1);
+	}
+	{
+		// 沿路边伸出了路的尽头(路只盖住一部分)：不算沿着路。两个点不在同一条直线的路上：也不行。
+		const { mm, main, par } = build();
+		const a = ME.nodeOf(mm, main.a), free = ME.addNode(mm, 30, 100);
+		assert.ok(/没有路/.test(ME.lotBaseRoadCheck(mm, T, free.id, { road: main.id, t: 0.5 }).error));
+		assert.ok(/没有路/.test(ME.lotBaseRoadCheck(mm, T, { road: main.id, t: 0.5 }, { road: par.id, t: 0.5 }).error));
+		assert.ok(a && !ME.lotBaseRoadCheck(mm, T, a.id, { road: main.id, t: 0.5 }).error, '一端在节点、一端在路中间');
+		// 四条边都不沿着路的地块：导出时警告(占位分区不警告)。
+		const lone = ME.addLot(mm, free.id, ME.addNode(mm, 30, 60).id, 10, 'AREA_RESIDENCE_HIGH');
+		assert.ok(ME.exportRoadnet(mm, T).warnings.some((w) => w.includes('没有任何一条边沿着路')));
+		lone.area = 'AREA_PLACEHOLDER';
+		assert.ok(!ME.exportRoadnet(mm, T).warnings.some((w) => w.includes('没有任何一条边沿着路')));
+	}
 }
 console.log('test_lots OK');

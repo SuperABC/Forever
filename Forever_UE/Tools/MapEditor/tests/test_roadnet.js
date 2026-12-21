@@ -1,9 +1,6 @@
 // node tests/test_roadnet.js —— 路网：切分/十字/T口/隧道桥拆段/爬升/导出。
 const assert = require('assert');
-require('../js/terrain.js');
-require('../js/io.js');
-require('../js/roadnet.js');
-const ME = globalThis.ME;
+const ME = require('../core');
 
 const free = (x, y, extern) => ({ x, y, extern });
 
@@ -170,18 +167,19 @@ const free = (x, y, extern) => ({ x, y, extern });
 	assert.ok(!ME.validate(m, t2).some((w) => w.includes('泡在水里'))); // z=0的路在水面以上(只会报和地形对不上)
 }
 
-// 6c. 旧版(version 1)文件迁移：隧道按旧布局拆成 mouth/mouth/tunnel/mouth/mouth，节点带z。
+// 6c. 版本迁移：v1(路自己带height)不再支持，直接报错；v2升到v3只补缺的数组/字段，不改数据。
 {
-	const old = { mapW: 256, mapH: 256, nextId: 4, nodes: [{ id: 1, x: 10, y: 50 }, { id: 2, x: 90, y: 50 }], lots: [],
+	const v1 = { mapW: 256, mapH: 256, nextId: 4, nodes: [{ id: 1, x: 10, y: 50 }, { id: 2, x: 90, y: 50 }], lots: [],
 		roads: [{ id: 3, a: 1, b: 2, ctrl: null, type: 'tunnel', lanes: [1, 0, 1, 1, 0, 1], height: -1, name: 't' }] };
-	const m = ME.migrateModel(old, { height: () => 0 });
-	assert.strictEqual(m.version, 2);
-	assert.deepStrictEqual(m.roads.map((r) => r.type), ['mouth', 'mouth', 'tunnel', 'mouth', 'mouth']);
-	assert.ok(m.roads.every((r) => r.height === undefined));
-	assert.ok(m.nodes.some((n) => n.z === -1));
-	const { output } = ME.exportRoadnet(m, null);
-	assert.strictEqual(output.roads.length, 5);
-	assert.deepStrictEqual(ME.migrateModel(m).roads.length, 5); // 新版不再迁移
+	assert.throws(() => ME.migrateModel(v1), /不再支持/);
+	const v2 = { version: 2, mapW: 256, mapH: 256, nextId: 4, nodes: [{ id: 1, x: 10, y: 50, z: 0 }, { id: 2, x: 90, y: 50, z: 0 }],
+		roads: [{ id: 3, a: 1, b: 2, ctrl: null, type: 'ground', lanes: [1, 0, 1, 1, 0, 1], name: 't' }], lots: [{ id: 9, a: 1, b: 2, depth: 5, area: 'AREA_TEST' }] };
+	const m = ME.migrateModel(v2);
+	assert.strictEqual(m.version, 3);
+	assert.ok(Array.isArray(m.greens) && Array.isArray(m.transit.roadLines) && Array.isArray(m.lots[0].presets));
+	assert.strictEqual(m.roads[0].asset, 'default');
+	assert.strictEqual(ME.exportRoadnet(m, null).output.roads.length, 1);
+	assert.strictEqual(ME.migrateModel(m).roads.length, 1);   // 已经是v3：再调一次不变
 }
 
 // 7. 城外连接点：extern节点导出为extern类型。

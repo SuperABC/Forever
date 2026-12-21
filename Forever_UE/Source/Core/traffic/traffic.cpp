@@ -375,6 +375,7 @@ void Traffic::InitStations(Map* map) {
 			delete station;
 			continue;
 		}
+		station->SetDisplayName(map->GetPresetNameOfBuilding(building)); // 编辑器里给这个车站(预设)起的名字，没起就是空
 
 		stations.insert_or_assign(name, station);
 		createdCount++;
@@ -445,6 +446,7 @@ void Traffic::InitRoadsideStations(Map* map) {
 				delete station;
 				continue;
 			}
+			station->SetDisplayName(request.display);
 
 			stations.insert_or_assign(name, station);
 			createdCount++;
@@ -838,6 +840,7 @@ void TrafficSaveCodec::Save(const Traffic& traffic, const Map& map, const Popula
 		uint8_t kind = s->building ? STATION_BUILDING : STATION_ROADSIDE;
 		w.Str(name);
 		w.U8(kind);
+		w.Str(s->display);
 		w.Str(SaveRefs::LookupId(stationIds, static_cast<const StationMod*>(s->mod)));
 		SaveRefs::WriteModState(s->mod, w);
 		w.Str(s->building ? s->building->GetName() : string());
@@ -879,9 +882,11 @@ void TrafficSaveCodec::Save(const Traffic& traffic, const Map& map, const Popula
 			WriteSegments(link.segments, w);
 		}
 		w.U32(static_cast<uint32_t>(route->mod->lines.size()));
-		for (const vector<RouteLineEntry>& entries : route->mod->lines) {
+		for (size_t lineIndex = 0; lineIndex < route->mod->lines.size(); lineIndex++) {
+			const vector<RouteLineEntry>& entries = route->mod->lines[lineIndex];
 			w.U32(static_cast<uint32_t>(entries.size()));
 			for (const RouteLineEntry& entry : entries) { w.Str(entry.name); w.I32(entry.stopIndex); }
+			w.Str(lineIndex < route->lineDisplays.size() ? route->lineDisplays[lineIndex] : string()); // 线路显示名
 		}
 
 		// 桥墩：选位结果直接存(读档不重跑Build/PlacePiers)；墩底不存，UE画时贴当时的地形。
@@ -1038,6 +1043,7 @@ Traffic* TrafficSaveCodec::Load(const SaveArchive& archive, Map& map, string& er
 		for (uint32_t i = 0; i < stationCount && !r.Failed(); i++) {
 			string name = r.Str();
 			uint8_t kind = r.U8();
+			string display = r.Str();
 			string modId = r.Str();
 			int stateVersion = r.I32();
 			string stateText = r.Str();
@@ -1061,6 +1067,7 @@ Traffic* TrafficSaveCodec::Load(const SaveArchive& archive, Map& map, string& er
 				Road* road = (roadIndex >= 0 && roadIndex < static_cast<int>(map.GetRoads().size())) ? map.GetRoads()[roadIndex] : nullptr;
 				station = new Station(&traffic->stationFactory, modId, name, 0.f, 0.f, 0.f, 0.f, road);
 			}
+			station->display = display;
 			station->inlets = inlets; station->outlets = outlets; station->stops = stops;
 			station->connections = connections;
 			if (station->mod && !stateText.empty()) {
@@ -1113,6 +1120,7 @@ Traffic* TrafficSaveCodec::Load(const SaveArchive& archive, Map& map, string& er
 				vector<RouteLineEntry> entries(r.U32());
 				for (RouteLineEntry& entry : entries) { entry.name = r.Str(); entry.stopIndex = r.I32(); }
 				route->mod->AddLine(entries);
+				route->lineDisplays.push_back(r.Str());
 			}
 			if (r.Failed()) break;
 			route->Assemble(&map); // 同新开局：建寻路图+规划每条线路，几何都来自存档

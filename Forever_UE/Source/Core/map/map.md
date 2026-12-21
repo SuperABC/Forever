@@ -81,8 +81,9 @@
 放在`InitBuildings`之后(接路要用`FlushPendingBuildingRoadAccess`的断开顺序)、`InitVegetation`之前；读档(`bMapRestored`)跳过。数据来自`Roadnet::GetGreenSites()`(路网文件`greens[]`，`RoadnetMod::greens`深拷贝并把`Road*`重映射，同lots)。每块绿化区：
 1. 校验≥3点、规整成有符号面积>0、算包围盒；`linked`=存在非空连路。
 2. **选mod**：路网指定了id(`GreenSite::modId`，`.roadnet greens[].id`)且该id已注册启用 → 直接用它，不走随机、不消耗随机数；id没填、或填了没注册/没启用(告警)→ 下面的权重随机。随机：对已注册启用的`green_*`按`linked ? GetPowerLinked : GetPowerFree`取权重做CDF轮盘(同`PickSchedulerId`)，全0=这块绿化区没有mod、不落地；`CreateGreen`后`Green::Layout`(在mod实例的`RandomScope`里)。
-3. **圆校验/装饰物过滤/地址**见`green.md`。
-4. **行人导航**(只行人)：每个保留圆建圆心节点`MakeIsolatedAnchor`和边上垂足节点，两者连行人`Connection`，垂足投影到连路边的路上接入路网。一次性在生成阶段完成，守住"异步寻路开始后不能再加锚点"。
+3. **每条边的材质段**(2026-12-21)：`Roadnet::GreenSite::edgeLots`(和顶点一起按翻转重映射)交给`ComputeGreenEdgeGaps`，按相邻地块里园区/建筑的占地切段、算最长相邻材质，交给`Green::Layout`，规则见`green.md`"边的材质段"。绿化区地面三角形由`BuildGreenGround`现算(只铺可建设格子)，见`green.md`"地面"。
+4. **圆校验/装饰物过滤/地址**见`green.md`。
+5. **行人导航**(只行人)：每个保留圆建圆心节点`MakeIsolatedAnchor`和边上垂足节点，两者连行人`Connection`，垂足投影到连路边的路上接入路网。一次性在生成阶段完成，守住"异步寻路开始后不能再加锚点"。
 
 `GetGreens()`按生成顺序(存档下标)；`GetGreen(name)`按名字；`LocateGreen(address, circleIndex)`解析`<路名> -1 <绿化名> [圆序号]`(没写序号时`circleIndex==-1`)。植被：`InitVegetation`对每块绿化区把mod的`AddTreeSingle/Line/Area`展开，参考系=包围盒、`PlaceFilter`多加`PointInPolygon`。
 路径：`PlanPedestrianRouteToGreen`(到圆心节点再追加圆内目标点，行人)、`PlanPedestrianRouteFromGreen`(从圆心节点出发，离开绿化=调用方先直线走到圆心)；**车辆不进绿化区**，车规划仍回退到最近车道点。
@@ -359,3 +360,24 @@ Building 在 `floorHeights` 之后存一个字符串 `gapMaterialPath`（楼体�
 
 房间段写车位列表：每个车位存几何(centerX/Y、halfWidth/Depth)、direction、categories、`offRoad`(`U8`，排在categories之后；加它时没升版本号，旧存档读不了)、导航节点id；
 占用(`reservedBy`/`parkedVehicle`)不存，读档时由`traffic`按车辆的`parkState`/`parkingSlotIndex`重建。楼层段有`parkings`矩形列表。
+
+## 边界路跨多段(2026-12-21)
+
+地块/建筑/园区的每条边只登记一条边界路，但新版 MapEditor 允许一条边由几段首尾相连、共线的直路组成(中间隔着路网节点，比如对面有岔路的 T 口)，只登记其中一段。以前只有小路接入处理了这种情况(`FlushPendingPathRoadLinks` 按端点位置重选宿主)；建筑/园区/车站接路直接用登记的那条路做投影，点正对着另一段时投影被夹到登记路的端点上，入口、路缘开口、行道树路灯避让全落在路口边上。
+
+地块的边也可以只占登记那条路的一部分(角点落在路的中间，路在边的两头继续延伸)：接路点都在登记路的范围内，下面的函数直接返回 host，不需要特殊处理；读入地块(`roadnet_file`、`Lot::SetPosition`)只看四个角点的坐标，不要求角点是路的端点。CoreTest 的 frontage 套件里有一块这样的地。
+
+`Map::ResolveFrontageRoad(host, px, py)`：点沿 host 方向的投影落在 host 范围之外时，在路网里找和 host 共线(两端离 host 所在直线不超过 0.1)、同高、范围盖住这个投影的直路，返回它；找不到或 host 本来就对就返回 host；host 是曲线时不处理。用在：
+- `MergeBuildingNavigation`：每个室外接路点、每个标记的出入口各自解析，`pendingBuildingRoadAccess` 里记的是解析后的路(后面的开口、清路边、拆除时的 `RemoveOpening` 都跟着这条路)；
+- `ConnectZoneAccessPoint`：园区的每个出入口；
+- `Station::EnsureRoadLink`：挂在建筑上的站的停靠位。
+
+不改 `Lot/Zone/Building` 的 `boundaryRoads` 存储、存档格式和 mod 接口：地址(`AllocateAddress`)仍然只登记在那一段路的名下，mod 的 `Layout` 拿到的也仍是那一条。
+
+## 预设名(2026-12-21)
+
+`presetNameOfBuilding`(预设落地成功的建筑 → 预设的显示名，没起名的不登记，不存档)，`GetPresetNameOfBuilding`。`Traffic::InitStations` 用它给挂在建筑上的站设显示名(站点显示名自己存档)。
+
+## 存档：路口红绿灯开关(2026-12-21)
+
+路网段里每个 Intersection 的节点后面多一个字节(1=有灯，0=路网把灯关了)。读档不重跑 roadnet mod，不存会丢。没升段版本，之前的存档读不了。

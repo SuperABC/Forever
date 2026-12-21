@@ -21,6 +21,9 @@
     <ClCompile Include="suite_route.cpp"><Filter>suites</Filter></ClCompile>
     <ClCompile Include="suite_green.cpp"><Filter>suites</Filter></ClCompile>
     <ClCompile Include="suite_plateau.cpp"><Filter>suites</Filter></ClCompile>
+    <ClCompile Include="suite_frontage.cpp"><Filter>suites</Filter></ClCompile>
+    <ClCompile Include="suite_green_ground.cpp"><Filter>suites</Filter></ClCompile>
+    <ClCompile Include="suite_polygon.cpp"><Filter>suites</Filter></ClCompile>
     <ClCompile Include="suite_unload.cpp"><Filter>suites</Filter></ClCompile>
     <ClCompile Include="suite_terrain.cpp"><Filter>suites</Filter></ClCompile>
     <ClCompile Include="suite_fault.cpp"><Filter>suites</Filter></ClCompile>

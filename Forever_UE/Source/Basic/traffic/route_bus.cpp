@@ -106,6 +106,7 @@ void BusRoute::LayoutManual() {
 			positions.emplace_back(roadLine.stops[stopIndex].x, roadLine.stops[stopIndex].y); // 编辑器里画的站位(路中线上的垂足)
 		}
 		lineVehicleCounts.push_back(VehicleCountForLoop(positions)); // 车辆数按线路长度定，不按站数
+		lineDisplays.push_back(roadLine.name);                       // 编辑器里给这条线起的名字(可空)
 		lines.push_back(std::move(line));
 	}
 }

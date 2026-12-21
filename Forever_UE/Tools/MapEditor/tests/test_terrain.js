@@ -1,8 +1,6 @@
 // node tests/test_terrain.js —— 地形笔刷/约束/读写往返。
 const assert = require('assert');
-require('../js/terrain.js');
-require('../js/io.js');
-const ME = globalThis.ME;
+const ME = require('../core');
 
 const t = new ME.Terrain(64, 64);
 
