@@ -228,6 +228,17 @@ public:
 	// (远处的线路车)，蓝图一般只亮灯罩、不开真实光源。两者有变化时(包括第一次)才调。
 	UFUNCTION(BlueprintImplementableEvent, Category = "Vehicle|Lights")
 	void SetLightBrightness(float brightness, bool bKinematic);
+
+	// 每帧最后调一次(2026-12-21)：这辆车这一帧的C++ Tick全部做完之后——包括本类按Core位姿摆线路车/有轨车、
+	// 飞机/船等子类在Super::Tick之后的逻辑。蓝图的Event Tick在这些之前执行(它在AActor::Tick里被调)，
+	// 想在"位置姿态已经摆好"之后再改点什么(比如线路飞机按弯道加翻滚)就写在这里。没实现的蓝图不调(BeginPlay时查一次)。
+	UFUNCTION(BlueprintImplementableEvent, Category = "Vehicle", meta = (DisplayName = "Post Tick"))
+	void ReceivePostTick(float DeltaSeconds);
+	// 位置由Core决定、UE只按Core摆(2026-12-21开放给蓝图)：线路车(没切物理，不管有没有人搭乘)、
+	// 有轨载具(存车线上的火车，停着或玩家在开都算——开火车时按键只是交给Core当油门/刹车/道岔)。
+	// 玩家自己开的物理车、近处切物理的公交返回false。
+	UFUNCTION(BlueprintPure, Category = "Vehicle")
+	bool IsFollowingRoute() const;
 	// 最近一次传给SetLightBrightness的亮度，还没调过返回0。
 	UFUNCTION(BlueprintPure, Category = "Vehicle|Lights")
 	float GetLightBrightness() const { return FMath::Max(lightBrightness, 0.f); }
@@ -327,6 +338,8 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void PreRegisterAllComponents() override;
 	virtual void Tick(float DeltaTime) override;
+	// 引擎每帧调Actor的入口：先跑完整串Tick(含子类和蓝图Event Tick)，再调蓝图的Post Tick。
+	virtual void TickActor(float DeltaTime, ELevelTick TickType, FActorTickFunction& ThisTickFunction) override;
 
 	// 把和车身重叠的人挪出车身（车不受人影响，人被车推着走），见实现处注释。
 	void PushNearbyCharacters();
@@ -458,8 +471,6 @@ private:
 	TArray<TWeakObjectPtr<UPrimitiveComponent>> farShadowDisabled; // 被关掉投影的组件，回来时只恢复这些
 	bool bFarShadowOff = false;
 	float farShadowTimer = -1.f;
-	// 线路车运动学、没被控制器接管：位姿跟着Core时刻表走(见SetKinematicMode)。
-	bool IsFollowingRoute() const;
 	// 玩家正操控的是步行人物，并且在车身包围盒附近(跟时刻表走的线路车只在这时推人)。
 	bool IsPlayerCharacterNear() const;
 
@@ -493,6 +504,8 @@ private:
 	// 有轨载具HUD的速度：按两帧之间车头实际挪动的距离算(UE单位)。
 	FVector railHudLastLocation = FVector::ZeroVector;
 	bool bRailHudHasLast = false;
+	// 这个类(蓝图)实现了Post Tick没有，BeginPlay时查一次，没实现就不调。
+	bool bPostTickImplemented = false;
 	uint8 savedAnimTickOption = 0; // EVisibilityBasedAnimTickOption(头文件里不引 SkinnedMeshComponent.h)
 	void LeaveRouteLiteMode();
 

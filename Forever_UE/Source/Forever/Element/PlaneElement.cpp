@@ -161,8 +161,19 @@ void APlaneElement::Tick(float DeltaTime)
 	bLookedThisFrame = false;
 	cameraBoom->SetRelativeRotation(FRotator(-10.f + lookPitch, lookYaw, 0.f));
 
-	// 螺旋桨：转速向 |power|% 的目标转速靠拢，角度累加；放在物理判断前面，刚体没在模拟时也要转。
-	const float targetPropellerSpeed = FMath::Abs(power) * 0.01f * propellerMaxSpeed;
+	// 线路上(位置由Core决定)：估画面速度/转弯角速度，按弯道倾斜机身。Super::Tick已经按Core摆好(滚转0)，这里再设滚转。
+	const bool bFollowing = IsFollowingRoute();
+	if (bFollowing) UpdateRouteMotion(DeltaTime);
+	else {
+		bRouteHasLast = false;
+		routeSpeed = routeYawRate = routeBank = 0.f;
+	}
+
+	// 螺旋桨：转速向目标转速靠拢，角度累加；放在物理判断前面，刚体没在模拟时也要转。
+	// 目标转速：自己开时按 |power|%，线路上按画面速度占topSpeed的比例。
+	const float targetPropellerSpeed = bFollowing
+		? FMath::Min(routeSpeed / FMath::Max(topSpeed, 1.f), 1.f) * propellerMaxSpeed
+		: FMath::Abs(power) * 0.01f * propellerMaxSpeed;
 	propellerSpeed = FMath::FInterpConstantTo(propellerSpeed, targetPropellerSpeed, DeltaTime, propellerAccel);
 	propellerAngle = FMath::Fmod(propellerAngle + propellerSpeed * DeltaTime, 360.f);
 
@@ -268,6 +279,50 @@ void APlaneElement::UpdateHud(float speedCmPerSec)
 
 	GEngine->AddOnScreenDebugMessage(kHudKey, 0.1f, FColor::White,
 		FString::Printf(TEXT("动力 %.0f%%   速度 %.0f km/h   高度 %.0f m"), power, speedCmPerSec * kCmPerSecToKmh, altitudeMeters));
+}
+
+void APlaneElement::UpdateRouteMotion(float DeltaTime)
+{
+	const FVector location = GetActorLocation();
+	const FRotator rotation = GetActorRotation();
+
+	// 远处看不见的线路车隔几帧才摆一次：按"两次真正挪动之间的真实时间"算，没挪就累计时间、沿用上次的值。
+	routeSampleTime += DeltaTime;
+	if (!bRouteHasLast) {
+		bRouteHasLast = true;
+		routeLastLocation = location;
+		routeLastYaw = rotation.Yaw;
+		routeSampleTime = 0.f;
+	} else if (routeSampleTime > 0.f && (!location.Equals(routeLastLocation, 0.1f) || routeSampleTime > 0.5f)) {
+		routeSpeed = FVector::Dist(location, routeLastLocation) / routeSampleTime;
+		routeYawRate = FMath::FindDeltaAngleDegrees(routeLastYaw, rotation.Yaw) / routeSampleTime;
+		routeLastLocation = location;
+		routeLastYaw = rotation.Yaw;
+		routeSampleTime = 0.f;
+	}
+
+	// 看不见又没人搭乘就不倾斜(省一次射线)；回到视野时从当前值平滑过去。
+	if (!WasRecentlyRendered(0.2f) && !IsPlayerControlled()) return;
+
+	const float gravity = FMath::Max(FMath::Abs(GetWorld()->GetGravityZ()), 1.f);
+	float target = FMath::RadiansToDegrees(FMath::Atan(routeSpeed * FMath::DegreesToRadians(routeYawRate) / gravity));
+	target = FMath::Clamp(target, -routeMaxBank, routeMaxBank);
+
+	// 离地高度：贴着跑道滑行转弯时不歪。
+	if (routeBankGroundHeight > 0.f) {
+		FHitResult hit;
+		FCollisionQueryParams params(SCENE_QUERY_STAT(PlaneRouteBank), false, this);
+		float height = routeBankGroundHeight;
+		if (GetWorld()->LineTraceSingleByChannel(hit, location, location - FVector(0.f, 0.f, routeBankGroundHeight), ECC_WorldStatic, params)) {
+			height = hit.Distance;
+		}
+		target *= FMath::Clamp(height / routeBankGroundHeight, 0.f, 1.f);
+	}
+
+	routeBank = FMath::FInterpTo(routeBank, target, DeltaTime, routeBankInterpSpeed);
+	if (FMath::Abs(routeBank - rotation.Roll) > 0.01f) {
+		SetActorRotation(FRotator(rotation.Pitch, rotation.Yaw, routeBank), ETeleportType::TeleportPhysics);
+	}
 }
 
 bool APlaneElement::GetSpinningBone(FName& outBoneName, FVector& outAxis, float& outAngleDegrees) const

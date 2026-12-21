@@ -90,6 +90,15 @@
 - **流式销毁**(2026-12-15)：`ShouldStreamOut(cameraLocation)`是蓝图可重写的事件，交通组件每帧问这辆车现在能不能收回(玩家在开的、线路车不问)，参数直接给了玩家相机的世界坐标。默认：离相机的直线距离超过`streamOutDistance`(16000=160米，蓝图可改)。返回true后先渐隐再销毁，渐隐期间仍然每帧问，返回false就淡回来。生成的距离和条件不归载具管，见`ForeverTrafficFrameworkComponent.md`"流式生成"。
 - **渐显渐隐**：`streamFade`(`UStreamFadeComponent`)，任何材质的载具都支持，蓝图不用配合，见`StreamFadeComponent.md`。
 
+## Post Tick(2026-12-21)
+
+蓝图事件`Post Tick(DeltaSeconds)`(`ReceivePostTick`，BlueprintImplementableEvent)：每帧在这辆车的C++ Tick全部做完之后调，是这一帧这辆车最后执行的逻辑。
+- 为什么要它：蓝图的Event Tick是在`AActor::Tick`里被调的，排在`AVehicleElement::Tick`后半段(按Core位姿摆线路车/有轨车、写回Core等)和飞机、船等子类`Super::Tick`之后的逻辑前面；蓝图在Event Tick里改的位置姿态会被后面覆盖。想在"这一帧已经摆好"之后再改(比如线路飞机按弯道加翻滚)就写在Post Tick里。
+- 怎么做的：重写`TickActor`(引擎每帧调Actor的入口，里面调最底层子类的Tick)，`Super::TickActor`返回后调这个事件。远处线路车隔帧摆位置的那几帧也照样调。
+- 开销：`BeginPlay`时查一次这个蓝图有没有实现(`IsFunctionImplementedInScript`)，没实现的车每帧不调。
+- 配合蓝图纯函数`IsFollowingRoute`(位置由Core决定、UE只按Core摆)用：线路车(不管有没有人搭乘)、存车线上的火车(停着或玩家在开)返回true；玩家自己开的物理车、近处切物理的公交返回false。
+- 只是一个时机，主程序不管蓝图在里面做什么；改了物理车的位置会和物理打架，蓝图自己掂量。
+
 ## 第一视角(2026-12-20)
 
 - **只给网格的车**(2026-12-21)：没有蓝图可填。车头网格上有`seat_driver`插槽(自制载具的约定)就默认用它，偏移(10,0,75)；相机挂在实际带插槽的组件上(`GetFirstPersonHost`：只给网格的车是`meshOnlyBody`，其余是`CarMesh`)，插槽按车身(Actor)坐标取，子组件的朝向修正和缩放一起算进去。蓝图车照旧。

@@ -268,6 +268,7 @@ void AVehicleElement::PreRegisterAllComponents()
 void AVehicleElement::BeginPlay()
 {
 	Super::BeginPlay();
+	bPostTickImplemented = GetClass()->IsFunctionImplementedInScript(GET_FUNCTION_NAME_CHECKED(AVehicleElement, ReceivePostTick));
 	SetPlayerCameraActive(Cast<APlayerController>(GetController()) != nullptr);
 	if (HasFirstPersonView()) {
 		firstPersonCamera->AttachToComponent(GetFirstPersonHost(), FAttachmentTransformRules::KeepRelativeTransform, firstPersonSocket);
@@ -1212,6 +1213,12 @@ void AVehicleElement::UpdateFarShadow(float deltaTime) {
 		}
 		farShadowDisabled.Reset();
 	}
+}
+
+void AVehicleElement::TickActor(float DeltaTime, ELevelTick TickType, FActorTickFunction& ThisTickFunction)
+{
+	Super::TickActor(DeltaTime, TickType, ThisTickFunction); // 里面调最底层子类的Tick，整串(含蓝图Event Tick)跑完才回来
+	if (bPostTickImplemented && IsValid(this)) ReceivePostTick(DeltaTime);
 }
 
 void AVehicleElement::Tick(float DeltaTime)

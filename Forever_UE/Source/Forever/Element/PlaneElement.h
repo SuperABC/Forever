@@ -104,6 +104,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Plane|Propeller")
 	float propellerAccel = 1200.f;
 
+	// ---- 线路上(IsFollowingRoute，位置由Core决定)的表现，2026-12-21 ----
+	// 螺旋桨：目标转速 = propellerMaxSpeed × min(画面速度/topSpeed, 1)，停站时慢慢停。
+	// 倾斜：按协调转弯 atan(速度×转弯角速度/重力) 求滚转角(速度、角速度由相邻两次摆放的位置/朝向算，按真实秒)，
+	// 限在±routeMaxBank度，离地低于routeBankGroundHeight(cm)时按高度比例减小(跑道上滑行转弯不歪)，再平滑。
+	UPROPERTY(EditDefaultsOnly, Category = "Plane|Route")
+	float routeMaxBank = 30.f;
+	// 滚转角向目标靠拢的速率(FInterpTo的速度，1/s)。
+	UPROPERTY(EditDefaultsOnly, Category = "Plane|Route")
+	float routeBankInterpSpeed = 1.5f;
+	UPROPERTY(EditDefaultsOnly, Category = "Plane|Route")
+	float routeBankGroundHeight = 2000.f;
+
 	// ---- 操控 ----
 
 	// 俯仰/滚转最大角加速度(rad/s²)。
@@ -153,6 +165,16 @@ private:
 
 	// 螺旋桨当前转速(度/秒)。
 	float propellerSpeed = 0.f;
+
+	// 线路上：按相邻两次摆放估的画面速度(cm/真实秒)、转弯角速度(度/真实秒)，当前滚转角(度)。
+	void UpdateRouteMotion(float DeltaTime);
+	float routeSpeed = 0.f;
+	float routeYawRate = 0.f;
+	float routeBank = 0.f;
+	FVector routeLastLocation = FVector::ZeroVector;
+	float routeLastYaw = 0.f;
+	float routeSampleTime = 0.f;
+	bool bRouteHasLast = false;
 
 	// 输入：pitchCmd>0=机头抬升(S)，rollCmd>0=向右滚转(D)。
 	float pitchCmd = 0.f;

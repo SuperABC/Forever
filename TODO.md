@@ -25,8 +25,6 @@
 - [ ] **转账**：个人、组织、政府之间互相转账的 event 和 change（原来没实现的 `bank_transaction` change 和 `transaction_result` 事件已删）（`Core/society/ledger.md`、`event.md`、`change.md`）。
 - [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorElement.md`）。
 - [ ] **窗户可破坏和修复**：窗已经有模型和碰撞(`window_style.md`)，人和子弹都挡，但打不破。要做：武器(子弹、爆炸)能打破窗户，破了以后人和子弹能过；市民组织(物业、店主等)会主动把自己楼里破掉的窗修好（`building.md`、`ForeverDamage.md`）。
-- [ ] **轨道上的循环等待**：非路网线路车互相排队以后(2026-12-21，`Forever_UE/Source/Core/traffic/rail.md`)，环线上车太多时理论上可能互相等住，目前没有自动解开；无人的玩家火车有2游戏小时送回车位的兜底，线路车之间没有。
-- [ ] **其它有轨线路的存车位**：玩家能开的有轨载具靠车位吸附到轨道上(`Route::TryAttachRailVehicle`)，现在只有 Basic 的火车站在3楼存车线上声明了车位；磁悬浮、缆车这类线路 mod 要在自己的站里声明存车线和车位才有能开的车（`rail.md`、`Basic/traffic/station_train.md`）。
 - [ ] **飞机排队时走盘旋线路**：非路网线路车互相排队以后(火车驾驶一起做，见 `Forever_UE/Source/Core/traffic/rail.md`)，飞机也在占用表里：两架飞机航线重叠、都要降落时，后面那架会停在空中等。要改成排队时转去走一段盘旋线路，等前面的让开再进近（`Forever_UE/Source/Core/traffic/route.md`、`Forever_UE/Source/Basic/traffic/route_air.md`）。
 - [ ] **路边停车位**：现在车位只在建筑 layout 的停车位矩形里(`parkings`→`AssignParking`→`ParkingSlot`)，路边没有车位。要在道路边上划出停车位，市民/玩家的车能停进停出(从车道切到车位、倒车出位)，并接进车位预定和按所有权分配。另外，玩家开车时切换操控别的市民(`change_control`)，原来的角色要继续开着这辆车导航回家，家所在的建筑里没有停车位就停在路边；现在是先强制下车，再从下车的地方走回家，车留在原地(`ForeverStoryFrameworkComponent.md`"开车/坐车中换人")（`Core/traffic/traffic.md`、`Core/map/roadnet.md`、`Basic/map/room_parking.md`）。
 - [ ] **线路载具倒车**：线路车(火车、公交)现在只会往前开，线路必须成环，到头靠几何掉头：火车在地图边界和掉头节点铺一段半圆轨道(`boundaryExtern`/`addUTurn`)，公交靠路口的 U 形连接回到对侧站。要让线路载具能倒着开，比如火车在尽头站停车后换向原路返回(不用铺半圆)，线路条目里要能表达"在这里换向"（`Dependence/traffic/route_mod.md`、`Basic/traffic/route_train.md`、`Core/traffic/route.md`、`Core/traffic/vehicle.md`、`VehicleElement.md`"线路车跟时刻表"）。

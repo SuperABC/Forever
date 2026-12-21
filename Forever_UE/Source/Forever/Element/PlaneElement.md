@@ -9,6 +9,12 @@
 - **继承`AVehicleElement`**：白拿Chaos轮子(转向/滚动/手刹)、骨骼网格+物理、`Init`、近身"驾驶"选项、`ExitVehicle`、`Tick`写回位置、`LoadClass<AVehicleElement>(blueprintPath)`那条生成/按距离流式链路，`ForeverTrafficFrameworkComponent`一行没改。构造函数里把轮子改成3个：`[0]鼻轮(UPlaneWheelNose，转向)`、`[1][2]主轮(UPlaneWheelMain，手刹/刹车)`——蓝图`WheelSetups`的`BoneName`按这个顺序填。轮子都不带动力(`bAffectedByEngine=false`)，Chaos油门恒为0；关掉了Chaos自带的`DragCoefficient/DownforceCoefficient`，免得和手写阻力叠加。
 - **输入**(2026-12-10 改)：按键由基类 `AVehicleElement` 统一注册，本类只重写用到的操控事件(`XXX_Implementation`，见 `VehicleElement.md`"统一操控")，不再有自己的 `SetupPlayerInputComponent`。`ControlMove`(WASD)：W=机头向下，S=机头抬升(`pitchCmd=-Y`)，D/A=向右/向左滚转(`rollCmd=X`)，**A/D同时**也给`SetSteeringInput`：地面轮子着地转向有效、滚转被忽略；空中轮子悬空转向无效、滚转有效，互不影响(`IsAirborne()`=没有任何轮子着地，轮子没配好时当作在空中)；松开时基类补发 (0,0) 归零。`ControlLook`=环视(镜头跟机身，不用控制器旋转)。`ControlWheel`(滚轮，每个有滚动的帧一次)=动力±`powerStep`(5)。`ControlBrake`(空格)=手刹，按下时还把动力`power`归零，防落地刹车后忘关动力溜车。`ControlFreeLook`(C)=自由环视。Q 下机(短按、被挡时长按强制)由基类处理。
 - **螺旋桨动画**：飞机骨骼网格有螺旋桨骨骼`Propeller`，或者`Propeller_L`/`Propeller_R`这样带后缀的几根(自制的双发飞机)，桨叶和桨帽只绑在它上面。`Tick`里转速`propellerSpeed`以`propellerAccel`(1200度/秒²)向`|power|%*propellerMaxSpeed`(2400度/秒)靠拢，`propellerAngle`(度，BlueprintReadOnly)累加取模360；放在物理判断前，刚体没模拟时也转。**不需要动画蓝图**：和车轮同一个纯C++动画实例`UVehicleWheelAnimInstance`(见`VehicleWheelAnimInstance.md`)，它每帧在`PreUpdate`里问载具基类的虚函数`GetSpinningBone`(本类覆盖它，交出`propellerBoneName/propellerAxis/propellerAngle`；动画实例不认识本类)，`Evaluate`把骨骼局部旋转后乘一个绕`propellerAxis`(骨骼局部轴，默认(1,0,0)，转歪了在蓝图里改(0,1,0)/(0,0,1))转`propellerAngle`度的四元数。
+- **线路上的表现**(2026-12-21，`IsFollowingRoute()`为真，即位置由Core决定，有人搭乘也算)：`Tick`在`Super::Tick`(按Core摆好、滚转0)之后调`UpdateRouteMotion`。
+  - 速度、转弯角速度按相邻两次真正挪动之间的位置/朝向差和真实时间算(远处线路车隔几帧才摆一次也不会算错)。画面速度是真实秒的，时间压缩下线路飞机看起来约 750 km/h，所以弯道基本都会倾到上限。
+  - 螺旋桨目标转速 = `propellerMaxSpeed × min(画面速度/topSpeed, 1)`，停站时按`propellerAccel`慢慢停。自己开时照旧按动力。
+  - 倾斜：协调转弯 `atan(速度×转弯角速度/重力)`，限 `routeMaxBank`(30°)，离地低于 `routeBankGroundHeight`(2000cm，向下射线)按高度比例减小(跑道上滑行转弯不歪)，`routeBankInterpSpeed`(1.5)平滑；看不见又没人搭乘时不算倾斜(省射线)。参数都在蓝图 Class Defaults 的 Plane|Route 下。
+  - 搭乘时追尾镜头跟着机身一起歪。
+  - mod 想自己做：Post Tick 在这之后执行，可以直接覆盖滚转；`routeMaxBank=0`关掉倾斜，`propellerBoneName`清空关掉主程序转桨(自己用`SetBoneTransform`转)。
 - **飞行力学**(每帧`Tick`，对`carMesh`施加**加速度**：`AddForce/AddTorqueInRadians`的`bAccelChange=true`，忽略质量，系数和飞机质量无关，单位cm/s²与rad/s²)：
   - 推力：机头方向，大小`power/100*maxThrustAccel`；
   - 阻力：`-k|v|v`，`k=maxThrustAccel/topSpeed²`(满动力时推力=阻力，所以`topSpeed`就是满动力极速)；
