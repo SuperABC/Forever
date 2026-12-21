@@ -4,6 +4,9 @@
 
 #include "traffic/vehicle_mod.h"
 #include "traffic/vehicle_factory.h"
+#include "traffic/rail.h"
+
+#include <memory>
 
 #include <string>
 #include <vector>
@@ -58,6 +61,14 @@ public:
 
 	// 线路公交处于"物理段"（近处由UE的物理载具+Controller驱动）时为true：Route::Update对它跳过时刻表驱动和
 	// 停站事件，位姿由载具Actor每帧写回。纯运行时，不进存档。停止运行后的线路公交会一直保持true。
+	// 有轨载具(不在线路上、停在轨道上的车位里、玩家能开的火车之类)：状态归railRoute推进，见Core/traffic/rail.md。
+	// 和"在线路上"(GetRoute)互斥。
+	bool IsRailBound() const { return railState != nullptr; }
+	Route* GetRailRoute() const { return railRoute; }
+	RailState* GetRailState() const { return railState.get(); }
+	void SetRail(Route* owner, std::unique_ptr<RailState> state) { railRoute = owner; railState = std::move(state); }
+	void ClearRail() { railRoute = nullptr; railState.reset(); }
+
 	void SetPhysicsDriven(bool driven) { physicsDriven = driven; }
 	bool IsPhysicsDriven() const { return physicsDriven; }
 
@@ -169,6 +180,8 @@ private:
 
 	Route* route = nullptr;
 	int routeLine = -1;
+	Route* railRoute = nullptr;
+	std::unique_ptr<RailState> railState;
 	bool physicsDriven = false;
 
 	float x = 0.0f;

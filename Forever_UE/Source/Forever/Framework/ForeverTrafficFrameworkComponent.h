@@ -380,6 +380,10 @@ private:
 		// 真车停稳后换成替身时记下的完整姿态(location是那时的根位置)；没停稳过(从没生成过，location是车位+掉落高度)时为false。
 		bool bSettled = false;
 		FRotator settledRotation = FRotator::ZeroRotator;
+		// 真车生成着时每帧记下的完整姿态(连俯仰、横滚)：流式销毁后再生成(真车或替身)沿用它，翻着的车走远再回来还是翻着的。
+		// location换成车位/Core推算的位置时(到达、换车位、Core里行驶)清掉，按那时的朝向摆正生成。
+		bool bKeepRotation = false;
+		FRotator rotation = FRotator::ZeroRotator;
 	};
 	TArray<FCarEntry> carEntries;
 	// 每种载具蓝图的外观快照(停车替身用)，预热时记下；没预热过的类第一次要用时现场生成一辆临时车记。

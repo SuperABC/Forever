@@ -40,6 +40,5 @@ void AirStation::Layout(int direction, float sizeX, float sizeY) {
 
 		connections.push_back(StraightConnection(PortKind::Inlet, r, in.position, PortKind::Stop, r, stop.position, kPortZ));
 		connections.push_back(StraightConnection(PortKind::Stop, r, stop.position, PortKind::Outlet, r, out.position, kPortZ));
-		connections.push_back(StraightConnection(PortKind::Inlet, r, in.position, PortKind::Outlet, r, out.position, kPortZ));
 	}
 }

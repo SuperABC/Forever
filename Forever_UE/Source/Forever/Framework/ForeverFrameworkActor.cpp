@@ -1462,6 +1462,14 @@ WorldStepHooks AForeverFrameworkActor::MakeStepHooks()
 				storyFramework->BroadcastToVehicle(event, stopEvent.vehicle);
 			}
 		}
+		// 没人开的有轨载具(玩家开出来又丢下的火车)挡住线路车满2游戏小时，Core已经把它送回车位：给玩家操控的市民发条短信。
+		for (const Route::RailDispatch& dispatch : traffic->ConsumeRailDispatches()) {
+			const Citizen* controlled = GetControlledCitizen();
+			if (!dispatch.vehicle || !controlled || !player || !player->GetTime()) continue;
+			const std::string where = dispatch.station ? dispatch.station->GetDisplayName() : std::string("车站");
+			const std::string content = "你停在轨道上的" + dispatch.vehicle->GetDisplayName() + "挡住线路列车已经两个小时，调度已经把它送回" + where + "的存车线。";
+			player->GetSms().Send("铁路调度", controlled->GetName(), content, {}, "", "", *player->GetTime());
+		}
 	};
 	// 党代会开始/结束：Core只产出通知队列，转发给每个党员自己的脚本(玩家操控的市民不被自动安排)。
 	hooks.onPoliticsTicked = [this]() {

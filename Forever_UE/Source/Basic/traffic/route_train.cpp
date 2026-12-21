@@ -71,6 +71,7 @@ namespace {
 	constexpr const char* kTrainBridgeMesh = "/Game/Asset/Roadnet/Track/SM_Track_Single.SM_Track_Single";
 	constexpr float kTrainBridgeUnit = 0.25f;
 	// 单线桥：车站两头收拢成单线的那几段(站端连接、边界半圆掉头)和手绘线路从站口连到线路节点的缺口连线，都是架空的。
+	// 单线桥没有栏杆、两侧压到轨道板顶以下(几条在站外交汇、叠在一起时会横穿、盖住另一条线)，双线桥(站间长距离)有栏杆，见Tools/Internal/Props/fam_infra.py。
 	constexpr const char* kTrackSingleBridgeMesh = "/Game/Asset/Roadnet/Track/SM_Track_Single_Bridge.SM_Track_Single_Bridge";
 	// 站外成对的两条平行铁轨(中轴线两侧各偏半个轨距=2.5米)铺双线轨道：只在右轨上铺一整块、偏到中轴线上(TrackSegment::meshOffset)，
 	// 左轨不铺。按这一段的位置选：地面(带道砟)、架空(桥面，离地超过kBridgeClearance)、隧道里(整体道床)。三种双线网格的线间距都是5米。
@@ -186,6 +187,20 @@ void TrainRoute::LayoutRoute(const vector<RouteStationInfo>& stationInfos, int s
 				MakeBezierSegment(out.x, out.y, out.z, hx, hy, ox, oy, end.pz, hx, hy, outArm) });
 			addLink(ExternOf(endName(station, e, "in")), InletOf(station, 1 - e), {
 				MakeBezierSegment(ix, iy, end.pz, -hx, -hy, in.x, in.y, in.z, -hx, -hy, inArm) });
+			// 车站的存车线(端口下标2+t，和轨道t同向，station_train有存车线的站才有)：同向的存车线口也连到同一个O'/I'，扁S，
+			// 在那里和线路轨道分岔。线路只停0/1，Core也不让线路经过线路不停的停靠位，所以线路车不会走进存车线。
+			if (static_cast<int>(station.info.outlets.size()) > 2 + e) {
+				const RoutePort& depotOut = station.info.outlets[2 + e];
+				const float arm = sqrtf((ox - depotOut.x) * (ox - depotOut.x) + (oy - depotOut.y) * (oy - depotOut.y)) / 3.f;
+				addLink(OutletOf(station, 2 + e), ExternOf(endName(station, e, "out")), {
+					MakeBezierSegment(depotOut.x, depotOut.y, depotOut.z, hx, hy, ox, oy, end.pz, hx, hy, arm) });
+			}
+			if (static_cast<int>(station.info.inlets.size()) > 2 + (1 - e)) {
+				const RoutePort& depotIn = station.info.inlets[2 + (1 - e)];
+				const float arm = sqrtf((depotIn.x - ix) * (depotIn.x - ix) + (depotIn.y - iy) * (depotIn.y - iy)) / 3.f;
+				addLink(ExternOf(endName(station, e, "in")), InletOf(station, 2 + (1 - e)), {
+					MakeBezierSegment(ix, iy, end.pz, -hx, -hy, depotIn.x, depotIn.y, depotIn.z, -hx, -hy, arm) });
+			}
 		}
 		return end;
 	};
@@ -930,16 +945,34 @@ void TrainRoute::LayoutManual(const vector<RouteStationInfo>& stationInfos) {
 		}
 		return r;
 	};
-	for (const ManualGap& gap : plan.gaps) {
-		Resolved from = resolve(gap.from), to = resolve(gap.to);
-		if (!from.ok || !to.ok) continue;
+	auto addGapLink = [&](const Resolved& from, const Resolved& to) {
 		float chord = hypotf(to.x - from.x, to.y - from.y);
-		if (chord < 1e-3f) continue;
+		if (chord < 1e-3f) return;
 		int index = addLink(from.endpoint, to.endpoint, { MakeBezierSegment(from.x, from.y, from.z, from.hx, from.hy, to.x, to.y, to.z, to.hx, to.hy, chord / 3.f) });
 		if (index >= 0) {
 			manualGapLinks.push_back(index);
 			for (TrackSegment& seg : links[static_cast<size_t>(index)].segments) seg.mesh = kTrackSingleBridgeMesh; // 站口到节点：一律按桥处理(下面BuildManualTrack放桥墩)
 		}
+	};
+	// 车站口的"同向存车线口"(下标2+t，station_train有存车线的站才有)：缺口连到哪，它也用扁S连到同一个点，在那里和线路轨道分岔。
+	auto depotTwin = [&](const ManualPort& port, Resolved& out) {
+		if (port.kind != ManualPort::StationIn && port.kind != ManualPort::StationOut) return false;
+		if (port.track < 0 || port.track >= 2) return false;
+		const RouteStationInfo& info = stationInfos[port.station];
+		const size_t index = static_cast<size_t>(2 + port.track);
+		if ((port.kind == ManualPort::StationIn ? info.inlets.size() : info.outlets.size()) <= index) return false;
+		ManualPort twin = port;
+		twin.track = 2 + port.track;
+		out = resolve(twin);
+		return out.ok;
+	};
+	for (const ManualGap& gap : plan.gaps) {
+		Resolved from = resolve(gap.from), to = resolve(gap.to);
+		if (!from.ok || !to.ok) continue;
+		addGapLink(from, to);
+		Resolved twin;
+		if (depotTwin(gap.from, twin)) addGapLink(twin, to);
+		if (depotTwin(gap.to, twin)) addGapLink(from, twin);
 	}
 
 	// ---- 线路 ----

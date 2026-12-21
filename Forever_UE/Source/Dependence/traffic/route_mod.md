@@ -64,7 +64,7 @@ MapEditor 的"线路"工具可以手动设计火车/飞机线路：**实体线�
 - **`RouteMod::SetManualTransit(const TransitData*)`**（非虚）：`Route::Build` 在 `LayoutRoute` 之前给，`BuildTrack`（instantiate 线路）之后清空；指针指向 Core 持有的数据，生命周期覆盖 `Build`。`manual` 为空或没有数据时 `LayoutManual` 只打一行警告、不出任何线路。
 - **`RouteStationInfo::presetIndex`**：站所在建筑是路网预设放出来的，则为该预设在 `.roadnet output.presets` 里的原下标（`PlacementPreset::outputIndex`→`Map::GetPresetIndexOfBuilding`），否则 -1。线路环里的预设项靠它找站（站名是 `"Station"+计数器`，哈希序，不稳定，不能用来引用）。
 - 规划部分（线路环→用到的连线、节点转向、缺口、停靠线路）是火车/飞机共用的纯函数 `PlanManualRoute`（`Basic/traffic/route_common.h`），见 `route_common.md`；两个 mod 各自把规划落成自己的几何，见 `route_train.md`/`route_air.md`。
-- Core 一侧**不需要新逻辑**：extern 途经点、站停靠、站穿过不停（`EDGE_THROUGH`，按 `passSpeed`）原本就支持。
+- Core 一侧**不需要新逻辑**：extern 途经点、站停靠、站穿过不停(经过同下标的停靠位，按 `passSpeed`，见 `Core/traffic/route.md`)原本就支持。
 
 ## 线路车辆数和显示名(2026-12-21)
 

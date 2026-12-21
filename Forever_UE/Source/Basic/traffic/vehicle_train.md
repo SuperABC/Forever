@@ -7,7 +7,7 @@
 ## 关键设计
 
 - **显示名**：`GetDisplay()`返回"火车"，给玩家看(对话历史里option_dialog分组的标题，经`Vehicle::GetDisplayName`)。
-- **两类车型**：停车场里的可驾驶车(`blueprintPath`，继承`AVehicleElement`的蓝图，Chaos物理，骨骼网格/轮骨`Phys_Wheel_FL/FR/BL/BR`在蓝图里设，这里只存资源路径，见`Forever/Element/VehicleElement.md`)和线路车辆(同一个载具蓝图，远处运动学；没有蓝图时主程序按`transitMeshPath`拼一个只显示网格的，见`Dependence/traffic/vehicle_mod.md`)。公交、飞机两种都有，同一个蓝图两种用法；火车只有线路版本(只给网格)。`sizeX/Y/Z`是模型包围盒(UE单位)。
+- **两类车型**：停车场里的可驾驶车(`blueprintPath`，继承`AVehicleElement`的蓝图，Chaos物理，骨骼网格/轮骨`Phys_Wheel_FL/FR/BL/BR`在蓝图里设，这里只存资源路径，见`Forever/Element/VehicleElement.md`)和线路车辆(同一个载具蓝图，远处运动学；没有蓝图时主程序按`transitMeshPath`拼一个只显示网格的，见`Dependence/traffic/vehicle_mod.md`)。公交、飞机两种都有，同一个蓝图两种用法；火车车头是载具蓝图`BP_Train_Coach`(2026-12-21，骨骼网格`SKM_Train_Coach`，只做运动学`bKinematicOnly`、不走路网、第一视角在`seat_driver`，`Tools/Internal/Props/make_train_actor.py`生成)，后面三节车厢仍是主程序拼的只给网格的Actor；蓝图加载失败时车头退回`transitMeshPath`的静态网格。原来火车没有蓝图：线路车只给网格；火车站存车线上停的火车(2026-12-21)也是同一个车型，开局`stocked`车位放进去、Core吸附到存车线上，`vehicle_train`脚本给它"驾驶"(`on_route=0`)，沿轨道开，见`Core/traffic/rail.md`。`sizeX/Y/Z`是模型包围盒(UE单位)。
 - **脚本**：不指定`scriptModName`(脚本没有ScriptMod)，"靠近弹出上车/驾驶"完全靠`milestoneNames`触发：小汽车和货车用`vehicle_basic`，公交`vehicle_bus`、火车`vehicle_train`(照抄公交去掉"驾驶")、飞机`vehicle_plane`，均在`Resource/Story/`下。
 - **载具种类**：每个类有`static GetCategory()`(`car`/`bus`/`truck`/`train`/`plane`)，`basic.cpp`注册时传给`VehicleFactory::RegisterVehicle`，停车位按种类过滤(`room_*.cpp`的停车位种类含`car`/`bus`/`truck`)。
 - **`exitOffset*`**是车身局部坐标(车头+X)的下车点，全部是估计值，进游戏看着不对再调。

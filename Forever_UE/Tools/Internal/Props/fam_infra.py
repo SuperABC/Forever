@@ -368,7 +368,7 @@ def covers(a, y0, y1, z0, z1, mat, n=5, gap=0.004, slots=0, x0=-HALF, x1=HALF):
 # ------------------------------------------------------------------ 铁轨
 # 碰撞(用户定的规则)：都是不旋转的盒子，沿 X 正好铺满一段(±1.25)，平铺后连成一条；钢轨、轨枕/承轨台露出来的部分都不包。
 #   平地：只有路基盒，每条线路正下方一个(到道砟面)。
-#   桥：整宽的桥面板盒 + 桥下窄梁盒(到梁底) + 两侧外墙连栏杆各一个 + 每条线路的道床盒 + 两侧防护墙连检修道各一个。
+#   桥：整宽的桥面板盒 + 桥下窄梁盒(到梁底) + 两侧外墙连栏杆(单线桥没有栏杆，只到外墙顶)各一个 + 每条线路的道床盒 + 两侧防护墙连检修道各一个。
 #   隧道：整宽的底板盒 + 两侧检修道各一个 + 每条线路的道床盒 + 两侧墙各一个 + 顶板一个(顶角的斜面不算)。
 BALLAST_TOP = 0.33        # 道砟面(轨枕露出道砟的底边)
 SLAB_TOP = 0.34           # 无砟轨道板顶
@@ -380,32 +380,36 @@ def roadbed_hit(a, yc, half, top):
     a.hit(-HALF, HALF, yc - half, yc + half, 0.0, top)
 
 
-def bridge_sides(a, wall, edge, half, web):
-    """桥面两侧(镜像各一份)：防护墙(内侧在 y=wall，厚 0.20，顶 0.62) + 电缆槽盖板检修道(到 y=edge，顶 0.455) + 外墙和栏杆(顶 1.595)。
+def bridge_sides(a, wall, edge, half, web, railing=True, low=False):
+    """桥面两侧(镜像各一份)：防护墙(内侧在 y=wall，厚 0.20，顶 0.62) + 电缆槽盖板检修道(到 y=edge，顶 0.455) + 外墙(顶 0.52)和栏杆(顶 1.595)。
+    railing=False 不要栏杆(单线桥，2026-12-21：单线桥只用来把车站口接到手绘铁轨上，几条在站外交汇、叠在一起，栏杆会横穿另一条线挡路)。
+    low=True 两侧整体压到轨道板顶(SLAB_TOP 0.34)以下：防护墙顶 0.30、外墙顶 0.28、盖板顶 0.255(单线桥，同一原因：交汇处两侧会盖住另一条线的轨道)。
     half=桥面半宽，web=梁身的半宽(取腹板上下口的中间)。碰撞见上面的规则；道床盒由调用的地方加。"""
+    hw, ho, cb = (0.30, 0.28, 0.20) if low else (0.62, 0.52, 0.40)  # 防护墙顶、外墙顶、盖板底
     for s in (-1, 1):
         with a.at(scale=(1, s, 1)):
-            strip(a, [(wall + 0.20, 0), (wall + 0.20, 0.60), (wall + 0.18, 0.62), (wall + 0.02, 0.62), (wall, 0.60), (wall, 0)], -HALF, HALF, "Concrete", nx=2, step=0.35)     # 防护墙
-            strip(a, [(edge + 0.14, 0), (edge + 0.14, 0.50), (edge + 0.125, 0.52), (edge + 0.015, 0.52), (edge, 0.505), (edge, 0.40)], -HALF, HALF, "Concrete", nx=2, step=0.3)  # 电缆槽外墙
-            covers(a, wall + 0.20, edge, 0.40, 0.455, "StoneGrey")                                                # 盖板=检修道
+            strip(a, [(wall + 0.20, 0), (wall + 0.20, hw - 0.02), (wall + 0.18, hw), (wall + 0.02, hw), (wall, hw - 0.02), (wall, 0)], -HALF, HALF, "Concrete", nx=2, step=0.35)     # 防护墙
+            strip(a, [(edge + 0.14, 0), (edge + 0.14, ho - 0.02), (edge + 0.125, ho), (edge + 0.015, ho), (edge, ho - 0.015), (edge, cb)], -HALF, HALF, "Concrete", nx=2, step=0.3)  # 电缆槽外墙
+            covers(a, wall + 0.20, edge, cb, cb + 0.055, "StoneGrey")                                                # 盖板=检修道
             mid = (wall + 0.20 + edge) / 2
             for i in range(5):
                 x = -HALF + (i + 0.5) * 0.5
-                a.span(x - 0.04, x + 0.04, mid - 0.0125, mid + 0.0125, 0.45, 0.461, "MetalDark", bevel=0)
+                a.span(x - 0.04, x + 0.04, mid - 0.0125, mid + 0.0125, cb + 0.05, cb + 0.061, "MetalDark", bevel=0)
             yr = edge + 0.07
-            for x in (-TIE, TIE):                                                                                 # 栏杆立柱
+            for x in ((-TIE, TIE) if railing else ()):                                                                                 # 栏杆立柱
                 bx(a, x - 0.06, x + 0.06, yr - 0.06, yr + 0.06, 0.515, 0.527, "Galvanized", b=0.002)
                 bx(a, x - 0.028, x + 0.028, yr - 0.028, yr + 0.028, 0.52, 1.55, "Galvanized", b=0.004)
                 for dx in (-0.042, 0.042):
                     nut(a, (x + dx, yr, 0.527), 0.011, 0.012, "SteelDark")
-            strip(a, ngon(0.030, 8, (yr, 1.565)), -HALF, HALF, "Galvanized", closed=True, smooth=60.0)            # 扶手
-            for z in (0.83, 1.19):
+            if railing:
+                strip(a, ngon(0.030, 8, (yr, 1.565)), -HALF, HALF, "Galvanized", closed=True, smooth=60.0)        # 扶手
+            for z in ((0.83, 1.19) if railing else ()):
                 strip(a, ngon(0.017, 6, (yr, z)), -HALF, HALF, "Galvanized", closed=True, smooth=70.0)
     a.hit(-HALF, HALF, -half, half, GIRDER_NECK, 0.0)                                                             # 桥面板
     a.hit(-HALF, HALF, -web, web, GIRDER_BOTTOM, GIRDER_NECK)                                                     # 梁身
     for s in (-1, 1):
-        a.hit(-HALF, HALF, min(s * edge, s * (edge + 0.14)), max(s * edge, s * (edge + 0.14)), 0.0, 1.595)        # 外墙连栏杆
-        a.hit(-HALF, HALF, min(s * wall, s * edge), max(s * wall, s * edge), 0.0, 0.455)                          # 防护墙连检修道(到盖板顶)
+        a.hit(-HALF, HALF, min(s * edge, s * (edge + 0.14)), max(s * edge, s * (edge + 0.14)), 0.0, 1.595 if railing else ho)  # 外墙连栏杆
+        a.hit(-HALF, HALF, min(s * wall, s * edge), max(s * wall, s * edge), 0.0, cb + 0.055)                          # 防护墙连检修道(到盖板顶)
 
 
 @prop("SM_Track_Single", "track", keep_origin=True)
@@ -451,14 +455,14 @@ def track_bridge(a):
 
 @prop("SM_Track_Single_Bridge", "track", keep_origin=True)
 def track_single_bridge(a):
-    """单线桥(车站两端收成单线的那几段、手绘线路的站口连线，都是架空的)：双线桥的截面缩成一条线，桥面宽 6.0，梁底 z=-1.6。"""
+    """单线桥(车站两端收成单线的那几段、手绘线路的站口连线，都是架空的)：双线桥的截面缩成一条线，桥面宽 6.0，梁底 z=-1.6。没有栏杆，两侧防护墙、检修道、外墙都压到轨道板顶以下(几条在站外交汇、叠在一起时，高出轨道的部分会横穿、盖住另一条线)。"""
     a.cut, a.tile = 9.0, SEG
     a.ground = False
     girder = [(1.30, GIRDER_BOTTOM), (1.66, -0.56), (1.92, -0.40), (3.00, -0.22), (3.00, 0.0), (-3.00, 0.0), (-3.00, -0.22), (-1.92, -0.40), (-1.66, -0.56), (-1.30, GIRDER_BOTTOM)]
     strip(a, girder, -HALF, HALF, "Concrete", nx=2, closed=True, caps="-+", step=0.62, smooth=20.0)
     slab_line(a, 0.0)
     roadbed_hit(a, 0.0, 1.375, SLAB_TOP)
-    bridge_sides(a, 1.85, 2.71, 3.00, 1.48)
+    bridge_sides(a, 1.85, 2.71, 3.00, 1.48, railing=False, low=True)
     for x, y in ((-TIE, 1.66), (TIE, -1.66)):                                                                     # 道床和防护墙之间的泄水孔篦子
         bx(a, x - 0.13, x + 0.13, y - 0.12, y + 0.12, -0.01, 0.012, "GrilleDark", b=0.004)
 

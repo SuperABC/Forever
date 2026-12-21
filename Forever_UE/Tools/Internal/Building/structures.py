@@ -125,10 +125,10 @@ FAMILIES = [
     dict(prefix="preset_storage_solid_", sizes=[(10.5, 8), (5, 6)], structures=[("storage", FULL)], spaces={"fg": {"S0": "yard", "R0": "warehouse"}}),
     dict(prefix="preset_common_single_", sizes=[(13.5, 4.8), (6, 6)], structures=[("main", FULL)]),
     # ------------------------------------------------------------------ 交通
-    dict(prefix="preset_station_train_", below={"fl+-": ["fg+"], "fu-": ["fl+-"]}, sizes=[(15.4, 6.4), (15, 7.5)], garage=("bg+",),
+    dict(prefix="preset_station_train_", below={"fl+-": ["fg+"], "fu-": ["fl+-"], "depot_fu-": ["fl+-"]}, sizes=[(15.4, 6.4), (15, 7.5)], garage=("bg+",),
          structures=[("west", [0, 0, 0, 0, 0.2, 0, 1, 0], ("fg+", "fg-")), ("east", [0.8, 0, 0, 0, 1, 0, 1, 0], ("fg+", "fg-")),
-                     ("north", [0, 0, 0, 0, 1, 0, 0.5, 0], ("fu-",)), ("south", FULL, ("fu-",)), ("hall", FULL)],
-         spaces={"fg+": {"S1": "lobby", "S0": "market", "S5": "warehouse", "S2 S3 S4 C0 C1": "lobby"}, "fl+-": {"C0 C1 C2 C3 C4 C5 C6 C7 C8": "lobby"}, "fu-": {"S0 S1": "lobby"}}),
+                     ("north", [0, 0, 0, 0, 1, 0, 0.5, 0], ("fu-", "depot_fu-")), ("south", FULL, ("fu-", "depot_fu-")), ("hall", FULL)],
+         spaces={"fg+": {"S1": "lobby", "S0": "market", "S5": "warehouse", "S2 S3 S4 C0 C1": "lobby"}, "fl+-": {"C0 C1 C2 C3 C4 C5 C6 C7 C8": "lobby"}, "fu-": {"S0 S1": "lobby"}, "depot_fu-": {"S0 S1": "lobby"}}),
     dict(prefix="preset_station_plane_", below={"fu-": ["fg+"]}, sizes=[(17.3, 11), (30, 15)],
          structures=[("west", [0, 0, 0, 0, 0.2, 0, 1, 0], ("fg+",)), ("east", [0.8, 0, 0, 0, 1, 0, 1, 0], ("fg+",)), ("lounge", FULL, ("fu-",)), ("main", FULL)],
          spaces={"fg+": {"S0 S1": "hangar", "S4 S5 S6 S7 S8 S9 C2": "lobby"}, "fu-": {"S0 S1 C0 C1 C2 C3": "lobby"}}),

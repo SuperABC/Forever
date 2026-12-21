@@ -2,6 +2,7 @@
 
 #include "building_style.h"
 #include "building_yard.h"
+#include "../traffic/station_train.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -32,8 +33,8 @@ const char* TrainStationBuilding::GetName() {
 
 void TrainStationBuilding::Layout(int& direction, const Quad& quad,
 	const std::unordered_map<int, Road*>& boundaryRoads) {
-	// 楼体占满整个Building区域(不像机场只占贴路一侧)，TrainStation::Layout的两条轨道/四个接口
-	// (depthRatio 0.45/0.55)因此落在楼体范围之内，见station_*.md。
+	// 楼体占满整个Building区域(不像机场只占贴路一侧)，TrainStation::Layout的四排轨道
+	// (线路轨道depthRatio 0.35/0.65、存车线0.45/0.55)因此落在楼体范围之内，见station_*.md。
 	stationMod = "station_train";
 	footprint = BuildingFootprintSpec();   // 默认就是中心(0.5,0.5)、占满(1,1)
 	basements = 0;
@@ -48,7 +49,9 @@ void TrainStationBuilding::Layout(int& direction, const Quad& quad,
 
 	AssignFloor(0, "preset_station_train_fg+", direction);
 	AssignFloor(1, "preset_station_train_fl+-", direction);
-	AssignFloor(2, "preset_station_train_fu-", direction);
+	// 3楼：沿路、进深都够就用四排轨道带存车线的模板，否则用原来两排轨道的(判断和station_train共用，见station_train.h)。
+	const bool depot = TrainStationHasDepot(direction, quad.GetSizeX(), quad.GetSizeY());
+	AssignFloor(2, depot ? "preset_station_train_depot_fu-" : "preset_station_train_fu-", direction);
 	yard::Decorate(*this, quad, direction, "preset_station_train_fg+", yard::Style::Plaza);
 	AssignRoom(0, 0, "room_market", "component_market", 0);       // 东翼：超市，后仓是single 5(库存在后仓，没有它就没货卖)
 	AssignRoom(0, 5, "room_warehouse", "component_market", 0);
@@ -59,6 +62,17 @@ void TrainStationBuilding::Layout(int& direction, const Quad& quad,
 	// 3楼南北两个大厅是候车室(2026-12-11从corridor改成single)，新手教学导航到这里(地址后缀" 20000"=3楼第一间)。
 	AssignRoom(2, 0, "room_train_station", kComponent, kComponentId);
 	AssignRoom(2, 1, "room_train_station", kComponent, kComponentId);
+	// 3楼中间两排存车线(depot_fu-的parkings 0/1，沿路0.12~0.88；station_train的停靠位2/3)：各一个整条的车位，开局各停一列火车，玩家能开。
+	// 车位压在存车线上，Core把车吸附到轨道上(Route::TryAttachRailVehicle)；offRoad：不接公路。
+	for (int parkingIndex = 0; depot && parkingIndex < 2; parkingIndex++) {
+		ParkingSlotSpec spec;
+		spec.parkingIndex = parkingIndex;
+		spec.spacing = -1.f;
+		spec.categories = { "train" };
+		spec.stocked = true;
+		spec.offRoad = true;
+		AssignParking(2, parkingIndex, spec);
+	}
 	AssignElevator(0, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	AssignElevator(1, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });
 	AssignElevator(2, -basements, layers - 1, "", "", { "elevator_cabin_basic" }, "", { "elevator_front_basic" });

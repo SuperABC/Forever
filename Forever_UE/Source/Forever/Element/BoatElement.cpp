@@ -41,6 +41,7 @@ ABoatElement::ABoatElement()
 
 	// 船的浮力/阻力/推进在Tick里自己算，关掉基类的通用水体受力(否则两套浮力叠加)。
 	bApplyWaterPhysics = false;
+	bRoadVehicle = false; // 不在路网上跑
 
 	// 追尾视角：弹簧臂跟鼠标环视(同车)，船大，臂长拉远。
 	cameraBoom->TargetArmLength = 1800.f;

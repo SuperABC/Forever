@@ -6,6 +6,8 @@
   玩家走近用MeetOption选"上车"（`UForeverStoryFrameworkComponent::ApplyEnterVehicle`→`ApplyEnterVehicle`），
   驾驶时按Q下车（`AVehicleElement::ExitVehicle`→`ExitVehicle`，带下车点碰撞检测）。
 - **线路车（公交/火车/飞机）**：`GenerateVehicles`给`GetRoute()`非空的`Vehicle`生成`AVehicleElement`（`SpawnRouteVehicle`，全部常驻，
+- **车头带蓝图也拖车厢**(2026-12-21)：`SpawnRouteVehicle`只要车型有`transitCars`就生成后面的车厢，车厢一律用`AVehicleElement`本身+`SetupMeshOnly`(不用车头的蓝图类)。原来只有只给网格的车头才拖。
+- **有轨载具**(2026-12-21，`Vehicle::IsRailBound`，火车站存车线上能开的火车，见`Core/traffic/rail.md`)：`GenerateVehicles`里先于线路车判断，同样`SpawnRouteVehicle`(只给网格+后面的车厢)、常驻、一直运动学，不进`carEntries`/流式/停车替身；`FindOrSpawnVehicle`在`routeVehicles`里找到它。下车不走`ParkPlayerVehicle`(车位一直归它)。
   远处运动学、按Core时刻表走）；载具蓝图指定了线路控制器的线路车(目前只有公交)在玩家附近打开物理(同一个Actor)并交给那个控制器；
   `BuildRouteDebugMesh`/`BuildTracks`是线路调试画线/铺轨道。
 - 搭乘、事件、导航测试、测试运行等入口见下。
@@ -30,7 +32,9 @@
 - **行进中的车只在 80~120 米之间生成**(`minSpawnDistanceFromPlayer`=8，2026-12-19 用户定，原来 40 米)：离玩家更近就继续由 Core 推算，免得在眼前凭空冒出来；停着的车不受这条限制。
 - **行进中车辆上限**`maxMovingVehicles`=32：只数AI控制器正在开的非线路物理车；线路车、没人开的滑翔飞机不算。只拦新生成，已经有Actor的车开走不受限，所以可能略超。
   - `SpawnCar`用`ESpawnActorCollisionHandlingMethod::AlwaysSpawn`：车身有真实碰撞，停车位离墙/地板很近，默认碰撞检测会因"生成点被占用"拒绝生成；
-    生成高度加`TRAFFIC_HEIGHT_EPSILON`(50)，让刚体靠重力落地——刚体生成时哪怕嵌进地板1个单位，Chaos也会用很大的冲量把车弹飞。加载蓝图失败的登记项标`bBroken`，不再重试。
+    生成高度加`TRAFFIC_HEIGHT_EPSILON`(20，2026-12-21由50改小：50下落太明显)，让刚体靠重力落地——刚体生成时哪怕嵌进地板1个单位，Chaos也会用很大的冲量把车弹飞。
+    **流式销毁保留姿态**(2026-12-21)：真车生成着时每帧把完整旋转记进`FCarEntry::rotation`(`bKeepRotation`)，流式销毁后再生成(真车、替身都是)在原位置按这个姿态出现，翻着的车/飞机走远再回来还是翻着的；
+    location换成车位或Core推算的位置时(到达、换车位、`TeleportVehicleToSlot`、在Core里行驶)清掉，按那时的朝向摆正生成。停稳换替身的`bSettled`/`settledRotation`优先。加载蓝图失败的登记项标`bBroken`，不再重试。
     行进中(Core推算)的车生成朝向取剩余路径第一段有长度的线段：yaw对准它(倒车段+180)，pitch取它的坡度(倒车段取反)，占位重叠检测的盒子同样带pitch；平着生成在坡上会让车头/车尾插进路面卡住(2026-11-27)。停着的车仍水平。线路车`HandoffToPhysics`打开物理前摆的位姿pitch沿用Core `Vehicle::GetPitch()`，初速度方向同样带pitch。
   - `FindOrSpawnVehicle`：按名字找活着的Actor，没有就不看距离强制生成（剧情`enter_vehicle`/读档恢复"正在开的车"指定的车不一定在附近）；`FindVehicleElement`只返回活着的。
 - 线路车不受流式影响，常驻(不在`carEntries`里)。`activeVehicles`只在物理段收录线路车(上车按名字反查用)，运动学的在`routeVehicles`里。
@@ -85,7 +89,7 @@
 
 停在车位上没人用的车，离玩家远时用`AParkedVehicleProxy`(只有外观和碰撞盒，见`Element/ParkedVehicleProxy.md`)代替真车。
 - **能用替身的车**(`CanUseParkedProxy`)：`ParkState::Parked`、没在开(`IsDriving`)、没有线路、没有导航目标(`navTargets`)、没在跑线路/测试运行、没有AI司机，
-  而且不是飞机和船(`APlaneElement`/`ABoatElement`，它们有自己的收回规则/浮力；只看引擎侧的通用载具类，不认识具体车型)。
+  而且蓝图默认值`bRoadVehicle`开着(2026-12-21 由"不是飞机和船"改成看这个字段：不在路网上跑的飞机、船和 mod 的直升机/潜水艇有自己的收回规则或浮力，替身没有物理、还会贴地摆到水底；只看蓝图默认值，不认识具体车型)。
 - **生成**：进生成距离(120 米)时，能用替身且离玩家不到`parkedProxyPromoteDistance`(20 米，用户定)之外的先生成替身(每帧最多`maxProxySpawnsPerFrame`=4 个，渐显)，
   否则照旧生成真车。从没停稳过的车(`bSettled`=false，位置是车位+掉落高度)往下打射线贴到地面/楼板。
 - **替身换真车**：玩家进 20 米、替身被车撞了(`ConsumeHit`)、要出发(`StartVehicleNavigation`开头)、以及所有走`SpawnCar`的强制生成(上车`FindOrSpawnVehicle`、读档恢复等)。
@@ -111,6 +115,8 @@
 **绿化区目标**：`StartGuideToGreen(Green*, circleIndex, endX, endY)`把`FGuide.green/greenCircle/greenEndX/Y`填上(`target`为空)，`HasGuide`两者任一非空即真。步行→`Map::PlanPedestrianRouteToGreen`(人行道走到圆心节点，末尾追加圆内终点)；开车→`PlanVehicleRouteToPoint`到圆心，线终止在车道上(`bEndsAtOutside`，车进不了绿化区，下车后刷新成步行线)。到达判定不看房间：`!bEndsAtOutside`且玩家和终点水平距离<`guideArriveDistance`(0.3=3m)就销毁导航。`visualize_navigation`对地址先试`LocateRoom`，找不到再试`LocateGreen`(圆序号省略=随机一个圆，终点圆内随机)。
 
 ### 线路调试画线与铺轨
+
+- **弯道补缝**(2026-12-21，同路网`BuildRoadInstances`)：`BuildTracks`每块是刚性直段，弯道外侧会张开楔形缝。每块两端各沿自身轴向多伸`半宽×tan(块的弦和曲线在这一端切线的夹角)`(夹角最多0.6弧度、伸出不超过块长一半)，半宽取网格包围盒Y；段和段、路径和路径交界处也按切线算，两边各伸一半。内侧重叠处每块头抬尾压`TRACK_TILE_TILT`(0.01cm)免得共面闪烁。块长改按实际弦长(原来没偏移的段用弧长平均值)。
 
 - **`BuildRouteDebugMesh`**：每种`stationType`一个`UProceduralMeshComponent`+MID（`routeDebugMeshes`/`routeDebugMaterials`两个`TMap`，按地图上实际出现的类型现建，颜色按类型名`FCrc::StrCrc32`哈希取色相，不认识任何具体类型），
   遍历`route->GetLines()`的`runs`→`pieces`，按每个`TrackPath`几何采样（`SampleRouteEdge(const TrackPath&)`，每`ROUTE_DEBUG_SAMPLE_STEP`地图单位一个采样点，至少16段，`TSet<const TrackPath*>`去重）连成ribbon，

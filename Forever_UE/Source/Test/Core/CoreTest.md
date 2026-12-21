@@ -17,6 +17,7 @@
 - `suite_dialog.cpp`：对话的`record`/`label`/`voice`解析、对话历史(`Core/story/dialog_history`)的搜索正确性(和暴力子串查找比对)、存档往返和搜索耗时，在本进程里跑，见`Source/Test/README.md`的dialog条目。
 - `FaultMod/`：fault套件专用的mod dll(地形mod`terrain_fault`在`DistributeTerrain`时抛`DataException`)，输出到所有dll_paths之外的`x64/FaultMod`，见`FaultMod/FaultMod.md`。
 - `suite_fault.cpp`：故障注入，验证异常体系的规则(三类异常、`ErrorScope`、`GuardData`、坏数据、mod里抛异常(测试自带的假mod，不经过dll)、出错后的收尾)，见`Source/Test/README.md`的fault条目。和unload一样会销毁世界。
+- `suite_rail.cpp`(2026-12-21)：有轨载具和轨道排队(`Core/traffic/rail.md`)。不建世界的部分用手搭的小轨道图测岔道选择(最左/最右、直角、往回折不选)、车身链前进/倒车(车尾选岔道、车厢间距不变、走到头停住)、占用表(交叉冲突、相距0.5的平行轨道不冲突)；子进程`rail_world`在默认测试世界里：存车线上的车都吸附成有轨载具，开一列出站停到线路轨道上、没人管，模拟到它被送回车位(全程车身不重叠、后面的线路车晚点)，再模拟一天看晚点追回。
 - `suite_*.cpp`：各套件；在子进程里跑的套件主体在 `FindSuiteBody`(suite_random.cpp)里登记。
 
 ## 关键设计

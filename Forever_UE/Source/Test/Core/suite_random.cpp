@@ -313,5 +313,6 @@ SuiteBody FindSuiteBody(const std::string& name) {
 	if (name == "fault") return FaultSuiteBody;
 	if (name == "demography") return DemographySuiteBody;
 	if (name == "scheduler") return SchedulerSuiteBody;
+	if (name == "rail_world") return RailWorldSuiteBody;
 	return nullptr;
 }

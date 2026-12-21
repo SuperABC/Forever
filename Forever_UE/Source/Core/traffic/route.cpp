@@ -5,6 +5,7 @@
 #include "traffic/vehicle.h"
 #include "map/map.h"
 #include "map/building.h"
+#include "map/room.h"
 #include "common/utility.h"
 
 #include <algorithm>
@@ -24,6 +25,30 @@ namespace {
 	constexpr float kEaseGameSecondsPerRealSecond = 120.f;
 
 	float ToDegrees(float radians) { return radians * (180.f / PI); }
+
+	// 排队只在正常的帧间隔里做：跳时间之类一步走很远时不排队(不然一步之间的相互关系算不对)，占用表清空重来。
+	constexpr double kRailMaxStep = 30.0;
+	// 停在前车/占用格子前面留的距离(地图单位)。
+	constexpr float kRailStopMargin = 0.2f;
+	// 晚点时最短停站 = dwellSeconds的这个比例，停满就提前开车追时间。
+	constexpr float kMinDwellRatio = 1.f / 3.f;
+	// 玩家开的有轨载具：倒车限速=正常的这个比例；刹车减速度=加速度的这个倍数。
+	constexpr float kRailReverseRatio = 0.25f;
+	constexpr float kRailBrakeRatio = 2.f;
+	// 吸附：车位那一端的点离轨道多远(水平/高差，地图单位)以内才算压在轨道上。
+	constexpr float kRailAttachDistance = 1.f;
+	constexpr float kRailAttachHeight = 0.5f;
+
+	// 前后两端都在轨道上，车身是两端之间的弦(同线路车多节车厢的摆法)。
+	Vehicle::CarPose ChordPose(float fx, float fy, float fz, float rx, float ry, float rz, bool tilt) {
+		Vehicle::CarPose pose;
+		const float dx = fx - rx, dy = fy - ry;
+		const float flat = sqrtf(dx * dx + dy * dy);
+		pose.x = (fx + rx) * 0.5f; pose.y = (fy + ry) * 0.5f; pose.z = (fz + rz) * 0.5f;
+		pose.yaw = flat > 1e-5f ? ToDegrees(atan2f(dy, dx)) : 0.f;
+		pose.pitch = (tilt && flat > 1e-5f) ? ToDegrees(atan2f(fz - rz, flat)) : 0.f;
+		return pose;
+	}
 }
 
 TrackPath::~TrackPath() {
@@ -243,6 +268,9 @@ void Route::AddGraphEdge(int from, int to, shared_ptr<TrackPath> path, EdgeClass
 	edge.edgeClass = edgeClass;
 	edge.withinStation = withinStation;
 	graphEdges[from].push_back(std::move(edge));
+	trackPathIndex[path.get()] = static_cast<int>(trackPaths.size());
+	trackPathFrom.push_back(from);
+	trackPathTo.push_back(to);
 	trackPaths.push_back(std::move(path));
 }
 
@@ -258,8 +286,16 @@ bool Route::FindGraphPath(int src, int dst, vector<const GraphEdge*>& outEdges) 
 	auto relax = [&](int from, float base) {
 		for (const GraphEdge& edge : graphEdges[from]) {
 			const GraphNode& target = graphNodes[edge.to];
-			// 过站不停只能走站内直通连线：停靠位节点除了终点谁都不能经过。
-			if (!target.isExtern && target.kind == PortKind::Stop && edge.to != dst) continue;
+			// 过站不停：停靠位节点(除了终点)只能从同下标的进站口进来、往同下标的出站口出去，所以线路永远不会拐进存车线之类的停靠位。
+			const GraphNode& source = graphNodes[from];
+			if (!target.isExtern && target.kind == PortKind::Stop && edge.to != dst) {
+				if (source.isExtern || source.kind != PortKind::Inlet || source.station != target.station || source.index != target.index) continue;
+				// 而且只经过线路平时停靠的那几个下标(火车是0/1)：车站里别的停靠位(存车线)线路车不走。
+				if (!lineStopIndices.count(target.index)) continue;
+			}
+			if (from != src && !source.isExtern && source.kind == PortKind::Stop) {
+				if (target.isExtern || target.kind != PortKind::Outlet || target.station != source.station || target.index != source.index) continue;
+			}
 			float cost = base + edge.path->length;
 			if (cost < dist[edge.to]) {
 				dist[edge.to] = cost; via[edge.to] = &edge; prev[edge.to] = from;
@@ -439,17 +475,23 @@ bool Route::PlanGraphLine(const vector<int>& waypoints, RouteLine& outLine) cons
 		run.fromStation = stopStations[startNode.station]; run.fromStop = startNode.index;
 		run.toStation = stopStations[endNode.station]; run.toStop = endNode.index;
 
-		// 速度分类：起止同站且途经的站间连线全是同站转场 -> 整段按同站速度；否则按正常速度，穿过中间站的直通连线降到通过速度。
+		// 速度分类：起止同站且途经的站间连线全是同站转场 -> 整段按同站速度；否则按正常速度，过站不停(经过中间站的停靠位)
+		// 的进站、出站两段降到通过速度。
 		bool sameStation = startNode.station == endNode.station;
 		for (const GraphEdge* edge : edges) {
 			if (edge->edgeClass == EDGE_LINK && !edge->withinStation) sameStation = false;
 		}
 		float base = sameStation ? mod->sameStationSpeed : mod->normalSpeed;
+		const int startIndex = rotated[fromPos], endIndex = rotated[toPos];
+		int cursor = startIndex;
+		auto isStopNode = [&](int node) { return !graphNodes[node].isExtern && graphNodes[node].kind == PortKind::Stop; };
 		for (const GraphEdge* edge : edges) {
+			const bool passing = (isStopNode(edge->to) && edge->to != endIndex) || (isStopNode(cursor) && cursor != startIndex);
+			cursor = edge->to;
 			RoutePiece piece;
 			piece.path = edge->path;
 			piece.length = edge->path->length;
-			piece.speedCap = edge->edgeClass == EDGE_THROUGH ? min(base, mod->passSpeed) : base;
+			piece.speedCap = passing ? min(base, mod->passSpeed) : base;
 			if (piece.length > 1e-4f) run.pieces.push_back(std::move(piece));
 		}
 		ComputeRunPhases(run);
@@ -501,6 +543,10 @@ void Route::Assemble(Map* map) {
 	graphEdges.clear();
 	graphNodeIndexByKey.clear();
 	trackPaths.clear();
+	trackPathFrom.clear();
+	trackPathTo.clear();
+	trackPathIndex.clear();
+	occupancy.Clear();
 	if (!mod) return;
 
 	unordered_map<string, int> stationIndexByName;
@@ -572,8 +618,12 @@ void Route::Assemble(Map* map) {
 			from.station = to.station = static_cast<int>(stationIndex);
 			from.kind = connection.fromKind; from.index = connection.fromIndex;
 			to.kind = connection.toKind; to.index = connection.toIndex;
-			EdgeClass edgeClass = connection.toKind == PortKind::Stop ? EDGE_STATION_IN
-				: connection.fromKind == PortKind::Stop ? EDGE_STATION_OUT : EDGE_THROUGH;
+			if (connection.toKind != PortKind::Stop && connection.fromKind != PortKind::Stop) {
+				// 站内直通连线(进站口->出站口)2026-12-21起不再支持：过站不停直接经过同下标的停靠位，见route.md。
+				debugf(DebugLevel::Warning, "Route::Assemble: 站点%s声明了进站口->出站口的直通连线，已不支持，跳过。\n", station->GetName().c_str());
+				continue;
+			}
+			EdgeClass edgeClass = connection.toKind == PortKind::Stop ? EDGE_STATION_IN : EDGE_STATION_OUT;
 			int fromIndex = GraphNodeIndex(from);
 			int toIndex = GraphNodeIndex(to);
 			AddGraphEdge(fromIndex, toIndex, std::move(path), edgeClass, false);
@@ -608,7 +658,18 @@ void Route::Assemble(Map* map) {
 		AddGraphEdge(from, to, std::move(path), EDGE_LINK, link.withinStation);
 	}
 
+	// 有轨：轨道网络(每条路径两端的节点)和占用表，线路车排队、玩家开的有轨载具都用它，见rail.md。
+	railNet.Reset(static_cast<int>(graphNodes.size()));
+	railNet.SetPaths(&trackPaths);
+	for (size_t i = 0; i < trackPaths.size(); i++) railNet.AddPath(static_cast<int>(i), trackPathFrom[i], trackPathTo[i]);
+	occupancy.Build(railNet);
+
 	// ---- 规划每条线路 ----
+	// 过站不停能经过的停靠位下标=这条线路的线路条目里停靠过的下标(见FindGraphPath)。
+	lineStopIndices.clear();
+	for (const vector<RouteLineEntry>& entries : mod->lines) {
+		for (const RouteLineEntry& entry : entries) if (entry.stopIndex >= 0) lineStopIndices.insert(entry.stopIndex);
+	}
 	for (size_t modLineIdx = 0; modLineIdx < mod->lines.size(); modLineIdx++) {
 		const vector<RouteLineEntry>& entries = mod->lines[modLineIdx];
 		vector<int> waypoints;
@@ -721,7 +782,17 @@ void Route::DriveVehicle(Vehicle* vehicle, const RouteLine& line, float localTim
 
 void Route::Update(double elapsedSeconds) {
 	if (!mod) return;
+	const double previousElapsed = hasUpdated ? lastElapsedSeconds : elapsedSeconds;
+	const double step = elapsedSeconds - previousElapsed;
 	lastElapsedSeconds = elapsedSeconds;
+	hasUpdated = true;
+	// 非路网线路排队(见rail.md)：正常帧间隔里按占用表让线路车等前车；一步太长(跳时间)或没往前走时不排队，占用表清空重来。
+	const bool rail = !mod->useRoadnet;
+	const bool queueing = rail && step > 0.0 && step <= kRailMaxStep;
+	const float dt = queueing ? static_cast<float>(step) : 0.f;
+	if (rail && !queueing) occupancy.Clear();
+	vector<const void*> blockers;
+	if (rail) UpdateRailVehicles(dt); // 玩家开的有轨载具先走，线路车按它这一帧的位置排队
 
 	for (size_t lineIdx = 0; lineIdx < lines.size(); lineIdx++) {
 		const RouteLine& line = lines[lineIdx];
@@ -738,6 +809,11 @@ void Route::Update(double elapsedSeconds) {
 			// 物理段（UE层的物理公交+Controller在开）：位姿和停站事件都由UE层负责，这里不碰，
 			// 否则时刻表会和实车打架、重复发进站/离站事件。交还时刻表时ResetStopState重新观察。
 			if (vehicle->IsPhysicsDriven()) continue;
+			if (queueing) {
+				AdvanceLineVehicle(vehicle, line, previousElapsed + phase, elapsedSeconds + phase, dt, blockers);
+				localTime = static_cast<float>(fmod(elapsedSeconds + phase + GetPhaseAdjust(vehicle), static_cast<double>(line.period)));
+				if (localTime < 0.f) localTime += line.period;
+			}
 			Station* dwellStation = nullptr;
 			DriveVehicle(vehicle, line, localTime, &dwellStation);
 
@@ -755,6 +831,347 @@ void Route::Update(double elapsedSeconds) {
 		}
 	}
 	silentInitialStopState = false;
+	if (rail) UpdateRailBlocking(dt, blockers);
+}
+
+float Route::RailAcceleration() const {
+	const float ease = max(mod->easeSeconds, 0.01f) * kEaseGameSecondsPerRealSecond;
+	return max(mod->normalSpeed, 1e-6f) / ease;
+}
+
+float Route::VehicleBodyLength(const Vehicle* vehicle) {
+	if (!vehicle) return 0.1f;
+	const vector<VehicleMod::TransitCar>& cars = vehicle->GetTransitCars();
+	const float spacing = vehicle->GetTransitCarSpacing();
+	if (!cars.empty() && spacing > 0.f) return spacing * static_cast<float>(cars.size() + 1);
+	float sx = 0.f, sy = 0.f, sz = 0.f;
+	vehicle->GetSize(sx, sy, sz);
+	return max(0.1f, sx / 1000.f); // 尺寸是UE单位(厘米)，1地图单位=1000
+}
+
+void Route::LineSpans(const RouteLine& line, float fromArc, float length, vector<RailBody::Span>& out) const {
+	out.clear();
+	float total = 0.f;
+	for (const RouteRun& run : line.runs) total += run.length;
+	if (total <= 0.f || length <= 0.f) return;
+	float arc = fmodf(fromArc, total);
+	if (arc < 0.f) arc += total;
+	// 平铺所有piece，找arc所在的那块，然后往前绕圈取。
+	vector<const RoutePiece*> pieces;
+	for (const RouteRun& run : line.runs) for (const RoutePiece& piece : run.pieces) pieces.push_back(&piece);
+	if (pieces.empty()) return;
+	size_t index = 0;
+	float offset = arc;
+	for (; index < pieces.size(); index++) {
+		if (offset < pieces[index]->length || index + 1 == pieces.size()) break;
+		offset -= pieces[index]->length;
+	}
+	float remaining = length;
+	for (size_t guard = 0; guard < pieces.size() * 2 + 2 && remaining > 1e-5f; guard++) {
+		const RoutePiece* piece = pieces[index];
+		auto it = trackPathIndex.find(piece->path.get());
+		const float take = min(max(0.f, piece->length - offset), remaining);
+		if (it != trackPathIndex.end() && take > 0.f) out.push_back({ it->second, offset, offset + take });
+		remaining -= take;
+		offset = 0.f;
+		index = (index + 1) % pieces.size();
+	}
+}
+
+void Route::AdvanceLineVehicle(Vehicle* vehicle, const RouteLine& line, double previousBase, double base, float dt,
+	vector<const void*>& blockers) {
+	const float period = line.period;
+	if (period <= 0.f || line.runs.empty() || dt <= 0.f) return;
+	float& adjust = phaseAdjust[vehicle];
+	float& speed = lineSpeed[vehicle];
+
+	// 时刻表上的位置：第几段run、在行驶还是停站、run内时间/弧长、整条线路上的弧长。
+	struct LinePos { size_t run = 0; bool driving = false; float runTime = 0.f; float dwellElapsed = 0.f; float local = 0.f; };
+	vector<float> runStartTime(line.runs.size()), runStartArc(line.runs.size());
+	{
+		float t = 0.f, s = 0.f;
+		for (size_t r = 0; r < line.runs.size(); r++) {
+			runStartTime[r] = t; runStartArc[r] = s;
+			t += line.runs[r].travelTime + mod->dwellSeconds;
+			s += line.runs[r].length;
+		}
+	}
+	auto locate = [&](double tau) {
+		LinePos pos;
+		float local = static_cast<float>(fmod(tau, static_cast<double>(period)));
+		if (local < 0.f) local += period;
+		pos.local = local;
+		for (size_t r = 0; r < line.runs.size(); r++) {
+			const float inRun = local - runStartTime[r];
+			if (inRun < line.runs[r].travelTime || r + 1 == line.runs.size()) {
+				if (inRun < line.runs[r].travelTime) { pos.run = r; pos.driving = true; pos.runTime = max(0.f, inRun); return pos; }
+			}
+			if (inRun < line.runs[r].travelTime + mod->dwellSeconds || r + 1 == line.runs.size()) {
+				pos.run = r; pos.driving = false; pos.dwellElapsed = max(0.f, inRun - line.runs[r].travelTime);
+				return pos;
+			}
+		}
+		return pos;
+	};
+
+	LinePos previous = locate(previousBase + adjust);
+	// 晚点：停站停满最短停站就把剩下的停站时间跳过(车停着，看不出来)，最多跳到不晚点。
+	if (!previous.driving && adjust < 0.f && previous.dwellElapsed >= mod->dwellSeconds * kMinDwellRatio) {
+		const float skip = min(-adjust, mod->dwellSeconds - previous.dwellElapsed);
+		if (skip > 0.f) {
+			adjust += skip;
+			previous = locate(previousBase + adjust);
+		}
+	}
+	const LinePos full = locate(base + adjust);
+
+	const vector<VehicleMod::TransitCar>& cars = vehicle->GetTransitCars();
+	const float spacing = vehicle->GetTransitCarSpacing();
+	const float bodyLength = VehicleBodyLength(vehicle);
+	// DriveVehicle里线路弧长是第一节的中心，车头前端再往前半节。
+	const float frontOffset = (!cars.empty() && spacing > 0.f) ? spacing * 0.5f : bodyLength * 0.5f;
+
+	// 这一帧在哪段run上走、从run里哪个弧长出发。
+	const size_t run = previous.driving ? previous.run : (previous.run + 1) % line.runs.size();
+	const RouteRun& runData = line.runs[run];
+	const float startArc = previous.driving ? RunArcAtTime(runData, previous.runTime) : 0.f;
+	const float headLineArc = runStartArc[run] + startArc;
+
+	occupancy.Release(vehicle);
+	vector<RailBody::Span> spans;
+	LineSpans(line, headLineArc + frontOffset - bodyLength, bodyLength, spans);
+	occupancy.Claim(vehicle, spans);
+
+	// 还在同一次停站里：不动。
+	const bool stillDwelling = !previous.driving && !full.driving && full.run == previous.run && full.local >= previous.local;
+	if (stillDwelling) { speed = 0.f; return; }
+
+	// 时刻表这一帧想走到run里的哪个弧长(到站就是run终点，一帧不会跨过整个停站)。
+	float wantArc;
+	if (full.driving && full.run == run) wantArc = RunArcAtTime(runData, full.runTime);
+	else if (!full.driving && full.run == previous.run && !previous.driving) wantArc = 0.f;
+	else wantArc = runData.length;
+
+	const float acc = RailAcceleration();
+	const float lookahead = min(speed * speed / (2.f * acc) + max(spacing, bodyLength / max(1.f, static_cast<float>(cars.size() + 1))) + 0.5f,
+		runData.length - startArc + 0.25f);
+	LineSpans(line, headLineArc + frontOffset, max(0.f, lookahead), spans);
+	const void* blocker = nullptr;
+	const float freeDistance = occupancy.Reserve(vehicle, spans, &blocker);
+
+	// 能走多远：前面被占就按制动距离提前减速、停在占用格子前；起步按加速度慢慢加(停过之后不会一下子恢复到时刻表的速度)。
+	float allowedSpeed = speed + 1.5f * acc * dt;
+	float maxArc = startArc + allowedSpeed * dt;
+	if (blocker) {
+		const float room = max(0.f, freeDistance - kRailStopMargin);
+		allowedSpeed = min(allowedSpeed, sqrtf(2.f * acc * room));
+		maxArc = startArc + min(allowedSpeed * dt, room);
+	}
+	const float newArc = min(wantArc, maxArc);
+	if (newArc < wantArc - 1e-5f) {
+		// 被限住：把时刻表时间拨到"正好走到newArc"的时刻(还没起步就停在停站的最后一刻，车门不关)。
+		float localNew = (newArc <= 1e-5f && !previous.driving)
+			? runStartTime[run] - 1e-3f
+			: runStartTime[run] + RunTimeAtArc(runData, newArc);
+		if (localNew < 0.f) localNew += period;
+		float delta = localNew - full.local;
+		if (delta > period * 0.5f) delta -= period;
+		if (delta < -period * 0.5f) delta += period;
+		adjust += delta;
+		if (blocker) blockers.push_back(blocker);
+	}
+	speed = max(0.f, (newArc - startArc) / dt);
+}
+
+void Route::UpdateRailVehicles(float dt) {
+	const float acc = RailAcceleration();
+	const float brakeAcc = acc * kRailBrakeRatio;
+	const float maxSpeed = mod->normalSpeed;
+	const float reverseSpeed = maxSpeed * kRailReverseRatio;
+	vector<RailBody::Span> spans;
+	for (Vehicle* vehicle : railVehicles) {
+		RailState* state = vehicle ? vehicle->GetRailState() : nullptr;
+		if (!state || state->chain.empty()) continue;
+		const float length = VehicleBodyLength(vehicle);
+		occupancy.Release(vehicle);
+		RailBody::BodySpans(railNet, *state, length, spans);
+		occupancy.Claim(vehicle, spans);
+		state->blockedAhead = false;
+		if (dt <= 0.f) { PlaceRailVehicle(vehicle); continue; }
+
+		// 没人开：往0刹(前进、倒车都一样)，停住就不动。
+		const float throttle = max(0.f, min(1.f, state->throttle));
+		const float brake = max(0.f, min(1.f, state->brake));
+		float speed = state->speed;
+		if (!state->driven) {
+			speed = speed > 0.f ? max(0.f, speed - brakeAcc * dt) : min(0.f, speed + brakeAcc * dt);
+		}
+		else if (speed > 1e-6f) {
+			speed += (throttle * acc - brake * brakeAcc) * dt;
+			if (speed < 0.f) speed = 0.f; // 刹停这一帧不倒车，停稳后继续按S才倒
+		}
+		else if (speed < -1e-6f) {
+			speed += (throttle * brakeAcc - brake * acc) * dt;
+			if (speed > 0.f) speed = 0.f;
+		}
+		else {
+			speed = (throttle - brake) * acc * dt; // 停稳：W往前、S倒车
+		}
+		speed = max(-reverseSpeed, min(maxSpeed, speed));
+
+		if (fabsf(speed) > 1e-7f) {
+			const bool forward = speed > 0.f;
+			const float lookahead = speed * speed / (2.f * brakeAcc) + 1.f;
+			RailBody::PredictAhead(railNet, *state, forward, lookahead, state->preference, length, spans);
+			const void* blocker = nullptr;
+			const float freeDistance = occupancy.Reserve(vehicle, spans, &blocker);
+			if (blocker) {
+				state->blockedAhead = true;
+				const float room = max(0.f, freeDistance - kRailStopMargin);
+				const float limit = min(sqrtf(2.f * brakeAcc * room), room / dt);
+				speed = forward ? min(speed, limit) : max(speed, -limit);
+			}
+			const float wanted = speed * dt;
+			const float moved = RailBody::Move(railNet, *state, wanted, state->preference, length);
+			if (fabsf(moved) < fabsf(wanted) - 1e-6f) speed = 0.f; // 走到轨道尽头
+		}
+		state->speed = speed;
+		PlaceRailVehicle(vehicle);
+	}
+}
+
+void Route::UpdateRailBlocking(float dt, const vector<const void*>& blockers) {
+	for (Vehicle* vehicle : railVehicles) {
+		RailState* state = vehicle ? vehicle->GetRailState() : nullptr;
+		if (!state) continue;
+		if (state->driven) { state->blockingSeconds = 0.f; continue; }
+		if (dt <= 0.f || find(blockers.begin(), blockers.end(), vehicle) == blockers.end()) continue;
+		state->blockingSeconds += dt;
+		if (state->blockingSeconds < kRailUnattendedLimit || state->homeChain.empty()) continue;
+		// 没人开又挡着线路车满2游戏小时：送回车位(车位一直归它)，通知UE发短信。
+		state->chain = state->homeChain;
+		state->headArc = state->homeHeadArc;
+		state->speed = 0.f;
+		state->blockingSeconds = 0.f;
+		occupancy.Release(vehicle);
+		PlaceRailVehicle(vehicle);
+		pendingRailDispatches.push_back({ vehicle, state->homeStation });
+	}
+}
+
+void Route::PlaceRailVehicle(Vehicle* vehicle) const {
+	const RailState* state = vehicle ? vehicle->GetRailState() : nullptr;
+	if (!state || state->chain.empty()) return;
+	const bool tilt = mod && (mod->instantiate || mod->tiltAlongPath);
+	const vector<VehicleMod::TransitCar>& cars = vehicle->GetTransitCars();
+	const float spacing = vehicle->GetTransitCarSpacing();
+	const size_t count = (!cars.empty() && spacing > 0.f) ? cars.size() + 1 : 1;
+	const float carLength = count > 1 ? spacing : VehicleBodyLength(vehicle);
+	float fx, fy, fz;
+	RailBody::PointAt(railNet, *state, 0.f, fx, fy, fz);
+	for (size_t k = 0; k < count; k++) {
+		float rx, ry, rz;
+		RailBody::PointAt(railNet, *state, carLength * static_cast<float>(k + 1), rx, ry, rz);
+		const Vehicle::CarPose pose = ChordPose(fx, fy, fz, rx, ry, rz, tilt);
+		if (k == 0) {
+			vehicle->SetTransform(pose.x, pose.y, pose.z, pose.yaw);
+			vehicle->SetPitch(pose.pitch);
+		}
+		else vehicle->SetCarPose(k - 1, pose);
+		fx = rx; fy = ry; fz = rz;
+	}
+}
+
+bool Route::TryAttachRailVehicle(Vehicle* vehicle) {
+	if (!mod || mod->useRoadnet || !vehicle || vehicle->GetRoute() || vehicle->IsRailBound()) return false;
+	if (vehicle->GetType() != mod->vehicleType || trackPaths.empty()) return false;
+	ParkingSlot* slot = vehicle->GetParkingSlot();
+	Room* room = vehicle->GetRoom();
+	Building* building = room ? room->GetParentBuilding() : nullptr;
+	if (!slot || !building) return false;
+	Station* homeStation = nullptr;
+	for (Station* station : stopStations) {
+		if (station && station->GetBuilding() == building) { homeStation = station; break; }
+	}
+	if (!homeStation) return false;
+
+	// 车位两端(世界坐标)：车头朝里，车位开口那端是车尾。车位坐标是楼体局部坐标。
+	const float yawRad = building->GetRotation() + slot->VehicleYawDegrees() * (PI / 180.f);
+	const float fx = cosf(yawRad), fy = sinf(yawRad);
+	auto [cx, cy] = building->LocalToWorld(slot->centerX, slot->centerY);
+	const float z = building->GetFloorWorldZ(room->GetLayer());
+	const float ends[2][2] = { { cx + fx * slot->halfDepth, cy + fy * slot->halfDepth }, { cx - fx * slot->halfDepth, cy - fy * slot->halfDepth } };
+
+	// 离某一端最近的轨道点：先粗采样再在附近细找。
+	auto nearest = [&](float px, float py, int& outPath, float& outArc) {
+		float best = FLT_MAX;
+		outPath = -1;
+		for (int p = 0; p < railNet.PathCount(); p++) {
+			const float length = railNet.PathLength(p);
+			const int steps = max(1, static_cast<int>(ceilf(length / 0.25f)));
+			for (int i = 0; i <= steps; i++) {
+				const float arc = length * static_cast<float>(i) / static_cast<float>(steps);
+				float x, y, pz, tx, ty;
+				railNet.Sample(p, arc, x, y, pz, tx, ty);
+				if (fabsf(pz - z) > kRailAttachHeight) continue;
+				const float d = (x - px) * (x - px) + (y - py) * (y - py);
+				if (d < best) { best = d; outPath = p; outArc = arc; }
+			}
+		}
+		if (outPath < 0) return FLT_MAX;
+		const float length = railNet.PathLength(outPath);
+		const float lo = max(0.f, outArc - 0.25f), hi = min(length, outArc + 0.25f);
+		for (int i = 0; i <= 50; i++) {
+			const float arc = lo + (hi - lo) * static_cast<float>(i) / 50.f;
+			float x, y, pz, tx, ty;
+			railNet.Sample(outPath, arc, x, y, pz, tx, ty);
+			const float d = (x - px) * (x - px) + (y - py) * (y - py);
+			if (d < best) { best = d; outArc = arc; }
+		}
+		return sqrtf(best);
+	};
+	int path = -1;
+	float arc = 0.f;
+	if (nearest(ends[0][0], ends[0][1], path, arc) > kRailAttachDistance) return false;
+	// 车头朝轨道行驶方向：车位朝向和轨道方向相反时，车头放在车位另一端(轨道下游那端)。
+	float x, y, pz, tx, ty;
+	railNet.Sample(path, arc, x, y, pz, tx, ty);
+	if (tx * fx + ty * fy < 0.f) {
+		if (nearest(ends[1][0], ends[1][1], path, arc) > kRailAttachDistance) return false;
+	}
+
+	auto state = make_unique<RailState>();
+	state->chain.push_back({ path, true });
+	state->headArc = arc;
+	RailBody::EnsureLength(railNet, *state, VehicleBodyLength(vehicle), state->preference);
+	state->homeChain = state->chain;
+	state->homeHeadArc = state->headArc;
+	state->homeRoom = room;
+	state->homeSlot = vehicle->GetParkingSlotIndex();
+	state->homeStation = homeStation;
+	vehicle->SetRail(this, std::move(state));
+	railVehicles.push_back(vehicle);
+	PlaceRailVehicle(vehicle);
+	return true;
+}
+
+void Route::AddRailVehicle(Vehicle* vehicle) {
+	if (!vehicle || !vehicle->IsRailBound()) return;
+	if (find(railVehicles.begin(), railVehicles.end(), vehicle) == railVehicles.end()) railVehicles.push_back(vehicle);
+	PlaceRailVehicle(vehicle);
+}
+
+void Route::RemoveRailVehicle(Vehicle* vehicle) {
+	railVehicles.erase(remove(railVehicles.begin(), railVehicles.end(), vehicle), railVehicles.end());
+	occupancy.Release(vehicle);
+	pendingRailDispatches.erase(remove_if(pendingRailDispatches.begin(), pendingRailDispatches.end(),
+		[vehicle](const RailDispatch& dispatch) { return dispatch.vehicle == vehicle; }), pendingRailDispatches.end());
+}
+
+vector<Route::RailDispatch> Route::ConsumeRailDispatches() {
+	vector<RailDispatch> result;
+	result.swap(pendingRailDispatches);
+	return result;
 }
 
 vector<Route::StopEvent> Route::ConsumeStopEvents() {
@@ -774,6 +1191,8 @@ void Route::RemoveVehicle(Vehicle* vehicle) {
 	}
 	lastStopStation.erase(vehicle);
 	phaseAdjust.erase(vehicle);
+	lineSpeed.erase(vehicle);
+	occupancy.Release(vehicle);
 	pendingStopEvents.erase(remove_if(pendingStopEvents.begin(), pendingStopEvents.end(),
 		[vehicle](const StopEvent& event) { return event.vehicle == vehicle; }), pendingStopEvents.end());
 }

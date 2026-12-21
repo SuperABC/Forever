@@ -209,6 +209,14 @@ void AVehicleElement::SetupMeshOnly(Vehicle* inVehicle, int32 inCarIndex)
 	body->SetRelativeRotation(FRotator(0.f, yawOffset, 0.f));
 	body->SetRelativeScale3D(scale);
 	meshOnlyBody = body;
+	// 第一视角(只给网格的车没有蓝图可填)：车头网格上有seat_driver插槽(自制载具的约定，座位骨骼/插槽在坐垫上表面中心、人面朝+X)
+	// 就用它，眼睛在坐垫上方kMeshOnlyEyeHeight、往前kMeshOnlyEyeForward。后面的车厢不需要(玩家开的是车头)。
+	if (carIndex == 0 && firstPersonSocket.IsNone() && body->DoesSocketExist(TEXT("seat_driver"))) {
+		constexpr float kMeshOnlyEyeForward = 10.f;
+		constexpr float kMeshOnlyEyeHeight = 75.f;
+		firstPersonSocket = TEXT("seat_driver");
+		firstPersonOffset = FVector(kMeshOnlyEyeForward, 0.f, kMeshOnlyEyeHeight);
+	}
 
 	// 搭乘视角：绕模型顶面中心转，臂长按模型大小。
 	const FBoxSphereBounds bounds = body->CalcBounds(body->GetRelativeTransform());
@@ -228,9 +236,10 @@ AVehicleElement* AVehicleElement::FindNearestCar(const FVector& location)
 	double best = TNumericLimits<double>::Max();
 	for (int32 index = 0; index <= trailingCars.Num(); index++) {
 		AVehicleElement* car = GetCar(index);
-		if (!car || !car->meshOnlyBody) continue;
-		// 点到车身盒子的距离(在这一节自己的坐标系里量)，站在车身旁边时就是到侧面的距离。
-		const FBox box = car->meshOnlyBody->CalcBounds(car->meshOnlyBody->GetRelativeTransform()).GetBox();
+		if (!car || !car->carMesh) continue;
+		// 点到车身盒子的距离(在这一节自己的坐标系里量)，站在车身旁边时就是到侧面的距离。带蓝图的车头用车身网格的包围盒。
+		const FBox box = car->meshOnlyBody ? car->meshOnlyBody->CalcBounds(car->meshOnlyBody->GetRelativeTransform()).GetBox()
+			: car->carMesh->CalcBounds(FTransform::Identity).GetBox();
 		const double distance = box.ComputeSquaredDistanceToPoint(car->GetActorTransform().InverseTransformPosition(location));
 		if (distance < best) { best = distance; nearest = car; }
 	}
@@ -244,12 +253,24 @@ void AVehicleElement::SetParked(bool bParked)
 	if (vehicleMovement) vehicleMovement->SetParked(bParked);
 }
 
+void AVehicleElement::PreRegisterAllComponents()
+{
+	// 只做运动学的载具：组件注册之前关掉Chaos载具组件的注册(和SetupMeshOnly一样)。这时蓝图默认值已经生效、组件还没注册。
+	if (bKinematicOnly && vehicleMovement && carMesh) {
+		vehicleMovement->WheelSetups.Reset();
+		vehicleMovement->bAutoRegister = false;
+		carMesh->BodyInstance.bSimulatePhysics = false;
+		bApplyWaterPhysics = false;
+	}
+	Super::PreRegisterAllComponents();
+}
+
 void AVehicleElement::BeginPlay()
 {
 	Super::BeginPlay();
 	SetPlayerCameraActive(Cast<APlayerController>(GetController()) != nullptr);
 	if (HasFirstPersonView()) {
-		firstPersonCamera->AttachToComponent(carMesh, FAttachmentTransformRules::KeepRelativeTransform, firstPersonSocket);
+		firstPersonCamera->AttachToComponent(GetFirstPersonHost(), FAttachmentTransformRules::KeepRelativeTransform, firstPersonSocket);
 	}
 
 	// 车灯不进Lumen全局光照(所有载具一律，含mod的蓝图；半径等设计值不动，见.md"车灯不参与间接光照")。
@@ -315,9 +336,15 @@ void AVehicleElement::SetPlayerCameraActive(bool bActive)
 	for (USpringArmComponent* arm : arms) arm->SetComponentTickEnabled(bActive && !bFirstPersonView);
 }
 
+USceneComponent* AVehicleElement::GetFirstPersonHost() const
+{
+	return meshOnlyBody ? static_cast<USceneComponent*>(meshOnlyBody) : static_cast<USceneComponent*>(carMesh);
+}
+
 bool AVehicleElement::HasFirstPersonView() const
 {
-	return !firstPersonSocket.IsNone() && carMesh && carMesh->DoesSocketExist(firstPersonSocket);
+	const USceneComponent* host = GetFirstPersonHost();
+	return !firstPersonSocket.IsNone() && host && host->DoesSocketExist(firstPersonSocket);
 }
 
 FRotator AVehicleElement::GetFirstPersonLook() const
@@ -369,11 +396,13 @@ void AVehicleElement::SetFirstPersonView(bool bFirstPerson)
 
 void AVehicleElement::UpdateFirstPersonCamera()
 {
-	// 相机挂在插槽上：相对变换=插槽(车身坐标)的逆*目标(车身坐标)。目标位置=插槽+偏移(偏移按车身坐标)，朝向=GetFirstPersonLook。
+	// 相机挂在插槽上：相对变换=目标(车身坐标)相对插槽(车身坐标)。目标位置=插槽+偏移(偏移按车身坐标)，朝向=GetFirstPersonLook。
+	// 插槽按车身(Actor)坐标取：只给网格的车插槽在车身子组件上，子组件自己有朝向修正和缩放，这样一起算进去。
 	// 用相对变换而不是每帧设世界朝向：车身被物理挪动时相机跟着父组件一起动，不会比车身晚一帧。
-	const FQuat socketRotation = carMesh->GetSocketTransform(firstPersonSocket, RTS_Component).GetRotation();
-	const FQuat inverse = socketRotation.Inverse();
-	firstPersonCamera->SetRelativeLocationAndRotation(inverse.RotateVector(firstPersonOffset), inverse * GetFirstPersonLook().Quaternion());
+	const FTransform socket = GetFirstPersonHost()->GetSocketTransform(firstPersonSocket, RTS_Actor);
+	const FTransform target(GetFirstPersonLook().Quaternion(), socket.GetLocation() + firstPersonOffset);
+	const FTransform relative = target.GetRelativeTransform(socket);
+	firstPersonCamera->SetRelativeLocationAndRotation(relative.GetLocation(), relative.GetRotation());
 }
 
 bool AVehicleElement::AnyCharacterNear(UWorld* world, const FBox& box)
@@ -455,8 +484,8 @@ void AVehicleElement::BuildProximityBox()
 		// 只给网格的车(SetupMeshOnly)车身没有网格，取显示网格子组件在车身坐标系里的包围盒。
 		const FBoxSphereBounds localBounds = meshOnlyBody ? meshOnlyBody->CalcBounds(meshOnlyBody->GetRelativeTransform())
 			: carMesh->CalcBounds(FTransform::Identity);
-		// 只给网格的车沿车长方向外扩多少由mod填(transitBoxMarginX)：多节车厢填负数，相邻两节的盒子才不重叠。
-		const float marginX = meshOnlyBody ? vehicle->GetTransitBoxMarginX() : 150.f;
+		// 多节车厢的车(只给网格的，或者带蓝图的车头)沿车长方向外扩多少由mod填(transitBoxMarginX)：填负数，相邻两节的盒子才不重叠。
+		const float marginX = (meshOnlyBody || !vehicle->GetTransitCars().empty()) ? vehicle->GetTransitBoxMarginX() : 150.f;
 		boxExtent = localBounds.BoxExtent + FVector(marginX, 150.f, 50.f);
 		boxExtent.X = FMath::Max(boxExtent.X, 10.f);
 		boxCenter = localBounds.Origin;
@@ -559,6 +588,15 @@ void AVehicleElement::ApplyHandbrake(bool bOn)
 
 void AVehicleElement::ControlMove_Implementation(FVector2D axis)
 {
+	// 有轨载具(沿轨道走，见Core/traffic/rail.md)：W油门、S刹车(停稳后继续按就倒车)，A/D选遇到岔道时靠左/靠右。
+	// 输入写进Core的RailState，Route::Update按它推进。
+	if (RailState* rail = vehicle ? vehicle->GetRailState() : nullptr) {
+		rail->throttle = FMath::Max(0.f, axis.Y);
+		rail->brake = FMath::Max(0.f, -axis.Y);
+		if (axis.X < -0.5f) rail->preference = -1;
+		else if (axis.X > 0.5f) rail->preference = 1;
+		return;
+	}
 	// W/S按正负分别转成油门/刹车(不能把S当负油门，否则无法倒车)，A/D转向。
 	if (axis.Y >= 0.f) {
 		ControlDrive(axis.Y, 0.f, axis.X);  // W + A/D
@@ -724,7 +762,8 @@ void AVehicleElement::SetKinematicMode(bool bKinematic)
 		// 线路车(远处跟时刻表走)每帧都在挪：车身的重叠每挪一次都要跟着更新、轮子动画没人看也照算。
 		// 运动学期间关掉重叠事件、动画只在被看到时更新，打开物理时恢复。
 		// 不要切车身碰撞开关(NoCollision<->原值)：试过，物理公交会满油门原地不动，见.md。
-		if (vehicle && vehicle->GetRoute() && !bRouteLiteMode) {
+		// 有轨载具(存车线上的火车)和只做运动学的车也一样，它们也一直被直接摆位置(2026-12-21)。
+		if (vehicle && (vehicle->GetRoute() || vehicle->IsRailBound() || bKinematicOnly) && !bRouteLiteMode) {
 			carMesh->SetGenerateOverlapEvents(false);
 			savedAnimTickOption = static_cast<uint8>(carMesh->VisibilityBasedAnimTickOption);
 			carMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
@@ -747,7 +786,7 @@ void AVehicleElement::LeaveRouteLiteMode()
 
 void AVehicleElement::ResumePhysics(const FVector& velocity)
 {
-	if (!carMesh || meshOnlyBody) return; // 只给网格的车没有物理
+	if (!carMesh || meshOnlyBody || bKinematicOnly) return; // 只给网格的车、只做运动学的车没有物理
 	bKinematicMode = false;
 	LeaveRouteLiteMode(); // 先恢复碰撞再开物理
 	if (bMovementTickPaused) {
@@ -847,7 +886,12 @@ void AVehicleElement::PossessedBy(AController* NewController)
 			ShowOptions();
 		}
 		else {
-			// 玩家接手驾驶：松开AI可能留下的手刹。
+			// 玩家接手驾驶：松开AI可能留下的手刹。有轨载具在Core里记"有人在开"(没人开时Core一直刹车、挡路满2小时送回车位)。
+			if (RailState* rail = vehicle ? vehicle->GetRailState() : nullptr) {
+				rail->driven = true;
+				rail->blockingSeconds = 0.f;
+				bRailHudHasLast = false;
+			}
 			SetParked(false);
 			SetHandbrake(false);
 			if (hudWidgetClass) {
@@ -901,6 +945,13 @@ void AVehicleElement::UnPossessed()
 		vehicleMovement->SetParked(true); // 没人开了就驻车，不然刹车输入在低速是倒挡油门，且无Controller时输入不处理
 	}
 
+	if (playerController && !bRideMode) {
+		if (RailState* rail = vehicle ? vehicle->GetRailState() : nullptr) {
+			rail->driven = false;
+			rail->throttle = 0.f;
+			rail->brake = 0.f;
+		}
+	}
 	if (playerController) {
 		if (UEnhancedInputLocalPlayerSubsystem* subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(playerController->GetLocalPlayer())) {
 			subsystem->RemoveMappingContext(inputMapping);
@@ -1211,6 +1262,18 @@ void AVehicleElement::Tick(float DeltaTime)
 		}
 		SetActorLocationAndRotation(FVector(pose.x, pose.y, pose.z) * 1000.f, FRotator(pose.pitch, pose.yaw, 0.f),
 			false, nullptr, ETeleportType::TeleportPhysics);
+		// 玩家在开的有轨载具：左上角显示速度、道岔选择、前方占用(同飞机/船的HUD做法，key 212)。
+		if (carIndex == 0 && bPlayerRiding && !bRideMode && GEngine) {
+			if (const RailState* rail = vehicle->GetRailState()) {
+				const FVector location = GetActorLocation();
+				const float kmh = (bRailHudHasLast && DeltaTime > 0.f) ? FVector::Dist(location, railHudLastLocation) / DeltaTime * 0.036f : 0.f;
+				railHudLastLocation = location;
+				bRailHudHasLast = true;
+				GEngine->AddOnScreenDebugMessage(212, 0.1f, FColor::White, FString::Printf(TEXT("速度 %d km/h  %s  道岔：%s%s"),
+					FMath::RoundToInt(kmh), rail->speed < -1e-6f ? TEXT("倒车") : TEXT("前进"),
+					rail->preference < 0 ? TEXT("靠左") : TEXT("靠右"), rail->blockedAhead ? TEXT("  前方占用") : TEXT("")));
+			}
+		}
 		// 人物胶囊对载具是重叠不是阻挡，挡人全靠PushNearbyCharacters。远处几十辆线路车每帧都做一次重叠查询太贵，
 		// 只在玩家步行的人物靠近时推(不推的话停站的飞机/火车人能直接穿过去)。
 		if (IsPlayerCharacterNear()) PushNearbyCharacters();
@@ -1239,11 +1302,13 @@ bool AVehicleElement::IsPlayerCharacterNear() const
 
 bool AVehicleElement::IsFollowingRoute() const
 {
-	return bKinematicMode && vehicle && vehicle->GetRoute() && !vehicle->IsPhysicsDriven();
+	// 有轨载具(Core沿轨道推进，见Core/traffic/rail.md)和线路车一样读Core位姿。
+	return bKinematicMode && vehicle && ((vehicle->GetRoute() && !vehicle->IsPhysicsDriven()) || vehicle->IsRailBound());
 }
 
 bool AVehicleElement::IsRoadVehicle() const
 {
+	if (!bRoadVehicle) return false;
 	const Route* route = vehicle ? vehicle->GetRoute() : nullptr;
 	return !route || route->UsesRoadnet();
 }

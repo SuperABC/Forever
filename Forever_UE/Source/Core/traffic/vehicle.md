@@ -56,6 +56,10 @@ ToggleVehicle`在生成车辆**之前**（这时已经通过`traffic->CreateVehi
 （`return mod != nullptr;`）供`Traffic::CreateVehicle`创建完之后立刻检查，失败就整个
 丢弃这个`Vehicle`，不会把半成品塞进`vehicles`表，见`traffic.md`。
 
+## 有轨载具(2026-12-21)
+
+`IsRailBound/GetRailRoute/GetRailState/SetRail/ClearRail`：不在线路上、停在轨道车位里、玩家能开的车(火车站存车线上的火车)。状态`RailState`(车身链、速度、操控输入、车位)由`railRoute`推进，和"在线路上"(`GetRoute`)互斥；车位一直归它(`BindSlot`不解除)。位姿和线路车一样是地图单位(`SetTransform`/`SetCarPose`)。见`rail.md`。
+
 ## 依赖关系
 
 - 依赖：`Dependence/traffic/vehicle_mod.h`/`vehicle_factory.h`（`VehicleMod`/

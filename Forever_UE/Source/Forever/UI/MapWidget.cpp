@@ -518,7 +518,8 @@ void UMapWidget::RedrawMap(const FVector2D& viewSize) {
 		DrawQuad(canvas, f, corners, color, 1.f, Darken(color, 0.6f), 1.f);
 	}
 
-	// 4. 铺轨线路(火车)的真实轨道，多条线路共用同一条路径只画一次；没有铺轨资产的段(站内直通连线等)不画。
+	// 4. 铺轨线路(火车)的真实轨道，多条线路共用同一条路径只画一次。两个方向的铁轨都画：双线段的网格只铺在右轨上(左轨mesh为空)，
+	// 按有没有网格筛会把左轨漏掉，地图上一会儿画左边一会儿画右边、到处断开(2026-12-21改)。
 	if (Traffic* traffic = framework->GetTraffic()) {
 		SetBrush(canvas, kRail);
 		const float trackWidth = FMath::Max(1.5f, 0.25f * f.scale);
@@ -529,7 +530,7 @@ void UMapWidget::RedrawMap(const FVector2D& viewSize) {
 				if (!path || !drawn.insert(path.get()).second) continue;
 				for (size_t segIndex = 0; segIndex < path->connections.size() && segIndex < path->segments.size(); segIndex++) {
 					const Connection* segment = path->connections[segIndex];
-					if (!segment || path->segments[segIndex].mesh.empty()) continue;
+					if (!segment) continue;
 					DrawConnection(canvas, f, *segment, trackWidth, true, scratch);
 				}
 			}

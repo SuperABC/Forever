@@ -22,6 +22,7 @@ namespace {
 
 APlaneElement::APlaneElement()
 {
+	bRoadVehicle = false; // 不在路网上跑
 	// 飞机是3个轮子(鼻轮+左右主轮)，不是基类默认的4个；骨骼名交给蓝图的WheelSetups填，顺序固定：
 	// [0]鼻轮 [1]左主轮 [2]右主轮。
 	vehicleMovement->WheelSetups.SetNum(3);

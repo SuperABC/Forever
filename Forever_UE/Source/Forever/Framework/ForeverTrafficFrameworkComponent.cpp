@@ -56,9 +56,11 @@ using namespace std;
 #define TRAFFIC_VERTICAL_DISTANCE_WEIGHT 5.f
 
 // 载具骨骼网格是bSimulatePhysics=true的刚体(见VehicleElement.cpp构造函数)，对生成时的穿插极其敏感：
-// 哪怕嵌进地板1个单位，Chaos也会用很大的分离冲量把车弹飞。生成点要离地板留余量让车靠重力落地，
-// 50个单位(0.5米)是比车轮半径大的保守值。
-#define TRAFFIC_HEIGHT_EPSILON 50.f
+// 哪怕嵌进地板1个单位，Chaos也会用很大的分离冲量把车弹飞。生成点要离地板留余量让车靠重力落地。
+// 原来50个单位(0.5米)下落太明显(2026-12-21用户反馈)，改成20个单位(0.2米)：原点在车轮接地点、车身离地有底盘高度，够用。
+#define TRAFFIC_HEIGHT_EPSILON 20.f
+// 轨道块头抬高、尾压低各这么多(UE单位)：弯道内侧相邻两块重叠处后一块压在前一块上面，不共面闪烁(同路网ROAD_TILE_TILT)。
+#define TRACK_TILE_TILT 0.01f
 
 // 公交/火车/飞机线路调试画线用的尺寸(UE单位)，纯debug标记，取值同
 // ForeverRoadnetFrameworkComponent.cpp导航图debug可视化(NAV_DEBUG_*)。
@@ -264,6 +266,12 @@ void UForeverTrafficFrameworkComponent::GenerateVehicles(Map* map, Traffic* traf
 	for (auto& [name, vehicle] : traffic->GetVehicles()) {
 		if (!vehicle) continue;
 
+		if (vehicle->IsRailBound()) {
+			// 有轨载具(火车站存车线上能开的火车，见Core/traffic/rail.md)：和线路火车一样常驻、一直运动学，
+			// 位姿每帧由Core(Route::Update)沿轨道算好，AVehicleElement::Tick自己读；不进流式/停车替身。
+			SpawnRouteVehicle(vehicle);
+			continue;
+		}
 		if (vehicle->GetRoute()) {
 			// 线路车：一直在场景里，远处运动学地按Core时刻表走(AVehicleElement::Tick自己读位姿)。
 			AVehicleElement* element = SpawnRouteVehicle(vehicle);
@@ -468,9 +476,12 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnCar(FCarEntry& entry, b
 	FActorSpawnParameters spawnParams;
 	spawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	// 停稳过的车(从替身换回来的)按停稳时的完整姿态生成，不再掉落；其余照旧(车位+掉落高度、只带偏航和坡度)。
-	const bool bUseSettled = entry.bSettled && !(entry.vehicle && entry.vehicle->IsDriving());
-	const FRotator spawnRotation = bUseSettled ? entry.settledRotation : FRotator(spawnPitch, entry.yaw, 0.f);
+	// 停稳过的车(从替身换回来的)按停稳时的完整姿态生成，不再掉落；流式销毁过的车在原位置按销毁前的完整姿态生成(翻着的还是翻着)；
+	// 其余照旧(车位/Core推算位置+掉落高度、只带偏航和坡度)。在Core里行驶的车两者都不用，朝向按路线。
+	const bool bDrivingNow = entry.vehicle && entry.vehicle->IsDriving();
+	const bool bUseSettled = entry.bSettled && !bDrivingNow;
+	const FRotator spawnRotation = bUseSettled ? entry.settledRotation
+		: (entry.bKeepRotation && !bDrivingNow ? entry.rotation : FRotator(spawnPitch, entry.yaw, 0.f));
 	AVehicleElement* vehicleElement = GetWorld()->SpawnActor<AVehicleElement>(
 		vehicleClass, entry.location, spawnRotation, spawnParams);
 	if (!vehicleElement) return nullptr;
@@ -587,6 +598,7 @@ void UForeverTrafficFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 				entry.vehicle->GetTransform(dx, dy, dz, dyaw);
 				entry.location = FVector(dx, dy, dz);
 				entry.yaw = dyaw;
+				entry.bKeepRotation = false;
 			}
 			if (entry.bBroken || spawned >= FMath::Max(1, maxVehicleSpawnsPerFrame)) continue;
 			if (entry.respawnBlockedUntil > 0.0 && GetWorld()->GetTimeSeconds() < entry.respawnBlockedUntil) continue; // 刚脱困：先让Core带着它走远
@@ -614,6 +626,8 @@ void UForeverTrafficFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 		// 生成着：记下最新位置(销毁后下次从这里生成；Core的Vehicle::SetTransform也由Actor每帧写，存档不受影响)。
 		entry.location = element->GetActorLocation();
 		entry.yaw = element->GetActorRotation().Yaw;
+		entry.rotation = element->GetActorRotation();
+		entry.bKeepRotation = true;
 		if (element->IsPlayerControlled()) { // 正被玩家操控的车不销毁
 			entry.bRecycling = false;
 			continue;
@@ -697,6 +711,10 @@ AVehicleElement* UForeverTrafficFrameworkComponent::FindOrSpawnVehicle(const FSt
 		if (entry.name == vehicleName) return SpawnCar(entry);
 	}
 	if (IsSwitchableRouteVehicle(vehicleName)) return EnsureLinePhysicsElement(vehicleName);
+	// 有轨载具：常驻，在routeVehicles里。
+	if (AVehicleElement* element = FindRouteElement(vehicleName)) {
+		if (element->GetVehicle() && element->GetVehicle()->IsRailBound()) return element;
+	}
 	return nullptr;
 }
 
@@ -813,12 +831,13 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnRouteVehicle(Vehicle* v
 	element->SetKinematicMode(true);
 	routeVehicles.Add(UTF8_TO_TCHAR(vehicle->GetName().c_str()), element);
 
-	// 车头后面拖着的车厢：每节一个Actor，共用这个Vehicle，由车头记着(routeVehicles里只有车头)。
-	if (element->IsMeshOnly()) {
+	// 车头后面拖着的车厢：每节一个只给网格的Actor(AVehicleElement本身，不用车头的蓝图)，共用这个Vehicle，由车头记着(routeVehicles里只有车头)。
+	// 车头带蓝图(比如火车，2026-12-21)也一样拖。
+	if (!vehicle->GetTransitCars().empty()) {
 		const int32 carCount = static_cast<int32>(vehicle->GetTransitCars().size());
 		for (int32 index = 1; index <= carCount; index++) {
 			params.CustomPreSpawnInitalization = [vehicle, index](AActor* actor) { CastChecked<AVehicleElement>(actor)->SetupMeshOnly(vehicle, index); };
-			AVehicleElement* car = GetWorld()->SpawnActor<AVehicleElement>(vehicleClass, element->GetActorLocation(), element->GetActorRotation(), params);
+			AVehicleElement* car = GetWorld()->SpawnActor<AVehicleElement>(AVehicleElement::StaticClass(), element->GetActorLocation(), element->GetActorRotation(), params);
 			if (!car) break;
 			car->Init(vehicle, nullptr);
 			car->SetKinematicMode(true);
@@ -960,7 +979,7 @@ void UForeverTrafficFrameworkComponent::ExitVehicle(APlayerController* controlle
 	// 人已经站回下车点：通知这辆车的script(公交据此把"下车"换回"上车")。
 	FireVehicleEvent(vehicle, false, bRide ? "ride" : "drive");
 
-	if (!bRide) ParkPlayerVehicle(vehicle, vehicleElement);
+	if (!bRide && !vehicle->IsRailBound()) ParkPlayerVehicle(vehicle, vehicleElement); // 有轨载具的车位一直归它，不换
 
 	// 下车瞬间触发盒的"进入"事件不一定能把选项带出来(飞机实测：人在盒内却没有"驾驶"选项，要走出去
 	// 再走回来)，下一帧补查一次。
@@ -1636,12 +1655,11 @@ void UForeverTrafficFrameworkComponent::BuildTracks(Traffic* traffic) {
 				UInstancedStaticMeshComponent* ism = GetOrCreateTrackISM(segment.mesh);
 				if (!ism) continue;
 
-				// 同BuildRoadInstances：n夹在[0.75,1.5]*unit之内(ROAD_TILE_SCALE_MIN/MAX)，scaleAlong把每块拉伸到实际段长。
+				// 同BuildRoadInstances：n夹在[0.75,1.5]*unit之内(ROAD_TILE_SCALE_MIN/MAX)，每块按实际弦长(加弯道补缝)拉伸。
 				float segLen = conn->CalcDistance();
 				int nLow = FMath::CeilToInt(segLen / (1.5f * unit));
 				int nHigh = FMath::FloorToInt(segLen / (0.75f * unit));
 				int n = (nLow <= nHigh && nLow > 0) ? FMath::Clamp(FMath::RoundToInt(segLen / unit), nLow, nHigh) : FMath::Max(1, FMath::RoundToInt(segLen / unit));
-				float scaleAlong = (segLen / n) / unit;
 
 				// 分块点；meshOffset(双线轨道偏到两轨中间)按每个分块点的水平切线往右手侧挪，块长按挪过之后的点重算，弯道内外侧不留缝。
 				TArray<FVector> points;
@@ -1660,14 +1678,36 @@ void UForeverTrafficFrameworkComponent::BuildTracks(Traffic* traffic) {
 					}
 					points = MoveTemp(shifted);
 				}
+				// 弯道补缝(同路网BuildRoadInstances)：每块是刚性的直段，弯道上相邻两块外侧会张开楔形缝。每块两端各沿自身轴向多伸
+				// 半宽×tan(块的弦和曲线在这一端的切线的夹角)，外侧的角正好碰上；内侧多出来的互相压着，每块头抬尾压一点点免得闪。
+				// 段和段、路径和路径的交界处也按切线算，所以接缝两边各伸一半。半宽取网格包围盒(单线桥3米、双线桥5.75米……)。
+				const UStaticMesh* trackMesh = ism->GetStaticMesh();
+				const float halfWidth = trackMesh ? static_cast<float>(trackMesh->GetBounds().BoxExtent.Y) : 0.f;
+				TArray<FVector2D> tangents;
+				tangents.SetNum(n + 1);
+				for (int k = 0; k <= n; k++) {
+					float tx, ty, tz;
+					conn->GetTangent(static_cast<float>(k) / n, tx, ty, tz);
+					tangents[k] = FVector2D(tx, ty).GetSafeNormal();
+				}
 				for (int k = 0; k < n; k++) {
 					const FVector& startW = points[k];
 					const FVector& endW = points[k + 1];
 					// 轨道mesh沿局部+X延伸、轴心在中心：摆在块的中点，朝向取起点->终点的3D方向。
 					FVector fwd = (endW - startW).GetSafeNormal();
 					if (fwd.IsNearlyZero()) fwd = FVector::ForwardVector;
-					const float pieceScale = segment.meshOffset != 0.f ? FVector::Dist(startW, endW) / (unit * TRAFFIC_WORLD_SCALE) : scaleAlong;
-					ism->AddInstance(FTransform(fwd.Rotation(), (startW + endW) * 0.5f, FVector(pieceScale, 1.f, 1.f)));
+					const float length = FVector::Dist(startW, endW);
+					const FVector2D chord = FVector2D(fwd.X, fwd.Y).GetSafeNormal();
+					auto extension = [&](const FVector2D& tangent) {
+						if (chord.IsNearlyZero() || tangent.IsNearlyZero()) return 0.f;
+						const float angle = FMath::Acos(FMath::Clamp(FVector2D::DotProduct(chord, tangent), -1.f, 1.f));
+						return FMath::Min(halfWidth * FMath::Tan(FMath::Min(angle, 0.6f)), length * 0.5f);
+					};
+					const float extStart = extension(tangents[k]), extEnd = extension(tangents[k + 1]);
+					const float tileLength = length + extStart + extEnd;
+					const FVector center = (startW + endW) * 0.5f + fwd * ((extEnd - extStart) * 0.5f);
+					const FVector tilted = (fwd * tileLength + FVector(0.f, 0.f, -2.f * TRACK_TILE_TILT)).GetSafeNormal();
+					ism->AddInstance(FTransform(tilted.Rotation(), center, FVector(tileLength / (unit * TRAFFIC_WORLD_SCALE), 1.f, 1.f)));
 					instanceCount++;
 				}
 			}
@@ -1827,9 +1867,11 @@ bool UForeverTrafficFrameworkComponent::CanUseParkedProxy(const FCarEntry& entry
 	if (!core || core->GetRoute() || core->IsDriving() || core->GetParkState() != Vehicle::ParkState::Parked) return false;
 	if (navTargets.Contains(entry.name) || lineVehicleStates.Contains(entry.name)) return false;
 	if (const TWeakObjectPtr<AVehicleCommandController>* driver = carDrivers.Find(entry.name); driver && driver->IsValid()) return false;
-	// 飞机和船有自己的收回规则/浮力，不用替身(只看引擎侧的通用载具类，不认识具体车型)。
+	// 只有在路网上跑的载具(蓝图的bRoadVehicle)用替身：替身就是为路边大量停着的车省开销的；飞机、船和mod的直升机/潜水艇这类
+	// 有自己的收回规则或浮力，替身没有物理、贴地摆放(会摆到水底)，不用。只看蓝图默认值，不认识具体车型。
 	UClass* vehicleClass = UModAssetSubsystem::LoadClassOf(this, entry.blueprintPath, AVehicleElement::StaticClass(), TEXT("载具"));
-	return vehicleClass && !vehicleClass->IsChildOf(APlaneElement::StaticClass()) && !vehicleClass->IsChildOf(ABoatElement::StaticClass());
+	const AVehicleElement* defaults = vehicleClass ? vehicleClass->GetDefaultObject<AVehicleElement>() : nullptr;
+	return defaults && defaults->bRoadVehicle;
 }
 
 const FParkedVehicleLook* UForeverTrafficFrameworkComponent::GetProxyLook(UClass* vehicleClass, const FVector& nearLocation) {
@@ -1856,6 +1898,9 @@ AParkedVehicleProxy* UForeverTrafficFrameworkComponent::SpawnParkedProxy(FCarEnt
 	FRotator rotation(0.f, entry.yaw, 0.f);
 	if (entry.bSettled) {
 		rotation = entry.settledRotation;
+	}
+	else if (entry.bKeepRotation) {
+		rotation = entry.rotation; // 流式销毁过的真车：原位置、原姿态
 	}
 	else {
 		// 从没停稳过：location是车位+掉落高度，往下打射线贴到地面/楼板上(只看静态世界，不看别的车)。
@@ -2401,6 +2446,7 @@ bool UForeverTrafficFrameworkComponent::CompleteSkipLegs() {
 			if (FCarEntry* entry = FindCarEntry(core)) {
 				entry->location = pose;
 				entry->yaw = poseYaw;
+				entry->bKeepRotation = false;
 			}
 		}
 		navTargets.Remove(name);
@@ -2471,6 +2517,7 @@ void UForeverTrafficFrameworkComponent::TeleportVehicleToSlot(Vehicle* vehicle, 
 	if (FCarEntry* entry = FindCarEntry(vehicle)) {
 		DestroyParkedProxy(*entry);
 		entry->bSettled = false; // 换了车位：下次按新车位生成
+		entry->bKeepRotation = false;
 		if (TWeakObjectPtr<AVehicleCommandController>* driver = carDrivers.Find(name)) {
 			if (driver->IsValid()) driver->Get()->ClearCommands();
 			carDrivers.Remove(name);
@@ -2506,6 +2553,7 @@ void UForeverTrafficFrameworkComponent::TeleportVehicleToSlot(Vehicle* vehicle, 
 		if (FCarEntry* entry = FindCarEntry(vehicle)) {
 			entry->location = pose;
 			entry->yaw = poseYaw;
+			entry->bKeepRotation = false;
 		}
 	}
 }
@@ -2720,6 +2768,7 @@ void UForeverTrafficFrameworkComponent::StartVehicleNavigation(const FNavRequest
 			core->SetTransform(pose.X, pose.Y, pose.Z, poseYaw);
 			entry->location = pose;
 			entry->yaw = poseYaw;
+			entry->bKeepRotation = false;
 		}
 		pendingNavResults.Add({ core, destination, true, bRandom });
 		navTargets.Remove(request.vehicleName);

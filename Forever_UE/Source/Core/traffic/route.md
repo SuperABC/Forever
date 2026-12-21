@@ -18,16 +18,16 @@ Core 对站/线的类型完全不关心，也不计算任何连线几何：几�
 ## 数据结构
 
 - **`TrackPath`**：一条路径=按行驶顺序首尾相接的 `Connection` 链 + 每段长度 + 总长；`segments` 是 mod 给的几何值（存档/UE 铺轨用，借用路网的链为空）；`owned` 标记 `connections` 是不是自己 `new` 的（析构负责 `delete`）。站内连线、站间连线、公交借用的路网车道都是它，`shared_ptr` 共享。`Evaluate(arc)` 按弧长取点/偏航/俯仰。
-- **寻路图（`graphNodes`/`graphEdges`，每个 Route 一份，建完保留）**：节点=站点端口 `(station,kind,index)` 或 extern（按下标）；边=站内连线（`EDGE_STATION_IN` 进站口→停靠位、`EDGE_STATION_OUT` 停靠位→出站口、`EDGE_THROUGH` 进站口→出站口直通）+ 站间连线（`EDGE_LINK`，带 `withinStation`）；边权=长度。保留图是为将来可能的动态增加线路，线路数据本身不依赖它。`trackPaths` 是图里全部路径（已去重，UE 铺轨/画图用）。
+- **寻路图（`graphNodes`/`graphEdges`，每个 Route 一份，建完保留）**：节点=站点端口 `(station,kind,index)` 或 extern（按下标）；边=站内连线（`EDGE_STATION_IN` 进站口→停靠位、`EDGE_STATION_OUT` 停靠位→出站口；进站口→出站口的直通连线 2026-12-21 起不再支持，`Assemble` 打警告跳过）+ 站间连线（`EDGE_LINK`，带 `withinStation`）；边权=长度。保留图是为将来可能的动态增加线路，线路数据本身不依赖它。`trackPaths` 是图里全部路径（已去重，UE 铺轨/画图用）。
 - **`RouteLine`**（每条线路一份，独立于图）：`runs` + `period`（一圈总时长，含每站 `dwellSeconds`）。`RouteRun`：起点/终点 `Station*`+停靠位下标、`pieces`（`RoutePiece{path,length,speedCap}`）、总长、`phases`（运动学相位表）、`travelTime`。
 
 ## 规划（`PlanGraphLine`）
 
-线路里的每个 entry 是一个**必经点**：站 entry 固定为该站第 `stopIndex` 个停靠位节点（停靠），extern entry 固定为该 extern 节点（不停）。线路按停靠 entry 切成 run；相邻 entry 之间用 Dijkstra 求最短路（含首尾相接）。**除起点/终点外不能经过任何停靠位节点**，所以过站不停只能走该站的站内直通连线。整圈只有一个停靠位（起点=终点）时必须真的离开再回来。站名/停靠位下标/extern 名不存在或不可达时 `debugf` 说明原因，整条线路丢弃（"静默丢弃"：只写日志，不影响其它线路）。
+线路里的每个 entry 是一个**必经点**：站 entry 固定为该站第 `stopIndex` 个停靠位节点（停靠），extern entry 固定为该 extern 节点（不停）。线路按停靠 entry 切成 run；相邻 entry 之间用 Dijkstra 求最短路（含首尾相接）。**过站不停直接经过停靠位**(2026-12-21，原来走站内直通连线)：除起点/终点外，停靠位只能从同下标的进站口进来、往同下标的出站口出去(`FindGraphPath`)，正好是原来直通线覆盖的路径；而且只经过这条线路的线路条目里停靠过的下标(`lineStopIndices`，火车是 0/1)，所以车站里别的停靠位(存车线，2/3)线路永远走不进去。整圈只有一个停靠位（起点=终点）时必须真的离开再回来。站名/停靠位下标/extern 名不存在或不可达时 `debugf` 说明原因，整条线路丢弃（"静默丢弃"：只写日志，不影响其它线路）。
 
 ## 速度与运动学
 
-- **速度分类**：run 起止同站，且途经的站间连线全是 `withinStation` → 整段上限 `sameStationSpeed`；否则 `normalSpeed`，且穿过中间站的 `EDGE_THROUGH` 边上限降到 `min(base, passSpeed)`。extern 不限速、不停（run 内的途经点）。
+- **速度分类**：run 起止同站，且途经的站间连线全是 `withinStation` → 整段上限 `sameStationSpeed`；否则 `normalSpeed`，且过站不停时经过的那个停靠位前后两段(进站、出站)上限降到 `min(base, passSpeed)`。extern 不限速、不停（run 内的途经点）。
 - **预算（`ComputeRunPhases`）**：加速度 `a = normalSpeed / (easeSeconds*120)`（游戏秒）。run 两端速度 0；相邻 piece 的边界速度取两侧上限较小者，再按 `v²≤v0²+2aL` 前向/后向收紧，每个 piece 内得到 加速→匀速→减速 相位（`RunPhase{t0,s0,v0,acc,duration}`，`s=s0+v0·dt+½a·dt²`）。run 短到来不及加速到上限时自动变成三角形速度曲线（峰值低于上限，这时一圈时间会比 `长度/限速` 长，调 `easeSeconds` 控制）。
 - **求值**：`RunArcAtTime`（二分取相位）→ 按 piece 累计长度定位 → `TrackPath::Evaluate`。反向 `RunTimeAtArc`（解二次方程）供 `SyncVehicleProgress` 把实车的路程进度换回时刻表时间。
 
@@ -37,6 +37,23 @@ Core 对站/线的类型完全不关心，也不计算任何连线几何：几�
 - 停站/离站边沿检测：和 `lastStopStation` 比较，在→不在=leaving，不在→在=entering，A→B=先 A leaving 再 B entering；`ConsumeStopEvents()` 取走；读档后 `SilenceInitialStopEvents()` 让第一次 Update 只记状态不发事件。Core 不碰 script，由 `AForeverFrameworkActor::Tick` 转发为 `enter_stop`/`leave_stop`。
 - **每条线路的车辆数**：`RouteLine::vehicleCount`(`Assemble` 从 `mod->lineVehicleCounts[线路下标]` 填，没给就是 -1)；`GetLineVehicleCount(lineIdx)` 取它：负数(mod 没指定)按 1 辆，**0 = 这条线不投放载具**(2026-12-21，编辑器里线路环的"计划车辆数"填 0)。`Traffic::InitTransitVehicles` 按它给每条线路创建车。不存档(读档时车辆按名字恢复)。
 - `Vehicle::IsPhysicsDriven()` 为真时 `Update` 跳过该车，时刻表相位照常累计。
+
+## 排队(非路网线路，2026-12-21)
+
+线路车之间、线路车和有轨载具之间不能重叠，前面被占就等。占用表、有轨载具见 `rail.md`。
+- `Update` 在正常帧间隔(0 < 一步 ≤ 30 游戏秒)里排队；一步太长(跳时间)或时间没往前走时不排队，占用表清空重来，车照时刻表摆。
+- 先推进有轨载具(`UpdateRailVehicles`)，再逐辆线路车 `AdvanceLineVehicle`：
+  - 按上一帧的时刻表位置占车身下的格子，沿这一帧要走的 run 往前预约(制动距离+一节车厢，最远到 run 终点)。
+  - 被占：按刹车距离提前减速、停在占用格子前 `kRailStopMargin`(0.2)；起步时速度按加速度慢慢加(记在 `lineSpeed`，不存档)，停过之后不会一下子恢复成时刻表的速度。
+  - 实际走到的弧长比时刻表少，就把 `phaseAdjust` 往回拨到"正好走到那里"的时刻(还没起步就停在停站的最后一刻，车门不关)。`phaseAdjust<0` 就是晚点(`GetDelaySeconds`)。
+- **晚点追回**：停站停满 `dwellSeconds/3`(`kMinDwellRatio`)后，把剩下的停站时间直接跳过，最多跳到不晚点为止；车是停着的，看不出跳。不瞬移时刻表。
+- 线路车之间也排队：两条线路经过同一站、共用一根轨道时，谁先预约到谁先走。
+- 停站事件、`QueryVehicleState`、`SyncVehicleProgress` 都按加了修正量之后的时间算。路网线路(公交)和切到物理的车不排队。
+- `phaseAdjust` 现在随存档(原来是运行时数据)。
+
+## 有轨载具(2026-12-21)
+
+`TryAttachRailVehicle`/`AddRailVehicle`/`RemoveRailVehicle`/`GetRailVehicles`/`PlaceRailVehicle`/`ConsumeRailDispatches`，规则见 `rail.md`。轨道网络和占用表在 `Assemble` 末尾按 `trackPaths` 建(`trackPathFrom/To` 记每条路径两端的图节点)。
 
 **多节车厢**(2026-12-18)：车型有`transitCars`时，每节(含车头)的前后两端都落在线路上，车身是两端之间的弦(2026-12-20，以前是中心落在线路上、朝向取切线，弯道上两端会甩出轨道)。`DriveVehicle`按车头中心在整条线路(一圈，runs首尾相接)上的弧长，从车头前端往后每隔`transitCarSpacing`用`EvaluateLineArc`取一个端点，上一节的后端就是下一节的前端(N节取N+1个点；跨run接缝、绕回一圈起点都行)；中心=两端中点，朝向/俯仰=弦的方向(俯仰规则同单节车)，车头写`SetTransform`、后面的写`Vehicle::SetCarPose`。两端重合(原路折回)时退回中点的切线。试过"朝向取切线、中心按曲率横移"，接缝和端头掉头处曲率突变，车厢会横跳，弃用。`CoreTest --suite transit`逐节核对。停站时车头停在停靠位，后面的车厢在进站那一段上。
 

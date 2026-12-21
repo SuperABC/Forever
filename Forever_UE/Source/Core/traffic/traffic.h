@@ -136,6 +136,8 @@ public:
 	// Tick之后调用、转发给对应载具的script。读档后调用SilenceInitialStopEvents()让下一次Tick不补发。
 	std::vector<Route::StopEvent> ConsumeStopEvents();
 	void SilenceInitialStopEvents();
+	// 取走所有线路"无人的有轨载具挡线路太久被送回车位"的通知(见Route::RailDispatch)，UE层据此给玩家发短信。
+	std::vector<Route::RailDispatch> ConsumeRailDispatches();
 
 	// 认识add_option/remove_option(按name找Vehicle)；返回是否认识该类型，找不到目标静默忽略。
 	// EnterVehicleChange是UE-only效果，不在这里处理。
@@ -147,6 +149,8 @@ private:
 	void InitRoutes(Map* map);
 	// 给所有stocked车位(ParkingSlotSpec::stocked)预置一辆车，不挂资产；Core不认识具体种类。
 	void InitStockedVehicles(Map* map);
+	// 停在轨道车位上的车吸附成有轨载具(Route::TryAttachRailVehicle)，新开局在InitStockedVehicles之后调。
+	void AttachRailVehicles();
 	// 生成一辆category类的车放进room的第slotIndex个车位，建VehicleAsset(Traffic持有)并挂到所有者的资产列表。
 	VehicleAsset* CreateOwnedVehicle(const std::string& category, Room* room, int slotIndex,
 		Citizen* ownerCitizen, Organization* ownerOrganization);

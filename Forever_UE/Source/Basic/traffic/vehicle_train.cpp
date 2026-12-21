@@ -15,7 +15,10 @@ const char* TrainVehicle::GetName() {
 void TrainVehicle::SetProperty() {
 	sizeX = 2099.f; sizeY = 332.f; sizeZ = 430.f; // UE单位，车厢的包围盒(原点在轨道基准面=线路曲线的高度，车轮落在高57的轨顶上)
 
-	// 只有路线版本(静态网格，长边沿X)，没有blueprintPath。
+	// 车头是载具蓝图(2026-12-21)：骨骼网格SKM_Train_Coach，只做运动学(不注册Chaos)，第一视角在司机座位(Tools/Internal/Props/make_train_actor.py生成)。
+	// 线路车和存车线上能开的车都用它；后面的车厢仍是主程序拼的只给网格的Actor(transitCars)。
+	blueprintPath = "/Game/Asset/Vehicle/Actor/BP_Train_Coach.BP_Train_Coach_C";
+	// 蓝图加载失败时退回只给网格的车头(静态网格，长边沿X)。
 	transitMeshPath = "/Game/Asset/Vehicle/Mesh/SM_Train_Coach.SM_Train_Coach";
 	// 四节编组：车头 + 两节中间车厢 + 尾车(车头网格掉头摆)。每节长约21米，原点沿轨道相距20.98米(端面折棚对折棚)。
 	transitCars = {

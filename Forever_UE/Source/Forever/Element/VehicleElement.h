@@ -74,6 +74,7 @@ public:
 	// ---- 第一视角(2026-12-20，见VehicleElement.md"第一视角") ----
 	// 驾驶时第一视角相机的位置：车身网格(CarMesh)上的插槽或骨骼名，再加firstPersonOffset。载具蓝图按车型填。
 	// 留空(或网格上没有这个名字)=这辆车没有第一视角，驾驶时一律第三视角；搭乘(乘客)不管有没有都是第三视角。
+	// 只给网格的车(SetupMeshOnly，比如火车)没有蓝图可填：车头网格上有seat_driver插槽就默认用它(2026-12-21)，相机挂在车身子组件上。
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera")
 	FName firstPersonSocket;
 	// 相机离插槽的偏移(UE单位)，按车身坐标(+X车头、+Y右、+Z上)算，不随插槽自己的朝向转。座位骨骼在坐垫上，眼睛大约再高70多。
@@ -233,8 +234,20 @@ public:
 	// 车在不在用：玩家在开/搭乘、有控制器且没停在车位里、或者是线路车。
 	bool IsInUse() const;
 	// 是不是在车辆路网上行驶的载具(市民走路时只绕开这种，见Controller/CitizenController.md"绕开停着的车")：
-	// 线路车看线路接不接路网(Route::UsesRoadnet，公交接，火车/飞机线路不接)，没有线路的轮式载具都算；飞机和船的子类重写成false。
-	virtual bool IsRoadVehicle() const;
+	// bRoadVehicle关掉的一律不算；开着的再看线路：线路车看线路接不接路网(Route::UsesRoadnet，公交接，火车/飞机线路不接)，没有线路的都算。
+	bool IsRoadVehicle() const;
+
+	// 这种载具会不会在车辆路网上跑(蓝图Class Defaults里按车型设)：直升机、潜水艇这类不走路网的关掉，市民走路时就不绕它，
+	// 停着时也不换成停车替身(ForeverTrafficFrameworkComponent.md"停车替身")。
+	// 飞机和船的C++子类构造里已经关掉。
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Vehicle")
+	bool bRoadVehicle = true;
+
+	// 只做运动学的载具(蓝图Class Defaults里勾，2026-12-21)：永远按Core的位姿摆(线路时刻表/轨道)，不要载具物理。
+	// 勾了就不注册Chaos载具组件(不建Chaos载具、不Tick)、清空轮子、车身不模拟物理、不受水，和只给网格的车一样(SetupMeshOnly)。
+	// 火车蓝图勾这个；以后的有轨载具(磁悬浮、缆车)蓝图也勾。车身碰撞照旧(挡人、挡子弹)。
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Vehicle")
+	bool bKinematicOnly = false;
 
 	// 重心相对物理资产自带重心的偏移(车身本地坐标，UE单位)，在蓝图里按车型填；全0=不动。
 	// Z取负=重心下移，防侧翻(公交又高又宽，要下移)。BeginPlay时应用。
@@ -312,6 +325,7 @@ protected:
 	// 取Core地图(缓存框架Actor)；没有返回nullptr(此时没有水体受力)。船的浮力也用它。
 	Map* GetCoreMap();
 	virtual void BeginPlay() override;
+	virtual void PreRegisterAllComponents() override;
 	virtual void Tick(float DeltaTime) override;
 
 	// 把和车身重叠的人挪出车身（车不受人影响，人被车推着走），见实现处注释。
@@ -408,6 +422,8 @@ private:
 	void SetFirstPersonView(bool bFirstPerson);
 	// 第一视角时每帧(Tick)把相机摆到插槽+偏移、朝向=车身*GetFirstPersonLook()。
 	void UpdateFirstPersonCamera();
+	// 第一视角插槽所在的组件：只给网格的车是车身子组件(meshOnlyBody)，其余是CarMesh。
+	USceneComponent* GetFirstPersonHost() const;
 	bool bFirstPersonView = false;
 
 	// SetBoneTransform/SetBoneChainPhase登记的数据，UVehicleWheelAnimInstance每帧在游戏线程拷走。
@@ -474,6 +490,9 @@ private:
 	TArray<int32> kinematicStoppedBodies;
 	// 线路车运动学期间关了车身重叠事件、动画只在可见时更新(见 SetKinematicMode)，LeaveRouteLiteMode 恢复。
 	bool bRouteLiteMode = false;
+	// 有轨载具HUD的速度：按两帧之间车头实际挪动的距离算(UE单位)。
+	FVector railHudLastLocation = FVector::ZeroVector;
+	bool bRailHudHasLast = false;
 	uint8 savedAnimTickOption = 0; // EVisibilityBasedAnimTickOption(头文件里不引 SkinnedMeshComponent.h)
 	void LeaveRouteLiteMode();
 

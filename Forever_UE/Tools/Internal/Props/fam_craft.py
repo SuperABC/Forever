@@ -593,7 +593,18 @@ def tr_bogie(a, xc):
 
 @prop("SM_Train_Coach", "vehicle_static", keep_origin=True, nanite=False)
 def train_coach(a):
-    """城际列车头车：前端流线型司机室，后端平的贯通道端面。2+2 座椅 14 排。"""
+    """城际列车头车(静态网格：车尾那一节用它倒过来；座位是插槽)。"""
+    _train_coach(a, a.socket)
+
+
+@prop("SKM_Train_Coach", "vehicle", keep_origin=True, nanite=False)
+def train_coach_rig(a):
+    """城际列车头车(骨骼网格，火车蓝图BP_Train_Coach的车身，2026-12-21；座位是骨骼)。和SM_Train_Coach同一个模型。"""
+    _train_coach(a, a.joint)
+
+
+def _train_coach(a, mark):
+    """城际列车头车：前端流线型司机室，后端平的贯通道端面。2+2 座椅 14 排。mark=座位定位点的建法(插槽或骨骼)。"""
     a.cut = 0.6
     alias(a, dict(CastIron="MetalDark", Ceramic="CraftTrainWhite", Galvanized="Chrome", Alu="Chrome", GlossBlack="CraftTrainDark", MetalGrey="CraftTrainRoof", PlasticDark="PlasticBlack",
                   LedGreen="CraftTrainYellow", MetalYellow="CraftTrainYellow"))
@@ -719,10 +730,10 @@ def train_coach(a):
             a.sphere((8.07, y, TR_FLOOR + 1.01), 0.028, col, seg=10)
         driver = seat(a, 7.45, 0, TR_FLOOR, w=0.5, cloth="CraftTrainSeat", head="LeatherGrey", hb=1.22)
         mate = seat(a, 6.95, -0.98, TR_FLOOR, w=0.46, cloth="CraftTrainSeat", head="LeatherGrey", hb=1.1, arms=(False, False))
-        a.socket("seat_driver", driver)
-        a.socket("seat_passenger_1", mate)
+        mark("seat_driver", driver)
+        mark("seat_passenger_1", mate)
         for i, p in enumerate(spots):
-            a.socket("seat_passenger_%d" % (i + 2), p)
+            mark("seat_passenger_%d" % (i + 2), p)
         wire(a, [(9.35, 0.25, 2.24), (8.75, 0.1, 2.76)], 0.012, "PlasticBlack")                                        # 雨刷
         # 侧门中缝、门钮
         for x0, x1 in TR_DOORS:

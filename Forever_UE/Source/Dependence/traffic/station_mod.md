@@ -11,7 +11,7 @@
 - `stops`：**停靠位**（1~n）。车辆停下上下客的位置，由 mod 指定，不再默认是进出口的中点——机场的实现仍放在进出口中点，火车站靠近出站口(见`station_train.md`)，以后做航站楼、停机坪这类"连线之外"的停靠位时不用改 Core。
 - `inlets`：**进站口**（1~n）。车辆从站外进入本站的接口。
 - `outlets`：**出站口**（1~n）。车辆从本站离开的接口。进出口分开是因为所有连线都是单向的。
-- `connections`：`StationConnectionSpec{fromKind,fromIndex,toKind,toIndex,curves}`，只允许三种：进站口→停靠位、停靠位→出站口、进站口→出站口（直通，**不停站穿过本站**时走它）。`curves` 是首尾相接的 `StationCurveSpec`（四个点都是占地矩形局部坐标+z，带 `mesh`/`meshUnit`），一条连线可以由多段贝塞尔组成，每段自带路线资产。
+- `connections`：`StationConnectionSpec{fromKind,fromIndex,toKind,toIndex,curves}`，只允许两种：进站口→停靠位、停靠位→出站口(2026-12-21 起进站口→出站口的直通连线不再支持，Core 打警告跳过；不停站穿过本站时直接经过同下标的停靠位，见 `Core/traffic/route.md`)。`station_mod.h` 里这句注释还写着三种，没改头文件以免升 Dependence 版本。`curves` 是首尾相接的 `StationCurveSpec`（四个点都是占地矩形局部坐标+z，带 `mesh`/`meshUnit`），一条连线可以由多段贝塞尔组成，每段自带路线资产。
 
 `StationPortSpec.position`/`StationCurveSpec` 的点都用建筑占地矩形（`Building` 自身的 `Quad`，不是楼体 footprint）的局部坐标，原点左下角、未旋转，ratio+offset 约定（`PointParams`，同 `NavigationNodeTemplate`）。`headingDegrees` 相对建筑旋转（度），`z` 相对地面。
 

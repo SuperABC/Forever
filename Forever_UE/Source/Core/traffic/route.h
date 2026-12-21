@@ -6,8 +6,10 @@
 #include "map/pier.h"
 #include "traffic/route_factory.h"
 #include "traffic/station.h"
+#include "traffic/rail.h"
 
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -55,7 +57,7 @@ public:
 	// 第lineIndex条线路上的车辆数：mod为这条线路指定了(lineVehicleCounts，>=0)就用它——0=这条线不投放载具；没指定(缺项/负数)=1辆。
 	int GetLineVehicleCount(size_t lineIndex) const;
 
-	// 一段行驶路径的一块：path的全长，加这一块的速度上限(通过不停站的站内直通连线上限是passSpeed，其余是run的基础速度)。
+	// 一段行驶路径的一块：path的全长，加这一块的速度上限(过站不停时经过的停靠位前后两段是passSpeed，其余是run的基础速度)。
 	struct RoutePiece {
 		std::shared_ptr<TrackPath> path;
 		float length = 0.f;
@@ -159,12 +161,35 @@ public:
 	// 载具从物理段交还给时刻表时调用：忘掉它的停靠状态，下一次Update()当作第一次观察（正好停着就补发进站事件）。
 	void ResetStopState(Vehicle* vehicle);
 
+	// ---- 有轨载具(见rail.md) ----
+	// 停在车位里的车：车型是这条线路的vehicleType、车位在本线路某个站的建筑里、车位压在本线路的轨道上，就吸附成有轨载具
+	// (车头朝轨道行驶方向那一端，横向找最近的轨道)，交给本线路推进。成功返回true。非路网线路才有轨道。
+	bool TryAttachRailVehicle(Vehicle* vehicle);
+	// 车要被销毁时调(Traffic::DetachVehicle)。
+	void RemoveRailVehicle(Vehicle* vehicle);
+	const std::vector<Vehicle*>& GetRailVehicles() const { return railVehicles; }
+	const RailNetwork& GetRailNetwork() const { return railNet; }
+	// 无人的有轨载具挡线路满kRailUnattendedLimit被送回车位的通知(UE发短信)。
+	struct RailDispatch {
+		Vehicle* vehicle = nullptr;
+		Station* station = nullptr;
+	};
+	std::vector<RailDispatch> ConsumeRailDispatches();
+	// 线路车排队晚了多少游戏秒(phaseAdjust为负的部分；准点为0)。
+	float GetDelaySeconds(const Vehicle* vehicle) const { return std::max(0.f, -GetPhaseAdjust(vehicle)); }
+	// 车身总长(地图单位)：多节车厢=节数×transitCarSpacing，单节=sizeX。
+	static float VehicleBodyLength(const Vehicle* vehicle);
+	// 按车身链摆有轨载具(车头SetTransform、后面的车厢SetCarPose)。读档恢复车身链后也调一次。
+	void PlaceRailVehicle(Vehicle* vehicle) const;
+	// 读档：把恢复好的有轨载具登记进来(状态已经在vehicle上)。
+	void AddRailVehicle(Vehicle* vehicle);
+
 private:
 	// 站点表+mod输出(externs/links/lines)都就位后建寻路图并规划每条线路；Build()和读档共用，读档时几何来自存档，不重新LayoutRoute。
 	void Assemble(Map* map);
 
 	// ---- 寻路图(非路网线路) ----
-	enum EdgeClass { EDGE_STATION_IN, EDGE_STATION_OUT, EDGE_THROUGH, EDGE_LINK };
+	enum EdgeClass { EDGE_STATION_IN, EDGE_STATION_OUT, EDGE_LINK };
 	struct GraphNode {
 		int station = -1;           // 站点下标，extern为-1
 		PortKind kind = PortKind::Inlet;
@@ -179,7 +204,7 @@ private:
 	};
 	int GraphNodeIndex(const GraphNode& node);
 	void AddGraphEdge(int from, int to, std::shared_ptr<TrackPath> path, EdgeClass edgeClass, bool withinStation);
-	// 从src到dst的最短路径(Dijkstra，边权=长度)；除src/dst外不能经过任何停靠位节点(过站不停只能走站内直通连线)。
+	// 从src到dst的最短路径(Dijkstra，边权=长度)；除src/dst外，停靠位只能从同下标的进站口进、同下标的出站口出(过站不停)。
 	bool FindGraphPath(int src, int dst, std::vector<const GraphEdge*>& outEdges) const;
 	// 非路网线路：按一圈经过的停靠位+途经点的节点序列规划，生成run并预算运动学。失败返回false。
 	bool PlanGraphLine(const std::vector<int>& waypoints, RouteLine& outLine) const; // waypoints=一圈依次经过的节点(停靠位/extern)
@@ -212,6 +237,7 @@ private:
 	std::vector<GraphNode> graphNodes;
 	std::vector<std::vector<GraphEdge>> graphEdges;
 	std::map<std::string, int> graphNodeIndexByKey;
+	std::set<int> lineStopIndices; // 线路条目里停靠过的停靠位下标；过站不停只经过这些下标的停靠位(Assemble里算)
 	std::vector<std::shared_ptr<TrackPath>> trackPaths;
 	std::vector<Pier> piers;
 	std::vector<RouteLine> lines;
@@ -221,8 +247,25 @@ private:
 	// 表示还没观察过这辆车。不进存档(读档后第一次Update重新观察，见SilenceInitialStopEvents)。
 	std::unordered_map<Vehicle*, Station*> lastStopStation;
 
-	// SyncVehicleProgress记的每辆车的相位修正量（游戏秒），运行时数据，不存档。
+	// 每辆车的相位修正量（游戏秒）：SyncVehicleProgress对齐物理段进度，非路网线路排队等待时往回拨(负=晚点)。随存档。
 	std::unordered_map<const Vehicle*, float> phaseAdjust;
+	// ---- 有轨(非路网线路) ----
+	RailNetwork railNet;
+	RailOccupancy occupancy;
+	std::vector<int> trackPathFrom, trackPathTo; // 和trackPaths一一对应：路径两端的图节点
+	std::unordered_map<const TrackPath*, int> trackPathIndex;
+	std::vector<Vehicle*> railVehicles;
+	std::unordered_map<const Vehicle*, float> lineSpeed; // 线路车上一帧的实际速度(地图单位/游戏秒)，排队起停限加速度用；不存档
+	std::vector<RailDispatch> pendingRailDispatches;
+	bool hasUpdated = false;
+	float RailAcceleration() const;
+	// 线路上从fromArc往前length这一段覆盖的(路径,起止弧长)，按行进顺序，绕圈。
+	void LineSpans(const RouteLine& line, float fromArc, float length, std::vector<RailBody::Span>& out) const;
+	// 排队：按占用表决定这一帧线路车最多走到哪，必要时把phaseAdjust往回拨；晚点时停站停满最短停站就提前开。
+	void AdvanceLineVehicle(Vehicle* vehicle, const RouteLine& line, double previousBase, double base, float dt,
+		std::vector<const void*>& blockers);
+	void UpdateRailVehicles(float dt);
+	void UpdateRailBlocking(float dt, const std::vector<const void*>& blockers);
 	float GetPhaseAdjust(const Vehicle* vehicle) const;
 	std::vector<StopEvent> pendingStopEvents;
 	bool silentInitialStopState = false;

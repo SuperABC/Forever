@@ -359,7 +359,24 @@ void Traffic::Init(Map* map) {
 	InitRoadsideStations(map);
 	InitRoutes(map);
 	InitStockedVehicles(map);
+	AttachRailVehicles();
 	InitTransitVehicles();
+}
+
+void Traffic::AttachRailVehicles() {
+	int attached = 0;
+	// 按名字排序，结果和unordered_map的遍历顺序无关。
+	vector<Vehicle*> parked;
+	for (auto& [name, vehicle] : vehicles) {
+		if (vehicle && !vehicle->GetRoute() && vehicle->GetParkState() == Vehicle::ParkState::Parked) parked.push_back(vehicle);
+	}
+	sort(parked.begin(), parked.end(), [](const Vehicle* a, const Vehicle* b) { return a->GetName() < b->GetName(); });
+	for (Vehicle* vehicle : parked) {
+		for (auto& [name, route] : routes) {
+			if (route->TryAttachRailVehicle(vehicle)) { attached++; break; }
+		}
+	}
+	debugf(DebugLevel::Log, "Traffic::AttachRailVehicles: %d rail vehicle(s).\n", attached);
 }
 
 void Traffic::InitStations(Map* map) {
@@ -656,6 +673,7 @@ void Traffic::DetachVehicle(Vehicle* vehicle) {
 	}
 	// 挂在线路上的车(公交/火车/飞机)：线路的车辆列表和按车记的状态里也有它。
 	if (Route* route = vehicle->GetRoute()) route->RemoveVehicle(vehicle);
+	if (Route* railRoute = vehicle->GetRailRoute()) railRoute->RemoveRailVehicle(vehicle);
 	// 车位的parkedVehicle/reservedBy指向这辆车：不让出来的话车位永远不空闲，还留着悬空指针。
 	vehicle->ReleaseSlot();
 	vehicle->ClearReservation();
@@ -700,6 +718,15 @@ void Traffic::Tick(const Time& currentTime) {
 	for (auto& [name, route] : routes) {
 		route->Update(elapsedSeconds);
 	}
+}
+
+vector<Route::RailDispatch> Traffic::ConsumeRailDispatches() {
+	vector<Route::RailDispatch> result;
+	for (auto& [name, route] : routes) {
+		vector<Route::RailDispatch> dispatches = route->ConsumeRailDispatches();
+		result.insert(result.end(), dispatches.begin(), dispatches.end());
+	}
+	return result;
 }
 
 vector<Route::StopEvent> Traffic::ConsumeStopEvents() {
@@ -1004,6 +1031,43 @@ void TrafficSaveCodec::Save(const Traffic& traffic, const Map& map, const Popula
 		w.U8(static_cast<uint8_t>(trip.phase));
 	}
 
+	// 有轨(2026-12-21，追加在任务行程之后，见rail.md)：每条线路上线路车的相位修正量(排队晚点)，和每辆有轨载具的状态。
+	auto writeChain = [&w](const vector<RailLink>& chain) {
+		w.U32(static_cast<uint32_t>(chain.size()));
+		for (const RailLink& link : chain) { w.I32(link.path); w.U8(link.headForward ? 1 : 0); }
+	};
+	for (const string& name : routeNames) {
+		const Route* route = traffic.routes.at(name);
+		vector<pair<string, float>> adjusts;
+		for (const auto& [vehicle, adjust] : route->phaseAdjust) {
+			if (vehicle && adjust != 0.f) adjusts.emplace_back(vehicle->GetName(), adjust);
+		}
+		sort(adjusts.begin(), adjusts.end());
+		w.U32(static_cast<uint32_t>(adjusts.size()));
+		for (const auto& [vehicleName, adjust] : adjusts) { w.Str(vehicleName); w.F32(adjust); }
+	}
+	vector<const Vehicle*> railVehicles;
+	for (const string& name : vehicleNames) {
+		const Vehicle* v = traffic.vehicles.at(name);
+		if (v->IsRailBound() && v->GetRailRoute()) railVehicles.push_back(v);
+	}
+	w.U32(static_cast<uint32_t>(railVehicles.size()));
+	for (const Vehicle* v : railVehicles) {
+		const RailState* state = v->GetRailState();
+		w.Str(v->GetName());
+		w.Str(v->GetRailRoute()->GetName());
+		writeChain(state->chain);
+		w.F32(state->headArc);
+		w.F32(state->speed);
+		w.I32(state->preference);
+		w.F32(state->blockingSeconds);
+		SaveRefs::WriteRoom(state->homeRoom, w);
+		w.I32(state->homeSlot);
+		writeChain(state->homeChain);
+		w.F32(state->homeHeadArc);
+		w.Str(state->homeStation ? state->homeStation->GetName() : string());
+	}
+
 	archive.SetBinary(SAVE_SECTION_TRAFFIC, VersionOf(SAVE_SECTION_TRAFFIC), w.Take());
 }
 
@@ -1255,6 +1319,58 @@ Traffic* TrafficSaveCodec::Load(const SaveArchive& archive, Map& map, string& er
 				pending.originRoom = SaveRefs::ReadRoom(map, r);
 				pending.phase = r.U8();
 				if (!r.Failed()) traffic->pendingTasks.push_back(pending);
+			}
+		}
+		// 有轨：线路车的相位修正量 + 有轨载具状态(见Save)。
+		if (!r.Failed() && !r.AtEnd()) {
+			auto readChain = [&r](vector<RailLink>& chain) {
+				const uint32_t count = r.U32();
+				for (uint32_t i = 0; i < count && !r.Failed(); i++) {
+					RailLink link;
+					link.path = r.I32();
+					link.headForward = r.U8() != 0;
+					chain.push_back(link);
+				}
+			};
+			vector<string> routeNames = SortedKeys(traffic->routes);
+			for (const string& name : routeNames) {
+				Route* route = traffic->routes.at(name);
+				const uint32_t count = r.U32();
+				for (uint32_t i = 0; i < count && !r.Failed(); i++) {
+					const string vehicleName = r.Str();
+					const float adjust = r.F32();
+					if (Vehicle* vehicle = traffic->FindVehicleByName(vehicleName)) route->phaseAdjust[vehicle] = adjust;
+				}
+			}
+			const uint32_t railCount = r.U32();
+			for (uint32_t i = 0; i < railCount && !r.Failed(); i++) {
+				const string vehicleName = r.Str();
+				const string routeName = r.Str();
+				auto state = make_unique<RailState>();
+				readChain(state->chain);
+				state->headArc = r.F32();
+				state->speed = r.F32();
+				state->preference = r.I32();
+				state->blockingSeconds = r.F32();
+				state->homeRoom = SaveRefs::ReadRoom(map, r);
+				state->homeSlot = r.I32();
+				readChain(state->homeChain);
+				state->homeHeadArc = r.F32();
+				const string stationName = r.Str();
+				if (r.Failed()) break;
+				Vehicle* vehicle = traffic->FindVehicleByName(vehicleName);
+				auto routeIt = traffic->routes.find(routeName);
+				if (!vehicle || routeIt == traffic->routes.end()) continue;
+				Route* route = routeIt->second;
+				// 路径下标要在这条线路的轨道里(几何来自存档、Assemble重建的顺序不变)。
+				const int pathCount = route->GetRailNetwork().PathCount();
+				bool valid = !state->chain.empty();
+				for (const RailLink& link : state->chain) valid = valid && link.path >= 0 && link.path < pathCount;
+				for (const RailLink& link : state->homeChain) valid = valid && link.path >= 0 && link.path < pathCount;
+				if (!valid) continue;
+				state->homeStation = traffic->FindStationByName(stationName);
+				vehicle->SetRail(route, std::move(state));
+				route->AddRailVehicle(vehicle);
 			}
 		}
 
