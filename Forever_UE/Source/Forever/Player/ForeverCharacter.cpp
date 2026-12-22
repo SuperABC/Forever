@@ -85,10 +85,11 @@ AForeverCharacter::AForeverCharacter()
 	followCamera->SetupAttachment(cameraBoom, USpringArmComponent::SocketName);
 	followCamera->bUsePawnControlRotation = false;
 
+	// 自制的人物素体(Tools/Internal/Human 生成)，绑在Mannequin的骨架SK_Mannequin上，所以下面的动画蓝图和全部动画照用。
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> meshFinder(
-		TEXT("/Game/Asset/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+		TEXT("/Game/Asset/Characters/Human/Mesh/SKM_Human_Male.SKM_Human_Male"));
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> femaleMeshFinder(
-		TEXT("/Game/Asset/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"));
+		TEXT("/Game/Asset/Characters/Human/Mesh/SKM_Human_Female.SKM_Human_Female"));
 	if (femaleMeshFinder.Succeeded()) femaleBodyMesh = femaleMeshFinder.Object;
 	if (meshFinder.Succeeded()) {
 		maleBodyMesh = meshFinder.Object;
@@ -130,6 +131,8 @@ AForeverCharacter::AForeverCharacter()
 	avatarMesh->SetCanEverAffectNavigation(false);
 	// 只有12个三角形、数量也少，用不上Nanite。在组件上关：Cube资产本身的Nanite要留给建筑的墙等大量使用的地方。
 	avatarMesh->bForceDisableNanite = true;
+	// 人物换成有脸的素体以后头像方块不显示(2026-12-22)；组件、贴图和摆放逻辑都留着，以后按头像决定用哪种外观时再用。
+	avatarMesh->SetVisibility(false);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> avatarCubeFinder(TEXT("/Game/Asset/Common/Mesh/Cube.Cube"));
 	if (avatarCubeFinder.Succeeded()) {

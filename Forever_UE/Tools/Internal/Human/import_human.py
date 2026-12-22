@@ -1,0 +1,217 @@
+# 把 make_human.py 生成的人物素体导入主工程(无界面)，直接用现成的 Mannequin 骨架 SK_Mannequin(不新建骨架)：
+#   /Game/Asset/Characters/Human/Mesh/SKM_Human_Male、SKM_Human_Female      骨骼网格(3 级 LOD，变形目标 Immature、ChildFace)
+#   /Game/Asset/Characters/Human/Texture/T_Human_Male_D、T_Human_Female_D、T_Human_Eye
+#   /Game/Asset/Characters/Human/Material/M_Human_Skin、M_Human_Hair、M_Human_Eye 和各自的材质实例(皮肤、头发、眼睛都是男女各一个)
+# 重复运行时一律原地覆盖、不先删：网格被角色类的构造函数引用着(常驻对象)，删它编辑器会断言崩掉。
+# 运行(关掉编辑器)：
+#   set HUMAN_DIR=<make_human.py 的输出目录，默认 Saved/Human/out>
+#   UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<本文件绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash
+# 日志前缀 HUMAN；最后一行是 "done ok" 才算成功。
+import json
+import os
+import traceback
+
+import unreal
+
+eal = unreal.EditorAssetLibrary
+mel = unreal.MaterialEditingLibrary
+tools = unreal.AssetToolsHelpers.get_asset_tools()
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.environ.get("HUMAN_DIR", os.path.join(HERE, "..", "..", "..", "Saved", "Human", "out")).replace("\\", "/")
+DEST = "/Game/Asset/Characters/Human"
+SKELETON = "/Game/Asset/Characters/Mannequins/Meshes/SK_Mannequin"
+PHYSICS = "/Game/Asset/Characters/Mannequins/Rigs/PA_Mannequin"
+LODS = [(0.42, 0.35), (0.17, 0.12)]            # (保留的三角形比例, 屏幕占比)；角色的 LOD 实际由代码按距离强制
+
+
+def log(text):
+    unreal.log_warning("HUMAN " + str(text))
+
+
+def cls(path):
+    return str(eal.find_asset_data(path).asset_class_path.asset_name)
+
+
+def import_file(file, folder, pipelines=None):
+    manager = unreal.InterchangeManager.get_interchange_manager_scripted()
+    params = unreal.ImportAssetParameters()
+    params.set_editor_property("is_automated", True)
+    if pipelines:
+        params.set_editor_property("override_pipelines", [unreal.SoftObjectPath(p.get_path_name()) for p in pipelines])
+    manager.import_asset(folder, unreal.InterchangeManager.create_source_data(file), params)
+
+
+def texture(name, srgb=True):
+    import_file(SRC + "/" + name + ".png", DEST + "/Texture")
+    t = eal.load_asset(DEST + "/Texture/" + name)
+    if t is None:
+        raise RuntimeError("texture import failed: " + name)
+    t.set_editor_property("srgb", srgb)
+    eal.save_loaded_asset(t, False)
+    return t
+
+
+def master(name, build):
+    """母材质：没有就建。已经有了就原样留着——它被角色类的构造函数引用着(常驻对象)，清空节点重建会让编辑器断言崩掉。
+    要改母材质的节点图：关着编辑器把 Content/Asset/Characters/Human/Material/<名字>.uasset 删掉，再跑本脚本。"""
+    path = DEST + "/Material/" + name
+    if eal.does_asset_exist(path):
+        log("%s exists, kept" % name)
+        return eal.load_asset(path)
+    m = tools.create_asset(name, DEST + "/Material", unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
+    m.set_editor_property("used_with_skeletal_mesh", True)
+    m.set_editor_property("used_with_morph_targets", True)
+    build(m)
+    mel.recompile_material(m)
+    if not eal.save_asset(path, False):
+        raise RuntimeError("save failed: " + path)
+    return m
+
+
+def node(m, kind, x, y, **props):
+    n = mel.create_material_expression(m, kind, x, y)
+    for k, v in props.items():
+        n.set_editor_property(k, v)
+    return n
+
+
+def build_masters(tex_skin, tex_eye):
+    """参数名照渐隐模板认得的来起(BaseColorTexture / Tint / Roughness)，市民渐显渐隐时颜色才对。"""
+    E, P = unreal, unreal.MaterialProperty
+
+    def skin(m):      # 肤色 Tint 乘贴图(贴图上画的是眉毛、嘴唇、眼线，其余全白)；贴图 A 通道 = 粗糙度
+        tex = node(m, E.MaterialExpressionTextureSampleParameter2D, -700, -100, parameter_name="BaseColorTexture", texture=tex_skin)
+        tint = node(m, E.MaterialExpressionVectorParameter, -700, -350, parameter_name="Tint", default_value=E.LinearColor(0.78, 0.58, 0.47, 1))
+        mul = node(m, E.MaterialExpressionMultiply, -350, -250)
+        mel.connect_material_expressions(tint, "", mul, "A")
+        mel.connect_material_expressions(tex, "RGB", mul, "B")
+        mel.connect_material_property(mul, "", P.MP_BASE_COLOR)
+        mel.connect_material_property(tex, "A", P.MP_ROUGHNESS)
+        spec = node(m, E.MaterialExpressionConstant, -350, 100, r=0.35)
+        mel.connect_material_property(spec, "", P.MP_SPECULAR)
+
+    def hair(m):      # 一个颜色
+        tint = node(m, E.MaterialExpressionVectorParameter, -500, -200, parameter_name="Tint", default_value=E.LinearColor(0.07, 0.05, 0.04, 1))
+        rough = node(m, E.MaterialExpressionScalarParameter, -500, 50, parameter_name="Roughness", default_value=0.5)
+        mel.connect_material_property(tint, "", P.MP_BASE_COLOR)
+        mel.connect_material_property(rough, "", P.MP_ROUGHNESS)
+
+    def eye(m):       # 贴图 A 通道是虹膜区域，IrisTint 给虹膜染色(白=用贴图本来的棕色)；加一点自发光，眼窝里不至于发黑
+        tex = node(m, E.MaterialExpressionTextureSampleParameter2D, -900, -100, parameter_name="BaseColorTexture", texture=tex_eye)
+        iris = node(m, E.MaterialExpressionVectorParameter, -900, -350, parameter_name="IrisTint", default_value=E.LinearColor(1, 1, 1, 1))
+        lerp = node(m, E.MaterialExpressionLinearInterpolate, -620, -300, const_a=1.0)
+        mel.connect_material_expressions(iris, "", lerp, "B")
+        mel.connect_material_expressions(tex, "A", lerp, "Alpha")
+        mul = node(m, E.MaterialExpressionMultiply, -400, -200)
+        mel.connect_material_expressions(lerp, "", mul, "A")
+        mel.connect_material_expressions(tex, "RGB", mul, "B")
+        mel.connect_material_property(mul, "", P.MP_BASE_COLOR)
+        glow = node(m, E.MaterialExpressionScalarParameter, -620, 150, parameter_name="Glow", default_value=0.08)
+        emi = node(m, E.MaterialExpressionMultiply, -400, 100)
+        mel.connect_material_expressions(mul, "", emi, "A")
+        mel.connect_material_expressions(glow, "", emi, "B")
+        mel.connect_material_property(emi, "", P.MP_EMISSIVE_COLOR)
+        rough = node(m, E.MaterialExpressionScalarParameter, -400, 300, parameter_name="Roughness", default_value=0.22)
+        mel.connect_material_property(rough, "", P.MP_ROUGHNESS)
+    return master("M_Human_Skin", skin), master("M_Human_Hair", hair), master("M_Human_Eye", eye)
+
+
+def instance(name, parent, vectors=None, textures=None):
+    path = DEST + "/Material/" + name
+    if eal.does_asset_exist(path):
+        mi = eal.load_asset(path)
+        mel.clear_all_material_instance_parameters(mi)
+    else:
+        mi = tools.create_asset(name, DEST + "/Material", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, parent)
+    for k, v in (vectors or {}).items():
+        mel.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(v[0], v[1], v[2], 1))
+    for k, v in (textures or {}).items():
+        mel.set_material_instance_texture_parameter_value(mi, k, v)
+    mel.update_material_instance(mi)
+    eal.save_loaded_asset(mi, False)
+    return mi
+
+
+def import_mesh(info, mats):
+    name = info["mesh"]
+    folder = DEST + "/Mesh"
+    skeleton = eal.load_asset(SKELETON)
+    assets = eal.load_asset("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
+    gltf = eal.load_asset("/Interchange/Pipelines/DefaultGLTFPipeline")
+    if assets is None or gltf is None:
+        raise RuntimeError("interchange default glTF pipelines not found")
+    common = assets.get_editor_property("common_skeletal_meshes_and_animations_properties")
+    old = common.get_editor_property("skeleton")
+    common.set_editor_property("skeleton", skeleton)          # 只改内存里的管线对象，不保存
+    try:
+        import_file(SRC + "/" + name + ".glb", folder, [assets, gltf])
+    finally:
+        common.set_editor_property("skeleton", old)
+    found = eal.list_assets(folder, True, False)
+    if [p for p in found if cls(p) == "Skeleton"]:
+        raise RuntimeError("import created a new skeleton instead of using SK_Mannequin")
+    dest = folder + "/" + name
+    mesh = eal.load_asset(dest)
+    if mesh is None:
+        raise RuntimeError("mesh not imported: " + dest)
+    used = mesh.get_editor_property("skeleton")
+    if used is None or used.get_path_name().split(".")[0] != SKELETON:
+        raise RuntimeError("mesh skeleton is %s" % (used.get_path_name() if used else None))
+    modifier = unreal.SkeletonModifier()
+    modifier.set_skeletal_mesh(mesh)
+    bones = [str(b) for b in modifier.get_all_bone_names()]
+    if sorted(bones) != sorted(info["bones"]):
+        raise RuntimeError("bones differ: %s" % sorted(set(bones) ^ set(info["bones"])))
+    morphs = sorted(str(n) for n in mesh.get_all_morph_target_names())
+    if morphs != sorted(info["morphs"]):
+        raise RuntimeError("morph targets %s want %s" % (morphs, info["morphs"]))
+    slots = mesh.get_editor_property("materials")
+    names = []
+    for i in range(len(slots)):
+        m = slots[i]
+        slot = str(m.get_editor_property("material_slot_name"))
+        names.append(slot)
+        m.set_editor_property("material_interface", mats["Hair"] if slot == "Hair" else mats["Eye"] if slot == "Eye" else mats["Skin"])
+        slots[i] = m
+    mesh.set_editor_property("materials", slots)
+    if names != info["slots"]:
+        raise RuntimeError("slots %s want %s" % (names, info["slots"]))
+    physics = eal.load_asset(PHYSICS)
+    mesh.set_editor_property("physics_asset", physics)
+    mesh.set_editor_property("shadow_physics_asset", physics)
+    if not unreal.ForeverAssetTools.generate_skeletal_lods(mesh, [p for p, _ in LODS], [z for _, z in LODS]):
+        raise RuntimeError("generate_skeletal_lods failed")
+    eal.save_asset(dest, False)
+    for p in found:                                            # 导入顺带建的占位材质和物理资产用不上
+        if cls(p) in ("MaterialInstanceConstant", "Material", "PhysicsAsset"):
+            eal.delete_asset(p.split(".")[0])
+    sub = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
+    b = mesh.get_bounds()
+    log("%s lods=%s slots=%d morphs=%s bounds origin=(%.1f, %.1f, %.1f) extent=(%.1f, %.1f, %.1f)" % (
+        name, [sub.get_num_verts(mesh, i) for i in range(sub.get_lod_count(mesh))], len(names), morphs,
+        b.origin.x, b.origin.y, b.origin.z, b.box_extent.x, b.box_extent.y, b.box_extent.z))
+
+
+def main():
+    infos = json.load(open(SRC + "/human.json", encoding="utf-8"))
+    tex = {sex: texture(info["texture"]) for sex, info in infos.items()}
+    eye_tex = texture("T_Human_Eye")
+    skin, hair, eye = build_masters(next(iter(tex.values())), eye_tex)
+    for sex, info in infos.items():
+        cap = sex.capitalize()
+        mats = {"Skin": instance("MI_Human_Skin_" + cap, skin, {"Tint": info["skin"]}, {"BaseColorTexture": tex[sex]}),
+                "Hair": instance("MI_Human_Hair_" + cap, hair, {"Tint": info["hair"]}),
+                "Eye": instance("MI_Human_Eye_" + cap, eye, {"IrisTint": info["iris"]}, {"BaseColorTexture": eye_tex})}
+        import_mesh(info, mats)
+    old = eal.load_asset("/Game/Asset/Characters/Mannequins/Meshes/SKM_Manny_Simple")
+    log("mannequin post process anim: %s" % old.get_editor_property("post_process_anim_blueprint"))
+    log("done ok")
+
+
+try:
+    main()
+except Exception:
+    log("FAILED " + traceback.format_exc())

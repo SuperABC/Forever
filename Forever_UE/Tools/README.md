@@ -36,6 +36,7 @@
 | NightSky | 夜空：numpy生成星图(含银河)和月面贴图，无界面UE导入并生成天穹材质`/Game/Asset/Sky/Material/M_NightSky`(星空、月相、大气都在里面画，见`ForeverSkyFrameworkComponent.md`) | `python Tools/Internal/NightSky/make_night_sky.py <输出目录>`，再关编辑器跑`build_night_sky.py`，详见其 README |
 | StreamFade | 生成车和市民渐显渐隐用的模板材质 `/Game/Asset/Common/Material/Fade/*`(用法见 `Source/Forever/Element/StreamFadeMaterials.md`) | 关编辑器后跑 `UnrealEditor-Cmd.exe <uproject绝对路径> -ExecutePythonScript="<绝对路径>\Tools\Internal\StreamFade\build_fade_materials.py" -unattended -stdout -FullStdOutLogOutput -nosplash`，日志最后是 `done ok` 才算成功 |
 | VehicleRig | 新载具绑骨：FBX → 带轮子权重的 GLB（靠材质自动识别轮子/车头） | `python Tools/Internal/VehicleRig/make_vehicle_glb.py <fbx> <glb> --mesh ... --hub-mat ... --tire-mat ... --front-mats ...`，详见其 README |
+| Human | 用 bpy 生成人物素体(一男一女，绑在 Mannequin 骨架上，带变形目标和按部位分的材质段)并无界面导入；替换了原来的 Mannequin 小白人 | `..\bpy_env\Scripts\python.exe make_human.py` 再跑 `import_human.py`，见其 README |
 | MixamoRetarget | Mixamo 人形动画重定向到 Manny 的编辑器手工流程(含已建好的 `IK_XBot`/`IK_Mannequin`/`RTG_NewRetargeter` 资产清单，游泳动画就是这么做的) | 只有文档，见其 README |
 | JunctionTest | `Core/traffic/junction.h` 单测控制台程序，返回值=失败数 | `MSBuild Tools\Internal\JunctionTest\JunctionTest.vcxproj /p:Configuration=Release /p:Platform=x64`，运行 `x64\Release\JunctionTest.exe` |
 | RoadnetViz | 地形/路网/lot 渲染成 PNG 的可视化工具 | 自带 `Tools\Internal\RoadnetViz\RoadnetViz.sln`（含 Dependence/Core/Basic）：`MSBuild Tools\Internal\RoadnetViz\RoadnetViz.sln /p:Configuration=Release /p:Platform=x64` |
