@@ -66,6 +66,7 @@ vector<Citizen*> Emigration::Monthly(Society& society, const vector<Room*>& room
 		const vector<Household*> households = room->GetHouseholds();
 		for (Household* household : households) {
 			if (protectedCitizen && household->Contains(protectedCitizen)) continue;
+			if (household->HasStoryMember()) continue; // 剧情角色只由脚本安排，不会自己离城
 			vector<Citizen*> adults = household->GetAdults(now);
 			if (adults.empty()) continue;
 

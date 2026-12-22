@@ -132,9 +132,14 @@ Organization::JobChange Organization::ReconcileJobs() {
 			}
 		}
 		else if (target < have) {
-			// 裁员：先关空缺岗位，不够再随机选在岗的，被裁的人变成失业者。
+			// 裁员：先关空缺岗位，不够再随机选在岗的，被裁的人变成失业者。不参与模拟的人(脚本安排入职的)不裁，
+			// 只剩他们时就少裁几个，这几个岗位留着。
 			vector<Job*> vacant, staffed;
-			for (Job* job : open) (job->GetOccupant() ? staffed : vacant).push_back(job);
+			for (Job* job : open) {
+				const Citizen* worker = job->GetOccupant();
+				if (!worker) vacant.push_back(job);
+				else if (worker->IsInSimulation()) staffed.push_back(job);
+			}
 			for (int extra = have - target; extra > 0; extra--) {
 				Job* job = nullptr;
 				if (!vacant.empty()) {

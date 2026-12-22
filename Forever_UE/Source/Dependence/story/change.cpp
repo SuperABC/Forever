@@ -66,9 +66,10 @@ namespace {
 		"close_widget",
 		"grant_vehicle",
 		"transfer_money",
+		"hire_npc",
 	};
 	constexpr int kChangeKindCount = static_cast<int>(sizeof(kChangeKindNames) / sizeof(kChangeKindNames[0]));
-	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::TransferMoney) + 1, "kChangeKindNames must list every ChangeKind");
+	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::HireNpc) + 1, "kChangeKindNames must list every ChangeKind");
 }
 
 const string& ChangeKindName(ChangeKind kind) {
@@ -409,15 +410,16 @@ const std::string& RemoveOptionChange::GetCategory() const {
 
 SpawnNpcChange::SpawnNpcChange() :
 	Change(Kind), avatar(), name(), gender(), birthday(), height(), weight(),
-	nick(), deposit(), phone(), home(), jobs(), scheduler(), simulation() {
+	nick(), deposit(), phone(), home(), jobs(), scheduler(), simulation(), exclusive() {
 
 }
 
 SpawnNpcChange::SpawnNpcChange(std::string avatar, std::string name, std::string gender, std::string birthday, std::string height, std::string weight,
 	std::string nick, std::string deposit, std::string phone, std::string home, vector<std::string> jobs, std::string scheduler,
-	std::string simulation) :
+	std::string simulation, std::string exclusive) :
 	Change(Kind), avatar(move(avatar)), name(move(name)), gender(move(gender)), birthday(move(birthday)), height(move(height)), weight(move(weight)),
-	nick(move(nick)), deposit(move(deposit)), phone(move(phone)), home(move(home)), jobs(move(jobs)), scheduler(move(scheduler)), simulation(move(simulation)) {
+	nick(move(nick)), deposit(move(deposit)), phone(move(phone)), home(move(home)), jobs(move(jobs)), scheduler(move(scheduler)), simulation(move(simulation)),
+	exclusive(move(exclusive)) {
 
 }
 
@@ -527,6 +529,14 @@ void SpawnNpcChange::SetSimulation(std::string simulation) {
 
 const std::string& SpawnNpcChange::GetSimulation() const {
 	return simulation;
+}
+
+void SpawnNpcChange::SetExclusive(std::string exclusive) {
+	this->exclusive = move(exclusive);
+}
+
+const std::string& SpawnNpcChange::GetExclusive() const {
+	return exclusive;
 }
 
 RemoveNpcChange::RemoveNpcChange() :
@@ -2019,4 +2029,34 @@ void TransferMoneyChange::SetAmount(std::string amount) {
 
 const std::string& TransferMoneyChange::GetAmount() const {
 	return amount;
+}
+
+HireNpcChange::HireNpcChange() :
+	Change(Kind), name(), workplace() {
+
+}
+
+HireNpcChange::HireNpcChange(std::string name, std::string workplace) :
+	Change(Kind), name(move(name)), workplace(move(workplace)) {
+
+}
+
+HireNpcChange::~HireNpcChange() {
+
+}
+
+void HireNpcChange::SetName(std::string name) {
+	this->name = move(name);
+}
+
+const std::string& HireNpcChange::GetName() const {
+	return name;
+}
+
+void HireNpcChange::SetWorkplace(std::string workplace) {
+	this->workplace = move(workplace);
+}
+
+const std::string& HireNpcChange::GetWorkplace() const {
+	return workplace;
 }

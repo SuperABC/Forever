@@ -30,7 +30,7 @@
 
 入口是`AForeverFrameworkActor::ApplyChange`（先求`change->GetCondition()`，为假直接丢弃）：
 
-1. 只有UE能做的先在这里拦截：`StartPuzzle`/`OpenShop`/`PayWage`/`TransferMoney`/`EnterVehicle`/`BoardVehicle`/`LeaveVehicle`/`ForceLeave`/
+1. 只有UE能做的先在这里拦截：`StartPuzzle`/`OpenShop`/`PayWage`/`TransferMoney`/`HireNpc`/`EnterVehicle`/`BoardVehicle`/`LeaveVehicle`/`ForceLeave`/
    `VehicleCommand`/`ChangeControl`/`DebugPrint`/`GlobalSetting`/`GlobalMessage`/`CreateTimer`/`RemoveTimer`/
    `SpawnNpc`/`NPCRevive`/`NPCTeleport`/`NPCNavigate`/资产四种/`ForRange`等（Core不认识Actor/Controller/GEngine）。
 2. 其余转发给各域`ApplyChange`，谁认识谁处理：`Map`（`AddOption`/`RemoveOption`/`LaunchElevator`/`SetDoor`/`RecordObject`/
@@ -114,6 +114,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
   - `<variable>.floor`：显示楼层，1楼=1、2楼=2…，地下B1=-1，和电梯选项"前往N层"的N一致(`Room::GetLayer()`，地上+1)。
   - `<variable>.number`：本层门牌序号(`Room::GetSequence()`，门牌号最后4位)。
   - `<variable>.residents`：住在这里的市民(活着、没离城，按户依次)名字数组，`<variable>.residents`本身是人数，`<variable>.residents[i]`是名字。
+  - `<variable>.reserved`：有没有剧情角色(不参与模拟的人)住在这里，布尔值(2026-12-22)。给剧情挑住处时写`"condition": "!$$tut_try.reserved"`避开。
   - 没有筛选参数：要"2楼以上的空房"就在脚本里用`for_range`反复`policy:"random"`取，按`floor`/`residents`判断(新手教学`tutorial.script`开场的写法)。
 
 ## 载具相关Change
@@ -136,7 +137,11 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 
 ## 市民相关
 
-- `spawn_npc`：字段全是表达式；`gender`/`birthday`/`height`/`weight`/`avatar`不写时用日程mod声明的(`populace/scheduler_mod.md`"基础属性")；`simulation`（布尔表达式，空=false）决定是否参与社会模拟：不参与的没有住处和工作、不领补助、不理财、不结婚、不自然死亡、不投票，只由脚本安排，见`Core/populace/citizen.md`；`jobs`是职业mod id列表，`scheduler`是调度mod id。
+- `spawn_npc`：字段全是表达式；`gender`/`birthday`/`height`/`weight`/`avatar`不写时用日程mod声明的(`populace/scheduler_mod.md`"基础属性")；`simulation`（布尔表达式，空=false）决定是否参与社会模拟：不参与的(剧情角色)不自动找工作、不领补助、不理财、不结婚、不自然死亡、不投票，住进`home`也不付房租、不买服务，只由脚本安排，见`Core/populace/citizen.md`；`jobs`是职业mod id列表，`scheduler`是调度mod id。
+  - `home`(房间地址)：参不参与模拟都真的住进去，算那间房的一户，房子不再是空房，迁入和婚后找房的人不会再被分进来。
+  - `exclusive`（布尔表达式，空=false，2026-12-22）：独占`home`。住进去之前先把那里的**普通住户**整户搬到别的空房(没有空房就去和别的普通住户合住)；
+    钱、工作、房产都跟着人不变。剧情角色和玩家所在的户不赶，所以几个剧情角色可以都写`exclusive`先后住进同一间。只在这一刻赶人，不是长期的锁。
+  - 挑住处时用`record_object`的`.reserved`避开别的剧情已经占了的房子(见上面"RecordObjectChange")。
   目前真正生效的字段见`Core/story/story.md`"spawn_npc"。
 - `npc_revive`(name, health可选，留空=满血)：UE层`AForeverFrameworkActor::ApplyReviveNpc`执行。只对已死亡的市民生效；复活后没有房间和位置，
   需接`npc_teleport`。
@@ -378,3 +383,25 @@ UE层`AForeverFrameworkActor::ApplyTeleportPlayer`执行。
 { "type": "transfer_money", "from": "citizen", "to": "organization", "to_name": "$$self.workplace", "amount": "5000",
   "condition": "$$self.user.money.cash + $$self.user.money.deposit >= 5000" }
 ```
+
+## hire_npc（2026-12-22）
+
+`{ "type": "hire_npc", "name": "<市民姓名表达式>", "workplace": "<房间地址或组织名表达式>" }`：让一个在场的市民到指定的公司上班。
+之后他就是这家公司的普通员工：岗位脚本驱动他上下班(`$$self.occupant/home/workplace`)，公司按标准日薪发工资。参不参与模拟的人都能用，不限年龄。
+
+- `workplace`写公司占用的任意房间的地址，或者组织名(同`transfer_money`的组织)。写的是有岗位的房间时优先安排在那一间，那间没有岗位(比如会议室)就安排在这家公司的别处。
+- 先用空岗；没有空岗就随机顶替一名普通员工，被顶替的人变成失业者，第二天自动找新工作。不顶替不参与模拟的人和玩家正在操控的人。原来有工作的先离职。
+- **不成功就什么都不改**，只打警告：找不到人、房间没有公司占用、公司倒闭、公司一个可安排的岗位都没有。脚本用`request_get "citizen workplace"`确认：
+  200=有工作，`.address`是工位房间；404=没有工作。所以可以随机挑办公室，不成就换一间再试：
+
+```json
+{ "type": "for_range", "var": "i", "from": "1", "to": "20", "until": "$$boss_job == 200", "do": [
+  { "type": "record_object", "object": "\"room\"", "kind": "\"room_office\"", "policy": "\"random\"", "variable": "boss_try" },
+  { "type": "hire_npc", "name": "\"张三\"", "workplace": "$$boss_try" },
+  { "type": "request_get", "request": "citizen workplace", "params": { "name": "'张三'" }, "variable": "boss_job" }
+] }
+```
+
+- 不参与模拟的人不会被月底裁员裁掉(`Organization::ReconcileJobs`)，但**公司倒闭照样失业**，重新开业后要再入职一次。
+- 当天的上下班计时器已经过了的话，第二天才开始上班。
+- 执行在Core的`Economy::ApplyHireNpc`→`Society::HireCitizen`，UE层在`ApplyChange`里拦截后直接调(同`transfer_money`)。

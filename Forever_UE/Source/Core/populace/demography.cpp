@@ -309,7 +309,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 	// 5. 成年搬出：满18岁那天(或之前没找到空房、标了pendingMoveOut的)家里还有别人，就搬到随机一间空房。
 	for (size_t i = 0; i < count; i++) {
 		Citizen* citizen = citizens[i];
-		if (!citizen || !citizen->IsActive() || citizen == controlled) continue;
+		if (!citizen || !citizen->IsActive() || !citizen->IsInSimulation() || citizen == controlled) continue;
 		const bool turnsAdult = citizen->GetAge(now) == config.adultAge && IsBirthday(citizen, now);
 		if (!turnsAdult && !citizen->IsPendingMoveOut()) continue;
 		// 已经结婚(和配偶住)、或者本来就一个人住：不用搬。

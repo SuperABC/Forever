@@ -47,6 +47,7 @@ class Dialog;
 class Change;
 class GrantVehicleChange;
 class TransferMoneyChange;
+class HireNpcChange;
 class Story;
 class Script;
 class ScriptFactory;

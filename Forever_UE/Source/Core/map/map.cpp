@@ -1883,6 +1883,42 @@ Room* Map::PickVacantResidence() const {
 	return vacancies[GetRandom(static_cast<int>(vacancies.size()))];
 }
 
+vector<Citizen*> Map::EvictResidents(Room* room, const Citizen* controlled) {
+	CORE_RANDOM_SCOPE("core.map");
+	vector<Citizen*> moved;
+	if (!room) return moved;
+	// 搬走会改户表和成员表(户空了就删掉)，遍历拷贝。
+	const vector<Household*> households = room->GetHouseholds();
+	for (Household* household : households) {
+		if (household->HasStoryMember() || (controlled && household->Contains(controlled))) continue;
+		// room自己还有这一户，不会被当成空房选中。
+		Room* target = PickVacantResidence();
+		if (!target) {
+			vector<Room*> shared;
+			for (const auto& [name, building] : buildings) {
+				if (!building) continue;
+				for (Room* candidate : building->GetRooms()) {
+					if (candidate && candidate != room && candidate->IsResidence() && !candidate->HasStoryResident()) shared.push_back(candidate);
+				}
+			}
+			if (!shared.empty()) target = shared[GetRandom(static_cast<int>(shared.size()))];
+		}
+		if (!target) {
+			debugf(DebugLevel::Warning, "exclusive home %s: no other residence for its current residents, they stay.\n", room->GetAddress().c_str());
+			break;
+		}
+		const vector<Citizen*> members = household->GetMembers();
+		for (Citizen* member : members) {
+			if (!member) continue;
+			MoveCitizen(member, target);
+			// 死着等复活的人只改家，不让他出现在新家里。
+			if (member->IsActive()) moved.push_back(member);
+			else member->SetCurrentRoom(nullptr);
+		}
+	}
+	return moved;
+}
+
 void Map::BuildEstateAssets() {
 	CORE_RANDOM_SCOPE("core.map");
 	// 旧资产先从各自所有者的列表里摘掉再delete(所有者列表不拥有它们)。
@@ -4912,6 +4948,7 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 					}
 				}
 				target->SetValue(key + ".residents", ValueType(residentCount));
+				target->SetValue(key + ".reserved", ValueType(room->HasStoryResident())); // 已经有剧情角色住，挑住处的脚本应该避开
 			}
 		}
 		return true;

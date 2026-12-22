@@ -746,6 +746,13 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			change = new PayWageChange(amount.AsString());
 			break;
 		}
+		case ChangeKind::HireNpc: {
+			if (obj["name"].IsNull() || obj["workplace"].IsNull()) {
+				THROW_EXCEPTION(DataException, "Missing name or workplace for hire_npc change.\n");
+			}
+			change = new HireNpcChange(obj["name"].AsString(), obj["workplace"].AsString());
+			break;
+		}
 		case ChangeKind::TransferMoney: {
 			// from/to是账户种类字面量，写错了载入时就报错；from_name/to_name省略=空(市民=玩家当前操控的市民)。
 			const string from = obj["from"].AsString();
@@ -1028,7 +1035,8 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			// 其余字段都可选；哪些真正生效见story.md"spawn_npc"。
 			change = new SpawnNpcChange(obj["avatar"].AsString(), name.AsString(), gender.AsString(), birthday.AsString(),
 				obj["height"].AsString(), obj["weight"].AsString(), obj["nick"].AsString(), obj["deposit"].AsString(),
-				obj["phone"].AsString(), obj["home"].AsString(), jobs, obj["scheduler"].AsString(), obj["simulation"].AsString());
+				obj["phone"].AsString(), obj["home"].AsString(), jobs, obj["scheduler"].AsString(), obj["simulation"].AsString(),
+				obj["exclusive"].AsString());
 			break;
 		}
 		case ChangeKind::CreateTimer: {

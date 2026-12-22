@@ -179,6 +179,8 @@ public:
 	void RemoveResident(Citizen* citizen);
 	// 住宅里还有没有活着、没离城的住户(没有任何户的住宅=空房，见Map::PickVacantResidence)。
 	bool HasActiveResident() const;
+	// 有没有剧情角色(不参与模拟的人)住在这里，见Household::HasStoryMember。按住户现算，不另存标记：人一走就不算了。
+	bool HasStoryResident() const;
 
 	// 灯的亮度0~1，RoomLights算好写进来(room_light.md)，不存档。
 	float GetLightBrightness() const { return lightBrightness; }

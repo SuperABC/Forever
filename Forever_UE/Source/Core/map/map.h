@@ -289,6 +289,11 @@ public:
 	// 随机一间空住宅(住宅房间且没有任何户)，没有返回nullptr。迁入和人口推进共用。调用方负责随机作用域。
 	Room* PickVacantResidence() const;
 
+	// 把room里的普通住户全部搬走(spawn_npc的exclusive)：一户一户搬，每户整户搬进同一间空房；没有空房就随机挑一间没有剧情角色住的
+	// 住宅合住；连这样的都没有就留在原处并打警告。剧情角色的户和controlled(玩家正在操控的市民，可空)所在的户不动。
+	// 返回搬走的在场市民(UE层按它挪Actor)，新家是他们的GetRoom()。
+	std::vector<Citizen*> EvictResidents(Room* room, const Citizen* controlled);
+
 	// 创建一扇门并登记进三份索引(id/交互名/allDoors)，详见map.md"门系统"
 	Door* CreateDoor(DOOR_KIND_TYPE kind, Zone* zone, Building* building, Room* room,
 		const std::string& tag, const DoorSpec& spec,

@@ -48,6 +48,10 @@ public:
 	// 给一个开局之后才参与模拟的市民(spawn_npc simulation:true)单独求职：已有工作/不在工作年龄/没有
 	// 空缺岗位都返回false，否则随机挑一个空缺岗位安排上并返回true。
 	bool RecruitCitizen(Citizen* citizen, const Time& now);
+	// 指定入职(hire_npc)：让citizen到organization上班，原来有工作就先离职。先看preferred这间房的岗位(可空，或者那里没有岗位)，再看整个
+	// 组织；每一步有空岗就用空岗，没有就随机顶替一名普通员工(不顶替不参与模拟的人和controlled，被顶替的人变成失业者)。
+	// 已经在符合要求的岗位上就原样返回。倒闭的组织、没有可安排的岗位返回nullptr，什么都不改。不限年龄。
+	Job* HireCitizen(Citizen* citizen, Organization* organization, const Room* preferred, const Citizen* controlled);
 
 	// 按Job脚本反查岗位及其所属组织(脚本里的change以context.self为Job脚本时用，如pay_wage/open_shop)。
 	// 找不到返回nullptr。

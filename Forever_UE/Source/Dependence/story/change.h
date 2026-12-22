@@ -23,7 +23,7 @@ enum class ChangeKind : int {
 	PlayerSleep, ChangeWeather, ChangeControl, PickAsset, GrantAsset, DeductAsset,
 	DropAsset, SpawnEffect, SoundEffect, SpawnActor, DestroyAsset, SingleDamage,
 	SatisfyService, AreaDamage, CitizenFlee, SendSms, RequestGet, RequestPost,
-	OpenWidget, CloseWidget, GrantVehicle, TransferMoney,
+	OpenWidget, CloseWidget, GrantVehicle, TransferMoney, HireNpc,
 };
 
 // 种类 <-> 脚本里的类型名("set_value"这种)，全工程只有这一张表(change.cpp)。名字不认识返回false。
@@ -354,7 +354,7 @@ public:
 
 	SpawnNpcChange(std::string avatar, std::string name, std::string gender, std::string birthday, std::string height, std::string weight,
 		std::string nick, std::string deposit, std::string phone, std::string home, std::vector<std::string> jobs, std::string scheduler,
-		std::string simulation = std::string());
+		std::string simulation = std::string(), std::string exclusive = std::string());
 
 	virtual ~SpawnNpcChange();
 
@@ -411,6 +411,9 @@ public:
 	void SetSimulation(std::string simulation);
 	const std::string& GetSimulation() const;
 
+	void SetExclusive(std::string exclusive);
+	const std::string& GetExclusive() const;
+
 private:
 	// 形象标识
 	std::string avatar;
@@ -450,6 +453,9 @@ private:
 
 	// 是否参与社会模拟的布尔表达式，空=false
 	std::string simulation;
+
+	// 是否独占home的布尔表达式，空=false：真=住进去之前把那里的普通住户搬走
+	std::string exclusive;
 
 };
 
@@ -1684,4 +1690,27 @@ private:
 	std::string to;
 	std::string toName;
 	std::string amount;
+};
+
+// 入职：让一个在场的市民到指定的公司上班，之后和普通员工一样由岗位脚本驱动上下班、领工资。
+// name：市民姓名(表达式)。workplace：公司(表达式)，写它占用的任意房间的地址，或者组织名。
+// 有空岗直接上岗，没有就顶替一名普通员工(不顶替不参与模拟的人和玩家)。写的是办公房间的地址时优先安排在那一间。
+// 没有公司、公司倒闭、没有可安排的岗位都打警告、什么都不改；脚本用request_get "citizen workplace"确认有没有成功。
+// 见change.md"hire_npc"。
+class HireNpcChange : public Change {
+public:
+	HireNpcChange();
+	HireNpcChange(std::string name, std::string workplace);
+	virtual ~HireNpcChange();
+
+	static constexpr ChangeKind Kind = ChangeKind::HireNpc;
+
+	void SetName(std::string name);
+	const std::string& GetName() const;
+	void SetWorkplace(std::string workplace);
+	const std::string& GetWorkplace() const;
+
+private:
+	std::string name;
+	std::string workplace;
 };

@@ -204,6 +204,10 @@ namespace {
 			}
 			return;
 		}
+		if (auto* hire = ChangeCast<HireNpcChange>(change)) {
+			if (world.society) Economy::ApplyHireNpc(*world.society, world.map, world.populace, world.player, *hire, context);
+			return;
+		}
 		if (auto* transfer = ChangeCast<TransferMoneyChange>(change)) {
 			if (world.society) Economy::ApplyTransferMoney(*world.society, world.map, world.populace, world.player, *transfer, context);
 			return;

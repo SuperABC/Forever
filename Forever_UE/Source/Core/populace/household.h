@@ -16,6 +16,9 @@ public:
 	const std::vector<Citizen*>& GetMembers() const;
 	std::vector<Citizen*> GetAdults(const Time& now) const;
 
+	// 户里有没有不参与模拟的在场成员(剧情角色)。这样的户只由脚本安排：不付房租、不买服务、不会离城、不会被赶走。
+	bool HasStoryMember() const;
+
 	bool Contains(const Citizen* citizen) const;
 	// citizen和本户任一成员是不是夫妻或父母子女关系。
 	bool IsRelatedTo(const Citizen* citizen) const;

@@ -26,6 +26,10 @@
 #include "common/registry.h"
 #include "society/emigration.h"
 #include "society/economy.h"
+#include "society/settlement.h"
+#include "populace/household.h"
+#include "common/error.h"
+#include <memory>
 #include "society/organization.h"
 #include "map/component.h"
 #include "society/job.h"
@@ -1573,6 +1577,190 @@ namespace {
 		world.player->SetControlledName(previousPlayer);
 	}
 
+	// 剧情角色的住处和工作：入户、独占赶人、record_object的reserved、房租和服务跳过、hire_npc、裁员跳过。
+	void CheckStoryResidents(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		Society& society = *world.society;
+		Map& map = *world.map;
+		const string previousPlayer = world.player->GetControlledName();
+		world.player->SetControlledName("");
+
+		// 一间住着普通人的住宅，和两个临时设成剧情角色的市民(都不住在这里、也没有配偶子女)。
+		Room* home = nullptr;
+		for (const auto& [name, building] : map.GetBuildings()) {
+			for (Room* room : building->GetRooms()) {
+				if (!room || !room->IsResidence()) continue;
+				if (!home && room->HasActiveResident() && room->Rent() > 0) home = room;
+			}
+		}
+		vector<Citizen*> actors;
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (home && actors.size() < 2 && citizen->IsActive() && citizen->GetRoom() && citizen->GetRoom() != home && citizen != home->GetOwner() && !citizen->GetSpouse() &&
+				citizen->GetChildren().empty() && citizen->GetHousehold() && citizen->GetHousehold()->GetMembers().size() == 1) actors.push_back(citizen);
+		}
+		if (!home || actors.size() < 2) {
+			run.Note("no occupied home or fewer than two single citizens, story residents not exercised");
+			world.player->SetControlledName(previousPlayer);
+			return;
+		}
+		for (Citizen* actor : actors) actor->SetInSimulation(false);
+
+		ScriptContext context;
+		context.system = world.story->GetSystemScript();
+		context.global = world.story->GetGlobalScript();
+		Script holder(&Registry::Get().GetScriptFactory(), "");
+		context.self = &holder;
+
+		// 独占：普通住户整户搬走，工作脚本的home跟着变；第二个剧情角色独占时不赶第一个。
+		const vector<Household*> before = home->GetHouseholds();
+		vector<vector<Citizen*>> families;
+		for (const Household* household : before) {
+			vector<Citizen*> family;
+			for (Citizen* member : household->GetMembers()) if (member->IsActive()) family.push_back(member);
+			families.push_back(family);
+		}
+		const vector<Citizen*> moved = map.EvictResidents(home, nullptr);
+		bool together = true, jobsUpdated = true;
+		size_t expected = 0;
+		for (const vector<Citizen*>& family : families) {
+			expected += family.size();
+			for (Citizen* member : family) {
+				together &= member->GetRoom() != home && member->GetRoom() == family[0]->GetRoom() && member->GetRoom()->IsResidence();
+				if (Job* job = member->GetJob(); job && job->GetScript()) {
+					const ValueType* address = job->GetScript()->FindValue("home");
+					jobsUpdated &= address && ToString(*address) == member->GetRoom()->GetAddress();
+				}
+			}
+		}
+		run.Check(expected > 0 && moved.size() == expected && together && home->GetHouseholds().empty(),
+			"exclusive home: every household moves out together to another residence", to_string(moved.size()) + "/" + to_string(expected));
+		run.Check(jobsUpdated, "exclusive home: the job scripts of evicted residents get the new home address");
+		map.MoveCitizen(actors[0], home);
+		run.Check(map.EvictResidents(home, nullptr).empty() && actors[0]->GetRoom() == home, "exclusive home: a story character is never evicted");
+		map.MoveCitizen(actors[1], home);
+		run.Check(home->HasStoryResident() && home->GetHouseholds().size() == 2, "two story characters share a home as separate households");
+
+		// record_object：reserved只对住着剧情角色的房间为真，脚本里能直接用!取反。
+		// 让第二个剧情角色先住进排序后的第一间，policy=first一定取到它，"有人占"这一边才测得到。
+		auto record = [&](const char* policy) {
+			map.ApplyChange(make_unique<RecordObjectChange>("\"room\"", "\"" + home->GetType() + "\"", policy, "self.user.r").get(), context);
+			return map.LocateRoom(ToString(*holder.FindValue("user.r")));
+		};
+		Room* firstRoom = record("\"first\"");
+		if (firstRoom) map.MoveCitizen(actors[1], firstRoom);
+		run.Check(firstRoom && record("\"first\"") == firstRoom && !EvaluateExpressionBool("!$$self.user.r.reserved", context),
+			"record_object: reserved is true for a story character's home");
+		map.MoveCitizen(actors[1], home);
+		int reservedWrong = 0, reservedSeen = 0;
+		for (int i = 0; i < 200; i++) {
+			map.ApplyChange(make_unique<RecordObjectChange>("\"room\"", "\"" + home->GetType() + "\"", "\"random\"", "self.user.r").get(), context);
+			const string address = ToString(*holder.FindValue("user.r"));
+			const Room* room = map.LocateRoom(address);
+			const bool free = EvaluateExpressionBool("!$$self.user.r.reserved", context);
+			if (!room || free == room->HasStoryResident()) reservedWrong++;
+			if (!free) reservedSeen++;
+		}
+		run.Check(reservedWrong == 0, "record_object: reserved tells whether a story character lives in the room",
+			to_string(reservedWrong) + " wrong, " + to_string(reservedSeen) + " reserved");
+
+		// 房租：只住剧情角色的房子不收租；合住时普通住户照旧付全额。
+		Ledger& ledger = society.GetLedger();
+		const Time now = *world.player->GetTime();
+		const int64_t actorCash = society.SpendableOf(actors[0]) + society.SpendableOf(actors[1]);
+		const RentReport alone = Settlement::PayRents(society, { home }, now);
+		run.Check(alone.rentPaid == 0 && society.SpendableOf(actors[0]) + society.SpendableOf(actors[1]) == actorCash, "a home with only story characters pays no rent");
+		if (!families[0].empty()) {
+			for (Citizen* member : families[0]) map.MoveCitizen(member, home);
+			const RentReport shared = Settlement::PayRents(society, { home }, now);
+			run.Check(shared.rentPaid == home->Rent() && society.SpendableOf(actors[0]) + society.SpendableOf(actors[1]) == actorCash,
+				"ordinary residents sharing a home with story characters still pay the full rent");
+			// 全城没有空房：去和别的普通住户合住，不会挑中剧情角色的房子。临时在每间空房里记上剧情角色一户，当成都住满了。
+			vector<Room*> filled;
+			while (Room* vacant = map.PickVacantResidence()) {
+				vacant->AddHousehold()->AddMember(actors[1]);
+				filled.push_back(vacant);
+			}
+			const vector<Citizen*> crowded = map.EvictResidents(home, nullptr);
+			Room* sharedHome = families[0][0]->GetRoom();
+			run.Check(crowded.size() == families[0].size() && sharedHome != home && !sharedHome->HasStoryResident() && sharedHome->GetHouseholds().size() >= 2,
+				"exclusive home: without a vacant home the residents share one with ordinary residents", to_string(filled.size()) + " vacancies filled");
+			for (Room* vacant : filled) vacant->RemoveResident(actors[1]);
+			for (Citizen* member : families[0]) map.MoveCitizen(member, home);
+			// 玩家正在操控的市民所在的户不赶。
+			run.Check(map.EvictResidents(home, families[0][0]).empty() && families[0][0]->GetRoom() == home, "exclusive home: the player's household stays");
+		}
+
+		// 入职：没有公司的房间、倒闭的公司不入职；办公房间的地址优先安排在那一间；满员时顶替普通员工。
+		auto quote = [](const string& text) { return "\"" + text + "\""; };
+		auto hire = [&](Citizen* citizen, const string& workplace) {
+			return Economy::ApplyHireNpc(society, world.map, world.populace, world.player, HireNpcChange(quote(citizen->GetName()), quote(workplace)), context);
+		};
+		Job* staffed = nullptr;
+		Organization* company = nullptr;
+		for (Organization* organization : society.GetOrganizations()) {
+			if (organization->IsBankrupt()) continue;
+			for (Job* job : organization->GetJobs()) {
+				if (staffed || !job->IsOpen() || !job->GetOccupant() || !job->GetPosition()) continue;
+				staffed = job;
+				company = organization;
+			}
+		}
+		if (staffed) {
+			const string address = staffed->GetPosition()->GetAddress();
+			Job* oldJob = actors[0]->GetJob();
+			run.Check(!hire(actors[0], home->GetAddress()) && actors[0]->GetJob() == oldJob, "hire_npc: a room without an organization changes nothing");
+			company->SetBankrupt(true);
+			run.Check(!hire(actors[0], address) && actors[0]->GetJob() == oldJob, "hire_npc: a bankrupt organization changes nothing");
+			company->SetBankrupt(false);
+
+			// 把这间房填满，入职必须顶替一名普通员工。
+			vector<Job*> roomJobs;
+			for (Job* job : company->GetJobs()) if (job->IsOpen() && job->GetPosition() == staffed->GetPosition()) roomJobs.push_back(job);
+			for (Citizen* citizen : world.populace->GetCitizens()) {
+				if (!citizen->IsActive() || !citizen->IsInSimulation() || citizen->GetJob()) continue;
+				for (Job* job : roomJobs) {
+					if (job->GetOccupant()) continue;
+					job->SetOccupant(citizen);
+					citizen->SetJob(job);
+					break;
+				}
+			}
+			vector<Citizen*> workers;
+			for (Job* job : roomJobs) if (job->GetOccupant()) workers.push_back(job->GetOccupant());
+			const bool full = workers.size() == roomJobs.size();
+			run.Check(hire(actors[0], address) && actors[0]->GetJob() && actors[0]->GetJob()->GetPosition() == staffed->GetPosition() &&
+				actors[0]->GetJob()->GetOccupant() == actors[0] && (!oldJob || oldJob == actors[0]->GetJob() || oldJob->GetOccupant() != actors[0]),
+				"hire_npc: a story character gets a position in the given room and leaves the old job");
+			int replaced = 0;
+			for (Citizen* worker : workers) if (worker != actors[0] && !worker->GetJob()) replaced++;
+			run.Check(replaced == (full && find(workers.begin(), workers.end(), actors[0]) == workers.end() ? 1 : 0),
+				"hire_npc: one ordinary worker is replaced only when the room is full", to_string(replaced));
+			RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+			JsonValue params(DATA_OBJECT);
+			params["name"] = actors[0]->GetName();
+			run.Check(request.Get("citizen workplace", params) == RequestStatus::Ok && request.GetResponse()["address"].AsString() == address,
+				"hire_npc: citizen workplace reports the new position");
+			Job* kept = actors[0]->GetJob();
+			run.Check(hire(actors[0], address) && actors[0]->GetJob() == kept, "hire_npc: hiring someone already there changes nothing");
+
+			// 裁员：岗位计划清空，普通员工全裁，剧情角色留下。
+			OrganizationMod* mod = company->GetMod();
+			const vector<Vacancy> plan(mod->vacancies.begin(), mod->vacancies.end());
+			for (Vacancy& vacancy : mod->vacancies) vacancy.room[0] = '?'; // 房间名对不上=这条计划作废，不改mod容器的长度
+			company->ReconcileJobs();
+			int others = 0;
+			for (Job* job : company->GetJobs()) if (job->GetOccupant() && job->GetOccupant() != actors[0]) others++;
+			run.Check(actors[0]->GetJob() == kept && kept->IsOpen() && others == 0, "layoffs skip story characters", to_string(others) + " others left");
+			for (size_t i = 0; i < plan.size(); i++) mod->vacancies[i].room[0] = plan[i].room[0];
+			company->ReconcileJobs();
+		}
+		else run.Note("no staffed job, hire_npc not exercised");
+		run.Check(ledger.Total() == 0, "ledger total stays zero with story residents");
+
+		for (Citizen* actor : actors) actor->SetInSimulation(true);
+		world.player->SetControlledName(previousPlayer);
+	}
+
 	// 运行时新建脚本的game_start补发队列(Core/story/script.md)：关闭时新建的不登记；打开后新建的按顺序登记，析构自动摘掉；关闭清空。
 	void CheckScriptStartQueue() {
 		TestRun& run = TestRun::Get();
@@ -1804,6 +1992,7 @@ void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckScriptChangesAndRemoval(world, options);
 	CheckScriptRequests(world, options);
 	CheckTransferMoney(world, options);
+	CheckStoryResidents(world);
 	CheckScriptLoadFailureCleanup(options);
 	CheckCrossFileDuplicateMilestones(world, options);
 	CheckDomainLoadFailureCleanup(world);

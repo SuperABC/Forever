@@ -107,7 +107,7 @@ populace/society的Tick回调、`UForeverStoryFrameworkComponent::BroadcastGameS
    全部返回false才在这里打一条"未实现"警告(域自己不打，避免重复刷屏)。
 4. `add_option`/`remove_option`之后`RefreshInteractOptions(name)`让场景里同名的市民/车辆/公交/资产/门/电梯轿厢刷新交互选项快照，否则要等下次重新生成才看到变化。
 
-`ApplySpawnNpc`：Core里`Populace::SpawnCitizen`建市民，`simulation`为真才`SetInSimulation`+`SettleCitizen`(按`home`房间地址)+`RecruitCitizen`，否则只`SetCurrentRoom`；每个NPC都`Settlement::InitFunds`
+`ApplySpawnNpc`：Core里`Populace::SpawnCitizen`建市民，`SetInSimulation(simulation)`，写了`exclusive`先`Map::EvictResidents`把`home`的普通住户搬走(逐个`TeleportCitizen`挪Actor)，再`SettleCitizen`(按`home`房间地址)，`simulation`为真才`RecruitCitizen`；每个NPC都`Settlement::InitFunds`
 (钱包不论参不参与模拟都开，被玩家操控时直接有钱)；没有`home`则没有位置，要等`npc_teleport`；最后`populaceFramework->AddCitizen`登记进流式生成列表。
 `ApplyReviveNpc`：`Citizen::Revive`，之后需要`npc_teleport`才会出现。`ApplyRemoveNpc`(`remove_npc`)：不处理玩家操控的和已经不在场的市民；先`HandleCitizenDeath`撤Actor、取消通勤和任务，再`Emigration::Remove`按离城结算并打上`removed`。`ApplyTeleportPlayer`(`teleport_player`)：房间地址找不到、死亡流程中不执行；在载具里先`ApplyLeaveVehicle("", controller, true)`强制下车，再`ACitizenElement::TeleportToRoom`，最后`RequestFreezeUntilLodSettled`等目的地的建筑LOD。`request_get`/`request_post`：现场构造`RequestImplement`(七个域，不注入截屏回调)交给`Story::ApplyRequest`，结果写进脚本变量(`Dependence/story/change.md`)。`GetControlledCitizen()`：玩家Pawn是`ACitizenElement`时返回其市民(玩家的钱就是它在Ledger里的账户)。
 

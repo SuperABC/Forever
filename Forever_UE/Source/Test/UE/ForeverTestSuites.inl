@@ -934,6 +934,7 @@ void UForeverTestSubsystem::RunChangesSuite()
 	Add("npc_revive", false, [&] { return new NPCReviveChange(Q(NameA), "50"); });
 	Add("assign_task", false, [&] { return new AssignTaskChange(Q("deliver"), Q(AddrB), { Q("") }, ""); });
 	Add("pay_wage", false, [] { return new PayWageChange("0"); });
+	Add("hire_npc", false, [&] { return new HireNpcChange(Q(NameA), Q(AddrB)); }); // AddrB是住宅，没有公司：量查找，打一条警告
 	Add("transfer_money", bCitizens, [&] { return new TransferMoneyChange("government", "", "citizen", Q(NameA), "100"); });
 	Add("spawn_npc", true, [] { return new SpawnNpcChange("", Q("changes_npc"), Q("male"), Q("2000-01-01"), "", "", "", "", "", "", {}, "", ""); });
 	// ---- 玩家/世界 ----

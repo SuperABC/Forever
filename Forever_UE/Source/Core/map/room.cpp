@@ -474,6 +474,13 @@ bool Room::HasActiveResident() const {
 	return false;
 }
 
+bool Room::HasStoryResident() const {
+	for (const Household* household : households) {
+		if (household->HasStoryMember()) return true;
+	}
+	return false;
+}
+
 const vector<Citizen*>& Room::GetOccupants() const { return occupants; }
 
 void Room::AddOccupant(Citizen* citizen) {

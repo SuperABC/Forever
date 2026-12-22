@@ -128,6 +128,11 @@ public:
 	static bool ApplyTransferMoney(Society& society, const Map* map, const Populace* populace, const Player* player,
 		const TransferMoneyChange& change, const ScriptContext& context);
 
+	// 执行hire_npc：按workplace(房间地址或组织名，规则同FindHolder的organization)找公司，再Society::HireCitizen。返回是否已入职；
+	// 找不到人、没有公司、公司倒闭或没有可安排的岗位打警告、什么都不改。
+	static bool ApplyHireNpc(Society& society, const Map* map, const Populace* populace, const Player* player,
+		const HireNpcChange& change, const ScriptContext& context);
+
 private:
 	// 配股增发：账户低于初始资金一定比例（但还没为负）的企业增发新股，老股东按持股比例优先认购，认不完的进库存股。
 	static void IssueShares(Society& society, MonthlyReport& report);

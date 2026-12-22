@@ -483,6 +483,39 @@ bool Society::RecruitCitizen(Citizen* citizen, const Time& now) {
 	return true;
 }
 
+Job* Society::HireCitizen(Citizen* citizen, Organization* organization, const Room* preferred, const Citizen* controlled) {
+	CORE_RANDOM_SCOPE("core.society");
+	if (!citizen || !organization || organization->IsBankrupt()) return nullptr;
+
+	vector<Job*> inRoom, all;
+	for (Job* job : organization->GetJobs()) {
+		if (!job || !job->IsOpen()) continue;
+		all.push_back(job);
+		if (preferred && job->GetPosition() == preferred) inRoom.push_back(job);
+	}
+	Job* chosen = nullptr;
+	for (const vector<Job*>* pool : { &inRoom, &all }) {
+		vector<Job*> replaceable;
+		for (Job* job : *pool) {
+			Citizen* worker = job->GetOccupant();
+			if (worker == citizen) return job;
+			if (!worker) {
+				if (!chosen) chosen = job;
+			}
+			else if (worker->IsInSimulation() && worker != controlled) replaceable.push_back(job);
+		}
+		if (!chosen && !replaceable.empty()) chosen = replaceable[GetRandom(static_cast<int>(replaceable.size()))];
+		if (chosen) break;
+	}
+	if (!chosen) return nullptr;
+
+	if (Citizen* replaced = chosen->GetOccupant()) replaced->SetJob(nullptr);
+	if (Job* previous = citizen->GetJob()) previous->SetOccupant(nullptr);
+	chosen->SetOccupant(citizen);
+	citizen->SetJob(chosen);
+	return chosen;
+}
+
 bool Society::HasDueTimers(const Time& currentTime) const {
 	return !organizationTimerSet.empty() && std::get<0>(*organizationTimerSet.begin()) <= currentTime;
 }

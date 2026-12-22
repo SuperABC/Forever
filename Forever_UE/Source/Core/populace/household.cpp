@@ -43,6 +43,13 @@ vector<Citizen*> Household::GetAdults(const Time& now) const {
 	return adults;
 }
 
+bool Household::HasStoryMember() const {
+	for (const Citizen* member : members) {
+		if (member && member->IsActive() && !member->IsInSimulation()) return true;
+	}
+	return false;
+}
+
 bool Household::Contains(const Citizen* citizen) const {
 	return find(members.begin(), members.end(), citizen) != members.end();
 }

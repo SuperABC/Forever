@@ -332,6 +332,7 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 	for (const Room* room : rooms) {
 		if (!room || !room->IsResidence()) continue;
 		for (Household* household : room->GetHouseholds()) {
+			if (household->HasStoryMember()) continue; // 剧情角色只由脚本安排，不自动买服务
 			vector<Citizen*> members;
 			int64_t wealth = 0; // 整户财富：全体成员的余额+存款+国债本金(同DailyDemand的财富口径；只看活期时投资逻辑把钱都转走了，高档服务没人买得起)
 			for (Citizen* member : household->GetMembers()) {
@@ -719,6 +720,34 @@ bool Economy::ApplyTransferMoney(Society& society, const Map* map, const Populac
 		return false;
 	}
 	society.Pay(from, to, static_cast<int64_t>(llround(amount)), Flow::SCRIPT_TRANSFER);
+	return true;
+}
+
+bool Economy::ApplyHireNpc(Society& society, const Map* map, const Populace* populace, const Player* player,
+	const HireNpcChange& change, const ScriptContext& context) {
+	const string name = ToString(EvaluateExpression(change.GetName(), context));
+	const string workplace = ToString(EvaluateExpression(change.GetWorkplace(), context));
+	Citizen* citizen = populace ? populace->FindCitizenByName(name) : nullptr;
+	if (!citizen || !citizen->IsActive()) {
+		debugf(DebugLevel::Warning, "hire_npc: citizen \"%s\" not found, dead or departed, skipped.\n", name.c_str());
+		return false;
+	}
+	Holder holder;
+	string error;
+	if (FindHolder(society, map, populace, player, "organization", workplace, holder, error) != RequestStatus::Ok) {
+		debugf(DebugLevel::Warning, "hire_npc: %s, %s skipped.\n", error.c_str(), name.c_str());
+		return false;
+	}
+	Organization* organization = nullptr;
+	for (Organization* candidate : society.GetOrganizations()) {
+		if (candidate == holder.ref) organization = candidate;
+	}
+	const Citizen* controlled = player && !player->GetControlledName().empty() ? populace->FindCitizenByName(player->GetControlledName()) : nullptr;
+	if (!society.HireCitizen(citizen, organization, map ? map->LocateRoom(workplace) : nullptr, controlled)) {
+		debugf(DebugLevel::Warning, "hire_npc: the organization at \"%s\" is bankrupt or has no position to give, %s skipped.\n",
+			workplace.c_str(), name.c_str());
+		return false;
+	}
 	return true;
 }
 

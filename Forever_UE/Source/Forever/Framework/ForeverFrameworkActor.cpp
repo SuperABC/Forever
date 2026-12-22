@@ -625,6 +625,11 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 		return;
 	}
 
+	case ChangeKind::HireNpc: {
+		if (society) Economy::ApplyHireNpc(*society, map, populace, player, *static_cast<const HireNpcChange*>(change), context);
+		return;
+	}
+
 	case ChangeKind::TransferMoney: {
 		// 要用到社会、地图、人口、玩家几个域，所以在这里拦截，执行全在Core。
 		if (society) Economy::ApplyTransferMoney(*society, map, populace, player, *static_cast<const TransferMoneyChange*>(change), context);
@@ -1110,8 +1115,8 @@ void AForeverFrameworkActor::ApplySpawnNpc(const SpawnNpcChange* change, const S
 	// 脚本spawn出来的是故事市民，走路必须每次都参与实例化。
 	citizen->SetWalkInstantiateProbability(1.f);
 
-	// simulation：是否参与社会模拟(空=false)。参与才分配住处并求职；不参与就只由脚本安排：没有住处和工作、不领补助、
-	// 不理财、不结婚、不自然死亡、不投票入党，见Core/populace/citizen.md。账户不论参不参与都开，被玩家操控时直接有钱用。
+	// simulation：是否参与社会模拟(空=false)。参与才求职；不参与就只由脚本安排：没有工作(除非hire_npc)、不领补助、
+	// 不理财、不结婚、不自然死亡、不投票入党，住进home也不付房租、不买服务，见Core/populace/citizen.md。账户不论参不参与都开，被玩家操控时直接有钱用。
 	const std::string simulationText = change->GetSimulation();
 	const bool simulation = !simulationText.empty() && EvaluateExpressionBool(simulationText, context);
 	citizen->SetInSimulation(simulation);
@@ -1126,13 +1131,19 @@ void AForeverFrameworkActor::ApplySpawnNpc(const SpawnNpcChange* change, const S
 	}
 
 	// home是房间地址(和npc_navigate的destination同一种写法)，省略时没有住处也没有位置，要等
-	// npc_teleport之类把他放到某个房间才会在场景里出现。simulation为false时只把当前位置放在这个房间，
-	// 不住进去(不进household)。
+	// npc_teleport之类把他放到某个房间才会在场景里出现。exclusive(空=false)：先把那里的普通住户搬走，剧情角色不赶，
+	// 所以几个剧情角色可以先后住进同一间。
 	std::string homeText = ToString(EvaluateExpression(change->GetHome(), context));
 	if (!homeText.empty() && map) {
 		if (Room* home = map->LocateRoom(homeText)) {
-			if (simulation) map->SettleCitizen(citizen, home);
-			else citizen->SetCurrentRoom(home);
+			if (!change->GetExclusive().empty() && EvaluateExpressionBool(change->GetExclusive(), context)) {
+				for (Citizen* evicted : map->EvictResidents(home, GetPlayerCitizen())) {
+					UE_LOG(LogTemp, Log, TEXT("人口：%s 搬出 %s，新家 %s（被剧情角色 %s 独占）"), UTF8_TO_TCHAR(evicted->GetName().c_str()),
+						UTF8_TO_TCHAR(homeText.c_str()), UTF8_TO_TCHAR(evicted->GetRoom()->GetAddress().c_str()), UTF8_TO_TCHAR(name.c_str()));
+					if (populaceFramework) populaceFramework->TeleportCitizen(evicted, evicted->GetRoom());
+				}
+			}
+			map->SettleCitizen(citizen, home);
 		}
 		else {
 			UE_LOG(LogTemp, Warning, TEXT("spawn_npc \"%s\": home room \"%s\" not found."),

@@ -112,8 +112,12 @@ RentReport Settlement::PayRents(Society& society, const vector<Room*>& rooms, co
 		if (!room->GetStated() && room->GetOwner()) landlord = Holder::Of(room->GetOwner());
 
 		if (room->IsResidence()) {
-			const vector<Household*>& households = room->GetHouseholds();
-			if (households.empty()) continue; // 没人住不收租
+			// 剧情角色的户不付房租，也不占份额：合住的普通住户照旧按自己的户数分。
+			vector<Household*> households;
+			for (Household* household : room->GetHouseholds()) {
+				if (!household->HasStoryMember()) households.push_back(household);
+			}
+			if (households.empty()) continue; // 没人住(或只住着剧情角色)不收租
 			if (households.size() > 1) report.multiHouseholdRooms++;
 
 			vector<int64_t> householdShares = SplitEvenly(rent, households.size());
