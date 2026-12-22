@@ -16,7 +16,7 @@ UCompoundCollisionComponent::UCompoundCollisionComponent() {
 	Mobility = EComponentMobility::Static;
 }
 
-int32 UCompoundCollisionComponent::AddMeshCollision(const UStaticMesh* mesh, const FTransform& instanceWorld, const FTransform& componentWorld) {
+int32 UCompoundCollisionComponent::AddMeshCollision(const UStaticMesh* mesh, const FTransform& instanceWorld, const FTransform& componentWorld, int32 tag) {
 	const UBodySetup* source = mesh ? mesh->GetBodySetup() : nullptr;
 	if (!source) return 0;
 	// 网格空间的形状先按实例缩放(GetFinalScaled：中心跟着缩、尺寸按缩放放大)，再按实例的旋转平移放到世界，最后换算到组件空间。
@@ -28,22 +28,56 @@ int32 UCompoundCollisionComponent::AddMeshCollision(const UStaticMesh* mesh, con
 		FKBoxElem scaled = box.GetFinalScaled(scale, FTransform::Identity);
 		scaled.SetTransform(scaled.GetTransform() * toLocal);
 		geometry.BoxElems.Add(scaled);
+		boxTags.Add(tag);
 		added++;
 	}
 	for (const FKSphereElem& sphere : source->AggGeom.SphereElems) {
 		FKSphereElem scaled = sphere.GetFinalScaled(scale, FTransform::Identity);
 		scaled.SetTransform(scaled.GetTransform() * toLocal);
 		geometry.SphereElems.Add(scaled);
+		sphereTags.Add(tag);
 		added++;
 	}
 	for (const FKSphylElem& capsule : source->AggGeom.SphylElems) {
 		FKSphylElem scaled = capsule.GetFinalScaled(scale, FTransform::Identity);
 		scaled.SetTransform(scaled.GetTransform() * toLocal);
 		geometry.SphylElems.Add(scaled);
+		capsuleTags.Add(tag);
 		added++;
 	}
 	skippedShapes += source->AggGeom.ConvexElems.Num() + source->AggGeom.TaperedCapsuleElems.Num() + source->AggGeom.LevelSetElems.Num();
 	return added;
+}
+
+void UCompoundCollisionComponent::GetTags(TArray<int32>& outTags) const {
+	for (const TArray<int32>* tags : { &boxTags, &sphereTags, &capsuleTags }) {
+		for (int32 tag : *tags) if (tag >= 0) outTags.AddUnique(tag);
+	}
+}
+
+int32 UCompoundCollisionComponent::RemoveTag(int32 tag) {
+	if (tag < 0) return 0;
+	int32 removed = 0;
+	auto strip = [&](auto& elems, TArray<int32>& tags) {
+		for (int32 i = tags.Num() - 1; i >= 0; i--) {
+			if (tags[i] != tag) continue;
+			elems.RemoveAt(i);
+			tags.RemoveAt(i);
+			removed++;
+		}
+	};
+	strip(geometry.BoxElems, boxTags);
+	strip(geometry.SphereElems, sphereTags);
+	strip(geometry.SphylElems, capsuleTags);
+	if (removed == 0 || !IsRegistered() || !bodySetup) return removed;
+	// 已经注册：把形状重新拷进BodySetup，重建这一个物理体。
+	bodySetup->AggGeom = geometry;
+	bodySetup->InvalidatePhysicsData();
+	bodySetup->CreatePhysicsMeshes();
+	if (geometry.GetElementCount() == 0) SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	RecreatePhysicsState();
+	UpdateBounds();
+	return removed;
 }
 
 void UCompoundCollisionComponent::OnRegister() {
@@ -156,7 +190,7 @@ TArray<UCompoundCollisionComponent*> UCompoundCollisionComponent::BuildPacked(AA
 			bodyLayer = entry.layer;
 			boundsMin = boundsMax = center;
 		}
-		bodyShapes += body->AddMeshCollision(item.mesh, item.transform, componentWorld);
+		bodyShapes += body->AddMeshCollision(item.mesh, item.transform, componentWorld, item.tag);
 	}
 	finish();
 	return result;

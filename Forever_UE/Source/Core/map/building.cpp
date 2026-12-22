@@ -1510,6 +1510,7 @@ void Building::FitOpenings() {
 void Building::BuildWindows() {
 	windowInstances.clear();
 	windowRooms.clear();
+	windowBroken.clear();
 	if (mod->windowSpecs.empty()) return;
 	constexpr float kWallInset = 0.0025f; // 墙体中心比元素边线往里偏2.5厘米(见BuildingElement.cpp的墙体偏移)
 	auto build = [&](const WallHole& holes, const DoorTags& tags, float centerX, float centerY, float sizeX, float sizeY, int level, int roomIndex) {
@@ -1568,6 +1569,12 @@ void Building::BuildWindows() {
 		const Room* room = rooms[i];
 		build(room->GetWindows(), room->GetWindowTags(), room->GetPosX(), room->GetPosY(), room->GetSizeX(), room->GetSizeY(), room->GetLayer(), static_cast<int>(i));
 	}
+}
+
+void Building::SetWindowBroken(size_t index, bool broken) {
+	if (index >= windowInstances.size()) return;
+	if (windowBroken.size() < windowInstances.size()) windowBroken.resize(windowInstances.size(), 0);
+	windowBroken[index] = broken ? 1 : 0;
 }
 
 Room* Building::GetWindowRoom(size_t index) const {

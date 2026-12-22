@@ -8,6 +8,7 @@
 #include "Element/CompoundCollisionComponent.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverRoomLightFrameworkComponent.h"
+#include "Framework/ForeverWindowFrameworkComponent.h"
 
 #include "Engine/StaticMesh.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -352,8 +353,14 @@ void UForeverBuildingFrameworkComponent::QueueShellBox(AActor* collisionOwner, c
 	frame.Append(pool.pendingCustomData);
 }
 
-void UForeverBuildingFrameworkComponent::QueueShellProp(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FString& meshPath, const Room* lightRoom) {
-	if (collisionOwner) shellCollisionQueues.FindOrAdd(collisionOwner).props.Add({ meshPath, transform });
+void UForeverBuildingFrameworkComponent::QueueShellProp(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FString& meshPath, const Room* lightRoom,
+	Building* windowBuilding, int32 windowIndex) {
+	const bool bWindow = windowBuilding && windowIndex >= 0;
+	if (collisionOwner) {
+		FShellCollisionQueue& queue = shellCollisionQueues.FindOrAdd(collisionOwner);
+		if (bWindow) queue.windows.Add(MakeTuple(meshPath, transform, windowIndex));
+		else queue.props.Add({ meshPath, transform });
+	}
 	FShellPropKey key;
 	key.cx = ShellCellOf(cellPos.X);
 	key.cy = ShellCellOf(cellPos.Y);
@@ -361,7 +368,16 @@ void UForeverBuildingFrameworkComponent::QueueShellProp(AActor* collisionOwner, 
 	FShellPool& pool = shellPropPools.FindOrAdd(key);
 	if (pool.pending.IsEmpty() && !pool.ism) ShellCellRange(key.cx, key.cy, pool.cellMin, pool.cellMax);
 	pool.floats = FShellFrame::kFloats + 2;
-	if (lightRoom) pool.windows.Emplace(pool.pending.Num(), lightRoom);
+	if (bWindow || lightRoom) {
+		FShellWindow window;
+		window.instance = pool.pending.Num();
+		window.room = lightRoom;
+		window.owner = collisionOwner;
+		window.building = windowBuilding;
+		window.index = windowIndex;
+		window.transform = transform;
+		pool.windows.Add(window);
+	}
 	pool.pending.Add(transform);
 	FShellFrame().Append(pool.pendingCustomData);
 	pool.pendingCustomData.Append({ 0.f, UForeverRoomLightFrameworkComponent::WindowSeed(lightRoom) });
@@ -381,6 +397,10 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 	int64 instanceCount = 0;
 	const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(owner);
 	UForeverRoomLightFrameworkComponent* roomLights = frameworkActor ? frameworkActor->GetRoomLightFramework() : nullptr;
+	UForeverWindowFrameworkComponent* windowFramework = frameworkActor ? frameworkActor->GetWindowFramework() : nullptr;
+	// 这次提交的窗：等碰撞建好(BuildShellCollision)再登记给窗户组件。
+	struct FCommittedWindow { FShellWindow window; UInstancedStaticMeshComponent* ism; UStaticMesh* mesh; };
+	TArray<FCommittedWindow> committedWindows;
 
 	auto commit = [&](FShellPool& pool, UStaticMesh* mesh, auto&& applyMaterials) {
 		if (pool.pending.IsEmpty()) return;
@@ -398,7 +418,10 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 		}
 		ism->MarkRenderStateDirty();
 		pool.ism = ism;
-		if (roomLights) for (const auto& [index, room] : pool.windows) roomLights->AddWindow(room, ism, index, FShellFrame::kFloats);
+		for (const FShellWindow& window : pool.windows) {
+			if (roomLights && window.room) roomLights->AddWindow(window.room, ism, window.instance, FShellFrame::kFloats);
+			if (window.building && window.index >= 0) committedWindows.Add({ window, ism, mesh });
+		}
 		pool.windows.Empty();
 		poolCount++;
 		instanceCount += pool.pending.Num();
@@ -436,6 +459,16 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 			});
 	}
 	BuildShellCollision(boxMesh);
+	if (windowFramework) {
+		for (const FCommittedWindow& item : committedWindows) {
+			AActor* windowOwner = item.window.owner.Get();
+			UCompoundCollisionComponent* const* body = shellWindowBodies.Find(TPair<const AActor*, int32>(windowOwner, item.window.index));
+			windowFramework->RegisterWindow(windowOwner, item.window.building, item.window.index, item.ism, item.window.instance, item.mesh,
+				item.window.transform, item.window.room, body ? *body : nullptr);
+		}
+		windowFramework->FinishRegistering();
+	}
+	shellWindowBodies.Empty();
 	if (shellCullDistance > 0.f && cubeMesh && cubeMesh->GetRenderData() && cubeMesh->GetRenderData()->HasValidNaniteData()) {
 		UE_LOG(LogTemp, Warning, TEXT("Building shell: Cube mesh still has Nanite enabled, shellCullDistance will not take effect."));
 	}
@@ -465,12 +498,32 @@ void UForeverBuildingFrameworkComponent::BuildShellCollision(UStaticMesh* boxMes
 		for (const FTransform& t : queue.boxes) walls.Add({ boxMesh, t });
 		count(UCompoundCollisionComponent::BuildPacked(owner, root, walls,
 			[](UCompoundCollisionComponent* body) { body->SetCollisionProfileName(TEXT("BlockAll")); }));
-		// 窗和露天摆件：家具的碰撞响应(只挡人/物理物体/射线/相机)。碰撞是凸包/三角网的网格(Fallback)不在这里，它们的ISM自己带碰撞(FlushShellInstances)。
+		// 露天摆件：家具的碰撞响应(只挡人/物理物体/射线/相机)。碰撞是凸包/三角网的网格(Fallback)不在这里，它们的ISM自己带碰撞(FlushShellInstances)。
 		TArray<FCompoundCollisionItem> props;
 		props.Reserve(queue.props.Num());
 		for (const TPair<FString, FTransform>& prop : queue.props) props.Add({ ResolveMesh(TCHAR_TO_UTF8(*prop.Key), nullptr), prop.Value });
 		count(UCompoundCollisionComponent::BuildPacked(owner, root, props,
 			[](UCompoundCollisionComponent* body) { FurnitureCollision::ApplyBlockingResponse(body); }));
+		// 窗：同样的碰撞响应，但单独成包、每个形状带"第几扇窗"的编号——打碎一扇窗时只删它的形状、重建它所在的那一包
+		// (和摆件混在一起的话，摆件的形状也跟着重建，而且命中后分不清打到的是窗还是摆件)。
+		TArray<FCompoundCollisionItem> windows;
+		windows.Reserve(queue.windows.Num());
+		for (const TTuple<FString, FTransform, int32>& window : queue.windows) {
+			windows.Add({ ResolveMesh(TCHAR_TO_UTF8(*window.Get<0>()), nullptr), window.Get<1>(), window.Get<2>() });
+		}
+		// 窗另外还挡WorldDynamic：火箭弹、炮弹这类飞行物(mod的蓝图，碰撞球是BlockAllDynamic)要撞在玻璃上，不能穿过去飞进楼里再炸。
+		const TArray<UCompoundCollisionComponent*> windowBodies = UCompoundCollisionComponent::BuildPacked(owner, root, windows,
+			[](UCompoundCollisionComponent* body) {
+				FurnitureCollision::ApplyBlockingResponse(body);
+				body->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+			});
+		count(windowBodies);
+		TArray<int32> tags;
+		for (UCompoundCollisionComponent* body : windowBodies) {
+			tags.Reset();
+			body->GetTags(tags);
+			for (int32 tag : tags) shellWindowBodies.Add(TPair<const AActor*, int32>(owner, tag), body);
+		}
 	}
 	shellCollisionQueues.Empty();
 	UE_LOG(LogTemp, Log, TEXT("Building shell collision: %d compound bodies, %d shapes (max %d per body), %.0f ms"), bodies, shapes, maxShapes, (FPlatformTime::Seconds() - startTime) * 1000.0);

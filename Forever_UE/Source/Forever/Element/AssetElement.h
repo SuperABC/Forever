@@ -46,6 +46,7 @@ public:
 
 	// 投掷：给物理体一个初速度。thrower不为空时忽略与它的碰撞(起点在投掷者胶囊体附近，
 	// 不忽略会被顶开)；小而快的球体开连续碰撞检测，避免穿过薄墙/地面。
+	// 扔出去以后碰到窗就把窗打碎(UForeverWindowFrameworkComponent)，所以这里打开物理碰撞通知。
 	void Launch(const FVector& velocity, AActor* thrower);
 
 	// 交互选项在运行中变了(add_option/remove_option，由AForeverFrameworkActor::RefreshInteractOptions
@@ -67,6 +68,10 @@ private:
 	// 向外扩一圈)，玩家的AForeverCharacter进入时
 	// 把asset->GetOptions()推给MeetOption，照抄AVehicleElement::BuildProximityBox。
 	void BuildProximityBox();
+
+	// 扔出去的物品碰到东西(Launch里才开通知)：碰到的是窗就打碎。
+	UFUNCTION()
+	void OnThrownHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
 
 	UFUNCTION()
 	void OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,

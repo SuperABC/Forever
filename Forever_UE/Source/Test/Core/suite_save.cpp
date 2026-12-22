@@ -167,6 +167,12 @@ namespace {
 	// 房间家具存读一致：读档不重新Layout，所以每个Room的家具(网格路径+位置+朝向+缩放)必须原样回来。
 	void CheckFurnitureRoundTrip(TestWorld& world) {
 		TestRun& run = TestRun::Get();
+		for (const auto& entry : world.map->GetBuildings()) {
+			const size_t count = entry.second->GetWindowInstances().size();
+			if (count == 0) continue;
+			entry.second->SetWindowBroken(0, true);
+			entry.second->SetWindowBroken(count - 1, true);
+		}
 		SaveArchive archive;
 		MapSaveCodec::Save(*world.map, archive);
 		string error;
@@ -187,7 +193,11 @@ namespace {
 			for (size_t i = 0; sameWindows && i < windowCount; i++) {
 				const Room* wa = entry.second->GetWindowRoom(i), * wb = other->second->GetWindowRoom(i);
 				sameWindows = (wa == nullptr) == (wb == nullptr) && (!wa || wa->GetAddress() == wb->GetAddress());
+				// 碎没碎也要原样回来(存档前每栋楼打碎了第0扇和最后一扇)。
+				sameWindows = sameWindows && entry.second->IsWindowBroken(i) == other->second->IsWindowBroken(i);
 			}
+			if (windowCount > 0 && !(other->second->IsWindowBroken(0) && other->second->IsWindowBroken(windowCount - 1))) sameWindows = false;
+			if (windowCount > 2 && other->second->IsWindowBroken(1)) sameWindows = false;
 			if (!sameWindows) mismatchedWindows++;
 			for (size_t i = 0; i < a.size(); i++) {
 				const vector<DecorationInstance>& fa = a[i]->GetFurniture();
@@ -215,7 +225,7 @@ namespace {
 		}
 		run.Metric("parking slots saved", static_cast<double>(slotTotal), "");
 		run.Metric("off-road parking slots saved", static_cast<double>(offRoadSlots), "");
-		run.Check(mismatchedWindows == 0, "windows keep their rooms after a save and load", to_string(mismatchedWindows) + " buildings");
+		run.Check(mismatchedWindows == 0, "windows keep their rooms and broken state after a save and load", to_string(mismatchedWindows) + " buildings");
 		run.Check(mismatchedSlotRooms == 0, "parking slots (geometry/categories/offRoad) survive the save round trip", to_string(mismatchedSlotRooms) + " rooms differ");
 		run.Metric("room furniture pieces", static_cast<double>(total), "");
 		run.Check(missingBuildings == 0, "every building comes back for the furniture check");

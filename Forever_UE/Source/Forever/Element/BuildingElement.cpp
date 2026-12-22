@@ -1207,7 +1207,7 @@ void ABuildingElement::BuildOpenAirFurniture() {
 		if (item.assetPath.empty()) continue;
 		framework->QueueShellProp(this, cell, FTransform(FRotator(0.f, FMath::RadiansToDegrees(item.yaw), 0.f),
 			FVector(item.x * BUILDING_WORLD_SCALE, item.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + item.z * BUILDING_WORLD_SCALE),
-			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.assetPath.c_str()), building->GetWindowRoom(i));
+			FVector(item.scaleX, item.scaleY, item.scaleZ)), UTF8_TO_TCHAR(item.assetPath.c_str()), building->GetWindowRoom(i), building, static_cast<int32>(i));
 	}
 }
 

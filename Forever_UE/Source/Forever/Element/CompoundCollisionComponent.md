@@ -9,7 +9,7 @@
 
 一般直接用`BuildPacked(owner, 挂到哪个组件, 实例列表, 设碰撞响应)`：按下面的打包规则建好一批组合体并注册，返回它们。现在用在每栋楼的外壳(`UForeverBuildingFrameworkComponent::BuildShellCollision`)和近处家具(`ABuildingElement`)。
 
-单个用：`NewObject`、`AddMeshCollision(网格, 实例的世界变换, 组件注册后的世界变换)`把网格资产自带的简单碰撞按实例变换(可带非均匀缩放，用引擎的`GetFinalScaled`)摆好、换算到组件空间，然后设碰撞响应、`SetupAttachment`、`RegisterComponent`。`OnRegister`把形状拷进自己的`UBodySetup`(`CTF_UseSimpleAsComplex`，盒子/球/胶囊不需要烘焙)。注册后不再改形状。
+单个用：`NewObject`、`AddMeshCollision(网格, 实例的世界变换, 组件注册后的世界变换)`把网格资产自带的简单碰撞按实例变换(可带非均匀缩放，用引擎的`GetFinalScaled`)摆好、换算到组件空间，然后设碰撞响应、`SetupAttachment`、`RegisterComponent`。`OnRegister`把形状拷进自己的`UBodySetup`(`CTF_UseSimpleAsComplex`，盒子/球/胶囊不需要烘焙)。注册后一般不再改形状；唯一的例外是按编号删(下面"编号")。
 
 ## 打包(2026-12-19，用户定)
 
@@ -17,6 +17,11 @@
 - **按形状数**：每个组合体最多`kMaxShapes`(32)个形状；一件网格本身超过32个的单独一个。
 - **按空间**：按层(`kLayerHeight`，4米)分开，层内按Z字形曲线(2米一格)排序。室内家具一包里实例中心的水平跨度超过`kFurnitureMaxExtent`(10米，用户定)就另起一包；外壳(墙、楼板、窗、露天摆件)不限跨度——墙和楼板是大块盒子，10米里只有几块，限了会切成6万个组合体(实测开局多7秒、UObject多10万)，所以只按形状数切。
 - **放不进的退回原做法**：`Classify`把网格分成三种——只有盒子/球/胶囊的`Supported`进组合体；有凸包等其它形状、或者"复杂碰撞当简单碰撞用"的`Fallback`，调用方让这种网格的ISM照旧自己带碰撞(每个实例一个物理体，和改之前一样，第一次遇到打一条日志)；资产里没有碰撞的`None`不建碰撞(和`FurnitureCollision::Apply`一致)。
+
+## 编号(2026-12-22)
+
+`FCompoundCollisionItem::tag`(≥0才记)：调用方自己的编号，记在这件网格的每个形状上。`GetTags`列出一个组合体里有哪些编号；`RemoveTag(编号)`把带这个编号的形状删掉，已经注册的话把形状重新拷进`UBodySetup`并`RecreatePhysicsState`(只重建这一个物理体，最多32个形状)，删光了就关掉碰撞。
+现在只有窗用：编号=这栋楼的第几扇窗，窗被打碎时删掉它的形状(`Framework/ForeverWindowFrameworkComponent.md`)。
 
 ## 关键设计
 

@@ -731,6 +731,8 @@ def do_materials():
                 values["Opacity"] = s["glass"]
             if lit:
                 del values["Emissive"]       # 窗玻璃的发光只看房间灯
+                if "curtain" in s:
+                    values["CurtainShare"] = s["curtain"]      # 拉窗帘的比例(碎窗的发光假窗设0)
             for k, v in values.items():
                 mel.set_material_instance_scalar_parameter_value(mi, k, v)
         mel.update_material_instance(mi)

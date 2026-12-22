@@ -12,6 +12,8 @@ class RequestHandle;
 enum class FireMode {
 	Hitscan = 0,	// 摄像机射线瞬间命中判定：每颗弹丸向武器脚本发一个weapon_fire事件，特效和伤害由脚本的Change完成
 	Custom = 1,		// 自定义(相机等):开火后调WeaponMod::OnFire,由mod自己通过RequestHandle向Core发请求,不走射线
+	Launch = 2,		// 发射弹体(火箭筒等):流程和Hitscan完全一样(射线、weapon_fire事件)，但射线只用来算瞄准点、不算子弹——
+					// 主程序不拿它做任何结算(现在指：射线打中窗不会把窗打碎)。伤害由脚本放出去的弹体自己结算
 };
 
 // 设计见weapon_mod.md:纯数据描述,开火/命中判定在Forever层的UForeverWeaponComponent里。

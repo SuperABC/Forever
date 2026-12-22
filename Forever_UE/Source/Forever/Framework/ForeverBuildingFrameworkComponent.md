@@ -73,7 +73,8 @@ Actor根组件下挂大量Static简单碰撞子组件"会做"焊接"（weld）�
 - 阴影：池只在玩家水平距离到其格子矩形 ≤ `shellShadowDistance`(默认64地图单位，独立于近处LOD阈值)时投射阴影，`TickComponent` 每0.25秒 `UpdateShellShadows()`。
 - **外壳ISM只画不碰**(2026-12-19)：碰撞是每栋楼一个组合碰撞体(`UCompoundCollisionComponent`，见`Element/CompoundCollisionComponent.md`)。
   `QueueShellCube/Box/Prop`多带一个`collisionOwner`(建筑Element)，实例同时记进`shellCollisionQueues[owner]`；`FlushShellInstances`提交完ISM后`BuildShellCollision`
-  给每栋楼建组合碰撞体，挂在它自己的根组件上，分两组：墙/楼板(`BlockAll`，纯阻挡、不产生重叠事件，和原来一样)，窗和露天摆件(`FurnitureCollision::ApplyBlockingResponse`)。
+  给每栋楼建组合碰撞体，挂在它自己的根组件上，分三组：墙/楼板(`BlockAll`，纯阻挡、不产生重叠事件，和原来一样)，露天摆件、窗(都是`FurnitureCollision::ApplyBlockingResponse`)。
+  窗单独一组(2026-12-22)、每个形状带"这栋楼的第几扇窗"的编号：打碎一扇窗时只删它的形状、重建它所在的那一包；提交完每扇窗登记给`UForeverWindowFrameworkComponent`(`QueueShellProp`的`windowBuilding/windowIndex`，见`ForeverWindowFrameworkComponent.md`)。
   每组按`UCompoundCollisionComponent::BuildPacked`的规则打包(见`Element/CompoundCollisionComponent.md`"打包")：按层、层内按Z字形曲线排序，每个组合体最多32个形状(外壳不限水平跨度，10米上限只用于室内家具)。
   不能一栋楼一个：引擎的场景查询对一个物理体里的形状是逐个检查的，一整栋楼几千个盒子放进一个物理体时，楼里每次查询都要走几千遍(第一版就是这样，楼里游戏线程从约9ms涨到70~120ms)。
   也不能切太碎：每个组合体是一个组件加一个BodySetup，按8米格子切过一版，8万多个组合体平均3个盒子，UObject从8万涨到25万，省下的内存又被吃回去。

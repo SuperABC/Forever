@@ -434,6 +434,10 @@ public:
 	const std::vector<DecorationInstance>& GetWindowInstances() const { return windowInstances; }
 	// 第index扇窗(GetWindowInstances的下标)属于哪个房间，走廊的窗返回nullptr。房间的灯亮着时窗户也亮。
 	Room* GetWindowRoom(size_t index) const;
+	// 第index扇窗碎没碎(随存档)。什么时候碎由UE层判定(子弹/爆炸/投掷物碰到)，Core只记状态；
+	// 碎了的窗UE层不画、不挡，夜里换成默认的发光假窗。修窗以后再做(TODO.md)。
+	bool IsWindowBroken(size_t index) const { return index < windowBroken.size() && windowBroken[index] != 0; }
+	void SetWindowBroken(size_t index, bool broken);
 
 	// mod声明式字段在Layout()时拷贝下来的快照——UE层/Traffic读这几份，不直接读mod：读档时mod是
 	// 重新创建的空实例(Layout不会再跑，见map.md)，mod->floors/elevators/stationMod都是空的。
@@ -599,6 +603,7 @@ private:
 	std::vector<DecorationInstance> decorations;
 	std::vector<DecorationInstance> windowInstances;
 	std::vector<int> windowRooms; // 和windowInstances一一对应，rooms的下标，-1=走廊
+	std::vector<char> windowBroken; // 碎了的窗记1；空或比windowInstances短=后面的都没碎
 	// mod->floors/elevators/stationMod的快照，见GetFloorSpec注释。
 	std::unordered_map<int, FloorLayoutSpec> floorSpecs;
 	std::vector<ElevatorSpec> elevators;

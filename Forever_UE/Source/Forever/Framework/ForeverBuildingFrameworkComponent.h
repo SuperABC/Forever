@@ -12,6 +12,7 @@ class UStaticMesh;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UCompoundCollisionComponent;
 class Map;
 class Building;
 class Room;
@@ -138,7 +139,10 @@ public:
 	void QueueShellBox(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FShellFrame& frame, const FBoxMaterialKey& key);
 	// 常驻的整件模型(露天房间的家具：屋顶设备、露台桌椅；窗)：和外壳同一套分单元合并、按距离投影，一直显示。碰撞用资产自带的。
 	// lightRoom：这是这个房间的一扇窗(走廊的窗不传)；房间灯亮着时玻璃发光，见ForeverRoomLightFrameworkComponent.md。
-	void QueueShellProp(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FString& meshPath, const Room* lightRoom = nullptr);
+	// windowBuilding/windowIndex：这是这栋楼的第几扇窗(Building::GetWindowInstances的下标)。窗的碰撞单独成包、带编号，
+	// 提交后登记给UForeverWindowFrameworkComponent(打碎窗户，见ForeverWindowFrameworkComponent.md)。
+	void QueueShellProp(AActor* collisionOwner, const FVector2D& cellPos, const FTransform& transform, const FString& meshPath, const Room* lightRoom = nullptr,
+		Building* windowBuilding = nullptr, int32 windowIndex = -1);
 	void RegisterShellBuilding() { expectedShellBuildings++; }
 	bool GetIndoorFurnitureShadow() const { return indoorFurnitureShadow; }
 	void NotifyShellBuilt();
@@ -190,21 +194,33 @@ private:
 		bool operator==(const FShellPropKey& o) const { return cx == o.cx && cy == o.cy && meshPath == o.meshPath; }
 		friend uint32 GetTypeHash(const FShellPropKey& k) { return HashCombine(HashCombine(::GetTypeHash(k.cx), ::GetTypeHash(k.cy)), GetTypeHash(k.meshPath)); }
 	};
+	struct FShellWindow { // 排进外壳的一扇窗
+		int32 instance = 0;            // 池里的实例下标
+		const Room* room = nullptr;    // 走廊的窗为空
+		TWeakObjectPtr<AActor> owner;  // 建筑Element
+		Building* building = nullptr;
+		int32 index = -1;              // 这栋楼的第几扇窗
+		FTransform transform;
+	};
 	struct FShellPool {
 		UInstancedStaticMeshComponent* ism = nullptr;
 		TArray<FTransform> pending;
 		TArray<float> pendingCustomData; // 每实例floats个
 		int32 floats = FShellFrame::kFloats; // 整件模型多两个：房间灯亮度、房间的随机数(窗玻璃材质M_WindowGlass读)
-		TArray<TPair<int32, const Room*>> windows; // 实例下标 -> 房间，提交后登记给房间灯光组件
+		TArray<FShellWindow> windows; // 提交后登记给房间灯光组件(有房间的)和窗户组件
 		bool casting = false;
 		FVector2D cellMin, cellMax; // 这个单元的范围(地图单位)，按距离开阴影用
 	};
-	// 每栋楼(collisionOwner)排进来的外壳实例，提交时合成两个组合碰撞体：墙/楼板(BlockAll)，窗和露天摆件(家具的碰撞响应)。
+	// 每栋楼(collisionOwner)排进来的外壳实例，提交时合成三组组合碰撞体：墙/楼板(BlockAll)，露天摆件、窗(家具的碰撞响应)。
+	// 窗单独一组、每个形状带窗的编号：打碎时按编号把那扇窗的形状删掉。
 	struct FShellCollisionQueue {
 		TArray<FTransform> cubes;   // 外壳Cube网格的实例
 		TArray<FTransform> boxes;   // 外壳Box网格的实例
-		TArray<TPair<FString, FTransform>> props; // 窗/露天摆件：网格路径+实例
+		TArray<TPair<FString, FTransform>> props; // 露天摆件：网格路径+实例
+		TArray<TTuple<FString, FTransform, int32>> windows; // 窗：网格路径+实例+第几扇
 	};
+	// BuildShellCollision建好后：(建筑Element, 第几扇窗) -> 它的形状在哪个组合体里。只在FlushShellInstances期间有内容。
+	TMap<TPair<const AActor*, int32>, UCompoundCollisionComponent*> shellWindowBodies;
 	TMap<TWeakObjectPtr<AActor>, FShellCollisionQueue> shellCollisionQueues;
 	void BuildShellCollision(UStaticMesh* boxMesh);
 	int32 ShellCellOf(float mapCoord) const;

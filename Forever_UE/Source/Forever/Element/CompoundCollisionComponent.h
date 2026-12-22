@@ -13,6 +13,7 @@ class USceneComponent;
 struct FCompoundCollisionItem {
 	const UStaticMesh* mesh = nullptr;
 	FTransform transform;
+	int32 tag = -1; // 调用方自己的编号(≥0才记)：以后可以按它把这件的形状单独删掉(RemoveTag)，比如被打碎的窗
 };
 
 // 只碰不画的组合碰撞体：一个物理体里装很多个简单形状(盒子/球/胶囊)。设计见CompoundCollisionComponent.md。
@@ -51,7 +52,11 @@ public:
 	// 把网格资产自带的简单碰撞(盒子/球/胶囊)按instanceWorld(世界变换，可带非均匀缩放)放进来。凸包和三角网不支持，跳过并计数。
 	// 返回加进来的形状数。必须在RegisterComponent之前调用。
 	// componentWorld是这个组件注册后的世界变换(挂在谁身上就是谁的根组件的世界变换)，形状按它换算到组件空间。
-	int32 AddMeshCollision(const UStaticMesh* mesh, const FTransform& instanceWorld, const FTransform& componentWorld);
+	int32 AddMeshCollision(const UStaticMesh* mesh, const FTransform& instanceWorld, const FTransform& componentWorld, int32 tag = -1);
+	// 这个组合体里有哪些编号(去重)。
+	void GetTags(TArray<int32>& outTags) const;
+	// 把带这个编号的形状删掉并重建物理体(一个组合体最多kMaxShapes个形状，很便宜)；删光了就关掉碰撞。返回删了几个。注册前后都能调。
+	int32 RemoveTag(int32 tag);
 	int32 GetShapeCount() const { return geometry.GetElementCount(); }
 	int32 GetSkippedShapeCount() const { return skippedShapes; }
 
@@ -64,6 +69,8 @@ protected:
 private:
 	// 组件空间里的全部形状，注册时拷进bodySetup。
 	FKAggregateGeom geometry;
+	// 和geometry里盒子/球/胶囊三个数组一一对应的编号(-1=没有)。
+	TArray<int32> boxTags, sphereTags, capsuleTags;
 	int32 skippedShapes = 0;
 
 	UPROPERTY(Transient)

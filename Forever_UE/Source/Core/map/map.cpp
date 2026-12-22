@@ -6131,6 +6131,15 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 		WriteDecorations(building->decorations, w);
 		WriteDecorations(building->windowInstances, w);
 		for (int room : building->windowRooms) w.I32(room);
+		{
+			// 碎了的窗：只存下标(绝大多数窗是好的)。
+			std::vector<uint32_t> broken;
+			for (size_t k = 0; k < building->windowInstances.size(); k++) {
+				if (building->IsWindowBroken(k)) broken.push_back(static_cast<uint32_t>(k));
+			}
+			w.U32(static_cast<uint32_t>(broken.size()));
+			for (uint32_t index : broken) w.U32(index);
+		}
 		w.U32(static_cast<uint32_t>(building->floorSpecs.size()));
 		for (int level : SortedKeys(building->floorSpecs)) {
 			const FloorLayoutSpec& s = building->floorSpecs.at(level);
@@ -6438,6 +6447,11 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 		building->windowInstances = ReadDecorations(r);
 		building->windowRooms.resize(building->windowInstances.size());
 		for (int& room : building->windowRooms) room = r.I32();
+		{
+			building->windowBroken.clear();
+			const uint32_t brokenCount = r.U32();
+			for (uint32_t k = 0; k < brokenCount && !r.Failed(); k++) building->SetWindowBroken(r.U32(), true);
+		}
 		uint32_t specCount = r.U32();
 		for (uint32_t j = 0; j < specCount && !r.Failed(); j++) {
 			int level = r.I32();

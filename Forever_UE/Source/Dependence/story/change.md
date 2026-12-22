@@ -266,6 +266,7 @@ Core里没有任何枪/伤害专用逻辑，`Citizen::TakeDamage`只管扣血。
 - `area_damage`(`position`、`radius`、`damage`、`occlusion`、`power`、`source`、`weapon`)：以`position`("(x, y, z)"，留空=脚本所属资产位置)为中心、`radius`(cm)为半径，对范围内**已实例化**的市民造成伤害，
   每个市民的伤害 = `damage` × (1 − dist^power)，dist是该市民到中心的距离与`radius`的比值(超出半径=0)，`power`默认1(线性衰减)。`occlusion`为真时从中心(抬高30cm)到市民中心连一条线，被墙/地形挡住就不受伤(市民自己不算遮挡物)。
   范围内含玩家当前操控的市民(玩家也是市民)；`Player`自己的血量(`Player::TakeDamage`)不在这里处理。`source`/`weapon`含义同`single_damage`。
+- `area_damage`顺带把半径内的窗打碎(2026-12-22，`occlusion`为真时墙后面的窗不碎)；子弹打中窗、扔出去的物品碰到窗也会碎，都是主程序的通用规则，脚本不用写，见`Forever/Framework/ForeverWindowFrameworkComponent.md`。
 - 用法：`Resource/Story/weapon_*.script`(`weapon_fire`→`spawn_effect`+`single_damage`)、`Resource/Story/asset_grenade.script`(`time_up`→`spawn_effect`+`area_damage`+`destroy_asset`)。
 
 ## satisfy_service（2026-12-11，取代add_satiety）

@@ -19,7 +19,7 @@ void RpgWeapon::SetProperty() {
 	// 火箭筒：单发(装填一发、换弹3秒)，射线只用来给脚本提供瞄准点(weapon_fire的hit)，射线本身不造成任何伤害；
 	// 开火后脚本(Forever_Mod/Sample/Resource/weapon_rpg.script)用spawn_actor在枪口放出火箭弹蓝图(/Sample/RPG7/Actor/BP_RPG7Rocket)，
 	// 撞到东西后的爆炸特效/音效/范围伤害都在火箭弹蓝图里用ApplyChange做(同坦克炮弹)。
-	fireMode = FireMode::Hitscan;
+	fireMode = FireMode::Launch;      // 射线只算瞄准点，伤害是火箭弹自己的(主程序不拿这条射线打碎窗)
 	milestoneNames = { "weapon_rpg" };
 	fireRate = 1.f;
 	fullAuto = false;

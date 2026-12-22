@@ -50,6 +50,7 @@
 #include "Framework/ForeverDoorFrameworkComponent.h"
 #include "Framework/ForeverPropFrameworkComponent.h"
 #include "Framework/ForeverRoomLightFrameworkComponent.h"
+#include "Framework/ForeverWindowFrameworkComponent.h"
 #include "map/building.h"
 #include "map/zone.h"
 #include "Engine/World.h"
@@ -119,6 +120,7 @@ AForeverFrameworkActor::AForeverFrameworkActor()
 	doorFramework = CreateDefaultSubobject<UForeverDoorFrameworkComponent>(TEXT("DoorFramework"));
 	propFramework = CreateDefaultSubobject<UForeverPropFrameworkComponent>(TEXT("PropFramework"));
 	roomLightFramework = CreateDefaultSubobject<UForeverRoomLightFrameworkComponent>(TEXT("RoomLightFramework"));
+	windowFramework = CreateDefaultSubobject<UForeverWindowFrameworkComponent>(TEXT("WindowFramework"));
 }
 
 // 政治域日志的UE落点：Core只产出"[polit] <游戏时间> <类别> k=v"单行文本，这里原样写进LogPolit(PIE日志里搜"LogPolit")。

@@ -182,6 +182,8 @@
 
 ### 建筑窗(2026-12-17)
 
+**碎窗(2026-12-22)**：`windowBroken`和`windowInstances`一一对应，`IsWindowBroken(第几扇)`/`SetWindowBroken`，随存档(只存碎了的下标，接在窗属于哪个房间后面)。什么时候碎由UE层判定(`Forever/Framework/ForeverWindowFrameworkComponent.md`)，Core只记状态；`BuildWindows`重建窗时清空。修窗还没做(`TODO.md`)。
+
 layout里`windows`的每一项可以带`tag`(和门洞一样，没有标签的只是洞)。`Building::BuildWindows()`(在`BuildDoors`开头调，
 等房间都分好之后)按标签到建筑mod的`windowSpecs`里查`WindowSpec`(`Dependence/map/feature.md`)：查不到或`mesh`为空就不放。
 查到了就给这个窗洞生成摆位实例(`DecorationInstance`，`GetWindowInstances()`)：

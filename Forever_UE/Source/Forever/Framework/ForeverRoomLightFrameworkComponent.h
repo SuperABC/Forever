@@ -46,7 +46,7 @@ public:
 	void RemoveLamps(const AActor* owner);
 
 	// 登记一扇窗：常驻外壳ISM里的第instance个实例，亮度写进逐实例数据dataIndex。
-	void AddWindow(const Room* room, UInstancedStaticMeshComponent* ism, int32 instance, int32 dataIndex);
+	void AddWindow(const Room* room, UInstancedStaticMeshComponent* ism, int32 instance, int32 dataIndex, bool bPushNow = false);
 	// 每个房间固定的随机数，窗户材质用它定明暗、色温、拉不拉窗帘：住宅0~1，其它房间1~2(不拉窗帘)。
 	static float WindowSeed(const Room* room);
 

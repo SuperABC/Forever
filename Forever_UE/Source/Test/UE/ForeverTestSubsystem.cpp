@@ -30,6 +30,8 @@
 #include "Framework/ForeverAssetFrameworkComponent.h"
 #include "Framework/ForeverPropFrameworkComponent.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
+#include "Framework/ForeverWindowFrameworkComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "map/door.h"
 #include "player/asset.h"
 #include "player/asset_factory.h"

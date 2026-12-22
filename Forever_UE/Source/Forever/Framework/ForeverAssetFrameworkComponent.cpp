@@ -6,6 +6,7 @@
 
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Framework/ForeverBuildingFrameworkComponent.h"
+#include "Framework/ForeverWindowFrameworkComponent.h"
 #include "Player/ForeverExplosionEffect.h"
 #include "Player/ForeverVoiceSubsystem.h"
 #include "Player/ForeverDamage.h"
@@ -727,6 +728,11 @@ void UForeverAssetFrameworkComponent::ApplyAreaDamage(const AreaDamageChange* ch
 	FForeverDamage::DamageArea(GetWorld(), center, static_cast<float>(number(change->GetRadius(), 0.0)),
 		static_cast<float>(number(change->GetDamage(), 0.0)), occlusion, static_cast<float>(number(change->GetPower(), 1.0)),
 		text(change->GetSource()), text(change->GetWeapon()));
+	// 爆炸顺带把半径内的窗打碎(遮挡规则同上)，见ForeverWindowFrameworkComponent.md。
+	const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(GetOwner());
+	if (UForeverWindowFrameworkComponent* windows = frameworkActor ? frameworkActor->GetWindowFramework() : nullptr) {
+		windows->BreakWindowsInRadius(center, static_cast<float>(number(change->GetRadius(), 0.0)), occlusion);
+	}
 }
 
 void UForeverAssetFrameworkComponent::ApplySpawnEffect(const SpawnEffectChange* change, const ScriptContext& context) {

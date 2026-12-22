@@ -55,6 +55,7 @@ class UForeverGreenFrameworkComponent;
 class UForeverDoorFrameworkComponent;
 class UForeverPropFrameworkComponent;
 class UForeverRoomLightFrameworkComponent;
+class UForeverWindowFrameworkComponent;
 
 // 生成阶段之后的三格："加载场景外壳"(等全城建筑外壳) → "加载并执行主线剧情"(要广播game_start时才有) → "加载近处细节"。
 enum class ESceneLoadStep : uint8 { Shell, Story, Detail };
@@ -347,6 +348,10 @@ protected:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UForeverRoomLightFrameworkComponent> roomLightFramework;
 
+	// 打碎窗户，见Source/Forever/Framework/ForeverWindowFrameworkComponent.md。
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UForeverWindowFrameworkComponent> windowFramework;
+
 public:
 	// jump_time：把游戏时钟快进到target(必须晚于现在)，期间的计时器/经济/事件都照常发生。画面渐黑并显示进度，
 	// 每帧在预算内推进若干小步，完成后渐隐。跳的过程中再次调用被忽略。
@@ -394,4 +399,5 @@ public:
 	FORCEINLINE UForeverDoorFrameworkComponent* GetDoorFramework() const { return doorFramework; }
 	FORCEINLINE UForeverPropFrameworkComponent* GetPropFramework() const { return propFramework; }
 	FORCEINLINE UForeverRoomLightFrameworkComponent* GetRoomLightFramework() const { return roomLightFramework; }
+	FORCEINLINE UForeverWindowFrameworkComponent* GetWindowFramework() const { return windowFramework; }
 };

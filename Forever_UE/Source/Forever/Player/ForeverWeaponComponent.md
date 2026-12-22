@@ -11,7 +11,7 @@
 ## 关键设计
 
 ### 高频/低频两条路径
-**开火路径**(2026-11-17改)：`Fire()`通过瞄准/冷却/弹药闸门后，`FireHitscan`对每颗弹丸打一条`LineTraceSingleByChannel`射线，把结果(`hit`/`normal`/`sufferer`/`part`/`distance`/`fire`/`asset`/`direction`)交给`UForeverStoryFrameworkComponent::NotifyWeaponFire`，变成`weapon_fire`事件发给`Weapon`自己的脚本；特效和伤害都由脚本里的`spawn_effect`/`single_damage`完成，UE层不再直接扣血、不再放特效。事件只发给这把武器的脚本，不走全城广播，开火频率下开销可接受。
+**开火路径**(2026-11-17改)：`Fire()`通过瞄准/冷却/弹药闸门后，`FireHitscan`对每颗弹丸打一条`LineTraceSingleByChannel`射线，把结果(`hit`/`normal`/`sufferer`/`part`/`distance`/`fire`/`asset`/`direction`)交给`UForeverStoryFrameworkComponent::NotifyWeaponFire`，变成`weapon_fire`事件发给`Weapon`自己的脚本；特效和伤害都由脚本里的`spawn_effect`/`single_damage`完成，UE层不再直接扣血、不再放特效。唯一的例外是窗(2026-12-22)：射线打中窗就把它打碎，是主程序的通用规则、不经脚本(`Framework/ForeverWindowFrameworkComponent.md`)，事件照发。事件只发给这把武器的脚本，不走全城广播，开火频率下开销可接受。
 **低频/叙事阈值路径**(目前只有一个):命中导致Citizen死亡时广播一次`CitizenDeceaseEvent`——这是唯一"值得让剧情系统知道"的时刻。
 
 ### 为什么不做成通用的"广播任意Event"机制

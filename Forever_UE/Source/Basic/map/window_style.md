@@ -3,7 +3,7 @@
 `window_style.h` 只有内联函数。`building_style::ApplyInterior` 调 `Register(building.windowSpecs)`，所有用成套配色的建筑 mod 都带这份登记；外部 mod 不登记就只有窗洞、没有窗。
 
 - `Make(mesh, width, height, tile)`：`/Game/Asset/Window/Mesh/<mesh>`；`width/height` 是网格的标称洞口（米），Core 按实际洞口不等比缩放（宽、高各自缩放，厚度不变）；`tile=true` 时沿墙按标称宽度拼接，块数取“洞宽 ÷ 标称宽”四舍五入，每块均分洞宽。
-- 窗是永久的建筑摆件（`Building::GetWindowInstances`，`Source/Core/map/building.md`），带碰撞：人和子弹都挡。
+- 窗是永久的建筑摆件（`Building::GetWindowInstances`，`Source/Core/map/building.md`），带碰撞：人和子弹都挡。子弹、爆炸、扔出去的物品会把窗打碎(主程序的通用规则，这里不用登记任何东西)，碎了以后整扇消失、不再挡，见 `Source/Forever/Framework/ForeverWindowFrameworkComponent.md`。
 
 | 标签 | 网格 | 标称宽×高(米) | 拼接 | 用在哪 |
 |---|---|---|---|---|
@@ -24,4 +24,3 @@
 
 - 洞口和标称尺寸差得多时，窗框和五金会跟着拉伸变形。
 - 商业建筑楼上带窗台的店面也用落地橱窗的网格（石材勒脚落在窗台上）。
-- 武器打不破窗，见 `TODO.md`。

@@ -11,7 +11,11 @@ PACKAGE_DIR = "/Game/Asset/Sound"
 SOURCE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "SoundGen", "out")
 # 要导入的音效；LOOPING里的在导入后打开循环(火箭弹飞行音)。
 SOUNDS = ["pistol", "rifle", "shotgun", "sniper", "camera", "grenade", "smoke",
-          "rocket_launch", "rocket_flight", "rocket_explosion"]
+          "rocket_launch", "rocket_flight", "rocket_explosion", "glass_break"]
+# 只导其中几个：环境变量 SOUNDS_ONLY=<名字,...>(不设=全部)。
+_only = [x for x in os.environ.get("SOUNDS_ONLY", "").split(",") if x]
+if _only:
+    SOUNDS = [x for x in SOUNDS if x in _only]
 LOOPING = {"rocket_flight"}
 
 unreal.EditorAssetLibrary.make_directory(PACKAGE_DIR)

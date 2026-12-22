@@ -225,6 +225,23 @@ def rocket_explosion():
     return resample(grenade(), 0.8)
 
 
+def glass_break():
+    """Window pane shattering: a sharp crack, a burst of bright noise, then pieces tinkling onto the ground."""
+    length = 1.5
+    out = np.zeros(int(length * SR))
+    mix_at(out, fft_filter(noise(0.06), low=2500) * decay(0.06, 0.008, 0.0002), 0, 1.0)            # crack
+    mix_at(out, fft_filter(noise(0.5), low=3500, high=12000) * decay(0.5, 0.09, 0.001), 0.004, 0.7)   # spray of fragments
+    mix_at(out, fft_filter(noise(0.12), low=300, high=1500) * decay(0.12, 0.02), 0, 0.35)          # the pane giving way
+    for _ in range(70):   # pieces ringing as they land, denser at the start
+        at = 0.03 + rng.random() ** 2 * 1.2
+        f = 2200 + rng.random() ** 1.5 * 7500
+        dur = 0.05 + rng.random() * 0.12
+        t = t_axis(dur)
+        ping = (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 2.76 * t)) * decay(dur, 0.012 + rng.random() * 0.03, 0.0003)
+        mix_at(out, ping, at, (0.10 + rng.random() * 0.22) * np.exp(-at / 0.7))
+    return reverb(out, 0.5, 0.12, 0.12)
+
+
 LOOPS = {"rocket_flight"}
 
 SOUNDS = {
@@ -240,6 +257,7 @@ SOUNDS = {
     "rocket_explosion": rocket_explosion,
     "rifle_burst": rifle_burst,
     "rifle_burst_naive": rifle_burst_naive,
+    "glass_break": glass_break,   # 新的加在最后：随机数是按顺序取的，加在前面会让已有的音效全变
 }
 
 

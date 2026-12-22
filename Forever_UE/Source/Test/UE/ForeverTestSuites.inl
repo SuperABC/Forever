@@ -233,6 +233,46 @@ void UForeverTestSubsystem::RunComponentsSuite()
 				TEXT("audio stream: seeking to the middle reads the same samples as decoding up to there"), Path);
 		}
 	}
+
+	// 打碎窗户(Framework/ForeverWindowFrameworkComponent)：对任何地图、任何mod的窗都成立的性质——没碎的窗挡子弹，打中就碎，
+	// 碎了以后不再挡、也不能再碎一次；爆炸把半径内的窗打碎；Core里记的碎窗数和UE一致。
+	if (UForeverWindowFrameworkComponent* Windows = Actor->GetWindowFramework(); Windows && Windows->GetWindowCount() > 0) {
+		const APawn* Pawn = UGameplayStatics::GetPlayerPawn(World, 0);
+		const FVector Origin = Pawn ? Pawn->GetActorLocation() : FVector::ZeroVector;
+		FVector Center, Outward;
+		if (Windows->FindNearestIntactWindow(Origin, 1.0e7f, Center, Outward)) {
+			const FVector From = Center + Outward * 80.f, To = Center - Outward * 80.f;
+			FHitResult Hit;
+			const bool bBlocked = World->LineTraceSingleByChannel(Hit, From, To, ECC_Pawn);
+			Check(bBlocked && FVector::Dist(Hit.ImpactPoint, Center) < 40.f, TEXT("window: an intact window blocks a shot through its centre"),
+				bBlocked ? FString::Printf(TEXT("hit %.0f cm from the centre"), FVector::Dist(Hit.ImpactPoint, Center)) : TEXT("nothing hit"));
+			const int32 Before = Windows->GetBrokenCount();
+			const bool bBroke = bBlocked && Windows->BreakWindowAt(Hit.GetComponent(), Hit.ImpactPoint, -Outward);
+			Check(bBroke && Windows->GetBrokenCount() == Before + 1, TEXT("window: a shot that lands on a window breaks it"));
+			FHitResult After;
+			const bool bStill = World->LineTraceSingleByChannel(After, From, To, ECC_Pawn);
+			Check(!bStill || FVector::Dist(After.ImpactPoint, Center) > 40.f, TEXT("window: a broken window no longer blocks the shot"),
+				bStill ? FString::Printf(TEXT("still hit %.0f cm from the centre"), FVector::Dist(After.ImpactPoint, Center)) : FString());
+			Check(!bBlocked || !Windows->BreakWindowAt(Hit.GetComponent(), Hit.ImpactPoint, -Outward), TEXT("window: a broken window cannot be broken again"));
+		}
+		if (Windows->FindNearestIntactWindow(Origin, 1.0e7f, Center, Outward)) {
+			const int32 Before = Windows->GetBrokenCount();
+			const int32 Broken = Windows->BreakWindowsInRadius(Center + Outward * 100.f, 250.f, /*bOcclusion=*/true);
+			Check(Broken >= 1 && Windows->GetBrokenCount() == Before + Broken, TEXT("window: an explosion in front of a window breaks it"), FString::FromInt(Broken));
+			FHitResult After;
+			const bool bStill = World->LineTraceSingleByChannel(After, Center + Outward * 80.f, Center - Outward * 80.f, ECC_Pawn);
+			Check(!bStill || FVector::Dist(After.ImpactPoint, Center) > 40.f, TEXT("window: a window broken by an explosion no longer blocks a shot"));
+		}
+		if (Actor->GetMap()) {
+			int32 CoreBroken = 0;
+			for (const auto& [Name, Building] : Actor->GetMap()->GetBuildings()) {
+				if (!Building) continue;
+				for (size_t Index = 0; Index < Building->GetWindowInstances().size(); Index++) if (Building->IsWindowBroken(Index)) CoreBroken++;
+			}
+			Check(CoreBroken == Windows->GetBrokenCount(), TEXT("window: Core records every broken window"),
+				FString::Printf(TEXT("%d in Core vs %d in UE"), CoreBroken, Windows->GetBrokenCount()));
+		}
+	}
 }
 
 void UForeverTestSubsystem::RunSaveLoadSave()

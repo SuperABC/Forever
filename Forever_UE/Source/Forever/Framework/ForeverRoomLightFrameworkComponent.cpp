@@ -116,8 +116,11 @@ void UForeverRoomLightFrameworkComponent::RemoveLamps(const AActor* owner) {
 	selectTimer = selectInterval; // 下一帧重新挑，用着真光源的灯会淡出
 }
 
-void UForeverRoomLightFrameworkComponent::AddWindow(const Room* room, UInstancedStaticMeshComponent* ism, int32 instance, int32 dataIndex) {
-	if (room && ism) windowsByRoom.FindOrAdd(room).Add({ ism, instance, dataIndex });
+void UForeverRoomLightFrameworkComponent::AddWindow(const Room* room, UInstancedStaticMeshComponent* ism, int32 instance, int32 dataIndex, bool bPushNow) {
+	if (!room || !ism) return;
+	windowsByRoom.FindOrAdd(room).Add({ ism, instance, dataIndex });
+	// 中途加进来的(窗被打碎后换上的发光假窗)：马上写上房间现在的亮度，不等下一次亮度变化。
+	if (bPushNow) ism->SetCustomDataValue(instance, dataIndex, litRooms.Contains(room) ? 0.f : room->GetLightBrightness());
 }
 
 float UForeverRoomLightFrameworkComponent::WindowSeed(const Room* room) {

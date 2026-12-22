@@ -4,6 +4,7 @@
 #include "Components/BoxComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/ForeverWindowFrameworkComponent.h"
 #include "Player/ForeverPlayerController.h"
 #include "Player/ForeverCharacter.h"
 #include "UI/MeetOptionWidget.h"
@@ -232,4 +233,15 @@ void AAssetElement::Launch(const FVector& velocity, AActor* thrower) {
 	if (thrower) mesh->IgnoreActorWhenMoving(thrower, true);
 	mesh->SetUseCCD(true);
 	mesh->SetPhysicsLinearVelocity(velocity);
+	mesh->SetNotifyRigidBodyCollision(true);
+	mesh->OnComponentHit.AddUniqueDynamic(this, &AAssetElement::OnThrownHit);
+}
+
+void AAssetElement::OnThrownHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit) {
+	// 一碰就碎，不看速度(用户定)。碰到的不是窗时BreakWindowAt什么都不做。
+	const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(
+		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
+	UForeverWindowFrameworkComponent* windows = frameworkActor ? frameworkActor->GetWindowFramework() : nullptr;
+	// 物理已经把物品弹开了，NormalImpulse的反方向就是它撞过来的方向。
+	if (windows && OtherComp) windows->BreakWindowAt(OtherComp, Hit.ImpactPoint, -NormalImpulse);
 }

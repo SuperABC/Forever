@@ -9,6 +9,7 @@
 #include "Element/CitizenElement.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
+#include "Framework/ForeverWindowFrameworkComponent.h"
 #include "Framework/ForeverPopulaceFrameworkComponent.h"
 #include "Player/ForeverPlayerController.h"
 #include "UI/ModWidget.h"
@@ -362,6 +363,8 @@ void UForeverWeaponComponent::FireHitscan(AForeverCharacter* character) {
 	const float spreadRad = FMath::DegreesToRadians(currentWeapon->GetBaseSpread());
 	const float maxRange = currentWeapon->GetMaxRange();
 	TArray<FWeaponFireInfo> shots;
+	// 打中的组件：射线全算完以后看是不是窗，是就打碎(这一发停在窗上，下一发穿过去)。
+	TArray<TTuple<TWeakObjectPtr<UPrimitiveComponent>, FVector, FVector>> impacts;
 	for (int32 pellet = 0; pellet < FMath::Max(1, currentWeapon->GetPelletCount()); ++pellet) {
 		const FVector direction = FMath::VRandCone(camera->GetForwardVector(), spreadRad);
 		const FVector end = start + direction * maxRange;
@@ -381,6 +384,7 @@ void UForeverWeaponComponent::FireHitscan(AForeverCharacter* character) {
 		info.direction = muzzleToHit.SizeSquared() > 1.f ? muzzleToHit.GetSafeNormal() : direction;
 		info.normal = bHit ? FVector(hit.ImpactNormal) : FVector::UpVector;
 		info.distance = FVector::Dist(start, info.hit);
+		if (bHit && hit.GetComponent()) impacts.Add(MakeTuple(TWeakObjectPtr<UPrimitiveComponent>(hit.GetComponent()), FVector(hit.ImpactPoint), direction));
 		if (bHit) {
 			ACitizenElement* hitCitizen = Cast<ACitizenElement>(hit.GetActor());
 			Citizen* core = hitCitizen ? hitCitizen->GetCitizen() : nullptr;
@@ -397,6 +401,14 @@ void UForeverWeaponComponent::FireHitscan(AForeverCharacter* character) {
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
 	UForeverStoryFrameworkComponent* story = framework ? framework->GetStoryFramework() : nullptr;
+	// 子弹打中窗：打碎(主程序的通用规则，不经脚本；weapon_fire事件照发，hit就是窗上的命中点)。
+	// 只算Hitscan：Launch(火箭筒)的射线只是瞄准用的，窗要等飞出去的弹体爆炸(area_damage)才碎。
+	UForeverWindowFrameworkComponent* windows = framework && currentWeapon->GetFireMode() == FireMode::Hitscan ? framework->GetWindowFramework() : nullptr;
+	if (windows) {
+		for (const auto& impact : impacts) {
+			if (const UPrimitiveComponent* component = impact.Get<0>().Get()) windows->BreakWindowAt(component, impact.Get<1>(), impact.Get<2>());
+		}
+	}
 	if (!story) return;
 
 	// 脚本里的Change(伤害致死、换枪等)可能销毁这把武器，每发之后核对一次。

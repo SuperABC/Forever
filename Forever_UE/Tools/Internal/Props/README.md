@@ -12,6 +12,7 @@
 | `fam_parts.py` | 楼梯（折返 5 种 × 3 档级数、直跑 3 种 × 3 档）、坡道 2 种、轿厢 4 种（`/Game/Asset/Building/Mesh`） |
 | `fam_door.py` | 门 8 扇（骨骼网格，`/Game/Asset/Door`），见 `Source/Basic/map/door_style.md` |
 | `fam_window.py` | 窗 8 种（`/Game/Asset/Window`），见 `Source/Basic/map/window_style.md` |
+| `fam_glass.py`、`mats_glass.py` | 碎窗的默认资产 3 件（`/Game/Asset/Window`）：发光假窗 `SM_Window_BrokenGlow`、飞溅的碎片 `SM_Glass_Shard`、地上的碎玻璃 `SM_Glass_Debris`，见 `Source/Forever/Framework/ForeverWindowFrameworkComponent.md` |
 | `fam_plant.py` | 作物 6 种、草 4 种（`/Game/Asset/Vegetation`，材质 `M_Foliage`），见 `Source/Basic/map/plant_style.md` |
 | `fam_tree.py`、`treelib.py`、`mats_tree.py` | 树 10 棵：杨、樱、松、梧桐、槐各大小两棵（类别 `tree`，材质 `M_Tree`），见下面“树”；`fam_willow.py` 是 Sample mod 的柳树（类别 `sample_tree`） |
 | `fam_weapon.py` | 手枪、步枪、霰弹枪、狙击枪、相机、手雷、烟雾弹（`/Game/Asset/Weapon`）；火箭筒和火箭弹归 Sample mod（`/Sample/Model`） |
