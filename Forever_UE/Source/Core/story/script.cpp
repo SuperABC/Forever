@@ -871,12 +871,21 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			break;
 		}
 		case ChangeKind::ChangeWeather: {
-			// weather是表达式，求值结果是天气名：sunny/cloudy/overcast/light_rain/heavy_rain/light_snow/heavy_snow。
+			// weather是表达式，求值结果是天气名cloudy/rain/snow；intensity也是表达式，结果是0~1的强度，可以不写(按0.5)。
 			auto weather = obj["weather"];
 			if (weather.IsNull()) {
 				THROW_EXCEPTION(DataException, "Missing weather for change_weather change.\n");
 			}
-			change = new ChangeWeatherChange(weather.AsString());
+			change = new ChangeWeatherChange(weather.AsString(), obj["intensity"].IsNull() ? string() : obj["intensity"].AsString());
+			break;
+		}
+		case ChangeKind::ChangeWind: {
+			// intensity是表达式，求值结果是0~1的风力。
+			auto intensity = obj["intensity"];
+			if (intensity.IsNull()) {
+				THROW_EXCEPTION(DataException, "Missing intensity for change_wind change.\n");
+			}
+			change = new ChangeWindChange(intensity.AsString());
 			break;
 		}
 		case ChangeKind::ForRange: {

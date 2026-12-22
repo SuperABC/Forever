@@ -46,6 +46,7 @@ namespace {
 		"music",
 		"player_sleep",
 		"change_weather",
+		"change_wind",
 		"change_control",
 		"pick_asset",
 		"grant_asset",
@@ -1270,12 +1271,12 @@ const std::string& PlayerSleepChange::GetHour() const {
 }
 
 ChangeWeatherChange::ChangeWeatherChange() :
-	Change(Kind), weather() {
+	Change(Kind), weather(), intensity() {
 
 }
 
-ChangeWeatherChange::ChangeWeatherChange(std::string weather) :
-	Change(Kind), weather(move(weather)) {
+ChangeWeatherChange::ChangeWeatherChange(std::string weather, std::string intensity) :
+	Change(Kind), weather(move(weather)), intensity(move(intensity)) {
 
 }
 
@@ -1289,6 +1290,36 @@ void ChangeWeatherChange::SetWeather(std::string weather) {
 
 const std::string& ChangeWeatherChange::GetWeather() const {
 	return weather;
+}
+
+void ChangeWeatherChange::SetIntensity(std::string intensity) {
+	this->intensity = move(intensity);
+}
+
+const std::string& ChangeWeatherChange::GetIntensity() const {
+	return intensity;
+}
+
+ChangeWindChange::ChangeWindChange() :
+	Change(Kind), intensity() {
+
+}
+
+ChangeWindChange::ChangeWindChange(std::string intensity) :
+	Change(Kind), intensity(move(intensity)) {
+
+}
+
+ChangeWindChange::~ChangeWindChange() {
+
+}
+
+void ChangeWindChange::SetIntensity(std::string intensity) {
+	this->intensity = move(intensity);
+}
+
+const std::string& ChangeWindChange::GetIntensity() const {
+	return intensity;
 }
 
 ChangeControlChange::ChangeControlChange() :

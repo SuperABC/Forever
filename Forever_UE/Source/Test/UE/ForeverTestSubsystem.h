@@ -27,7 +27,7 @@ private:
 	struct FCheck { FString Name; bool bPassed; FString Detail; };
 	struct FMetric { FString Name; double Value; FString Unit; };
 
-	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, NightSkip, NightSettle, NightRun, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideSkip, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, DetourSettle, DetourRun, StreamRun, AssetsRun, Finish };
+	enum class EPhase : uint8 { WaitForWorld, RunBoot, SamplePerf, NightSkip, NightSettle, NightRun, CommuteSkip, CommuteRun, JunctionSettle, JunctionRun, CommuteDrain, ChangesSkipWait, TrafficRun, SaveLoadSave, SaveLoadWait, RideSkip, RideBoard, RideRun, SkipRun, LightsNightSkip, LightsNightRun, LightsShowcase, LightsDaySkip, LightsDayCheck, DetourSettle, DetourRun, StreamRun, AssetsRun, Shots, Finish };
 
 	bool Tick(float DeltaTime);
 	void Check(bool bPassed, const FString& Name, const FString& Detail = FString());
@@ -70,6 +70,9 @@ private:
 	void BeginDetour();
 	bool SpawnDetourCase();
 	void TickDetour();
+	// shots：按文本脚本摆相机、换天气、截图，肉眼检查画面用，见ForeverTestShots.inl。
+	void BeginShots();
+	void TickShots(float DeltaTime);
 	void ClearDetourCase();
 	void EndDetour();
 	void TickCommute(float DeltaTime);
@@ -238,6 +241,26 @@ private:
 	enum class EDetourCase : uint8 { HeadOn, Walled, Covered, Parking, Count };
 	EDetourCase DetourCase = EDetourCase::HeadOn;
 	bool bDetourDone = false;
+	bool bShotsDone = false;
+	TArray<TArray<FString>> ShotCommands;
+	int32 ShotCursor = 0, ShotWaitFrames = 0;
+	double ShotWaitUntil = 0.0, ShotHitchUntil = 0.0;
+	TArray<double> ShotHitchFrames;
+	// hitch这段时间里游戏线程、渲染线程、显卡各自的耗时(毫秒)累加。
+	double ShotHitchGame = 0.0, ShotHitchRender = 0.0, ShotHitchGpu = 0.0;
+	bool bShotWaitSkip = false, bShotPose = false;
+	TMap<FString, FTransform> ShotAnchors;
+	FVector ShotLocation = FVector::ZeroVector;
+	// follow命令：跟拍一个正在动的Actor。先记下候选的位置，过半秒挑一个挪过地方的。
+	TWeakObjectPtr<AActor> ShotFollowTarget;
+	TMap<TWeakObjectPtr<AActor>, FVector> ShotFollowCandidates;
+	FVector ShotFollowOffset = FVector::ZeroVector;
+	double ShotFollowYaw = 0.0, ShotFollowPitch = 0.0;
+	int32 ShotFollowPickFrames = 0;
+	FRotator ShotRotation = FRotator::ZeroRotator;
+	TWeakObjectPtr<class ACameraActor> ShotCamera;
+	// shots：读引擎上一帧测到的平均场景亮度(自动曝光用的那个数)，判断画面整体有多亮用，见ForeverTestShots.inl。
+	TSharedPtr<class FForeverLuminanceProbe, ESPMode::ThreadSafe> LuminanceProbe;
 	FVector DetourStart = FVector::ZeroVector, DetourForward = FVector::ForwardVector;
 	double DetourPhaseStart = 0.0, DetourCitizenSeconds = -1.0, DetourCarSeconds = -1.0;
 	double DetourClosest = 0.0;

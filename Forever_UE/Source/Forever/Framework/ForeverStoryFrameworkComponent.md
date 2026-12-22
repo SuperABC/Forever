@@ -26,7 +26,7 @@ Story域的UE层接线点。`Core/story`的`Script`/`Story`只做纯C++的匹配
   以及资产脚本（玩家身上/estate/地上`worldAssets`/房间里的资产，含容器内容；`game_start`时对已`IsScriptStarted()`的跳过并置位，之后新建资产靠`StartAssetScript`补发）。
   `BroadcastGameStart`、`BroadcastGlobalMessage`、`BroadcastWeatherChange`、`BroadcastSpeakingFinish`共用。
 - **`BroadcastGlobalMessage(message, category)`**：`global_message` Change触发，发`GlobalMessageEvent`给全部Script（含主线）；category(逗号分隔的脚本类别，空=全部)限定只遍历那几类，`BroadcastToAllScripts`按位掩码跳过不需要的类别。嵌套深度`globalMessageDepth`超过`kMaxGlobalMessageDepth`(8)时丢弃并警告，防止里程碑互相触发无限递归。
-- **`BroadcastWeatherChange(weather)`**：天气变了（自动随机换或`change_weather`）时由`AForeverFrameworkActor::Tick`调用，发`WeatherChangeEvent`给全部Script（含主线）；读档不广播。
+- **`BroadcastWeatherChange(weather, intensity)`**：天气的类型或强度变了（自动随机换或`change_weather`）时由`AForeverFrameworkActor::Tick`调用，发`WeatherChangeEvent`(带变化后的类型和强度)给全部Script（含主线）；读档不广播。
 - **`BroadcastSpeakingFinish(label)`**：一句带label的台词播完时由`AdvanceDialog`/`AdvanceBackground`调用，发`SpeakingFinishEvent`给全部Script（含主线）。
 - **`OptionDialog(name, option)`**：玩家点击`MeetOption`选项时调用，构造`OptionDialogEvent`。匹配主线Script，再按`name`分别尝试：市民（其`Scheduler`脚本和`Job`脚本，工作中的市民在Job脚本里加选项）、
   车辆（`Traffic::FindVehicleByName`）、门（`Map::FindDoorByName`）、场景里的资产（`AssetFramework::FindElementByName`）、电梯轿厢（`Map::FindElevatorCabinByName`）、电梯门口（`Map::FindElevatorFrontByName`），命中哪个就额外匹配哪个的Script。

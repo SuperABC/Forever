@@ -39,7 +39,7 @@ public:
 
 	// 每帧由AForeverFrameworkActor::Tick调用：推进Core的房间亮度，把变了的推给灯罩和窗户，再分配真光源。
 	// controlled是玩家操控的市民，playerRoom是玩家所在房间，都可为空。
-	void UpdateRoomLights(Map* map, const Time& gameTime, double latitudeDegrees, const Citizen* controlled, Room* playerRoom, float deltaTime);
+	void UpdateRoomLights(Map* map, const Time& gameTime, double latitudeDegrees, bool darkWeather, const Citizen* controlled, Room* playerRoom, float deltaTime);
 
 	// 一栋楼近处LOD建出/拆掉房间里的灯。ISM挂在root上、归owner所有。
 	void AddLamps(AActor* owner, USceneComponent* root, const TArray<FRoomLampPlacement>& lamps);

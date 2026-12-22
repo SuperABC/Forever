@@ -21,7 +21,11 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "UnrealClient.h"
+#include "SceneViewExtension.h"
+#include "RenderTimer.h"
+#include "DynamicRHI.h"
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Element/DoorElement.h"
 #include "Element/AssetElement.h"
@@ -215,7 +219,17 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 		const bool bSkipping = Framework.IsValid() && Framework->IsTimeSkipping();
 		if (bSkipping && Waited < 300.0) break;
 		Metric(TEXT("change.jump_time.skip_seconds"), Waited, TEXT("s"));
-		Check(!bSkipping, TEXT("changes: the time skip started by jump_time finishes"), FString::Printf(TEXT("%.0fs"), Waited));
+		// 没跑完时把卡在哪带上：跳到了多少、全局时间倍率(世界被冻结时是0.0001，黑屏渐变走不动)、黑屏有没有盖住(盖住了才开始推进)。
+		FString SkipDetail = FString::Printf(TEXT("%.0fs"), Waited);
+		if (bSkipping) {
+			float Fraction = 0.f;
+			FText Label;
+			Framework->GetTimeSkipProgress(Fraction, Label);
+			const UFadeSubsystem* Fade = GetGameInstance() ? GetGameInstance()->GetSubsystem<UFadeSubsystem>() : nullptr;
+			SkipDetail += FString::Printf(TEXT(", progress %.0f%% (%s), time dilation %.4f, black screen %s"), Fraction * 100.f, *Label.ToString(),
+				UGameplayStatics::GetGlobalTimeDilation(Framework.Get()), Fade && Fade->IsHeldBlack() ? TEXT("held") : TEXT("not held"));
+		}
+		Check(!bSkipping, TEXT("changes: the time skip started by jump_time finishes"), SkipDetail);
 		WriteReport(TEXT("changes"));
 		BeginTimedSuites();
 		break;
@@ -249,6 +263,9 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 	case EPhase::LightsDaySkip:
 	case EPhase::LightsDayCheck:
 		TickLights(DeltaTime);
+		break;
+	case EPhase::Shots:
+		TickShots(DeltaTime);
 		break;
 	case EPhase::DetourSettle:
 	case EPhase::DetourRun:
@@ -306,7 +323,10 @@ bool UForeverTestSubsystem::Tick(float DeltaTime)
 void UForeverTestSubsystem::BeginTimedSuites()
 {
 	// lights跑完会把bLightsDone置true再回到这里，接着跑下面选了的套件。
-	if (WantSuite(TEXT("lights")) && !bLightsDone) {
+	if (Suites.Contains(TEXT("shots")) && !bShotsDone) {
+		BeginShots();
+	}
+	else if (WantSuite(TEXT("lights")) && !bLightsDone) {
 		BeginLights();
 	}
 	else if (WantSuite(TEXT("streaming")) && !bStreamDone) {
@@ -736,3 +756,4 @@ void UForeverTestSubsystem::Finish()
 }
 
 #include "ForeverTestSuites.inl"
+#include "ForeverTestShots.inl"

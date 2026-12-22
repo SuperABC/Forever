@@ -213,6 +213,7 @@ MPC_SCALARS = [
     "WaterTime",       # 世界时间(秒)
     "WaterBaseLevel",  # 相机所在格的水位(厘米，平的，不含角点插值)；所在格没水时是-1e9。船尾浪花材质M_BoatWake用
     "WaveAmplitude",   # 浪幅(厘米)
+    "WaterRain",       # 现在下雨的强度(0~1)，水面上的雨点涟漪用；天气组件经水面组件的 SetRain 给
 ]
 MPC_VECTORS = [
     "WaterCornerLevels",      # 相机所在地形格4个角的基准水位(厘米)：x=(cx,cy) y=(cx+1,cy) z=(cx,cy+1) w=(cx+1,cy+1)
@@ -358,7 +359,8 @@ def build_function(mpc):
 def light_block(out_var):
     return ("float3 " + out_var + ";\n"
             "{\n"
-            " float3 direct = ResolvedView.AtmosphereLightIlluminanceOnGroundPostTransmittance[0].rgb * max(ResolvedView.AtmosphereLightDirection[0].z, 0.0);\n"
+            # Light.a = 太阳没被云挡住的比例(天空组件 GetAmbientIlluminance 给，晴天 1)：引擎的云影只作用在正常受光的表面上，这里读到的照度没被云挡。
+            " float3 direct = ResolvedView.AtmosphereLightIlluminanceOnGroundPostTransmittance[0].rgb * max(ResolvedView.AtmosphereLightDirection[0].z, 0.0) * Light.a;\n"
             " float4 up4 = float4(0.0, 0.0, 1.0, 1.0);\n"
             " float3 sh = float3(dot(View.SkyIrradianceEnvironmentMap[0], up4), dot(View.SkyIrradianceEnvironmentMap[1], up4), dot(View.SkyIrradianceEnvironmentMap[2], up4));\n"
             " sh += float3(View.SkyIrradianceEnvironmentMap[3].z, View.SkyIrradianceEnvironmentMap[4].z, View.SkyIrradianceEnvironmentMap[5].z);\n"
@@ -371,6 +373,56 @@ def light_block(out_var):
 # ---------------------------------------------------------------------------------------------
 PLUGIN_MATERIAL = "/Water/Materials/WaterSurface/Water_Material"
 PLUGIN_INSTANCE = "/Water/Materials/WaterSurface/Water_Material_CustomMesh"
+# 雨点打在水面上的涟漪用天气那边的涟漪贴图 T_WeatherRipple(Tools/Internal/Weather/build_weather_assets.py 生成，要先跑它)。
+# 缺了就不加涟漪，只报一行警告。雨的强度走 MPC_Water 的 WaterRain：一个材质最多引用两个参数集，插件的水材质自己已经用了一个，
+# 加上 MPC_Water 就满了，不能再直接读天气的 MPC_Weather，由天气组件转告水面组件、水面组件写进 MPC_Water。
+WEATHER_RIPPLE = "/Game/Asset/Effects/Weather/Texture/T_WeatherRipple"
+
+# 和地面水坑里的涟漪同一个算法(Tools/Internal/Weather/weather_ground.hlsl 第 6 节)：六层不同大小、朝向和节奏的圈，雨越大层数越多。
+# 贴图：R=1-到落点距离/半径，GB=从落点指向外的方向，A=时间相位。返回法线的 xy 偏移。
+RIPPLE_CODE = """
+struct FWaterRippleFn
+{
+	float2 Rot(float2 v, float c, float s) { return float2(v.x * c - v.y * s, v.x * s + v.y * c); }
+	// 每个落点每一轮随机决定打不打、打多重(weight 越大打的越多)，同一个位置不会一轮接一轮规律地冒圈。
+	float Ring(float4 rp, float time, float weight)
+	{
+		float t = rp.a + time;
+		float cycle = floor(t);
+		float dropFrac = t - cycle;
+		float gate = frac(sin(cycle * 12.9898 + floor(rp.a * 32.0) * 4.1414) * 43758.5453);
+		float hit = step(gate, lerp(0.2, 0.8, weight)) * lerp(0.55, 1.0, frac(gate * 7.31));
+		float timeFrac = dropFrac - 1.0 + rp.r;
+		float dropFactor = saturate(0.2 + weight * 0.8 - dropFrac);
+		return hit * dropFactor * rp.r * sin(clamp(timeFrac * 9.0, 0.0, 3.0) * 3.14159265) * step(0.001, weight);
+	}
+};
+FWaterRippleFn Fn;
+// 六层：平铺尺寸(厘米)、朝向(cos, sin)、偏移、节奏、雨多大才出现。大小和朝向都不成整数比，叠起来看不出格子。
+const float kTile[6] = { 160.0, 128.0, 205.0, 113.0, 263.0, 91.0 };
+const float2 kTurn[6] = { float2(1.0, 0.0), float2(0.6, 0.8), float2(0.6, -0.8), float2(0.3846, 0.9231), float2(-0.5446, 0.8387), float2(-0.9063, 0.4226) };
+const float kShift[6] = { 0.0, 0.31, 0.57, 0.83, 0.19, 0.43 };
+const float kSpeed[6] = { 1.6, 1.85, 1.35, 2.35, 1.15, 2.1 };
+const float kFrom[6] = { 0.0, 0.15, 0.3, 0.05, 0.45, 0.6 };
+float2 gx = ddx(Rel.xy);
+float2 gy = ddy(Rel.xy);
+float dist = length(Rel.xyz);
+float2 ripple = float2(0.0, 0.0);
+if (Rain > 0.01 && dist < 6000.0)
+{
+	for (int layer = 0; layer < 6; layer++)
+	{
+		float c = kTurn[layer].x;
+		float s = kTurn[layer].y;
+		float4 rp = Texture2DSampleGrad(Ripple, RippleSampler, Fn.Rot(WP.xy, c, s) / kTile[layer] + kShift[layer],
+			Fn.Rot(gx, c, s) / kTile[layer], Fn.Rot(gy, c, s) / kTile[layer]);
+		float ring = Fn.Ring(rp, Time * kSpeed[layer] + kShift[layer], saturate((Rain - kFrom[layer]) * 3.0));
+		ripple += Fn.Rot(rp.gb * 2.0 - 1.0, c, -s) * ring;
+	}
+	ripple *= 0.5 * saturate(1.0 - dist / 6000.0);
+}
+return float3(ripple, 0.0);
+"""
 
 
 def fresh_copy(src, name):
@@ -473,6 +525,8 @@ def build_surface(mpc, func):
                         "if (State.z > 5.5 && State.z < 6.5) s = 1.0;\n"
                         "float3 d = normalize(float3(Detail.xy * s, Detail.z));\n"
                         "float3 nn = normalize(float3(d.xy * w.z + w.xy * d.z, d.z * w.z));\n"
+                        # 下雨时雨点的涟漪(Rip 的 xy)，正反两面都加：从水下往上看，水面被雨点打出的圈会扰动折射。
+                        "nn = normalize(nn + float3(Rip.xy, 0.0));\n"
                         # 掠射角看过去时，陡的浪会让反射方向朝下(指向水里)，反射出来是黑的。照原版的 R.y = abs(R.y)：
                         # 把反射方向翻回朝上，再反推出对应的法线(视线和反射方向的角平分线)。只处理正面，背面(水下)不动。
                         "if (Side > 0.0) {\n"
@@ -481,7 +535,23 @@ def build_surface(mpc, func):
                         " if (r.z < 0.0) { r.z = -r.z; nn = normalize(v + r); }\n"
                         "}\n"
                         "return nn;",
-                        ["Wave", "Detail", "Strength", "State", "CamVec", "Side", "BackStrength"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2300, 400)
+                        ["Wave", "Detail", "Strength", "State", "CamVec", "Side", "BackStrength", "Rip"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2300, 400)
+    ripple_tex = unreal.EditorAssetLibrary.load_asset(WEATHER_RIPPLE) if unreal.EditorAssetLibrary.does_asset_exist(WEATHER_RIPPLE) else None
+    if ripple_tex:
+        ripple = make_custom(mat, "RainRipple", RIPPLE_CODE, ["WP", "Rel", "Rain", "Time", "Ripple"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2000, 2600)
+        connect(abs_pos, "", ripple, "WP")
+        connect(rel_pos, "", ripple, "Rel")
+        connect(collection_param(mat, mpc, "WaterRain", 1700, 2600), "", ripple, "Rain")
+        connect(collection_param(mat, mpc, "WaterTime", 1700, 2680), "", ripple, "Time")
+        ripple_node = add_expr(mat, unreal.MaterialExpressionTextureObject, 1700, 2760)
+        set_prop(ripple_node, "texture", ripple_tex)
+        set_prop(ripple_node, "sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        connect(ripple_node, "", ripple, "Ripple")
+        connect(ripple, "", blend, "Rip")
+    else:
+        warn("%s not found: water gets no rain ripples; run Tools/Internal/Weather/build_weather_assets.py first" % WEATHER_RIPPLE)
+        ripple = add_expr(mat, unreal.MaterialExpressionConstant3Vector, 1700, 2600)
+        connect(ripple, "", blend, "Rip")
     # 背面(从水下往上看)纹理浪按原强度叠：水下看水面的折射扰动主要靠它(贴图有多级缩小，不会出噪点)。
     back_strength = scalar_param(mat, "Underside Detail Normal Strength", 1.0, 1700, 380)
     set_prop(back_strength, "group", "Forever Wave")
@@ -504,10 +574,17 @@ def build_surface(mpc, func):
                  + light_block("lit") +
                  # 反射回来的是水面下方的水体：按反射后的方向(朝下)算明暗，v是像素指向相机，背面在相机上方时v.z<0。
                  "float3 radiance = Scatter.rgb * lit * exp(-Fog.y * camDepth) * (1.0 + Fog.z * v.z);\n"
-                 "return Base.rgb + radiance * reflected * saturate(-Side);")
-    back = make_custom(mat, "UndersideScatter", back_code, ["Base", "CamVec", "Nrm", "Side", "CamPos", "State", "Light", "Scatter", "Fog"],
+                 # 正面：雨点涟漪的圈提亮一点。水体本身的颜色比反射亮得多，光靠涟漪的法线几乎看不出来；
+                 # 实际的雨打水面，一个个小坑和溅起的水是发白的。亮度按"被天光照着的白色面"算，白天黑夜自己跟着变。
+                 "float3 pits = length(Rip.xy) * lit * 0.2 * saturate(Side);\n"
+                 # 背面(从水下往上看)：圈的一侧提亮、另一侧压暗(像被斜着照亮的小鼓包)，亮的地方和暗的地方都看得出来；
+                 # 亮度按水体自己的散射光算(和水下的雾同一套)，离得越远被水吃掉越多。
+                 "pits += (length(Rip.xy) * 1.6 + (Rip.x + Rip.y) * 1.3) * radiance * saturate(-Side);\n"
+                 "return max(Base.rgb + radiance * reflected * saturate(-Side) + pits, 0.0);")
+    back = make_custom(mat, "UndersideScatter", back_code, ["Base", "CamVec", "Nrm", "Side", "CamPos", "State", "Light", "Scatter", "Fog", "Rip"],
                        unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2000, 1500)
     connect(brk, "EmissiveColor", back, "Base")
+    connect(ripple, "", back, "Rip")
     connect(add_expr(mat, unreal.MaterialExpressionCameraVectorWS, 1700, 1500), "", back, "CamVec")
     connect(add_expr(mat, unreal.MaterialExpressionPixelNormalWS, 1700, 1580), "", back, "Nrm")
     connect(add_expr(mat, unreal.MaterialExpressionTwoSidedSign, 1700, 1660), "", back, "Side")

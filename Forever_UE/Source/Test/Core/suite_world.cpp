@@ -384,7 +384,7 @@ namespace {
 		vector<Room*> changed, rooms;
 		const double latitude = 30.0;
 		const Time night(2026, 1, 1, 21);
-		lights.Update(*world.map, night, latitude, nullptr, nullptr, changed);
+		lights.Update(*world.map, night, latitude, false, nullptr, nullptr, changed);
 		int outOfRange = 0, lit = 0, windows = 0, wrongFloor = 0, wrongPlayerRoom = 0;
 		for (const auto& [name, building] : world.map->GetBuildings()) {
 			for (Room* room : building->GetRooms()) {
@@ -410,13 +410,30 @@ namespace {
 		const size_t step = max<size_t>(1, rooms.size() / 200);
 		for (size_t i = 0; i < rooms.size(); i += step) {
 			Room* room = rooms[i];
-			lights.Update(*world.map, night, latitude, nullptr, room, changed);
+			lights.Update(*world.map, night, latitude, false, nullptr, room, changed);
 			RoomLightInfo info;
 			info.hour = Daylight::HourOf(night); info.night = true; info.player = true;
 			info.citizens = static_cast<int>(room->GetOccupants().size());
 			if (room->GetLightBrightness() != min(1.f, max(0.f, room->GetMod()->GetLightBrightness(info)))) wrongPlayerRoom++;
 		}
 		run.Check(wrongPlayerRoom == 0, "the player's room follows its mod at once", to_string(wrongPlayerRoom) + " rooms");
+		// 白天但天很暗(云很厚、下大雨大雪)：和夜里一样把"天黑了"告诉房间mod；不暗的中午不告诉。
+		const Time noon(2026, 6, 1, 12);
+		int wrongDark = 0, wrongBright = 0;
+		for (size_t i = 0; i < rooms.size(); i += step) {
+			Room* room = rooms[i];
+			RoomLightInfo info;
+			info.hour = Daylight::HourOf(noon); info.player = true;
+			info.citizens = static_cast<int>(room->GetOccupants().size());
+			lights.Update(*world.map, noon, latitude, true, nullptr, room, changed);
+			info.night = true;
+			if (room->GetLightBrightness() != min(1.f, max(0.f, room->GetMod()->GetLightBrightness(info)))) wrongDark++;
+			lights.Update(*world.map, noon, latitude, false, nullptr, room, changed);
+			info.night = false;
+			if (room->GetLightBrightness() != min(1.f, max(0.f, room->GetMod()->GetLightBrightness(info)))) wrongBright++;
+		}
+		run.Check(wrongDark == 0 && wrongBright == 0, "dark weather at noon tells the room's mod it is dark, clear weather does not",
+			to_string(wrongDark) + " / " + to_string(wrongBright) + " rooms");
 	}
 
 	void CheckBuildings(TestWorld& world) {

@@ -21,7 +21,7 @@ enum ROOM_SURFACE : int {
 // Core问房间灯该多亮时给的情况，见RoomMod::GetLightBrightness。
 struct RoomLightInfo {
 	float hour = 0.f;    // 游戏钟点0~24，带小数。每个房间会晚0~20分钟，免得全城同一刻开关灯(玩家所在的房间不晚)
-	bool night = false;  // 天黑了：日落前20分钟到日出后20分钟，随纬度和季节变
+	bool night = false;  // 天黑了：日落前20分钟到日出后20分钟(随纬度和季节变)，或者白天但云很厚、下大雨大雪暗得要开灯
 	int citizens = 0;    // 在房间里的市民数，不算玩家操控的那个
 	bool player = false; // 玩家在不在这个房间里
 };

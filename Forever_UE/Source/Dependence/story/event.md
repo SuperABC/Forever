@@ -36,7 +36,8 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
   详见`Source/Core/story/story.md`"计时器"。
 - `weather_change`(weather，留空=任何天气变化都触发)：天气变了(系统自动随机换，或`change_weather`强制换)时由
   `UForeverStoryFrameworkComponent::BroadcastWeatherChange`广播给所有挂了Script的东西(含主线，和`global_message`同范围)。
-  脚本里`local.weather`读变化后的天气名。读档不广播。天气名见`Core/player/weather.md`。
+  脚本里`local.weather`读变化后的天气名(`cloudy`/`rain`/`snow`)，`local.intensity`读变化后的强度(0~1)；只是强度变了(类型没变)也会触发。
+  读档不广播。天气名和强度的含义见`Core/player/weather.md`。
 - `enter_zone`/`leave_zone`(zone)、`enter_building`/`leave_building`(zone/building)、`enter_room`/`leave_room`(zone/building/room)：
   只认玩家本人(当前操控的Pawn，开车时就是车)进出园区/建筑/房间的Trigger碰撞盒，字段都是表达式、留空不限。字段值是
   `Zone/Building/Room::GetName()`，不在园区里的建筑zone为空。由`UForeverStoryFrameworkComponent::BroadcastPlayerLocation`**只发给被进出的那个

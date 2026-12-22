@@ -18,7 +18,7 @@
 | `corridor` | `SM_Window_Corridor` | 3.0 × 2.9 | 是 | 走廊、门厅、楼梯间的固定玻璃 |
 
 - 哪个窗洞打什么标签由 `Tools/Internal/Building/tag_layouts.py` 决定（规则见该目录 `README.md` 的“窗”）。露台、屋顶女儿墙上的缺口不打标签。
-- 模型由 `Tools/Internal/Props/fam_window.py` 生成，`import_props.py` 导入。窗网格开 Nanite；玻璃和家具的玻璃一样是抖动镂空（自己的主材质 `M_WindowGlass`，多了夜里房间亮灯时发光，见 `ForeverRoomLightFrameworkComponent.md`），不是真半透明：全城有几万扇窗，试过半透明玻璃加不开 Nanite，GPU 每帧多 5 毫秒（2026-12-18 实测 13.7→19.2 ms，改成现在这样后 14.7 ms）。
+- 模型由 `Tools/Internal/Props/fam_window.py` 生成，`import_props.py` 导入。窗网格开 Nanite；玻璃和家具的玻璃一样是抖动镂空（自己的主材质 `M_WindowGlass`，多了夜里房间亮灯时发光，见 `ForeverRoomLightFrameworkComponent.md`），不是真半透明：全城有几万扇窗，试过半透明玻璃加不开 Nanite，GPU 每帧多 5 毫秒（2026-12-18 实测 13.7→19.2 ms，改成现在这样后 14.7 ms）。抖动镂空在深度图里只挡三四成，所以材质里另有一条（2026-12-23）：正交视图、不是阴影通道、离相机 300 米以上这三条同时成立时整片不透明——只有天气组件从一千米外拍的"天空可见度"深度图满足，雪因此不会隔着玻璃飘进屋；太阳的影子（阴影通道）和 Lumen 的表面缓存（离得近）不受影响，见 `ForeverWeatherFrameworkComponent.md`。
 
 ## 已知限制
 

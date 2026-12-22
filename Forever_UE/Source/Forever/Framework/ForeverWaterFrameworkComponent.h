@@ -77,7 +77,15 @@ public:
 	// 由AForeverFrameworkActor在地形生成之后调用一次：建水面场、创建各级水面网格组件。map生命周期由调用方持有。
 	void GenerateWater(Map* inMap);
 
+	// 现在下雨的强度(0~1)，天气组件每帧给：写进MPC_Water的WaterRain，水面材质按它画雨点的涟漪。
+	void SetRain(float intensity) { rain = intensity; }
+
+	// 相机整个在水面以下(浪谷也没过它)。天气组件用：这时不画雨雪——它们是半透明的，会直接画在水面前面，看着像悬在水里。
+	bool IsCameraSubmerged() const { return bCameraSubmerged; }
+
 private:
+	float rain = 0.f;
+	bool bCameraSubmerged = false;
 	// 每帧：地形的各级中心或"最细画到第几级"变了就重建受影响的那几级网格。
 	void UpdateLod();
 	// 重建一级网格。pivots是各级中心(同地形)，finest是最细画的那一级。

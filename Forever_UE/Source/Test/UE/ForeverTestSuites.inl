@@ -980,7 +980,8 @@ void UForeverTestSubsystem::RunChangesSuite()
 	// ---- 玩家/世界 ----
 	Add("teleport_player", bCitizens, [&] { return new TeleportPlayerChange(Q(AddrB)); });
 	Add("change_control", bCitizens, [&] { return new ChangeControlChange(Q(NameB)); });
-	Add("change_weather", true, [] { return new ChangeWeatherChange(Q("rain")); });
+	Add("change_weather", true, [] { return new ChangeWeatherChange(Q("rain"), "0.5"); });
+	Add("change_wind", true, [] { return new ChangeWindChange("0.6"); });
 	Add("player_sleep", true, [] { return new PlayerSleepChange("0"); });
 	Add("satisfy_service", true, [] { return new SatisfyServiceChange("", "\"food\"", "0.01"); }); // 空target=玩家当前操控的市民
 	// ---- 武器/特效/音效(脚本统一的开火和爆炸，见weapon_script_unification) ----

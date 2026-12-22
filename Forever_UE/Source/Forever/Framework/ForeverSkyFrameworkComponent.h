@@ -38,10 +38,24 @@ public:
 	APostProcessVolume* GetPostProcessVolume() const { return postProcessVolume; }
 
 	// 天气对光照/雾的缩放，由UForeverWeatherFrameworkComponent每帧写入(已平滑)，晴天都是1，见.md。
-	void SetWeatherScales(float lightScale, float fogScale) {
+	// lightScale乘在太阳(月光)强度上，天空、云、环境光都跟着它；地面上的直射光另外被云影挡掉(见cloudShadowStrength)。
+	// sunVisibility(0~1)：太阳没被云挡住的比例，乘在太阳对体积雾的照亮上——地面的直射光被云影挡掉了，雾不跟着暗的话会比地面还亮，一片灰白。
+	// overcast(0~1)：阴的程度，天光按它往overcastSkyTint偏(见那里)。
+	void SetWeatherScales(float lightScale, float fogScale, float sunVisibility, float overcast) {
 		weatherLightScale = lightScale;
 		weatherFogScale = fogScale;
+		weatherSunVisibility = sunVisibility;
+		weatherOvercast = overcast;
 	}
+
+	// 云影有多实(0~1)：云把太阳挡住的地方，地面上的直射光被挡掉多少。1=完全按云的透光率，0=不挡。开局时写给太阳，见.cpp。
+	UPROPERTY(EditAnywhere, Category = "Sky")
+	float cloudShadowStrength = 1.f;
+
+	// 阴天时天光的校正色：直射光被云挡掉以后只剩天光，而实时捕获的天空偏蓝(云上面的蓝天和大气散射)，地面会发蓝；
+	// 真实的阴天光是中性的灰白。按阴的程度把天光往这个颜色偏，校正得轻(2026-12-23)：再重的话空旷处的雪会发黄。
+	UPROPERTY(EditAnywhere, Category = "Sky")
+	FLinearColor overcastSkyTint = FLinearColor(1.f, 0.94f, 0.86f);
 
 	// ---- 夜晚随游戏时间变暗 ----
 	// 下面所有"白天值/夜晚值"都按白天系数t(见.cpp DayFactor，0=深夜,1=白天)线性插值。数值按"月夜微亮"给，PIE里调。
@@ -168,6 +182,8 @@ private:
 
 	float weatherLightScale = 1.f;
 	float weatherFogScale = 1.f;
+	float weatherSunVisibility = 1.f;
+	float weatherOvercast = 0.f;
 
 	UPROPERTY()
 	TObjectPtr<ADirectionalLight> sunLight;

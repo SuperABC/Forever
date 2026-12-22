@@ -55,5 +55,5 @@
 ## 补充说明
 **摇摆权重用每棵树的根高度（2026-11-25）**：原来的苔藓树材质里权重是`saturate((顶点世界Z-树根Z)/TreeHeight)^p`。原来树根Z用的`Object Position`，在ISM上是整个组件包围盒的中心而不是每棵树的根，所以高海拔处(如贴合路面抬高的地形)的树根权重不为0、树根也跟着摇。现在每个树ISM设`NumCustomDataFloats=1`，`GenerateVegetation`/`AddTree`把树根世界Z(cm)写进自定义数据0，材质的Subtract的B改接`PerInstanceCustomData[0]`(脚本改的，原材质备份过)。苔藓树已经换成自制植物，现在的`M_Foliage`用顶点色B通道当摆动权重；`NumCustomDataFloats=1`和写树根Z的代码还在，材质是否还读它没核对。
 
-## 天气对风的影响
-`SetWindScale(strengthScale, speedScale)`由`UForeverWeatherFrameworkComponent`每帧写入：`WindStrength`写MPC时乘`strengthScale`，相位累加乘`speedScale`。`GetWindDirection()`给雨雪粒子借用风向。1=微风基准。
+## 风力
+`SetWindScale(strengthScale, speedScale)`由`UForeverWeatherFrameworkComponent`每帧写入(它把Core的风力`Player::GetWind()`换算成这两个倍数，见`ForeverWeatherFrameworkComponent.md`)：`WindStrength`写MPC时乘`strengthScale`，相位累加乘`speedScale`。`GetWindDirection()`给雨雪粒子借用风向。倍数1是上面那些`EditAnywhere`基准值。

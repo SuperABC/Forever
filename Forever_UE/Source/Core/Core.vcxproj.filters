@@ -141,6 +141,9 @@
     <ClCompile Include="player\weather.cpp">
       <Filter>player</Filter>
     </ClCompile>
+    <ClCompile Include="player\wind.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
     <ClCompile Include="player\music.cpp">
       <Filter>player</Filter>
     </ClCompile>
@@ -357,6 +360,9 @@
       <Filter>player</Filter>
     </ClInclude>
     <ClInclude Include="player\weather.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\wind.h">
       <Filter>player</Filter>
     </ClInclude>
     <ClInclude Include="player\music.h">

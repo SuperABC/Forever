@@ -67,7 +67,21 @@ void Player::Tick(float delta) {
 	pendingMilliseconds = exactMs - wholeMs;
 	int deltaMs = static_cast<int>(wholeMs);
 	time->AddMilliseconds(deltaMs);
-	weather.Tick(deltaMs, time->GetMonth());
+	TickWeather(deltaMs, time->GetMonth());
+}
+
+bool Player::SetWeather(const string& name, float intensity) {
+	const unsigned revision = weather.GetRevision();
+	if (!weather.Set(name, intensity)) return false;
+	if (weather.GetRevision() != revision) wind.Refresh(weather.GetIntensity());
+	return true;
+}
+
+void Player::TickWeather(long long deltaMs, int month) {
+	const unsigned revision = weather.GetRevision();
+	weather.Tick(deltaMs, month);
+	if (weather.GetRevision() != revision) wind.Refresh(weather.GetIntensity());
+	else wind.Tick(deltaMs, weather.GetIntensity());
 }
 
 Time* Player::GetTime() const {
@@ -334,11 +348,20 @@ bool Player::HasThrowableInHand(const string& type) const {
 }
 
 bool Player::ApplyChange(const Change* change, const ScriptContext& context) {
-	// 脚本强制换天气：名字非法时Weather自己打警告并忽略；合法则重置自动换天气的倒计时。
 	switch (change->GetKind()) {
+	// 脚本强制换天气：名字非法时Weather自己打警告并忽略；合法则重置自动换天气的倒计时。强度没写按0.5。
 	case ChangeKind::ChangeWeather: {
 		auto* changeWeather = static_cast<const ChangeWeatherChange*>(change);
-		weather.SetByName(ToString(EvaluateExpression(changeWeather->GetWeather(), context)));
+		const float intensity = changeWeather->GetIntensity().empty() ? 0.5f
+			: static_cast<float>(ToDouble(EvaluateExpression(changeWeather->GetIntensity(), context)));
+		SetWeather(ToString(EvaluateExpression(changeWeather->GetWeather(), context)), intensity);
+		return true;
+	}
+
+	// 脚本直接设风力：夹到0~1，重置自动变风的倒计时。
+	case ChangeKind::ChangeWind: {
+		auto* changeWind = static_cast<const ChangeWindChange*>(change);
+		wind.Set(static_cast<float>(ToDouble(EvaluateExpression(changeWind->GetIntensity(), context))));
 		return true;
 	}
 
@@ -745,9 +768,12 @@ void PlayerSaveCodec::Save(const Player& player, const Map& map, SaveArchive& ar
 		WriteAsset(entry.asset, w);
 	}
 
-	// 天气：当前类型+距下次自动换天气的剩余游戏毫秒。段尾后加的，更早的存档没有它。
+	// 天气：类型、强度、距下次自动换天气的剩余游戏毫秒；风：风力、距下次自动变风的剩余游戏毫秒。
 	w.U8(static_cast<uint8_t>(player.weather.type));
+	w.F32(player.weather.intensity);
 	w.F64(static_cast<double>(player.weather.remainingMs));
+	w.F32(player.wind.intensity);
+	w.F64(static_cast<double>(player.wind.remainingMs));
 
 	// 音乐音轨：轨道名、资产、声音类别、循环、暂停、进度(UE回写的实际进度)。段尾后加的，更早的存档没有它。
 	w.U32(static_cast<uint32_t>(player.music.tracks.size()));
@@ -853,13 +879,19 @@ Player* PlayerSaveCodec::Load(const SaveArchive& archive, Map& map, string& erro
 			}
 		}
 
-		// 天气。也是后加的，读到末尾就当没有(保持晴天+新抽的倒计时)；读档不触发weather_change。
+		// 天气和风。读到末尾就当没有(保持晴天、微风+新抽的倒计时)；读档不触发weather_change，风也不因此重抽。
 		if (!r.AtEnd()) {
 			uint8_t weatherType = r.U8();
-			double remaining = r.F64();
-			if (!r.Failed() && weatherType <= static_cast<uint8_t>(Weather::Type::HeavySnow)) {
+			float weatherIntensity = r.F32();
+			double weatherRemaining = r.F64();
+			float windIntensity = r.F32();
+			double windRemaining = r.F64();
+			if (!r.Failed() && weatherType <= static_cast<uint8_t>(Weather::Type::Snow)) {
 				player->weather.type = static_cast<Weather::Type>(weatherType);
-				player->weather.remainingMs = static_cast<long long>(remaining);
+				player->weather.intensity = std::clamp(weatherIntensity, 0.f, 1.f);
+				player->weather.remainingMs = static_cast<long long>(weatherRemaining);
+				player->wind.intensity = std::clamp(windIntensity, 0.f, 1.f);
+				player->wind.remainingMs = static_cast<long long>(windRemaining);
 			}
 		}
 

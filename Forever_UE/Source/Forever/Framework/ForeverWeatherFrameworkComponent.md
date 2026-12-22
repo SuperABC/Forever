@@ -2,69 +2,230 @@
 
 ## 职责
 
-天气的UE表现层。Core的`Weather`(`Player::GetWeather()`，见`Source/Core/player/weather.md`)只决定当前天气，这里把它
-翻译成云量、阳光/雾、树的风、雨雪粒子、地面湿润/积雪，并在天气变化时按现实时间平滑过渡。**组件自己不开Tick**，由
-`AForeverFrameworkActor::Tick`在`player->Tick`之后调用`UpdateWeather(dt, weather, playerIndoors)`(先广播
-`weather_change`事件，再调它，再调`vegetation->UpdateWind`——风的倍数由它先写入)。
+天气的UE表现层。Core的`Weather`(`Player::GetWeather()`，类型`cloudy`/`rain`/`snow`+强度，见`Source/Core/player/weather.md`)和
+`Wind`(`Player::GetWind()`，风力，见`wind.md`)只决定当前的天气和风，这里把它们翻译成云量、阳光/雾、树的风、雨雪粒子、水花、
+地面变湿/积水/积雪、闪电和雷声、雨雪风的环境音，并在变化时按现实时间平滑过渡。雪地上的脚印和车辙由`UForeverTrailFrameworkComponent`记，这里的雪地贴花读。
 
-## 7种天气的目标参数
+分两处更新：
+- **`UpdateWeather(dt, weather, wind)`**：由`AForeverFrameworkActor::Tick`在`player->Tick`之后调(先广播`weather_change`事件，再调它，再调
+  `vegetation->UpdateWind`——风的倍数由它先写入)。推进天气状态：各项参数向目标过渡、地面状态(潮湿/积水/积雪)涨落。
+- **组件自己的Tick**(`TG_PostUpdateWork`，排在相机更新之后，同水面组件)：跟着相机走的东西——遮挡图、水位图、地面贴花、粒子、环境音。
 
-`weatherParams`(`EditAnywhere`，下标=`Weather::Type`)，每种一组`FForeverWeatherParams`。构造函数里的默认值是**粗估，要在PIE里调**：
+资产都由`Tools/Internal/Weather`生成(`/Game/Asset/Effects/Weather`，材质里的算法见那里的README)，运行时`LoadObject`；缺了只警告一次，对应的效果跳过。
+无画面运行(`-nullrhi`)时不创建任何画面相关的东西。
 
-| 天气 | 云量/云密度 | 阳光× | 雾× | 风力×/风速× | 雨 | 雪 |
-|---|---|---|---|---|---|---|
-| 晴 | -0.4/0.008 | 1 | 1 | 1/1 | 0 | 0 |
-| 多云 | -0.2/0.008 | 1 | 1.2 | 1/1 | 0 | 0 |
-| 阴 | 0.6/0.02 | 0.35 | 2.5 | 1.6/1.2 | 0 | 0 |
-| 小雨 | 0.6/0.02 | 0.35 | 2.5 | 1.6/1.2 | 0.4 | 0 |
-| 大雨 | 1.0/0.03 | 0.18 | 5 | 3/1.5 | 1 | 0 |
-| 小雪 | -0.2/0.008 | 1 | 2.5 | 1/1 | 0 | 0.4 |
-| 大雪 | 0.6/0.02 | 0.30 | 5 | 3/1.5 | 0 | 1 |
+## 天气和风怎么换算成表现
 
-云量/云密度是引擎体积云材质自己的尺度(材质默认云量-0.2、密度0.008；云量越大越满，负数才是零散的云)，2026-12-17按截图定：晴=零星几朵云、太阳圆盘露着；
-多云=一朵朵积云、太阳时有时无；阴/雨=灰色云层盖满天。原来按0~1给的0.15/0.6相当于默认密度的75倍，晴天也铺满厚云，太阳圆盘被完全挡住。大雪的云改成和阴天一样(原来是多云的云，配0.3的阳光不协调)。
+Core给的四个0~1的量(`FWeatherState`，`current`是正在显示的值、向目标过渡)：
 
-规格对应：晴天微风(风倍数1=`UForeverVegetationFrameworkComponent`基准)；多云只加云；阴天云满、阳光变暗、风大一点；小雨/大雨=阴天+雨(大雨更暗风更大)；
-小雪/大雪=多云+雪(大雪变暗、风大)。雾倍数乘到天空组件的基准雾浓度上，晴天1=薄雾(基准不能为0，远处LOD靠它遮)。
+| 量 | 来源 | 决定什么 |
+|---|---|---|
+| `cloudiness` 云量 | `Weather::GetCloudiness()`：`cloudy`就是强度，`rain`/`snow`是0.5+0.5×强度 | 云、阳光、雾 |
+| `rain` 雨 | `rain`天气的强度，否则0 | 雨丝/雨幕/水花的多少、雨声、地面湿到和积水到什么程度、水面涟漪 |
+| `snow` 雪 | `snow`天气的强度，否则0 | 雪花/雪幕的多少、雪声、地面积雪积得多快 |
+| `wind` 风力 | `Wind::GetIntensity()` | 树的摆动、雨雪斜多少、风声 |
 
-## 平滑过渡
+**云量**按三个标定点分段线性(都是`EditAnywhere`)：
 
-当前参数`current`每帧按现实时间指数趋近目标(`transitionSeconds`，默认20秒走完约95%)，换天气不突变。**第一帧直接到位**(新开局/读档不从晴天慢慢变)。
+| 云量 | 云的铺满程度/密度(引擎材质的尺度) | 太阳强度× | 透过云的直射光 | 雾× | 看起来 |
+|---|---|---|---|---|---|
+| 0 | `clearCoverage`-0.4 / `clearDensity`0.008 | 1 | 1 | `clearFogScale`1 | 晴空，零星一两朵云 |
+| 0.5 | `fullCoverage`0.36 / `fullDensity`0.012 | `fullLightScale`1.3 | `fullSunVisibility`0.1 | `fullFogScale`1.6 | 云刚好铺满整个天空，亮的阴天，影子很淡 |
+| 1 | `thickCoverage`1.0 / `thickDensity`0.03 | `thickLightScale`0.65 | `thickSunVisibility`0.03 | `thickFogScale`3.5 | 厚厚的一层灰云，天很暗，没有影子 |
 
-## 光照/雾/风(借力已有组件)
+中间值：0.25大约半边天有云。**阴天的光照**(2026-12-23)：地面上的直射光不是靠调暗太阳，而是太阳开了**云影**(引擎按体积云算的云影图)，
+云把太阳挡住多少、地面的直射光就少多少，影子跟着变淡；"太阳强度×"乘在太阳上，决定云和天空被照得多亮——环境光(天光)是实时捕获天空得来的，
+所以它就是环境光的亮度：云刚铺满时比晴天还亮一点(整片天都是亮的云)，云再厚才暗下去。"透过云的直射光"是给不吃云影的东西用的估计值
+(雾里的阳光散射、雨雪粒子和水面的高光)。同一个机位正午测到的平均场景亮度(截图测试`shot`打的EV100，相对晴天)：
 
-- `UForeverSkyFrameworkComponent::SetWeatherScales(lightScale, fogScale)`：太阳强度和大气散射因子乘`lightScale`，环境光只吃一半，雾浓度乘`fogScale`。
-- `UForeverVegetationFrameworkComponent::SetWindScale(strengthScale, speedScale)`：风力/风速倍数，写进`MPC_Wind`，树的摆动跟着变，不需要改材质。
-- `EnsureWeatherGenerated`里用`FindComponentByClass`在同一个Actor上取这两个组件，缺了就跳过对应效果。
+| 云量 0.25 | 0.5 | 0.75 | 1.0 | 雨1.0 | 雪1.0(地面全白) |
+|---|---|---|---|---|---|
+| -1.3档 | -1.7档 | -2.6档 | -3.5档 | -3.1档 | -1.7档 |
 
-## 云
+铺满程度/密度是引擎体积云材质自己的尺度
+(材质默认-0.2/0.008；越大越满，负数才是零散的云)；`fullCoverage`是2026-12-22按截图标的：0.2还露着几块蓝天，0.45已经是没有纹理的一整片。
+雾倍数乘到天空组件的基准雾浓度上，1=薄雾(基准不能为0，远处LOD靠它遮)。
 
-关卡里有`AVolumetricCloud`就复用，没有就Spawn，材质用引擎自带`/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst`
-(`WEATHER_CLOUD_MATERIAL_PATH`)的`UMaterialInstanceDynamic`。驱动的标量参数是`cloudCoverageParameter`=`Cloud_GlobalCoverage`、
-`cloudDensityParameter`=`Cloud_GlobalDensity`。**参数名对不上时只警告一次并列出这个材质实际有的标量参数**，改这两个属性即可。数值尺度见上面"7种天气的目标参数"。
+**天很暗**(`IsDarkWeather()`)：正在显示的云量到`darkOnCloudiness`(0.75)以上算暗得要开灯，降回`darkOffCloudiness`(0.70)以下才算不暗(留一段免得在边界上反复开关)。
+FrameworkActor每帧把它传给路灯(`UpdateLamps`，车灯跟着路灯)和房间灯(`UpdateRoomLights`→Core的`RoomLights::Update`，置上给房间mod的"天黑了")。
 
-## 雨/雪粒子(Niagara)
+**风力**：树的风力倍数=`Lerp(calmWindStrength 0.4, stormWindStrength 4, wind^0.8)`，风速倍数=`Lerp(calmWindSpeed 0.8, stormWindSpeed 1.8, wind)`
+(倍数1是植被组件的基准)。微风(0.15)约1.2倍，中等风(0.5)约2.5倍。雨雪的水平速度也乘这个风力倍数。
 
-- 工程依赖：`Forever.uproject`启用`Niagara`插件、`Forever.Build.cs`加`Niagara`模块。
-- 雨/雪各一个`UNiagaraComponent`，资产`WEATHER_RAIN_SYSTEM_PATH`=`/Game/Asset/Effects/Weather/NS_Rain`、`WEATHER_SNOW_SYSTEM_PATH`=`/Game/Asset/Effects/Weather/NS_Snow`。
-  **需要在编辑器里做**，并暴露两个用户参数：`User.Intensity`(float，0~1)和`User.Wind`(vector3，cm/s，水平风速)。资产不存在只警告一次，对应的雨/雪就不显示，不影响别的。
-- 每帧把组件移到玩家相机位置(Niagara里的发射范围要围着原点)，强度<=0.01就`Deactivate`省性能。
-- **室内不下雨雪**：玩家在室内(`Player::GetCurrentRoom()!=nullptr`，由FrameworkActor算出传入)时`outdoorFactor`在`indoorFadeSeconds`(1.5秒)内趋近0，出门再回来。
-- 风向借用树的风向(`GetWindDirection`)，水平风速=`precipitationWindSpeed`(150 cm/s)×风力倍数。
+## 过渡
 
-## 地面湿润/积雪贴花
+`current`的四个量每帧按现实时间指数趋近目标(`transitionSeconds`，默认20秒走完约95%)，差得很少了就直接等于目标
+(否则阳光/雾每帧都在变一点点，大气和全局光照得每帧重算)。
 
-`UpdateGround`：一个`UDecalComponent`(挂在Framework Actor根上，`RF_Transient`)跟随相机，水平按`decalRadius/100`格子对齐(镜头小幅移动不用每帧重投影)，pitch=-90朝下投影，
-盒子半径`decalRadius`(15000cm)、半高`decalHalfHeight`。
-- 材质`WEATHER_GROUND_DECAL_PATH`=`/Game/Asset/Effects/Weather/M_WeatherGround`(**需要在编辑器里做**)：Deferred Decal，标量参数`Wetness`/`SnowCover`(0~1)。缺失只警告一次，地面效果整体跳过。
-- `wetness`/`snowCover`向当前雨/雪强度匀速靠拢，积累快消退慢(`wetSeconds`30/`drySeconds`120/`snowSeconds`60/`meltSeconds`180，现实秒)，雨停后地面还湿一阵；**不受室内影响**；都≈0时贴花隐藏。
-- 材质要自己限制只盖朝上的面(法线Z)，雨=压低粗糙度+变暗，雪=白色覆盖。
+**直接到位**：`UpdateWeather`隔了几帧没被调(刚开局/读档，或者跳了一段时间——跳时间期间FrameworkActor不调它)时，各项参数和地面状态
+直接取当前天气该有的值，不从上一个状态慢慢过渡。所以开局脚本里的`change_weather`一进游戏就是完整的效果，睡一觉醒来雪也已经积好了。
+
+## 光照/雾/风/云(借力已有组件)
+
+- `UForeverSkyFrameworkComponent::SetWeatherScales(lightScale, fogScale, sunVisibility, overcast)`：太阳(月光)强度和补光乘`lightScale`，雾浓度乘`fogScale`，
+  太阳在雾里的散射乘`sunVisibility`(不然云影下的雾比地面还亮)，天光按`overcast`(云量0.25→1平滑到1)往暖色校一点(阴天的天光偏蓝)。云影在天空组件里开，见它的.md。
+- `UForeverVegetationFrameworkComponent::SetWindScale(strengthScale, speedScale)`：风力/风速倍数(由Core的风力换算，见上)，写进`MPC_Wind`，树的摆动跟着变。
+- `UForeverWaterFrameworkComponent::SetRain(rain)`：雨的强度，水面组件写进`MPC_Water`，水面材质按它画雨点的涟漪(水面材质引用的参数集已经满了，读不了`MPC_Weather`)。
+  反过来读它的`IsCameraSubmerged()`：相机整个在水下时雨雪粒子全部隐藏(半透明的粒子会直接画在水面前面，看着像悬在水里)。
+- 云：关卡里有`AVolumetricCloud`就复用，没有就Spawn，材质用引擎自带`/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst`的动态实例，
+  驱动标量参数`cloudCoverageParameter`=`Cloud_GlobalCoverage`、`cloudDensityParameter`=`Cloud_GlobalDensity`。参数名对不上时只警告一次并列出这个材质实际有的标量参数。
+
+## 地面状态
+
+三个0~1的量，写进参数集`MPC_Weather`(任何材质都能读)：
+
+| 状态 | 怎么变 | 快慢(现实秒) |
+|---|---|---|
+| `wetness` 潮湿 | 向`clamp(雨×5)`匀速靠拢：雨强0.2以上就全湿，毛毛雨湿得少一点 | 涨`wetSeconds`20 / 退`drySeconds`150 |
+| `puddle` 积水 | 向雨的强度匀速靠拢 | 涨`puddleSeconds`75 / 退`drainSeconds`300 |
+| `snowCover` 积雪 | **只看下了多久**：下雪时每秒涨`max(雪,0.05)/snowSeconds`，不封顶地涨到1；不下了每秒退`1/meltSeconds` | `snowSeconds`100(大雪从0积满) / `meltSeconds`240 |
+
+- 积水和雨的强度是一一对应的(材质里水位=0.84×`puddle`)：0.25约一成的平地有水坑，0.5约三分之一，0.75约四分之三，1.0约95%——最大的雨地面几乎全是水。
+- 积雪：雪的强度只决定积得多快，小雪(0.3)约5分半积满，大雪(1.0)100秒；时间够长都能积满。0.5约四分之三的地面是白的，1.0全盖住。
+- 这些状态不进存档。**直接到位**时(见上)潮湿和积水取目标值，积雪在下雪时直接取1(当作已经下了很久)、不下雪取0。
+
+## 遮挡图
+
+雨雪落不到屋里、桥下、树下，地面效果也不该出现在那些地方。办法是一张**遮挡图**：一个朝正下方看的正交`USceneCaptureComponent2D`
+(在相机上方`occlusionCameraHeight`=1000米)拍场景深度，存进单通道浮点渲染目标(`occlusionSize`=204.8米见方，`occlusionResolution`=2048，一个像素10厘米)，
+记下每个位置"从天上往下看到的第一个面"的高度。粒子低于这个面就不画，水花的落点高度直接取它，地面贴花只画在贴着这个面的像素上。
+它只知道每个位置最高的那个面在哪，不知道墙在哪、顶棚下面是不是敞着的：雨雪粒子只用它；地面的湿/积水/积雪另外再看天空可见度(下一节)。
+
+- 只在需要时手动拍(`UpdateOcclusion`)：相机离上次的中心超过`occlusionMoveDistance`(8米)，或者过了`occlusionInterval`(3秒，周围的楼和树是陆续加载出来的)。
+  晴天且地面干透时不拍。触发后遮挡图和四张天空可见度图排进`captureQueue`，**一帧只拍一张**(先遮挡图)：站着不动平均每秒不到2次拍摄，开快车时最多每帧1次。
+- 中心对齐到16个像素的整数倍(重拍前后像素格子在世界里不动)，坐标是整数厘米(材质里和大世界坐标相减不丢精度)。
+- 画面的右=世界+X、下=世界+Y：贴图坐标=(世界坐标-中心)/边长+0.5。
+- 只拍不透明物体的深度：光照、阴影、后处理、半透明、贴花、雾都关掉。
+- **会动的东西不拍进去**：骨骼网格(显示标志关掉)、所有Pawn(车、人)、停着的车的替身(`HiddenActors`)。遮挡图隔一阵才重拍，拍进去的话它们开走之后
+  原地会留下一块"影子"。代价是车和人身上没有湿/雪的效果，雨也会穿过车身——所以另有一条：
+  玩家坐着的载具，包围盒里不画雨雪(`UpdateParticles`里把各网格组件的包围盒在车身坐标系里合起来传给粒子材质)。
+  地面贴花怎么认出它们(2026-12-23 改)：像素比附近8个遮挡图像素记的顶面**都**高出一截(14厘米起，36厘米全算)就是没拍进遮挡图的活动物体，不画。
+  只看"离顶面多远"不够——那个容差是按表面的陡峭程度放宽的(山坡上相邻像素记的高度本来就差一截)，人腿、车身侧面这些陡的面会被放进来，小腿上就挂一层雪。
+  头上另有东西时(人站在树下、路灯横臂下、顶棚边上)光看遮挡图分不出"棚下的人"和"棚下的一面墙"，再看四张天空可见度图：拍进了图的东西，
+  图上它那个位置记的深度不会比它自己远；周围4个像素记的面都比它远出一截(余量+14厘米起)就是"浮"在图前面、没被拍进去，同样不画。
+
+**粒子查遮挡图时留的余量**(2026-12-22，修"建筑里漏雨雪")：
+- 一个粒子不只查自己那一个点：前后左右各隔`shelterMargin`(60厘米)再查一个点，取最高的顶面。屋檐、墙根、门窗洞外面这一圈不下雨雪。
+- 远层的一片雨幕/雪幕有两三米宽，左右两边再各查两个点。原来只查中心：中心落在旁边矮一截的屋顶或室外时，半片雨幕会横着穿墙伸进旁边更高的屋子里。
+- 粒子的四边形整个都得在顶面以上：斜雨丝按下边较低的那个角截断(有风时四边形是歪的，远层能低出半米)，雪花按四边形最低的角淡出，
+  水花只画落点以上的部分。原来按中线/中心算，屋顶只有一层薄板的房间(顶层、单层的大厅)里能看到它们从天花板下面露出一小截。
+
+**水位图**(`UpdateWaterLevels`)：相机周围128×128个地形格，每格存4个角"浪尖能到的高度"(`ForeverWater::CornerLevel`+`CornerAmplitude`×浪幅，没水的格是-1e9)，
+相机离图中心超过四分之一张图才重填。地面贴花用它跳过水面以下和浪刷得到的岸边，水花用它跳过落在水面上的(水面材质自己画雨点的涟漪，
+见`Tools/Internal/WaterMaterial`)。用浪尖而不是基准水位，是因为遮挡图会把水面连同那一刻的浪拍进去。
+
+## 天空可见度(2026-12-23)
+
+遮挡图只能回答"头顶有没有东西"，地面效果按它算的话树冠、顶棚正下方齐刷刷地没有雪。雨雪是斜着飘下来的，所以再从**四个斜方向**
+(相机看的方向离竖直40度，方位角22.5/112.5/202.5/292.5度，`WeatherSkyDirection`)各拍一张正交场景深度(`skySize`=153.6米见方，`skyResolution`=1536，
+一个像素10厘米——比墙薄，20厘米一个像素时墙根会漏一条雪；相机沿斜方向退`skyCameraDistance`=1000米)。头上有遮挡的地面像素看这四个方向有几个能通到天上：
+
+- 两个以上=完全露天，一个=三分之二，零个=没有。小树冠下四面都通，照样铺满；顶棚下靠外的一段只有朝外的一两个方向通；屋里四面是墙，都不通。
+- 四个方向能伸进去的距离不一样(约0.3倍和0.8倍顶棚高度)：3米高的棚约1米内铺满、到2.3米变薄。
+- 半露天的地方按"积得少"算(积雪的阈值变高、雪变稀，积水的水位变低)，不是整片变透明。
+- **和遮挡图那一份相加**：取样的8个遮挡图像素里"贴着顶面"的占多少就直接露天多少，"头上有东西"的那一份再乘天空可见度。顶棚的边上、路灯横臂和树枝这类细东西下面
+  两种像素各占一些，加起来才完整；2026-12-23 以前取的是两者里大的那个，这些地方平白掉到一半，地上隔一段就有一条雪变薄的带子。
+- **柔化(2026-12-23)**：有雪和没雪之间是一段渐变，不是一条线。每个方向在像素所在的面上、周围一个半径以内取4个点(转着圈由近到远)，看其中通的比例；
+  半径=0.15×头上的东西有多高，限制在30~60厘米。4个点转的角度每个像素、每一帧都不一样(`InterleavedGradientNoise`)，单帧是细颗粒，画面的时间抗锯齿把它平均成平滑的渐变。
+  **通的比例过半才开始算露天**(0.5→0，1→1)：渐变只长在"通"的那一侧，雪线往外退一个半径。直接取平均不行——紧贴外墙内侧的地面周围有小半个圆在墙外，
+  雪会隔着墙沿墙根渗进屋；过半的规则下墙里面的点到不了一半。取样点另外沿斜方向往里收18厘米，深度比较的余量按表面和拍摄方向的夹角放宽。
+- 只对头上有遮挡、离相机65米内的像素算(50米外渐出)。雨雪粒子不看它(仍用遮挡图+余量)。
+- 每张图拍的时刻不同，各记各的相机位置(`skyCameraLocations`)，在画面平面里对齐到16个像素。四张都拍过(`bSkyValid`)才启用。
+- **拍骨骼网格**(和遮挡图不同)：门是骨骼网格，关着的门得挡住；车和人仍靠`HiddenActors`排除。没有门的敞口(摊位、车库入口、打碎的窗)雪会飘进去一截。
+- **窗玻璃**是抖动镂空的材质，在深度图里只挡三四成。`M_WindowGlass`(`Tools/Internal/Props/import_props.py`)里加了一条：正交视图、不是阴影通道、
+  离相机300米以上这三个条件同时成立时整片不透明——正好是这里的拍摄；太阳的阴影(阴影通道)和Lumen的表面缓存(离得近)不受影响。
+- `Forever.WeatherInfo`会把相机那个点在四张图上通不通打出来。
+
+**地形图**(`BuildTerrainMap`，开局建一次)：整张地图一个格点一个像素的浮点贴图，R=高度、GB=按前后左右各一格算的平滑法线。地面贴花拿不到材质法线，
+用的是从深度重建的(一个三角形一个朝向)；没细化的地形10米一格、两个大三角形，"太陡挂不住雪"按它算的话盖上雪后一个个面清清楚楚。
+贴花里用同一条对角线规则(同`Map::SampleHeight`)算出像素位置的地形高度，对得上(近处60厘米内，每远100米再放宽4米——远处是低精度的地形网格)就认定是地形，
+法线换成4个格点插值的平滑法线；楼、路、细化过的地形照旧用深度法线。256的地图约1MB，1024的约17MB。
+
+## 地面贴花
+
+三个`UDecalComponent`(颜色、法线、粗糙度各一个，三个通道要的不透明度不一样)，盒子跟着相机走、pitch=-90朝下投影，水平半径`decalRadius`(4公里)、垂直半高`decalHalfHeight`(1.5公里)。
+贴花按屏幕像素算，盒子多大不影响开销，所以直接盖到看得见的最远处(站在高处也看不到雪的边界)；遮挡图范围以外的地方不做遮挡判断。
+`SortOrder`=100盖在别的贴花上面。地面三个状态都≈0时隐藏。材质里的算法见`Tools/Internal/Weather/README.md`。
+
+## 粒子
+
+五层，都是普通的`UStaticMeshComponent`，每帧挪到相机位置，位置全由材质在顶点阶段算：
+
+| 层 | 网格 | 材质 | 内容 |
+|---|---|---|---|
+| 近雨 | 近层(3万个，20米盒子) | `M_WeatherRain` | 一根根雨丝 |
+| 远雨 | 远层(1.2万个，70米盒子) | `M_WeatherRain`+雨幕贴图 | 一个粒子是一小片雨幕，近层范围内不画 |
+| 水花 | 水花(9千个，32米盒子) | `M_WeatherSplash` | 落点高度取遮挡图，循环播放序列帧，每轮换位置；离相机十来米就淡掉 |
+| 近雪 | 近层(和近雨同一份网格) | `M_WeatherSnow` | 一片片雪花，带飘动、自转、贴近镜头虚化 |
+| 远雪 | 远层(和远雨同一份) | `M_WeatherSnow`+雪幕贴图 | 一个粒子是一小片雪幕 |
+
+- **网格**(`BuildParticleMesh`)开局时用`FMeshDescription`现拼成临时的`UStaticMesh`(快速构建：原样拷进顶点缓冲，不合并顶点、不剔除零面积三角形)：
+  每个四边形的4个顶点都在盒子里同一个随机点上，UV0=角，UV1/UV2=4个随机数(全精度)。雨和雪共用网格，显存里只有三份。
+- **每帧写给材质的**(`UpdateParticles`)：盒子边长、强度(显示多少比例的粒子)、累计下落位移(按速度逐帧累加，风变了粒子不会跳；除以盒子边长后对16取模)、
+  相机位置在盒子里的小数部分、遮挡图相对相机的位置、载具包围盒。所有坐标都相对相机，不碰大世界坐标。
+- **雨丝的方向和长度**按雨相对**观察目标(玩家操控的人或车)**的速度算(速度×`rainStreakSeconds`，相当于快门时间)：车开得快时雨丝会迎面斜过来。
+  速度用观察目标位置的差分(平滑过，换目标和瞬移那一帧不算)。不用相机位置：第三人称相机在4米长的摇臂上绕人转，转视角时相机自己的切向速度(每秒十来米)
+  比雨的下落速度还大，雨丝方向会跟着视角乱变(2026-12-23修)。
+- 风向借用树的风向(`GetWindDirection`)，水平风速=`precipitationWindSpeed`(150 cm/s)×风力倍数；下落速度`rainFallSpeed`/`snowFallSpeed`。
+- 强度≈0的那几层隐藏；相机整个在水下时全部隐藏。数量、大小、不透明度都是属性(改数量/盒子要重开一局)。
+
+## 闪电和雷声(2026-12-23)
+
+纯表现，不进Core、没有脚本事件。雨的强度超过`lightningStartRain`(0.5)才有：刚过门槛平均`lightningSlowInterval`(45秒)一道，雨最大时`lightningFastInterval`(7秒)一道，
+间隔按指数分布随机(夹在0.3~2.5倍均值之间)。每道随机一个方位，距离在`lightningNearDistance`(600米)~`lightningFarDistance`(7公里)之间按面积均匀取(远的多)。
+
+- **闪光**：一盏方向光(`lightningLight`)，设成1号大气光(0号是太阳/月亮)，所以云层和场景都被它照亮。**不投影**(用户定：屋里也跟着亮一下，觉得效果差再改)。
+  平时不显示(1号大气光一存在，云的着色就多算一盏灯)，雨大到会打闪时才显示、强度0，闪的那零点几秒给亮度：2~4下脉冲，每下瞬间亮起、约45毫秒衰减。
+  光从落点那边斜上方照过来(近的仰角大)。
+- **亮度按当前曝光定**，不是固定的照度：一公里外的一道把一块中灰的表面照到"当前曝光下的白"的`lightningFlash`(1.5)倍，再按距离的1.5次方衰减(夹在0.03~3倍)。
+  曝光系数用一个视图扩展(`FForeverWeatherExposureProbe`)读引擎自动曝光上一帧的结果，只在不打闪时记。固定照度的话白天的暴雨里要几万lux才看得出来，
+  同样的数夜里和屋里会整屏刷白。实测：白天暴雨3公里外的一道约3500 lux(+0.4档)，0.8公里约2.8万lux(+1.4档)；夜里1公里的一道只有75 lux，但夜景被照得像阴天的傍晚(+4档)。
+- **闪电本体**：一块立着的面片(引擎的平面网格+`M_WeatherLightning`，不透光叠加)，从落点的地面(`Map::SampleHeight`)到`lightningBoltHeight`(4.5公里)高，
+  宽是高的四分之一，垂直于"相机到落点"的方向；贴图里4条带分叉的闪电随机挑一条、随机左右翻转，顶端渐隐进云里。亮度`lightningBoltBrightness`(25)同样是
+  "当前曝光下的白"的倍数(材质里除以曝光系数)，和闪光同步闪，远的暗一些。
+- **雷声**：四条合成的单声道音效(`/Game/Asset/Sound/thunder_near_1/2`带炸裂声，`thunder_far_1/2`只有滚雷；`Tools/Internal/SoundGen/soundgen.py`)。
+  按距离÷340米/秒延迟播放，1.5公里内用近的两条；越远越小(0.6公里约1.1，3公里0.4，再远0.2)，音调随机±8%，再乘`thunderVolume`；头顶有遮挡时和雨声一样变闷变小。
+- `Forever.Lightning [公里] [偏右多少度]`手动打一道；`lightningDebugHold`>0时手动打的那道亮着不灭这么多秒(截图用)。
+
+## 脚印和车辙(读痕迹图)
+
+`UForeverTrailFrameworkComponent`(见它的.md)把相机周围谁在哪压过地面记进一张按世界坐标回绕的贴图。这里每帧：
+- 把它的四级贴图设到地面贴花上(`TrailMap0`~`TrailMap3`)，最细一级的边长、分辨率、级数、窗口留边写进`MPC_Weather`的`TrailInfo`，各级的窗口中心写进`TrailCenter0`~`TrailCenter3`；
+- 定它的保留时间(`SetLifetime`)：下着雪时雪越大压痕填平得越快(雪强0→1对应600→90秒)，不下了900秒。
+
+贴花里有积雪、高度对得上(±45厘米，桥上桥下、楼上屋顶靠这个区分)的像素：压实的雪发暗发蓝、透出一点底下的地面(路面上的车辙发黑)、法线往坑里歪、
+细颗粒被压平、坑沿外面一圈略亮；雪薄的地方直接露出地面。
+
+## 环境音
+
+四个不带方位的循环音(`UAudioComponent`，双声道原样放)，资产在`/Game/Asset/Sound/weather_*`，由`Tools/Internal/SoundGen/soundgen.py`合成、
+`Tools/Internal/import_sounds.py`导入，走项目默认的"世界声音"分类，受设置里的音量控制：
+
+| 声音 | 多响 |
+|---|---|
+| 小雨 `weather_rain_light` | 雨强0→0.35渐入，雨再大就让位给大雨(留四分之一) |
+| 大雨 `weather_rain_heavy` | 雨强0.35→1渐入 |
+| 风 `weather_wind` | (风力-0.15)/0.6：微风(0.15)以下没有声音，中等风(0.5)约六成，0.75以上最响；风越大声调越高 |
+| 雪 `weather_snow` | 雪强0→0.6渐入(下雪本来就很安静，只有一层发闷的底噪和雪粒落下的沙沙声) |
+
+再各乘`rainVolume`/`windVolume`/`snowVolume`。**头顶有遮挡时变闷变小**：每0.2秒从相机朝上打一条Visibility射线(楼板、屋顶、车顶、桥)，
+挡住了就在0.6秒内把音量乘到`shelteredVolume`(0.4)、低通滤到`shelteredLowPass`(1100Hz)。音量到0的循环音停掉，不占声道。
 
 ## 控制台命令
 
-`Forever.SetWeather <name>`(PIE里测试)：对第一个有`Player`的`AForeverFrameworkActor`走和脚本`change_weather`同一条路`Weather::SetByName`(会重置自动换天气的倒计时)，名字非法时提示可选值。
+- `Forever.SetWeather <cloudy|rain|snow> [强度]`：对第一个有`Player`的`AForeverFrameworkActor`走和脚本`change_weather`同一条路`Player::SetWeather`
+  (重置自动换天气的倒计时，风也按新天气重抽)；强度不写按0.5，名字非法时提示。
+- `Forever.SetWind <风力>`：同脚本的`change_wind`(`Wind::Set`)。
+- `Forever.WeatherInfo`：当前云量/雨/雪/风力、是不是"天很暗"、观察目标的速度、地面状态、遮挡图中心，和相机正下方那个像素读出来的顶面高度、
+  相机那个点在四张天空可见度图上通不通，写进日志。
+- `Forever.WeatherTune <属性名> <数值>`：运行中改本组件的一个float/int属性，调效果用，不存盘。
+- `Forever.Lightning [公里] [偏右多少度]`：打一道闪电。不写距离就随机；第二个数是落点在镜头正前方偏右多少度(0=正前方)，不写就随机方位。
+- `Forever.WeatherDump <目录>`：把遮挡图和四张天空可见度图存成灰度PNG，查"这里为什么有/没有雪"用。
+- `debugView`属性设1(`Forever.WeatherTune debugView 1`)：地面贴花直接输出(露天程度, 坡度够不够平, 是不是地形)三个量，查同样的问题。
 
 ## 依赖关系
 
-- 依赖：`player/player.h`+`player/weather.h`(Core)、`ForeverSkyFrameworkComponent`、`ForeverVegetationFrameworkComponent`、Niagara、`AVolumetricCloud`。
+- 依赖：`map/map.h`(地形图、闪电落点的地面高度)、`player/player.h`+`player/weather.h`+`player/wind.h`(Core)、`ForeverSkyFrameworkComponent`、`ForeverVegetationFrameworkComponent`、`ForeverWaterFrameworkComponent`、
+  `ForeverTrailFrameworkComponent`(痕迹图)、`Water/WaterQuery.h`(水位)、
+  `Element/VehicleElement.h`+`ParkedVehicleProxy.h`(遮挡图不拍车、玩家载具的包围盒)、`AVolumetricCloud`、引擎模块`MeshDescription`/`StaticMeshDescription`。
 - 被谁依赖：`AForeverFrameworkActor`(`weatherFramework`成员，`Tick`里调用)。

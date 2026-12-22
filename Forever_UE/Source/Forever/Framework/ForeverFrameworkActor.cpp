@@ -43,6 +43,7 @@
 #include "Element/AssetElement.h"
 #include "Element/DoorElement.h"
 #include "Framework/ForeverWeatherFrameworkComponent.h"
+#include "Framework/ForeverTrailFrameworkComponent.h"
 #include "Framework/ForeverMusicFrameworkComponent.h"
 #include "Framework/ForeverDeathFrameworkComponent.h"
 #include "Framework/ForeverZoneFrameworkComponent.h"
@@ -113,6 +114,7 @@ AForeverFrameworkActor::AForeverFrameworkActor()
 	vegetationFramework = CreateDefaultSubobject<UForeverVegetationFrameworkComponent>(TEXT("VegetationFramework"));
 	lampFramework = CreateDefaultSubobject<UForeverLampFrameworkComponent>(TEXT("LampFramework"));
 	weatherFramework = CreateDefaultSubobject<UForeverWeatherFrameworkComponent>(TEXT("WeatherFramework"));
+	trailFramework = CreateDefaultSubobject<UForeverTrailFrameworkComponent>(TEXT("TrailFramework"));
 	musicFramework = CreateDefaultSubobject<UForeverMusicFrameworkComponent>(TEXT("MusicFramework"));
 	deathFramework = CreateDefaultSubobject<UForeverDeathFrameworkComponent>(TEXT("DeathFramework"));
 	zoneFramework = CreateDefaultSubobject<UForeverZoneFrameworkComponent>(TEXT("ZoneFramework"));
@@ -1383,17 +1385,17 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 
 	// 天气:先把"变了"广播成weather_change事件，再翻译成表现。必须在UpdateWind之前，风的倍数由它写入。
 	if (player->GetWeather().ConsumeChanged() && storyFramework) {
-		storyFramework->BroadcastWeatherChange(player->GetWeather().GetName());
+		storyFramework->BroadcastWeatherChange(player->GetWeather().GetName(), player->GetWeather().GetIntensity());
 	}
-	if (weatherFramework) weatherFramework->UpdateWeather(DeltaTime, player->GetWeather(),
-		player->GetCurrentRoom() && !player->GetCurrentRoom()->IsOpenAir()); // 屋顶、露台这类露天房间照样淋雨
+	if (weatherFramework) weatherFramework->UpdateWeather(DeltaTime, player->GetWeather(), player->GetWind());
 	if (vegetationFramework) {
 		vegetationFramework->UpdateWind(DeltaTime);
 		vegetationFramework->UpdateTreeShadows(DeltaTime);
 	}
-	// 路灯昼夜开关：只在亮度目标变化时才推给各盏灯。
-	if (lampFramework) lampFramework->UpdateLamps(*player->GetTime(), latitude, DeltaTime);
-	if (roomLightFramework) roomLightFramework->UpdateRoomLights(map, *player->GetTime(), latitude, GetPlayerCitizen(), player->GetCurrentRoom(), DeltaTime);
+	// 路灯昼夜开关：只在亮度目标变化时才推给各盏灯。白天但天很暗(云很厚、下大雨大雪)时和夜里一样开灯，房间灯同理。
+	const bool darkWeather = weatherFramework && weatherFramework->IsDarkWeather();
+	if (lampFramework) lampFramework->UpdateLamps(*player->GetTime(), latitude, darkWeather, DeltaTime);
+	if (roomLightFramework) roomLightFramework->UpdateRoomLights(map, *player->GetTime(), latitude, darkWeather, GetPlayerCitizen(), player->GetCurrentRoom(), DeltaTime);
 
 	// Job/Organization各自独立的DailyPlan/ExecNode调度(见populace.md/society.md"两套独立timer")。
 	// Change*的所有权在产出它们的JobMod/OrganizationMod上，这里只读使用。
@@ -1652,11 +1654,11 @@ void AForeverFrameworkActor::RunTimeSkipBudget()
 		const double stepSeconds = player->GetTime()->DifferenceInSeconds(next);
 		player->SetTime(next);                       // SetTime记下旧的日，CrossDay()据此判断这一步是否跨了0点
 		const bool crossedDay = player->CrossDay();
-		player->GetWeather().Tick(static_cast<long long>(stepSeconds * 1000.0), next.GetMonth());
+		player->TickWeather(static_cast<long long>(stepSeconds * 1000.0), next.GetMonth());
 
 		if (storyFramework) storyFramework->UpdateSystemTime();
 		if (player->GetWeather().ConsumeChanged() && storyFramework) {
-			storyFramework->BroadcastWeatherChange(player->GetWeather().GetName());
+			storyFramework->BroadcastWeatherChange(player->GetWeather().GetName(), player->GetWeather().GetIntensity());
 		}
 
 		double phaseBegin = FPlatformTime::Seconds();

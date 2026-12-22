@@ -5,6 +5,7 @@
 #include "player/asset.h"
 #include "player/asset_factory.h"
 #include "player/weather.h"
+#include "player/wind.h"
 #include "player/music.h"
 #include "player/sms.h"
 #include "player/settings.h"
@@ -41,7 +42,7 @@ public:
 	// @delta: 本帧时长（秒）
 	void Tick(float delta);
 
-	// 和其余域同一个约定：返回这个Change是不是本域认识的类型。目前认识change_weather和
+	// 和其余域同一个约定：返回这个Change是不是本域认识的类型。目前认识change_weather、change_wind和
 	// 玩家身上/地上资产的add_option/remove_option。
 	bool ApplyChange(const Change* change, const ScriptContext& context);
 
@@ -64,6 +65,19 @@ public:
 	// UE层每帧用ConsumeChanged()取变化、广播weather_change事件，见weather.md。
 	Weather& GetWeather() { return weather; }
 	const Weather& GetWeather() const { return weather; }
+
+	// 全局风力：有自己的倒计时(比天气快一倍)，天气一变也跟着重抽；change_wind在ApplyChange里处理，见wind.md。
+	Wind& GetWind() { return wind; }
+	const Wind& GetWind() const { return wind; }
+
+	// 强制换天气(change_weather和UE的控制台命令共用)：名字合法才生效并重置自动换天气的倒计时，天气真的变了风也马上按新天气重抽。
+	// @name: cloudy/rain/snow  @intensity: 强度，夹到0~1。名字不合法返回false(Weather自己打警告)。
+	bool SetWeather(const std::string& name, float intensity);
+
+	// 天气和风各推进deltaMs游戏毫秒：天气这一步变了，风马上按新天气重抽，否则风走自己的倒计时。
+	// Tick里按帧调；UE跳时间时时钟是直接设的(SetTime)，由它按每一步的时长调这个。
+	// @month: 当前游戏月份(1-12)
+	void TickWeather(long long deltaMs, int month);
 
 	// 音乐音轨(按轨道名独立)：Post "music track"请求和music change都改它，UE层每帧对照着播并回写进度，见music.md。随存档。
 	MusicTracks& GetMusic() { return music; }
@@ -239,8 +253,9 @@ private:
 	// Tick里还没凑够1毫秒的零头(毫秒)，累加到下一帧；时钟只走整毫秒。不进存档(不到1毫秒)。
 	double pendingMilliseconds = 0.0;
 
-	// 天气(默认晴天，自动换天气的倒计时在Weather自己里面)
+	// 天气(默认晴天，自动换天气的倒计时在Weather自己里面)和风力
 	Weather weather;
+	Wind wind;
 	MusicTracks music;
 	SmsStore sms;
 	NavigationTarget navigation;

@@ -83,7 +83,7 @@
   3. 叶片抖：只有叶片，每片一个相位，快而小。
   阵风让强弱随时间变，并沿风向一波一波扫过去。之前两种做法不行的原因：按顶点位置算相位，同一根枝被扯散；整棵树同一个动作，内部没有相对运动。
 - **顶点上的风摆数据**(`treelib.py` 记在顶点上，`make_props.py` 的 `tree_data` 写出去)：顶点色 G=枝权重(沿枝走 7 米=1)、B=垂条权重(垂 4 米=1)、A=枝相位，R 仍是遮蔽；第二套 UV=(叶权重, 叶相位)。
-- **重新生成**：`make_props.py <输出目录> --family fam_tree`，再设 `PROPS_DIR` 跑 `import_props.py`。注意导入脚本每次都会顺带重建载具合并材质 `M_VehiclePacked`(2026-12-19 那次它的三张贴图数组保存报“无效负载”，我把 `M_VehiclePacked` 用 git 还原了)；只导树可以设 `PROPS_PART=materials,meshes` 跳过主材质那一步。
+- **重新生成**：`make_props.py <输出目录> --family fam_tree`，再设 `PROPS_DIR` 跑 `import_props.py`。注意导入脚本每次都会顺带重建载具合并材质 `M_VehiclePacked`(2026-12-19 那次它的三张贴图数组保存报“无效负载”，我把 `M_VehiclePacked` 用 git 还原了)；只导树可以设 `PROPS_PART=materials,meshes` 跳过主材质那一步。反过来只重建某几个主材质：`PROPS_PART=masters` 加 `PROPS_REBUILD_MASTERS=M_WindowGlass`(逗号分隔)，这时不碰 `M_VehiclePacked`；`PROPS_DIR` 指向一个只放了空 `props.json`(内容 `{}`)的目录就行。
 - **检查**：ModTest、CoreTest(mods/world/green)通过；游戏里截图看过杨树行道树、园区樱树、院子小树显示正常，相隔 0.6 秒的两帧树冠有变化、树干根部不动、树形没有被扯散。**风摆好不好看要人在游戏里看**，幅度和快慢都是 `M_Tree` 的参数(`BranchAmp`、`HangAmp`、`LeafAmp`、`Height`)和 `TREE_WIND` 里的倍数。
 
 ### 已知限制(树)

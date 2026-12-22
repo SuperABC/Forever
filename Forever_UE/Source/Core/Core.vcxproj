@@ -120,6 +120,7 @@
     <ClCompile Include="player\asset.cpp" />
     <ClCompile Include="player\weapon.cpp" />
     <ClCompile Include="player\weather.cpp" />
+    <ClCompile Include="player\wind.cpp" />
     <ClCompile Include="player\music.cpp" />
     <ClCompile Include="player\sms.cpp" />
     <ClCompile Include="player\navigation.cpp" />
@@ -194,6 +195,7 @@
     <ClInclude Include="player\asset.h" />
     <ClInclude Include="player\weapon.h" />
     <ClInclude Include="player\weather.h" />
+    <ClInclude Include="player\wind.h" />
     <ClInclude Include="player\music.h" />
     <ClInclude Include="player\sms.h" />
     <ClInclude Include="player\navigation.h" />

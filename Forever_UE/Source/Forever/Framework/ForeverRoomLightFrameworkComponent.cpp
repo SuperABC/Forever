@@ -21,10 +21,10 @@ UForeverRoomLightFrameworkComponent::UForeverRoomLightFrameworkComponent() {
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-void UForeverRoomLightFrameworkComponent::UpdateRoomLights(Map* map, const Time& gameTime, double latitudeDegrees, const Citizen* controlled, Room* playerRoom, float deltaTime) {
+void UForeverRoomLightFrameworkComponent::UpdateRoomLights(Map* map, const Time& gameTime, double latitudeDegrees, bool darkWeather, const Citizen* controlled, Room* playerRoom, float deltaTime) {
 	if (!map) return;
 	changed.clear();
-	map->GetRoomLights().Update(*map, gameTime, latitudeDegrees, controlled, playerRoom, changed);
+	map->GetRoomLights().Update(*map, gameTime, latitudeDegrees, darkWeather, controlled, playerRoom, changed);
 	for (const Room* room : changed) {
 		PushLamps(room);
 		PushWindows(room);

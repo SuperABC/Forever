@@ -7,7 +7,7 @@
 ## 关键设计
 
 - **`Update(...)`**由UE层每帧调(玩家所在房间和纬度`Map`自己不知道)。第一次把全部房间算完，之后每帧轮`kRoomsPerFrame`(500)个；玩家所在和刚离开的房间每帧都算，进门马上亮。亮度变了的房间放进`changed`，UE只处理这些。
-- **给mod的情况`RoomLightInfo`**：钟点(带小数)、夜里没有(`Daylight::Sun::IsNight`)、房间里几个市民、玩家在不在。玩家操控的市民不算进市民数——Core里他的所在房间不跟着玩家走，玩家另外用`player`表示。
+- **给mod的情况`RoomLightInfo`**：钟点(带小数)、天黑没有(夜里`Daylight::Sun::IsNight`，或者UE传进来的`darkWeather`——白天但云很厚、下大雨大雪，暗得要开灯)、房间里几个市民、玩家在不在。玩家操控的市民不算进市民数——Core里他的所在房间不跟着玩家走，玩家另外用`player`表示。
 - **错开**：每个房间看到的钟点比真实的晚0~20分钟(`kMaxDelayMinutes`)，按房间地址取，所以每天一样、不占随机流。玩家所在的房间不晚。
 - 亮度不存档，读档后第一帧重算。
 - **窗户属于哪个房间**：`Building::BuildWindows`建窗时把房间下标记进`windowRooms`(随存档)，`Building::GetWindowRoom(第几扇窗)`查；走廊和楼梯间的窗是空，现在不亮。

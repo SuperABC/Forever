@@ -71,6 +71,17 @@ void UForeverSkyFrameworkComponent::EnsureSkyGenerated() {
 				sunComponent->SetMobility(EComponentMobility::Movable);
 				// 两个DirectionalLight的ForwardShadingPriority默认都是0会触发引擎竞争警告，太阳必须赢，ambientLight保持0。
 				sunComponent->SetForwardShadingPriority(1);
+				// 云影：云把太阳挡住的地方，地面上的直射光按云的透光率变暗(引擎按体积云算一张云影图)。
+				// 云量一多直射光自己就暗下去、影子变淡，而天空和云仍按太阳的强度被照亮——环境光来自实时捕获的天空，不跟着暗。
+				sunComponent->bCastCloudShadows = true;
+				sunComponent->CloudShadowStrength = cloudShadowStrength;
+				sunComponent->CloudShadowOnSurfaceStrength = 1.f;
+				// 云影图的开销：引擎默认512×512、每条光线16个采样、盖住相机周围150公里，本项目的云材质下每帧约3毫秒(2026-12-23实测)。
+				// 改成256×256、8个采样、只盖15公里(地图最大也就10公里见方)：像素反而更细(约120米一个，默认是590米)，开销降到八分之一。
+				sunComponent->CloudShadowMapResolutionScale = 0.5f;
+				sunComponent->CloudShadowRaySampleCountScale = 0.5f;
+				sunComponent->CloudShadowExtent = 15.f;
+				sunComponent->MarkRenderStateDirty();
 			}
 		}
 	}
@@ -263,6 +274,7 @@ void UForeverSkyFrameworkComponent::UpdateSunLight() {
 		ApplyLightDirection(moonDirection, true);
 		currentSunLux = moonLux * illuminated * FMath::Max(0.f, moonDirection.Z) * nightWeight * weatherLightScale;
 		sunComponent->SetIntensity(currentSunLux);
+		sunComponent->SetVolumetricScatteringIntensity(weatherSunVisibility);
 		sunComponent->SetLightColor(moonLightColor);
 		return;
 	}
@@ -271,6 +283,8 @@ void UForeverSkyFrameworkComponent::UpdateSunLight() {
 	// 只在地平线下0~6度里渐到0，接着换月光。
 	currentSunLux = SmoothStep01((sunSinAlt + kTwilightSinAlt) / kTwilightSinAlt) * kSunMaxIntensity * weatherLightScale;
 	sunComponent->SetIntensity(currentSunLux);
+	// 体积雾被太阳照亮的程度跟着"太阳露出来多少"走(轻量更新，不重建灯光)。
+	sunComponent->SetVolumetricScatteringIntensity(weatherSunVisibility);
 
 	// 颜色按太阳高度：贴着地平线橙红，高度正弦0.35以上接近白色(和纬度、季节无关，只看太阳多高)。
 	static const TArray<TPair<float, FLinearColor>> colorByAltitude = {
@@ -344,8 +358,12 @@ void UForeverSkyFrameworkComponent::UpdateAmbientLight() {
 	if (!ambientLight) return;
 
 	if (UDirectionalLightComponent* ambientComponent = Cast<UDirectionalLightComponent>(ambientLight->GetLightComponent())) {
-		// 天气只压一半：阴天的室内/背光处不至于比晴天暗得太多。
-		currentAmbientLux = FMath::Lerp(nightAmbientLux, dayAmbientLux, currentAmbientFactor) * FMath::Lerp(1.f, weatherLightScale, 0.5f);
+		// 天光(实时捕获的天空)：阴天往校正色偏，见overcastSkyTint。
+		if (skyLight && skyLight->GetLightComponent()) {
+			skyLight->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor::White, overcastSkyTint, FMath::Clamp(weatherOvercast, 0.f, 1.f)));
+		}
+		// 跟着天气的光照倍数走：亮的阴天比晴天还亮一点，乌云压顶时暗下去(2026-12-23以前只吃一半)。
+		currentAmbientLux = FMath::Lerp(nightAmbientLux, dayAmbientLux, currentAmbientFactor) * weatherLightScale;
 		ambientComponent->SetIntensity(currentAmbientLux);
 		// 颜色：夜里偏蓝、白天中性，日出日落前后(白天系数0.5附近)混进暖色。
 		const float twilight = 1.f - FMath::Abs(2.f * currentDayFactor - 1.f);
@@ -381,6 +399,7 @@ FLinearColor UForeverSkyFrameworkComponent::GetAmbientIlluminance() const
 			total = ambientComponent->GetLightColor() * currentAmbientLux;
 		}
 	}
-	total.A = 1.f;
+	// A=太阳没被云挡住的比例：水面材质算"水体被照得多亮"时直射那部分要乘它(引擎的云影只作用在正常受光的表面上)。
+	total.A = weatherSunVisibility;
 	return total;
 }

@@ -323,7 +323,13 @@ def build_window_master():
     g.m.set_editor_property("blend_mode", E.BlendMode.BLEND_MASKED)
     g.m.set_editor_property("dither_opacity_mask", False)
     # 抖动噪声同 M_FurnitureGlass(原因见 Furniture/import_furniture.py)；亮灯时远处的玻璃挡住屋里(远处没有室内几何)，拉窗帘的近处也不透明。
+    # 天气组件拍的遮挡图/天空可见度图(从一千米外正交拍场景深度，见 ForeverWeatherFrameworkComponent.md)里玻璃整片挡住，雨雪才进不了屋。
+    # 只看"正交"不行：方向光的阴影也是正交投影，那是阴影通道(GetShadowReplaceState，Nanite 的阴影也认)，保持抖动，阳光照旧透进来；
+    # Lumen 抓表面缓存也是正交的，但离物体很近，靠"离相机 300 米以上"排除(距离用世界坐标算：PixelDepth 在这种拍摄里取不到对的值)。
+    # 打碎后的发光假窗 Opacity=0，不挡。
     mask = custom("FrameDither", "CMOT_FLOAT1",
+                  "float away = dot(GetTranslatedWorldPosition(Parameters) - ResolvedView.TranslatedWorldCameraOrigin, ResolvedView.ViewForward);\n"
+                  "if (Alpha > 0.01 && !GetShadowReplaceState() && ResolvedView.ViewToClip[3][3] >= 1.0 && away > 30000.0) return 1.0;\n"
                   "float a = lerp(Alpha, 0.9, Light * max(Distance, Curtain * 0.8));\n"
                   "float2 p = floor(Parameters.SvPosition.xy) + 5.588238 * float(View.StateFrameIndex % 64);\n"
                   "float n = frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));\nreturn n < a ? 1.0 : 0.0;",
@@ -636,8 +642,8 @@ def do_masters():
             fn()
         else:
             log("master exists, skipped " + path)
-    if not SAMPLE_PROJECT:
-        build_vehicle_packed()       # 每次都重建：编号表可能加了新材质；它没被任何构造函数引用，清空节点是安全的
+    if not SAMPLE_PROJECT and token in ("", "0", "1"):
+        build_vehicle_packed()       # 每次都重建：编号表可能加了新材质；它没被任何构造函数引用，清空节点是安全的。只点名重建某个主材质时不碰它
     # 骨骼网格(门、载具)也用家具主材质：补上"用于骨骼网格"
     for name in ("/M_Furniture", "/M_FurnitureGlass"):
         furn = eal.load_asset(ROOM_MAT + name)

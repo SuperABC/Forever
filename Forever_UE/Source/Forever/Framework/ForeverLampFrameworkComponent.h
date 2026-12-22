@@ -31,8 +31,9 @@ public:
 	bool RemoveLamp(int32 lampId);
 
 	// 每帧由AForeverFrameworkActor::Tick调用：按日期和纬度算出天黑没黑，只在目标变化时才推给全部灯；
+	// darkWeather=白天但天很暗(云很厚、下大雨大雪，天气组件判断)，和夜里一样开灯。车灯读GetBrightness()，跟着一起开。
 	// 另外每updateInterval秒按玩家相机距离给灯切换近/远(SwitchNear/SwitchFar)。
-	void UpdateLamps(const Time& gameTime, double latitudeDegrees, float deltaTime);
+	void UpdateLamps(const Time& gameTime, double latitudeDegrees, bool darkWeather, float deltaTime);
 
 	// 当前昼夜亮度(0=白天灭灯，1=夜里亮灯)，还没推过时返回0。载具车灯(AVehicleElement)按它开关，和路灯同一个时间段。
 	float GetBrightness() const { return FMath::Max(currentBrightness, 0.f); }

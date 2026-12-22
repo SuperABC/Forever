@@ -82,8 +82,8 @@ bool UForeverLampFrameworkComponent::RemoveLamp(int32 lampId) {
 	return true;
 }
 
-void UForeverLampFrameworkComponent::UpdateLamps(const Time& gameTime, double latitudeDegrees, float deltaTime) {
-	float target = Daylight::Compute(gameTime, latitudeDegrees).IsNight(Daylight::HourOf(gameTime)) ? 1.f : 0.f;
+void UForeverLampFrameworkComponent::UpdateLamps(const Time& gameTime, double latitudeDegrees, bool darkWeather, float deltaTime) {
+	float target = darkWeather || Daylight::Compute(gameTime, latitudeDegrees).IsNight(Daylight::HourOf(gameTime)) ? 1.f : 0.f;
 	if (target != currentBrightness) {
 		currentBrightness = target;
 		ApplyEmissive(target);

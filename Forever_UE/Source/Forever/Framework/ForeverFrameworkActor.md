@@ -3,7 +3,7 @@
 ## 职责
 
 `AForeverFrameworkActor`是场景里唯一的Framework入口Actor：持有Core的8个顶层域对象(`Map`/`Populace`/`Society`/`Polit`/`Industry`/`Traffic`/`Story`/`Player`)，
-按域划分为13个`UForeverFrameworkComponent`子类(Asset/Building/Populace/Roadnet/Room/Sky/Story/Terrain/Traffic/Vegetation/Lamp/Weather/Zone，
+按域划分的`UForeverFrameworkComponent`子类(Asset/Building/Populace/Roadnet/Room/Sky/Story/Terrain/Traffic/Vegetation/Lamp/Weather/Trail/Zone等，
 前面几个见`ForeverFrameworkComponent.md`对照表)，负责**分阶段生成世界**、**每帧Tick编排**和**Change分发**。`Map`不属于任何单一域组件，
 是Terrain/Zone/Building/Roadnet等共同读写的公共数据，所以放在Actor层面持有。没有"Global"域组件——串联各域的编排逻辑就落在这个Actor自己身上。
 
@@ -76,8 +76,8 @@
 
 ## Tick
 
-生成完成之后每帧：`player->Tick`推进全局时钟 → `UpdateSystemTime`写系统变量 → 左上角固定key=9000显示游戏时间 → `UpdateSky` → 天气(先`ConsumeChanged`广播`weather_change`，再`UpdateWeather`，
-- **露天房间照样淋雨**(2026-12-16)：判断玩家在不在室内用"当前房间存在且`!Room::IsOpenAir()`"，屋顶、露台、没有顶的装卸场算室外。
+生成完成之后每帧：`player->Tick`推进全局时钟 → `UpdateSystemTime`写系统变量 → 左上角固定key=9000显示游戏时间 → `UpdateSky` → 天气(先`ConsumeChanged`广播`weather_change`，再把天气和风力`Player::GetWind()`一起交给`UpdateWeather`，
+- 雨雪落不落得进屋不在这里判断(不看玩家在不在房间里)：天气组件自己拍一张自顶向下的遮挡图，屋里、桥下、树下都落不进去，屋顶和露台照样淋雨，见`ForeverWeatherFrameworkComponent.md`。
 **必须在`UpdateWind`之前**，风的倍数由它写入) → `UpdateWind` → `UpdateTreeShadows`(树格子投影，内部0.25秒一次) → `UpdateLamps` → 调度。
 
 调度：`crossedDay = bIsFirstTick || player->CrossDay()`(开局当天时钟刚设好，不会天然跨天，第一帧强制当作跨天，否则第一天的Job/Organization调度表永远生成不出来)。
@@ -125,7 +125,7 @@ populace/society的Tick回调、`UForeverStoryFrameworkComponent::BroadcastGameS
 1. `Begin`：`populaceFramework->BeginTimeSkip()`(在途行走全部冲刷到目的地，之后`RequestWalk`同步瞬移+`npc_arrive`)、
    `SetCinematicMode`锁移动/视角、`UFadeSubsystem::BeginHoldBlack()`渐黑；黑屏保持住之后才开始推进(没显示黑屏则直接开始)。
 2. 每帧`Tick`在跳期间整体让位给`RunTimeSkipBudget`(预算约8ms墙钟)：小步推进，步长=min(1游戏小时, 下一个0点, 目标)；
-   每步`SetTime`→`CrossDay`(这一步跨了0点才为真，保证每日体恰好一天一次)→天气`Tick`+`weather_change`→`StepWorld`
+   每步`SetTime`→`CrossDay`(这一步跨了0点才为真，保证每日体恰好一天一次)→天气和风`Player::TickWeather`+`weather_change`→`StepWorld`
    (map/populace/society/industry/经济+移民/traffic/story，**与常规Tick共用同一份**)→反复排空Job/Scheduler/组织到期项
    (`HasDueTimers`)→`DrainExpiredTimers`(story计时器)。
 3. `FinishTimeSkip`：结束跳时间模式、`ResyncLineVehiclesAfterTimeSkip`(线路车的物理车收回，以时刻表为准)、解锁输入、`ReleaseHold`渐隐。

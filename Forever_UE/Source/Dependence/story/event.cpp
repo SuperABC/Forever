@@ -851,6 +851,11 @@ WeatherChangeEvent::WeatherChangeEvent(std::string weather) :
 
 }
 
+WeatherChangeEvent::WeatherChangeEvent(std::string weather, double intensity) :
+	weather(move(weather)), intensity(intensity) {
+
+}
+
 WeatherChangeEvent::~WeatherChangeEvent() {
 
 }
@@ -870,7 +875,12 @@ bool WeatherChangeEvent::Match(Event* e, const ScriptContext& context) {
 
 bool WeatherChangeEvent::GetLocalValue(const string& key, const ValueReceiver& receive) const {
 	if (key == "weather") { receive(ValueType(weather)); return true; }
+	if (key == "intensity") { receive(ValueType(intensity)); return true; }
 	return false;
+}
+
+double WeatherChangeEvent::GetIntensity() const {
+	return intensity;
 }
 
 void WeatherChangeEvent::SetWeather(std::string weather) {

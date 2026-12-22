@@ -19,7 +19,7 @@
 - **世界方向**：东+X、北-Y、上+Z(本项目+Y=南，见`Core/map/map.md`)。`CelestialToWorld(纬度, 赤纬, 时角)`把天球上的点换成世界方向，时角0=正中(北半球在正南)。
 - **太阳**：黄经从春分(约第81天)起均匀走一年，赤纬=asin(sin23.44°·sin黄经)(四季)，时角=(钟点-12)×15°。所以太阳东升西落，北半球正午在南边，
   黄经、赤纬、日出日落在`Core/common/daylight`里算，路灯、车灯、室内灯用同一份。日出日落随纬度和季节变：cos(半昼弧)=-tan纬度·tan赤纬，超出[-1,1]是极昼/极夜(`sunriseHour`/`sunsetHour`)。
-- **太阳光**：照度`kSunMaxIntensity(100000)×天气光照系数`，不按高度打折：贴地平线时的变暗、变红交给大气透射率(大气光源按穿过大气的透射率衰减，
+- **太阳光**：照度`kSunMaxIntensity(100000)×天气光照系数`(阴天地面上的直射光另外被云影挡掉，见"天气缩放")，不按高度打折：贴地平线时的变暗、变红交给大气透射率(大气光源按穿过大气的透射率衰减，
   太阳在地平线下时地面照不到直射光)。太阳落到地平线下约6度(`kTwilightSinAlt`=高度正弦0.1，民用晨昏蒙影)以内灯还当太阳，强度渐到0，
   高空大气还亮着，有晚霞和曙光；再往下才改扮月光(见"夜空")。颜色按太阳高度插值：贴地平线橙红，高度正弦0.35以上接近白色。
 - **白天系数**(`currentDayFactor`，0=深夜、1=白天)：日出前`twilightHours`(默认1小时)开始亮、日出后同样时长到满，日落对称；极昼1、极夜0。
@@ -31,7 +31,7 @@
 ## 夜晚变暗(全部按t插值，`Category="Sky|Night"`，PIE里调)
 
 - **环境光**`ambientLight`(颜色：`nightAmbientColor`偏蓝→`dayAmbientColor`中性，日出日落前后混进`twilightAmbientColor`暖色，按RGB线性插值，不走色相免得经过紫红)：不投影的`DirectionalLight`，光会穿透所有几何体，解决没有窗户的封闭室内(地下室)一片漆黑——`sunLight`/`skyLight`的贡献都按"能看到多少天空"算，封闭空间天然是0，
-  所以不能用SkyLight代替。强度=`Lerp(nightAmbientLux=2, dayAmbientLux=300, a)×Lerp(1, weatherLightScale, 0.5)`(天气只压一半，阴天室内不至于太暗)。
+  所以不能用SkyLight代替。强度=`Lerp(nightAmbientLux=2, dayAmbientLux=300, a)×weatherLightScale`(和天空一起随天气变：云刚铺满时略亮，云厚了变暗)。
   强度的系数`a`(`currentAmbientFactor`)不是白天系数(用户定，2026-12-19)：同样的S曲线，从日出前`ambientNightSideMinutes`(10分钟)到日出后`ambientDaySideMinutes`(30分钟)，日落对称；日出日落那一刻约0.16。极昼1、极夜0。
   `SetAtmosphereSunLight(false)`，不参与"谁是大气/云层的太阳"。
 - **曝光**(`UpdatePostProcess`，单位EV100，越大越暗)：`AutoExposureMinBrightness=Lerp(nightExposureEV=3, dayExposureMinEV=-10, t)`，`Max=dayExposureMaxEV=20`不分昼夜
@@ -82,7 +82,17 @@
 
 ## 天气缩放
 
-`SetWeatherScales(lightScale, fogScale)`由`UForeverWeatherFrameworkComponent`每帧写入(已平滑)：太阳强度和大气散射因子乘`lightScale`，环境光只吃一半，雾浓度乘`fogScale`。晴天都是1。见`ForeverWeatherFrameworkComponent.md`。
+`SetWeatherScales(lightScale, fogScale, sunVisibility, overcast)`由`UForeverWeatherFrameworkComponent`每帧写入(已平滑)，晴天是1/1/1/0，各云量取什么值见`ForeverWeatherFrameworkComponent.md`：
+
+- `lightScale`乘太阳(月光)强度和补光`ambientLight`。天空、云、天光都是太阳照出来的(天光实时捕获天空)，所以它其实是"环境光多亮"。
+- **云影**(2026-12-23)：太阳开了`bCastCloudShadows`，引擎按体积云算一张云影图，云把太阳挡住的地方地面的直射光按云的透光率变暗(`cloudShadowStrength`=1)。
+  这样阴天直射光自己暗下去、影子变淡，而云和天空仍按太阳的强度被照亮。不这么做、只把太阳整体调暗的话，天空和环境光会跟着一起暗，屋里地上还留着边缘清晰的光斑。
+  云影图调小了：256×256、每条光线8个采样、只盖相机周围15公里(引擎默认512×512、16个采样、150公里)。默认设置在本项目的云材质下每帧约3毫秒，现在约0.2毫秒，
+  像素反而更细(约120米一个，默认约590米)。改这三个数在`BeginPlay`里创建太阳的地方。
+- `sunVisibility`(透过云还剩多少直射光的估计)乘太阳的体积雾散射强度：雾不吃云影，不乘的话云影下的雾比地面还亮，远处一片白。
+  `GetAmbientIlluminance()`返回值的A通道也是它，水面和雨雪粒子的高光用。
+- `overcast`(0~1)：天光颜色从白色往`overcastSkyTint`(1, 0.94, 0.86)过渡。阴天的天光只有天空散射的蓝光，不校一点的话地面明显偏蓝；校得轻，再重空旷处的雪会发黄。
+- `fogScale`乘雾浓度。
 
 ## 引擎坑
 

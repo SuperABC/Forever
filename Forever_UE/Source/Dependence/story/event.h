@@ -529,6 +529,8 @@ private:
 class WeatherChangeEvent : public Event {
 public:
 	WeatherChangeEvent(std::string weather);
+	// 运行时广播用：带上变化后的强度。
+	WeatherChangeEvent(std::string weather, double intensity);
 
 	virtual ~WeatherChangeEvent();
 
@@ -540,9 +542,13 @@ public:
 
 	const std::string& GetWeather() const;
 
+	double GetIntensity() const;
+
 private:
 	// 天气类型
 	std::string weather;
+	// 变化后的强度(0~1)，只在运行时事件里有
+	double intensity = 0.0;
 };
 
 // 使用资产

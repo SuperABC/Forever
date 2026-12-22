@@ -172,8 +172,9 @@ public:
 
 	// 天气变了(自动随机换或脚本change_weather)时由AForeverFrameworkActor::Tick调用：广播
 	// WeatherChangeEvent给所有脚本(含主线)，范围和global_message一样。读档不广播。
-	// @weather: 变化后的天气名(sunny/cloudy/overcast/light_rain/heavy_rain/light_snow/heavy_snow)
-	void BroadcastWeatherChange(const std::string& weather);
+	// @weather: 变化后的天气名(cloudy/rain/snow)
+	// @intensity: 变化后的强度(0~1)
+	void BroadcastWeatherChange(const std::string& weather, double intensity);
 
 	// 已经填好字段的事件发给所有脚本(含主线)，范围同weather_change。玩家死亡/复活(player_decease/player_revive)用。
 	void BroadcastToEveryone(Event& event);

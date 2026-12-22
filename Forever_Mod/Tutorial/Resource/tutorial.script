@@ -1755,7 +1755,7 @@
 			"description": "",
 			"goal": "",
 			"changes": [
-				{ "type": "change_weather", "weather": "\"light_rain\"" },
+				{ "type": "change_weather", "weather": "\"rain\"", "intensity": "0.4" },
 				{ "type": "create_timer", "name": "\"tut_weather_wait\"", "time": "\"00:00:03\"", "mode": "\"real\"" }
 			],
 			"dialogs": [],

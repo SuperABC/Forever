@@ -321,6 +321,7 @@ void UForeverWaterFrameworkComponent::UpdateWaterParameters() {
 			bool ok = instance->SetScalarParameterValue(TEXT("WaterTime"), world->GetTimeSeconds());
 			ok &= instance->SetScalarParameterValue(TEXT("WaterBaseLevel"), flatLevel);
 			ok &= instance->SetScalarParameterValue(TEXT("WaveAmplitude"), waveAmplitude);
+			ok &= instance->SetScalarParameterValue(TEXT("WaterRain"), rain);
 			ok &= instance->SetVectorParameterValue(TEXT("WaterCornerLevels"), cornerLevels);
 			ok &= instance->SetVectorParameterValue(TEXT("WaterCornerAmplitudes"), cornerAmplitudes);
 			ok &= instance->SetVectorParameterValue(TEXT("WaterCell"), cell);
@@ -338,6 +339,8 @@ void UForeverWaterFrameworkComponent::UpdateWaterParameters() {
 			}
 		}
 	}
+
+	bCameraSubmerged = mode == 1;
 
 	// 水下后处理：挂在天空组件的PostProcessVolume上，权重0/1，权重0时引擎整个跳过这个后处理。
 	if (underwaterMaterial) {

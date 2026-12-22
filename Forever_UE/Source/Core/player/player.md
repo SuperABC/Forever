@@ -4,8 +4,8 @@
 `Player`类，不是UE的`AForeverPlayerController`——两者是完全不同的东西，动手前先确认没有
 认错文件。
 
-`Player`承载：全局时钟（`Time*`+`Init/Tick/GetTime/SetTime/CrossDay`）、天气（`Weather`，见
-`weather.md`）、生命值（`GetHealth`/`TakeDamage`/`Heal`/`IsDead`）、资产系统（`Asset`的五个槽位+
+`Player`承载：全局时钟（`Time*`+`Init/Tick/GetTime/SetTime/CrossDay`）、天气和风（`Weather`/`Wind`，见
+`weather.md`、`wind.md`；`TickWeather`一起推进、`SetWeather`强制换天气，天气一变风跟着重抽）、生命值（`GetHealth`/`TakeDamage`/`Heal`/`IsDead`）、资产系统（`Asset`的五个槽位+
 不动产/载具表+房外物品`worldAssets`+路径寻址+脚本驱动的收纳/扣除）。`Phone`不由`Player`持有，
 由UE侧`PhoneWidget`持有。
 
@@ -108,7 +108,7 @@ mod可以通过请求`Get "game time"`拿到`{"date":"YYYY-MM-DD","time":"HH:mm"
 
 ## 依赖关系
 
-- 依赖：`player/weather.h`、`Dependence/common/utility.h`（`Time`类）、`Dependence/player/asset_mod.h`/
+- 依赖：`player/weather.h`、`player/wind.h`、`Dependence/common/utility.h`（`Time`类）、`Dependence/player/asset_mod.h`/
   `asset_factory.h`（通过`Core/player/asset.h`的`Asset`/`AssetFactory`）、
   `Core/map/room.h`（`Room::GetAssets`/`AddAsset`/`RemoveAsset`）。
 - 被谁依赖：`Core/common/implement.h`（`RequestImplement`构造函数+`"game time"`查询）、
@@ -181,8 +181,8 @@ mod可以通过请求`Get "game time"`拿到`{"date":"YYYY-MM-DD","time":"HH:mm"
 ### 资产的options与scriptStarted
 `WriteAsset/ReadAsset`在mod状态之后追加`U32 options数量 + 各Str`、`U8 scriptStarted`；`ReadAsset`读完把脚本里的`name`变量改回存档里的名字。
 
-### 天气
-段末尾(worldAssets之后)追加：天气类型U8+剩余游戏毫秒F64，更早的存档没有就当晴天+新抽倒计时。没升版本号。见`weather.md`。
+### 天气和风
+worldAssets之后：天气类型U8+强度F32+剩余游戏毫秒F64，再是风力F32+剩余游戏毫秒F64。更早的存档没有就当晴天、微风+新抽倒计时。没升版本号。见`weather.md`、`wind.md`。
 
 ### 音乐音轨(2026-11-27)
 天气之后追加：U32轨道数，每条 Str名字/Str asset/U8 loop/U8 paused/F64 position。读到段尾(更早的存档)就当没有音轨。

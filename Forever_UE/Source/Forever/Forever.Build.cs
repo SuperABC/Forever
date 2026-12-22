@@ -49,6 +49,9 @@ public class Forever : ModuleRules
 		// AudioExtensions：UForeverPcmSoundWave继承USoundWaveProcedural，虚表里有IAudioProxyDataFactory::CreateNewProxyData。
 		PrivateDependencyModuleNames.Add("AudioExtensions");
 
+		// MeshDescription/StaticMeshDescription：雨雪粒子的网格是开局时用FMeshDescription现拼的静态网格，见Framework/ForeverWeatherFrameworkComponent.md。
+		PrivateDependencyModuleNames.AddRange(new string[] { "MeshDescription", "StaticMeshDescription" });
+
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
 

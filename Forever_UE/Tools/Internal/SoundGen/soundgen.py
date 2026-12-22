@@ -1,6 +1,6 @@
-"""Synthesize placeholder sound effects as 16-bit mono WAV files (numpy only).
+"""Synthesize placeholder sound effects as 16-bit WAV files (numpy only): mono, except the stereo weather loops.
 
-Usage: python soundgen.py [out_dir]
+Usage: python soundgen.py [out_dir] [name,name,...]
 Each sound is a function below; tweak the constants at the top of the function and rerun.
 """
 import sys
@@ -242,7 +242,240 @@ def glass_break():
     return reverb(out, 0.5, 0.12, 0.12)
 
 
-LOOPS = {"rocket_flight"}
+# ---------------------------------------------------------------------------------------------
+# Weather ambience: seamless stereo loops. Everything is built with circular (FFT) operations on a buffer of exactly
+# the loop length, so the end runs into the start with no seam at all (no crossfade needed). They use their own random
+# generator: the shared one above is consumed in order, and drawing from it here would change every sound after it.
+# ---------------------------------------------------------------------------------------------
+weather_rng = np.random.default_rng(20261222)
+
+
+def loop_noise(n, shape):
+    """Periodic noise of n samples whose spectrum follows shape(freqs) (amplitude per frequency)."""
+    freqs = np.fft.rfftfreq(n, 1.0 / SR)
+    spec = (weather_rng.standard_normal(len(freqs)) + 1j * weather_rng.standard_normal(len(freqs))) * shape(freqs)
+    spec[0] = 0.0
+    x = np.fft.irfft(spec, n)
+    return x / (np.sqrt(np.mean(x ** 2)) + 1e-12)
+
+
+def band(freqs, low, high, order=4):
+    """Smooth band-pass amplitude response (Butterworth-like skirts)."""
+    f = np.maximum(freqs, 1e-6)
+    return 1.0 / np.sqrt(1.0 + (low / f) ** (2 * order)) / np.sqrt(1.0 + (f / high) ** (2 * order))
+
+
+def loop_wobble(n, cycles, depth):
+    """Slow periodic gain wobble (a few whole cycles over the loop, random phases): 1 +- depth."""
+    t = np.arange(n) / n
+    out = np.zeros(n)
+    for c in cycles:
+        out += np.sin(2 * np.pi * (c * t + weather_rng.random()))
+    return 1.0 + depth * out / len(cycles)
+
+
+def loop_ticks(n, per_second, low, high, tau_ms, amp_power=2.0):
+    """A shower of tiny noise bursts at random moments (drops hitting things), built as a sparse impulse train
+    convolved circularly with a few short decaying band-limited kernels."""
+    out = np.zeros(n)
+    kernels = 6
+    for k in range(kernels):
+        count = int(per_second * n / SR / kernels)
+        train = np.zeros(n)
+        np.add.at(train, weather_rng.integers(0, n, count), weather_rng.random(count) ** amp_power)
+        tau = tau_ms[0] + (tau_ms[1] - tau_ms[0]) * weather_rng.random()
+        length = int(tau / 1000.0 * SR * 6)
+        t = np.arange(length) / SR
+        centre = low * (high / low) ** weather_rng.random()
+        kernel = np.sin(2 * np.pi * centre * t + weather_rng.random() * 6.28) * np.exp(-t / (tau / 1000.0))
+        kernel += 0.5 * weather_rng.standard_normal(length) * np.exp(-t / (tau / 2000.0))
+        padded = np.zeros(n)
+        padded[:length] = kernel
+        out += np.fft.irfft(np.fft.rfft(train) * np.fft.rfft(padded), n)
+    return out / (np.sqrt(np.mean(out ** 2)) + 1e-12)
+
+
+def stereo(make):
+    """Two independent takes of the same recipe: uncorrelated left/right gives the ambience its width."""
+    return np.stack([make(), make()], axis=1)
+
+
+def weather_rain_light(length=9.0):
+    """Light rain: a thin bright hiss with clearly separate drops pattering, a few fatter drips."""
+    n = int(length * SR)
+
+    def take():
+        hiss = loop_noise(n, lambda f: band(f, 1100, 7000, 2) * (1.0 + 0.5 * band(f, 2500, 5000, 3)))
+        patter = loop_ticks(n, 260, 1700, 6500, (1.2, 4.5))
+        drips = loop_ticks(n, 7, 500, 1400, (9.0, 22.0), 1.0)
+        return (hiss * 0.45 + patter * 0.9 + drips * 0.35) * loop_wobble(n, (1, 2, 3), 0.10)
+
+    return stereo(take)
+
+
+def weather_rain_heavy(length=10.0):
+    """Downpour: a dense roar (low-mid body + broad hiss), drops no longer separable, gusts swelling slowly."""
+    n = int(length * SR)
+
+    def take():
+        roar = loop_noise(n, lambda f: band(f, 180, 1400, 2))
+        hiss = loop_noise(n, lambda f: band(f, 1200, 11000, 2) * (1.0 + 0.5 * band(f, 3000, 6000, 3)))
+        patter = loop_ticks(n, 1500, 1500, 8000, (1.0, 3.5))
+        splat = loop_ticks(n, 40, 350, 1200, (10.0, 28.0), 1.0)
+        return (roar * 0.55 + hiss * 1.0 + patter * 0.7 + splat * 0.35) * loop_wobble(n, (1, 2, 4), 0.16)
+
+    return stereo(take)
+
+
+def weather_wind(length=12.0):
+    """Wind: a low rushing body plus two or three resonant bands whose pitch and loudness glide (the howl).
+    Time-varying band-pass filters are run for two passes over the same periodic input and the second pass is kept,
+    so the filter state at the end matches the start."""
+    n = int(length * SR)
+    t = np.arange(n) / n
+
+    def glide(low, high, cycles):
+        curve = np.zeros(n)
+        for c in cycles:
+            curve += np.sin(2 * np.pi * (c * t + weather_rng.random()))
+        curve = curve / len(cycles) * 0.5 + 0.5
+        return low * (high / low) ** curve
+
+    def resonator(x, centre, q):
+        # Chamberlin state-variable band-pass with a per-sample centre frequency.
+        f = 2.0 * np.sin(np.pi * np.minimum(centre, SR * 0.2) / SR)
+        damp = 1.0 / q
+        out = np.zeros(n)
+        low_state = 0.0
+        band_state = 0.0
+        for _ in range(2):
+            for i in range(n):
+                low_state += f[i] * band_state
+                high_state = x[i] - low_state - damp * band_state
+                band_state += f[i] * high_state
+                out[i] = band_state
+        return out / (np.sqrt(np.mean(out ** 2)) + 1e-12)
+
+    def take():
+        gust = loop_wobble(n, (1, 2, 3, 5), 0.55)
+        body = loop_noise(n, lambda f: band(f, 60, 700, 2) / np.sqrt(1.0 + (f / 250.0) ** 2))
+        air = loop_noise(n, lambda f: band(f, 900, 5000, 2))
+        source = loop_noise(n, lambda f: band(f, 80, 4000, 2))
+        howl = resonator(source, glide(260, 620, (1, 2, 3)), 9.0) * loop_wobble(n, (2, 3, 5), 0.6)
+        howl += 0.7 * resonator(source, glide(480, 1100, (1, 3, 4)), 12.0) * loop_wobble(n, (1, 4, 6), 0.7)
+        return body * 0.9 * gust + air * 0.22 * gust ** 2 + howl * 0.30 * np.maximum(gust - 0.6, 0.0) * 2.0
+
+    return stereo(take)
+
+
+def weather_snow(length=9.0):
+    """Snowfall is close to silent: a soft muffled air tone and the faint sifting of grains landing."""
+    n = int(length * SR)
+
+    def take():
+        air = loop_noise(n, lambda f: band(f, 120, 900, 2) / np.sqrt(1.0 + (f / 400.0) ** 2))
+        sift = loop_noise(n, lambda f: band(f, 3500, 9000, 3))
+        grains = loop_ticks(n, 110, 4500, 9500, (0.5, 1.6), 3.0)
+        return (air * 0.8 + sift * 0.16 + grains * 0.22) * loop_wobble(n, (1, 2, 3), 0.18)
+
+    return stereo(take)
+
+
+# ---------------------------------------------------------------------------------------------
+# Thunder: one-shots, mono. A lightning channel is a crooked path several kilometres long; every piece of it
+# sends out a short pressure pulse, and the listener hears them one after another as the sound from farther
+# and farther pieces arrives (343 m/s). Close by: a sharp crack from the nearest pieces, then seconds of rumble.
+# Far away: the air has swallowed the highs and only a rolling rumble is left.
+# Own generator (see weather_rng above for why).
+# ---------------------------------------------------------------------------------------------
+def thunder(distance, seed, length):
+    r = np.random.default_rng(seed)
+    n = int(length * SR)
+    # the channel: a random walk from the ground up to the cloud base, plus a few side branches
+    points = []
+    weights = []
+
+    def walk(start, direction, count, step, strength):
+        p = np.array(start, dtype=float)
+        d = np.array(direction, dtype=float)
+        for _ in range(count):
+            d = d + r.normal(0.0, 0.35, 3)
+            d[2] = abs(d[2]) * 0.6 + 0.4 if direction[2] > 0 else d[2]
+            d /= np.linalg.norm(d)
+            p = p + d * step
+            points.append(p.copy())
+            weights.append(strength * r.uniform(0.5, 1.5))
+        return p
+
+    walk((distance, 0.0, 0.0), (0.0, 0.0, 1.0), 520, 8.0, 1.0)
+    trunk = len(points)
+    for _ in range(5):
+        base = points[int(r.integers(60, trunk - 60))]
+        walk(base, (r.normal(), r.normal(), -0.2), int(r.integers(40, 140)), 8.0, 0.35)
+    points = np.array(points)
+    weights = np.array(weights)
+    ranges = np.linalg.norm(points, axis=1)
+    delay = (ranges - ranges.min()) / 343.0
+    amplitude = weights / ranges * ranges.min()
+    keep = delay < length - 1.5
+    index = (delay[keep] * SR).astype(int)
+    train = np.zeros(n)
+    np.add.at(train, index, amplitude[keep] * r.choice([-1.0, 1.0], int(keep.sum())))
+
+    # one pulse: an N-shaped wave, a few milliseconds long, stretched by the trip through the air
+    width = 0.0008 + distance * 0.0000004   # ~1 ms close by (energy around 170 Hz), ~3 ms from 5 km (around 60 Hz)
+    k = np.arange(-int(width * 4 * SR), int(width * 4 * SR) + 1) / SR
+    pulse = -k / width * np.exp(-0.5 * (k / width) ** 2)
+    body = np.convolve(train, pulse, mode="same")
+
+    # the air eats the highs with distance
+    cutoff = float(np.clip(7000.0 * np.exp(-distance / 1300.0), 160.0, 7000.0))
+    body = fft_filter(body, low=18, high=cutoff)
+
+    # low rumble that follows how much is arriving at each moment
+    envelope = np.convolve(np.abs(train), np.ones(int(0.12 * SR)) / (0.12 * SR), mode="same")
+    envelope = envelope / (envelope.max() + 1e-9)
+    rumble = fft_filter(r.standard_normal(n), low=22, high=min(cutoff, 110.0)) * np.sqrt(envelope)
+    rumble /= np.max(np.abs(rumble)) + 1e-9
+    body /= np.max(np.abs(body)) + 1e-9
+    near = float(np.clip(1.0 - distance / 1500.0, 0.0, 1.0))   # 1 right overhead, 0 from 1.5 km on
+    out = body * (0.75 + 0.25 * near) + rumble * (0.4 - 0.2 * near)
+
+    # the crack of a close strike: a burst of tearing highs right at the start
+    if near > 0.0:
+        crack = fft_filter(r.standard_normal(int(0.5 * SR)), low=900, high=6500) * decay(0.5, 0.05 + 0.05 * (1.0 - near), 0.001)
+        out[:len(crack)] += crack * 0.9 * near
+
+    # echoes off the ground and the hills: a long, dull tail
+    tail = int(2.5 * SR)
+    ir = fft_filter(r.standard_normal(tail) * decay(2.5, 0.9, 0.01), low=25, high=min(cutoff, 900.0))
+    size = n + tail
+    wet = np.fft.irfft(np.fft.rfft(out, size) * np.fft.rfft(ir, size), size)[:n]
+    wet *= np.max(np.abs(out)) / (np.max(np.abs(wet)) + 1e-9)
+    out = out + wet * (0.35 + 0.25 * (1.0 - near))
+    out[:int(0.002 * SR)] *= np.linspace(0.0, 1.0, int(0.002 * SR))
+    fade = int(1.5 * SR)   # die away instead of stopping
+    out[-fade:] *= np.linspace(1.0, 0.0, fade) ** 2
+    return out
+
+
+def thunder_near_1():
+    return thunder(350.0, 20261223, 8.0)
+
+
+def thunder_near_2():
+    return thunder(800.0, 20261224, 9.0)
+
+
+def thunder_far_1():
+    return thunder(2500.0, 20261225, 10.0)
+
+
+def thunder_far_2():
+    return thunder(5000.0, 20261226, 11.0)
+
+
+LOOPS = {"rocket_flight", "weather_rain_light", "weather_rain_heavy", "weather_wind", "weather_snow"}
 
 SOUNDS = {
     "pistol": pistol,
@@ -258,6 +491,16 @@ SOUNDS = {
     "rifle_burst": rifle_burst,
     "rifle_burst_naive": rifle_burst_naive,
     "glass_break": glass_break,   # 新的加在最后：随机数是按顺序取的，加在前面会让已有的音效全变
+    # 天气环境音：无缝循环、双声道，用自己的随机数发生器(weather_rng)，不影响上面的。
+    "weather_rain_light": weather_rain_light,
+    "weather_rain_heavy": weather_rain_heavy,
+    "weather_wind": weather_wind,
+    "weather_snow": weather_snow,
+    # 雷声：一次性的单声道，用自己的随机数发生器。近处两条(炸裂+滚雷)、远处两条(闷的滚雷)。
+    "thunder_near_1": thunder_near_1,
+    "thunder_near_2": thunder_near_2,
+    "thunder_far_1": thunder_far_1,
+    "thunder_far_2": thunder_far_2,
 }
 
 
@@ -277,7 +520,7 @@ def finish(x, peak=0.9, fade_ms=15, loop=False):
 
 def write_wav(path, samples):
     with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
+        w.setnchannels(samples.shape[1] if samples.ndim == 2 else 1)   # (frames, channels) arrays are interleaved as is
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(samples.tobytes())
@@ -286,8 +529,12 @@ def write_wav(path, samples):
 def main():
     out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
+    only = set(sys.argv[2].split(",")) if len(sys.argv) > 2 else None   # optional: comma separated names to write
     for name, fn in SOUNDS.items():
-        samples = finish(fn(), loop=name in LOOPS)
+        raw = fn()   # always generate, even when not written: the shared rng must be consumed in the same order
+        if only is not None and name not in only:
+            continue
+        samples = finish(raw, loop=name in LOOPS)
         write_wav(out_dir / f"{name}.wav", samples)
         f = samples.astype(np.float64) / 32767
         rms_db = 20 * np.log10(np.sqrt(np.mean(f ** 2)) + 1e-9)

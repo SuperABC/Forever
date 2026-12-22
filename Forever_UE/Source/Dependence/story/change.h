@@ -20,7 +20,7 @@ enum class ChangeKind : int {
 	StartPuzzle, PayWage, EnterVehicle, ShowRoute, VisualizeNavigation, VehicleCommand,
 	VehicleNavigate, LeaveVehicle, BoardVehicle, ForceLeave, SetDoor, RecordObject,
 	RegisterDoor, JumpTime, CreateTimer, RemoveTimer, LaunchElevator, Music,
-	PlayerSleep, ChangeWeather, ChangeControl, PickAsset, GrantAsset, DeductAsset,
+	PlayerSleep, ChangeWeather, ChangeWind, ChangeControl, PickAsset, GrantAsset, DeductAsset,
 	DropAsset, SpawnEffect, SoundEffect, SpawnActor, DestroyAsset, SingleDamage,
 	SatisfyService, AreaDamage, CitizenFlee, SendSms, RequestGet, RequestPost,
 	OpenWidget, CloseWidget, GrantVehicle, TransferMoney, HireNpc,
@@ -1153,12 +1153,12 @@ private:
 
 };
 
-// 变化天气
+// 变化天气，见change.md"天气和风"
 class ChangeWeatherChange : public Change {
 public:
 	ChangeWeatherChange();
 
-	ChangeWeatherChange(std::string weather);
+	ChangeWeatherChange(std::string weather, std::string intensity);
 
 	virtual ~ChangeWeatherChange();
 
@@ -1168,9 +1168,36 @@ public:
 
 	const std::string& GetWeather() const;
 
+	void SetIntensity(std::string intensity);
+
+	const std::string& GetIntensity() const;
+
 private:
-	// 天气类型
+	// 天气类型(表达式，结果是cloudy/rain/snow)
 	std::string weather;
+	// 强度(表达式，结果是0~1的数；空=0.5)
+	std::string intensity;
+
+};
+
+// 变化风力，见change.md"天气和风"
+class ChangeWindChange : public Change {
+public:
+	ChangeWindChange();
+
+	ChangeWindChange(std::string intensity);
+
+	virtual ~ChangeWindChange();
+
+	static constexpr ChangeKind Kind = ChangeKind::ChangeWind;
+
+	void SetIntensity(std::string intensity);
+
+	const std::string& GetIntensity() const;
+
+private:
+	// 风力(表达式，结果是0~1的数)
+	std::string intensity;
 
 };
 

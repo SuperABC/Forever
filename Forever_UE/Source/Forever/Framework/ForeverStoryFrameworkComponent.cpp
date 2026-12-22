@@ -798,7 +798,7 @@ void UForeverStoryFrameworkComponent::BroadcastGlobalMessage(const string& messa
 	CORE_GUARD_END
 }
 
-void UForeverStoryFrameworkComponent::BroadcastWeatherChange(const string& weather) {
+void UForeverStoryFrameworkComponent::BroadcastWeatherChange(const string& weather, double intensity) {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::BroadcastWeatherChange")
 	if (!story) return;
 
@@ -812,7 +812,7 @@ void UForeverStoryFrameworkComponent::BroadcastWeatherChange(const string& weath
 		framework ? framework->GetTraffic() : nullptr,
 		framework ? framework->GetPlayer() : nullptr);
 
-	WeatherChangeEvent event(weather);
+	WeatherChangeEvent event(weather, intensity);
 	BroadcastToAllScripts(event, requestImplement, /*includeMain=*/true);
 	CORE_GUARD_END
 }

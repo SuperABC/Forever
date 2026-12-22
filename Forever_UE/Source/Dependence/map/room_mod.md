@@ -14,7 +14,7 @@
 - **门**：`doorSpecs`(tag -> `DoorSpec`)，负责`single`/`row`实例化出的房间的门，同一个`RoomMod`类型的所有房间共用这张表，查找规则和建筑门一致，见`feature.h`/`Core/map/door.md`。
 - **家具布局 `Layout(const RoomLayoutInfo&)`**：虚函数，默认空(不影响其他room mod)。Core在`Building::AssignRoom`/`ArrangeRow`里、房间位置/朝向/门窗都设好之后调用，`RoomLayoutInfo`给出房间局部系(u沿正面墙、v朝正面)的宽/深/层高(米)和门窗洞(`RoomOpening`：哪面墙、沿墙起止、离地高度、tag，见`feature.md`)、障碍区`blocked`(楼梯口/电梯/坡道/车位等，家具要让开)和是否露天`openAir`。mod里调**非虚**`AddFurniture(FurnitureSpec)`登记摆放(网格软路径+房间局部u/v/z米+yaw度+缩放)，和`BuildingMod::AddDecoration`同一模式；`furniture`成员在mod里，Core只读(换算成世界坐标存到`Room`)，**Core不得清空/改写这个vector**(跨DLL堆，见`CONVENTIONS.md`第4节)。Core在`RandomScope(RandomRegistry::GetInstanceStream(mod))`里调`Layout`，所以`GetRandom`可`--seed`复现。结果随地图存档，读档不再重新布局。
 - 带存档钩子，默认不存任何东西，见`common/mod.md`。
-- **灯 `GetLightBrightness(const RoomLightInfo&)`**：虚函数，返回这个房间的灯该多亮(0~1)，灯罩、真光源和窗户都跟着它。Core每隔几十帧问一次(`Core/map/room_light.md`)，给出钟点、天黑没有、房间里几个市民、玩家在不在。默认天黑且有人就亮；想常亮返回1，想按自己的时间亮就看`hour`，不要用随机数、不要改自己的状态。灯本身用`AddFurniture`摆，资产路径填继承`ALampElement`的蓝图；不摆灯的房间只有窗户会亮。例子：住宅房间`room_flat`/`room_villa`半夜关灯。
+- **灯 `GetLightBrightness(const RoomLightInfo&)`**：虚函数，返回这个房间的灯该多亮(0~1)，灯罩、真光源和窗户都跟着它。Core每隔几十帧问一次(`Core/map/room_light.md`)，给出钟点、天黑没有(夜里，或者白天但云很厚、下大雨大雪暗得要开灯)、房间里几个市民、玩家在不在。默认天黑且有人就亮；想常亮返回1，想按自己的时间亮就看`hour`，不要用随机数、不要改自己的状态。灯本身用`AddFurniture`摆，资产路径填继承`ALampElement`的蓝图；不摆灯的房间只有窗户会亮。例子：住宅房间`room_flat`/`room_villa`半夜关灯。
 
 - **`SetSurfaceMaterial(surface, materialPath)`**：在`Layout`里给自己这间房的内墙面/地面/天花板(`ROOM_SURFACE_WALL/FLOOR/CEILING`)指定材质，没指定的用建筑给的默认。非虚helper，写进`surfaceMaterials`，Core只读。怎么落到墙和楼板上见`Core/map/building.md`“房间自己的墙地顶材质”。
 - **在房间里放物品**(2026-11-26)：`Layout`里除了`AddFurniture`，还有两个同样写法的非虚helper，各写进自己的vector(`placedAssets`/`placedFixtures`)，Core只读：

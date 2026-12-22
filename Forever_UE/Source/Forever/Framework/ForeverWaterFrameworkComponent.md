@@ -34,11 +34,12 @@ L3 约 0.7、L4 起 0(没有几何浪，约 160 米外)。`OctavesAt`：每级�
 
 ## 每帧参数(`UpdateWaterParameters`，写 `MPC_Water`)
 
-- `WaterTime`、`WaveAmplitude`；`WaterBaseLevel`=相机所在格的平水位(不在水里时 -1e9)，船尾浪花材质 `M_BoatWake` 还在用。
+- `WaterTime`、`WaveAmplitude`；`WaterRain`=现在下雨的强度(天气组件每帧经`SetRain`给，水面材质按它画雨点的涟漪)；`WaterBaseLevel`=相机所在格的平水位(不在水里时 -1e9)，船尾浪花材质 `M_BoatWake` 还在用。
 - 相机所在地形格 4 个角的基准水位和浪幅(`WaterCornerLevels/Amplitudes`)、格子原点和相机处网格的格距/层数(`WaterCell`)：
   后处理用它们按"同一个双线性插值 + 同一套三角形"算出和网格完全相同的水面。
 - `WaterState.x`(mode)：0=相机在水面以上至少"最大浪幅+30cm"(或不在水里/在地形以下的隧道里)，**后处理权重 0，整个不跑**；
   1=近裁切面肯定整个在水下，后处理不算波浪；2=水面穿过近裁切面，逐像素算。`y`=相机处的基准水位，`z`=`debugMode`。
+  mode 1 另外记成 `IsCameraSubmerged()` 给天气组件：相机整个在水下时不画雨雪粒子(半透明的粒子会直接画在水面前面)。
 - 调试：`debugMode` 5=水面不叠纹理浪，6=纹理浪按原强度叠(正常是按 `Detail Normal Strength` 叠)。
 - 光学参数：`scatterColor`(水体散射颜色)、`absorption`、`fogDensity`、`depthDarkening`、`lookContrast`，都是组件属性，PIE 里直接调。
 - `WaterLight`=环境光那盏灯的照度(`UForeverSkyFrameworkComponent::GetAmbientIlluminance`)。太阳/月光和天光由材质直接读引擎这一帧的值，

@@ -50,6 +50,7 @@ class UForeverTrafficLightFrameworkComponent;
 class UForeverVegetationFrameworkComponent;
 class UForeverLampFrameworkComponent;
 class UForeverWeatherFrameworkComponent;
+class UForeverTrailFrameworkComponent;
 class UForeverZoneFrameworkComponent;
 class UForeverGreenFrameworkComponent;
 class UForeverDoorFrameworkComponent;
@@ -322,6 +323,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Framework")
 	TObjectPtr<UForeverWeatherFrameworkComponent> weatherFramework;
 
+	// 地面痕迹(脚印、车辙记进一张跟着相机的贴图)，见Source/Forever/Framework/ForeverTrailFrameworkComponent.md。
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Framework")
+	TObjectPtr<UForeverTrailFrameworkComponent> trailFramework;
+
 	// 音乐音轨(对照Core的Player::GetMusic播放并回写进度)，见Source/Forever/Framework/ForeverMusicFrameworkComponent.md。
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Framework")
 	TObjectPtr<UForeverMusicFrameworkComponent> musicFramework;
@@ -393,6 +398,7 @@ public:
 	FORCEINLINE UForeverDeathFrameworkComponent* GetDeathFramework() const { return deathFramework; }
 	FORCEINLINE UForeverTerrainFrameworkComponent* GetTerrainFramework() const { return terrainFramework; }
 	FORCEINLINE UForeverLampFrameworkComponent* GetLampFramework() const { return lampFramework; }
+	FORCEINLINE UForeverTrailFrameworkComponent* GetTrailFramework() const { return trailFramework; }
 	FORCEINLINE UForeverTrafficFrameworkComponent* GetTrafficFramework() const { return trafficFramework; }
 	FORCEINLINE UForeverTrafficLightFrameworkComponent* GetTrafficLightFramework() const { return trafficLightFramework; }
 	FORCEINLINE UForeverZoneFrameworkComponent* GetZoneFramework() const { return zoneFramework; }

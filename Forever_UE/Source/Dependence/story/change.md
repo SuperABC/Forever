@@ -159,12 +159,18 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 - JSON里的`type`是Change类型本身，资产类型字段叫`asset_type`（C++侧的getter是`GetAssetType()`，因为`GetType()`已被Change类型占用）。
   UE层执行：`UForeverAssetFrameworkComponent::ApplyPickAsset/ApplyGrantAsset/ApplyDeductAsset/ApplyDropAsset`。
 
-## 天气(change_weather)
+## 天气和风(change_weather、change_wind)
 
-`change_weather`(weather，表达式，结果是天气名`sunny/cloudy/overcast/light_rain/heavy_rain/light_snow/heavy_snow`)：强制换天气，同时
-**重置系统自动换天气的倒计时**(重新抽一个"均值2天、标准差半天"的间隔)。写法`{"type":"change_weather","weather":"\"overcast\""}`。
-由`Player::ApplyChange`执行(`Weather::SetByName`)，名字非法打警告忽略，不受冬季才下雪的限制。换成功后系统广播`weather_change`事件，
-见`event.md`。
+`change_weather`(weather、intensity，都是表达式)：强制换天气，同时**重置系统自动换天气的倒计时**(重新抽一个"均值2天、标准差半天"的间隔)。
+- weather的结果是天气名`cloudy`/`rain`/`snow`；intensity的结果是0~1的强度(超出的夹回来)，**可以不写，按0.5**。
+  强度的含义见`Core/player/weather.md`：`cloudy`是云量(0晴空、0.5刚铺满、1最厚最暗)，`rain`/`snow`是雨雪的大小(自带`0.5+0.5×强度`的云)。
+- 写法`{"type":"change_weather","weather":"\"rain\"","intensity":"0.8"}`；晴天是`{"type":"change_weather","weather":"\"cloudy\"","intensity":"0"}`。
+- 由`Player::ApplyChange`执行(`Player::SetWeather`)，名字非法打警告忽略，不受冬季才下雪的限制。天气真的变了(类型或强度)就广播`weather_change`事件
+  (见`event.md`)，风也马上按新天气重抽一次。
+
+`change_wind`(intensity，表达式，结果是0~1的风力：0没风、0.15微风、0.5中等风、1狂风)：直接设风力，同时重置自动变风的倒计时。
+写法`{"type":"change_wind","intensity":"0.7"}`。由`Player::ApplyChange`执行(`Wind::Set`)，不发事件。风之后仍会自己变(到点，或者天气变了)，
+所以要同时指定天气和风时**先写`change_weather`再写`change_wind`**。见`Core/player/wind.md`。
 
 ## 门禁
 

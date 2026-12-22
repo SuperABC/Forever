@@ -43,6 +43,13 @@ UnrealEditor-Cmd.exe C:/Workspace/UE5/Projects/Forever/Forever_UE/Forever.uproje
   - 照原版按距离把法线往竖直方向收，最多收 80%。
   - 叠纹理浪的强度是材质参数 `Detail Normal Strength`(默认 0.25)。两个新参数都在分组 `Forever Wave` 里。
   - 掠射角处陡浪会让反射方向朝下、反射出来是黑的：照原版的 `R.y = abs(R.y)`，把反射方向翻回朝上再反推法线，只处理正面。
+  - 下雨时再加一层雨点的涟漪，正反两面都有(从水下往上看也看得到)：Custom 节点 `RainRipple`，和地面水坑同一张贴图、同一个算法
+    (`Tools/Internal/Weather/weather_ground.hlsl`：六层不同大小和朝向，每个落点每轮随机打不打)，
+    法线叠上涟漪，自发光里再把涟漪的圈提亮一点(水体本身的颜色比反射亮得多，光靠法线几乎看不出来)。
+    背面(从水下往上看)的圈一侧提亮、另一侧压暗，像被斜着照亮的小鼓包，在全反射的亮区和能看到天的暗区里都看得出来。
+    强度读 `MPC_Water` 的 `WaterRain`(天气组件经水面组件的 `SetRain` 给)，时间用 `WaterTime`，60 米外淡出。
+    不直接读天气的参数集 `MPC_Weather`：一个材质最多引用两个参数集，插件的水材质自己用了一个，加上 `MPC_Water` 就满了。
+    涟漪贴图 `T_WeatherRipple` 由 `Tools/Internal/Weather/build_weather_assets.py` 生成，**要先跑它再跑本脚本**；缺了脚本只报一行警告，水面照常但没有涟漪。
 - **背面(从水下往上看)**：全反射角以外原材质是黑的，补上和后处理同一个算法的水体散射亮度(自发光)；折射率向 1 靠拢(原强度贴着水面看时屏幕两边会拉出竖条)。
 
 ## 光照(后处理和水面背面共用 `light_block`)

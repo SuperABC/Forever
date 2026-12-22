@@ -17,7 +17,7 @@ namespace {
 	constexpr float kMaxDelayMinutes = 20.f; // 各房间开关灯错开的最大游戏分钟数
 }
 
-void RoomLights::Update(const Map& map, const Time& now, double latitudeDegrees, const Citizen* controlled, Room* playerRoom, vector<Room*>& changed) {
+void RoomLights::Update(const Map& map, const Time& now, double latitudeDegrees, bool darkWeather, const Citizen* controlled, Room* playerRoom, vector<Room*>& changed) {
 	const bool first = entries.empty();
 	if (first) {
 		for (const auto& [name, building] : map.GetBuildings()) {
@@ -35,7 +35,7 @@ void RoomLights::Update(const Map& map, const Time& now, double latitudeDegrees,
 		RoomLightInfo info;
 		info.hour = hour - delayHours;
 		if (info.hour < 0.f) info.hour += 24.f;
-		info.night = sun.IsNight(info.hour);
+		info.night = darkWeather || sun.IsNight(info.hour);
 		info.player = room == playerRoom;
 		for (const Citizen* citizen : room->GetOccupants()) if (citizen != controlled) info.citizens++;
 		float brightness = 0.f;
