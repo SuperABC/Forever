@@ -167,6 +167,37 @@ const string& Citizen::GetAvatar() const { return avatar; }
 void Citizen::SetAvatar(const string& avatar) { this->avatar = avatar; }
 int Citizen::GetAvatarIndex() const { return avatarIndex; }
 
+namespace {
+	// 0~15岁每一整岁的标准身高(厘米)，中间按月线性插值，15岁以后不变。头两年长得最快，女孩10~12岁略高于男孩，见citizen.md"身高体重"。
+	constexpr float kGrowthMale[16] = { 50, 76, 88, 97, 104, 111, 118, 124, 130, 136, 141, 147, 154, 162, 169, 175 };
+	constexpr float kGrowthFemale[16] = { 49, 74, 86, 95, 103, 110, 116, 122, 128, 134, 141, 148, 154, 159, 163, 165 };
+	// 体重按身高比的这个次方缩：成年70公斤的男性，出生约2.4公斤、5岁约20公斤、10岁约39公斤。
+	constexpr float kWeightExponent = 2.7f;
+}
+
+float Citizen::GetAdultHeight() const { return adultHeight; }
+float Citizen::GetAdultWeight() const { return adultWeight; }
+void Citizen::SetAdultBody(float height, float weight) { adultHeight = height; adultWeight = weight; }
+float Citizen::StandardAdultHeight(GENDER_TYPE gender) { return gender == GENDER_FEMALE ? kGrowthFemale[15] : kGrowthMale[15]; }
+void Citizen::SetGender(GENDER_TYPE value) { gender = value; }
+void Citizen::SetBirthday(int year, int month, int day) { birthYear = year; birthMonth = month; birthDay = day; }
+
+float Citizen::GetHeight(const Time& now) const {
+	// 按月算的年龄：没过这个月的生日就少一个月。
+	int months = (now.GetYear() - birthYear) * 12 + (now.GetMonth() - birthMonth) - (now.GetDay() < birthDay ? 1 : 0);
+	if (months < 0) months = 0;
+	if (months >= 15 * 12) return adultHeight;
+	const float* curve = gender == GENDER_FEMALE ? kGrowthFemale : kGrowthMale;
+	const int year = months / 12;
+	const float standard = curve[year] + (curve[year + 1] - curve[year]) * static_cast<float>(months % 12) / 12.f;
+	return adultHeight * standard / curve[15];
+}
+
+float Citizen::GetWeight(const Time& now) const {
+	if (adultHeight <= 0.f) return adultWeight;
+	return adultWeight * powf(GetHeight(now) / adultHeight, kWeightExponent);
+}
+
 int Citizen::GetAge(int currentYear) const { return currentYear - birthYear; }
 int Citizen::GetAge(const Time& now) const {
 	int age = now.GetYear() - birthYear;

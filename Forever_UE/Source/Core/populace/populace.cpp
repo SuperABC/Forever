@@ -338,6 +338,8 @@ string Populace::PickSchedulerId() const {
 void Populace::AssignSchedulers() {
 	auto assign = [this](Citizen* citizen, const string& id) {
 		citizen->SetScheduler(new Scheduler(&schedulerFactory, &scriptFactory, id, citizen));
+		// 开局的市民性别、生日在分配日程之前就由人口模拟定好了(牵涉配偶、亲子、取名)，日程mod指定的性别生日这里不用。
+		ResolveAttributes(citizen, 0.f, 0.f, string());
 		WriteScriptAge(citizen);
 	};
 	// 先保证声明了保底人数的scheduler(GetRegisteredIds已按id排序)：各自在符合条件、还没分到的市民里随机抽这么多个。
@@ -371,14 +373,68 @@ void Populace::AssignSchedulers() {
 
 Citizen* Populace::SpawnCitizen(const string& name, GENDER_TYPE gender, int birthYear, int birthMonth, int birthDay,
 	const string& schedulerId, const string& avatar) {
-	if (name.empty() || FindCitizenByName(name)) return nullptr;
-	Citizen* citizen = new Citizen(name, gender, birthYear, birthMonth, birthDay);
-	if (!avatar.empty()) citizen->SetAvatar(avatar);
-	string selected = schedulerId.empty() ? PickSchedulerId() : schedulerId;
-	citizen->SetScheduler(new Scheduler(&schedulerFactory, &scriptFactory, selected, citizen));
+	CitizenSpec spec;
+	spec.name = name;
+	spec.hasGender = true;
+	spec.gender = gender;
+	spec.birthday = Time(birthYear, birthMonth, birthDay);
+	spec.avatar = avatar;
+	spec.schedulerId = schedulerId;
+	return SpawnCitizen(spec);
+}
+
+Citizen* Populace::SpawnCitizen(const CitizenSpec& spec) {
+	if (spec.name.empty() || FindCitizenByName(spec.name)) return nullptr;
+	// 性别、生日没指定的先放占位，日程建好以后用它声明的补上(日程实例构造时要绑定市民，所以先建市民)。
+	Citizen* citizen = new Citizen(spec.name, spec.gender, spec.birthday.IsValid() ? spec.birthday.GetYear() : currentYear,
+		spec.birthday.IsValid() ? spec.birthday.GetMonth() : 1, spec.birthday.IsValid() ? spec.birthday.GetDay() : 1);
+	string selected = spec.schedulerId.empty() ? PickSchedulerId() : spec.schedulerId;
+	Scheduler* scheduler = new Scheduler(&schedulerFactory, &scriptFactory, selected, citizen);
+	citizen->SetScheduler(scheduler);
+	bool complete = true;
+	if (!spec.hasGender) {
+		const string gender = scheduler->GetGender();
+		if (gender == "male" || gender == "男") citizen->SetGender(GENDER_MALE);
+		else if (gender == "female" || gender == "女") citizen->SetGender(GENDER_FEMALE);
+		else complete = false;
+	}
+	if (!spec.birthday.IsValid()) {
+		Time birthday;
+		if (Time::TryParse(scheduler->GetBirthday(), birthday) && birthday.IsValid()) citizen->SetBirthday(birthday.GetYear(), birthday.GetMonth(), birthday.GetDay());
+		else complete = false;
+	}
+	if (!complete) {
+		debugf(DebugLevel::Warning, "Citizen %s has no gender or birthday: neither given nor declared by scheduler mod %s, skipped.\n",
+			spec.name.c_str(), selected.c_str());
+		delete citizen; // 连同scheduler
+		return nullptr;
+	}
+	ResolveAttributes(citizen, spec.height, spec.weight, spec.avatar);
 	WriteScriptAge(citizen);
 	citizens.push_back(citizen);
 	return citizen;
+}
+
+void Populace::ResolveAttributes(Citizen* citizen, float height, float weight, const string& avatar) const {
+	if (!citizen) return;
+	Scheduler* scheduler = citizen->GetScheduler();
+	if (scheduler) scheduler->SetCitizen();
+	if (height <= 0.f && scheduler) height = scheduler->GetHeight();
+	if (weight <= 0.f && scheduler) weight = scheduler->GetWeight();
+	CORE_RANDOM_SCOPE("core.populace");
+	if (height <= 0.f) {
+		// 都没指定：按性别的标准身高乘一个随机系数(正态，标准差4%，限制在0.9~1.1)。
+		const float factor = min(max(GetRandomNormal(1.f, 0.04f), 0.9f), 1.1f);
+		height = Citizen::StandardAdultHeight(citizen->GetGender()) * factor;
+	}
+	if (weight <= 0.f) {
+		// 都没指定：按体重指数算(男21.5、女20.5，标准差2，限制在17~28)，身高用上面定下来的。
+		const float bmi = min(max(GetRandomNormal(citizen->GetGender() == GENDER_FEMALE ? 20.5f : 21.5f, 2.f), 17.f), 28.f);
+		weight = bmi * (height / 100.f) * (height / 100.f);
+	}
+	citizen->SetAdultBody(height, weight);
+	const string selected = !avatar.empty() ? avatar : (scheduler ? scheduler->GetAvatar() : string());
+	if (!selected.empty()) citizen->SetAvatar(selected);
 }
 
 Citizen* Populace::SpawnImmigrant(int year) {
@@ -1120,6 +1176,9 @@ void PopulaceSaveCodec::Save(const Populace& populace, const Map& map, const Soc
 		w.U8(c->pendingMoveOut ? 1 : 0);
 		// 被剧情移除(remove_npc，追加在记录最后，按项目约定没升段版本)。
 		w.U8(c->removed ? 1 : 0);
+		// 成年身高体重(追加在记录最后，按项目约定没升段版本)。
+		w.F32(c->adultHeight);
+		w.F32(c->adultWeight);
 	}
 
 	// 班级。
@@ -1340,6 +1399,8 @@ Populace* PopulaceSaveCodec::Load(const SaveArchive& archive, Map& map,
 			c->lastBirth = SaveRefs::ReadTime(r);
 			c->pendingMoveOut = r.U8() != 0;
 			c->removed = r.U8() != 0;
+			c->adultHeight = r.F32();
+			c->adultWeight = r.F32();
 			if (savedWalking && !r.Failed()) {
 				// 起算时间先记0，UE侧GenerateCitizens再用RebaseWalk对齐到当前游戏时钟。
 				if (walkGreenSaved) c->BeginWalkToGreen(walkPathSaved, walkGreenSaved, walkGreenCircleSaved, 0.0, walkSpeedSaved);

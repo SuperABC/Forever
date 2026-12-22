@@ -27,3 +27,11 @@
 `WalkToGreen(waypoints, green, circle)`：同`WalkTo`，目的地是绿化区的圆。`TeleportToGreen`：Actor瞬移到圆内随机点(`ComputeGreenLandingSpot`，脚底高度=圆心节点Z)并`SetCurrentGreen`+记脚底位置。
 `GetWalkGreen(outCircle)`：正在去的绿化区(存档用)。`Init`：Citizen记录的位置统一是脚底高度(房间落点和`TeleportToRoom`也写脚底)，Actor位置补半个胶囊高。
 - **街上生成时贴路面顶（2026-11-25）**：路网高度是路面mesh的底面(mesh厚20cm，顶面高20cm，碰撞是三角面)，`Init`里在街上(无房间/绿化区)按路网高度生成会让胶囊体整个陷进路面实体，桥上没有地形兜底，被推出时从底面掉到桥下。现在`Init`向下打一条`ECC_Visibility`射线(从路网高度上60cm到下20cm)，命中就把脚底放在命中点上，没命中保持原高度。
+
+## 身体和身高（2026-12-22）
+
+`Init`一开始(算落脚点之前，因为落脚点要用胶囊体半高)定身体和身高：
+- 先按性别`ApplyBodyMesh`(小白人)；市民的`avatar`是骨骼网格(`UForeverAvatarSubsystem::GetCitizenBody`)且骨骼对得上时`ApplyCustomBody`换成它，不贴头像；对不上打警告，仍是小白人加头像方块。
+- `ApplyHeight(citizen->GetHeight(now))`缩放到这个市民现在的身高。
+- 只在生成Actor时做一次：Actor存在期间年龄变了、avatar变了都不会更新，下次生成才更新(和头像一样)。
+- 见`Player/ForeverCharacter.md`"身体"、`Core/populace/citizen.md`"身高体重"。

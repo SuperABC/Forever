@@ -94,3 +94,8 @@ milestone内容。`script->SetValue("name", ...)`填的是`citizen->GetName()`�
 ## 公共脚本 citizen_common（2026-11-19）
 `Resource/Story/citizen_common.script`是所有市民共用的基础事件响应(里程碑名`common_`前缀，避免同名覆盖)：`common_injured`(逃离攻击者)、`common_flee_start`(记要回到的房间)、`common_flee_end`(导航回去)、`common_decease`(清状态)。
 Scheduler mod在`SetProperty`里把`"citizen_common"`加进`milestoneNames`即可(`SchedulerBasic`已加)，自己独立的逻辑照常写在自己的脚本里。
+
+## 基础属性（2026-12-22）
+
+`Scheduler::SetCitizen()`：市民的性别、生日已定时调mod的`SetCitizen(female, born)`，让它按性别年龄填属性；调之前切到这个mod实例的随机流(`RandomScope`，mod在里面可以`GetRandom`)并同步`occupantName`。只在新建市民时由`Populace::ResolveAttributes`调一次，读档构造`Scheduler`时不调。
+`GetGender`/`GetBirthday`/`GetHeight`/`GetWeight`/`GetAvatar`原样返回mod声明的值(空/0=没指定)，怎么用见`populace.md`"基础属性"。

@@ -509,6 +509,16 @@ namespace {
 			if (all.scheduler.AcceptCitizen(context.modId, age, false) || all.scheduler.AcceptCitizen(context.modId, age, true)) accepts = true;
 		}
 		if (count > 0 && !accepts) outcome.problems.push_back("scheduler GetCount is " + to_string(count) + " but AcceptCitizen accepts nobody");
+		// 基础属性：男女各问一遍。性别要是认得的写法，生日要能解析，身高体重是0(不指定)或合理的成年值。
+		for (bool female : { false, true }) {
+			mod->SetCitizen(female, Time(2000, 1, 1));
+			const string& gender = mod->gender;
+			if (!gender.empty() && gender != "male" && gender != "female" && gender != "男" && gender != "女") outcome.problems.push_back("scheduler gender is not male/female: " + gender);
+			Time birthday;
+			if (!mod->birthday.empty() && !(Time::TryParse(mod->birthday, birthday) && birthday.IsValid())) outcome.problems.push_back("scheduler birthday cannot be parsed: " + mod->birthday);
+			if (mod->height != 0.f && (mod->height < 100.f || mod->height > 250.f)) outcome.problems.push_back("scheduler height (adult, cm) out of range: " + to_string(mod->height));
+			if (mod->weight != 0.f && (mod->weight < 25.f || mod->weight > 300.f)) outcome.problems.push_back("scheduler weight (adult, kg) out of range: " + to_string(mod->weight));
+		}
 		// 选档：1~3档、资产为负/0/很多，返回的下标必须在范围内。
 		mod->SetOccupantName("test");
 		for (size_t tiers = 1; tiers <= 3; tiers++) {

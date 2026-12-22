@@ -138,7 +138,7 @@
       "room_clothing_luxury"
    ],
    "route_mods" : [ "route_bus", "route_train", "route_air", "route_empty --test true" ],
-   "scheduler_mods" : [ "scheduler_basic", "scheduler_empty --test true" ],
+   "scheduler_mods" : [ "scheduler_basic", "scheduler_sample", "scheduler_empty --test true" ],
    "script_mods" : [
       "script_yuanshen",
       "script_sample",

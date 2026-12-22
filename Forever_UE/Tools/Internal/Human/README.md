@@ -1,24 +1,23 @@
 # Human（人物素体）
 
-用 bpy 脚本生成游戏里的人物网格（一男一女），替换原来的 UE Mannequin 小白人。网格绑在 Mannequin 的骨架 `SK_Mannequin` 上（骨骼名、层级、参考姿势照搬），所以动画蓝图 `ABP_Unarmed`、全部现成动画、脚部 IK、布娃娃的物理资产都不用动。
+用 bpy 脚本生成动漫风格的人物网格（一男一女）。骨骼名、层级、参考姿势照搬 UE Mannequin 的骨架，所以主程序的动画蓝图和全部动画都能直接用在它上面。
 
-只做了模型，没做任何外观逻辑：所有男性一个样、所有女性一个样，不按年龄变。留给逻辑用的接口见最后一节。
+**放在哪、谁在用**（2026-12-22）：模型导入到 Sample mod 的插件里（`/Sample/Human`），带自己的骨架资产 `SK_Human`，不引用主程序 `/Game` 下的任何资产。由 Sample 的日程 mod `scheduler_sample` 指定给市民当外观（`Forever_Mod/Sample/Cpp/Sample/scheduler_sample.md`）；主程序默认的人物仍是 Mannequin 小白人加头像方块。主程序怎么接受 mod 的骨骼网格见 `Source/Forever/Player/ForeverCharacter.md`“身体”。
 
-**现状(2026-12-22)**：第二版改成了动漫风格(大眼、小鼻小嘴、一缕缕的发束)，但用户看了明确说太丑。这套"用数学形状拼、再提取网格"的做法能保证骨架、蒙皮、变形目标、导入流程都对，外观质量有上限，达不到手工建模的动漫角色。下面"做法"里讲五官和头发的几条已经和代码不完全一致，以 `head.py`、`body.py` 里的注释为准：眼睛是贴合脸弧度的一块平球冠配动漫瞳孔贴图，头发是一层薄底加二十多缕顺着头型弯下来的发束(`lock()`)，皮肤、头发、眼睛的材质实例都是男女各一个，男女各约 1.5 万三角形。
+用户看过后明确说外观还不行。这套“用数学形状拼、再提取网格”的做法能保证骨架、蒙皮、变形目标、导入流程都对，外观质量有上限，达不到手工建模的动漫角色；调过的方向和用户的具体意见记在 `head.py`、`body.py` 的注释里。
 
 ## 产物
 
 | 资产 | 说明 |
 |---|---|
-| `/Game/Asset/Characters/Human/Mesh/SKM_Human_Male`、`SKM_Human_Female` | 骨骼网格，3 级 LOD，两个变形目标 |
-| `/Game/Asset/Characters/Human/Texture/T_Human_Male_D`、`T_Human_Female_D` | 头部贴图 2048x1024：眉毛、上眼线、嘴唇、腮红，其余全白；A 通道是粗糙度 |
-| `/Game/Asset/Characters/Human/Texture/T_Human_Eye` | 眼球贴图 128x128；A 通道是虹膜区域 |
-| `/Game/Asset/Characters/Human/Material/M_Human_Skin`、`M_Human_Hair`、`M_Human_Eye` | 母材质 |
-| `MI_Human_Skin_Male/Female`、`MI_Human_Hair_Male/Female`、`MI_Human_Eye` | 材质实例 |
+| `/Sample/Human/Mesh/SKM_Human_Male`、`SKM_Human_Female` | 骨骼网格，3 级 LOD，两个变形目标 |
+| `/Sample/Human/Mesh/SK_Human`、`SKM_Human_*_PhysicsAsset` | 骨架、物理资产（导入时自动生成） |
+| `/Sample/Human/Texture/T_Human_Male_D`、`T_Human_Female_D` | 头部贴图 2048x1024：眉毛、睫毛、嘴，其余全白；A 通道是粗糙度 |
+| `/Sample/Human/Texture/T_Human_Eye` | 眼睛贴图 256x256；A 通道是虹膜区域 |
+| `/Sample/Human/Material/M_Human_Skin`、`M_Human_Hair`、`M_Human_Eye` | 母材质 |
+| `MI_Human_Skin_*`、`MI_Human_Hair_*`、`MI_Human_Eye_*` | 材质实例，男女各一个 |
 
-面数（三角形）：男女都是 LOD0 14936、LOD1 约 6300、LOD2 约 2500。原来的 Mannequin 是 92178 / 26998 / 12998。
-
-身高：男 180.6 厘米、女 179.9 厘米（沿用 Mannequin 两副骨架各自的比例，没有改骨骼位置）。
+面数（三角形）：男女都约 1.5 万（LOD0），LOD1 约 6300、LOD2 约 2500。Mannequin 是 92178 / 26998 / 12998。
 
 ## 流程
 
@@ -54,14 +53,14 @@
 
 ## 调整时要知道的
 
-- **重复导入只能原地覆盖**：两个网格被 `AForeverCharacter` 的构造函数引用着，是常驻对象。删它们、或者清空它们用到的母材质的节点，编辑器会断言崩掉（`!IsRooted()`）。所以 `import_human.py` 不删任何已有资产，母材质已存在就原样留着。要改母材质的节点图：关着编辑器删掉 `Content/Asset/Characters/Human/Material/M_Human_*.uasset`，再跑导入。
+- **重复导入是原地覆盖**，母材质已存在就原样留着。要改母材质的节点图：关着编辑器删掉插件里 `Content/Human/Material/M_Human_*.uasset`，再跑导入。（被 C++ 构造函数用 `ConstructorHelpers` 引用的资产是常驻对象，无界面脚本里删它们或清空它们的材质节点，编辑器会断言 `!IsRooted()` 崩掉；人物模型放在主工程时踩过。）
 - **平滑并集会鼓包**：两个形状的表面离得近时，平滑并集会往外多鼓出平滑半径的四分之一。肘、膝用很小的半径；躯干筒的下端收进大腿里。
 - **材质参数名**照渐隐模板能认的起（`BaseColorTexture`、`Tint`、`Roughness`），市民渐显渐隐时颜色才对，见 `Source/Forever/Element/StreamFadeMaterials.md`。
 - `make_human.py` 生成时会自检眼球有没有穿出脸皮，日志里的 `eye cover ... thinnest cover` 是眼皮最薄处的厚度。
 
 ## 留给逻辑的接口
 
-这些都已经在网格和材质里，但主程序还没有任何代码用到。
+下面这些已经在网格和材质里，主程序还没有代码用到(身高除外)。
 
 - **材质段**（槽名）：`Head`、`Torso`、`Hips`、`UpperArms`、`Forearms`、`Hands`、`Thighs`、`Calves`、`Feet`、`Hair`、`Eye`。前九个用同一个皮肤材质实例，分开是为了以后穿衣服时把盖住的部位隐藏（`ShowMaterialSection`）。头发现在和身体在同一个网格里，做换发型时再拆。
 - **素体**：不带任何衣服，也没有性器官和乳头细节。
@@ -69,11 +68,4 @@
   - `Immature`：女性平胸、胯窄、腰不收；男性肩窄、上臂细。
   - `ChildFace`：下巴短而窄、脸颊圆、鼻子小、眉骨平。
 - **材质参数**：皮肤 `Tint`（肤色）；头发 `Tint`、`Roughness`；眼球 `IrisTint`（给虹膜染色，白色 = 贴图本来的棕色）、`Glow`。
-- **身高成长曲线**（和用户商定的设计，未实现）：身高 = 该年龄的标准身高 × 市民自己的身高系数；标准身高按月线性插值，15 岁以后不变。
-
-  | 年龄 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
-  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-  | 男 (cm) | 50 | 76 | 88 | 97 | 104 | 111 | 118 | 124 | 130 | 136 | 141 | 147 | 154 | 162 | 169 | 175 |
-  | 女 (cm) | 49 | 74 | 86 | 95 | 103 | 110 | 116 | 122 | 128 | 134 | 141 | 148 | 154 | 159 | 163 | 165 |
-
-  孩子不是等比缩小：整体缩到目标身高后头骨骼再放大、腿和手臂相对缩短（0 岁约 4 头身，6 岁约 6 头身，15 岁 7.5 头身）。设想的做法是给动画蓝图换一个 C++ 父类，在出姿势之后改骨骼缩放（引擎的 `FAnimInstanceProxy::Evaluate_WithRoot` 可以重写），没实测过。注意网格本身是 180 厘米高，要先缩到 175 / 165。
+- **身高**已经实现(2026-12-22)：成年身高是市民的基础属性，按年龄的成长曲线在 Core(`Source/Core/populace/citizen.md`“身高体重”)，UE 把角色等比缩放到这个身高。本网格的高度按包围盒顶算(含头发，约 185 厘米)。孩子的头身比例还没处理：设想是在动画蓝图的 C++ 父类 `UForeverCharacterAnimInstance` 里按年龄改骨骼缩放，没实测过。

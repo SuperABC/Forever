@@ -198,7 +198,8 @@
       "route_bus --skip --seed=20261219"
    ],
    "scheduler_mods": [
-      "scheduler_basic --seed=20261219"
+      "scheduler_basic --seed=20261219",
+      "scheduler_sample --seed=20261219"
    ],
    "script_mods": [
       "script_empty --seed=20261219",

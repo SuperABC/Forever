@@ -29,6 +29,15 @@ public:
 
 	std::vector<Change*> ExecNode(const std::string& node, RequestHandle* request);
 
+	// 市民的性别、生日已定：调mod的SetCitizen(female, birthday)让它填按性别年龄决定的属性。只在新建市民时调一次，读档不调。
+	void SetCitizen();
+	// mod声明的基础属性，空/0=没指定，见SchedulerMod。
+	std::string GetGender() const;
+	std::string GetBirthday() const;
+	float GetHeight() const;
+	float GetWeight() const;
+	std::string GetAvatar() const;
+
 	// 问mod今天去哪一档买(SchedulerMod::SelectService)，返回options的下标；mod返回越界时打警告、按assigned。
 	int SelectService(const std::string& category, const std::vector<ServiceOption>& options, int64_t wealth, int assigned);
 

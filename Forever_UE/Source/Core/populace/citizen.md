@@ -117,3 +117,19 @@
 `IsWalking()`两种目的地都算。`AdvanceWalk`走完：目的地是绿化区=`SetCurrentGreen`+位置落在路径终点(不`ClearPosition`)，是房间=`SetCurrentRoom`+`ClearPosition`；
 `RebaseWalk`(存档时改写剩余路径)和`BeginWalk`/`EndWalk`/`Die`/`Depart`都认绿化目的地并清绿化状态。
 存档(`populace.cpp`，追加在人口段末尾)：`currentGreen`(`Map::GetGreens()`下标+圆序号)和`walkGreen`(同)，读档依赖地图绿化区先恢复。
+
+## 身高体重(2026-12-22)
+
+- **基础属性**里和身材有关的只有两项：成年身高`adultHeight`(厘米)、成年体重`adultWeight`(公斤)，新建市民时由`Populace::ResolveAttributes`定(`spawn_npc`写的 > 日程mod声明的 > 按性别的标准值随机，见`populace.md`"基础属性")，随存档保存(追加在市民记录最后，没升段版本)。
+- **现在多高多重是推算出来的**，不存：
+  - `GetHeight(now)`：15岁以前 = 成年身高 × 该年龄的标准身高 ÷ 15岁的标准身高，按月线性插值；15岁以后就是成年身高。
+  - `GetWeight(now)` = 成年体重 × (现在身高 ÷ 成年身高)^2.7。成年70公斤的男性，出生约2.4公斤、5岁约20公斤、10岁约39公斤。
+- **标准身高**(厘米，`citizen.cpp`的`kGrowthMale`/`kGrowthFemale`)：头两年长得最快，女孩10~12岁略高于男孩，15岁男175、女165(`StandardAdultHeight`)。
+
+  | 年龄 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | 男 | 50 | 76 | 88 | 97 | 104 | 111 | 118 | 124 | 130 | 136 | 141 | 147 | 154 | 162 | 169 | 175 |
+  | 女 | 49 | 74 | 86 | 95 | 103 | 110 | 116 | 122 | 128 | 134 | 141 | 148 | 154 | 159 | 163 | 165 |
+
+- UE侧只用`GetHeight(now)`把角色缩放到这么高(`Forever/Element/CitizenElement.md`)；体重目前没有任何地方用，脚本也读不到身高体重。
+- `SetGender`/`SetBirthday`只给`Populace::SpawnCitizen`在`spawn_npc`没写性别生日时补日程mod声明的值，别处不要用(性别生日牵涉配偶、亲子关系)。

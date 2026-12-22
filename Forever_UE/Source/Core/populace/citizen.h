@@ -160,6 +160,19 @@ public:
 	void SetAvatar(const std::string& avatar);
 	int GetAvatarIndex() const;
 
+	// 基础属性里的成年身高(厘米)、体重(公斤)：新建市民时由Populace定(spawn_npc写的 > 日程mod指定的 > 按性别的标准值随机)，见citizen.md"身高体重"。
+	float GetAdultHeight() const;
+	float GetAdultWeight() const;
+	void SetAdultBody(float height, float weight);
+	// 到now这一天的身高(厘米)、体重(公斤)：15岁以前按成长曲线从成年值推算，15岁以后就是成年值。
+	float GetHeight(const Time& now) const;
+	float GetWeight(const Time& now) const;
+	// 性别的成年标准身高(厘米)：男175、女165，就是成长曲线15岁那一点。
+	static float StandardAdultHeight(GENDER_TYPE gender);
+	// 只给spawn_npc用：脚本没写性别/生日时，补上日程mod指定的，见Populace::SpawnCitizen。
+	void SetGender(GENDER_TYPE value);
+	void SetBirthday(int year, int month, int day);
+
 	// 粗略年龄(按年份差，不精确到月/日)。
 	// 按年份算的粗年龄(今年-出生年)，只给人口/岗位历史按年回溯生成用；运行时的年龄判断用下面按生日算的。
 	int GetAge(int currentYear) const;
@@ -382,6 +395,8 @@ private:
 	int birthDay;
 	int avatarIndex;
 	std::string avatar;
+	float adultHeight = 0.f; // 厘米
+	float adultWeight = 0.f; // 公斤
 
 	Citizen* spouse = nullptr;
 	std::vector<Citizen*> children;

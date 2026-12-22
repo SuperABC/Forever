@@ -4,7 +4,7 @@
 玩家可控角色基类,被玩家自己的初始角色和`ChangeControlChange`切换过去操控的任意`ACitizenElement`共用。支持第三人称(肩后SpringArm+Camera)/第一人称(头部或眼高Camera)切换、移动/跳跃/冲刺、瞄准开火(转发给`UForeverWeaponComponent`,见`ForeverWeaponComponent.md`)、MeetOption对话选项操作。
 
 ## 关键设计
-- 不建Blueprint外壳:构造函数用`ConstructorHelpers::FObjectFinder`/`FClassFinder`引用`SKM_Human_Male`/`SKM_Human_Female`两个骨骼网格(`maleBodyMesh`/`femaleBodyMesh`，默认男，市民`Init`时按性别`ApplyBodyMesh`切换；自制的人物素体，绑在Mannequin的骨架`SK_Mannequin`上，生成流程和留给外观逻辑的接口(材质段、变形目标、材质参数)见`Tools/Internal/Human/README.md`)、`ABP_Unarmed`动画蓝图和`IA_Move`/`IA_Look`/`IA_MouseLook`三个Input Action、`IMC_Default`/`IMC_MouseLook`两个Mapping Context作为默认值,均为`EditDefaultsOnly`,可被覆盖。
+- 不建Blueprint外壳:构造函数用`ConstructorHelpers::FObjectFinder`/`FClassFinder`引用`SKM_Manny_Simple`/`SKM_Quinn_Simple`两个骨骼网格(`maleBodyMesh`/`femaleBodyMesh`，默认Manny，市民`Init`时按性别`ApplyBodyMesh`切换；这是默认的小白人身体，市民的avatar指定了骨骼网格时会换掉，见下面"身体")、`ABP_Unarmed`动画蓝图和`IA_Move`/`IA_Look`/`IA_MouseLook`三个Input Action、`IMC_Default`/`IMC_MouseLook`两个Mapping Context作为默认值,均为`EditDefaultsOnly`,可被覆盖。
 - `lookAction`(IA_Look)和`mouseLookAction`(IA_MouseLook)都绑到同一个`Look()`处理函数,但分属`IMC_Default`/`IMC_MouseLook`两个Context——手柄摇杆(模拟量)和鼠标位移(增量)需要不同的Input Modifier配置。两者都必须绑定,缺`mouseLookAction`会导致鼠标转视角没反应。
 - 网格体相对Root的`(-96, 0, -90°)`偏移是标准UE Mannequin挂接惯例。
 - `Jump`/`ToggleView`/`Sprint`/`MeetOptionUp/Down/Select`/`FireWeapon`/`ReloadWeapon`/`SwitchWeapon1/2`/`ThrowItem`/`AimWeapon`不直接引用`UInputAction`资源,改从`UForeverKeyBindingSubsystem`(见`Input/ForeverKeyBindingSubsystem.md`)按名字取运行时动态创建的Action,按键从外部配置文件读取。
@@ -40,12 +40,17 @@
   - **未做**：氧气/溺水、水下相机碰撞和后处理(雾/色调/焦散)、水花粒子和音效。
 - 蹲下(C键)和挥拳(左键)未实现:蹲姿需要在AnimGraph加`Blend Poses by bool`才能平滑过渡,效果不理想,已放弃。
 
+### 身体(2026-12-22)
+
+角色的身体有两种，由市民的`avatar`决定(`ACitizenElement::Init`)：
+- **默认：小白人加头像方块**。`ApplyBodyMesh(bFemale)`按性别用Manny或Quinn，头上的方块贴头像图片(avatar是图片或没指定时)。
+- **avatar指定了骨骼网格**：`ApplyCustomBody(mesh)`直接拿它当身体，头像方块隐藏。条件是它的骨骼和默认身体的骨架**完全一致**——骨骼一根不多一根不少，名字和父子关系都一样(顺序、参考姿势可以不同)；不一致返回false，仍用小白人并打警告。
+  mod的网格带自己的骨架资产(mod资产不能引用主程序`/Game`下的资产)，所以核对通过后把默认骨架登记成它的兼容骨架(`USkeleton::AddCompatibleSkeleton`)，动画蓝图和全部动画照用。例子是Sample mod的`scheduler_sample`。
+- **身高**：`ApplyHeight(heightCm)`把整个Actor等比缩放到这么高(身体网格本身的高度按包围盒顶算，Manny约180厘米；缩放限制在0.2~1.5倍)，胶囊体、相机、挂着的东西一起变。身高由Core算(`Citizen::GetHeight`，成年身高加成长曲线)。走路速度没跟着变；孩子是等比缩小的成年人，头身比例没处理。
+
 ### 头像方块
 
-**现在不显示(2026-12-22)**：人物换成了有脸的素体(`SKM_Human_Male`/`SKM_Human_Female`)，构造函数里对`avatarMesh`调了`SetVisibility(false)`。组件、头像贴图的加载和下面的摆放逻辑都还在，
-以后按头像决定用哪种外观(头像是图片=小白人加方块，是骨骼网格=直接当角色)时再用。目前同性别的角色长得一样，没有东西区分。
-
-原来的设计：没有角色资产，所有角色(玩家和全部NPC，`ACitizenElement`也继承这个类)都是同一个小白人，所以每个角色头上
+只有小白人身体才显示。没有角色资产时，所有角色(玩家和全部NPC，`ACitizenElement`也继承这个类)都是同一个小白人，所以每个角色头上
 放一个贴头像的方块来区分：`avatarMesh`(UStaticMeshComponent)挂在`head`骨骼socket上，和
 `firstPersonCamera`同一种挂法(没有head时退化成挂在胶囊体顶部)，跟着走路姿势一起动。方块用项目的
 `/Game/Asset/Common/Mesh/Cube.Cube`(原生边长100，缩放=`avatarSize`/100)，不参与碰撞/overlap/导航。
@@ -68,7 +73,7 @@ Cube每个面都是0-1 UV，6个面都显示头像；第一人称相机在方块
   由 `Tools/Internal/set_foot_ik_lod.py` 设)，所以远处的市民不做脚部 IK。第一人称的"一直更新姿势"例外照旧。
 
 ## 依赖关系
-- 依赖资产:`Content/Asset/Characters/Human/Mesh/SKM_Human_Male`、`SKM_Human_Female`(骨架、物理资产和动画仍是`Content/Asset/Characters/Mannequins`下的`SK_Mannequin`、`PA_Mannequin`、`Anims/Unarmed/ABP_Unarmed`；`ABP_Unarmed`的父类是C++的`UForeverCharacterAnimInstance`，在动画图之后统一把两腿收窄，见`ForeverCharacterAnimInstance.md`)、`Content/Blueprint/Player/Input/Actions/{IA_Move,IA_Look,IA_MouseLook}`、`Content/Blueprint/Player/Input/{IMC_Default,IMC_MouseLook}`。
+- 依赖资产:`Content/Asset/Characters/Mannequins/Meshes/SKM_Manny_Simple`、`SKM_Quinn_Simple`、`Anims/Unarmed/ABP_Unarmed`(`ABP_Unarmed`的父类是C++的`UForeverCharacterAnimInstance`，在动画图之后统一把两腿收窄，见`ForeverCharacterAnimInstance.md`)、`Content/Blueprint/Player/Input/Actions/{IA_Move,IA_Look,IA_MouseLook}`、`Content/Blueprint/Player/Input/{IMC_Default,IMC_MouseLook}`。
 - 依赖`Input/ForeverKeyBindingSubsystem`提供的动态`UInputAction`(`Jump`/`ToggleView`/`Sprint`/`MeetOptionUp`/`MeetOptionDown`/`MeetOptionSelect`/`FireWeapon`/`ReloadWeapon`/`SwitchWeapon1`/`SwitchWeapon2`/`AimWeapon`)。
 - 依赖`Source/Core/player/player.h`(`Player::CreateAsset`/`AddByPath`/`GetByPath`/`GetLeftShoulder`/`GetRightShoulder`/`GetRightHand`/`SetCurrentRoom`)、`Framework/ForeverFrameworkActor.h`(反查`Player`实例)。
 - 依赖`AForeverPlayerController::GetMeetOptionWidget()`(MeetOption三个处理函数转发)。

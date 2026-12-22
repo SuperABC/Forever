@@ -5,6 +5,7 @@
 #include "traffic/vehicle_factory.h"
 #include "player/asset_factory.h"
 #include "player/weapon_factory.h"
+#include "populace/scheduler_factory.h"
 #include "common/mod.h"
 #include "script_sample.h"
 #include "building_church.h"
@@ -15,6 +16,7 @@
 #include "weapon_rpg.h"
 #include "asset_rpg.h"
 #include "asset_ammo_rpg.h"
+#include "scheduler_sample.h"
 
 #pragma comment(lib, "Dependence.lib")
 
@@ -34,6 +36,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ RpgWeapon::GetId(), { RpgAmmoAsset::GetId() } },
 		{ RpgWeaponAsset::GetId(), { RpgWeapon::GetId() } },
 		{ RpgAmmoAsset::GetId(), {} },
+		{ SampleScheduler::GetId(), {} },
 	};
 	return (void*)&dependencies;
 }
@@ -142,4 +145,19 @@ extern "C" __declspec(dllexport) void RegisterModWeapons(WeaponFactory* factory)
 }
 
 extern "C" __declspec(dllexport) void FinishModWeapons(WeaponFactory* factory) {
+}
+
+extern "C" __declspec(dllexport) void* GetModSchedulers() {
+	static std::vector<std::string> mods = { SampleScheduler::GetId() };
+	return (void*)&mods;
+}
+
+extern "C" __declspec(dllexport) void RegisterModSchedulers(SchedulerFactory* factory) {
+	factory->RegisterScheduler(SampleScheduler::GetId(),
+		[](const std::string&) -> SchedulerMod* { return new SampleScheduler(); },
+		[](SchedulerMod* scheduler) { delete scheduler; },
+		&SampleScheduler::GetPower);
+}
+
+extern "C" __declspec(dllexport) void FinishModSchedulers(SchedulerFactory* factory) {
 }

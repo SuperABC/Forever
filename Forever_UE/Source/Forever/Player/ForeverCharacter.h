@@ -31,6 +31,11 @@ class FOREVER_API AForeverCharacter : public ACharacter
 public:
 	// 按性别换身体网格(男Manny/女Quinn)，并重新摆放头像方块。由ACitizenElement::Init调用。
 	void ApplyBodyMesh(bool bFemale);
+	// 用别的骨骼网格当身体(市民的avatar指定了骨骼网格时)：骨骼名和父子关系必须和默认身体的骨架完全一致，不一致返回false、身体不变。
+	// 成功后头像方块隐藏。见ForeverCharacter.md"身体"。
+	bool ApplyCustomBody(USkeletalMesh* body);
+	// 按身高(厘米)把整个角色等比缩放到这么高(身体网格本身的高度按包围盒顶算)。要在按胶囊体半高算位置之前调。
+	void ApplyHeight(float heightCm);
 
 	// 换头像贴图(市民按各自的头像文件贴)，见UForeverAvatarSubsystem。
 	void SetAvatarTexture(UTexture2D* texture);

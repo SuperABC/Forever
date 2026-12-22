@@ -85,11 +85,10 @@ AForeverCharacter::AForeverCharacter()
 	followCamera->SetupAttachment(cameraBoom, USpringArmComponent::SocketName);
 	followCamera->bUsePawnControlRotation = false;
 
-	// 自制的人物素体(Tools/Internal/Human 生成)，绑在Mannequin的骨架SK_Mannequin上，所以下面的动画蓝图和全部动画照用。
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> meshFinder(
-		TEXT("/Game/Asset/Characters/Human/Mesh/SKM_Human_Male.SKM_Human_Male"));
+		TEXT("/Game/Asset/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> femaleMeshFinder(
-		TEXT("/Game/Asset/Characters/Human/Mesh/SKM_Human_Female.SKM_Human_Female"));
+		TEXT("/Game/Asset/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"));
 	if (femaleMeshFinder.Succeeded()) femaleBodyMesh = femaleMeshFinder.Object;
 	if (meshFinder.Succeeded()) {
 		maleBodyMesh = meshFinder.Object;
@@ -131,8 +130,6 @@ AForeverCharacter::AForeverCharacter()
 	avatarMesh->SetCanEverAffectNavigation(false);
 	// 只有12个三角形、数量也少，用不上Nanite。在组件上关：Cube资产本身的Nanite要留给建筑的墙等大量使用的地方。
 	avatarMesh->bForceDisableNanite = true;
-	// 人物换成有脸的素体以后头像方块不显示(2026-12-22)；组件、贴图和摆放逻辑都留着，以后按头像决定用哪种外观时再用。
-	avatarMesh->SetVisibility(false);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> avatarCubeFinder(TEXT("/Game/Asset/Common/Mesh/Cube.Cube"));
 	if (avatarCubeFinder.Succeeded()) {
@@ -287,11 +284,48 @@ void AForeverCharacter::SetPlayerControlledMode(bool bPlayer)
 void AForeverCharacter::ApplyBodyMesh(bool bFemale)
 {
 	USkeletalMesh* body = bFemale ? femaleBodyMesh.Get() : maleBodyMesh.Get();
+	if (avatarMesh) avatarMesh->SetVisibility(true);
 	if (!body || GetMesh()->GetSkeletalMeshAsset() == body) return;
 	// 两个网格同一个骨骼，动画蓝图(AnimInstanceClass)不用换。
 	GetMesh()->SetSkeletalMesh(body);
 	// 头像方块挂在head骨骼上，摆放要按新网格的参考姿势重新算。
 	PlaceAvatar();
+}
+
+bool AForeverCharacter::ApplyCustomBody(USkeletalMesh* body)
+{
+	USkeletalMesh* base = maleBodyMesh.Get();
+	if (!body || !base) return false;
+	// 动画蓝图和全部动画都是按默认身体的骨架做的：骨骼要一根不多一根不少，名字和父子关系都一样(顺序、参考姿势可以不同)。
+	const FReferenceSkeleton& want = base->GetRefSkeleton();
+	const FReferenceSkeleton& have = body->GetRefSkeleton();
+	if (want.GetRawBoneNum() != have.GetRawBoneNum()) return false;
+	for (int32 i = 0; i < want.GetRawBoneNum(); i++) {
+		const int32 j = have.FindRawBoneIndex(want.GetBoneName(i));
+		if (j == INDEX_NONE) return false;
+		const int32 wantParent = want.GetRawParentIndex(i), haveParent = have.GetRawParentIndex(j);
+		const FName wantName = wantParent == INDEX_NONE ? FName() : want.GetBoneName(wantParent);
+		const FName haveName = haveParent == INDEX_NONE ? FName() : have.GetBoneName(haveParent);
+		if (wantName != haveName) return false;
+	}
+	// mod的网格带自己的骨架资产(mod资产不能引用主程序的/Game资产)：登记成兼容，默认骨架的动画才能用在它上面。
+	USkeleton* own = body->GetSkeleton();
+	if (own && base->GetSkeleton() && own != base->GetSkeleton()) own->AddCompatibleSkeleton(base->GetSkeleton());
+	GetMesh()->SetSkeletalMesh(body);
+	// 有自己的脸，不要头像方块。
+	if (avatarMesh) avatarMesh->SetVisibility(false);
+	return true;
+}
+
+void AForeverCharacter::ApplyHeight(float heightCm)
+{
+	const USkeletalMesh* body = GetMesh()->GetSkeletalMeshAsset();
+	if (!body || heightCm <= 0.f) return;
+	// 网格本身多高：包围盒顶(网格空间里脚底在0)。整个Actor等比缩放，胶囊体、相机、挂着的东西一起跟着变。
+	const FBoxSphereBounds bounds = body->GetBounds();
+	const float native = bounds.Origin.Z + bounds.BoxExtent.Z;
+	if (native <= 1.f) return;
+	SetActorScale3D(FVector(FMath::Clamp(heightCm / native, 0.2f, 1.5f)));
 }
 
 void AForeverCharacter::PlaceAvatar()

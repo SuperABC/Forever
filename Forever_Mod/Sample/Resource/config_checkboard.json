@@ -168,7 +168,7 @@
       "room_clothing_luxury"
    ],
    "route_mods" : [ "route_air", "route_train", "route_bus" ],
-   "scheduler_mods" : [ "scheduler_basic" ],
+   "scheduler_mods" : [ "scheduler_basic", "scheduler_sample" ],
    "script_mods" : [ "script_empty", "script_sample" ],
    "service_mods" : [ "service_food", "service_video", "service_haircut", "service_beauty", "service_photo", "service_phone", "service_massage", "service_book", "service_clothing" ],
    "station_mods" : [ "station_air", "station_train", "station_bus" ],

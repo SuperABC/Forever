@@ -1005,12 +1005,13 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			auto name = obj["name"];
 			auto gender = obj["gender"];
 			auto birthday = obj["birthday"];
-			if (name.IsNull() || gender.IsNull() || birthday.IsNull()) {
-				THROW_EXCEPTION(DataException, "Missing name, gender or birthday for spawn_npc change.\n");
+			// gender、birthday可以不写：不写就用日程mod声明的，见story.md"spawn_npc"。
+			if (name.IsNull()) {
+				THROW_EXCEPTION(DataException, "Missing name for spawn_npc change.\n");
 			}
 			vector<string> jobs;
 			for (auto job : obj["jobs"]) jobs.push_back(job.AsString());
-			// 其余字段都可选；目前真正生效的只有name/gender/birthday/home/scheduler，见story.md"spawn_npc"。
+			// 其余字段都可选；哪些真正生效见story.md"spawn_npc"。
 			change = new SpawnNpcChange(obj["avatar"].AsString(), name.AsString(), gender.AsString(), birthday.AsString(),
 				obj["height"].AsString(), obj["weight"].AsString(), obj["nick"].AsString(), obj["deposit"].AsString(),
 				obj["phone"].AsString(), obj["home"].AsString(), jobs, obj["scheduler"].AsString(), obj["economy"].AsString());

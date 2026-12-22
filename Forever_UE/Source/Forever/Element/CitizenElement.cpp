@@ -179,6 +179,28 @@ void ACitizenElement::Init(Citizen* inCitizen, UForeverPopulaceFrameworkComponen
 	framework = inFramework;
 	if (!citizen) return;
 
+	// 当前游戏日期(按生日算年龄用)；全局时钟还没建时退回人口模拟"当前年份"的1月1日。
+	Time now(0, 1, 1, Player::kStartHour);
+	if (AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(inFramework ? inFramework->GetOwner() : nullptr)) {
+		if (Player* player = frameworkActor->GetPlayer(); player && player->GetTime()) now = *player->GetTime();
+		else if (Populace* populace = frameworkActor->GetPopulace()) now = Time(populace->GetCurrentYear(), 1, 1, Player::kStartHour);
+	}
+	UForeverAvatarSubsystem* avatars = GetGameInstance() ? GetGameInstance()->GetSubsystem<UForeverAvatarSubsystem>() : nullptr;
+
+	// 身体：avatar指定了骨骼网格(骨骼和默认身体一致)就用它当角色；否则是默认的小白人(男Manny、女Quinn)加头像方块。
+	// 身体和身高要先定，下面按胶囊体半高算落脚点。
+	ApplyBodyMesh(citizen->GetGender() == GENDER_FEMALE);
+	bool bCustomBody = false;
+	if (USkeletalMesh* body = avatars ? avatars->GetCitizenBody(citizen) : nullptr) {
+		bCustomBody = ApplyCustomBody(body);
+		if (!bCustomBody) {
+			UE_LOG(LogTemp, Warning, TEXT("ACitizenElement: avatar \"%s\" of citizen \"%s\" is a skeletal mesh whose bones differ from the default body, using the default body."),
+				UTF8_TO_TCHAR(citizen->GetAvatar().c_str()), UTF8_TO_TCHAR(citizen->GetName().c_str()));
+		}
+	}
+	// 身高：成年身高和成长曲线都在Core(Citizen::GetHeight)，这里只管缩放到这么高。Actor存在期间年龄变了不会跟着变，下次生成才更新。
+	ApplyHeight(citizen->GetHeight(now));
+
 	float worldX = 0.f, worldY = 0.f, worldZ = 0.f;
 	if (citizen->HasPosition()) {
 		// 反之直接在记录的位置出现——不再随机抖动一次。
@@ -213,21 +235,8 @@ void ACitizenElement::Init(Citizen* inCitizen, UForeverPopulaceFrameworkComponen
 
 	SetActorLocation(FVector(worldX, worldY, worldZ));
 
-	// 身体网格按性别：男Manny、女Quinn。
-	ApplyBodyMesh(citizen->GetGender() == GENDER_FEMALE);
-
-	// 头像：按这个市民的头像文件贴到头像方块上；没有头像文件时保留默认头像。
-	if (UGameInstance* gameInstance = GetGameInstance()) {
-		if (UForeverAvatarSubsystem* avatars = gameInstance->GetSubsystem<UForeverAvatarSubsystem>()) {
-			// 按当前游戏日期（按生日）算年龄，挑年龄相符的头像；全局时钟还没建时退回人口模拟"当前年份"的1月1日。
-			Time now(0, 1, 1, Player::kStartHour);
-			if (AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(inFramework ? inFramework->GetOwner() : nullptr)) {
-				if (Player* player = frameworkActor->GetPlayer(); player && player->GetTime()) now = *player->GetTime();
-				else if (Populace* populace = frameworkActor->GetPopulace()) now = Time(populace->GetCurrentYear(), 1, 1, Player::kStartHour);
-			}
-			SetAvatarTexture(avatars->GetCitizenAvatar(citizen, now));
-		}
-	}
+	// 头像：小白人才有头像方块，按这个市民的头像文件贴上去；没有头像文件时保留默认头像。
+	if (avatars && !bCustomBody) SetAvatarTexture(avatars->GetCitizenAvatar(citizen, now));
 
 	BuildProximityBox();
 

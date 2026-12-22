@@ -98,6 +98,7 @@
     <ClCompile Include="weapon_rpg.cpp" />
     <ClCompile Include="asset_rpg.cpp" />
     <ClCompile Include="asset_ammo_rpg.cpp" />
+    <ClCompile Include="scheduler_sample.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="building_church.h" />
@@ -109,6 +110,7 @@
     <ClInclude Include="weapon_rpg.h" />
     <ClInclude Include="asset_rpg.h" />
     <ClInclude Include="asset_ammo_rpg.h" />
+    <ClInclude Include="scheduler_sample.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

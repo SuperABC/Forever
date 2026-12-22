@@ -78,6 +78,17 @@ ModTest.exe还没编时它会先编`Forever_UE/Source/Test/Mod/ModTest.sln`。
 - **怎么改**：火箭弹的速度、加速度、下坠、伤害在`UE/Sample/Scripts/make_rpg_blueprints.py`顶部，HUD在`make_rpg_hud.py`，改完在**主工程**的编辑器里重跑(命令见脚本开头)，再跑`pak.bat`；模型由主工程`Tools/Internal/Props`的`fam_weapon.py`建模、`import_props.py`导入；设计见`Cpp/Sample/weapon_rpg.md`。
 - **署名**：模型是自己建的，没有第三方资产。
 
+## `scheduler_sample` 自制人物模型的日程
+
+让一部分市民用本mod自带的人物模型(动漫风格的一男一女)，其余的还是主程序的小白人加头像。用来演示日程mod怎么指定市民外观，也用来验证mod可以带自己的骨骼网格和骨架。
+
+- **效果**：分到这个日程的市民，男的用`/Sample/Human/Mesh/SKM_Human_Male`，女的用`/Sample/Human/Mesh/SKM_Human_Female`，没有头像方块。
+- **权重**是1，和`scheduler_basic`一样，两个都启用时市民各占约一半。
+- **行为**：只有所有市民共用的基础反应(受伤逃跑、开局分车等)，没有测试用的对话选项，死后不会复活。
+- **其它属性**不指定：性别、生日由游戏定，身高体重按性别的标准值随机。
+- 没有参数(除了通用的`--seed`)。在配置的`scheduler_mods`里加上`"scheduler_sample"`启用。
+- 模型是用`Forever_UE/Tools/Internal/Human`生成的。自己的mod想换模型：骨骼网格的骨骼名和父子关系必须和主程序的人物骨架完全一致，否则游戏打警告并退回小白人。
+
 ## 第三方资产的来源和许可
 
 这个 mod 没有第三方资产，模型都是自己建的，说明见`UE/Sample/Plugins/Sample/Content/SOURCE.md`；以后加第三方资产时在那里补一行。

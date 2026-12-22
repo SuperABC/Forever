@@ -20,3 +20,8 @@
 
 LRU，最多 512 张。市民按距离流式生成/销毁，附近市民反复进出范围时命中缓存。贴图被角色的 `avatarTexture`（UPROPERTY）引用着，缓存淘汰不会让正在用的贴图消失，只是之后再取要重新读盘。失败过的路径记在 `missing` 里不再重试。
 读盘 + 解码用 `FImageUtils::ImportBufferAsTexture2D`，单张 128x128 开销很小，在 `ACitizenElement::Init` 里同步完成。
+
+## avatar是骨骼网格（2026-12-22）
+
+市民的`avatar`除了头像图片，也可以是`/`开头的骨骼网格路径(完整对象路径或只写包路径都行)。`GetCitizenBody(citizen)`返回这个骨骼网格，不是骨骼网格(是贴图、加载不到、或没指定)返回nullptr；结果按路径缓存，不淘汰。
+调用方(`ACitizenElement::Init`)拿到骨骼网格就不再调`GetCitizenAvatar`，所以不会把骨骼网格路径当贴图去加载、也不会报"找不到头像"。骨骼对不对得上由`AForeverCharacter::ApplyCustomBody`查。

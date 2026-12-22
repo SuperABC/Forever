@@ -1058,28 +1058,44 @@ void AForeverFrameworkActor::ApplySpawnNpc(const SpawnNpcChange* change, const S
 		return;
 	}
 
-	// 性别：male/男是男性，female/女是女性，其它值按女性处理并警告(老工程是"不是male就是女性")。
-	GENDER_TYPE gender = GENDER_FEMALE;
-	if (genderText == "male" || genderText == "男") gender = GENDER_MALE;
-	else if (genderText != "female" && genderText != "女") {
-		UE_LOG(LogTemp, Warning, TEXT("spawn_npc \"%s\": unknown gender \"%s\", treated as female."),
-			UTF8_TO_TCHAR(name.c_str()), UTF8_TO_TCHAR(genderText.c_str()));
+	// 基础属性(性别、生日、成年身高体重、avatar)：脚本里写了的用脚本的，没写(空)的用日程mod声明的，见Populace::SpawnCitizen。
+	Populace::CitizenSpec spec;
+	spec.name = name;
+	// 性别：male/男是男性，female/女是女性，其它非空值按女性处理并警告(老工程是"不是male就是女性")。
+	if (!genderText.empty()) {
+		spec.hasGender = true;
+		spec.gender = GENDER_FEMALE;
+		if (genderText == "male" || genderText == "男") spec.gender = GENDER_MALE;
+		else if (genderText != "female" && genderText != "女") {
+			UE_LOG(LogTemp, Warning, TEXT("spawn_npc \"%s\": unknown gender \"%s\", treated as female."),
+				UTF8_TO_TCHAR(name.c_str()), UTF8_TO_TCHAR(genderText.c_str()));
+		}
 	}
-
-	// 生日：Time能识别的带日期写法(如"2000-08-31"、"2000年8月31日")。
-	Time birthday;
-	Time::TryParse(birthdayText, birthday);
-	if (!birthday.IsValid()) {
-		UE_LOG(LogTemp, Warning, TEXT("spawn_npc \"%s\": cannot parse birthday \"%s\", skipped."),
-			UTF8_TO_TCHAR(name.c_str()), UTF8_TO_TCHAR(birthdayText.c_str()));
+	// 生日：Time能识别的带日期写法(如"2000-08-31"、"2000年8月31日")；写了但解析不了就跳过。
+	if (!birthdayText.empty()) {
+		Time::TryParse(birthdayText, spec.birthday);
+		if (!spec.birthday.IsValid()) {
+			UE_LOG(LogTemp, Warning, TEXT("spawn_npc \"%s\": cannot parse birthday \"%s\", skipped."),
+				UTF8_TO_TCHAR(name.c_str()), UTF8_TO_TCHAR(birthdayText.c_str()));
+			return;
+		}
+	}
+	// 成年身高(厘米)、体重(公斤)：数字表达式；空或不是正数=没指定。
+	auto readPositive = [&](const std::string& expression) {
+		double value = 0.0;
+		const std::string text = ToString(EvaluateExpression(expression, context));
+		return !text.empty() && TryParseDouble(text, value) && value > 0.0 ? static_cast<float>(value) : 0.f;
+	};
+	spec.height = readPositive(change->GetHeight());
+	spec.weight = readPositive(change->GetWeight());
+	spec.schedulerId = ToString(EvaluateExpression(change->GetScheduler(), context));
+	// avatar：头像图片或骨骼网格，空=没指定，见Citizen::GetAvatar。
+	spec.avatar = ToString(EvaluateExpression(change->GetAvatar(), context));
+	Citizen* citizen = populace->SpawnCitizen(spec);
+	if (!citizen) {
+		UE_LOG(LogTemp, Warning, TEXT("spawn_npc \"%s\": not created (duplicate name, or no gender/birthday from the script or its scheduler mod)."), UTF8_TO_TCHAR(name.c_str()));
 		return;
 	}
-
-	std::string schedulerId = ToString(EvaluateExpression(change->GetScheduler(), context));
-	// 头像名：Resource/Avatars/下不带扩展名的相对路径，空=自动(随机)头像，见Citizen::GetAvatar。
-	std::string avatar = ToString(EvaluateExpression(change->GetAvatar(), context));
-	Citizen* citizen = populace->SpawnCitizen(name, gender, birthday.GetYear(), birthday.GetMonth(), birthday.GetDay(), schedulerId, avatar);
-	if (!citizen) return;
 	// 脚本spawn出来的是故事市民，走路必须每次都参与实例化。
 	citizen->SetWalkInstantiateProbability(1.f);
 

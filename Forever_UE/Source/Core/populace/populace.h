@@ -54,9 +54,22 @@ public:
 	// 按姓名线性查找，找不到返回nullptr。
 	Citizen* FindCitizenByName(const std::string& name) const;
 
-	// 运行中新增市民(spawn_npc)，见populace.md。重名返回nullptr。
+	// 运行中新增市民(迁入、出生、测试)，见populace.md。重名返回nullptr。
 	Citizen* SpawnCitizen(const std::string& name, GENDER_TYPE gender, int birthYear, int birthMonth, int birthDay,
 		const std::string& schedulerId, const std::string& avatar = "");
+	// spawn_npc：脚本里可以不写的基础属性用"没指定"表示，没指定的取日程mod声明的；日程mod也没指定时，性别和生日必须有
+	// (缺了返回nullptr并警告)，身高体重按性别的标准值随机，avatar自动。见populace.md"基础属性"。
+	struct CitizenSpec {
+		std::string name;
+		bool hasGender = false;
+		GENDER_TYPE gender = GENDER_FEMALE;
+		Time birthday;          // 无效(默认)=没指定
+		float height = 0.f;     // 成年身高，厘米；0=没指定
+		float weight = 0.f;     // 成年体重，公斤；0=没指定
+		std::string avatar;     // 空=没指定
+		std::string schedulerId; // 空=按权重随机
+	};
+	Citizen* SpawnCitizen(const CitizenSpec& spec);
 
 	// 运行中迁入一位成年新市民（Immigration用）：随机性别、随机姓名（避开所有已有市民，见name.md）、20~45岁随机生日、
 	// 随机日程类型，不设住处/积蓄/工作。撞名重试用完抛ModException(退出本局)；取名mod返回空串时返回nullptr。
@@ -95,6 +108,9 @@ private:
 	void AssignSchedulers();
 	// 按SchedulerFactory::GetPower加权随机选一个Scheduler类型，没有注册任何类型时返回空串。
 	std::string PickSchedulerId() const;
+	// 新建的市民(性别、生日、日程都已定)定下成年身高体重和avatar：传进来的(spawn_npc写的) > 日程mod指定的 > 主程序自己定
+	// (身高体重按性别的标准值随机，avatar留空=自动)。见populace.md"基础属性"。
+	void ResolveAttributes(Citizen* citizen, float height, float weight, const std::string& avatar) const;
 	// 写一个市民的self.age：有Tick过的时刻按它(按生日)，否则按currentYear-出生年(开局之前，开局广播前会再刷新)。
 	void WriteScriptAge(Citizen* citizen) const;
 

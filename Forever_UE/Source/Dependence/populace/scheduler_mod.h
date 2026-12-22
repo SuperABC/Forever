@@ -53,6 +53,18 @@ public:
 		return assigned;
 	}
 
+	// ---- 市民的基础属性和外观(2026-12-22)，见scheduler_mod.md"基础属性" ----
+	// mod自己声明、Core只读的字段。都是"空/0=不指定"：不指定的由主程序自己定(性别生日按人口系统，身高体重按性别的标准值随机，
+	// avatar自动挑头像)。spawn_npc里写了的字段优先于这里的。
+	std::string gender;   // "male"/"female"(或"男"/"女")。只对spawn_npc创建的市民生效，见scheduler_mod.md
+	std::string birthday; // 带日期的写法，如"2000-08-31"。只对spawn_npc创建的市民生效
+	float height = 0.f;   // 成年身高，厘米。15岁以前的身高由主程序按成长曲线从它推算
+	float weight = 0.f;   // 成年体重，公斤
+	std::string avatar;   // 头像图片(Resource/Avatars下不带扩展名的相对路径，或"/"开头的UE贴图)，或"/"开头的骨骼网格(直接当角色，骨骼要和主程序的人物骨架一致)
+	// 这个市民的性别和生日定下来以后调一次(只在新建市民时，读档不调)，随后Core读height/weight/avatar。
+	// 要按性别、年龄决定的属性在这里填(比如男女用不同的模型)；和性别无关的可以直接在SetProperty里填。这里可以用GetRandom。
+	virtual void SetCitizen(bool female, const Time& born) { (void)female; (void)born; }
+
 	// 当前绑定的市民姓名,由Scheduler在调用DailyPlan/ExecNode/SelectService前经SetOccupantName同步,同JobMod::occupantName。mod只读。
 	std::string occupantName;
 	// 同JobMod::SetOccupantName:虚函数、头文件实现,string在mod堆上分配释放。mod不要重写。

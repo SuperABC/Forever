@@ -177,7 +177,7 @@
       "room_clothing_luxury"
    ],
    "route_mods" : [ "route_air --skip", "route_train --skip", "route_bus --skip" ],
-   "scheduler_mods" : [ "scheduler_basic" ],
+   "scheduler_mods" : [ "scheduler_basic", "scheduler_sample" ],
    "script_mods" : [ "script_empty", "script_sample" ],
    "service_mods" : [
       "service_food",

@@ -136,7 +136,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 
 ## 市民相关
 
-- `spawn_npc`：字段全是表达式；`economy`（布尔表达式，空=false）决定是否接入经济系统；`jobs`是职业mod id列表，`scheduler`是调度mod id。
+- `spawn_npc`：字段全是表达式；`gender`/`birthday`/`height`/`weight`/`avatar`不写时用日程mod声明的(`populace/scheduler_mod.md`"基础属性")；`economy`（布尔表达式，空=false）决定是否接入经济系统；`jobs`是职业mod id列表，`scheduler`是调度mod id。
   目前真正生效的字段见`Core/story/story.md`"spawn_npc"。
 - `npc_revive`(name, health可选，留空=满血)：UE层`AForeverFrameworkActor::ApplyReviveNpc`执行。只对已死亡的市民生效；复活后没有房间和位置，
   需接`npc_teleport`。

@@ -395,3 +395,15 @@ Organization类型已经在用同一套CDF算法，见`society.md`），详见`s
 
 读档后：有路径的市民用 `BeginWalk(path, destination, 0, speed)` 恢复，起算时间由 UE 侧在 `GenerateCitizens` 里用 `RestartWalk` 对齐；
 `wasSpawned` 的市民由 UE 侧先强制生成（不看距离和数量上限），保证看到的人不比存档前少。
+
+## 基础属性(2026-12-22)
+
+市民的基础属性：性别、生日、成年身高、成年体重，另有外观`avatar`。来源有三层，前面的优先：
+
+1. `spawn_npc`里写了的字段(`CitizenSpec`里"指定了"的项)；
+2. 他的日程mod声明的(`SchedulerMod`的`gender`/`birthday`/`height`/`weight`/`avatar`，见`Dependence/populace/scheduler_mod.md`"基础属性")；
+3. 主程序自己定：身高 = 性别的标准身高(男175、女165) × 随机系数(正态，标准差4%，限制在0.9~1.1)；体重按体重指数(男21.5、女20.5，标准差2，限制在17~28)乘身高的平方；`avatar`留空 = 自动头像。
+
+- `ResolveAttributes(citizen, height, weight, avatar)`：新建市民、日程已经绑好以后调一次。先调`Scheduler::SetCitizen()`(让mod按性别生日填属性)，再按上面的顺序定下成年身高体重和avatar，写到市民身上。开局`AssignSchedulers`和运行中`SpawnCitizen`都走它；读档不走(值在存档里)。
+- **性别和生日只有`spawn_npc`会用到第2层**：`SpawnCitizen(const CitizenSpec&)`里性别或生日没指定时取日程mod声明的，日程mod也没声明就不建这个人(返回nullptr并警告)。开局生成的市民、新生儿、迁入者的性别生日在分配日程之前就定了，日程mod声明的性别生日对他们不起作用，也不会据此筛选谁分到这个日程。
+- 旧的`SpawnCitizen(name, gender, birthYear, ...)`是给迁入、出生、测试用的简写，内部转成`CitizenSpec`。

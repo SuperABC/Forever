@@ -1,5 +1,6 @@
 #include "Player/ForeverAvatarSubsystem.h"
 
+#include "Engine/SkeletalMesh.h"
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
 #include "ImageUtils.h"
@@ -40,6 +41,20 @@ void UForeverAvatarSubsystem::ScanAvatars() {
 			return a.age != b.age ? a.age < b.age : a.name < b.name;
 		});
 	}
+}
+
+USkeletalMesh* UForeverAvatarSubsystem::GetCitizenBody(const Citizen* citizen) {
+	if (!citizen) return nullptr;
+	const std::string& custom = citizen->GetAvatar();
+	if (custom.empty() || custom[0] != '/') return nullptr;
+	const FString path(UTF8_TO_TCHAR(custom.c_str()));
+	if (const TObjectPtr<USkeletalMesh>* found = bodies.Find(path)) return found->Get();
+	// 可以写完整的对象路径"/<插件名>/<路径>/<资产>.<资产>"，也可以只写包路径。
+	FString objectPath = path;
+	if (!FPaths::GetCleanFilename(objectPath).Contains(TEXT("."))) objectPath += TEXT(".") + FPaths::GetCleanFilename(objectPath);
+	USkeletalMesh* mesh = Cast<USkeletalMesh>(StaticLoadObject(UObject::StaticClass(), nullptr, *objectPath, nullptr, LOAD_NoWarn | LOAD_Quiet));
+	bodies.Add(path, mesh);
+	return mesh;
 }
 
 UTexture2D* UForeverAvatarSubsystem::GetCitizenAvatar(const Citizen* citizen, const Time& now) {
