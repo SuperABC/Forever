@@ -18,7 +18,7 @@ namespace {
 	constexpr double kSellFraction = 0.25;
 
 	bool CanInvest(const Citizen* citizen, const Time& now, int adultAge) {
-		return citizen && citizen->IsActive() && citizen->IsInEconomy() && citizen->GetAge(now) >= adultAge;
+		return citizen && citizen->IsActive() && citizen->IsInSimulation() && citizen->GetAge(now) >= adultAge;
 	}
 
 	struct Holding {
@@ -66,10 +66,11 @@ Investor::Summary Investor::Daily(Society& society, const vector<Citizen*>& citi
 
 		int64_t cash = ledger.Balance(Holder::Of(citizen));
 		if (cash < policy.reserve) {
-			// 现金不够缓冲：先取存款，还不够就挂卖单，先卖股息率低的。
+			// 现金不够缓冲：先取存款补上；存款也取光了还不够，就挂卖单(先卖股息率低的)，今天不再投资。
 			int64_t need = policy.reserve - cash;
 			int64_t got = treasury.Withdraw(ledger, citizen, need);
 			summary.withdrawn += got;
+			cash += got;
 			need -= got;
 			if (need > 0) {
 				vector<Holding> holdings = HoldingsOf(society, citizen);
@@ -82,21 +83,21 @@ Investor::Summary Investor::Daily(Society& society, const vector<Citizen*>& citi
 					need -= sell * holding.price;
 					summary.asks++;
 				}
+				continue;
 			}
-			continue;
 		}
 
 		int64_t surplus = cash - policy.reserve;
 		double risk = Risk(citizen);
 
-		// 保守的多存款，激进的多买股，各自最多动用富余现金的一半，另一半留着认购国债。
+		// 保守的多存款：存款只能来自富余现金。激进的多买股：买股的预算按现金+存款算(存款是活期)，成交时现金不够从存款里取。
 		int64_t depositAmount = static_cast<int64_t>(static_cast<double>(surplus) * (1.0 - risk) * 0.5);
 		if (depositAmount > 0) {
 			treasury.Deposit(ledger, citizen, depositAmount);
 			summary.deposited += depositAmount;
 		}
 
-		int64_t stockBudget = static_cast<int64_t>(static_cast<double>(surplus) * risk * 0.9);
+		int64_t stockBudget = static_cast<int64_t>(static_cast<double>(society.SpendableOf(citizen) - policy.reserve) * risk * 0.9);
 		if (stockBudget > 0 && !organizations.empty()) {
 			struct Candidate {
 				Organization* organization;
@@ -140,7 +141,8 @@ int64_t Investor::SubscribeBonds(Society& society, const vector<Citizen*>& citiz
 	CORE_RANDOM_SCOPE("core.society");
 	Ledger& ledger = society.GetLedger();
 	const GovernmentPolicy& policy = society.GetPolicy();
-	int64_t raised = 0;
+	int64_t issued = 0; // 发行总额
+	int64_t raised = 0; // 政府真正进账的部分：用存款认购时政府先付出存款再收回来，不算进账
 	if (needed <= 0 || citizens.empty()) return 0;
 
 	// 从随机位置起轮一圈，免得下标靠前的市民总是先被认购。
@@ -148,13 +150,15 @@ int64_t Investor::SubscribeBonds(Society& society, const vector<Citizen*>& citiz
 	for (size_t offset = 0; offset < citizens.size() && raised < needed; offset++) {
 		Citizen* citizen = citizens[(start + offset) % citizens.size()];
 		if (!CanInvest(citizen, now, policy.adultAge)) continue;
-		int64_t surplus = ledger.Balance(Holder::Of(citizen)) - policy.reserve;
+		int64_t surplus = society.SpendableOf(citizen) - policy.reserve;
 		if (surplus <= 0) continue;
 		int64_t willing = static_cast<int64_t>(static_cast<double>(surplus) * (1.0 - Risk(citizen)) * 0.5);
 		int64_t amount = min(willing, needed - raised);
 		if (amount <= 0) continue;
+		const int64_t fromCash = min(amount, max<int64_t>(0, ledger.Balance(Holder::Of(citizen))));
 		society.GetTreasury().Subscribe(ledger, citizen, amount, rateBp, termDays);
-		raised += amount;
+		issued += amount;
+		raised += fromCash;
 	}
-	return raised;
+	return issued;
 }

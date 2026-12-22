@@ -52,8 +52,10 @@ public:
 	static DemographyReport Daily(Populace& populace, Map& map, Society& society, const Time& now,
 		const Citizen* controlled, const DemographyConfig& config = DemographyConfig());
 
-	// 自然死亡的善后：释放工作、遗产(清算成现金后给在世配偶，没有就平分给在世子女，都没有归政府；
-	// 欠款由城市外核销)、名下房产和载具给第一个继承人(没有继承人房产清空、载具不动)、Die()、移出住户。
-	// 返回继承人。
+	// 财产继承：现金、存款、国债、股票原样过户给在世配偶，没有就平分给在世子女；都没有则现金归政府、存款和国债销账、
+	// 股票变回公司的库存股。欠款由城市外核销。名下房产和载具给第一个继承人(没有继承人房产清空、载具不动)。
+	// 之后这个市民名下什么都不剩。返回继承人。自然死亡和remove_npc的inherit共用。
+	static std::vector<Citizen*> Bequeath(Map& map, Society& society, Citizen* citizen);
+	// 自然死亡的善后：Bequeath、释放工作、Die()、移出住户。返回继承人。
 	static std::vector<Citizen*> Kill(Map& map, Society& society, Citizen* citizen);
 };

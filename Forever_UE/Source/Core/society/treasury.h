@@ -39,11 +39,20 @@ public:
 	// 存入：市民 -> 政府 (DEPOSIT)；amount不超过市民当前余额由调用方保证。
 	void Deposit(Ledger& ledger, Citizen* citizen, int64_t amount);
 	// 取出至多amount：政府 -> 市民 (WITHDRAW)，政府账户可以被取成负数。返回实际取出额（不超过存款）。
-	int64_t Withdraw(Ledger& ledger, Citizen* citizen, int64_t amount);
+	int64_t Withdraw(Ledger& ledger, const Citizen* citizen, int64_t amount);
+
+	// 市民随时能花的钱(分)=现金(账本余额)+存款：存款是活期，随存随取。
+	int64_t SpendableOf(const Ledger& ledger, const Citizen* citizen) const;
+	// 统一的付款入口：from是市民且现金不够时先取存款补上差额，还不够就记成负数(不检查余额)；其它持有者等于Ledger::Transfer。
+	// 市民掏钱的地方一律走它，不直接调Ledger::Transfer。
+	void Pay(Ledger& ledger, const Holder& from, const Holder& to, int64_t amount, Flow kind);
 	// 认购一笔国债：市民 -> 政府 (BOND_ISSUE)，记一张期限termDays天的债券。
 	void Subscribe(Ledger& ledger, Citizen* citizen, int64_t amount, int rateBp, int termDays);
 	// 提前赎回这个市民的全部国债（政府按本金付，BOND_REPAY），返回赎回本金。
 	int64_t RedeemBonds(Ledger& ledger, Citizen* citizen);
+	// 遗产过户：citizen的存款和国债原样转到heirs名下，多人平分(除不尽的零头给第一个，国债的利率和到期日不变)。
+	// heirs为空=政府不用再还，直接销账。钱本来就在政府账户里，所以都不经过账本。
+	void Inherit(const Citizen* citizen, const std::vector<Citizen*>& heirs);
 	// 到期的国债本金还给持有人 (BOND_REPAY)，返回当天偿还总额。
 	int64_t RepayMatured(Ledger& ledger);
 

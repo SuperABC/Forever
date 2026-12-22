@@ -123,7 +123,7 @@ void ShopOrganization::DesignJobsForRoom(const std::string& componentType, const
 ### 招聘（`Society::RecruitCitizens`）
 
 收集所有`organizations`里`GetOccupant()==nullptr`的`Job*`到`vacancies`，收集
-所有`IsInEconomy()`、`GetJob()==nullptr`且年龄在[18, 退休年龄60)的`Citizen*`到
+所有`IsInSimulation()`、`GetJob()==nullptr`且年龄在[18, 退休年龄60)的`Citizen*`到
 `adults`，两边各自用项目统一的`GetRandom(n)`做Fisher-Yates洗牌，按
 `min(size)`一一配对（`vacancies[i]->SetOccupant(adults[i])`+
 `adults[i]->SetJob(vacancies[i])`），效果等价于随机配对。

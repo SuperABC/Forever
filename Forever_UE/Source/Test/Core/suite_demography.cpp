@@ -17,8 +17,10 @@
 #include "populace/household.h"
 #include "populace/kinship.h"
 #include "populace/populace.h"
+#include "society/emigration.h"
 #include "society/job.h"
 #include "society/ledger.h"
+#include "society/organization.h"
 #include "society/society.h"
 
 #include <algorithm>
@@ -97,6 +99,124 @@ namespace {
 		return "";
 	}
 
+	// 遗产原样过户：现金、存款、国债、股票各按顺位继承，公司不掏钱；没有继承人时归政府/公司；欠款由城市外核销。
+	void CheckEstate(TestWorld& world, const Time& now) {
+		TestRun& run = TestRun::Get();
+		Society& society = *world.society;
+		Ledger& ledger = society.GetLedger();
+		Treasury& treasury = society.GetTreasury();
+		Organization* company = society.GetOrganizations().front();
+		const Holder companyHolder = Holder::Of(company);
+
+		// 四样资产都给一点(都不能被2整除)，股票从库存股里拿，不够就增加总股本。
+		auto endow = [&](Citizen* citizen) {
+			ledger.Transfer(Holder::Outside(), Holder::Of(citizen), 5000000, Flow::INJECTION);
+			treasury.Deposit(ledger, citizen, 1000001);
+			treasury.Subscribe(ledger, citizen, 500001, 600, 90);
+			company->SetTotalShares(company->GetTotalShares() + 7);
+			company->AdjustShares(citizen, 7);
+		};
+		struct Holdings { int64_t cash, deposit, bond, shares; };
+		auto holdings = [&](const Citizen* citizen) {
+			return Holdings{ ledger.Balance(Holder::Of(citizen)), treasury.DepositOf(citizen), treasury.BondsOf(citizen), company->SharesOf(citizen) };
+		};
+		auto livingChildren = [](const Citizen* citizen) {
+			vector<Citizen*> out;
+			for (Citizen* child : citizen->GetChildren()) if (child && child->IsActive()) out.push_back(child);
+			return out;
+		};
+
+		// 有配偶又有子女：全给配偶，子女一分没有；公司账户不动。随后配偶去世：在世子女平分。
+		Citizen* first = nullptr;
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (!citizen->IsActive() || !citizen->HasLivingSpouse()) continue;
+			const vector<Citizen*> own = livingChildren(citizen), spouses = livingChildren(citizen->GetSpouse());
+			if (own.size() >= 2 && own == spouses) { first = citizen; break; }
+		}
+		if (first) {
+			Citizen* spouse = first->GetSpouse();
+			const vector<Citizen*> children = livingChildren(first);
+			endow(first);
+			const int64_t companyBefore = ledger.Balance(companyHolder);
+			const Holdings estate = holdings(first), before = holdings(spouse);
+			const Holdings childBefore = holdings(children[0]);
+			Demography::Kill(*world.map, society, first);
+			const Holdings after = holdings(spouse), left = holdings(first), childAfter = holdings(children[0]);
+			run.Check(after.cash == before.cash + estate.cash && after.deposit == before.deposit + estate.deposit &&
+				after.bond == before.bond + estate.bond && after.shares == before.shares + estate.shares,
+				"the spouse inherits cash, deposit, bonds and stocks as they are");
+			run.Check(left.cash == 0 && left.deposit == 0 && left.bond == 0 && left.shares == 0, "nothing is left in the dead citizen's name");
+			run.Check(childAfter.cash == childBefore.cash && childAfter.shares == childBefore.shares, "children inherit nothing while the spouse is alive");
+			run.Check(ledger.Balance(companyHolder) == companyBefore, "an inherited stock costs the company nothing");
+
+			vector<Holdings> childrenBefore;
+			for (Citizen* child : children) childrenBefore.push_back(holdings(child));
+			const Holdings whole = holdings(spouse);
+			const vector<Citizen*> heirs = Demography::Kill(*world.map, society, spouse);
+			const int64_t n = static_cast<int64_t>(children.size());
+			Holdings gained{ 0, 0, 0, 0 };
+			bool even = true;
+			for (size_t i = 0; i < children.size(); i++) {
+				const Holdings now2 = holdings(children[i]);
+				const int64_t cash = now2.cash - childrenBefore[i].cash, deposit = now2.deposit - childrenBefore[i].deposit;
+				const int64_t bond = now2.bond - childrenBefore[i].bond, shares = now2.shares - childrenBefore[i].shares;
+				gained.cash += cash; gained.deposit += deposit; gained.bond += bond; gained.shares += shares;
+				if (i > 0) even &= cash == max<int64_t>(0, whole.cash) / n && deposit == whole.deposit / n && shares == whole.shares / n;
+			}
+			run.Check(heirs == children && even && gained.cash == max<int64_t>(0, whole.cash) && gained.deposit == whole.deposit &&
+				gained.bond == whole.bond && gained.shares == whole.shares, "without a spouse the living children share everything equally");
+		}
+		else run.Note("no couple with two shared children, spouse and children inheritance not exercised");
+
+		// 没有配偶也没有子女：现金归政府，存款和国债政府不用再还，股票回到公司的库存股，公司不付钱。
+		vector<Citizen*> heirless;
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (citizen->IsActive() && !citizen->HasLivingSpouse() && livingChildren(citizen).empty() && citizen->GetAge(now) >= 18 && heirless.size() < 2) heirless.push_back(citizen);
+		}
+		if (heirless.size() == 2) {
+			endow(heirless[0]);
+			const Holdings estate = holdings(heirless[0]);
+			const int64_t government = ledger.Balance(Holder::Government()), companyBefore = ledger.Balance(companyHolder);
+			const int64_t deposits = treasury.TotalDeposits(), bonds = treasury.TotalBonds(), stock = company->TreasuryShares();
+			Demography::Kill(*world.map, society, heirless[0]);
+			run.Check(ledger.Balance(Holder::Government()) == government + estate.cash && treasury.TotalDeposits() == deposits - estate.deposit &&
+				treasury.TotalBonds() == bonds - estate.bond, "without heirs the government takes the cash and no longer owes the deposit and bonds");
+			run.Check(company->TreasuryShares() == stock + estate.shares && ledger.Balance(companyHolder) == companyBefore,
+				"without heirs the stocks go back to the company for free");
+
+			// 欠着钱去世：城市外核销，政府不替他还。
+			const Holder debtor = Holder::Of(heirless[1]);
+			society.Pay(debtor, Holder::Outside(), max<int64_t>(0, society.SpendableOf(heirless[1])) + 12345, Flow::INJECTION);
+			const int64_t debt = -ledger.Balance(debtor), outside = ledger.Balance(Holder::Outside()), governmentNow = ledger.Balance(Holder::Government());
+			Demography::Kill(*world.map, society, heirless[1]);
+			run.Check(debt > 0 && ledger.Balance(debtor) == 0 && ledger.Balance(Holder::Outside()) == outside - debt &&
+				ledger.Balance(Holder::Government()) == governmentNow, "a dead citizen's debt is written off by the outside");
+		}
+		else run.Note("fewer than two heirless citizens, estate without heirs not exercised");
+		// remove_npc的inherit：财产按同一套规则继承，再移除；移除时没有东西可结算，钱不出城、公司不掏钱。
+		Citizen* removed = nullptr;
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (citizen->IsActive() && citizen->HasLivingSpouse()) { removed = citizen; break; }
+		}
+		if (removed) {
+			Citizen* spouse = removed->GetSpouse();
+			endow(removed);
+			const Holdings estate = holdings(removed), before = holdings(spouse);
+			const int64_t outside = ledger.Balance(Holder::Outside()), companyBefore = ledger.Balance(companyHolder);
+			Demography::Bequeath(*world.map, society, removed);
+			Emigration::Remove(society, {}, removed);
+			const Holdings after = holdings(spouse), left = holdings(removed);
+			run.Check(removed->IsRemoved() && after.cash == before.cash + estate.cash && after.deposit == before.deposit + estate.deposit &&
+				after.bond == before.bond + estate.bond && after.shares == before.shares + estate.shares &&
+				left.cash == 0 && left.deposit == 0 && left.bond == 0 && left.shares == 0,
+				"remove_npc with inherit: the spouse inherits everything before the removal");
+			run.Check(ledger.Balance(Holder::Outside()) == outside && ledger.Balance(companyHolder) == companyBefore,
+				"remove_npc with inherit: no money leaves the city and the company pays nothing");
+		}
+		else run.Note("no married citizen left, remove_npc with inherit not exercised");
+		run.Check(ledger.Total() == 0, "ledger total stays zero after every kind of estate");
+	}
+
 	void CheckDeath(TestWorld& world, const Time& now) {
 		TestRun& run = TestRun::Get();
 		Society& society = *world.society;
@@ -123,6 +243,7 @@ namespace {
 			run.Check(married->GetHousehold() == nullptr, "the dead citizen leaves his household");
 		}
 		else run.Note("no married citizen with a job, inheritance not exercised");
+		CheckEstate(world, now);
 
 		// 独居的人死了，房子变成空房。
 		Citizen* alone = nullptr;
@@ -147,6 +268,10 @@ namespace {
 			config.deathRatePerYear = 1.0;
 			DemographyReport skipped = Demography::Daily(*world.populace, *world.map, society, now, oldest, config);
 			run.Check(oldest->IsActive(), "the controlled citizen never dies naturally");
+			oldest->SetInSimulation(false);
+			Demography::Daily(*world.populace, *world.map, society, now, nullptr, config);
+			run.Check(oldest->IsActive(), "a citizen outside the simulation never dies of old age");
+			oldest->SetInSimulation(true);
 			DemographyReport died = Demography::Daily(*world.populace, *world.map, society, now, nullptr, config);
 			bool reported = false;
 			for (const DemographyReport::Death& death : died.deaths) reported |= death.citizen == oldest;
@@ -227,18 +352,28 @@ namespace {
 		TestRun& run = TestRun::Get();
 		Citizen* protectedSingle = nullptr;
 		size_t singlesBefore = 0;
+		vector<Citizen*> outsiders; // 临时设成不参与模拟的单身市民(剧情角色)，不该被配对
 		for (Citizen* citizen : world.populace->GetCitizens()) {
 			if (citizen->IsActive() && !citizen->HasLivingSpouse() && citizen->GetAge(now) >= 18) {
 				singlesBefore++;
 				if (!protectedSingle) protectedSingle = citizen;
+				else if (singlesBefore % 4 == 0 && outsiders.size() < 20) outsiders.push_back(citizen);
 			}
 		}
+		for (Citizen* citizen : outsiders) citizen->SetInSimulation(false);
 		DemographyConfig config = Quiet();
 		config.datingScale = 100.0; // 每个单身的人都去找对象
 		// 搬家前各自的家里有几个活人，用来检查"原来独居的搬走后房子空出来"。
 		DemographyReport report = Demography::Daily(*world.populace, *world.map, *world.society, now, protectedSingle, config);
 		run.Metric("marriages on one forced day", static_cast<double>(report.marriages.size()), "");
 		run.Check(!report.marriages.empty() || singlesBefore < 2, "forced dating chance marries some singles");
+		size_t outsidersMarried = 0;
+		for (Citizen* citizen : outsiders) {
+			if (citizen->HasLivingSpouse()) outsidersMarried++;
+			citizen->SetInSimulation(true);
+		}
+		run.Check(outsidersMarried == 0, "citizens outside the simulation are never paired",
+			to_string(outsidersMarried) + " of " + to_string(outsiders.size()));
 		size_t bad = 0, apart = 0;
 		string firstBad;
 		for (const auto& [a, b] : report.marriages) {

@@ -392,8 +392,8 @@ void Citizen::WakeUp() {
 	sleepiness = 1.f; // 睡醒回满
 }
 
-bool Citizen::IsInEconomy() const { return inEconomy; }
-void Citizen::SetInEconomy(bool value) { inEconomy = value; }
+bool Citizen::IsInSimulation() const { return inSimulation; }
+void Citizen::SetInSimulation(bool value) { inSimulation = value; }
 
 bool Citizen::IsWalking() const { return walkDestination != nullptr || walkGreen != nullptr; }
 Room* Citizen::GetWalkDestination() const { return walkDestination; }

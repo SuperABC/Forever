@@ -30,7 +30,7 @@ vector<Citizen*> Immigration::Daily(Society& society, Populace& populace, Map& m
 
 	int y = 0;
 	for (const Citizen* citizen : populace.GetCitizens()) {
-		if (citizen && citizen->IsActive()) y++;
+		if (citizen && citizen->IsActive() && citizen->IsInSimulation()) y++;
 	}
 
 	double rate = kMaxRate * static_cast<double>(GetRandom(kRateSteps + 1)) / kRateSteps;
@@ -58,7 +58,7 @@ vector<Citizen*> Immigration::Daily(Society& society, Populace& populace, Map& m
 
 		Citizen* citizen = populace.SpawnImmigrant(now.GetYear());
 		if (!citizen) break;
-		citizen->SetInEconomy(true);
+		citizen->SetInSimulation(true);
 		Settlement::InitFunds(society, citizen, -1, false);
 		map.SettleCitizen(citizen, home);
 		society.RecruitCitizen(citizen, now);

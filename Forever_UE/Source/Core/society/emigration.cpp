@@ -12,14 +12,7 @@
 using namespace std;
 
 int64_t Emigration::NetWorth(const Society& society, const Citizen* citizen) {
-	const Ledger& ledger = society.GetLedger();
-	int64_t worth = ledger.Balance(Holder::Of(citizen)) + society.GetTreasury().DepositOf(citizen)
-		+ society.GetTreasury().BondsOf(citizen);
-	for (const Organization* organization : society.GetOrganizations()) {
-		int64_t shares = organization->SharesOf(citizen);
-		if (shares > 0) worth += shares * society.GetMarket().Price(ledger, organization);
-	}
-	return worth;
+	return society.WealthOf(citizen) + society.StockValueOf(citizen);
 }
 
 void Emigration::Liquidate(Society& society, Citizen* citizen) {

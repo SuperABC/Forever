@@ -50,8 +50,8 @@ public:
 	void Ask(Citizen* citizen, Organization* organization, int64_t shares);
 
 	// 按同一成交价撮合每支股票的买卖单：买量超过供给(市民卖单+组织库存股)时按比例缩量，市民卖单优先成交；
-	// 买方付给卖方（卖方是组织库存股时付给组织账户），所以账本总和不变。成交后更新价格系数。
-	ClearReport Clear(Ledger& ledger, const std::vector<Organization*>& organizations);
+	// 买方付给卖方（卖方是组织库存股时付给组织账户），所以账本总和不变。买方按现金+存款封顶，付款走Treasury::Pay。成交后更新价格系数。
+	ClearReport Clear(Ledger& ledger, Treasury& deposits, const std::vector<Organization*>& organizations);
 
 	// 把市民持有的某支股票全部卖给组织库存股（离城清算用），按当前价结算，返回结算额(分)。
 	int64_t SellAllToTreasury(Ledger& ledger, Organization* organization, Citizen* citizen);

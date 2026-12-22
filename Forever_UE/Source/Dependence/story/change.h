@@ -23,7 +23,7 @@ enum class ChangeKind : int {
 	PlayerSleep, ChangeWeather, ChangeControl, PickAsset, GrantAsset, DeductAsset,
 	DropAsset, SpawnEffect, SoundEffect, SpawnActor, DestroyAsset, SingleDamage,
 	SatisfyService, AreaDamage, CitizenFlee, SendSms, RequestGet, RequestPost,
-	OpenWidget, CloseWidget, GrantVehicle,
+	OpenWidget, CloseWidget, GrantVehicle, TransferMoney,
 };
 
 // 种类 <-> 脚本里的类型名("set_value"这种)，全工程只有这一张表(change.cpp)。名字不认识返回false。
@@ -354,7 +354,7 @@ public:
 
 	SpawnNpcChange(std::string avatar, std::string name, std::string gender, std::string birthday, std::string height, std::string weight,
 		std::string nick, std::string deposit, std::string phone, std::string home, std::vector<std::string> jobs, std::string scheduler,
-		std::string economy = std::string());
+		std::string simulation = std::string());
 
 	virtual ~SpawnNpcChange();
 
@@ -408,8 +408,8 @@ public:
 
 	const std::string& GetScheduler() const;
 
-	void SetEconomy(std::string economy);
-	const std::string& GetEconomy() const;
+	void SetSimulation(std::string simulation);
+	const std::string& GetSimulation() const;
 
 private:
 	// 形象标识
@@ -448,8 +448,8 @@ private:
 	// 调度类型标识
 	std::string scheduler;
 
-	// 是否接入经济系统的布尔表达式
-	std::string economy;
+	// 是否参与社会模拟的布尔表达式，空=false
+	std::string simulation;
 
 };
 
@@ -458,7 +458,7 @@ class RemoveNpcChange : public Change {
 public:
 	RemoveNpcChange();
 
-	RemoveNpcChange(std::string name);
+	RemoveNpcChange(std::string name, std::string inherit = std::string());
 
 	virtual ~RemoveNpcChange();
 
@@ -468,9 +468,16 @@ public:
 
 	const std::string& GetName() const;
 
+	void SetInherit(std::string inherit);
+
+	const std::string& GetInherit() const;
+
 private:
 	// NPC姓名
 	std::string name;
+
+	// 财产是否按自然死亡的规则继承的布尔表达式，空=false(按离城结算，钱带出城)
+	std::string inherit;
 
 };
 
@@ -1644,4 +1651,37 @@ public:
 
 private:
 	std::string category;
+};
+
+// 转账：from付给to一笔钱，双方可以是市民、组织、政府、城外的任意组合，不扣税。
+// from/to是账户种类，字面量(不是表达式)："citizen"/"organization"/"government"/"outside"，载入时检查。
+// from_name/to_name是表达式：市民写姓名，留空=玩家当前操控的市民；组织写组织名($$self.name)或它占用的任意房间的地址
+// (如岗位脚本的$$self.workplace)；政府和城外不用写。amount是金额表达式，单位分，必须大于0。
+// 不检查余额：市民先用现金、不够取存款，还不够就记成负数。要先判断付不付得起，用request_get "account balance"查。
+// 见change.md"transfer_money"。
+class TransferMoneyChange : public Change {
+public:
+	TransferMoneyChange();
+	TransferMoneyChange(std::string from, std::string fromName, std::string to, std::string toName, std::string amount);
+	virtual ~TransferMoneyChange();
+
+	static constexpr ChangeKind Kind = ChangeKind::TransferMoney;
+
+	void SetFrom(std::string from);
+	const std::string& GetFrom() const;
+	void SetFromName(std::string fromName);
+	const std::string& GetFromName() const;
+	void SetTo(std::string to);
+	const std::string& GetTo() const;
+	void SetToName(std::string toName);
+	const std::string& GetToName() const;
+	void SetAmount(std::string amount);
+	const std::string& GetAmount() const;
+
+private:
+	std::string from;
+	std::string fromName;
+	std::string to;
+	std::string toName;
+	std::string amount;
 };

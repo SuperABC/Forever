@@ -36,6 +36,7 @@ class Populace;
 // Society
 
 class Society;
+class Treasury;
 class Job;
 class Organization;
 
@@ -45,6 +46,7 @@ class Event;
 class Dialog;
 class Change;
 class GrantVehicleChange;
+class TransferMoneyChange;
 class Story;
 class Script;
 class ScriptFactory;

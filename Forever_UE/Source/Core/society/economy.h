@@ -110,12 +110,23 @@ public:
 	static std::vector<ShopItem> ListShopItems(Industry& industry, Player& player, const Organization* organization);
 
 	enum class PurchaseResult { Success, NoMoney, NoSpace, Invalid };
-	// 玩家按购物车(productType, 数量)买东西：购物车必须不超库存、总价不超过buyer账本余额(存款/国债不在账本余额里)、
+	// 玩家按购物车(productType, 数量)买东西：购物车必须不超库存、总价不超过buyer的现金+存款、
 	// 身上放得下(Player::PlanCarry)，否则返回NoMoney/NoSpace/Invalid且什么都不改。成功后按方案把每件放到容器/手上，
 	// 只对实际放下的件数：buyer -> seller (SERVICE_PURCHASE)，卖方再缴消费税(和每日RunServices同一个口径)，并从组织
 	// 仓库里扣库存。
 	static PurchaseResult PlayerPurchaseCart(Society& society, Industry& industry, Player& player, Organization* seller,
 		Citizen* buyer, const std::vector<std::pair<std::string, int>>& cart);
+
+	// ---- 脚本转账和查余额，见economy.md"脚本转账和余额" ----
+
+	// 按"种类+名字"找账户持有者(transfer_money和GET account balance共用)。kind见FindHolderKind。市民按姓名找，name为空=玩家当前
+	// 操控的市民；组织按组织名找，或者写它占用的任意房间的地址；政府和城外不看name。找不到返回对应的失败状态码并写error。
+	static RequestStatus FindHolder(const Society& society, const Map* map, const Populace* populace, const Player* player,
+		const std::string& kind, const std::string& name, Holder& holder, std::string& error);
+	// 执行transfer_money：求值、找双方账户、转账(Flow::SCRIPT_TRANSFER，付款口径见Treasury::Pay)。返回是否转了；
+	// 写错了(找不到人、金额不是正数、死亡或离城的市民)打警告、什么都不改。
+	static bool ApplyTransferMoney(Society& society, const Map* map, const Populace* populace, const Player* player,
+		const TransferMoneyChange& change, const ScriptContext& context);
 
 private:
 	// 配股增发：账户低于初始资金一定比例（但还没为负）的企业增发新股，老股东按持股比例优先认购，认不完的进库存股。

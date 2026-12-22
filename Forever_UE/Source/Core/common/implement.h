@@ -45,6 +45,7 @@ public:
 void RegisterConfigRequests(RequestRoutes& routes);
 void RegisterMapRequests(RequestRoutes& routes);
 void RegisterPopulaceRequests(RequestRoutes& routes);
+void RegisterSocietyRequests(RequestRoutes& routes);
 void RegisterIndustryRequests(RequestRoutes& routes);
 void RegisterPlayerRequests(RequestRoutes& routes);
 

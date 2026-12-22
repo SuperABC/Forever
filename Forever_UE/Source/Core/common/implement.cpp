@@ -35,6 +35,7 @@ namespace {
 			RegisterConfigRequests(built);
 			RegisterMapRequests(built);
 			RegisterPopulaceRequests(built);
+			RegisterSocietyRequests(built);
 			RegisterIndustryRequests(built);
 			RegisterPlayerRequests(built);
 			return built;

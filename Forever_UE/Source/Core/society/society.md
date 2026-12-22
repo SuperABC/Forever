@@ -151,9 +151,9 @@ ForeverFrameworkActor.md`"统一的Change消费入口：`ApplyChange`"一节。
 `RecruitCitizens`只招成年人（18岁以上、未到退休年龄60岁）：未成年人和老年人不工作。
 
 ## 单人求职与反查
-- `RecruitCitizen(citizen, year)`：给一个成年市民随机分配一个空缺岗位(spawn_npc `economy:true`时用，补`JobExperience`)。
+- `RecruitCitizen(citizen, year)`：给一个成年市民随机分配一个空缺岗位(spawn_npc `simulation:true`时用，补`JobExperience`)。
 - `FindJobByScript(script)` / `FindOrganizationOfJob(job)`：由Job脚本反查岗位和所属组织，`pay_wage`/`open_shop`用。
-- `Citizen::IsInEconomy()==false`的市民不参与股东分配和招聘。
+- `Citizen::IsInSimulation()==false`的市民不参与股东分配和招聘。
 
 ## HasDueTimers
 `HasDueTimers(now)`：是否还有已到时但没处理的组织timer，用法同`Populace::HasDueTimers`。

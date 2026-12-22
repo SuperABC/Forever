@@ -1176,6 +1176,7 @@ void PopulaceSaveCodec::Save(const Populace& populace, const Map& map, const Soc
 		w.U8(c->pendingMoveOut ? 1 : 0);
 		// 被剧情移除(remove_npc，追加在记录最后，按项目约定没升段版本)。
 		w.U8(c->removed ? 1 : 0);
+		w.U8(c->inSimulation ? 1 : 0);
 		// 成年身高体重(追加在记录最后，按项目约定没升段版本)。
 		w.F32(c->adultHeight);
 		w.F32(c->adultWeight);
@@ -1399,6 +1400,7 @@ Populace* PopulaceSaveCodec::Load(const SaveArchive& archive, Map& map,
 			c->lastBirth = SaveRefs::ReadTime(r);
 			c->pendingMoveOut = r.U8() != 0;
 			c->removed = r.U8() != 0;
+			c->inSimulation = r.U8() != 0;
 			c->adultHeight = r.F32();
 			c->adultWeight = r.F32();
 			if (savedWalking && !r.Failed()) {

@@ -127,7 +127,7 @@ RentReport Settlement::PayRents(Society& society, const vector<Room*>& rooms, co
 				}
 				if (payers.empty()) continue; // 全家离城或去世的户不付房租
 				vector<int64_t> shares = society.SplitByWealth(householdShares[i], payers);
-				for (size_t k = 0; k < payers.size(); k++) ledger.Transfer(Holder::Of(payers[k]), landlord, shares[k], Flow::RENT);
+				for (size_t k = 0; k < payers.size(); k++) society.Pay(Holder::Of(payers[k]), landlord, shares[k], Flow::RENT);
 			}
 		}
 		else {
@@ -144,7 +144,7 @@ RentReport Settlement::PayRents(Society& society, const vector<Room*>& rooms, co
 		// 房租税即时缴纳：房东（政府自己收租不需要交税）把房租收入的一部分交给政府。
 		if (landlord.kind != Holder::GOVERNMENT) {
 			int64_t tax = policy.Tax(rent, policy.rentTaxPercent);
-			ledger.Transfer(landlord, Holder::Government(), tax, Flow::RENT_TAX);
+			society.Pay(landlord, Holder::Government(), tax, Flow::RENT_TAX);
 			report.rentTax += tax;
 		}
 	}

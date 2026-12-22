@@ -520,7 +520,7 @@ void Reporter::PrintRunSummary(const string& title, const ServiceTotals& totals)
 		int unemployed = 0;
 		int year = populace.GetCurrentYear();
 		for (const Citizen* citizen : populace.GetCitizens()) {
-			if (!citizen->IsActive() || !citizen->IsInEconomy() || citizen->GetJob()) continue;
+			if (!citizen->IsActive() || !citizen->IsInSimulation() || citizen->GetJob()) continue;
 			int age = citizen->GetAge(year);
 			if (age >= society.GetPolicy().adultAge && age < society.GetPolicy().retirementAge) unemployed++;
 		}

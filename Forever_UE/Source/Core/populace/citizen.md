@@ -56,9 +56,11 @@
   - **强制睡觉**：清醒度掉到0时`Populace::Tick`就地`BeginSleep(now, kForcedSleepHours=16)`并把他记进`forcedSleepers`。这一步写在Core里，不走脚本；
     世界要跟着跳时间，由`WorldStep::TickPopulace`发一条`player_sleep`(见`common/step.md`)。能掉到0的只有玩家正在操控的市民。
   - 玩家主动睡觉走脚本指令`player_sleep`(床的脚本`Resource/Story/fixture_bed.script`)，UE层执行。清醒度、是否在睡、`sleepUntil`随人口段存档。
-- **`IsInEconomy`**：false的市民不分配住处、不产生每日需求、不参与招聘/交税/补助（钱包照开）。开局市民默认true，
-  `spawn_npc`的`economy`字段可置false。**不存档**：读档时开局市民都是true，spawn出来的false市民存档里本来
-  就没有住处/岗位。
+- **`IsInSimulation`**：市民参不参与社会模拟。开局市民、迁入者、新生儿都是true；`spawn_npc`按`simulation`字段定，不写=false，这样的市民只由脚本安排(剧情角色用)。随人口段存档(2026-12-22)。
+  - false时直接按标记跳过：求职和被招聘、各种补助(未成年、失业、养老)、自动理财(存款、买卖股票、认购国债)、开局抽股东、企业重启集资；
+    自然死亡、配对结婚、怀孕；选举投票、入党；算迁入人数时也不算在城人口里。
+  - 间接跟着没有的：`spawn_npc`时不登记住处，不在任何一户里，所以不付房租、不买吃饭理发这类服务；没有工作也就没有工资。
+  - 不受影响的：账户照开(有开局的钱)，脚本转账、玩家操控他购物和打工照常；受伤死亡、日程脚本照常。
 - **死亡与复活**：`isDead`是独立字段（不由`health<=0`推出）。`TakeDamage`把血量扣到0时调`Die()`；`Heal`/
   `TakeDamage`对死人无效。`Die()`：置`isDead`、血量归零、`EndWalk`、`SetCurrentRoom(nullptr)`、`ClearPosition`，
   **保留“家”**。`Revive(health=-1)`：清`isDead`，血量恢复（<=0或超过`maxHealth`取满血），**不设房间/位置**，

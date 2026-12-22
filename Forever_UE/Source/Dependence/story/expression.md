@@ -82,5 +82,5 @@ struct ScriptContext {
 
 ## FlattenJson(2026-11-28)
 `FlattenJson(name, value, setter)`把一个json值按脚本变量名的写法展平，每个标量叶子调一次`setter(展平名, ValueType)`：
-对象成员`name.member`，数组项`name[i]`，**数组名本身的值是长度**(展平后数组名原本没有值，不会撞名)，null跳过。`name`为空时根对象的成员直接用成员名、根本身不写。
+对象成员`name.member`，数组项`name[i]`，**数组名本身的值是长度**(展平后数组名原本没有值，不会撞名)，null跳过。`name`为空时根对象的成员直接用成员名、根本身不写。整数超出32位时写成double(脚本的整数是`int`，以分为单位的大额资金会超过)。
 用的地方：`puzzle_result`事件把小游戏结果展平进`$$local.*`；`request_get`/`request_post`把响应展平进接收变量(见`change.md`)。展平出来的名字正好是`$$x.a`、`$$x.items[0]`能读的形式。

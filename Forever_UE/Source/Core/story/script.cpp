@@ -746,6 +746,20 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			change = new PayWageChange(amount.AsString());
 			break;
 		}
+		case ChangeKind::TransferMoney: {
+			// from/to是账户种类字面量，写错了载入时就报错；from_name/to_name省略=空(市民=玩家当前操控的市民)。
+			const string from = obj["from"].AsString();
+			const string to = obj["to"].AsString();
+			Holder::Kind holderKind;
+			if (!FindHolderKind(from, holderKind) || !FindHolderKind(to, holderKind)) {
+				THROW_EXCEPTION(DataException, "Unknown from/to for transfer_money change (citizen/organization/government/outside).\n");
+			}
+			if (obj["amount"].IsNull()) {
+				THROW_EXCEPTION(DataException, "Missing amount for transfer_money change.\n");
+			}
+			change = new TransferMoneyChange(from, obj["from_name"].AsString(), to, obj["to_name"].AsString(), obj["amount"].AsString());
+			break;
+		}
 		case ChangeKind::EnterVehicle: {
 			auto vehicle = obj["vehicle"];
 			if (vehicle.IsNull()) {
@@ -990,7 +1004,7 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			if (name.IsNull()) {
 				THROW_EXCEPTION(DataException, "Missing name for remove_npc change.\n");
 			}
-			change = new RemoveNpcChange(name.AsString());
+			change = new RemoveNpcChange(name.AsString(), obj["inherit"].AsString()); // inherit省略=false
 			break;
 		}
 		case ChangeKind::TeleportPlayer: {
@@ -1014,7 +1028,7 @@ vector<Change*> Script::BuildChanges(const JsonValue& root) {
 			// 其余字段都可选；哪些真正生效见story.md"spawn_npc"。
 			change = new SpawnNpcChange(obj["avatar"].AsString(), name.AsString(), gender.AsString(), birthday.AsString(),
 				obj["height"].AsString(), obj["weight"].AsString(), obj["nick"].AsString(), obj["deposit"].AsString(),
-				obj["phone"].AsString(), obj["home"].AsString(), jobs, obj["scheduler"].AsString(), obj["economy"].AsString());
+				obj["phone"].AsString(), obj["home"].AsString(), jobs, obj["scheduler"].AsString(), obj["simulation"].AsString());
 			break;
 		}
 		case ChangeKind::CreateTimer: {

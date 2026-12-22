@@ -12,6 +12,8 @@
 #include "populace/citizen.h"
 #include "populace/experience.h"
 #include "common/registry.h"
+#include "common/implement.h"
+#include "society/economy.h"
 
 #include <algorithm>
 #include <cmath>
@@ -129,7 +131,32 @@ float Society::GetServiceDemand(const Citizen* citizen, size_t index) const {
 }
 
 int64_t Society::WealthOf(const Citizen* citizen) const {
-	return ledger.Balance(Holder::Of(citizen)) + treasury.DepositOf(citizen) + treasury.BondsOf(citizen);
+	return SpendableOf(citizen) + treasury.BondsOf(citizen);
+}
+
+int64_t Society::StockValueOf(const Citizen* citizen) const {
+	int64_t value = 0;
+	for (const Organization* organization : organizations) {
+		const int64_t shares = organization->SharesOf(citizen);
+		if (shares > 0) value += shares * market.Price(ledger, organization);
+	}
+	return value;
+}
+
+Society::Account Society::AccountOf(const Holder& holder) const {
+	Account account;
+	account.cash = ledger.Balance(holder);
+	if (holder.kind == Holder::CITIZEN) {
+		const Citizen* citizen = static_cast<const Citizen*>(holder.ref);
+		account.deposit = treasury.DepositOf(citizen);
+		account.bond = treasury.BondsOf(citizen);
+		account.stock = StockValueOf(citizen);
+	}
+	else if (holder.kind == Holder::GOVERNMENT) {
+		account.deposit = -treasury.TotalDeposits();
+		account.bond = -treasury.TotalBonds();
+	}
+	return account;
 }
 
 vector<int64_t> Society::SplitByWealth(int64_t amount, const vector<Citizen*>& payers) const {
@@ -253,7 +280,7 @@ void Society::AssignShareholders(const vector<Citizen*>& citizens, const Time& n
 	CORE_RANDOM_SCOPE("core.society");
 	vector<Citizen*> adults;
 	for (Citizen* citizen : citizens) {
-		if (citizen && citizen->IsInEconomy() && citizen->GetAge(now) >= kMinAdultAge) adults.push_back(citizen);
+		if (citizen && citizen->IsInSimulation() && citizen->GetAge(now) >= kMinAdultAge) adults.push_back(citizen);
 	}
 
 	for (Organization* organization : organizations) {
@@ -370,7 +397,7 @@ int Society::MatchUnemployed(const vector<Citizen*>& citizens, const Time& now) 
 	// 只招成年人：未成年人和老年人（>=退休年龄）不工作。
 	vector<Citizen*> adults;
 	for (Citizen* citizen : citizens) {
-		if (!citizen || !citizen->IsActive() || !citizen->IsInEconomy() || citizen->GetJob()) continue;
+		if (!citizen || !citizen->IsActive() || !citizen->IsInSimulation() || citizen->GetJob()) continue;
 		int age = citizen->GetAge(now);
 		if (age >= kMinAdultAge && age < GetPolicy().retirementAge) adults.push_back(citizen);
 	}
@@ -894,4 +921,31 @@ Society* SocietySaveCodec::Load(const SaveArchive& archive, Map& map, Populace& 
 		error = "society load failed: " + DescribeCurrentException().ToLine();
 		return nullptr;
 	}
+}
+
+
+// 社会类请求，见implement.md。
+
+
+namespace {
+	// GET account balance {kind, name} -> {cash, deposit, bond, stock, total}，单位都是分。
+	RequestStatus GetAccountBalance(const RequestContext& context, const JsonValue& params, JsonValue& response) {
+		REQUIRE_DOMAIN(context.society, "society", response);
+		Holder holder;
+		string error;
+		const RequestStatus status = Economy::FindHolder(*context.society, context.map, context.populace, context.player,
+			params["kind"].AsString(), params["name"].AsString(), holder, error);
+		if (status != RequestStatus::Ok) return Fail(response, status, error);
+		const Society::Account account = context.society->AccountOf(holder);
+		response["cash"] = static_cast<long long>(account.cash);
+		response["deposit"] = static_cast<long long>(account.deposit);
+		response["bond"] = static_cast<long long>(account.bond);
+		response["stock"] = static_cast<long long>(account.stock);
+		response["total"] = static_cast<long long>(account.Total());
+		return RequestStatus::Ok;
+	}
+}
+
+void RegisterSocietyRequests(RequestRoutes& routes) {
+	routes.Get("account balance", &GetAccountBalance);
 }

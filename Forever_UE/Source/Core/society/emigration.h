@@ -18,7 +18,7 @@ public:
 		const Citizen* protectedCitizen);
 
 	// 清算成现金：股票按市价卖给组织库存股、存款取回、国债提前赎回，之后全部资产都在账户余额里。
-	// 离城和自然死亡(遗产，见populace/demography.md)共用。
+	// 离城和被移除共用；自然死亡不变卖，遗产原样过户，见Demography::Bequeath。
 	static void Liquidate(Society& society, Citizen* citizen);
 
 	// 剧情移除一个市民(remove_npc)：按离城结算(Settle)，打上removed，移出住户。只移这一个人，不连带整户；

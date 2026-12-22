@@ -65,9 +65,10 @@ namespace {
 		"open_widget",
 		"close_widget",
 		"grant_vehicle",
+		"transfer_money",
 	};
 	constexpr int kChangeKindCount = static_cast<int>(sizeof(kChangeKindNames) / sizeof(kChangeKindNames[0]));
-	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::GrantVehicle) + 1, "kChangeKindNames must list every ChangeKind");
+	static_assert(kChangeKindCount == static_cast<int>(ChangeKind::TransferMoney) + 1, "kChangeKindNames must list every ChangeKind");
 }
 
 const string& ChangeKindName(ChangeKind kind) {
@@ -408,15 +409,15 @@ const std::string& RemoveOptionChange::GetCategory() const {
 
 SpawnNpcChange::SpawnNpcChange() :
 	Change(Kind), avatar(), name(), gender(), birthday(), height(), weight(),
-	nick(), deposit(), phone(), home(), jobs(), scheduler(), economy() {
+	nick(), deposit(), phone(), home(), jobs(), scheduler(), simulation() {
 
 }
 
 SpawnNpcChange::SpawnNpcChange(std::string avatar, std::string name, std::string gender, std::string birthday, std::string height, std::string weight,
 	std::string nick, std::string deposit, std::string phone, std::string home, vector<std::string> jobs, std::string scheduler,
-	std::string economy) :
+	std::string simulation) :
 	Change(Kind), avatar(move(avatar)), name(move(name)), gender(move(gender)), birthday(move(birthday)), height(move(height)), weight(move(weight)),
-	nick(move(nick)), deposit(move(deposit)), phone(move(phone)), home(move(home)), jobs(move(jobs)), scheduler(move(scheduler)), economy(move(economy)) {
+	nick(move(nick)), deposit(move(deposit)), phone(move(phone)), home(move(home)), jobs(move(jobs)), scheduler(move(scheduler)), simulation(move(simulation)) {
 
 }
 
@@ -520,21 +521,21 @@ const std::string& SpawnNpcChange::GetScheduler() const {
 	return scheduler;
 }
 
-void SpawnNpcChange::SetEconomy(std::string economy) {
-	this->economy = move(economy);
+void SpawnNpcChange::SetSimulation(std::string simulation) {
+	this->simulation = move(simulation);
 }
 
-const std::string& SpawnNpcChange::GetEconomy() const {
-	return economy;
+const std::string& SpawnNpcChange::GetSimulation() const {
+	return simulation;
 }
 
 RemoveNpcChange::RemoveNpcChange() :
-	Change(Kind), name() {
+	Change(Kind), name(), inherit() {
 
 }
 
-RemoveNpcChange::RemoveNpcChange(std::string name) :
-	Change(Kind), name(move(name)) {
+RemoveNpcChange::RemoveNpcChange(std::string name, std::string inherit) :
+	Change(Kind), name(move(name)), inherit(move(inherit)) {
 
 }
 
@@ -548,6 +549,14 @@ void RemoveNpcChange::SetName(std::string name) {
 
 const std::string& RemoveNpcChange::GetName() const {
 	return name;
+}
+
+void RemoveNpcChange::SetInherit(std::string inherit) {
+	this->inherit = move(inherit);
+}
+
+const std::string& RemoveNpcChange::GetInherit() const {
+	return inherit;
 }
 
 NPCReviveChange::NPCReviveChange() :
@@ -1956,4 +1965,58 @@ void GrantVehicleChange::SetCategory(std::string category) {
 
 const std::string& GrantVehicleChange::GetCategory() const {
 	return category;
+}
+
+TransferMoneyChange::TransferMoneyChange() :
+	Change(Kind), from(), fromName(), to(), toName(), amount() {
+
+}
+
+TransferMoneyChange::TransferMoneyChange(std::string from, std::string fromName, std::string to, std::string toName, std::string amount) :
+	Change(Kind), from(move(from)), fromName(move(fromName)), to(move(to)), toName(move(toName)), amount(move(amount)) {
+
+}
+
+TransferMoneyChange::~TransferMoneyChange() {
+
+}
+
+void TransferMoneyChange::SetFrom(std::string from) {
+	this->from = move(from);
+}
+
+const std::string& TransferMoneyChange::GetFrom() const {
+	return from;
+}
+
+void TransferMoneyChange::SetFromName(std::string fromName) {
+	this->fromName = move(fromName);
+}
+
+const std::string& TransferMoneyChange::GetFromName() const {
+	return fromName;
+}
+
+void TransferMoneyChange::SetTo(std::string to) {
+	this->to = move(to);
+}
+
+const std::string& TransferMoneyChange::GetTo() const {
+	return to;
+}
+
+void TransferMoneyChange::SetToName(std::string toName) {
+	this->toName = move(toName);
+}
+
+const std::string& TransferMoneyChange::GetToName() const {
+	return toName;
+}
+
+void TransferMoneyChange::SetAmount(std::string amount) {
+	this->amount = move(amount);
+}
+
+const std::string& TransferMoneyChange::GetAmount() const {
+	return amount;
 }

@@ -74,7 +74,7 @@ void Polit::Init(RequestHandle& request, const Time& now) {
 	// 候选党员池：在城成年人(党员互斥：一个人最多入一个党)。
 	vector<Citizen*> pool;
 	for (Citizen* citizen : populace->GetCitizens()) {
-		if (citizen && citizen->IsActive() && citizen->GetAge(now) >= policy.adultAge) pool.push_back(citizen);
+		if (citizen && citizen->IsActive() && citizen->IsInSimulation() && citizen->GetAge(now) >= policy.adultAge) pool.push_back(citizen);
 	}
 
 	unordered_set<const Room*> usedRooms;
@@ -360,7 +360,7 @@ void Polit::HoldElection(const Time& now) {
 	// 选民：在城成年人；按净资产排名算百分位。
 	vector<Voter> voters;
 	for (Citizen* citizen : populace->GetCitizens()) {
-		if (!citizen || !citizen->IsActive() || citizen->GetAge(now) < policy.adultAge) continue;
+		if (!citizen || !citizen->IsActive() || !citizen->IsInSimulation() || citizen->GetAge(now) < policy.adultAge) continue;
 		Voter voter;
 		voter.citizen = citizen;
 		int age = citizen->GetAge(now);

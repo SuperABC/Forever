@@ -12,9 +12,9 @@
 #include "populace/household.h"
 #include "populace/kinship.h"
 #include "populace/populace.h"
-#include "society/emigration.h"
 #include "society/job.h"
 #include "society/ledger.h"
+#include "society/organization.h"
 #include "society/society.h"
 
 #include <algorithm>
@@ -62,15 +62,10 @@ namespace {
 			if (member->GetAge(now) < adultAge) minors++;
 			else adults.push_back(member);
 		}
-		Ledger& ledger = society.GetLedger();
-		Treasury& treasury = society.GetTreasury();
 		for (Citizen* adult : adults) {
 			int64_t amount = society.WealthOf(adult) / 2 / minors;
-			const int64_t cash = max<int64_t>(0, ledger.Balance(Holder::Of(adult)));
-			amount = min(amount, cash + treasury.DepositOf(adult));
-			if (amount <= 0) continue;
-			if (cash < amount) treasury.Withdraw(ledger, adult, amount - cash);
-			ledger.Transfer(Holder::Of(adult), Holder::Of(leaver), amount, Flow::MOVE_OUT_FUNDS);
+			amount = min(amount, society.SpendableOf(adult)); // 只给手上拿得出的，不为安家钱欠债
+			society.Pay(Holder::Of(adult), Holder::Of(leaver), amount, Flow::MOVE_OUT_FUNDS);
 		}
 	}
 
@@ -81,7 +76,7 @@ namespace {
 	}
 }
 
-vector<Citizen*> Demography::Kill(Map& map, Society& society, Citizen* citizen) {
+vector<Citizen*> Demography::Bequeath(Map& map, Society& society, Citizen* citizen) {
 	vector<Citizen*> heirs;
 	if (!citizen || !citizen->IsActive()) return heirs;
 
@@ -94,9 +89,20 @@ vector<Citizen*> Demography::Kill(Map& map, Society& society, Citizen* citizen) 
 	}
 	Citizen* firstHeir = heirs.empty() ? nullptr : heirs.front();
 
-	// 遗产：先清算成现金(和离城同一套)，正余额分给继承人(除不尽的零头给第一个)，没有继承人归政府；欠款由城市外核销。
+	// 遗产原样过户，不变卖(变卖股票要公司按市价掏钱，市价可以是净资产的十几倍，大股东一死公司就倒闭)：现金、存款、国债、
+	// 股票各自平分给继承人，除不尽的零头给第一个。没有继承人：现金归政府，存款和国债政府不用再还，股票变回公司的库存股。
+	// 欠款不由继承人背，由城市外核销。
 	Ledger& ledger = society.GetLedger();
-	Emigration::Liquidate(society, citizen);
+	const int64_t heirCount = static_cast<int64_t>(heirs.size());
+	for (Organization* organization : society.GetOrganizations()) {
+		const int64_t shares = organization->SharesOf(citizen);
+		if (shares <= 0) continue;
+		organization->AdjustShares(citizen, -shares);
+		for (size_t i = 0; i < heirs.size(); i++) {
+			organization->AdjustShares(heirs[i], shares / heirCount + (i == 0 ? shares % heirCount : 0));
+		}
+	}
+	society.GetTreasury().Inherit(citizen, heirs);
 	int64_t balance = ledger.Balance(Holder::Of(citizen));
 	if (balance < 0) ledger.Transfer(Holder::Outside(), Holder::Of(citizen), -balance, Flow::DEBT_WRITE_OFF);
 	else if (balance > 0) {
@@ -139,7 +145,12 @@ vector<Citizen*> Demography::Kill(Map& map, Society& society, Citizen* citizen) 
 	for (const auto& [name, zone] : map.GetZones()) {
 		if (zone && zone->GetOwner() == citizen) zone->SetOwner(firstHeir);
 	}
+	return heirs;
+}
 
+vector<Citizen*> Demography::Kill(Map& map, Society& society, Citizen* citizen) {
+	if (!citizen || !citizen->IsActive()) return {};
+	vector<Citizen*> heirs = Bequeath(map, society, citizen);
 	if (Job* job = citizen->GetJob()) {
 		job->SetOccupant(nullptr);
 		citizen->SetJob(nullptr);
@@ -164,7 +175,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 	// 1. 自然死亡：每天概率(年龄-60)×0.00001。
 	for (size_t i = 0; i < count; i++) {
 		Citizen* citizen = citizens[i];
-		if (!citizen || !citizen->IsActive() || citizen == controlled) continue;
+		if (!citizen || !citizen->IsActive() || !citizen->IsInSimulation() || citizen == controlled) continue;
 		const int age = citizen->GetAge(now);
 		if (age < config.deathStartAge) continue;
 		if (!Chance((age - config.deathStartAge) * config.deathRatePerYear)) continue;
@@ -185,7 +196,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 		mother->SetLastBirth(today);
 		Citizen* child = populace.SpawnNewborn(father ? father : mother, today);
 		if (!child) continue; // 只有取名mod返回空串时为空(撞名重试用完会直接抛异常退出本局，不会走到这里)
-		child->SetInEconomy(true); // 账户第一次有进账时才建，开局余额就是0
+		child->SetInSimulation(true); // 账户第一次有进账时才建，开局余额就是0
 		Room* home = mother->GetRoom();
 		if (father && father->IsActive() && father->GetRoom() && father->GetRoom() == mother->GetRoom()) home = father->GetRoom();
 		if (home) map.SettleCitizen(child, home);
@@ -217,7 +228,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 	// 3. 怀孕：育龄、配偶在世、距上次生育满一年的女性。
 	for (size_t i = 0; i < count; i++) {
 		Citizen* woman = citizens[i];
-		if (!woman || !woman->IsActive() || woman->GetGender() != GENDER_FEMALE || woman->IsPregnant()) continue;
+		if (!woman || !woman->IsActive() || !woman->IsInSimulation() || woman->GetGender() != GENDER_FEMALE || woman->IsPregnant()) continue;
 		if (!woman->HasLivingSpouse()) continue;
 		const int age = woman->GetAge(now);
 		if (age < config.fertileMinAge || age > config.fertileMaxAge) continue;
@@ -236,7 +247,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 	vector<Citizen*> singles;
 	for (size_t i = 0; i < count; i++) {
 		Citizen* citizen = citizens[i];
-		if (!citizen || !citizen->IsActive() || citizen == controlled) continue;
+		if (!citizen || !citizen->IsActive() || !citizen->IsInSimulation() || citizen == controlled) continue;
 		if (citizen->HasLivingSpouse() || citizen->GetAge(now) < config.adultAge) continue;
 		singles.push_back(citizen);
 	}

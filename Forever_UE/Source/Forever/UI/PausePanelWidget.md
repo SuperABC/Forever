@@ -33,6 +33,6 @@
 退出本身是静态函数`ExitToMainMenu(worldContext)`(时间缩放还原1+`OpenLevel(Menu)`)，死亡界面的"退出游戏"(`UForeverDeathFrameworkComponent::ExitToMenu`)调的是同一个。命令行带了配置文件启动的进程不回菜单，这里直接退出程序(`UForeverModSubsystem::QuitCommandLineSession`，见`Mod/ForeverModSubsystem.md`"命令行配置文件")。
 
 ## 状态文本
-可选`StatusText`(BindWidgetOptional)：打开期间每帧写，一行一项(2026-12-11)：先"金钱：xx.xx元"(玩家扮演的市民在Ledger里的余额)，再"清醒度：xx%"(特例，不和service挂钩)，然后每个服务大类一行"<显示名>：xx%"(`Society::GetServiceCategories`，按大类id排序，显示名由service mod的`statusName`声明，百分数取`Society::GetPlayerServicePercent`)。都取`GetPlayerCitizen()`(开车坐车时也算)，取不到的显示"--"。蓝图里加一个名为`StatusText`的TextBlock(Is Variable)。
+可选`StatusText`(BindWidgetOptional)：打开期间每帧写，一行一项(2026-12-11)：先"现金""存款""国债""股票"四行(玩家扮演的市民自己的资产，单位元，`Society::AccountOf`，股票按当前股价折算)，再"清醒度：xx%"(特例，不和service挂钩)，然后每个服务大类一行"<显示名>：xx%"(`Society::GetServiceCategories`，按大类id排序，显示名由service mod的`statusName`声明，百分数取`Society::GetPlayerServicePercent`)。都取`GetPlayerCitizen()`(开车坐车时也算)，取不到的显示"--"。蓝图里加一个名为`StatusText`的TextBlock(Is Variable)。
 
 **当前目标**(2026-11-29)：可选`GoalText`(BindWidgetOptional，`WBP_PausePanel`里名为`GoalText`的TextBlock，和`StatusText`分开放)。`OpenPanel`时`RefreshGoals`调一次`UForeverStoryFrameworkComponent::GetActiveTasks()`，把所有脚本(主线在最前)active里程碑的`goal`/`description`(`Script::GetTask()`的"目标：…/详细内容：…")写进去；没有任何目标时`GoalText`收起(Collapsed)。暂停期间世界不走，里程碑不会变，所以不每帧收集(要遍历全部脚本)。`goal`为空的里程碑不显示，所以一般只有主线(比如新手教学)写了目标的才会出现。文字可能很长，`GoalText`最好放进ScrollBox、勾Auto Wrap。

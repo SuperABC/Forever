@@ -7,15 +7,18 @@
 ## 入口
 
 - `Demography::Daily(populace, map, society, now, controlled, config)`：由 `WorldStep::Step` 在跨天段调用，位置是 `Economy::Daily`（含月初离城）之后、`Immigration::Daily` 之前，这样死亡和搬家腾出的空房当天就能住进迁入的人。返回 `DemographyReport`（死亡、出生、结婚、搬家四张表），`WorldStepHooks::onDemography` 把整份报告交给调用方。
+- 不参与模拟的市民（`Citizen::IsInSimulation()` 为假，`spawn_npc` 没写 `simulation`）不会自然死亡、不怀孕、不进配对名单，只由脚本安排。
 - `controlled` 是玩家所扮演的市民（`WorldStepHooks::protectedCitizen`，开车/坐公交时也算）：他不会自然死亡、不配对、不搬家；他怀孕/生孩子照常。
 - 外层是 `CORE_RANDOM_SCOPE("core.populace")`，按 `Populace::GetCitizens()` 下标顺序遍历，同一种子结果逐字节可复现（CoreTest `demography` 套件比对事件日志）。当天新出生的孩子不参与后面的步骤。
 - `DemographyConfig` 里是概率和天数（默认值就是游戏用的数，先写死在代码里，不进 Config）；测试把某一项拉到 1、其余置 0 来确定性地覆盖每个分支。
 
 ## 每天的顺序
 
-1. **自然死亡**：活着、年满 `deathStartAge`(60) 岁的市民，每天概率 `(年龄-60)×0.00001`（没有上限，可能活过 100 岁）。善后走 `Demography::Kill`：
+1. **自然死亡**：活着、年满 `deathStartAge`(60) 岁的市民，每天概率 `(年龄-60)×0.00001`（没有上限，可能活过 100 岁）。善后走 `Demography::Kill`（其中财产继承是 `Demography::Bequeath`，`remove_npc` 写了 `inherit` 时也用它）：
    - 继承人：在世配偶；没有就在世的子女（按出生顺序）。
-   - 遗产：`Emigration::Liquidate` 先把股票按市价卖给组织库存股、取出存款、赎回国债，余额为正就平分给继承人（零头给第一个，`Flow::INHERIT`），没有继承人归政府；为负由城市外账户核销（`DEBT_WRITE_OFF`）。
+   - 遗产**原样过户，不变卖**（2026-12-22，用户定）：现金（`Flow::INHERIT`）、存款和国债（`Treasury::Inherit`）、股票（`Organization::AdjustShares`）各自平分给继承人，除不尽的零头给第一个。
+     没有继承人：现金归政府，存款和国债政府不用再还，股票免费变回公司的库存股。欠款不由继承人背，由城市外账户核销（`DEBT_WRITE_OFF`）。
+     不能像离城那样先变卖：公司要按市价买回股票，市价可以是净资产的十几倍，大股东一死公司就被扣成巨额负债而倒闭。
    - 名下的不动产（`EstateAsset` 和对应 Zone/Building/Room 的 owner）和载具（`VehicleAsset::ownerCitizen`）给第一个继承人；没有继承人不动产清空所有者，载具留着不动（没人会开）。另外按离城的做法扫一遍建筑/房间/园区的 owner 兜底。
    - 释放工作（`Job::SetOccupant(nullptr)`）、清怀孕和待搬出标记、`Citizen::Die()`、`Room::RemoveResident`（独居的人死了房子就空出来）。党员资格靠 `Polit::RemoveGoneMembers` 自动移除。
    - 市民对象不删，留着当死亡记录：存档、`scheduler:<下标>` 定时器、交通/社会/政治存档都按 `Populace::citizens` 下标认人。
@@ -37,5 +40,5 @@
 
 ## 依赖关系
 
-- 依赖：`Populace`（`SpawnNewborn`）、`Map`（`MoveCitizen`、`PickVacantResidence`、`SettleCitizen`）、`Society`（账本、`Emigration::Liquidate`）、`kinship.h`、`Room`/`Household`、`EstateAsset`/`VehicleAsset`。
+- 依赖：`Populace`（`SpawnNewborn`）、`Map`（`MoveCitizen`、`PickVacantResidence`、`SettleCitizen`）、`Society`（账本、`Treasury::Inherit`）、`Organization`（股票过户）、`kinship.h`、`Room`/`Household`、`EstateAsset`/`VehicleAsset`。
 - 被谁依赖：`WorldStep`（UE 的 `AForeverFrameworkActor::StepWorld` 和 CoreTest 共用）。

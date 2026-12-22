@@ -45,7 +45,7 @@ public:
 	// 让被裁员/企业倒闭的人和扩招/重启空出的岗位尽快对上。返回新就业人数。
 	int MatchUnemployed(const std::vector<Citizen*>& citizens, const Time& now);
 
-	// 给一个开局之后才接入经济系统的市民(spawn_npc economy:true)单独求职：已有工作/不在工作年龄/没有
+	// 给一个开局之后才参与模拟的市民(spawn_npc simulation:true)单独求职：已有工作/不在工作年龄/没有
 	// 空缺岗位都返回false，否则随机挑一个空缺岗位安排上并返回true。
 	bool RecruitCitizen(Citizen* citizen, const Time& now);
 
@@ -120,6 +120,22 @@ public:
 	float GetServiceDemand(const Citizen* citizen, size_t index) const;
 	// 本人财富=账户余额+存款+国债本金(分)，ServiceMod::DailyDemand的wealth参数。
 	int64_t WealthOf(const Citizen* citizen) const;
+	// 随时能花的钱=现金+存款(分)，判断"付不付得起"都用它。
+	int64_t SpendableOf(const Citizen* citizen) const { return treasury.SpendableOf(ledger, citizen); }
+	// 持有的全部股票按当前股价的市值(分)，倒闭的组织按0算。
+	int64_t StockValueOf(const Citizen* citizen) const;
+	// 一个账户的全部资产(分)。市民四项都有；组织和城外只有cash；政府的deposit/bond是它欠市民的存款和国债，记成负数，
+	// 所以合计就是政府净头寸。
+	struct Account {
+		int64_t cash = 0;    // 现金=账本余额，可以为负
+		int64_t deposit = 0; // 存款
+		int64_t bond = 0;    // 国债本金
+		int64_t stock = 0;   // 股票市值
+		int64_t Total() const { return cash + deposit + bond + stock; }
+	};
+	Account AccountOf(const Holder& holder) const;
+	// 付款：市民现金不够先取存款，还不够记成负数，见Treasury::Pay。
+	void Pay(const Holder& from, const Holder& to, int64_t amount, Flow kind) { treasury.Pay(ledger, from, to, amount, kind); }
 	// 一户的开销按各付款人的WealthOf(负数按0)等比例分摊：钱多的多出、钱少的少出，和选档预算用同一个财富口径；
 	// 所有人都<=0时均摊。每份向下取整到分，余数从财富最多的人开始逐分补，总额不变。
 	std::vector<int64_t> SplitByWealth(int64_t amount, const std::vector<Citizen*>& payers) const;

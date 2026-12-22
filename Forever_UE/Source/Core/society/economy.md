@@ -28,7 +28,7 @@
       再按需求值的整数部分买；没有供给者的大类不涨(没有理发店就没有理发需求)。玩家(`protectedCitizen`)不涨也不在这里买。
       选档：单位预算=`Budget(整户财富)`÷整户今天这个大类要买的总份数(整户财富=全体成员的余额+存款+国债本金，2026-12-12起，之前只看活期余额；`Budget`用这个市民所属的service)，在单价<=单位预算的各档里随机选一档，权重=质量的平方(`kTierPreference`，2026-12-15，之前总是取最高档：便宜的超市、路边摊几乎没人去。每人每次单独抽，随机流`core.service`；只有一档买得起就不抽)，一档都够不着取最低档；选好之后问这个市民的scheduler要不要改(`Scheduler::SelectService`，2026-12-16，可以选买不起的档)(账户允许为负)；该档就是这条需求愿意接受的最高质量；
    4. 供给按质量分组，从最高质量组往低**逐组填充**：一组只服务所选档>=该组质量的需求(高质量剩余不会去服务低档，不提供超过预算的服务)，需求按所选档从高到低领取；选的档和更低的档都卖完了的，第二轮放宽到买得起的最高档再分一次(2026-12-15)；组内多家提供者按`capacity`比例分，余数按小数部分补；
-   5. 各条需求依次从本组配额里买：所在户的成年成员按各自财富(余额+存款+国债，同选档预算的口径，负数按0，全都<=0时均摊)等比例付款(`Society::SplitByWealth`，2026-12-12起，之前均摊：预算按整户财富选档、却按人头均摊，较穷的一方被扣成负数)(没有成年人时全体成员分摊)，价格是提供者自己的`unitPrice`。**市民账户允许为负**；买到几份需求值就减几份，没买到的计入`unmet`但**留在需求值里**下次再买；`ServiceStat::soldByQuality`记各质量档卖出份数；
+   5. 各条需求依次从本组配额里买：所在户的成年成员按各自财富(余额+存款+国债，同选档预算的口径，负数按0，全都<=0时均摊)等比例付款(`Society::SplitByWealth`，2026-12-12起，之前均摊：预算按整户财富选档、却按人头均摊，较穷的一方被扣成负数)(没有成年人时全体成员分摊)，价格是提供者自己的`unitPrice`。**市民账户允许为负**(先现金后存款，都不够才变负，见`treasury.md`"付款口径")；买到几份需求值就减几份，没买到的计入`unmet`但**留在需求值里**下次再买；`ServiceStat::soldByQuality`记各质量档卖出份数；
    6. **服务出口**(2026-12-11)：组织mod开了`exportServices`的，每条报价在卖给市内之后再卖`floor(产能×ln(2−x)×f)`份到城外，f=`ExportFactor(注资比)`=0.5·e^(−0.5·(注资比−1))(2026-12-12从1/(1+注资比)换成指数，见`Core/polit/policy.md`"三重负反馈")，x=当天卖给市内的份数/产能(卖光不出口；ln(2−x)≤1−x，不会超过剩下的产能)，
       f是和商品出口同一个总量负反馈(城里钱越多出口越少；商品那边是`SyncIndustry`里的出口阈值1−f)；单价=市内单价(2026-12-12从一半改成相等：份数已经被公式限制，不在单价上再打折)，城市外付给组织(`Flow::SERVICE_EXPORT`)，不缴消费税。`ServiceStat::exported/exportRevenue`记份数和收入。公式和价格比例写死在Core，不做成mod可定制；
    7. 组织mod的`ApplyServiceUsage`只改script变量（扣`self.stock.*`，用掉的份数=卖给市内的+出口的），系统按变量值回写Storage库存，mod不碰Core对象；商店当场缴消费税(只对卖给市内的)。
@@ -39,7 +39,7 @@
 
 ## 月度结算（`Monthly`）
 0. **月度结算与岗位调整**（每个非倒闭企业，在企业税/分红之前）：当月利润=月结时余额−`lastSettledBalance`（上次月结完成后的余额，开局用初始资金）；填`OrganizationMonthlyState`调`mod->MonthlySettle`，mod就地改岗位计划`vacancies`/分红率/增发股数；`vacancies`非空的mod由`Organization::ReconcileJobs`对账——计划多了就重开已关闭的Job、不够再新建，少了就先关空缺岗位、再随机裁在岗的（被裁者`SetJob(nullptr)`变失业）。Job只增不删（存档下标和脚本键`job:i:k`依赖顺序），关闭用`closed`标记。企业税和分红的基数改为`min(当月利润, 余额−初始资金)`，留存利润不会下月重复征税/分红。
-1. **增发**（`IssueShares`，分红之后、结息之前）：只处理`mod->issueShares>0`的企业（缺钱触发的规则在mod里，Basic是账户为正但低于初始资金30%时增发总股数的20%），总股本最多到初始发行量的4倍。新股先进库存股，老股东按持股比例按当前股价优先配售（受现金扣除备用金限制），付款进企业账户（`STOCK_TRADE`），认不完的留在库存股等市场买。
+1. **增发**（`IssueShares`，分红之后、结息之前）：只处理`mod->issueShares>0`的企业（缺钱触发的规则在mod里，Basic是账户为正但低于初始资金30%时增发总股数的20%），总股本最多到初始发行量的4倍。新股先进库存股，老股东按持股比例按当前股价优先配售（受现金+存款扣除备用金限制），付款进企业账户（`STOCK_TRADE`），认不完的留在库存股等市场买。
 1. **分红**：企业账户超过`initialFunds`的部分是可分配利润：先缴企业税，税后按**持股数**分给股东（每股可分配额=可分配利润/总股数，库存股那份留在企业，整除的零头也留在企业），股东当场缴所得税。少于初始资金不分红。每股分红记进`Market`供选股用。
 2. **结息**：`Treasury::PayInterest`，政府付存款和国债利息，市民当场缴所得税。
 3. **离城检查**：`Emigration::Monthly`，一户里所有在场成年人净资产都为负就整户离开，见`emigration.md`。离城市民放进当天`DailyReport::departed`，`MonthlyReport`记户数和人数。
@@ -48,7 +48,7 @@
 - **股市**：每个组织固定1万股，股价=净资产/总股数×浮动系数，每天按同一成交价撮合买卖单，见`market.md`。市民的存款、买卖股票、认购国债按风险偏好决定，见`investor.md`。
 - **存款**：政府当银行，市民存款转进政府账户并记负债，政府按年利率（`depositRateBp`，默认3%）每月付息，见`treasury.md`。
 - **政府净头寸** = 政府账户 − 存款 − 国债本金。税率/补助的负反馈用净头寸（`Society::GovernmentNetRatio`），所以借来的钱（国债、存款）抬高账户的同时抬高负债，不改善指标；印钞没有负债，直接改善。
-- **补缺口**（`FundGovernment`，每日最后）：政府账户为负时，先向市民发国债，利率=存款利率+`bondPremiumBp`（默认再加3%），期限`bondTermDays`；国债补不满的剩余缺口由城市外账户直接印钞打给政府（`Flow::PRINT_MONEY`，城市外账户更负、政府账户变正，总和仍为0）。到期国债本金也从政府账户还，不够时当天重新发债/印钞。
+- **补缺口**（`FundGovernment`，每日最后）：政府账户为负时，先向市民发国债，利率=存款利率+`bondPremiumBp`（默认再加3%），期限`bondTermDays`；国债补不满的剩余缺口（认购后按政府账户重新算，用存款认购的部分政府没有进账）由城市外账户直接印钞打给政府（`Flow::PRINT_MONEY`，城市外账户更负、政府账户变正，总和仍为0）。到期国债本金也从政府账户还，不够时当天重新发债/印钞。
 
 ## 关键设计
 - 全部金额int64分，资金只经`Ledger::Transfer`流动，总和恒为0。
@@ -62,10 +62,10 @@
 - 被谁依赖：`WorldStep`(UE的`AForeverFrameworkActor::StepWorld`和CoreTest共用的每日结算入口)。
 
 ## 玩家参与经济（`PayWage` / `ListShopItems` / `PlayerPurchaseCart`）
-玩家的钱就是当前被操控市民在Ledger里的账户(`Holder::Of(citizen)`)，不另设玩家钱包。
+玩家的钱就是当前被操控市民自己的钱：现金(`Ledger`账户)+存款，不另设玩家钱包。暂停界面把现金、存款、国债、股票分开显示。
 - `PayWage(society, org, worker, amount)`：由岗位所属组织给市民发一笔工资(`Flow::WAGE`)，代扣所得税，同`PayWages`的口径。玩家操控的市民去不去上班不影响每日工资结算，所以玩家手动打工是**额外一份**工资。
 - `ListShopItems(industry, player, organization)`：商店商品列表。组织占用的Component里所有房间对应的仓库库存按productType汇总(向下取整，>=1)，价格取Product零售价，`Player::FindAssetTypeByProduct`找不到对应Asset的不列出，按productType字典序。
-- `PlayerPurchaseCart(society, industry, player, seller, buyer, cart)`：按购物车(productType→数量)买。要求不超库存、总价不超过buyer的账本余额(存款/国债已转到政府账户，不在账本余额里)、`Player::PlanCarry`可行，否则返回NoMoney/NoSpace/Invalid且不改任何状态；成功后按方案把每件(count=1)放进容器(`AddContent`)或手上(`AddByPath`)，只对实际放下的件数付款(buyer→seller `SERVICE_PURCHASE`)、由seller缴消费税，并按仓库顺序`Storage::Output`扣库存。返回`PurchaseResult`{Success, NoMoney, NoSpace, Invalid}。
+- `PlayerPurchaseCart(society, industry, player, seller, buyer, cart)`：按购物车(productType→数量)买。要求不超库存、总价不超过buyer的现金+存款(`Society::SpendableOf`)、`Player::PlanCarry`可行，否则返回NoMoney/NoSpace/Invalid且不改任何状态；成功后按方案把每件(count=1)放进容器(`AddContent`)或手上(`AddByPath`)，只对实际放下的件数付款(buyer→seller `SERVICE_PURCHASE`)、由seller缴消费税，并按仓库顺序`Storage::Output`扣库存。返回`PurchaseResult`{Success, NoMoney, NoSpace, Invalid}。
 
 ## 在岗人数(2026-11-16)
 - `RunServices`每天先把各组织在岗人数写进脚本`self.employees`(`Job::IsOpen()`且有人)，供没有库存的服务型组织算产能(视频公司)。
@@ -76,3 +76,13 @@
 `RunServices`给每个有脚本的组织写：`delivery.count`(今日送货目的地数)、`delivery[i].address`(目的存储房间地址)、`delivery[i].quantity`(今日件数)，旧的更高下标`RemoveValue`。
 来源：`industry.GetFlows()`里from/to都非空的城内流向，所有者(`Society::OwnerOf(from存储房间)`)是该组织，目的建筑≠源建筑且**至少有一个房间带车位**(不看房间类型)；按目的建筑合并。
 只是给脚本的视觉任务数据，不影响真实物流；城市外流向忽略。
+
+## 脚本转账和余额（2026-12-22）
+
+- `ApplyTransferMoney`：执行`transfer_money`(字段和写法见`Dependence/story/change.md`)。金额按double求值，脚本的整数只有32位(约2147万元)。付款走`Society::Pay`，流水是`Flow::SCRIPT_TRANSFER`，不扣税。
+- `FindHolder`：按"种类+名字"找账户，转账和`GET account balance`共用一套规则。组织既能按名字找，也能按它占用的任意房间地址找：岗位脚本只知道自己的`workplace`地址，不知道组织叫什么。
+- `Society::AccountOf`：一个账户的四项资产，`GET account balance`和暂停界面共用。
+  - 市民：现金、存款、国债本金、股票市值(当前股价×股数，倒闭的组织按0)。
+  - 组织和城外：只有现金。
+  - 政府：存款和国债是它欠市民的，记成负数，合计就是政府净头寸。
+- 没有"转账结果"事件：账户允许为负，转账只会因为写错(找不到人、金额不对)而不执行，脚本要判断就查余额。

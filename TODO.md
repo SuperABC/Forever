@@ -11,7 +11,7 @@
 
 - [ ] **各状态值低的时候加惩罚**：现在只有清醒度掉到 0 会强制睡觉；服务状态(饱食度、短视频等，由 service mod 声明，见 `Forever_UE/Source/Core/society/service.md`)掉到 0% 没有任何后果。要给各状态值低的时候加上惩罚。
 - [ ] **市民房间内行为**：市民在房间里没有任何活动，没有工作或日程的市民就站在分配到的房间里不动；做的时候房间内寻路要感知家具(现在不感知，靠布局器保证房间中央和门前留空)，房间分区之间也没有隔墙（`citizen.md`、`populace.md`、`CitizenElement.md`、`room.md`）。
-- [ ] **市民同行**：现在每个市民都单独寻路、单独走（`RequestWalk` 一人一条路线），没有几个人一起走的情况(一家人出门、同事结伴、跟着玩家走)。要支持多个市民同行：共用一条路线、按队形并排或前后跟随、互相等待(过横道、上下车)，以及对应的 change（`ForeverPopulaceFrameworkComponent.md`、`Controller/CitizenController.md`、`citizen.md`）。
+- [ ] **市民跟随与同行**：现在每个市民都单独寻路、单独走（`RequestWalk` 一人一条路线），没有跟随玩家或者几个人一起走的情况。要支持市民跟随玩家，多个市民同行就做成市民跟随市民，以及对应的 change（`ForeverPopulaceFrameworkComponent.md`、`Controller/CitizenController.md`、`citizen.md`）。
 - [ ] **人物外观的后续**：基础属性(性别、生日、成年身高体重)和 avatar 已经由日程 mod 声明、`spawn_npc` 可覆盖，avatar 可以是骨骼网格，身高按年龄和成年身高推算并缩放角色(2026-12-22，`Dependence/populace/scheduler_mod.md`"基础属性"、`Core/populace/citizen.md`"身高体重"、`Forever/Player/ForeverCharacter.md`"身体")。还没做的：孩子是等比缩小的成年人，头身比例没处理；网格里的变形目标 `Immature`/`ChildFace` 没有按年龄驱动；体重没有任何地方用，脚本读不到身高体重；走路速度不随身高变；Actor 存在期间长高不会更新；肤色、发色、瞳色按人变化；穿衣换衣(自制素体已按部位分好材质段，没有默认内衣，`Forever_UE/Tools/Internal/Human/README.md`)；打包版下 mod 自带骨架的人物没验证过。
 - [ ] **市民头像、身体随年龄更新**：新生儿和孩子还是成人的身体网格，头像落到最小那一档（3~5 岁）；Actor 存在期间年龄变了头像也不换（`Core/populace/demography.md`）。
 - [ ] **市民动态上学**：新出生的孩子不会上学（入学只在开局 `GenerateEducations` 分配），长大成年后也不会有同学关系（`Core/populace/demography.md`）。
@@ -23,7 +23,7 @@
 - [ ] **在医院复活和在警局释放**：现在还没有医院，死亡后"继续游戏"跳 15 天，在随机一个路口（人行道转角，`Map::PickJunctionRespawn`）复活。有医院以后改成：城里没有医院就不能复活（结算界面只剩退出游戏），有医院就在医院门口复活。被捕以后同理在警局门口释放（通缉、警察还没做）（`ForeverDeathFrameworkComponent.md`）。
 - [ ] **玩家受伤、康复、生病、痊愈**：要有对应的 event 和 change（2026-11-28 把从没实现过的 `player_injured`/`player_cured`/`player_ill`/`player_recover` 删了，做这个功能时重新设计）（`event.md`、`change.md`）。
 - [ ] **房屋与车辆的交易**：买卖、过户名下的房产和车辆，以及对应的 event 和 change（原来没实现的 `give_estate`/`remove_estate`/`give_vehicle`/`remove_vehicle` 已删）（`Core/player/asset.md`、`change.md`）。
-- [ ] **转账**：个人、组织、政府之间互相转账的 event 和 change（原来没实现的 `bank_transaction` change 和 `transaction_result` 事件已删）（`Core/society/ledger.md`、`event.md`、`change.md`）。
+- [ ] **银行 app**：做一个手机 app，让玩家手动存款取款、买国债、买卖股票，并看到自己的现金、存款、国债、股票。现在这些只在暂停界面的状态里显示，玩家操控的市民和别人一样由 `Investor` 自动理财，做的时候要定玩家要不要关掉自动理财（`Core/society/investor.md`、`treasury.md`、`market.md`、`Core/common/implement.md` 的 `account balance`）。
 - [ ] **门禁判定**：`Door::CanPass` 的玩家分支恒按 Open，没有真正的玩家门禁；市民寻路也不看门禁（`door.md`、`DoorElement.md`）。
 - [ ] **窗户可破坏和修复**：窗已经有模型和碰撞(`window_style.md`)，人和子弹都挡，但打不破。要做：武器(子弹、爆炸)能打破窗户，破了以后人和子弹能过；市民组织(物业、店主等)会主动把自己楼里破掉的窗修好（`building.md`、`ForeverDamage.md`）。
 - [ ] **飞机排队时走盘旋线路**：非路网线路车互相排队以后(火车驾驶一起做，见 `Forever_UE/Source/Core/traffic/rail.md`)，飞机也在占用表里：两架飞机航线重叠、都要降落时，后面那架会停在空中等。要改成排队时转去走一段盘旋线路，等前面的让开再进近（`Forever_UE/Source/Core/traffic/route.md`、`Forever_UE/Source/Basic/traffic/route_air.md`）。

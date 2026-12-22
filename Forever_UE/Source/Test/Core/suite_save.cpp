@@ -25,6 +25,9 @@
 #include "common/path.h"
 #include "common/registry.h"
 #include "society/emigration.h"
+#include "society/economy.h"
+#include "society/organization.h"
+#include "map/component.h"
 #include "society/job.h"
 #include "society/ledger.h"
 #include "story/script.h"
@@ -129,9 +132,14 @@ namespace {
 
 	void CheckPopulaceRoundTrip(TestWorld& world) {
 		TestRun& run = TestRun::Get();
+		// spawn_npc不写simulation的市民不参与模拟，这个标记要跟着存档。
+		Citizen* outsider = world.populace->GetCitizens().front();
+		const bool wasSimulated = outsider->IsInSimulation();
+		outsider->SetInSimulation(false);
 		SaveArchive first;
 		MapSaveCodec::Save(*world.map, first);
 		PopulaceSaveCodec::Save(*world.populace, *world.map, nullptr, first);
+		outsider->SetInSimulation(wasSimulated);
 		string error;
 		Map* map2 = MapSaveCodec::Load(first, error);
 		run.Check(map2 != nullptr, "map section loads back", error);
@@ -145,6 +153,11 @@ namespace {
 		run.Check(first.Find(SAVE_SECTION_POPULACE)->data == second.Find(SAVE_SECTION_POPULACE)->data,
 			"populace section round trip is byte identical");
 		run.Check(populace2->GetCitizens().size() == world.populace->GetCitizens().size(), "citizen count survives the round trip");
+		const Citizen* loadedOutsider = populace2->FindCitizenByName(outsider->GetName());
+		int outsiders = 0;
+		for (const Citizen* citizen : populace2->GetCitizens()) if (citizen && !citizen->IsInSimulation()) outsiders++;
+		run.Check(loadedOutsider && !loadedOutsider->IsInSimulation() && outsiders == 1,
+			"a citizen outside the simulation stays outside after loading, everyone else stays inside", to_string(outsiders));
 	}
 
 	// 房间家具存读一致：读档不重新Layout，所以每个Room的家具(网格路径+位置+朝向+缩放)必须原样回来。
@@ -1430,6 +1443,136 @@ namespace {
 			"puzzle_result: arrays flatten with their length");
 	}
 
+	// transfer_money和account balance(Core/society/economy.md"脚本转账和余额")：载入检查、四种账户、先现金后存款再记负、写错了什么都不改。
+	void CheckTransferMoney(TestWorld& world, const TestOptions& options) {
+		TestRun& run = TestRun::Get();
+		Society& society = *world.society;
+		Ledger& ledger = society.GetLedger();
+		error_code ec;
+		const filesystem::path dir = filesystem::absolute(filesystem::path(options.outDir) / "save");
+		filesystem::create_directories(dir, ec);
+		int scripts = 0; // 解析结果按路径缓存，每段脚本要用不同的文件名
+		auto loads = [&](const string& change) {
+			const filesystem::path path = dir / ("coretest_transfer" + to_string(scripts++) + ".script");
+			{
+				ofstream out(path, ios::binary);
+				out << R"({ "milestones": [ { "milestone": "start", "triggers": [ { "type": "game_start" } ], "visible": false, "drop": "false",
+  "description": "", "goal": "", "changes": [ )" << change << R"( ], "dialogs": [], "subsequences": [] } ] })";
+			}
+			try {
+				Script script(&Registry::Get().GetScriptFactory(), "");
+				script.ReadMilestones(path.string());
+			}
+			catch (const DataException&) {
+				return false;
+			}
+			return true;
+		};
+		run.Check(loads(R"({ "type": "transfer_money", "from": "outside", "to": "citizen", "amount": "100" })"), "transfer_money: a valid change loads");
+		run.Check(!loads(R"({ "type": "transfer_money", "from": "bank", "to": "citizen", "amount": "100" })"), "transfer_money: an unknown account kind fails at load time");
+		run.Check(!loads(R"({ "type": "transfer_money", "from": "outside", "to": "citizen" })"), "transfer_money: a missing amount fails at load time");
+
+		// 两个在场的市民，和一个占着房间的组织。
+		vector<Citizen*> people;
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (citizen && citizen->IsActive() && people.size() < 2) people.push_back(citizen);
+		}
+		Organization* organization = nullptr;
+		Room* office = nullptr;
+		for (Organization* candidate : society.GetOrganizations()) {
+			for (Component* component : candidate->GetComponents()) {
+				if (!office && component && !component->GetRooms().empty()) {
+					organization = candidate;
+					office = component->GetRooms().front();
+				}
+			}
+		}
+		if (people.size() < 2 || !office) {
+			run.Check(false, "transfer_money: the test world has two citizens and an organization with a room");
+			return;
+		}
+		const Holder payer = Holder::Of(people[0]);
+		const Holder other = Holder::Of(people[1]);
+		const Holder company = Holder::Of(organization);
+		const string previousPlayer = world.player->GetControlledName();
+		world.player->SetControlledName(people[0]->GetName());
+
+		ScriptContext context;
+		context.system = world.story->GetSystemScript();
+		context.global = world.story->GetGlobalScript();
+		auto quote = [](const string& text) { return "\"" + text + "\""; };
+		auto transfer = [&](const string& from, const string& fromName, const string& to, const string& toName, const string& amount) {
+			return Economy::ApplyTransferMoney(society, world.map, world.populace, world.player,
+				TransferMoneyChange(from, fromName, to, toName, amount), context);
+		};
+
+		// 清成已知的起点：现金1000元、存款500元。
+		Emigration::Liquidate(society, people[0]);
+		ledger.Transfer(payer, Holder::Outside(), ledger.Balance(payer), Flow::INJECTION);
+		ledger.Transfer(Holder::Outside(), payer, -ledger.Balance(payer), Flow::INJECTION);
+		ledger.Transfer(Holder::Outside(), payer, 150000, Flow::INJECTION);
+		society.GetTreasury().Deposit(ledger, people[0], 50000);
+
+		int64_t before = ledger.Balance(other);
+		run.Check(transfer("citizen", "", "citizen", quote(people[1]->GetName()), "30000") && ledger.Balance(payer) == 70000 &&
+			society.GetTreasury().DepositOf(people[0]) == 50000 && ledger.Balance(other) == before + 30000,
+			"transfer_money: an empty citizen name is the player, cash is spent before the deposit");
+		before = ledger.Balance(company);
+		run.Check(transfer("citizen", quote(people[0]->GetName()), "organization", quote(office->GetAddress()), "100000") && ledger.Balance(payer) == 0 &&
+			society.GetTreasury().DepositOf(people[0]) == 20000 && ledger.Balance(company) == before + 100000,
+			"transfer_money: an organization is found by a room address, the deposit covers what cash cannot");
+		run.Check(transfer("citizen", "", "government", "", "50000") && ledger.Balance(payer) == -30000 && society.GetTreasury().DepositOf(people[0]) == 0,
+			"transfer_money: the balance goes negative once cash and deposit are used up", to_string(ledger.Balance(payer)));
+		before = ledger.Balance(company);
+		run.Check(transfer("organization", quote(organization->GetMod()->GetName()), "citizen", "", "30000") && ledger.Balance(payer) == 0 &&
+			ledger.Balance(company) == before - 30000, "transfer_money: an organization is found by its name");
+		run.Check(transfer("outside", "", "citizen", "", "3000000 * 1000.0") && ledger.Balance(payer) == 3000000000LL,
+			"transfer_money: an amount beyond 32 bits is transferred exactly", to_string(ledger.Balance(payer)));
+
+		// 查询：四项和合计；超过32位的数写进脚本变量不能被截断。
+		Script holder(&Registry::Get().GetScriptFactory(), "");
+		context.self = &holder;
+		RequestImplement request(world.map, world.populace, world.society, world.story, world.industry, world.traffic, world.player);
+		auto query = [&](const string& params) {
+			Story::ApplyRequest(RequestGetChange("account balance", params, "self.user.b"), context, request);
+			const ValueType* status = holder.FindValue("user.b");
+			return status ? ToInt(*status) : 0;
+		};
+		auto field = [&](const string& name) {
+			const ValueType* value = holder.FindValue("user.b." + name);
+			return value ? ToDouble(*value) : -1.0;
+		};
+		society.GetTreasury().Deposit(ledger, people[0], 1000000);
+		organization->AdjustShares(people[0], 1);
+		const Society::Account account = society.AccountOf(payer);
+		const int citizenStatus = query(R"({"kind": "'citizen'"})");
+		run.Check(citizenStatus == 200 && field("cash") == 2999000000.0 && field("deposit") == 1000000.0 &&
+			field("stock") == static_cast<double>(account.stock) && field("bond") == 0.0 && field("total") == static_cast<double>(account.Total()) &&
+			account.stock == society.GetMarket().Price(ledger, organization),
+			"account balance: a citizen's cash, deposit, bonds, stocks and total, beyond 32 bits",
+			to_string(citizenStatus) + " cash " + to_string(field("cash")) + " stock " + to_string(field("stock")) + " total " + to_string(field("total")));
+		organization->AdjustShares(people[0], -1);
+		run.Check(query(R"({"kind": "'government'"})") == 200 && field("total") == static_cast<double>(society.GetTreasury().NetPosition(ledger)),
+			"account balance: the government's total is its net position");
+		run.Check(query("{\"kind\": \"'organization'\", \"name\": \"'" + office->GetAddress() + "'\"}") == 200 &&
+			field("cash") == static_cast<double>(ledger.Balance(company)), "account balance: an organization by room address");
+		run.Check(query(R"({"kind": "'citizen'", "name": "'no such person'"})") == 404 && query(R"({"kind": "'bank'"})") == 400 &&
+			query(R"({"kind": "'organization'"})") == 400, "account balance: unknown citizen 404, unknown kind or missing organization name 400");
+
+		// 写错了：什么都不改。
+		const int64_t outsideBefore = ledger.Balance(Holder::Outside());
+		const int64_t payerBefore = ledger.Balance(payer);
+		run.Check(!transfer("citizen", quote("no such person"), "government", "", "100") && !transfer("citizen", "", "citizen", "", "100") &&
+			!transfer("citizen", "", "outside", "", "-100") && !transfer("citizen", "", "outside", "", "0") && !transfer("citizen", "", "outside", "", quote("abc")) &&
+			ledger.Balance(Holder::Outside()) == outsideBefore && ledger.Balance(payer) == payerBefore,
+			"transfer_money: an unknown name, the same account twice or a non-positive amount changes nothing");
+		run.Check(ledger.Total() == 0, "transfer_money: ledger total stays zero");
+
+		// 把大额注资退回去，别影响后面的检查。
+		transfer("citizen", "", "outside", "", "3000000 * 1000.0");
+		world.player->SetControlledName(previousPlayer);
+	}
+
 	// 运行时新建脚本的game_start补发队列(Core/story/script.md)：关闭时新建的不登记；打开后新建的按顺序登记，析构自动摘掉；关闭清空。
 	void CheckScriptStartQueue() {
 		TestRun& run = TestRun::Get();
@@ -1660,6 +1803,7 @@ void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckScriptStartQueue();
 	CheckScriptChangesAndRemoval(world, options);
 	CheckScriptRequests(world, options);
+	CheckTransferMoney(world, options);
 	CheckScriptLoadFailureCleanup(options);
 	CheckCrossFileDuplicateMilestones(world, options);
 	CheckDomainLoadFailureCleanup(world);

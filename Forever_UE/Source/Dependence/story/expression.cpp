@@ -68,11 +68,11 @@ void FlattenJson(const string& name, const JsonValue& value, const function<void
 	else if (value.IsBool()) {
 		setter(name, ValueType(value.AsBool()));
 	}
-	else if (value.IsIntegral()) {
-		setter(name, ValueType(value.AsInt()));
-	}
-	else if (value.IsDouble()) {
-		setter(name, ValueType(value.AsDouble()));
+	else if (value.GetType() == DATA_INT || value.GetType() == DATA_UINT || value.GetType() == DATA_DOUBLE) {
+		// 脚本的整数是32位，放不下的(比如以分为单位的大额资金)换成double。按存储类型判断，不能只靠IsIntegral/IsDouble：
+		// 超出32位的整数两个都返回false，那样整个字段会被漏掉。
+		if (value.IsInt()) setter(name, ValueType(value.AsInt()));
+		else setter(name, ValueType(value.AsDouble()));
 	}
 	else if (value.IsString()) {
 		setter(name, ValueType(value.AsString()));

@@ -348,8 +348,8 @@ public:
 	void WakeUp();
 
 	// 是否接入经济系统，见citizen.md。不存档。
-	bool IsInEconomy() const;
-	void SetInEconomy(bool value);
+	bool IsInSimulation() const;
+	void SetInSimulation(bool value);
 
 	// 当前持有的工作——Job由Organization持有所有权，这里只存一个不持有所有权的指针。
 	Job* GetJob() const;
@@ -426,7 +426,7 @@ private:
 	Time sleepUntil;
 	Time sleepinessTime; // 清醒度结算到的时间(无效时间=从没结算过，恢复会直接回满)
 	std::map<std::string, float> serviceDemand; // 大类 -> 需求值(份)
-	bool inEconomy = true;
+	bool inSimulation = true;
 
 	bool wasSpawned = false;
 	float walkInstantiateProbability = -1.f; // <0=跟随全局动态概率

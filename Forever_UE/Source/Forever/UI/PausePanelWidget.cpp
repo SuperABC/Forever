@@ -65,20 +65,21 @@ void UPausePanelWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime)
 
 void UPausePanelWidget::RefreshStatus() {
 	if (!StatusText) return;
-	// 一行一项：金钱、清醒度(特例，不和service挂钩)，然后每个服务大类一行"<显示名>：百分数"(按大类id排序)。
+	// 一行一项：现金、存款、国债、股票、清醒度(特例，不和service挂钩)，然后每个服务大类一行"<显示名>：百分数"(按大类id排序)。
 	// 都取玩家扮演的市民(开车坐车时也算)；取不到的显示"--"。
-	FString money = TEXT("--");
+	FString money = TEXT("现金：--\n存款：--\n国债：--\n股票：--");
 	FString sleepiness = TEXT("--");
 	FString services;
 	if (AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()))) {
 		const Citizen* citizen = framework->GetPlayerCitizen();
 		if (citizen) sleepiness = FString::Printf(TEXT("%d%%"), FMath::RoundToInt(citizen->GetSleepiness() * 100.f));
-		// 玩家的钱就是被操控市民在Ledger里的账户(分)，见Core/society/economy.md"玩家参与经济"。
+		// 四项都是被操控市民自己的资产(分)，股票按当前股价折算；随时能花的是现金+存款，见Core/society/economy.md"玩家参与经济"。
 		if (Society* society = framework->GetSociety()) {
 			if (citizen) {
-				int64_t cents = society->GetLedger().Balance(Holder::Of(citizen));
-				money = FString::Printf(TEXT("%.2f元"), static_cast<double>(cents) / 100.0);
+				const Society::Account account = society->AccountOf(Holder::Of(citizen));
+				money = FString::Printf(TEXT("现金：%.2f元\n存款：%.2f元\n国债：%.2f元\n股票：%.2f元"),
+					account.cash / 100.0, account.deposit / 100.0, account.bond / 100.0, account.stock / 100.0);
 			}
 			const auto& categories = society->GetServiceCategories();
 			for (size_t i = 0; i < categories.size(); i++) {
@@ -89,7 +90,7 @@ void UPausePanelWidget::RefreshStatus() {
 			}
 		}
 	}
-	StatusText->SetText(FText::FromString(FString::Printf(TEXT("金钱：%s\n清醒度：%s%s"), *money, *sleepiness, *services)));
+	StatusText->SetText(FText::FromString(FString::Printf(TEXT("%s\n清醒度：%s%s"), *money, *sleepiness, *services)));
 }
 
 void UPausePanelWidget::RefreshGoals() {

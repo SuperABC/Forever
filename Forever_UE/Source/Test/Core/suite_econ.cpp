@@ -168,7 +168,7 @@ void EconSuiteBody(TestWorld& world, const TestOptions& options) {
 	const int startYear = world.player->GetTime()->GetYear();
 
 	Digest digest;
-	int badLedgerDays = 0, ranDays = 0;
+	int badLedgerDays = 0, ranDays = 0, debtWithDeposit = 0;
 	long long departedTotal = 0, immigrantTotal = 0;
 	size_t startPopulation = world.populace->GetCitizens().size();
 	double slowestDay = 0;
@@ -263,6 +263,10 @@ void EconSuiteBody(TestWorld& world, const TestOptions& options) {
 
 		const Ledger& ledger = world.society->GetLedger();
 		if (ledger.Total() != 0) badLedgerDays++;
+		// 存款是活期：市民的钱都是先花现金再花存款，不会出现欠着钱却还有存款的人。
+		for (const auto& [citizen, balance] : ledger.GetCitizenBalances()) {
+			if (balance < 0 && world.society->GetTreasury().DepositOf(citizen) > 0) debtWithDeposit++;
+		}
 		digest.Mix(static_cast<long long>(ledger.CitizensTotal()));
 		digest.Mix(static_cast<long long>(ledger.OrganizationsTotal()));
 		digest.Mix(static_cast<long long>(world.populace->GetCitizens().size()));
@@ -303,6 +307,7 @@ void EconSuiteBody(TestWorld& world, const TestOptions& options) {
 	run.Metric("citizens died naturally", static_cast<double>(diedTotal), "");
 	run.Metric("marriages", static_cast<double>(marriedTotal), "");
 	run.Metric("moves", static_cast<double>(movedTotal), "");
+	run.Check(debtWithDeposit == 0, "no citizen is in debt while still holding a deposit", to_string(debtWithDeposit) + " citizen-days");
 	run.Check(badLedgerDays == 0, "ledger total stays zero every day", to_string(badLedgerDays) + " bad days");
 	run.Check(exportWithSpace == 0, "goods are exported only when no open depot can hold more of them, depots export only on a new month", to_string(exportWithSpace) + " flows, " + firstLogisticsProblem);
 	run.Check(overLimit == 0, "open depots never hold more of a product than its limit", to_string(overLimit) + " cases, " + firstLogisticsProblem);

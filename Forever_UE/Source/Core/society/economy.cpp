@@ -3,6 +3,9 @@
 #include <atomic>
 
 #include "common/error.h"
+#include "common/utility.h"
+#include "story/change.h"
+#include "story/expression.h"
 
 #include "common/random.h"
 #include "common/registry.h"
@@ -16,7 +19,9 @@
 #include "map/component.h"
 #include "map/room.h"
 #include "map/building.h"
+#include "map/map.h"
 #include "populace/citizen.h"
+#include "populace/populace.h"
 #include "populace/household.h"
 #include "populace/scheduler.h"
 #include "story/script.h"
@@ -152,7 +157,7 @@ DailyReport Economy::Daily(Society& society, Industry& industry, const std::vect
 	treasury.AdvanceDay();
 	report.bondRepaid = treasury.RepayMatured(society.GetLedger());
 	report.invest = Investor::Daily(society, citizens, time, treasury.GetDay());
-	report.stock = society.GetMarket().Clear(society.GetLedger(), society.GetOrganizations());
+	report.stock = society.GetMarket().Clear(society.GetLedger(), treasury, society.GetOrganizations());
 	FundGovernment(society, citizens, time, report);
 	return report;
 }
@@ -167,7 +172,8 @@ void Economy::FundGovernment(Society& society, const vector<Citizen*>& citizens,
 	// 先向市民发国债，利率比存款高。募集的钱进政府账户，但同时记国债负债，不会抬高净头寸。
 	report.bondIssued = Investor::SubscribeBonds(society, citizens, now, shortfall,
 		policy.depositRateBp + policy.bondPremiumBp, policy.bondTermDays);
-	shortfall -= report.bondIssued;
+	// 按账户重新算缺口，不能减去发行额：用存款认购的那部分只是存款变成国债，政府一进一出，没有真的进账。
+	shortfall = -ledger.Balance(Holder::Government());
 
 	// 国债补不满的缺口直接印钞：城市外账户直接打给政府，没有负债，净头寸随之回升。
 	if (shortfall > 0) {
@@ -428,7 +434,7 @@ void Economy::RunServices(Society& society, Industry& industry, const vector<Roo
 						int64_t cost = provider->offer.unitPrice * take;
 						vector<int64_t> shares = society.SplitByWealth(cost, payers);
 						for (size_t k = 0; k < payers.size(); k++) {
-							ledger.Transfer(Holder::Of(payers[k]), Holder::Of(provider->organization), shares[k], Flow::SERVICE_PURCHASE);
+							society.Pay(Holder::Of(payers[k]), Holder::Of(provider->organization), shares[k], Flow::SERVICE_PURCHASE);
 						}
 						provider->quota -= take;
 						provider->sold += take;
@@ -513,7 +519,7 @@ void Economy::PayWages(Society& society, DailyReport& report) {
 			ledger.Transfer(Holder::Of(organization), Holder::Of(worker), mod->wage, Flow::WAGE);
 			// 所得税即时缴纳：发工资时当场代扣。
 			int64_t incomeTax = society.GetPolicy().Tax(mod->wage, society.GetPolicy().incomeTaxPercent);
-			ledger.Transfer(Holder::Of(worker), Holder::Government(), incomeTax, Flow::INCOME_TAX);
+			society.Pay(Holder::Of(worker), Holder::Government(), incomeTax, Flow::INCOME_TAX);
 			report.wageIncomeTax += incomeTax;
 			report.wages += mod->wage;
 			report.wagesPaid++;
@@ -526,7 +532,7 @@ void Economy::PayWage(Society& society, Organization* organization, Citizen* wor
 	Ledger& ledger = society.GetLedger();
 	ledger.Transfer(Holder::Of(organization), Holder::Of(worker), amountCents, Flow::WAGE);
 	int64_t incomeTax = society.GetPolicy().Tax(amountCents, society.GetPolicy().incomeTaxPercent);
-	ledger.Transfer(Holder::Of(worker), Holder::Government(), incomeTax, Flow::INCOME_TAX);
+	society.Pay(Holder::Of(worker), Holder::Government(), incomeTax, Flow::INCOME_TAX);
 }
 
 vector<Economy::ShopItem> Economy::ListShopItems(Industry& industry, Player& player, const Organization* organization) {
@@ -589,7 +595,7 @@ Economy::PurchaseResult Economy::PlayerPurchaseCart(Society& society, Industry& 
 	if (unitTypes.empty()) return PurchaseResult::Invalid;
 
 	Ledger& ledger = society.GetLedger();
-	if (ledger.Balance(Holder::Of(buyer)) < total) return PurchaseResult::NoMoney;
+	if (society.SpendableOf(buyer) < total) return PurchaseResult::NoMoney;
 	Player::CarryPlan plan = player.PlanCarry(unitSizes);
 	if (!plan.feasible) return PurchaseResult::NoSpace;
 
@@ -619,10 +625,101 @@ Economy::PurchaseResult Economy::PlayerPurchaseCart(Society& society, Industry& 
 			remaining -= storage->Output(productType, remaining);
 		}
 	}
-	ledger.Transfer(Holder::Of(buyer), Holder::Of(seller), charged, Flow::SERVICE_PURCHASE);
+	society.Pay(Holder::Of(buyer), Holder::Of(seller), charged, Flow::SERVICE_PURCHASE);
 	int64_t consumptionTax = society.GetPolicy().Tax(charged, society.GetPolicy().consumptionTaxPercent);
 	ledger.Transfer(Holder::Of(seller), Holder::Government(), consumptionTax, Flow::CONSUMPTION_TAX);
 	return charged > 0 ? PurchaseResult::Success : PurchaseResult::NoSpace;
+}
+
+RequestStatus Economy::FindHolder(const Society& society, const Map* map, const Populace* populace, const Player* player,
+	const string& kind, const string& name, Holder& holder, string& error) {
+	Holder::Kind holderKind;
+	if (!FindHolderKind(kind, holderKind)) {
+		error = "unknown account kind \"" + kind + "\" (citizen/organization/government/outside)";
+		return RequestStatus::BadRequest;
+	}
+	switch (holderKind) {
+	case Holder::GOVERNMENT:
+		holder = Holder::Government();
+		return RequestStatus::Ok;
+	case Holder::OUTSIDE:
+		holder = Holder::Outside();
+		return RequestStatus::Ok;
+	case Holder::CITIZEN: {
+		if (!populace) {
+			error = "no populace available";
+			return RequestStatus::Unavailable;
+		}
+		const string citizenName = name.empty() && player ? player->GetControlledName() : name;
+		if (citizenName.empty()) {
+			error = "name is required (no controlled citizen)";
+			return RequestStatus::BadRequest;
+		}
+		const Citizen* citizen = populace->FindCitizenByName(citizenName);
+		if (!citizen) {
+			error = "citizen not found: " + citizenName;
+			return RequestStatus::NotFound;
+		}
+		holder = Holder::Of(citizen);
+		return RequestStatus::Ok;
+	}
+	case Holder::ORGANIZATION:
+		break;
+	}
+	if (name.empty()) {
+		error = "name is required for an organization";
+		return RequestStatus::BadRequest;
+	}
+	if (const Room* room = map ? map->LocateRoom(name) : nullptr) {
+		holder = society.OwnerOf(room);
+		if (holder.kind == Holder::ORGANIZATION) return RequestStatus::Ok;
+		error = "no organization occupies the room: " + name; // OwnerOf把没人占用的房间归政府，这里不能悄悄换成政府
+		return RequestStatus::NotFound;
+	}
+	for (const Organization* organization : society.GetOrganizations()) {
+		OrganizationMod* mod = organization ? organization->GetMod() : nullptr;
+		if (mod && name == mod->GetName()) {
+			holder = Holder::Of(organization);
+			return RequestStatus::Ok;
+		}
+	}
+	error = "organization not found: " + name;
+	return RequestStatus::NotFound;
+}
+
+bool Economy::ApplyTransferMoney(Society& society, const Map* map, const Populace* populace, const Player* player,
+	const TransferMoneyChange& change, const ScriptContext& context) {
+	auto find = [&](const string& kind, const string& nameSource, Holder& holder) {
+		const string name = nameSource.empty() ? string() : ToString(EvaluateExpression(nameSource, context));
+		string error;
+		if (FindHolder(society, map, populace, player, kind, name, holder, error) != RequestStatus::Ok) {
+			debugf(DebugLevel::Warning, "transfer_money: %s, skipped.\n", error.c_str());
+			return false;
+		}
+		// 死亡、离城的市民账户已经结清，再转进去的钱就永远没人用了。
+		if (holder.kind == Holder::CITIZEN && !static_cast<const Citizen*>(holder.ref)->IsActive()) {
+			debugf(DebugLevel::Warning, "transfer_money: citizen %s is dead or departed, skipped.\n",
+				static_cast<const Citizen*>(holder.ref)->GetName().c_str());
+			return false;
+		}
+		return true;
+	};
+	Holder from, to;
+	if (!find(change.GetFrom(), change.GetFromName(), from) || !find(change.GetTo(), change.GetToName(), to)) return false;
+	if (from == to) {
+		debugf(DebugLevel::Warning, "transfer_money: payer and receiver are the same account, skipped.\n");
+		return false;
+	}
+
+	// 金额按double求值：脚本的整数只有32位(约2147万元)，大额算出来是double。上限挡住inf和溢出(2^53以内double能精确表示到分)。
+	constexpr double kMaxAmount = 9007199254740992.0;
+	const double amount = ToDouble(EvaluateExpression(change.GetAmount(), context));
+	if (!(amount >= 0.5 && amount <= kMaxAmount)) {
+		debugf(DebugLevel::Warning, "transfer_money: amount \"%s\" is not a positive number of cents, skipped.\n", change.GetAmount().c_str());
+		return false;
+	}
+	society.Pay(from, to, static_cast<int64_t>(llround(amount)), Flow::SCRIPT_TRANSFER);
+	return true;
 }
 
 void Economy::PaySubsidies(Society& society, const vector<Citizen*>& citizens, const Time& now,
@@ -631,7 +728,7 @@ void Economy::PaySubsidies(Society& society, const vector<Citizen*>& citizens, c
 	const GovernmentPolicy& policy = society.GetPolicy();
 
 	for (Citizen* citizen : citizens) {
-		if (!citizen || !citizen->IsActive() || !citizen->IsInEconomy()) continue;
+		if (!citizen || !citizen->IsActive() || !citizen->IsInSimulation()) continue;
 		int age = citizen->GetAge(now);
 		if (age < policy.adultAge) {
 			// 未成年补助发给户里的成年人(均摊)，因为吃饭房租都是成年人付；户里没有成年人时才发给孩子自己。
@@ -703,7 +800,7 @@ MonthlyReport Economy::Monthly(Society& society, const vector<Room*>& rooms, con
 			if (dividend <= 0) continue;
 			ledger.Transfer(Holder::Of(organization), Holder::Of(shareholder.citizen), dividend, Flow::DIVIDEND);
 			int64_t incomeTax = policy.Tax(dividend, policy.incomeTaxPercent);
-			ledger.Transfer(Holder::Of(shareholder.citizen), Holder::Government(), incomeTax, Flow::INCOME_TAX);
+			society.Pay(Holder::Of(shareholder.citizen), Holder::Government(), incomeTax, Flow::INCOME_TAX);
 			report.dividendIncomeTax += incomeTax;
 			paid += dividend;
 		}
@@ -750,16 +847,16 @@ void Economy::IssueShares(Society& society, MonthlyReport& report) {
 		mod->issueShares = 0;
 		if (issue <= 0) continue;
 
-		// 新股先全部进库存股；老股东按持股比例优先认购，认购额受现金（扣掉备用金）限制，认不完的留在库存股里等市场买。
+		// 新股先全部进库存股；老股东按持股比例优先认购，认购额受现金+存款（扣掉备用金）限制，认不完的留在库存股里等市场买。
 		organization->SetTotalShares(total + issue);
 		int64_t sold = 0;
 		vector<Organization::Shareholder> holders = organization->GetShareholders();
 		for (const Organization::Shareholder& holder : holders) {
 			int64_t entitlement = issue * holder.shares / total;
-			int64_t cash = max<int64_t>(0, ledger.Balance(Holder::Of(holder.citizen)) - policy.reserve);
-			int64_t take = min(entitlement, cash / price);
+			int64_t spendable = max<int64_t>(0, society.SpendableOf(holder.citizen) - policy.reserve);
+			int64_t take = min(entitlement, spendable / price);
 			if (take <= 0) continue;
-			ledger.Transfer(Holder::Of(holder.citizen), Holder::Of(organization), take * price, Flow::STOCK_TRADE);
+			society.Pay(Holder::Of(holder.citizen), Holder::Of(organization), take * price, Flow::STOCK_TRADE);
 			organization->AdjustShares(holder.citizen, take);
 			sold += take;
 		}
@@ -842,7 +939,7 @@ void Economy::UpdateBankruptcies(Society& society, const vector<Citizen*>& citiz
 	// 全部找到才重启。出资时活期不够的部分先从存款取。
 	vector<Citizen*> adults;
 	for (Citizen* citizen : citizens) {
-		if (citizen && citizen->IsActive() && citizen->IsInEconomy() && citizen->GetAge(now) >= society.GetPolicy().adultAge) {
+		if (citizen && citizen->IsActive() && citizen->IsInSimulation() && citizen->GetAge(now) >= society.GetPolicy().adultAge) {
 			adults.push_back(citizen);
 		}
 	}
@@ -879,7 +976,7 @@ void Economy::UpdateBankruptcies(Society& society, const vector<Citizen*>& citiz
 			int64_t required = static_cast<int64_t>(static_cast<double>(mod->initialFunds) * weight / weightSum);
 			vector<Citizen*> candidates;
 			for (Citizen* citizen : adults) {
-				if (!taken.count(citizen) && ledger.Balance(Holder::Of(citizen)) + treasury.DepositOf(citizen) > required) candidates.push_back(citizen);
+				if (!taken.count(citizen) && society.SpendableOf(citizen) > required) candidates.push_back(citizen);
 			}
 			if (candidates.empty()) {
 				complete = false;
@@ -903,9 +1000,7 @@ void Economy::UpdateBankruptcies(Society& society, const vector<Citizen*>& citiz
 		for (size_t i = 0; i < chosen.size(); i++) {
 			int64_t share = mod->initialFunds * chosen[i].shares / Organization::kTotalShares;
 			if (i + 1 == chosen.size()) share = mod->initialFunds - contributed; // 最后一位补齐，总额正好等于初始资金
-			int64_t cash = ledger.Balance(Holder::Of(chosen[i].citizen));
-			if (cash < share) treasury.Withdraw(ledger, chosen[i].citizen, share - cash);
-			ledger.Transfer(Holder::Of(chosen[i].citizen), Holder::Of(organization), share, Flow::RESTART_FUNDS);
+			society.Pay(Holder::Of(chosen[i].citizen), Holder::Of(organization), share, Flow::RESTART_FUNDS);
 			contributed += share;
 		}
 		organization->SetShareholders(chosen);

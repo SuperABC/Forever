@@ -1,5 +1,6 @@
 #include "society/market.h"
 
+#include "society/treasury.h"
 #include "society/organization.h"
 #include "populace/citizen.h"
 
@@ -85,7 +86,7 @@ void Market::Ask(Citizen* citizen, Organization* organization, int64_t shares) {
 	if (citizen && organization && shares > 0) asks.push_back({ citizen, organization, shares });
 }
 
-Market::ClearReport Market::Clear(Ledger& ledger, const vector<Organization*>& organizations) {
+Market::ClearReport Market::Clear(Ledger& ledger, Treasury& deposits, const vector<Organization*>& organizations) {
 	ClearReport report;
 
 	map<const Organization*, vector<const Order*>> bidsBy, asksBy;
@@ -97,13 +98,13 @@ Market::ClearReport Market::Clear(Ledger& ledger, const vector<Organization*>& o
 		if (price <= 0) continue;
 		Quote& quote = quotes[organization];
 
-		// 买方：每人最多买到现金买得起的股数。
+		// 买方：每人最多买到现金+存款买得起的股数。
 		vector<Citizen*> buyers;
 		vector<int64_t> buyQty;
 		if (auto it = bidsBy.find(organization); it != bidsBy.end()) Merge(it->second, buyers, buyQty);
 		for (size_t k = 0; k < buyers.size(); k++) {
-			int64_t cash = max<int64_t>(0, ledger.Balance(Holder::Of(buyers[k])));
-			buyQty[k] = min(buyQty[k], cash / price);
+			int64_t spendable = max<int64_t>(0, deposits.SpendableOf(ledger, buyers[k]));
+			buyQty[k] = min(buyQty[k], spendable / price);
 		}
 
 		// 卖方：市民卖单不能超过实际持股；组织库存股排在市民之后。
@@ -159,7 +160,7 @@ Market::ClearReport Market::Clear(Ledger& ledger, const vector<Organization*>& o
 				else {
 					break;
 				}
-				ledger.Transfer(Holder::Of(buyers[b]), seller, chunk * price, Flow::STOCK_TRADE);
+				deposits.Pay(ledger, Holder::Of(buyers[b]), seller, chunk * price, Flow::STOCK_TRADE);
 				organization->AdjustShares(buyers[b], chunk);
 				if (sellerCitizen) organization->AdjustShares(sellerCitizen, -chunk);
 				buyLeft[b] -= chunk;

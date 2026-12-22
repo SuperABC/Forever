@@ -16,6 +16,7 @@
 #include "society/society.h"
 #include "society/organization.h"
 #include "society/settlement.h"
+#include "society/economy.h"
 #include "industry/industry.h"
 #include "traffic/traffic.h"
 #include "story/story.h"
@@ -201,6 +202,10 @@ namespace {
 				if (!forRange->GetUntil().empty() && EvaluateExpressionBool(forRange->GetUntil(), childContext)) break;
 				for (const Change* child : forRange->GetChanges()) ApplyCoreChange(world, child, childContext);
 			}
+			return;
+		}
+		if (auto* transfer = ChangeCast<TransferMoneyChange>(change)) {
+			if (world.society) Economy::ApplyTransferMoney(*world.society, world.map, world.populace, world.player, *transfer, context);
 			return;
 		}
 		if (world.map) world.map->ApplyChange(change, context);

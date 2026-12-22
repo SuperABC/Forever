@@ -372,7 +372,7 @@ Organization类型已经在用同一套CDF算法，见`society.md`），详见`s
 - **工作经历里的组织等社会段来连**：`JobExperience` 里的 `Organization*` 要等社会段读完才能连上。所以先留空，把 (经历, 组织下标) 交给 `SocietySaveCodec::Load` 去连。
 - **Scheduler 重建**：用存档里的注册 id 调用原来的构造函数，Script 的创建方式和新开局一样，再调用 `LoadState` 恢复 mod 状态。mod 的 `plans` 不用恢复：`Populace::Tick` 只在 `DailyPlan` 之后读一次 `plans` 来生成定时器，而定时器本身已经恢复了。
 - **options**：读档会跳过 game_start 广播，所以按存档恢复。
-- **不存档的字段**：`inEconomy`（见 `citizen.md`）、`lastTickTime`。行进模拟状态不再丢弃，见末尾"行进与实例化"。
+- **不存档的字段**：`lastTickTime`。行进模拟状态不再丢弃，见末尾"行进与实例化"。
 - **段必须存在**：没有人口段或段损坏时 `Load` 返回 nullptr 并给出 error。
 - `Load` 用 `unique_ptr<Populace>` 暂存新建的 `Populace`，失败路径（取名 mod 不可用、段截断、异常）自动析构并清空 `outPendingOrganizations`（其中的 `JobExperience*` 随之失效），成功才 `release`。析构之前还要撤回写在地图上的房主/户/在场的人（改回读之前的值），见 `Core/common/save.md`"读档失败的回收"。户在读到第一个有效成员时才建，存档里的空户不恢复（正常不会有空户）。
 

@@ -24,6 +24,7 @@
 | `common/config.cpp` | `RegisterConfigRequests` | resource path、resource files |
 | `map/map.cpp` | `RegisterMapRequests` | zone types、building types、room types、zone list、building list、room list、random room |
 | `populace/populace.cpp` | `RegisterPopulaceRequests` | random citizen、citizen home、citizen workplace |
+| `society/society.cpp` | `RegisterSocietyRequests` | account balance |
 | `industry/industry.cpp` | `RegisterIndustryRequests` | product info |
 | `player/player.cpp` | `RegisterPlayerRequests` | game time、music track、global setting、sms *、screen capture、navigation target/start/stop |
 
@@ -49,6 +50,7 @@ type必须是两个小写英文词、同一个资源查和改同名，CoreTest(s
 | Get | random room | type | address(先排序再随机，可复现) | 503、404没有这种房间 | 党派mod选会议室(`party_common`) |
 | Get | random citizen | — | name(只挑在场、有家的) | 503、404没有有家的市民 | `script_empty`/`script_sample`开局挑操控的市民 |
 | Get | citizen home / citizen workplace | name(可选，不给=玩家操控的市民) | address(家/工位所在房间) | 503、400没给name又没有操控的市民、404没有这个市民/没有家/没有工位 | `job_warehouse_keeper`、导航app收藏标签、M地图回家/去公司按钮 |
+| Get | account balance | kind(`citizen`/`organization`/`government`/`outside`)、name(市民姓名，不给=玩家操控的市民；组织名或它占用的房间地址；政府和城外不用) | cash、deposit、bond、stock、total，单位都是分，见`society/economy.md`"脚本转账和余额" | 503、400种类不认识/没给name、404没有这个市民或组织 | 脚本 |
 | Get | product info | type | retail_price、import_price、export_price、service_type、service_quality | 503、404没有这个产品 | 商店/餐厅组织`CollectServices` |
 | Get | game time | — | date(YYYY-MM-DD)、time(HH:mm) | 503 | 手机桌面、短信app |
 | Get | music track | track | asset、state(loading/playing/paused/ended/error)、position、duration、loop | 503、404没有这条音轨 | `app_music` |
@@ -72,8 +74,8 @@ type必须是两个小写英文词、同一个资源查和改同名，CoreTest(s
 
 ## 构造与生命周期
 
-- 不是单例，按需现场构造，构造函数直接收7个域指针(可以为空，缺的请求返回503)，只活一次调用。其中`society`/`story`/`traffic`目前没有请求用到，
-  是预留的(以后查组织、线路之类的请求要用)，所以不从构造函数里删，免得那时UE层各构造点再改一遍：UE层的事件广播、`WorldStep::Step`、
+- 不是单例，按需现场构造，构造函数直接收7个域指针(可以为空，缺的请求返回503)，只活一次调用。其中`story`/`traffic`目前没有请求用到，
+  是预留的(以后查线路之类的请求要用)，所以不从构造函数里删，免得那时UE层各构造点再改一遍：UE层的事件广播、`WorldStep::Step`、
   手机/小游戏界面每帧各自构造一个，见`Forever/Framework/ForeverStoryFrameworkComponent.md`等。
 - `SetScreenshotHandler`：Core看不到UE，截屏由`UForeverWeaponComponent`在相机开火时注入(`FScreenshotRequest`，存到玩家设置里的截屏文件夹，没设置是`<项目Saved>/Photos/`，见`Forever/Settings/ForeverGameUserSettings.md`)。
 - `GetResponse()`返回成员的引用(跨DLL约定，见`handle.md`)，下一次请求之前有效。

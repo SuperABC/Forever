@@ -15,7 +15,7 @@
 
 ## 选举
 - 开局没有执政党，第一次选举在第一个月末(`lastMonthKey`首次只记录不选举)。
-- 选民=在城成年人。身份=财富百分位`pct`(`Emigration::NetWorth`排名0~1)、是否退休、是否失业、所在户有无未成年。
+- 选民=在城成年人（不参与模拟的市民不投票、也不进候选党员池，见`populace/citizen.md`）。身份=财富百分位`pct`(`Emigration::NetWorth`排名0~1)、是否退休、是否失业、所在户有无未成年。
 - 每党对每项政策的有效比例`r=clamp(target/current, 0.9, 1.1)`(没提议=1，mod的目标值由Core clamp，所以mod不能一步调超过±10%)。
 - 选民利益权重`w`：税类`-(TAX_BASE+TAX_WEALTH*pct)`；福利类`(1-pct)*(BENEFIT_OTHER+(1-BENEFIT_OTHER)*是否该项受益人)`；移民`(pct-0.5)*2`。
   效用`u=sum w*(r-1)`，支持度`S=exp(VOTE_K*u)*(当前执政? 1/(1+FATIGUE*terms):1)`，投给S最大者，平局用`core.polit`随机流。

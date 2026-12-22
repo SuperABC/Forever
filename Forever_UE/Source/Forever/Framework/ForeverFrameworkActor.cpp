@@ -14,6 +14,7 @@
 #include "society/economy.h"
 #include "society/immigration.h"
 #include "society/emigration.h"
+#include "populace/demography.h"
 #include "story/story.h"
 #include "story/change.h"
 #include "story/expression.h"
@@ -624,6 +625,12 @@ void AForeverFrameworkActor::ApplyChangeUnguarded(const Change* change, const Sc
 		return;
 	}
 
+	case ChangeKind::TransferMoney: {
+		// 要用到社会、地图、人口、玩家几个域，所以在这里拦截，执行全在Core。
+		if (society) Economy::ApplyTransferMoney(*society, map, populace, player, *static_cast<const TransferMoneyChange*>(change), context);
+		return;
+	}
+
 	case ChangeKind::PayWage: {
 		auto* payWage = static_cast<const PayWageChange*>(change);
 		if (storyFramework) storyFramework->ApplyPayWage(payWage, context);
@@ -995,8 +1002,12 @@ void AForeverFrameworkActor::ApplyRemoveNpc(const RemoveNpcChange* change, const
 		UE_LOG(LogTemp, Warning, TEXT("remove_npc: \"%s\" is already dead, departed or removed, skipped."), UTF8_TO_TCHAR(name.c_str()));
 		return;
 	}
-	// 先撤Actor、取消通勤和任务(和死亡/离城同一步，这时他的岗位还在，任务能把岗位脚本的task变量清掉)，再按离城结算。
+	// inherit(空=false)：真=财产按自然死亡的规则继承，假=按离城结算、钱带出城。要在动他之前求值。
+	const bool inherit = !change->GetInherit().empty() && EvaluateExpressionBool(change->GetInherit(), context);
+	// 先撤Actor、取消通勤和任务(和死亡/离城同一步，这时他的岗位还在，任务能把岗位脚本的task变量清掉)，再结算。
 	if (populaceFramework) populaceFramework->HandleCitizenDeath(citizen);
+	// 继承完名下什么都不剩，后面Remove里的离城结算就没有东西可结了。
+	if (inherit) Demography::Bequeath(*map, *society, citizen);
 	std::vector<Room*> rooms;
 	for (const auto& [buildingName, building] : map->GetBuildings()) {
 		if (!building) continue;
@@ -1099,11 +1110,11 @@ void AForeverFrameworkActor::ApplySpawnNpc(const SpawnNpcChange* change, const S
 	// 脚本spawn出来的是故事市民，走路必须每次都参与实例化。
 	citizen->SetWalkInstantiateProbability(1.f);
 
-	// economy：是否接入经济系统(空=false)。接入才分配住处并求职；不接入则不分配住处、不产生
-	// 每日需求、不参与招聘/交税/补助。钱包不论接不接入都开，这样之后被玩家操控时直接有钱用。
-	const std::string economyText = change->GetEconomy();
-	const bool economy = !economyText.empty() && EvaluateExpressionBool(economyText, context);
-	citizen->SetInEconomy(economy);
+	// simulation：是否参与社会模拟(空=false)。参与才分配住处并求职；不参与就只由脚本安排：没有住处和工作、不领补助、
+	// 不理财、不结婚、不自然死亡、不投票入党，见Core/populace/citizen.md。账户不论参不参与都开，被玩家操控时直接有钱用。
+	const std::string simulationText = change->GetSimulation();
+	const bool simulation = !simulationText.empty() && EvaluateExpressionBool(simulationText, context);
+	citizen->SetInSimulation(simulation);
 	if (society) {
 		int64_t depositCents = -1;
 		const std::string depositText = ToString(EvaluateExpression(change->GetDeposit(), context));
@@ -1115,12 +1126,12 @@ void AForeverFrameworkActor::ApplySpawnNpc(const SpawnNpcChange* change, const S
 	}
 
 	// home是房间地址(和npc_navigate的destination同一种写法)，省略时没有住处也没有位置，要等
-	// npc_teleport之类把他放到某个房间才会在场景里出现。economy:false时只把当前位置放在这个房间，
+	// npc_teleport之类把他放到某个房间才会在场景里出现。simulation为false时只把当前位置放在这个房间，
 	// 不住进去(不进household)。
 	std::string homeText = ToString(EvaluateExpression(change->GetHome(), context));
 	if (!homeText.empty() && map) {
 		if (Room* home = map->LocateRoom(homeText)) {
-			if (economy) map->SettleCitizen(citizen, home);
+			if (simulation) map->SettleCitizen(citizen, home);
 			else citizen->SetCurrentRoom(home);
 		}
 		else {
@@ -1129,7 +1140,7 @@ void AForeverFrameworkActor::ApplySpawnNpc(const SpawnNpcChange* change, const S
 		}
 	}
 
-	if (economy && society && player) society->RecruitCitizen(citizen, *player->GetTime());
+	if (simulation && society && player) society->RecruitCitizen(citizen, *player->GetTime());
 
 	if (populaceFramework) populaceFramework->AddCitizen(citizen);
 }

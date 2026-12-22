@@ -30,7 +30,7 @@
 
 入口是`AForeverFrameworkActor::ApplyChange`（先求`change->GetCondition()`，为假直接丢弃）：
 
-1. 只有UE能做的先在这里拦截：`StartPuzzle`/`OpenShop`/`PayWage`/`EnterVehicle`/`BoardVehicle`/`LeaveVehicle`/`ForceLeave`/
+1. 只有UE能做的先在这里拦截：`StartPuzzle`/`OpenShop`/`PayWage`/`TransferMoney`/`EnterVehicle`/`BoardVehicle`/`LeaveVehicle`/`ForceLeave`/
    `VehicleCommand`/`ChangeControl`/`DebugPrint`/`GlobalSetting`/`GlobalMessage`/`CreateTimer`/`RemoveTimer`/
    `SpawnNpc`/`NPCRevive`/`NPCTeleport`/`NPCNavigate`/资产四种/`ForRange`等（Core不认识Actor/Controller/GEngine）。
 2. 其余转发给各域`ApplyChange`，谁认识谁处理：`Map`（`AddOption`/`RemoveOption`/`LaunchElevator`/`SetDoor`/`RecordObject`/
@@ -136,7 +136,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 
 ## 市民相关
 
-- `spawn_npc`：字段全是表达式；`gender`/`birthday`/`height`/`weight`/`avatar`不写时用日程mod声明的(`populace/scheduler_mod.md`"基础属性")；`economy`（布尔表达式，空=false）决定是否接入经济系统；`jobs`是职业mod id列表，`scheduler`是调度mod id。
+- `spawn_npc`：字段全是表达式；`gender`/`birthday`/`height`/`weight`/`avatar`不写时用日程mod声明的(`populace/scheduler_mod.md`"基础属性")；`simulation`（布尔表达式，空=false）决定是否参与社会模拟：不参与的没有住处和工作、不领补助、不理财、不结婚、不自然死亡、不投票，只由脚本安排，见`Core/populace/citizen.md`；`jobs`是职业mod id列表，`scheduler`是调度mod id。
   目前真正生效的字段见`Core/story/story.md`"spawn_npc"。
 - `npc_revive`(name, health可选，留空=满血)：UE层`AForeverFrameworkActor::ApplyReviveNpc`执行。只对已死亡的市民生效；复活后没有房间和位置，
   需接`npc_teleport`。
@@ -184,7 +184,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 
 - `start_puzzle`(puzzle, param可选)：`param`是剧情脚本传给小游戏的启动参数(表达式)，空串=不传；和`config.json`里`puzzle_mods`的静态args不是一回事
   （那个在创建小游戏时传入）。
-- `open_shop`：无字段。`pay_wage`(amount，分的表达式)：给被玩家操控的市民发工资，由执行它的Job脚本所属岗位的组织支付（`Flow::WAGE`，代扣所得税）。
+- `open_shop`：无字段。`pay_wage`(amount，分的表达式)：给被玩家操控的市民发工资，由执行它的Job脚本所属岗位的组织支付（`Flow::WAGE`，代扣所得税）。不是发工资的钱用`transfer_money`。
 - `global_setting`(setting, value)：运行时写全局设置字典(`Core/player/settings.md`)，`setting`是字面量键名(任意键)，`value`是表达式，求值结果原样存(保留类型)；
   由`Player::ApplyChange`执行。Core认的键(`time_flow_ratio`，1.0=1真实秒1游戏分钟，默认10.0，必须是正数)不合法时警告并忽略。
   脚本用`$$system.setting.<键>`读(下一帧同步)。主线脚本顶层的`global_settings`管开局初值。
@@ -292,9 +292,12 @@ UE层执行(要记下执行它的脚本的稳定键)：`AForeverFrameworkActor::
   `{ "type": "deactivate_milestone", "milestone": "wait_reply" }`
 
 ## remove_npc(2026-11-28)
-`{ "type": "remove_npc", "name": "<市民姓名表达式>" }`：把一个在场的市民从城里移除——死亡、离城之外的第三种"不在场"状态`removed`(`Citizen::IsRemoved`，不可逆，进存档)。
-UE层`AForeverFrameworkActor::ApplyRemoveNpc`：先`HandleCitizenDeath`撤Actor、取消通勤和组织任务(同死亡/离城)，再`Emigration::Remove`按**离城**结算
-(股票/存款/国债清算成现金，余额带出城、欠款核销，放弃名下房间，断开工作，移出住户)；只移这一个人，不连带整户。
+`{ "type": "remove_npc", "name": "<市民姓名表达式>", "inherit": "<可选，布尔表达式，空=false>" }`：把一个在场的市民从城里移除——死亡、离城之外的第三种"不在场"状态`removed`(`Citizen::IsRemoved`，不可逆，进存档)。
+UE层`AForeverFrameworkActor::ApplyRemoveNpc`：先`HandleCitizenDeath`撤Actor、取消通勤和组织任务(同死亡/离城)，再结算、断开工作、移出住户；只移这一个人，不连带整户。财产怎么处理看`inherit`(2026-12-22)：
+- 不写或false：`Emigration::Remove`按**离城**结算——股票按市价卖回公司、存款和国债取回，余额带出城，欠款由城外核销，放弃名下房间。
+  公司要为买回股票付钱，移走大股东可能把公司扣成负数而倒闭。
+- true：先`Demography::Bequeath`，和自然死亡同一套继承规则——现金、存款、国债、股票、房产、载具过户给在世配偶，没有就给在世子女，
+  都没有则归政府和公司(`Core/populace/demography.md`)，公司不用付钱，钱不出城。
 之后这个市民的日程脚本不再响应任何事件(见`event.md`"离城和被移除的市民不再响应事件")；是党首的话发`party_leader_ended`(`reason=removed`)。
 玩家操控的市民、已经死亡/离城/移除的市民不处理(打Warning)。`npc_revive`只对死亡的市民生效，救不回被移除的。
 
@@ -344,3 +347,34 @@ UE层`AForeverFrameworkActor::ApplyTeleportPlayer`执行。
 - `close_widget`(`widget`必填)：把这个类正显示着的界面全部关掉(不管是脚本还是蓝图打开的)；没显示着就什么都不做。
 - UE层执行：`UForeverStoryFrameworkComponent::ApplyOpenWidget/ApplyCloseWidget`(求值路径、加载类，交给`AForeverPlayerController::ShowModWidget/HideModWidgetsOfClass`)。Core不处理。
 - 界面不进存档：读档后脚本打开的界面不会恢复。
+
+## transfer_money（2026-12-22）
+
+转账，付款方和收款方可以是市民、组织、政府、城外的任意组合：
+
+```json
+{ "type": "transfer_money", "from": "organization", "from_name": "$$self.workplace", "to": "citizen", "amount": "300000" }
+{ "type": "transfer_money", "from": "citizen", "from_name": "\"张三\"", "to": "citizen", "to_name": "\"李四\"", "amount": "$$self.user.debt * 100" }
+{ "type": "transfer_money", "from": "citizen", "to": "government", "amount": "20000" }
+```
+
+- `from`/`to`：账户种类，**字面量**(不是表达式)：`citizen`/`organization`/`government`/`outside`(城外)。写别的载入时抛`DataException`。
+- `from_name`/`to_name`：可选，表达式。
+  - 市民写姓名，省略=玩家当前操控的市民。
+  - 组织写组织名(组织脚本的`$$self.name`)，或者它占用的任意一间房间的地址(岗位脚本的`$$self.workplace`、`record_object`取到的房间地址)。没有组织占用的房间算找不到，不会换成政府。
+  - 政府、城外不看这个字段。
+- `amount`：必填，表达式，**单位分**，必须大于0，小数四舍五入到分。
+- **不扣税**，流水记成`Flow::SCRIPT_TRANSFER`(中文名"脚本转账")。组织收付的钱照常算进它的月利润；组织账户被扣成负数，第二天就倒闭。和城外之间的转账会改变全城的钱总量，也就影响进出口的负反馈。
+- **不检查余额**：市民先用现金，不够自动取存款，还不够就记成负数；国债和股票不动(`Core/society/treasury.md`"付款口径")。没有结果事件：
+  - 想先确认付得起，转账前用`request_get "account balance"`查，比较`cash + deposit`；
+  - 想确认有没有转成，转账前后各查一次。同一个里程碑里的change按顺序执行，后面的`condition`能读到前面刚查到的结果。
+- 找不到人或组织、市民已经死亡或离城、双方是同一个账户、金额不是正数：打警告，什么都不改。
+- 执行在Core的`Economy::ApplyTransferMoney`(要用到社会、地图、人口、玩家四个域，所以UE层在`ApplyChange`里拦截后直接调它，不走各域的`ApplyChange`)。
+
+查完再扣钱的写法(付得起才扣50元)：
+
+```json
+{ "type": "request_get", "request": "account balance", "params": { "kind": "'citizen'" }, "variable": "self.user.money" },
+{ "type": "transfer_money", "from": "citizen", "to": "organization", "to_name": "$$self.workplace", "amount": "5000",
+  "condition": "$$self.user.money.cash + $$self.user.money.deposit >= 5000" }
+```

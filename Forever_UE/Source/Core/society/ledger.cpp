@@ -28,6 +28,15 @@ namespace {
 	}
 }
 
+bool FindHolderKind(const string& name, Holder::Kind& kind) {
+	if (name == "citizen") kind = Holder::CITIZEN;
+	else if (name == "organization") kind = Holder::ORGANIZATION;
+	else if (name == "government") kind = Holder::GOVERNMENT;
+	else if (name == "outside") kind = Holder::OUTSIDE;
+	else return false;
+	return true;
+}
+
 int64_t& Ledger::Slot(const Holder& party) {
 	switch (party.kind) {
 	case Holder::GOVERNMENT: return government;
@@ -89,6 +98,7 @@ const char* FlowName(Flow flow) {
 	case Flow::INHERIT: return "遗产";
 	case Flow::SERVICE_EXPORT: return "服务出口";
 	case Flow::MOVE_OUT_FUNDS: return "安家钱";
+	case Flow::SCRIPT_TRANSFER: return "脚本转账";
 	default: return "?";
 	}
 }
@@ -99,7 +109,7 @@ int64_t Ledger::FlowTotal(Flow kind, Holder::Kind from, Holder::Kind to) const {
 
 void Ledger::Transfer(const Holder& from, const Holder& to, int64_t amount, Flow kind) {
 	if (amount <= 0) return;
-	if (from.kind == to.kind && from.ref == to.ref) return;
+	if (from == to) return;
 	flowTotals[static_cast<size_t>(kind) * 16 + static_cast<size_t>(from.kind) * 4 + static_cast<size_t>(to.kind)] += amount;
 	Slot(from) -= amount;
 	Slot(to) += amount;

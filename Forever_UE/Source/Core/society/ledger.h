@@ -19,7 +19,12 @@ struct Holder {
 	static Holder Government() { return { GOVERNMENT, nullptr }; }
 	static Holder Of(const Citizen* citizen) { return { CITIZEN, citizen }; }
 	static Holder Of(const Organization* organization) { return { ORGANIZATION, organization }; }
+
+	bool operator==(const Holder& other) const { return kind == other.kind && ref == other.ref; }
 };
+
+// 脚本和请求里写的账户种类名("citizen"/"organization"/"government"/"outside")换成Kind，不认识返回false。
+bool FindHolderKind(const std::string& name, Holder::Kind& kind);
 
 // 每笔转账的类别，用于统计各类账户的收入/支出明细。
 enum class Flow {
@@ -53,6 +58,7 @@ enum class Flow {
 	INHERIT,          // 自然死亡市民的遗产（给在世配偶/子女，没有继承人时归政府），见populace/demography.md
 	SERVICE_EXPORT,   // 服务出口（城市外付给出口服务的组织），见society/economy.md
 	MOVE_OUT_FUNDS,   // 成年搬出时家里的成年人给的安家钱，见populace/demography.md
+	SCRIPT_TRANSFER,  // 脚本转账(transfer_money)
 	COUNT
 };
 const char* FlowName(Flow flow); // 中文名
