@@ -179,7 +179,9 @@ float CommerceHighBuilding::RandomAcreage() {
 }
 
 float CommerceHighBuilding::GetAcreageMin() {
-	return 8000.f;
+	// 比RandomAcreage的下限(8000)小：一块空地本身只有6000~8000平方米时(比如别的建筑占位后切剩的)也盖，而不是整块空着；
+	// 这么小的地开间多半不到90米，会走LayoutCompact的小楼。2026-12-22用户定。
+	return 6000.f;
 }
 
 float CommerceHighBuilding::GetAcreageMax() {

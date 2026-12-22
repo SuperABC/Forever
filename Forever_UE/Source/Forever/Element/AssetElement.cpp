@@ -18,6 +18,9 @@ namespace {
 }
 
 AAssetElement::AAssetElement() {
+	// 可移动物品的流式距离(水平距离，玩家到物品)：40米内生成实体，超过80米把位置写回Core再销毁。
+	loadDistance = 4000.f;
+	unloadDistance = 8000.f;
 	mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	RootComponent = mesh;
 

@@ -22,8 +22,8 @@
     所有可移动物品的实体重设`SetOptionsAllowed`——房间里的物品只在玩家就在那个房间里时弹选项，触发盒伸过墙也不会在隔壁房间弹。
   - **固定物品不按距离流式**：显示和阻挡跟房间家具一起由`ABuildingElement::BuildRoomFurniture`建进ISM，随建筑近处LOD和楼层预算加载/拆掉；
     没有脚本的固定物品从来没有实体。
-  - **可移动物品按水平距离流式**：小于`assetSpawnDistance`(4地图单位=40米)且没有实体就生成，大于`assetDespawnDistance`(8=80米)
-    且有实体就`WriteBackToCore`(把实际位置朝向写回`Asset`的地面摆位)再销毁。每帧最多`maxAssetOpsPerTick`(4)个生成+销毁，
+  - **可移动物品按水平距离流式**：小于加载距离(默认40米)且没有实体就生成，大于销毁距离(默认80米)
+    且有实体就(两个距离是`AAssetElement`类默认值里的`loadDistance`/`unloadDistance`，来自`ASceneElement`)`WriteBackToCore`(把实际位置朝向写回`Asset`的地面摆位)再销毁。每帧最多`maxAssetOpsPerTick`(4)个生成+销毁，
     预算用完就停，下一帧从停下的下标(`streamCursor`)接着扫(一张256的地图大约4000条，扫一遍很便宜)。
     `minAssetLifetime`(2秒)内不销毁，这是Chaos物理代理的安全要求。
 - **预热(`WarmUpAssets`，加载界面"预热物品"阶段，在`RegisterGroundAssets`之后)**：收集模型——每种已启用物品mod的(`Asset::CollectRegisteredMeshes`，每种临时建一个mod实例，命名计数器跳一个号、不恢复)、房间里和室外现有物品的、房间家具的；都经`UModAssetSubsystem`加载、留在它的缓存里；Actor的顺带量一次包围盒(构造一次)；编辑器里`FStaticMeshCompilingManager::FinishCompilation`等网格编译完；每种物品网格(含Cube占位)用`AAssetElement::SpawnWarmup`在高空临时生成一个实体、同一帧销毁(同`WarmVehicleClasses`)。
@@ -54,7 +54,7 @@
 
 ## 依赖关系
 
-- 依赖：`Source/Forever/Element/AssetElement.h`(`SpawnActor`的目标类型)、Core `player/player.h`/`player/asset.h`/`map/room.h`、`ForeverStoryFrameworkComponent`(`StartAssetScript`/`NotifyAssetEvent`/`NotifyAssetResult`)。
+- 依赖：`Source/Forever/Element/AssetElement.h`(`SpawnActor`的目标类型；流式距离在它的父类`SceneElement.h`)、Core `player/player.h`/`player/asset.h`/`map/room.h`、`ForeverStoryFrameworkComponent`(`StartAssetScript`/`NotifyAssetEvent`/`NotifyAssetResult`)。
 - 被谁依赖：`Source/Forever/UI/InventoryWidget.h`(Drop/Pick交互)、`AForeverFrameworkActor::ApplyChange`(四个资产Change)、存档/读档流程。
 
 ## 脚本驱动的背包Change

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "Element/SceneElement.h"
 
 #include "TrafficLightElement.generated.h"
 
@@ -12,7 +12,7 @@ class JunctionTraffic;
 // 4个ISM(框架、红、黄、绿灯罩)，每个灯在4个ISM里各有一个实例；灯罩亮不亮写在逐实例数据0里(1亮0灭，
 // M_TrafficLamp读它)。详见TrafficLightElement.md。
 UCLASS()
-class FOREVER_API ATrafficLightElement : public AActor
+class FOREVER_API ATrafficLightElement : public ASceneElement
 {
 	GENERATED_BODY()
 

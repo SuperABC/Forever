@@ -94,6 +94,7 @@ void ChurchBuilding::Layout(int& direction, const Quad& quad,
 	spec.scaleX = spec.scaleY = scaleXY;
 	spec.scaleZ = 1.f;
 	spec.yaw = 0.f;
+	spec.outdoor = true; // 常驻：远处也看得见(钟楼21米高)，不跟近处LOD出现和消失
 	AddDecoration(spec);
 }
 

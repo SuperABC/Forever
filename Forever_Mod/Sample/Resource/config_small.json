@@ -39,7 +39,8 @@
       "building_port --skip",
       "building_residence_middle",
       "building_residence_low",
-      "building_church"
+      "building_church",
+      "building_ferris"
    ],
    "component_mods" : [
       "component_church",

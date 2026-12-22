@@ -37,6 +37,9 @@ namespace {
 ATrafficLightElement::ATrafficLightElement() {
 	// 信号由UForeverTrafficLightFrameworkComponent每帧推过来，自己不Tick。
 	PrimaryActorTick.bCanEverTick = false;
+	// 流式距离(水平距离，玩家到路口中心)：160米内生成灯并激活信号，超过320米销毁并关掉。
+	loadDistance = 16000.f;
+	unloadDistance = 32000.f;
 	USceneComponent* root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(root);
 

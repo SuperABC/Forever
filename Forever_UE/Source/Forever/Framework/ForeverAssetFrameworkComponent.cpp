@@ -260,9 +260,9 @@ void UForeverAssetFrameworkComponent::TickComponent(float deltaTime, ELevelTick 
 
 	// 可移动物品按水平距离流式(不看高度)，每帧最多maxAssetOpsPerTick个生成/销毁，从上一帧停下的地方接着扫。
 	const FVector2D player(pawn->GetActorLocation());
-	const double spawnLimit = FMath::Max(0.f, assetSpawnDistance) * ASSET_WORLD_SCALE;
-	const double despawnLimit = FMath::Max(assetSpawnDistance, assetDespawnDistance) * ASSET_WORLD_SCALE;
-	const double spawnSquared = spawnLimit * spawnLimit, despawnSquared = despawnLimit * despawnLimit;
+	const FSceneElementRange range = ASceneElement::GetRange(AAssetElement::StaticClass());
+	const double spawnSquared = range.bAlways ? TNumericLimits<double>::Max() : FMath::Square(static_cast<double>(range.load));
+	const double despawnSquared = range.bAlways ? TNumericLimits<double>::Max() : FMath::Square(static_cast<double>(range.unload));
 	const double now = GetWorld()->GetTimeSeconds();
 	const int32 budget = FMath::Max(1, maxAssetOpsPerTick);
 

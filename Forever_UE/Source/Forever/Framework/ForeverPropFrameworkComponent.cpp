@@ -16,7 +16,9 @@ int32 UForeverPropFrameworkComponent::AddProp(const FModAsset& asset, const FTra
 {
 	if (!asset.IsValid()) return 0;
 	const int32 id = nextId++;
-	entries.Add(id, FEntry{ asset, worldTransform });
+	FEntry entry{ asset, worldTransform };
+	if (asset.kind == EModAssetKind::Actor) entry.range = ASceneElement::GetRange(asset.actorClass);
+	entries.Add(id, MoveTemp(entry));
 	scanTimer = 0.f;
 	SetComponentTickEnabled(true);
 	return id;
@@ -39,10 +41,17 @@ void UForeverPropFrameworkComponent::Scan(const FVector& view)
 	TArray<TPair<double, int32>> candidates;
 	for (const auto& [id, entry] : entries) {
 		const double distance = FVector::DistSquared(view, entry.transform.GetLocation());
-		if (spawned.Contains(id)) {
-			if (distance > farSquared) pendingDestroy.Add(id);
+		const bool bSpawned = spawned.Contains(id);
+		if (entry.range.bAlways) { // 常驻：只生成不销毁
+			if (!bSpawned) candidates.Emplace(distance, id);
+			continue;
 		}
-		else if (distance < nearSquared) candidates.Emplace(distance, id);
+		const double entryNear = entry.range.bCustom ? FMath::Square(static_cast<double>(entry.range.load)) : nearSquared;
+		const double entryFar = entry.range.bCustom ? FMath::Square(static_cast<double>(entry.range.unload)) : farSquared;
+		if (bSpawned) {
+			if (distance > entryFar) pendingDestroy.Add(id);
+		}
+		else if (distance < entryNear) candidates.Emplace(distance, id);
 	}
 	candidates.Sort([](const TPair<double, int32>& a, const TPair<double, int32>& b) { return a.Key > b.Key; });
 	for (const TPair<double, int32>& candidate : candidates) pendingSpawn.Add(candidate.Value);

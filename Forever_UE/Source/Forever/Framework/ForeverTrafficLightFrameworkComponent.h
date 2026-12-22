@@ -21,12 +21,8 @@ public:
 	virtual void TickComponent(float deltaTime, ELevelTick tickType, FActorComponentTickFunction* thisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type endPlayReason) override;
 
-	// 流式距离(地图单位，1=10米，水平距离)：玩家到路口中心小于spawn就生成灯并激活信号，大于despawn就销毁并关掉。
-	// 没有数量上限和每帧上限。
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TrafficLight|Streaming")
-	float trafficLightSpawnDistance = 16.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TrafficLight|Streaming")
-	float trafficLightDespawnDistance = 32.f;
+	// 流式距离在ATrafficLightElement的类默认值里(ASceneElement::loadDistance/unloadDistance，水平距离)：玩家到路口中心
+	// 近过加载距离就生成灯并激活信号，远过销毁距离就销毁并关掉。没有数量上限和每帧上限。
 
 	// 灯罩发光的曝光补偿：亮度倍数 = 2^((当前曝光EV - 白天参考EV) × 这个值)，和识别名牌同一个换算。
 	// 1 = 屏幕上亮度昼夜一样(白天调好的亮度夜里不变，光晕大小也不变)；小于1夜里相对更亮，0 = 不补偿(夜里光球)。

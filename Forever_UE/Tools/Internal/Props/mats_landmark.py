@@ -6,6 +6,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import materials  # noqa: E402
 import props      # noqa: E402
 
-props.glass("LandmarkGlass", "9db6c2", 0.30)                                  # 窗玻璃(半透明)
+materials.mat("LandmarkGlass", "Gloss", "9db6c2", glass=0.30, rough=0.3)      # 窗玻璃：抖动镂空(同家具的玻璃)，半透明的开不了Nanite，而教堂是常驻的
 materials.mat("LandmarkPlaster", "Concrete", "efe6d2", rough_add=0.10)        # 室内墙面、侧室吊顶的抹灰
 materials.mat("LandmarkRoofTile", "Concrete", "4b5058", rough_add=0.10)       # 深色瓦屋面、钟楼尖顶

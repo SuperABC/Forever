@@ -16,7 +16,9 @@
   出现，门要在他们之前就位。度量用`StreamingDistanceBetween`，和市民扫描同一个公式（Z差放大5倍，所以头顶/脚下楼层的门不会因为
   三维距离近而被加载）。没有人口组件时退回`kFallbackSpawnDistance`/`kFallbackDespawnDistance`。
 - **迟滞**：生成距离 < 销毁距离，临界距离附近不会来回生成/销毁。
-- **每帧扫描**：销毁——遍历已生成的门（`activeEntries`），超出销毁距离的销毁；生成——只查生成半径覆盖的格子，收集未生成且在生成距离内的门，
+- **门蓝图自己定的距离**(`ADoorElement`的父类是`ASceneElement`)：`GenerateDoors`时用`ASceneElement::GetRange`读每扇门的蓝图类默认值。定了的(`bOwnRange`)不进空间网格(距离可能远大于格子扫描半径)，记在`customEntries`里每帧全扫，数量少。
+  自己的加载距离比默认的(移动中市民那一档)大时才用自己的加载/销毁距离，否则按默认——保证门比走过来的市民先出现；常驻的不销毁。没填(0)的门行为和原来一样。距离仍按`StreamingDistanceBetween`量(Z差放大5倍)。
+- **每帧扫描**：销毁——遍历已生成的门（`activeEntries`），超出销毁距离的销毁；生成——查生成半径覆盖的格子和`customEntries`，收集未生成且在生成距离内(或常驻)的门，
   按距离从近到远排序后生成。门数量只在几格范围内，每帧全量比较不需要像市民那样分批轮询。
 - **每帧限量**：`maxSpawnsPerFrame`(4)、`maxDespawnsPerFrame`(8)，均为`EditDefaultsOnly`。一扇门要生成蓝图Actor、建动画实例+挡板+触发盒
   （实测每扇约0.63毫秒，改成Actor之前0.75毫秒），传送、读档、切换控制权时一次进入范围的门可以有成百上千，不限量会一帧卡死；最近的先建，玩家身边的门最先就位。
@@ -28,5 +30,5 @@
 
 ## 依赖关系
 
-- 依赖：`Source/Core/map/map.h`/`door.h`、`Element/DoorElement.h`、`Mod/ModAssetSubsystem.h`、`ForeverPopulaceFrameworkComponent`（距离数值和度量）、`ForeverFrameworkActor`（`IsInitialGenerationDone`、取人口组件）。
+- 依赖：`Source/Core/map/map.h`/`door.h`、`Element/DoorElement.h`、`Element/SceneElement.h`、`Mod/ModAssetSubsystem.h`、`ForeverPopulaceFrameworkComponent`（距离数值和度量）、`ForeverFrameworkActor`（`IsInitialGenerationDone`、取人口组件）。
 - 被谁依赖：`AForeverFrameworkActor`创建并在"生成门"一步调用`GenerateDoors`。

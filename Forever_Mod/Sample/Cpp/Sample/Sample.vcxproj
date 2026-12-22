@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -89,6 +89,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="building_church.cpp" />
+    <ClCompile Include="building_ferris.cpp" />
     <ClCompile Include="component_church.cpp" />
     <ClCompile Include="room_church_hall.cpp" />
     <ClCompile Include="room_church_office.cpp" />
@@ -102,6 +103,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="building_church.h" />
+    <ClInclude Include="building_ferris.h" />
     <ClInclude Include="component_church.h" />
     <ClInclude Include="room_church_hall.h" />
     <ClInclude Include="room_church_office.h" />

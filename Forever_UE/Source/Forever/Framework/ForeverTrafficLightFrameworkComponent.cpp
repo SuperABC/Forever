@@ -116,9 +116,9 @@ void UForeverTrafficLightFrameworkComponent::TickComponent(float deltaTime, ELev
 	if (!pawn) return;
 
 	const FVector2D player(pawn->GetActorLocation());
-	const double spawnLimit = FMath::Max(0.f, trafficLightSpawnDistance) * kTrafficLightWorldScale;
-	const double despawnLimit = FMath::Max(trafficLightSpawnDistance, trafficLightDespawnDistance) * kTrafficLightWorldScale;
-	const double spawnSquared = spawnLimit * spawnLimit, despawnSquared = despawnLimit * despawnLimit;
+	const FSceneElementRange range = ASceneElement::GetRange(ATrafficLightElement::StaticClass());
+	const double spawnSquared = range.bAlways ? TNumericLimits<double>::Max() : FMath::Square(static_cast<double>(range.load));
+	const double despawnSquared = range.bAlways ? TNumericLimits<double>::Max() : FMath::Square(static_cast<double>(range.unload));
 	const double now = trafficFramework->GetTrafficClock(); // 和车辆请求路口用同一个时钟(现实秒，暂停时停)
 
 	// 曝光补偿：夜里曝光EV比白天低十几档(灵敏度高几千倍)，灯罩发光不跟着降就会糊成大光球。

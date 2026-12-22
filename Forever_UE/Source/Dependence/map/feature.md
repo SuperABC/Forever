@@ -116,10 +116,11 @@ Core的`Lamps`展开成一盏盏灯(见`Source/Core/map/lamp.md`)，UE层逐盏�
   `Building::Layout()`里按建筑最终`direction`调`BuildingLayoutLibrary::InversePoint`换算——和
   .layout模板里的楼梯/房间用的是同一个函数，所以模型和楼层布局永远一起转。yaw按同一个旋转叠加
   (face0=+270°、face1=+90°、face2=0、face3=+180°)，再叠加建筑自身的世界旋转。
-- `outdoor=true`：室外常驻的摆件(花坛、长椅)，并进外壳一样的常驻合批，远处也看得见、有碰撞；只对静态网格有效，骨骼网格和Actor仍随近处LOD；默认 false=随近处LOD出现和拆除。
+- `outdoor=true`：室外常驻的摆件(花坛、长椅)，并进外壳一样的常驻合批，远处也看得见、有碰撞；只对静态网格有效，对骨骼网格和Actor不起作用(Actor想在远处看见，见下面"骨骼网格和Actor")；默认 false=随近处LOD出现和拆除。
 - `z`/`scale*`/`pitch`/`roll`不随朝向变化；缩放是资产原尺寸的倍数，不像楼梯那样按包围盒拟合。
-- **骨骼网格和Actor**：建筑里的跟近处LOD出现和拆除；园区、绿化区的按相机距离生成(`Source/Forever/Framework/ForeverPropFrameworkComponent.md`)。`animPath`给骨骼网格循环播放动画，例子是牧场的奶牛(`Source/Basic/map/building_ranch.md`)。
-- 只在建筑近处LOD显示，见`Source/Forever/Element/BuildingElement.md`。
+- **骨骼网格和Actor**：建筑里的跟近处LOD出现和拆除，例外是自己定了显示距离的Actor(蓝图继承`SceneElement`且`loadDistance`非0，见`common/mod.md`"资产路径规则")——它不跟近处LOD，按自己的距离生成和销毁；园区、绿化区的按相机距离生成(`Source/Forever/Framework/ForeverPropFrameworkComponent.md`)。`animPath`给骨骼网格循环播放动画，例子是牧场的奶牛(`Source/Basic/map/building_ranch.md`)。
+- 除上面两种(`outdoor`的静态网格、自己定了距离的Actor)之外只在建筑近处LOD显示，见`Source/Forever/Element/BuildingElement.md`。
+- **铺地的高度**：建筑地块空隙铺地(`gapMaterial`)的上表面比楼体地面基准高19厘米(0.019地图单位)。标了`outdoor`的静态网格主程序会自动抬到铺地上面；Actor和不标`outdoor`的不会抬，要站在铺地上就自己把`z`加0.019。
 
 ### 依赖关系
 

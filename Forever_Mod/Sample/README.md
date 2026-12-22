@@ -2,7 +2,7 @@
 
 示例mod组：一个外部mod从C++、剧情脚本到UE资产的完整例子，mod作者可以照着做；开发时也拿它当试玩剧情用。
 剧情是开局给你一套装备(背包、手枪、步枪、相机、手雷等)，然后让你直接操控城里一个随机的有家市民，方便马上上手试各个系统。
-另带一栋自己建模的教堂(外部mod自带建筑、组合、房间、楼层模板和UE资产)、一辆坦克、一把火箭筒，以及一个迷你UE工程，放这些东西的模型、蓝图等UE资产。
+另带一栋自己建模的教堂(外部mod自带建筑、组合、房间、楼层模板和UE资产)、一座能坐上去的摩天轮、一辆坦克、一把火箭筒，以及一个迷你UE工程，放这些东西的模型、蓝图等UE资产。
 
 ## 自测
 
@@ -15,7 +15,7 @@ ModTest.exe还没编时它会先编`Forever_UE/Source/Test/Mod/ModTest.sln`。
 - **dll**：`config.json`的`dll_paths`加上`Sample.dll`所在目录(仓库里是`Forever_Mod/Sample/Cpp/x64/Release`)。
 - **资源目录**：`resource_paths`加上：
   - `Forever_Mod/Sample/Resource`：测试剧情脚本，以及教堂的楼层模板(`.layout`)。
-  - `Forever_Mod/Sample/UE/Sample`：迷你UE工程，里面的插件提供测试用的UE资产(教堂的模型和材质也在这里，在插件的`Model`文件夹里)。编辑器里直接用插件目录；打包版的游戏要用它`pak.bat`打出来的pak。
+  - `Forever_Mod/Sample/UE/Sample`：迷你UE工程，里面的插件提供测试用的UE资产(教堂、摩天轮的模型和材质也在这里，在插件的`Model`文件夹里)。编辑器里直接用插件目录；打包版的游戏要用它`pak.bat`打出来的pak。
     这个工程没有C++源码、不用编译：里面放的是主工程编好的`Forever`模块(`Scripts/update_forever_binaries.ps1`从主工程拷，`pak.bat`每次自动跑)，所以能打开、cook父类在主程序里的蓝图(载具、特效)。要用主程序的编辑器工具生成的资产(坦克的蓝图和特效)是在主工程的编辑器里生成、直接存进这个工程的插件目录的。做法见`Forever_Mod/README.md`"用mod提供载具(含蓝图)"。
 - **剧情**：
   - `story_scripts`里写`Forever_Mod/Sample/Resource/sample.script`。
@@ -51,6 +51,18 @@ ModTest.exe还没编时它会先编`Forever_UE/Source/Test/Mod/ModTest.sln`。
   - `resource_paths`里要有`Forever_Mod/Sample/Resource`(楼层模板)和迷你UE工程(模型)；没有模型时楼只剩房间和导航，看不到外观。
 - **用到的资源**：`Resource/church_hall_fg.layout`(楼层模板，只有一层)，迷你UE工程插件里的`Model`文件夹(`SM_Landmark_Hall`模型、材质、贴图)。
 - **署名**：模型是自己建的(`Forever_UE/Tools/Internal/Props/fam_landmark.py`)，没有第三方资产。
+
+## `building_ferris` 摩天轮
+
+- **写在**：`building_mods`写`building_ferris`，不依赖别的mod。
+- **作用**：全城唯一的一座摩天轮，放在第一块够大的高密度商业地块上：轮心高33.5米、直径60米，18个轿厢，7分半转一圈。从石板铺地走上站台，趁最低处的轿厢经过时走进去(门洞没有门扇)，就被带着转一圈，回到站台时走出来。不收费，市民不会去坐。
+- **参数**：无专有参数。可用`--seed`。
+- **使用前提**：
+  - 要有高密度商业区，而且有一块地贴着路的一侧沿路和进深都至少40米(只要求底座在地块里，转轮约62米宽，可以伸出地块)。它在按权重随机盖楼之前先占位：要么把那条边占满，要么切完剩下的地最窄也有40米。没有这样的地块就没有摩天轮。
+  - `resource_paths`里要有迷你UE工程(模型、蓝图)；没有时只有铺地，看不到摩天轮。
+- **用到的资源**：迷你UE工程插件里的`Ferris/Actor/BP_FerrisWheel`蓝图和`Model/Mesh`的`SM_Ferris_*`(支架和站台、转轮、红黄蓝三种轿厢)及它们的材质。没有`Resource/`下的文件。
+- **怎么重新生成**：都要关着编辑器。主工程`Forever_UE/Tools/Internal/Props`里`make_props.py <导出目录> --family fam_ferris`，再在主工程无界面跑`import_props.py`(环境变量`PROPS_DIR=<导出目录>`、`PROPS_PROJECT=sample`、`PROPS_PART=textures,materials,meshes`)，然后跑`UE/Sample/Scripts/make_ferris_blueprint.py`(命令见脚本开头)，最后跑迷你工程的`pak.bat`。转一圈的时间、显示距离在蓝图脚本顶部；设计和已知限制见`Cpp/Sample/building_ferris.md`。
+- **署名**：模型是自己建的，没有第三方资产。
 
 ## `vehicle_tank` 坦克
 

@@ -277,6 +277,10 @@ private:
 	// 自定义模型(BuildDecorations产出)，近处LOD专属，ClearNearSections时销毁。
 	// 家具/固定物品里的骨骼网格和Actor(BuildRoomFurniture产出)也放在这里。
 	TArray<FModProp> nearProps;
+	// 装饰里自己定了显示距离的Actor(ASceneElement)：不跟近处LOD，Init时登记给摆件组件，这里是登记的id。
+	TArray<int32> scenePropIds;
+	void RegisterSceneProps();
+	static FTransform DecorationTransform(const struct DecorationInstance& decoration);
 	// 房间家具ISM(BuildRoomFurniture产出)：key=mesh路径，近处LOD专属，ClearNearSections时销毁。碰撞用网格资产自带的简单碰撞。
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> nearFurnitureISM;

@@ -4,12 +4,14 @@
 #include "Framework/ForeverFrameworkComponent.h"
 
 #include "Element/ModProp.h"
+#include "Element/SceneElement.h"
 #include "Mod/ModAssetSubsystem.h"
 
 #include "ForeverPropFrameworkComponent.generated.h"
 
-// 建筑外自由摆放的骨骼网格和Actor(园区/绿化区装饰、站牌、树)按相机距离分帧生成/销毁。
-// 静态网格不走这里(各域自己合并成ISM常驻)，建筑里的跟建筑近处LOD走。详见ForeverPropFrameworkComponent.md。
+// 自由摆放的骨骼网格和Actor按相机距离分帧生成/销毁：建筑外的(园区/绿化区装饰、站牌、树)，以及建筑装饰里自己定了距离的Actor
+// (继承ASceneElement并填了loadDistance)。静态网格不走这里(各域自己合并成ISM常驻)，建筑里其余的跟建筑近处LOD走。
+// 详见ForeverPropFrameworkComponent.md。
 UCLASS()
 class FOREVER_API UForeverPropFrameworkComponent : public UForeverFrameworkComponent
 {
@@ -30,7 +32,7 @@ public:
 
 	virtual void TickComponent(float deltaTime, ELevelTick tickType, FActorComponentTickFunction* thisTickFunction) override;
 
-	// 相机走到这个距离(cm)以内生成，超过despawnDistance销毁。
+	// 相机走到这个距离(cm)以内生成，超过despawnDistance销毁。Actor的类自己定了范围(ASceneElement)的用它自己的。
 	UPROPERTY(EditAnywhere, Category = "Prop")
 	float spawnDistance = 20000.f;
 	UPROPERTY(EditAnywhere, Category = "Prop")
@@ -47,6 +49,7 @@ private:
 	{
 		FModAsset asset; // 由UModAssetSubsystem的缓存持有，不用UPROPERTY
 		FTransform transform;
+		FSceneElementRange range; // Actor的类自己定的范围，bCustom=false用上面两个默认距离
 	};
 	void Scan(const FVector& view);
 

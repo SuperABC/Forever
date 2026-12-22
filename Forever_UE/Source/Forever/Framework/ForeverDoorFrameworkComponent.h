@@ -33,6 +33,9 @@ private:
 		FVector location = FVector::ZeroVector; // 门洞中心(UE单位)
 		TWeakObjectPtr<ADoorElement> element;
 		bool bBroken = false; // 蓝图加载不到或没继承ADoorElement，不再尝试
+		bool bOwnRange = false; // 门蓝图自己定了显示距离(ASceneElement)：不进空间网格，在customEntries里
+		bool bAlways = false;
+		float load = 0.f, unload = 0.f; // 自己定的距离(cm)
 	};
 
 	void SpawnDoor(FDoorEntry& entry);
@@ -47,6 +50,8 @@ private:
 	TMap<FIntPoint, TArray<int32>> grid;
 	// 当前已生成的门的entries下标。
 	TSet<int32> activeEntries;
+	// 自己定了显示距离的门的entries下标：数量少，每帧全扫。
+	TArray<int32> customEntries;
 
 	// 每帧最多生成几扇门：一扇门要建骨骼网格+动画实例+挡板+触发盒，比墙体/地板贵，批量进入范围时(传送、读档、
 	// 切换控制)不能一帧全建。优先建离玩家最近的。

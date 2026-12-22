@@ -18,7 +18,7 @@
 | `fam_item.py` | 物品掉落模型 11 件（`/Game/Asset/Item`） |
 | `fam_auto.py`、`fam_truck.py`、`fam_craft.py` | 私家车 5 款（见下面“私家车”；`auto_sheet.py` 出六视图拼图，`mats_auto.py` 车漆和所有载具共用的车窗玻璃）、卡车 5 款和公交、飞机/渔船/快艇/火车车厢（骨骼网格和灯罩网格，`/Game/Asset/Vehicle`） |
 | `fam_infra.py` | 铁轨 4 种、路灯、园区步道/车行道/门卫亭/道闸 |
-| `fam_tank.py`、`fam_landmark.py` | Sample mod 的坦克和教堂（`/Sample/Model`） |
+| `fam_tank.py`、`fam_landmark.py`、`fam_ferris.py` | Sample mod 的坦克、教堂和摩天轮（`/Sample/Model`） |
 | `mats_*.py` | 各家族自己要的材质（颜色、玻璃、发光），`make_props.py` 和导入脚本都会自动读 |
 | `coplanar.py` | 查叠层：找不同部件之间同向、离得近、互相盖住的面（会闪烁），bpy 虚拟环境里跑：`TH=<门槛米> ONLY=<名字,...> ..\bpy_env\Scripts\python.exe coplanar.py -- <fam模块...>` |
 | `make_props.py` | 生成 glb 和 `props.json`（bpy 虚拟环境里跑）。骨骼网格在 `props.json` 里带骨骼位置、每根骨骼上部件的包围盒和插槽 |

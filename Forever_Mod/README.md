@@ -4,7 +4,7 @@
 每组根目录的`README.md`是给玩家看的说明(怎么配置、每个mod接受什么参数)，见下文"每组的README.md"；下面是给开发者的概览：
 
 - `Sample/`——示例mod组(外部mod的完整例子，也是开发时的试玩剧情；根目录`Test.bat`编译并用ModTest自测)，详见`Sample/README.md`、`Sample/Cpp/Sample/script_sample.md`：
-  - `Sample/Cpp/Sample/`(`Sample.dll`)：`SampleScript`(id `script_sample`)，把`Sample/Resource/sample.script`的`control`占位符换成控制随机市民。另有`MoharBuilding`(id `building_mohar`，2026-12-09从Basic搬来，见`Sample/Cpp/Sample/building_mohar.md`)：外部mod自带建筑+layout(`Sample/Resource/3rdparty_mohar_*.layout`)+UE资产(插件里的`/Sample/Mohar`)的测试用例。
+  - `Sample/Cpp/Sample/`(`Sample.dll`)：`SampleScript`(id `script_sample`)，把`Sample/Resource/sample.script`的`control`占位符换成控制随机市民。另有教堂`ChurchBuilding`(id `building_church`，见`Sample/Cpp/Sample/building_church.md`)：外部mod自带建筑+layout(`Sample/Resource/church_hall_fg.layout`)+UE资产(插件里的`/Sample/Model`)的例子；摩天轮`FerrisBuilding`(id `building_ferris`，见`building_ferris.md`)：整座是一个会动的Actor蓝图、自己定显示距离的例子。
   - `Sample/UE/Sample/`：迷你UE工程，用于制作载具蓝图等UE资产并打成pak(见下文)。
 - `Yuanshen/`——原神角色剧情mod组，详见`Yuanshen/README.md`、`Yuanshen/Cpp/Yuanshen/building_yuanshen.md`：
   - `Yuanshen/Cpp/Yuanshen/`(`Yuanshen.dll`)：`YuanshenBuilding`(id `building_yuanshen`，中心lot里自适应贴角的6x6、14层)和空壳`YuanshenScript`(id `script_yuanshen`)，配`Yuanshen/Resource/ys.script`。
@@ -240,6 +240,25 @@ ModTest MyMod.dll --with Basic.dll --with Empty.dll
 4. 编辑器/PIE下主程序直接挂载plugin的`Content`目录，要让`Config`发现这个plugin，`config.json`的`resource_paths`里要有`Forever_Mod/Sample/UE/Sample`(见`Forever_UE/Source/Core/common/config.md`"GetPlugins")。
 
 **手雷用的参数**(目测起点，PIE里调)：`fireballRadius`150、`ringRadius`500、`totalDuration`2.2、`flashIntensity`加大、`smokeRadius`70(默认60/220/1.4/150000/35)。
+
+## mod 的 Actor 自己定显示距离
+
+摆在场景里的 Actor 蓝图按距离生成和销毁，默认距离是主程序定的(建筑装饰跟所在建筑的近处加载 160/320 米，建筑外的 200/230 米)。大东西在这个距离上凭空出现很显眼，让蓝图的**父类选主程序的 `SceneElement`**，就能在类默认值里自己定(单位厘米)：
+
+| `loadDistance` | 效果 |
+|---|---|
+| 0(默认) | 按原来的规则 |
+| 正数 | 相机近到这个距离就加载，远过 `unloadDistance` 销毁 |
+| 负数 | 常驻：世界生成完就加载，不销毁 |
+
+`unloadDistance` 不大于加载距离(包括没填)时取加载距离的 1.15 倍。
+
+- **哪里生效**：摆在建筑装饰(`BuildingMod::AddDecoration`)、园区装饰、绿化区装饰里，或者当树、站牌用时。**房间家具里的不生效**(仍跟楼走)。物品、手持武器、脚本 `spawn_actor` 也不按它流式。
+- **距离从 Actor 原点量**(到相机的直线距离)：大东西要把自身半径算进去，原点在远处、近的一头就在眼前时也要算在范围里。
+- 走远销毁后回来是**新的一个**，状态不保留(要记住的放脚本变量)。常驻的每个实例一直占着开销，只给少量、确实要远看的东西用。
+- 建蓝图要用到父类：迷你工程里的 `Forever` 模块得是带 `SceneElement` 的主工程编出来的(`Scripts/update_forever_binaries.ps1`)，或者像摩天轮那样在主工程编辑器里生成蓝图。
+
+例子：Sample 的摩天轮(`/Sample/Ferris/Actor/BP_FerrisWheel`，`loadDistance`=150000 即 1500 米，当建筑装饰摆出来，见 `Sample/Cpp/Sample/building_ferris.md`)。门蓝图的父类 `DoorElement` 本身继承 `SceneElement`，不过门只认比默认更大的加载距离(见 `Forever_UE/Source/Forever/Framework/ForeverDoorFrameworkComponent.md`)。
 
 ## mod里的树(随风摆)
 

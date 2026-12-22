@@ -1853,6 +1853,18 @@ void UForeverTestSubsystem::BeginAssets()
 	const FVector At = Controller->GetPawn()->GetActorLocation();
 	AssetPropIds.Reset();
 	for (const FModAsset& Asset : { Static, Skeletal, Scene }) AssetPropIds.Add(Props->AddProp(Asset, FTransform(At + FVector(0.f, 0.f, 3000.f + 1000.f * AssetPropIds.Num()))));
+	// 自己定了显示距离的Actor(ASceneElement)：距离是类默认值，没填销毁距离时取加载距离的1.15倍。
+	AssetScenePropIds.Reset();
+	for (UClass* Class : { AForeverTestFarActor::StaticClass(), AForeverTestAlwaysActor::StaticClass(), AForeverTestCloseActor::StaticClass() }) {
+		FModAsset Asset;
+		Asset.kind = EModAssetKind::Actor;
+		Asset.actorClass = Class;
+		AssetScenePropIds.Add(Props->AddProp(Asset, FTransform(At + FVector(0.f, 0.f, 6000.f + 1000.f * AssetScenePropIds.Num()))));
+	}
+	const FSceneElementRange FarRange = ASceneElement::GetRange(AForeverTestFarActor::StaticClass()), CloseRange = ASceneElement::GetRange(AForeverTestCloseActor::StaticClass());
+	Check(FarRange.bCustom && !FarRange.bAlways && FMath::IsNearlyEqual(FarRange.unload, FarRange.load * 1.15f, 1.f) && CloseRange.unload == 50.f
+		&& ASceneElement::GetRange(AForeverTestAlwaysActor::StaticClass()).bAlways && !ASceneElement::GetRange(Scene.actorClass).bCustom && !ASceneElement::GetRange(ADoorElement::StaticClass()).bCustom,
+		TEXT("assets: an actor class carries its own load and unload distance"));
 	AssetItems.Reset();
 	for (const char* Id : { "test_item_skeletal", "test_item_actor" }) {
 		Asset* Item = new Asset(&TestItemFactory(), Id);
@@ -1898,6 +1910,8 @@ void UForeverTestSubsystem::TickAssets()
 		const USkeletalMeshComponent* CowMesh = Cast<USkeletalMeshComponent>(Cow.component.Get());
 		Check(Cast<UStaticMeshComponent>(Mesh.component.Get()) && CowMesh && CowMesh->IsPlaying() && Lamp.actor.IsValid(), TEXT("assets: a static mesh, an animated skeletal mesh and an actor are placed near the camera"));
 		Check(CountSpawnedCows() == 1, TEXT("assets: spawn_actor turns a skeletal mesh into an animated actor"), FString::Printf(TEXT("%d"), CountSpawnedCows()));
+		Check(Props->GetProp(AssetScenePropIds[0]).actor.IsValid() && Props->GetProp(AssetScenePropIds[1]).actor.IsValid() && !Props->GetProp(AssetScenePropIds[2]).actor.IsValid(),
+			TEXT("assets: an actor with its own distance is placed by that distance, not the default one"));
 		AssetsSavedSpawn = Props->spawnDistance;
 		AssetsSavedDespawn = Props->despawnDistance;
 		Props->spawnDistance = Props->despawnDistance = 1.f; // 相当于相机走远
@@ -1907,7 +1921,8 @@ void UForeverTestSubsystem::TickAssets()
 	}
 	case 1:
 		if (Elapsed < 1.5) return;
-		Check(Props->GetSpawnedCount() == 0 && !AssetsLamp.IsValid(), TEXT("assets: placed things are removed when the camera is far"), FString::Printf(TEXT("%d left"), Props->GetSpawnedCount()));
+		Check(Props->GetSpawnedCount() == 2 && !AssetsLamp.IsValid(), TEXT("assets: placed things are removed when the camera is far"), FString::Printf(TEXT("%d left"), Props->GetSpawnedCount()));
+		Check(Props->GetProp(AssetScenePropIds[0]).actor.IsValid() && Props->GetProp(AssetScenePropIds[1]).actor.IsValid(), TEXT("assets: an actor with a larger or permanent distance stays when the default things are removed"));
 		Check(CountSpawnedCows() == 0, TEXT("assets: a spawn_actor mesh obeys its lifetime"));
 		Props->spawnDistance = AssetsSavedSpawn;
 		Props->despawnDistance = AssetsSavedDespawn;
@@ -1915,8 +1930,9 @@ void UForeverTestSubsystem::TickAssets()
 		return;
 	case 2: {
 		if (Elapsed < 1.0) return;
-		Check(Props->GetSpawnedCount() == 3, TEXT("assets: placed things come back when the camera returns"), FString::Printf(TEXT("%d"), Props->GetSpawnedCount()));
+		Check(Props->GetSpawnedCount() == 5, TEXT("assets: placed things come back when the camera returns"), FString::Printf(TEXT("%d"), Props->GetSpawnedCount()));
 		for (int32 Id : AssetPropIds) Props->RemoveProp(Id);
+		for (int32 Id : AssetScenePropIds) Props->RemoveProp(Id);
 		Check(Props->GetSpawnedCount() == 0, TEXT("assets: unregistered things are gone at once"));
 		// 物品此时已经落地3秒多：方块停住、没穿过地板，模型跟着方块。
 		const float Feet = World->GetFirstPlayerController()->GetPawn()->GetActorLocation().Z - 100.f;

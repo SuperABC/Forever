@@ -1,4 +1,5 @@
 #include "ForeverTestSubsystem.h"
+#include "ForeverTestActors.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"

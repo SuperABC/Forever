@@ -352,7 +352,7 @@ def bookshelf(a, x0, x1):
     a.hit(x0, x1, y0, y1 + 0.01, z0, z1)
 
 
-@prop("SM_Landmark_Hall", "sample_static", keep_origin=True, nanite=False)
+@prop("SM_Landmark_Hall", "sample_static", keep_origin=True)
 def landmark_hall(a):
     """钟楼会堂：24×15 的砖石会堂(大厅+侧室)，东北角一座 21 米高的钟楼。"""
     a.cut = 0.8

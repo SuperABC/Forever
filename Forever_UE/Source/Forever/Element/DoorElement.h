@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "GameFramework/Actor.h"
+#include "Element/SceneElement.h"
 
 #include "DoorElement.generated.h"
 
@@ -38,7 +38,7 @@ private:
 //   自己动：重写事件OnOpenProgressChanged，用开合度移动/转动自己加的网格。
 // 门禁判定是Door::CanPass()，这里只负责"谁进触发盒→该不该开→开合度插值"，实现要点见DoorElement.md。
 UCLASS()
-class FOREVER_API ADoorElement : public AActor
+class FOREVER_API ADoorElement : public ASceneElement
 {
 	GENERATED_BODY()
 

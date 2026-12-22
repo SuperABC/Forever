@@ -174,6 +174,7 @@ private:
 	int32 AssetsStep = 0;
 	double AssetsStepStart = 0.0;
 	TArray<int32> AssetPropIds;
+	TArray<int32> AssetScenePropIds; // 自己定了显示距离的三件：远、常驻、近(见ForeverTestActors.h)
 	TArray<Asset*> AssetItems;
 	TWeakObjectPtr<AActor> AssetsLamp;
 	float AssetsSavedSpawn = 0.f, AssetsSavedDespawn = 0.f;

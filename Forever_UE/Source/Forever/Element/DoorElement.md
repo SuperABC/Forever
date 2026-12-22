@@ -3,7 +3,7 @@
 ## 职责
 
 `ADoorElement`：门的基类 Actor(2026-12-20，原来是框架 Actor 上的 `UForeverDoorComponent`)。一扇真正放了门扇的门在场景里的渲染和交互，绑定一个 Core 端 `Door*`，
-由 `UForeverDoorFrameworkComponent` 按玩家距离流式生成/销毁(建筑门/房间门/园区门一视同仁，和建筑 LOD 无关)。负责：按门洞缩放模型、挡板、触发盒、开合度插值、身份判定和门禁、MeetOption 交互选项。
+由 `UForeverDoorFrameworkComponent` 按玩家距离流式生成/销毁(建筑门/房间门/园区门一视同仁，和建筑 LOD 无关)。父类是 `ASceneElement`(见 `SceneElement.md`)。负责：按门洞缩放模型、挡板、触发盒、开合度插值、身份判定和门禁、MeetOption 交互选项。
 
 ## 做一个门蓝图
 
@@ -14,6 +14,8 @@
 
 触发盒、挡板、自动关门、门禁、选项都在基类里，蓝图不用管。**不要用 Event Tick**：门全关后 Actor 停止 Tick。灯别投影，门多的地方会很慢。
 mod 里把蓝图路径填进 `DoorSpec::blueprintPath`；没继承 `DoorElement` 的报一次警告、门洞空着。
+
+想让某种门比默认看得更远(比如很大的城门)，在门蓝图的类默认值里填 `loadDistance`/`unloadDistance`(来自父类 `ASceneElement`)：0=按默认(跟"移动中的市民"的流式距离)，正数=近到这个距离加载，负数=常驻。比默认小的值不生效，见 `Framework/ForeverDoorFrameworkComponent.md`。
 
 ## 关键设计
 
@@ -73,7 +75,8 @@ mod 里把蓝图路径填进 `DoorSpec::blueprintPath`；没继承 `DoorElement`
 
 ## 依赖关系
 
-- 依赖：`Source/Core/map/door.h`（`Door`几何/外观/门禁/交互）、
+- 依赖：`Source/Forever/Element/SceneElement.h`(父类，显示距离)、
+  `Source/Core/map/door.h`（`Door`几何/外观/门禁/交互）、
   `Source/Core/populace/citizen.h`（`Citizen`，身份判定用）、
   `Source/Forever/Element/CitizenElement.h`/`VehicleElement.h`（身份判定）、
   `Source/Forever/Element/DoorAnimInstance.h`（动画实例基类，见`DoorAnimInstance.md`）、

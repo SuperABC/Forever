@@ -32,6 +32,7 @@ void UForeverDoorFrameworkComponent::GenerateDoors(Map* inMap) {
 	entries.Reset();
 	grid.Reset();
 	activeEntries.Reset();
+	customEntries.Reset();
 	if (!map) return;
 
 	const std::vector<Door*>& doors = map->GetAllDoors();
@@ -43,9 +44,15 @@ void UForeverDoorFrameworkComponent::GenerateDoors(Map* inMap) {
 		// Door::GetZ是门洞底边中点，取门高一半作为中心，垂直距离按门洞中心算。
 		entry.location = FVector(door->GetX() * DOOR_WORLD_SCALE, door->GetY() * DOOR_WORLD_SCALE,
 			(door->GetZ() + door->GetHeight() * 0.5f) * DOOR_WORLD_SCALE);
+		// 在加载界面把门蓝图连同网格加载好(有缓存，同一种门只加载一次)；门蓝图自己定了显示距离的单独记。
+		const FSceneElementRange range = ASceneElement::GetRange(LoadDoorClass(*door));
+		entry.bOwnRange = range.bCustom;
+		entry.bAlways = range.bAlways;
+		entry.load = range.load;
+		entry.unload = range.unload;
 		int32 index = entries.Add(entry);
-		grid.FindOrAdd(CellOf(entry.location)).Add(index);
-		LoadDoorClass(*door); // 在加载界面把门蓝图连同网格加载好(有缓存，同一种门只加载一次)
+		if (entry.bOwnRange) customEntries.Add(index);
+		else grid.FindOrAdd(CellOf(entry.location)).Add(index);
 	}
 }
 
@@ -105,7 +112,10 @@ void UForeverDoorFrameworkComponent::TickComponent(float DeltaTime, ELevelTick T
 		FDoorEntry& entry = entries[*it];
 		if (!entry.element.IsValid()) { it.RemoveCurrent(); continue; }
 		if (despawned >= FMath::Max(1, maxDespawnsPerFrame)) break;
-		if (UForeverPopulaceFrameworkComponent::StreamingDistanceBetween(playerLoc, entry.location) > despawnLimit) {
+		if (entry.bAlways) continue;
+		// 自己定了距离的门：不小于默认距离才用自己的(门要比走过来的市民先出现)。
+		const float entryDespawn = (entry.bOwnRange && entry.load > spawnLimit) ? entry.unload : despawnLimit;
+		if (UForeverPopulaceFrameworkComponent::StreamingDistanceBetween(playerLoc, entry.location) > entryDespawn) {
 			DespawnDoor(entry);
 			it.RemoveCurrent();
 			despawned++;
@@ -126,6 +136,12 @@ void UForeverDoorFrameworkComponent::TickComponent(float DeltaTime, ELevelTick T
 				if (dist < spawnLimit) spawnCandidates.Emplace(dist, index);
 			}
 		}
+	}
+	for (int32 index : customEntries) {
+		const FDoorEntry& entry = entries[index];
+		if (activeEntries.Contains(index) || entry.bBroken) continue;
+		const float dist = UForeverPopulaceFrameworkComponent::StreamingDistanceBetween(playerLoc, entry.location);
+		if (entry.bAlways || dist < FMath::Max(entry.load, spawnLimit)) spawnCandidates.Emplace(dist, index);
 	}
 	if (spawnCandidates.IsEmpty()) return;
 	spawnCandidates.Sort([](const TPair<float, int32>& a, const TPair<float, int32>& b) { return a.Key < b.Key; });

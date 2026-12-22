@@ -9,6 +9,7 @@
 #include "common/mod.h"
 #include "script_sample.h"
 #include "building_church.h"
+#include "building_ferris.h"
 #include "component_church.h"
 #include "room_church_hall.h"
 #include "room_church_office.h"
@@ -31,6 +32,8 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ ChurchComponent::GetId(), {} },
 		{ ChurchHallRoom::GetId(), {} },
 		{ ChurchOfficeRoom::GetId(), {} },
+		// 摩天轮：没有房间，整座是插件里的一个Actor蓝图。
+		{ FerrisBuilding::GetId(), {} },
 		{ TankVehicle::GetId(), {} },
 		// 火箭筒(2026-12-11从Basic搬来，验证外部武器mod)：武器换弹要用弹药资产；肩上的武器资产激活时装备这把武器。
 		{ RpgWeapon::GetId(), { RpgAmmoAsset::GetId() } },
@@ -42,7 +45,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 }
 
 extern "C" __declspec(dllexport) void* GetModBuildings() {
-	static std::vector<std::string> mods = { ChurchBuilding::GetId() };
+	static std::vector<std::string> mods = { ChurchBuilding::GetId(), FerrisBuilding::GetId() };
 	return (void*)&mods;
 }
 
@@ -52,6 +55,11 @@ extern "C" __declspec(dllexport) void RegisterModBuildings(BuildingFactory* fact
 		[](BuildingMod* building) { delete building; },
 		&ChurchBuilding::RandomAcreage, &ChurchBuilding::GetAcreageMin,
 		&ChurchBuilding::GetAcreageMax, &ChurchBuilding::GetPower, &ChurchBuilding::Assign);
+	factory->RegisterBuilding(FerrisBuilding::GetId(),
+		[](const std::string&) -> BuildingMod* { return new FerrisBuilding(); },
+		[](BuildingMod* building) { delete building; },
+		&FerrisBuilding::RandomAcreage, &FerrisBuilding::GetAcreageMin,
+		&FerrisBuilding::GetAcreageMax, &FerrisBuilding::GetPower, &FerrisBuilding::Assign);
 }
 
 extern "C" __declspec(dllexport) void FinishModBuildings(BuildingFactory* factory) {

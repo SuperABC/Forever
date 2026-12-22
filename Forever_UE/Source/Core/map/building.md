@@ -22,7 +22,7 @@
   `BuildingLayoutLibrary::InversePoint(spec.position, face)`(和.layout模板同一个函数，face=-1按
   `FACE_NORTH`原样处理)得到楼体局部点，`LocalToWorld`转世界坐标；yaw=`GetRotation()`+朝向偏移
   (face0=270°/face1=90°/face2=0/face3=180°，和InversePoint的点映射是同一个旋转)+`spec.yaw`。
-  所以模型和楼层布局一样跟着建筑朝向转。UE层只在近处LOD生成，见`BuildingElement.md`。
+  所以模型和楼层布局一样跟着建筑朝向转。UE层默认只在近处LOD生成(标了`outdoor`的静态网格常驻，自己定了显示距离的Actor按自己的距离)，见`BuildingElement.md`。
 - **允许0层建筑**——`Layout()`里`layers = max(0, mod->layers)`。
   `basements`和`layers`都为0时整栋没有任何`Floor`，`GetFloor(level)`恒返回nullptr，导航/门/
   hatch转发这些按`floors`或`mod->floors`遍历的循环自然什么都不做。给只有植被、

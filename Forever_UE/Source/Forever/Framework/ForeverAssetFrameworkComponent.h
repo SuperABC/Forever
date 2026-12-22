@@ -44,12 +44,9 @@ public:
 	//   - 房间家具和固定物品的网格：走建筑组件的ResolveMesh，进它的缓存，近处LOD建家具ISM时直接命中。
 	void WarmUpAssets();
 
-	// 可移动物品的流式距离(地图单位，1=10米)：玩家到物品的水平距离小于assetSpawnDistance就生成实体，大于assetDespawnDistance
-	// 就把位置写回Core再销毁实体。固定物品不走这个：显示跟房间家具一起建，弹选项的实体只在玩家进了它所在的房间时才有。
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Asset|Streaming")
-	float assetSpawnDistance = 4.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Asset|Streaming")
-	float assetDespawnDistance = 8.f;
+	// 可移动物品的流式距离在AAssetElement的类默认值里(ASceneElement::loadDistance/unloadDistance)：玩家到物品的水平距离
+	// 近过加载距离就生成实体，远过销毁距离就把位置写回Core再销毁实体。固定物品不走这个：显示跟房间家具一起建，
+	// 弹选项的实体只在玩家进了它所在的房间时才有。
 	// 可移动物品每帧最多生成+销毁这么多个，剩下的下一帧接着做(从上次停下的地方往后扫)。
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Asset|Streaming")
 	int32 maxAssetOpsPerTick = 4;

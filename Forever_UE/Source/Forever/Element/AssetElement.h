@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "Element/SceneElement.h"
 #include <string>
 
 #include "Element/ModProp.h"
@@ -21,7 +21,7 @@ class Asset;
 //   固定物品(Asset::IsFixture()，没有AssetMod)：显示和阻挡跟房间家具一起由ABuildingElement建(ISM)，这个Actor只剩
 //   弹选项的触发盒(网格隐藏、不碰撞)，玩家进了这件物品所在的房间才生成。
 UCLASS()
-class FOREVER_API AAssetElement : public AActor
+class FOREVER_API AAssetElement : public ASceneElement
 {
 	GENERATED_BODY()
 

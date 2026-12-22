@@ -9,6 +9,7 @@
 
 #include "Framework/ForeverBuildingFrameworkComponent.h"
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/ForeverPropFrameworkComponent.h"
 #include "Framework/ForeverRoomLightFrameworkComponent.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Player/ForeverPlayerController.h"
@@ -244,6 +245,8 @@ void ABuildingElement::Init(Building* inBuilding, UForeverBuildingFrameworkCompo
 	nearComponentsByFloor.SetNum(nearFloorCount);
 	nearFurnitureCollisionByFloor.SetNum(nearFloorCount);
 
+	RegisterSceneProps();
+
 	// 名字快照在这里烘焙好，Overlap回调绝不解引用building——和EndPlay处理同一套安全原则。
 	buildingNameOnly = building->GetName();
 	zoneNameOnly = building->GetParentZone() ? building->GetParentZone()->GetName() : std::string();
@@ -270,6 +273,11 @@ void ABuildingElement::EndPlay(const EEndPlayReason::Type EndPlayReason) {
 		if (found && found->Get() == this) elementsByBuilding.Remove(building);
 	}
 	building = nullptr;
+	if (framework.IsValid() && !scenePropIds.IsEmpty()) {
+		const AForeverFrameworkActor* actor = Cast<AForeverFrameworkActor>(framework->GetOwner());
+		if (UForeverPropFrameworkComponent* props = actor ? actor->GetPropFramework() : nullptr) for (int32 id : scenePropIds) props->RemoveProp(id);
+	}
+	scenePropIds.Empty();
 	// ElevatorCabin*/ElevatorFront*随Map一起失效——Overlap/Refresh回调都先判building。
 	for (FElevatorCabin& cabin : cabins) cabin.cabin = nullptr;
 	for (FElevatorFront& front : fronts) front.front = nullptr;
@@ -1406,17 +1414,37 @@ void ABuildingElement::EnqueueFurnitureCollision(bool build) {
 	framework->NotifyLodTransitionStarted();
 }
 
+FTransform ABuildingElement::DecorationTransform(const DecorationInstance& decoration) {
+	// 世界摆位Core已经按建筑朝向换算好；Z和楼层同一个地面基准(BUILDING_HEIGHT_EPSILON)。
+	// 缩放是资产原尺寸的倍数，不像楼梯那样按单位立方体拟合(SpawnMesh的约定不适用)。
+	return FTransform(FRotator(decoration.pitch, FMath::RadiansToDegrees(decoration.yaw), decoration.roll),
+		FVector(decoration.x * BUILDING_WORLD_SCALE, decoration.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + decoration.z * BUILDING_WORLD_SCALE),
+		FVector(decoration.scaleX, decoration.scaleY, decoration.scaleZ));
+}
+
+// 装饰里的Actor是不是自己定了显示距离(继承ASceneElement并填了loadDistance)：是的话不跟这栋楼的近处LOD。
+static bool HasOwnRange(const FModAsset& asset) {
+	return asset.kind == EModAssetKind::Actor && ASceneElement::GetRange(asset.actorClass).bCustom;
+}
+
+void ABuildingElement::RegisterSceneProps() {
+	if (!building || !framework.IsValid()) return;
+	const AForeverFrameworkActor* actor = Cast<AForeverFrameworkActor>(framework->GetOwner());
+	UForeverPropFrameworkComponent* props = actor ? actor->GetPropFramework() : nullptr;
+	if (!props) return;
+	for (const DecorationInstance& decoration : building->GetDecorations()) {
+		const FModAsset asset = framework->ResolveAsset(decoration.assetPath, decoration.animPath);
+		if (HasOwnRange(asset)) scenePropIds.Add(props->AddProp(asset, DecorationTransform(decoration)));
+	}
+}
+
 void ABuildingElement::BuildDecorations() {
 	if (!building || !framework.IsValid()) return;
 	for (const DecorationInstance& decoration : building->GetDecorations()) {
 		const FModAsset asset = framework->ResolveAsset(decoration.assetPath, decoration.animPath);
 		if (decoration.outdoor && asset.IsStaticMesh()) continue; // 室外常驻的跟外壳一起建，见BuildOpenAirFurniture
-		// 世界摆位Core已经按建筑朝向换算好；Z和楼层同一个地面基准(BUILDING_HEIGHT_EPSILON)。
-		// 缩放是资产原尺寸的倍数，不像楼梯那样按单位立方体拟合(SpawnMesh的约定不适用)。
-		const FTransform worldTransform(FRotator(decoration.pitch, FMath::RadiansToDegrees(decoration.yaw), decoration.roll),
-			FVector(decoration.x * BUILDING_WORLD_SCALE, decoration.y * BUILDING_WORLD_SCALE, BUILDING_HEIGHT_EPSILON + decoration.z * BUILDING_WORLD_SCALE),
-			FVector(decoration.scaleX, decoration.scaleY, decoration.scaleZ));
-		nearProps.Add(ModProp::Place(this, elementRoot, asset, worldTransform));
+		if (HasOwnRange(asset)) continue;                          // 自己定了距离的Actor归摆件组件，见RegisterSceneProps
+		nearProps.Add(ModProp::Place(this, elementRoot, asset, DecorationTransform(decoration)));
 	}
 }
 
