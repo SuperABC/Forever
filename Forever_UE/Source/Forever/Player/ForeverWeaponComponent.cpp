@@ -9,6 +9,7 @@
 #include "Element/CitizenElement.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
+#include "Framework/ForeverSplashFrameworkComponent.h"
 #include "Framework/ForeverWindowFrameworkComponent.h"
 #include "Framework/ForeverPopulaceFrameworkComponent.h"
 #include "Player/ForeverPlayerController.h"
@@ -408,6 +409,10 @@ void UForeverWeaponComponent::FireHitscan(AForeverCharacter* character) {
 		for (const auto& impact : impacts) {
 			if (const UPrimitiveComponent* component = impact.Get<0>().Get()) windows->BreakWindowAt(component, impact.Get<1>(), impact.Get<2>());
 		}
+	}
+	// 子弹穿过水面：水面没有碰撞，射线打不到它，由水花组件沿这条线另算交点(起一个小圈、溅一股水)。同样只算Hitscan。
+	if (UForeverSplashFrameworkComponent* splash = framework && currentWeapon->GetFireMode() == FireMode::Hitscan ? framework->GetSplashFramework() : nullptr) {
+		for (const FWeaponFireInfo& info : shots) splash->NotifyShot(start, info.hit);
 	}
 	if (!story) return;
 

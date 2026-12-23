@@ -16,8 +16,6 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "InputActionValue.h"
 #include "Kismet/GameplayStatics.h"
-#include "NiagaraFunctionLibrary.h"
-#include "NiagaraSystem.h"
 #include "UObject/ConstructorHelpers.h"
 
 #include "map/map.h"
@@ -46,10 +44,6 @@ ABoatElement::ABoatElement()
 	// 追尾视角：弹簧臂跟鼠标环视(同车)，船大，臂长拉远。
 	cameraBoom->TargetArmLength = 1800.f;
 	cameraBoom->SetRelativeLocation(FVector(0.f, 0.f, 300.f));
-
-	// 船尾水花的两个一次性粒子系统(蓝图里可换)。只记路径，BeginPlay再加载(见头文件)；/Game/Asset整个目录总会被cook(DefaultGame.ini)。
-	wakeFoamSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Asset/Effects/Vehicle/NS_BoatFoam.NS_BoatFoam")));
-	wakeSpraySystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Asset/Effects/Vehicle/NS_BoatSpray.NS_BoatSpray")));
 }
 
 void ABoatElement::BeginPlay()
@@ -58,9 +52,6 @@ void ABoatElement::BeginPlay()
 
 	BuildAutoPoints();
 	if (carMesh) UE_LOG(LogTemp, Log, TEXT("Boat mass: %s = %.0f kg (displacementMassKg=%.0f, 0=取当前质量)"), *GetName(), carMesh->GetMass(), displacementMassKg);
-
-	loadedWakeFoam = wakeFoamSystem.IsNull() ? nullptr : wakeFoamSystem.LoadSynchronous();
-	loadedWakeSpray = wakeSpraySystem.IsNull() ? nullptr : wakeSpraySystem.LoadSynchronous();
 
 	// Chaos轮式载具对船没用(没有轮子)，关掉它的Tick省掉每帧开销。
 	if (vehicleMovement) vehicleMovement->SetComponentTickEnabled(false);
@@ -230,40 +221,8 @@ void ABoatElement::Tick(float DeltaTime)
 	}
 	carMesh->AddTorqueInRadians(angularAccel, NAME_None, true);
 
-	UpdateWake(DeltaTime, transform, velocity, time, propellerWet);
 	UpdateHud(velocity.Size());
 	CORE_GUARD_END
-}
-
-void ABoatElement::UpdateWake(float deltaTime, const FTransform& transform, const FVector& velocity, double time, float propellerWet)
-{
-	// 每开过wakeXxxSpacing就在船尾水面放一团一次性的水花。放下后不跟船走：轻量发射器的粒子只能跟着自己的组件，
-	// 一个挂在船上的组件拖不出尾迹，所以一团一个组件、留在原地(引擎的组件池回收，自己放完自己释放)。
-	// 朝向只取船的偏航：两个系统的喷射方向在资产里是"往船尾后上方"。
-	const float speed = velocity.Size();
-	const FVector sourceWorld = transform.TransformPosition(activeThrustPoint + wakeOffset);
-	float depth = 0.f, surfaceZ = 0.f;
-	const bool bOnWater = propellerWet > 0.f && SamplePoint(sourceWorld, time, depth, surfaceZ);
-	const FRotator heading(0.f, transform.Rotator().Yaw, 0.f);
-	const FVector right = transform.GetUnitAxis(EAxis::Y);
-	const float travelled = speed * deltaTime;
-	auto emit = [&](UNiagaraSystem* system, float minSpeed, float spacing, float& distance) {
-		if (!system || !bOnWater || speed <= minSpeed) {
-			distance = 0.f;
-			return;
-		}
-		distance += travelled;
-		// 一帧最多放3团：卡顿的一帧不至于一下子冒出一大串。
-		for (int32 count = 0; distance >= FMath::Max(spacing, 10.f) && count < 3; count++) {
-			distance -= FMath::Max(spacing, 10.f);
-			const FVector location(sourceWorld.X, sourceWorld.Y, surfaceZ);
-			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, system, location + right * FMath::FRandRange(-wakeSpread, wakeSpread),
-				heading, FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
-		}
-		distance = FMath::Min(distance, FMath::Max(spacing, 10.f));
-	};
-	emit(loadedWakeFoam, wakeMinSpeed, wakeFoamSpacing, wakeFoamDistance);
-	emit(loadedWakeSpray, wakeSpraySpeed, wakeSpraySpacing, wakeSprayDistance);
 }
 
 void ABoatElement::UpdateHud(float speedCmPerSec)

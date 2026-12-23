@@ -7,10 +7,10 @@
 
 class Map;
 class AForeverFrameworkActor;
-class UNiagaraSystem;
 
 // 可驾驶的船：停在港口船位里、玩家可以上去开。继承AVehicleElement复用骨骼网格/选项/上下船/位置写回Core的链路，
-// 没有轮子(Chaos轮式载具组件留着但WheelSetups清空)，浮力/推进/转向/阻力每帧手写，船尾水花是两个Niagara系统(白沫+喷溅)，详见BoatElement.md。
+// 没有轮子(Chaos轮式载具组件留着但WheelSetups清空)，浮力/推进/转向/阻力每帧手写，详见BoatElement.md。
+// 尾迹、白沫和水花不在这里：所有碰水的载具统一由UForeverSplashFrameworkComponent处理。
 // 操控：W前进、S后退、A/D转向(停着转不了，越快转得越快)，鼠标环视，Q下船。
 // 约定：骨骼网格船头朝+X，原点在船体中心附近。
 UCLASS(Blueprintable)
@@ -126,36 +126,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Boat|Steer")
 	float yawResponse = 2.f;
 
-	// ---- 船尾水花(两个一次性Niagara系统，资产由Tools/Internal/make_boat_wake.py生成) ----
-	// 船每开过一段距离，就在船尾水面放一团(放下后留在原地，开过去身后是一道，越快越密)。
-
-	// 水花发射口相对推力点的偏移(船体局部坐标，cm)；高度不用管，每帧贴到那里的水面上。
-	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	FVector wakeOffset = FVector(-150.f, 0.f, 0.f);
-
-	// 白沫：速度(cm/s)超过wakeMinSpeed就有；喷溅：超过wakeSpraySpeed才有。螺旋桨出水(船跳起来)时都停。
-	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	float wakeMinSpeed = 150.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	float wakeSpraySpeed = 600.f;
-
-	// 每开过多远(cm)放一团白沫/喷溅。越小越密，同时存在的粒子系统越多。
-	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	float wakeFoamSpacing = 120.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	float wakeSpraySpacing = 150.f;
-
-	// 每团在船尾左右随机错开的范围(cm，±)，水花不至于排成一条线。
-	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	float wakeSpread = 70.f;
-
-	// 两个粒子系统。默认是/Game/Asset/Effects/Vehicle/NS_BoatFoam、NS_BoatSpray，换别的船可以填自己的；留空=不出这一种。
-	// 软引用、BeginPlay时才加载：打包版里引擎初始化阶段(构造类默认对象时)加载轻量Niagara系统会崩(2026-12-10 实测)。
-	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	TSoftObjectPtr<UNiagaraSystem> wakeFoamSystem;
-	UPROPERTY(EditDefaultsOnly, Category = "Boat|Wake")
-	TSoftObjectPtr<UNiagaraSystem> wakeSpraySystem;
-
 private:
 
 	// 按包围盒生成自动浮点/推力点(BeginPlay里floatPoints为空、没有自定义推力点时)。
@@ -163,8 +133,6 @@ private:
 
 	// 一个浮点(世界坐标)的当前入水深度：水面-点高度，没水格子返回false。surfaceZ输出水面高度。
 	bool SamplePoint(const FVector& world, double time, float& outDepth, float& outSurfaceZ);
-
-	void UpdateWake(float deltaTime, const FTransform& transform, const FVector& velocity, double time, float propellerWet);
 
 	void UpdateHud(float speedCmPerSec);
 
@@ -177,12 +145,4 @@ private:
 	FVector activeThrustPoint = FVector::ZeroVector;
 
 	bool bWarnedNotSimulating = false;
-
-	// 船尾水花：BeginPlay加载好的两个粒子系统、上一团放下之后又开过的距离(cm)。
-	UPROPERTY()
-	TObjectPtr<UNiagaraSystem> loadedWakeFoam;
-	UPROPERTY()
-	TObjectPtr<UNiagaraSystem> loadedWakeSpray;
-	float wakeFoamDistance = 0.f;
-	float wakeSprayDistance = 0.f;
 };

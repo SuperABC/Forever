@@ -475,6 +475,95 @@ def thunder_far_2():
     return thunder(5000.0, 20261226, 11.0)
 
 
+# ---------------------------------------------------------------------------------------------
+# Water: things hitting the water surface (UForeverSplashFrameworkComponent). One-shot, mono, their own random generator.
+# The recipe is the same for every size, only the proportions change: a low thump as the body goes in, a burst of
+# broadband noise (the sheet of water thrown up), bubbles (short sines whose pitch rises as the bubble shrinks) and
+# a shower of droplets falling back afterwards.
+# ---------------------------------------------------------------------------------------------
+water_rng = np.random.default_rng(20261227)
+
+
+def water_noise(duration):
+    return water_rng.standard_normal(int(duration * SR))
+
+
+def water_bubbles(out, count, start, spread, f_low, f_high, gain):
+    """Bubble pops: sine chirps rising about 40 percent in pitch, 15-60 ms long, scattered after `start`."""
+    for _ in range(count):
+        at = start + water_rng.random() ** 1.5 * spread
+        f0 = f_low * (f_high / f_low) ** water_rng.random()
+        dur = 0.015 + water_rng.random() * 0.045
+        t = t_axis(dur)
+        freq = f0 * (1.0 + 0.4 * t / dur)
+        pop = np.sin(2 * np.pi * np.cumsum(freq) / SR) * decay(dur, dur * 0.35, 0.001)
+        mix_at(out, pop, at, gain * (0.4 + 0.6 * water_rng.random()))
+
+
+def water_drops(out, count, start, spread, gain):
+    """Droplets falling back onto the surface: tiny bright noise ticks, sparser and quieter towards the end."""
+    for _ in range(count):
+        at = start + water_rng.random() ** 1.3 * spread
+        dur = 0.004 + water_rng.random() * 0.012
+        tick = fft_filter(water_noise(dur + 0.002), low=2500 + water_rng.random() * 4000)[:int(dur * SR)] * decay(dur, dur * 0.3, 0.0003)
+        mix_at(out, tick, at, gain * (0.3 + 0.7 * water_rng.random()) * np.exp(-(at - start) / max(spread * 0.6, 1e-3)))
+
+
+def water_entry(length, thump_f0, thump_f1, thump_gain, burst_tau, burst_low, burst_high, wash_gain, bubbles, drops):
+    out = np.zeros(int(length * SR))
+    if thump_gain > 0:
+        mix_at(out, sweep(min(0.5, length), thump_f0, thump_f1, burst_tau * 1.2), 0, thump_gain)
+    burst = min(length, burst_tau * 7)
+    mix_at(out, fft_filter(water_noise(burst), low=burst_low, high=burst_high) * decay(burst, burst_tau, 0.003), 0, 1.0)
+    if wash_gain > 0:   # the water surging back in: a slower, duller swell after the hit
+        wash = min(length, burst_tau * 12)
+        t = t_axis(wash)
+        swell = np.sin(np.pi * np.minimum(t / (burst_tau * 3), 1.0)) * np.exp(-np.maximum(t - burst_tau * 3, 0) / (burst_tau * 3))
+        mix_at(out, fft_filter(water_noise(wash), low=150, high=1800) * swell, burst_tau * 0.5, wash_gain)
+    water_bubbles(out, bubbles, 0.01, burst_tau * 4, 350, 1400, 0.25)
+    water_drops(out, drops, burst_tau * 1.5, max(length - burst_tau * 3, 0.05), 0.35)
+    return out
+
+
+def water_wade(variant):
+    """A leg pushing through shallow water: a soft slosh, a couple of bubbles, hardly any droplets."""
+    return water_entry(0.5, 0, 0, 0.0, 0.045 + 0.01 * variant, 250, 3000 + 400 * variant, 0.5, 3 + variant, 6)
+
+
+def water_small(variant):
+    """Something small dropping in: a plop with a clear bubble and a little spray."""
+    out = water_entry(0.7, 260, 120, 0.25, 0.035, 500, 7000, 0.2, 4, 14)
+    water_bubbles(out, 1, 0.004, 0.004, 520 + 160 * variant, 640 + 160 * variant, 0.9)   # the plop itself
+    return out
+
+
+def water_bullet(variant):
+    """A bullet: a very short sharp slap and a thin jet of spray."""
+    out = np.zeros(int(0.4 * SR))
+    mix_at(out, fft_filter(water_noise(0.03), low=1800) * decay(0.03, 0.004, 0.0002), 0, 1.0)
+    mix_at(out, fft_filter(water_noise(0.25), low=2500 + 500 * variant, high=11000) * decay(0.25, 0.04, 0.002), 0.003, 0.5)
+    water_bubbles(out, 2, 0.005, 0.03, 900, 1800, 0.35)
+    water_drops(out, 8, 0.06, 0.3, 0.3)
+    return out
+
+
+def water_medium(variant):
+    """A person jumping in."""
+    return water_entry(1.4, 150, 55, 0.7, 0.09 + 0.015 * variant, 200, 6500, 0.6, 12, 45)
+
+
+def water_large(variant):
+    """A car going in: deep thump, a long roar of thrown water, the surge closing over it, spray raining back."""
+    return water_entry(2.6, 95, 38, 1.0, 0.17 + 0.02 * variant, 120, 5500, 0.9, 22, 110)
+
+
+def water_blast():
+    """An explosion at the surface: a muffled boom, then a column of water collapsing back."""
+    out = water_entry(3.4, 70, 26, 1.4, 0.24, 90, 4500, 1.1, 30, 170)
+    mix_at(out, fft_filter(water_noise(0.05), low=900) * decay(0.05, 0.008, 0.0003), 0, 0.5)   # the crack of the charge
+    return reverb(out, 0.6, 0.15, 0.2)
+
+
 LOOPS = {"rocket_flight", "weather_rain_light", "weather_rain_heavy", "weather_wind", "weather_snow"}
 
 SOUNDS = {
@@ -501,6 +590,19 @@ SOUNDS = {
     "thunder_near_2": thunder_near_2,
     "thunder_far_1": thunder_far_1,
     "thunder_far_2": thunder_far_2,
+    # 入水声：一次性的单声道，用自己的随机数发生器(water_rng)。趟水脚步 3 条、小水花 2 条、子弹入水 2 条、人跳水 2 条、车落水 2 条、水面爆炸 1 条。
+    "water_wade_1": lambda: water_wade(0),
+    "water_wade_2": lambda: water_wade(1),
+    "water_wade_3": lambda: water_wade(2),
+    "water_splash_small_1": lambda: water_small(0),
+    "water_splash_small_2": lambda: water_small(1),
+    "water_bullet_1": lambda: water_bullet(0),
+    "water_bullet_2": lambda: water_bullet(1),
+    "water_splash_medium_1": lambda: water_medium(0),
+    "water_splash_medium_2": lambda: water_medium(1),
+    "water_splash_large_1": lambda: water_large(0),
+    "water_splash_large_2": lambda: water_large(1),
+    "water_blast_1": water_blast,
 }
 
 

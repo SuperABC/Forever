@@ -10,7 +10,9 @@
 #include "ForeverWaterFrameworkComponent.generated.h"
 
 class UProceduralMeshComponent;
+class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UTexture;
 class UMaterialParameterCollection;
 class Map;
 
@@ -80,6 +82,9 @@ public:
 	// 现在下雨的强度(0~1)，天气组件每帧给：写进MPC_Water的WaterRain，水面材质按它画雨点的涟漪。
 	void SetRain(float intensity) { rain = intensity; }
 
+	// 交互波纹的状态图集(UForeverRippleFrameworkComponent每帧来回写两张，这里指向最新的那张)：设到水面网格的材质实例上。
+	void SetRippleTexture(UTexture* texture);
+
 	// 相机整个在水面以下(浪谷也没过它)。天气组件用：这时不画雨雪——它们是半透明的，会直接画在水面前面，看着像悬在水里。
 	bool IsCameraSubmerged() const { return bCameraSubmerged; }
 
@@ -103,6 +108,13 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> surfaceMaterial;
+
+	// 水面网格实际用的是surfaceMaterial的一个动态实例：交互波纹的贴图每帧要换。
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> surfaceInstance;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture> rippleTexture;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialParameterCollection> waterCollection;

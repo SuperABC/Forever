@@ -3,7 +3,7 @@
 ## 职责
 
 `AForeverFrameworkActor`是场景里唯一的Framework入口Actor：持有Core的8个顶层域对象(`Map`/`Populace`/`Society`/`Polit`/`Industry`/`Traffic`/`Story`/`Player`)，
-按域划分的`UForeverFrameworkComponent`子类(Asset/Building/Populace/Roadnet/Room/Sky/Story/Terrain/Traffic/Vegetation/Lamp/Weather/Trail/Zone等，
+按域划分的`UForeverFrameworkComponent`子类(Asset/Building/Populace/Roadnet/Room/Sky/Story/Terrain/Traffic/Vegetation/Lamp/Weather/Trail/Ripple/Splash/Zone等，
 前面几个见`ForeverFrameworkComponent.md`对照表)，负责**分阶段生成世界**、**每帧Tick编排**和**Change分发**。`Map`不属于任何单一域组件，
 是Terrain/Zone/Building/Roadnet等共同读写的公共数据，所以放在Actor层面持有。没有"Global"域组件——串联各域的编排逻辑就落在这个Actor自己身上。
 

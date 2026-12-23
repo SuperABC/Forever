@@ -37,7 +37,8 @@
   - **操控**：游泳时前进方向只在水平面内；潜水时带视角俯仰(低头下潜)，空格=上浮(游泳状态空格无效)。Shift冲刺=快速游泳(`swimSpeedMultiplier`0.7×`swimSprintMultiplier`2.5×`walkSpeed`)。游泳/潜水时`bOrientRotationToMovement`关掉，偏航由`UpdateSwimBody`自己转(引擎Flying模式会让胶囊体跟加速度俯仰)。
   - **身体俯仰**：胶囊体始终竖直，只转网格(绕胶囊中心)。潜水时俯仰=镜头俯仰×`diveBodyPitchFollow`(0.6)，按住空格上浮再加`diveRiseBodyPitch`(35度)，`FInterpTo`平滑；不是等于镜头方向，也不是全程平的。
   - **给动画蓝图的变量**(蓝图里Cast成`AForeverCharacter`)：`bIsSwimming`(游泳或潜水都为真)、`bIsDiving`(仅潜水)、`bIsSwimMoving`(游泳/潜水且有移动输入，动画蓝图可用它在游动/踩水间切)、`bIsUnderwater`(头部——`head`socket，没有则胶囊顶——低于水面)、`bIsFastSwimming`；速度从移动组件的`Velocity`取。游泳动画(Mixamo重定向的`Swimming`/`Treading_Water`，流程见`Tools/Internal/MixamoRetarget/README.md`)本身带趴姿，胶囊体保持竖直、不旋转网格；中心高度对不上就调`swimFloatOffset`。
-  - **未做**：氧气/溺水、水下相机碰撞和后处理(雾/色调/焦散)、水花粒子和音效。
+  - 涉水、游泳、跳水时水面的波纹、溅起的水花和入水声不在角色里做：碰水组件按位置统一判断(所有市民都有)，见`Framework/ForeverSplashFrameworkComponent.md`。
+  - **未做**：氧气/溺水、水下相机碰撞和后处理(雾/色调/焦散)。
 - 蹲下(C键)和挥拳(左键)未实现:蹲姿需要在AnimGraph加`Blend Poses by bool`才能平滑过渡,效果不理想,已放弃。
 
 ### 身体(2026-12-22)

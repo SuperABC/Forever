@@ -211,7 +211,7 @@ def recompile_and_save(mat, path):
 # ---------------------------------------------------------------------------------------------
 MPC_SCALARS = [
     "WaterTime",       # 世界时间(秒)
-    "WaterBaseLevel",  # 相机所在格的水位(厘米，平的，不含角点插值)；所在格没水时是-1e9。船尾浪花材质M_BoatWake用
+    "WaterBaseLevel",  # 相机所在格的水位(厘米，平的，不含角点插值)；所在格没水时是-1e9。水花粒子材质M_WaterSplash用
     "WaveAmplitude",   # 浪幅(厘米)
     "WaterRain",       # 现在下雨的强度(0~1)，水面上的雨点涟漪用；天气组件经水面组件的 SetRain 给
 ]
@@ -224,13 +224,19 @@ MPC_VECTORS = [
     "WaterScatter",           # 水体散射的颜色(反照率)
     "WaterAbsorption",        # 每厘米的吸收(RGB)
     "WaterFog",               # x=每厘米的雾浓度 y=相机每深1厘米亮度的衰减 z=朝上看/朝下看的明暗差
+    # 水面交互波纹(UForeverRippleFrameworkComponent)：四级状态贴图，第n级盖的边长是第0级的2^n倍。
+    "WaterRipple",            # x=第0级覆盖的边长(厘米) y=每级边上的像素数 z=在不在算(0=现在没有波纹，材质里整个跳过) w=不用
+    "WaterRippleCenter0",     # xy=第0~3级窗口中心的世界坐标(厘米)，z=这一级在不在算。各级在自己的窗口边上淡出
+    "WaterRippleCenter1",
+    "WaterRippleCenter2",
+    "WaterRippleCenter3",
 ]
 
 
 def build_mpc():
     mpc = get_or_create("MPC_Water", unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     # 材质是按参数的内部编号(GUID)引用参数集里的参数的，不是按名字：已有的参数必须原样留着(连同编号)，只追加新的、去掉不要的。
-    # 整个列表重建会让所有引用它的材质(包括本脚本管不到的，比如船尾浪花M_BoatWake)报"CollectionParameter has invalid parameter"。
+    # 整个列表重建会让所有引用它的材质(包括本脚本管不到的，比如水花粒子的M_WaterSplash)报"CollectionParameter has invalid parameter"。
     old_scalars = {str(p.get_editor_property("parameter_name")): p for p in mpc.get_editor_property("scalar_parameters")}
     scalars = []
     for pname in MPC_SCALARS:
@@ -254,6 +260,205 @@ def build_mpc():
     unreal.EditorAssetLibrary.save_asset("%s/MPC_Water" % PACKAGE_DIR)
     warn("saved MPC_Water")
     return mpc
+
+
+# ---------------------------------------------------------------------------------------------
+# 水面交互波纹(Source/Forever/Framework/ForeverRippleFrameworkComponent)
+#   状态图集(C++ 运行时建两张，来回写)：2x2 个格子，一格一级(R=高度厘米 G=速度厘米/秒，B 不用)，每级自己按世界坐标回绕。
+#   M_WaterRippleStep    推进一步：整张图集画一遍，读上一张、写下一张；四级的参数各给各的，按像素在哪个格子里挑
+#   M_WaterRippleStamp   往状态里加一个扰动(加法混合)，C++ 在画布上按三角形画，每个扰动的参数放在顶点色的 4 个字节里
+# 第 n 级盖的边长是第 0 级的 2^n 倍，各级用自己的波速各算各的，水面材质把四级加起来(不是选最细的一级)。
+# 水面材质通过贴图参数 RippleAtlas 读"最新的那一张"，水面组件给水面网格用的材质实例每帧换(默认是一张黑图=没有波纹)。
+# 开销主要在渲染线程：往一张贴图里画一块有约 0.15 毫秒的固定开销。所以四级挤在一张图集里、共用一个材质、每帧只算一步
+# (2026-12-23 实测：每级两张贴图各画三次=12 块时多 2.3 毫秒；合成图集、每级一块、每帧两步=9 块时多 1.5 毫秒)。
+# ---------------------------------------------------------------------------------------------
+RIPPLE_LEVELS = 4
+RIPPLE_PIXELS = 1024     # 一级边上的像素数；图集是它的两倍
+RIPPLE_STAMP_MAX = 8.0   # 一个扰动一帧最多把水面推高多少厘米(顶点色里按开方编码)，C++ 里同名常量 kStampMax
+
+# 输入：UV=图集坐标 Prev=上一张图集 Common=(1/一级的像素数, 扩散系数, 窗口边上的阻尼)
+#       Step0..3=各级的(波速²×时间步/像素大小², 速度留多少, 高度留多少, 这一级在不在算)
+#       Edge0..3=各级的(窗口中心在这一级里的贴图坐标 xy, 不用, 时间步(秒))
+# 波动方程的显式差分：速度 += 系数×(上下左右的高度和 - 4×自己)；高度 += 速度×时间步。相邻像素按这一级自己的格子回绕。
+# 另加一点扩散(高度往周围平均一点)：只有一两个像素宽的锯齿波传得比正常的波慢，留在原地越攒越多，成了一片麻点，靠它抹掉。
+# 窗口最外面一圈把波吸掉：波传到边上不会从格子另一头绕回来。没在算的级整格写 0。
+RIPPLE_STEP_CODE = """
+struct FRippleStepFn
+{
+	float3 Tap(Texture2D map, SamplerState ss, float2 tile, float2 local)
+	{
+		return Texture2DSampleLevel(map, ss, (tile + frac(local)) * 0.5, 0).rgb;
+	}
+};
+FRippleStepFn Fn;
+float2 tile = step(0.5, UV);
+float level = tile.x + tile.y * 2.0;
+float4 S = level < 0.5 ? Step0 : (level < 1.5 ? Step1 : (level < 2.5 ? Step2 : Step3));
+float4 E = level < 0.5 ? Edge0 : (level < 1.5 ? Edge1 : (level < 2.5 ? Edge2 : Edge3));
+if (S.w < 0.5) return float3(0.0, 0.0, 0.0);
+float2 local = UV * 2.0 - tile;
+float px = Common.x;
+float3 c = Fn.Tap(Prev, PrevSampler, tile, local);
+float3 l = Fn.Tap(Prev, PrevSampler, tile, local + float2(-px, 0.0));
+float3 r = Fn.Tap(Prev, PrevSampler, tile, local + float2(px, 0.0));
+float3 u = Fn.Tap(Prev, PrevSampler, tile, local + float2(0.0, -px));
+float3 d = Fn.Tap(Prev, PrevSampler, tile, local + float2(0.0, px));
+float lap = l.r + r.r + u.r + d.r - 4.0 * c.r;
+float v = (c.g + S.x * lap) * S.y;
+float h = (c.r + v * E.w + Common.y * lap) * S.z;
+float2 fromCenter = abs(frac(local - E.xy + 0.5) - 0.5) * 2.0;
+float keep = 1.0 - saturate((max(fromCenter.x, fromCenter.y) - 0.80) / 0.18) * Common.z;
+return float3(clamp(h * keep, -40.0, 40.0), clamp(v * keep, -3000.0, 3000.0), 0.0);
+"""
+
+# 输入：UV=扰动的局部坐标 + 2×(这一级在图集里的格子)：小数部分 u 沿物体的前进方向(0 是后、1 是前)、v 是横向
+#       Color=顶点色：r=轮廓的软边占半径的比例 g=移动的强度 b=不用 a=砸水的强度   TilePixels=一级的像素数  MaxHeight=RIPPLE_STAMP_MAX
+# 轮廓是个椭圆(四边形的长宽比决定)。移动：软边那一圈前面推高、后面拉低(物体往前挪一帧，水面跟着挪的那一点差)；
+# 砸水：软边那一圈整个推高。强度按开方编码(小的扰动也有足够的精度)，解出来的单位是厘米。
+# 画到自己那一级的格子外面的部分不要：扰动跨过格子边时 C++ 会在另一头再画一份，这一份伸进别的级的格子里的部分得丢掉。
+RIPPLE_STAMP_CODE = """
+float2 tile = floor(UV * 0.5 + 1.0e-4);
+float2 pixelTile = floor(Parameters.SvPosition.xy / TilePixels);
+if (pixelTile.x != tile.x || pixelTile.y != tile.y) return float3(0.0, 0.0, 0.0);
+float2 p = (UV - tile * 2.0) * 2.0 - 1.0;
+float radius = length(p);
+float soft = max(Color.r, 0.02);
+float t = saturate((radius - (1.0 - soft)) / soft);
+float band = 4.0 * t * (1.0 - t) * step(radius, 1.0);
+float motion = Color.g * Color.g * MaxHeight;
+float impact = Color.a * Color.a * MaxHeight;
+float lift = band * (motion * p.x / max(radius, 1.0e-3) + impact);
+return float3(lift, 0.0, 0.0);
+"""
+
+
+def vector4_param(mat, name, x, y):
+    # 向量参数默认输出只有 RGB，要 4 个分量得把 A 接上。
+    node = add_expr(mat, unreal.MaterialExpressionVectorParameter, x, y)
+    set_prop(node, "parameter_name", name)
+    set_prop(node, "default_value", unreal.LinearColor(0.0, 0.0, 0.0, 0.0))
+    both = add_expr(mat, unreal.MaterialExpressionAppendVector, x + 200, y)
+    connect(node, "", both, "A")
+    connect(node, "A", both, "B")
+    return both
+
+
+def fresh_material(name):
+    path = "%s/%s" % (PACKAGE_DIR, name)
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        if not unreal.EditorAssetLibrary.delete_asset(path):
+            fail("cannot delete old %s" % path)
+    return asset_tools.create_asset(name, PACKAGE_DIR, unreal.Material, unreal.MaterialFactoryNew())
+
+
+def build_ripple():
+    # 早先的做法留下的贴图资产(每级一张、再后来一张图集)：状态图集现在由 C++ 运行时建，不是资产了。
+    for name in ["RT_WaterRipple"] + ["RT_WaterRipple%d" % level for level in range(RIPPLE_LEVELS)]:
+        old = "%s/%s" % (PACKAGE_DIR, name)
+        if unreal.EditorAssetLibrary.does_asset_exist(old):
+            unreal.EditorAssetLibrary.delete_asset(old)
+    black = unreal.EditorAssetLibrary.load_asset(BLACK_TEXTURE)
+    if black is None:
+        fail("cannot load %s" % BLACK_TEXTURE)
+        return False
+
+    # 推进一步。不受光、不透明，自发光就是写进贴图的数；高度和速度有正有负，要打开"允许负的自发光"。
+    step = fresh_material("M_WaterRippleStep")
+    set_prop(step, "shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    set_prop(step, "allow_negative_emissive_color", True)
+    uv = add_expr(step, unreal.MaterialExpressionTextureCoordinate, -900, 0)
+    prev = add_expr(step, unreal.MaterialExpressionTextureObjectParameter, -900, 120)
+    set_prop(prev, "parameter_name", "Prev")
+    set_prop(prev, "texture", black)
+    # 取样类型得和默认贴图(引擎的黑图，按颜色存的)一致，不然材质编译报错；Custom 节点里是自己取样的，运行时换成浮点图集照常读。
+    set_prop(prev, "sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    names = ["Common"] + ["Step%d" % level for level in range(RIPPLE_LEVELS)] + ["Edge%d" % level for level in range(RIPPLE_LEVELS)]
+    step_node = make_custom(step, "RippleStep", RIPPLE_STEP_CODE, ["UV", "Prev"] + names, unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 0)
+    connect(uv, "", step_node, "UV")
+    connect(prev, "", step_node, "Prev")
+    for index, name in enumerate(names):
+        connect(vector4_param(step, name, -900, 260 + index * 160), "", step_node, name)
+    mel.connect_material_property(step_node, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    recompile_and_save(step, "%s/M_WaterRippleStep" % PACKAGE_DIR)
+
+    # 加一个扰动：加法混合，参数走顶点色。
+    stamp = fresh_material("M_WaterRippleStamp")
+    set_prop(stamp, "blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    set_prop(stamp, "shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    set_prop(stamp, "allow_negative_emissive_color", True)
+    stamp_uv = add_expr(stamp, unreal.MaterialExpressionTextureCoordinate, -900, 0)
+    color = add_expr(stamp, unreal.MaterialExpressionVertexColor, -900, 120)
+    color4 = add_expr(stamp, unreal.MaterialExpressionAppendVector, -700, 120)
+    connect(color, "", color4, "A")
+    connect(color, "A", color4, "B")
+    tile_pixels = add_expr(stamp, unreal.MaterialExpressionConstant, -900, 300)
+    set_prop(tile_pixels, "r", float(RIPPLE_PIXELS))
+    max_height = add_expr(stamp, unreal.MaterialExpressionConstant, -900, 380)
+    set_prop(max_height, "r", RIPPLE_STAMP_MAX)
+    stamp_node = make_custom(stamp, "RippleStamp", RIPPLE_STAMP_CODE, ["UV", "Color", "TilePixels", "MaxHeight"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 0)
+    connect(stamp_uv, "", stamp_node, "UV")
+    connect(color4, "", stamp_node, "Color")
+    connect(tile_pixels, "", stamp_node, "TilePixels")
+    connect(max_height, "", stamp_node, "MaxHeight")
+    mel.connect_material_property(stamp_node, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    recompile_and_save(stamp, "%s/M_WaterRippleStamp" % PACKAGE_DIR)
+    return True
+
+
+# 水面材质里读波纹：四级各取高度差算斜率，各级在自己的窗口边上淡出，加起来。返回 xy=法线的偏移(和雨点涟漪同一个含义，乘过 Strength)，zw=没放大的坡度(提亮用)。
+# 输入：WP=像素的世界坐标 Info=MPC_Water.WaterRipple C0..C3=各级窗口中心(z=这一级在不在算) Atlas=状态图集
+#       (贴图参数 RippleAtlas，水面组件每帧换成最新的那张；默认是黑图) Strength=材质参数 Ripple Normal Strength
+# 交互波纹在水面上改法线，外加一点"坡度越陡越发白"的提亮(材质参数 Ripple Lift Strength，1=第一版的量；第一版尾迹是两道白线，
+# 用户说像画上去的，先整个去掉，后来要回四分之一看效果，2026-12-23)。不画白沫(花纹太丑，用户让删的)、不挪顶点。
+INTERACT_CODE = """
+struct FWaterInteractFn
+{
+	// 一级的贡献：水面的斜率(厘米/厘米)，已乘窗口边上的淡出。tile=这一级在图集里的格子。
+	// 取样点夹在自己的格子里(离格子边至少半个像素)：双线性不会混进旁边格子里别的级。
+	// 这一级没在算、或者这个像素在它的窗口外面时整个跳过(真的分支，不取样)：屏幕上大部分水面离相机远，四级都不在范围里。
+	float2 Level(Texture2D map, SamplerState ss, float2 wp, float3 center, float2 tile, float size, float px)
+	{
+		float2 result = float2(0.0, 0.0);
+		// 离窗口中心多远(1=窗口边)。这里不能取小数部分：贴图是回绕的，窗口以外的水面会取到绕回来的内容，远处就冒出重复的波纹。
+		float2 fromCenter = abs(wp - center.xy) / size * 2.0;
+		float weight = (1.0 - smoothstep(0.66, 0.82, max(fromCenter.x, fromCenter.y))) * step(0.5, center.z);
+		[branch]
+		if (weight > 0.0)
+		{
+			float2 uv = wp / size;
+			float low = 0.5 * px;
+			float high = 1.0 - 0.5 * px;
+			float here = map.SampleLevel(ss, (tile + clamp(frac(uv), low, high)) * 0.5, 0).r;
+			float aheadX = map.SampleLevel(ss, (tile + clamp(frac(uv + float2(px, 0.0)), low, high)) * 0.5, 0).r;
+			float aheadY = map.SampleLevel(ss, (tile + clamp(frac(uv + float2(0.0, px)), low, high)) * 0.5, 0).r;
+			result = float2(aheadX - here, aheadY - here) / (size * px) * weight;
+		}
+		return result;
+	}
+};
+FWaterInteractFn Fn;
+float2 slope = float2(0.0, 0.0);
+float2 raw = float2(0.0, 0.0);
+// 没有波纹在算时整段跳过。必须是真的分支：编译器要是把它摊平，水面每个像素每帧都白白取十几次样(2026-12-23 实测睡着之后水面那一步仍多 0.2 毫秒)。
+[branch]
+if (Info.z > 0.5)
+{
+	float px = 1.0 / Info.y;
+	// 四级相加：每级管自己那一段波长。
+	slope = Fn.Level(Atlas, AtlasSampler, WP.xy, C0.xyz, float2(0.0, 0.0), Info.x, px)
+		+ Fn.Level(Atlas, AtlasSampler, WP.xy, C1.xyz, float2(1.0, 0.0), Info.x * 2.0, px)
+		+ Fn.Level(Atlas, AtlasSampler, WP.xy, C2.xyz, float2(0.0, 1.0), Info.x * 4.0, px)
+		+ Fn.Level(Atlas, AtlasSampler, WP.xy, C3.xyz, float2(1.0, 1.0), Info.x * 8.0, px);
+	// 提亮按没放大的坡度算(只把太陡的夹一下)，和第一版同一个量纲。
+	raw = slope * min(1.0, 0.7 / max(length(slope), 1.0e-4));
+	// 法线用放大过的。斜率太陡的夹一下(砸得很重的那一瞬间)，不然反射整个翻过去是一块黑。
+	slope *= Strength;
+	float steep = length(slope);
+	slope *= min(1.0, 0.7 / max(steep, 1.0e-4));
+}
+return float4(-slope, -raw);
+"""
+BLACK_TEXTURE = "/Engine/EngineResources/Black"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -436,7 +641,7 @@ def fresh_copy(src, name):
     return asset
 
 
-def build_surface(mpc, func):
+def build_surface(mpc, func, has_ripple):
     # 先删实例再删材质(实例引用着材质)，再各复制一份。
     inst_path = "%s/MI_WaterSurface" % PACKAGE_DIR
     if unreal.EditorAssetLibrary.does_asset_exist(inst_path):
@@ -526,7 +731,7 @@ def build_surface(mpc, func):
                         "float3 d = normalize(float3(Detail.xy * s, Detail.z));\n"
                         "float3 nn = normalize(float3(d.xy * w.z + w.xy * d.z, d.z * w.z));\n"
                         # 下雨时雨点的涟漪(Rip 的 xy)，正反两面都加：从水下往上看，水面被雨点打出的圈会扰动折射。
-                        "nn = normalize(nn + float3(Rip.xy, 0.0));\n"
+                        "nn = normalize(nn + float3(Rip.xy + Wake.xy, 0.0));\n"
                         # 掠射角看过去时，陡的浪会让反射方向朝下(指向水里)，反射出来是黑的。照原版的 R.y = abs(R.y)：
                         # 把反射方向翻回朝上，再反推出对应的法线(视线和反射方向的角平分线)。只处理正面，背面(水下)不动。
                         "if (Side > 0.0) {\n"
@@ -535,7 +740,7 @@ def build_surface(mpc, func):
                         " if (r.z < 0.0) { r.z = -r.z; nn = normalize(v + r); }\n"
                         "}\n"
                         "return nn;",
-                        ["Wave", "Detail", "Strength", "State", "CamVec", "Side", "BackStrength", "Rip"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2300, 400)
+                        ["Wave", "Detail", "Strength", "State", "CamVec", "Side", "BackStrength", "Rip", "Wake"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2300, 400)
     ripple_tex = unreal.EditorAssetLibrary.load_asset(WEATHER_RIPPLE) if unreal.EditorAssetLibrary.does_asset_exist(WEATHER_RIPPLE) else None
     if ripple_tex:
         ripple = make_custom(mat, "RainRipple", RIPPLE_CODE, ["WP", "Rel", "Rain", "Time", "Ripple"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2000, 2600)
@@ -547,11 +752,36 @@ def build_surface(mpc, func):
         set_prop(ripple_node, "texture", ripple_tex)
         set_prop(ripple_node, "sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
         connect(ripple_node, "", ripple, "Ripple")
-        connect(ripple, "", blend, "Rip")
     else:
         warn("%s not found: water gets no rain ripples; run Tools/Internal/Weather/build_weather_assets.py first" % WEATHER_RIPPLE)
         ripple = add_expr(mat, unreal.MaterialExpressionConstant3Vector, 1700, 2600)
-        connect(ripple, "", blend, "Rip")
+    # 交互波纹(人、船、车、子弹等碰到水面激起的，见上面的 build_ripple)：xy 加到法线上(下面 BlendWaveNormal 的 Wake)，
+    # zw 按 Ripple Lift Strength 加到雨点涟漪那条"圈提亮"的路上(UndersideScatter 的 pits)。
+    if has_ripple:
+        wake = make_custom(mat, "InteractRipple", INTERACT_CODE, ["WP", "Info", "C0", "C1", "C2", "C3", "Atlas", "Strength"],
+                           unreal.CustomMaterialOutputType.CMOT_FLOAT4, 2000, 3000)
+        connect(abs_pos, "", wake, "WP")
+        connect(collection_param(mat, mpc, "WaterRipple", 1700, 3000), "", wake, "Info")
+        for level in range(RIPPLE_LEVELS):
+            connect(collection_param(mat, mpc, "WaterRippleCenter%d" % level, 1700, 3160 + level * 80), "", wake, "C%d" % level)
+        state = add_expr(mat, unreal.MaterialExpressionTextureObjectParameter, 1700, 3500)
+        set_prop(state, "parameter_name", "RippleAtlas")
+        set_prop(state, "group", "Forever Wave")
+        set_prop(state, "texture", unreal.EditorAssetLibrary.load_asset(BLACK_TEXTURE))
+        set_prop(state, "sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        connect(state, "", wake, "Atlas")
+        # 波纹的法线叠多重：1=按模拟出来的坡度原样叠(基本看不见)。觉得尾迹太淡就在 MI_WaterSurface 里调大。
+        ripple_strength = scalar_param(mat, "Ripple Normal Strength", 5.0, 1700, 3700)
+        set_prop(ripple_strength, "group", "Forever Wave")
+        connect(ripple_strength, "", wake, "Strength")
+    else:
+        warn("ripple materials missing: water gets no interactive ripples")
+        wake = add_expr(mat, unreal.MaterialExpressionConstant4Vector, 1700, 3000)
+    # 波纹陡的地方发白多少：0=不提亮(只有法线)，1=第一版的量(尾迹是两道白线)。
+    ripple_lift = scalar_param(mat, "Ripple Lift Strength", 0.25, 1700, 3780)
+    set_prop(ripple_lift, "group", "Forever Wave")
+    connect(wake, "", blend, "Wake")
+    connect(ripple, "", blend, "Rip")
     # 背面(从水下往上看)纹理浪按原强度叠：水下看水面的折射扰动主要靠它(贴图有多级缩小，不会出噪点)。
     back_strength = scalar_param(mat, "Underside Detail Normal Strength", 1.0, 1700, 380)
     set_prop(back_strength, "group", "Forever Wave")
@@ -576,15 +806,18 @@ def build_surface(mpc, func):
                  "float3 radiance = Scatter.rgb * lit * exp(-Fog.y * camDepth) * (1.0 + Fog.z * v.z);\n"
                  # 正面：雨点涟漪的圈提亮一点。水体本身的颜色比反射亮得多，光靠涟漪的法线几乎看不出来；
                  # 实际的雨打水面，一个个小坑和溅起的水是发白的。亮度按"被天光照着的白色面"算，白天黑夜自己跟着变。
-                 "float3 pits = length(Rip.xy) * lit * 0.2 * saturate(Side);\n"
+                 "float2 lifted = Rip.xy + Wake.zw * WakeLift;\n"
+                 "float3 pits = length(lifted) * lit * 0.2 * saturate(Side);\n"
                  # 背面(从水下往上看)：圈的一侧提亮、另一侧压暗(像被斜着照亮的小鼓包)，亮的地方和暗的地方都看得出来；
                  # 亮度按水体自己的散射光算(和水下的雾同一套)，离得越远被水吃掉越多。
-                 "pits += (length(Rip.xy) * 1.6 + (Rip.x + Rip.y) * 1.3) * radiance * saturate(-Side);\n"
+                 "pits += (length(lifted) * 1.6 + (lifted.x + lifted.y) * 1.3) * radiance * saturate(-Side);\n"
                  "return max(Base.rgb + radiance * reflected * saturate(-Side) + pits, 0.0);")
-    back = make_custom(mat, "UndersideScatter", back_code, ["Base", "CamVec", "Nrm", "Side", "CamPos", "State", "Light", "Scatter", "Fog", "Rip"],
+    back = make_custom(mat, "UndersideScatter", back_code, ["Base", "CamVec", "Nrm", "Side", "CamPos", "State", "Light", "Scatter", "Fog", "Rip", "Wake", "WakeLift"],
                        unreal.CustomMaterialOutputType.CMOT_FLOAT3, 2000, 1500)
     connect(brk, "EmissiveColor", back, "Base")
     connect(ripple, "", back, "Rip")
+    connect(wake, "", back, "Wake")
+    connect(ripple_lift, "", back, "WakeLift")
     connect(add_expr(mat, unreal.MaterialExpressionCameraVectorWS, 1700, 1500), "", back, "CamVec")
     connect(add_expr(mat, unreal.MaterialExpressionPixelNormalWS, 1700, 1580), "", back, "Nrm")
     connect(add_expr(mat, unreal.MaterialExpressionTwoSidedSign, 1700, 1660), "", back, "Side")
@@ -738,8 +971,9 @@ def main():
     if not unreal.EditorAssetLibrary.does_directory_exist(PACKAGE_DIR):
         unreal.EditorAssetLibrary.make_directory(PACKAGE_DIR)
     mpc = build_mpc()
+    has_ripple = build_ripple()
     func = build_function(mpc)
-    build_surface(mpc, func)
+    build_surface(mpc, func, has_ripple)
     build_underwater(mpc)
     if problems:
         warn("finished with %d problem(s), see PROBLEM lines above" % len(problems))

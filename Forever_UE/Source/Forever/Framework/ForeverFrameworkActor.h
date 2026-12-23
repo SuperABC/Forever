@@ -50,6 +50,8 @@ class UForeverTrafficLightFrameworkComponent;
 class UForeverVegetationFrameworkComponent;
 class UForeverLampFrameworkComponent;
 class UForeverWeatherFrameworkComponent;
+class UForeverRippleFrameworkComponent;
+class UForeverSplashFrameworkComponent;
 class UForeverTrailFrameworkComponent;
 class UForeverZoneFrameworkComponent;
 class UForeverGreenFrameworkComponent;
@@ -327,6 +329,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Framework")
 	TObjectPtr<UForeverTrailFrameworkComponent> trailFramework;
 
+	// 水面交互波纹(在跟着相机的贴图上解波动方程)，见Source/Forever/Framework/ForeverRippleFrameworkComponent.md。
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Framework")
+	TObjectPtr<UForeverRippleFrameworkComponent> rippleFramework;
+
+	// 谁碰了水(人、船、车、物品、子弹、爆炸)：往波纹里加扰动、放水花和入水声，见Source/Forever/Framework/ForeverSplashFrameworkComponent.md。
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Framework")
+	TObjectPtr<UForeverSplashFrameworkComponent> splashFramework;
+
 	// 音乐音轨(对照Core的Player::GetMusic播放并回写进度)，见Source/Forever/Framework/ForeverMusicFrameworkComponent.md。
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Framework")
 	TObjectPtr<UForeverMusicFrameworkComponent> musicFramework;
@@ -399,6 +409,8 @@ public:
 	FORCEINLINE UForeverTerrainFrameworkComponent* GetTerrainFramework() const { return terrainFramework; }
 	FORCEINLINE UForeverLampFrameworkComponent* GetLampFramework() const { return lampFramework; }
 	FORCEINLINE UForeverTrailFrameworkComponent* GetTrailFramework() const { return trailFramework; }
+	FORCEINLINE UForeverRippleFrameworkComponent* GetRippleFramework() const { return rippleFramework; }
+	FORCEINLINE UForeverSplashFrameworkComponent* GetSplashFramework() const { return splashFramework; }
 	FORCEINLINE UForeverTrafficFrameworkComponent* GetTrafficFramework() const { return trafficFramework; }
 	FORCEINLINE UForeverTrafficLightFrameworkComponent* GetTrafficLightFramework() const { return trafficLightFramework; }
 	FORCEINLINE UForeverZoneFrameworkComponent* GetZoneFramework() const { return zoneFramework; }

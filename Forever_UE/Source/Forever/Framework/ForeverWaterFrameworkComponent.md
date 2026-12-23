@@ -34,7 +34,7 @@ L3 约 0.7、L4 起 0(没有几何浪，约 160 米外)。`OctavesAt`：每级�
 
 ## 每帧参数(`UpdateWaterParameters`，写 `MPC_Water`)
 
-- `WaterTime`、`WaveAmplitude`；`WaterRain`=现在下雨的强度(天气组件每帧经`SetRain`给，水面材质按它画雨点的涟漪)；`WaterBaseLevel`=相机所在格的平水位(不在水里时 -1e9)，船尾浪花材质 `M_BoatWake` 还在用。
+- `WaterTime`、`WaveAmplitude`；`WaterRain`=现在下雨的强度(天气组件每帧经`SetRain`给，水面材质按它画雨点的涟漪)；`WaterBaseLevel`=相机所在格的平水位(不在水里时 -1e9)，水花粒子材质 `M_WaterSplash` 用它判断粒子是不是落到了水位以下。
 - 相机所在地形格 4 个角的基准水位和浪幅(`WaterCornerLevels/Amplitudes`)、格子原点和相机处网格的格距/层数(`WaterCell`)：
   后处理用它们按"同一个双线性插值 + 同一套三角形"算出和网格完全相同的水面。
 - `WaterState.x`(mode)：0=相机在水面以上至少"最大浪幅+30cm"(或不在水里/在地形以下的隧道里)，**后处理权重 0，整个不跑**；
@@ -73,6 +73,12 @@ L3 约 0.7、L4 起 0(没有几何浪，约 160 米外)。`OctavesAt`：每级�
 海面上后处理现在整个不跑，抵掉了波浪的开销；水下多出来的是水面背面(以前入水就不画水面)，半水面再加上逐像素算波浪。游戏线程没有变慢。
 最后一列是五次测量的平均，单次在 ±0.7 ms 内波动(前两列各只测了一次)：逐像素法线(最多 36 层)大约多 1 ms。
 刚重建完材质立刻测会偏高，要单独再跑一次。
+
+## 交互波纹的贴图
+
+水面网格用的不是`MI_WaterSurface`本身，而是`GenerateWater`里建的一个动态实例(`surfaceInstance`)：波纹组件每帧经`SetRippleTexture`把它的贴图参数
+`RippleAtlas`换成最新的那张状态图集(没有波纹时是默认的黑图)。材质不能直接引用运行时建的贴图，所以要有这个实例。
+波纹的各级窗口和开关在`MPC_Water`的`WaterRipple`、`WaterRippleCenter0..3`里，由波纹组件写，见`ForeverRippleFrameworkComponent.md`。
 
 ## 依赖关系
 

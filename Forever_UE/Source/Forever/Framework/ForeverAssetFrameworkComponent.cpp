@@ -6,6 +6,7 @@
 
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Framework/ForeverBuildingFrameworkComponent.h"
+#include "Framework/ForeverSplashFrameworkComponent.h"
 #include "Framework/ForeverWindowFrameworkComponent.h"
 #include "Player/ForeverExplosionEffect.h"
 #include "Player/ForeverVoiceSubsystem.h"
@@ -732,6 +733,10 @@ void UForeverAssetFrameworkComponent::ApplyAreaDamage(const AreaDamageChange* ch
 	const AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(GetOwner());
 	if (UForeverWindowFrameworkComponent* windows = frameworkActor ? frameworkActor->GetWindowFramework() : nullptr) {
 		windows->BreakWindowsInRadius(center, static_cast<float>(number(change->GetRadius(), 0.0)), occlusion);
+	}
+	// 爆炸离水面不远的话水面起一个大圈、炸起一柱水，见ForeverSplashFrameworkComponent.md。
+	if (UForeverSplashFrameworkComponent* splash = frameworkActor ? frameworkActor->GetSplashFramework() : nullptr) {
+		splash->NotifyExplosion(center, static_cast<float>(number(change->GetRadius(), 0.0)));
 	}
 }
 

@@ -43,6 +43,8 @@
 #include "Element/AssetElement.h"
 #include "Element/DoorElement.h"
 #include "Framework/ForeverWeatherFrameworkComponent.h"
+#include "Framework/ForeverRippleFrameworkComponent.h"
+#include "Framework/ForeverSplashFrameworkComponent.h"
 #include "Framework/ForeverTrailFrameworkComponent.h"
 #include "Framework/ForeverMusicFrameworkComponent.h"
 #include "Framework/ForeverDeathFrameworkComponent.h"
@@ -115,6 +117,10 @@ AForeverFrameworkActor::AForeverFrameworkActor()
 	lampFramework = CreateDefaultSubobject<UForeverLampFrameworkComponent>(TEXT("LampFramework"));
 	weatherFramework = CreateDefaultSubobject<UForeverWeatherFrameworkComponent>(TEXT("WeatherFramework"));
 	trailFramework = CreateDefaultSubobject<UForeverTrailFrameworkComponent>(TEXT("TrailFramework"));
+	rippleFramework = CreateDefaultSubobject<UForeverRippleFrameworkComponent>(TEXT("RippleFramework"));
+	splashFramework = CreateDefaultSubobject<UForeverSplashFrameworkComponent>(TEXT("SplashFramework"));
+	// 先找出这一帧谁碰了水，再推进波纹：扰动当帧就进模拟。
+	rippleFramework->AddTickPrerequisiteComponent(splashFramework);
 	musicFramework = CreateDefaultSubobject<UForeverMusicFrameworkComponent>(TEXT("MusicFramework"));
 	deathFramework = CreateDefaultSubobject<UForeverDeathFrameworkComponent>(TEXT("DeathFramework"));
 	zoneFramework = CreateDefaultSubobject<UForeverZoneFrameworkComponent>(TEXT("ZoneFramework"));

@@ -9,6 +9,8 @@
 | `M_WaterSurface` | 水面材质=引擎 Water 插件的 `Water_Material` 复制一份，在最后接上我们的波浪和背面处理 |
 | `MI_WaterSurface` | 水面网格实际用的实例=插件的 `Water_Material_CustomMesh` 复制一份，父级改成 `M_WaterSurface` |
 | `PP_Underwater` | 水下后处理：视线起点在水面下的像素，按水中路径做吸收和雾 |
+| `M_WaterRippleStep` | 交互波纹的模拟：读上一张状态图集，把波动方程推进一步(`UForeverRippleFrameworkComponent` 每帧往另一张图集上画) |
+| `M_WaterRippleStamp` | 交互波纹的注入：把一个扰动(砸一下、在水里挪动)加进状态图集，加法混合，参数走顶点色 |
 
 ## 运行（编辑器必须关闭）
 ```
@@ -21,7 +23,7 @@ UnrealEditor-Cmd.exe C:/Workspace/UE5/Projects/Forever/Forever_UE/Forever.uproje
 
 ## 几个不能踩的点
 - **`MPC_Water` 里已有的参数不能重建**：材质是按参数的内部编号(GUID)引用它的，不是按名字。脚本只追加新参数、去掉不要的，已有的原样留着；
-  整个列表重建会让所有引用它的材质(包括船尾浪花 `M_BoatWake` 这种本脚本管不到的)报 `CollectionParameter has invalid parameter`。
+  整个列表重建会让所有引用它的材质(包括水花粒子的 `M_WaterSplash` 这种本脚本管不到的)报 `CollectionParameter has invalid parameter`。
 - **水面的顶点偏移只用我们的波浪**，插件材质自己的偏移(纹理浪的高度通道)丢掉：水面的形状必须只有一个来源，否则网格和后处理/C++ 算的水面对不上。
 - **色调映射之前的后处理材质里不要乘预曝光**：引擎读场景颜色时已经除掉、输出时再乘回去，材质里看到的就是真实亮度。
 - **后处理里重建像素的世界坐标用视口坐标(0 号纹理坐标)配 `ScreenToTranslatedWorld`**，不要用像素坐标配 `SVPositionToTranslatedWorld`：
@@ -50,6 +52,12 @@ UnrealEditor-Cmd.exe C:/Workspace/UE5/Projects/Forever/Forever_UE/Forever.uproje
     强度读 `MPC_Water` 的 `WaterRain`(天气组件经水面组件的 `SetRain` 给)，时间用 `WaterTime`，60 米外淡出。
     不直接读天气的参数集 `MPC_Weather`：一个材质最多引用两个参数集，插件的水材质自己用了一个，加上 `MPC_Water` 就满了。
     涟漪贴图 `T_WeatherRipple` 由 `Tools/Internal/Weather/build_weather_assets.py` 生成，**要先跑它再跑本脚本**；缺了脚本只报一行警告，水面照常但没有涟漪。
+  - **交互波纹**(人、船、落水的东西推出来的波)只加到法线上：Custom 节点 `InteractRipple` 读状态图集(贴图参数 `RippleAtlas`，水面组件给水面网格的
+    动态实例每帧换成最新的那张；默认是引擎的黑图)，四级各取三个点算出水面的坡度、按各级的窗口淡出后相加，乘材质参数 `Ripple Normal Strength`
+    (默认 5，分组 `Forever Wave`)、夹到 0.7 以内，和雨点涟漪的法线偏移加在一起。雨点涟漪那条"圈提亮"的路只按 `Ripple Lift Strength`(默认 0.25；1=原样，尾迹会成两道白线，像画上去的)走一点，
+    没有白沫，也不挪顶点；为什么要放大 5 倍见 `Source/Forever/Framework/ForeverRippleFrameworkComponent.md`"水面上怎么显示"。
+    **没有波纹在算时整段跳过，而且必须是真的分支**(`[branch]`，分支里取样都用指定精度的那种)：被编译器摊平的话水面每个像素每帧都白白取十几次样。
+    各级的窗口和开关读 `MPC_Water` 的 `WaterRipple`、`WaterRippleCenter0..3`。
 - **背面(从水下往上看)**：全反射角以外原材质是黑的，补上和后处理同一个算法的水体散射亮度(自发光)；折射率向 1 靠拢(原强度贴着水面看时屏幕两边会拉出竖条)。
 
 ## 光照(后处理和水面背面共用 `light_block`)
@@ -62,6 +70,7 @@ UnrealEditor-Cmd.exe C:/Workspace/UE5/Projects/Forever/Forever_UE/Forever.uproje
   关掉 `Wave From Vertex Data`，`Wave Amplitude Factor` 设 0 就是平的。
 - 别的材质要跟着水面起伏：调 `MF_WaterSurface`。
 - 目前只是材质能用：水体的位置和水位没有接口声明，mod 的水里不能游泳、没有水下画面(见 TODO)。
+- mod 的水没有交互波纹：状态图集是运行时建的，只有水面组件给地形水面建的那个动态实例拿得到(`RippleAtlas` 在别的实例上是黑图)。
 
 ## 调试
 `UForeverWaterFrameworkComponent::debugMode`：1 直通；2 把"视线起点在水下"的区域染红(对照水面网格的边缘看半水面的分界)；3 水中路径灰度；

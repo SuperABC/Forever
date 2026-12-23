@@ -5,6 +5,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/PostProcessVolume.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "MaterialShared.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -53,6 +54,10 @@ void UForeverWaterFrameworkComponent::GenerateWater(Map* inMap) {
 	if (!surfaceMaterial) {
 		UE_LOG(LogTemp, Error, TEXT("UForeverWaterFrameworkComponent: %s not found (run Tools/Internal/WaterMaterial/build_water_assets.py)."), TEXT(WATER_SURFACE_MATERIAL_PATH));
 	}
+	else if (!surfaceInstance) {
+		surfaceInstance = UMaterialInstanceDynamic::Create(surfaceMaterial, this);
+		if (rippleTexture) surfaceInstance->SetTextureParameterValue(TEXT("RippleAtlas"), rippleTexture);
+	}
 
 	// 级数和地形一致(地形按地图大小定)，网格等地形第一批LOD提交之后在UpdateLod里建。
 	const auto [width, height] = map->GetSize();
@@ -65,7 +70,7 @@ void UForeverWaterFrameworkComponent::GenerateWater(Map* inMap) {
 		mesh->SetupAttachment(owner->GetRootComponent());
 		mesh->SetCastShadow(false);
 		mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		if (surfaceMaterial) mesh->SetMaterial(0, surfaceMaterial); // 材质只设一次(重建网格段不会清掉它)
+		if (surfaceInstance) mesh->SetMaterial(0, surfaceInstance); // 材质只设一次(重建网格段不会清掉它)
 		mesh->RegisterComponent();
 		owner->AddInstanceComponent(mesh);
 		levelMeshes[i] = mesh;
@@ -371,4 +376,10 @@ void UForeverWaterFrameworkComponent::UpdateWaterParameters() {
 			}
 		}
 	}
+}
+
+void UForeverWaterFrameworkComponent::SetRippleTexture(UTexture* texture) {
+	if (rippleTexture == texture) return;
+	rippleTexture = texture;
+	if (surfaceInstance) surfaceInstance->SetTextureParameterValue(TEXT("RippleAtlas"), texture);
 }

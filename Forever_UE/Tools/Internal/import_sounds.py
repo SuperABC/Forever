@@ -13,7 +13,10 @@ SOURCE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "SoundGen"
 SOUNDS = ["pistol", "rifle", "shotgun", "sniper", "camera", "grenade", "smoke",
           "rocket_launch", "rocket_flight", "rocket_explosion", "glass_break",
           "weather_rain_light", "weather_rain_heavy", "weather_wind", "weather_snow",
-          "thunder_near_1", "thunder_near_2", "thunder_far_1", "thunder_far_2"]
+          "thunder_near_1", "thunder_near_2", "thunder_far_1", "thunder_far_2",
+          "water_wade_1", "water_wade_2", "water_wade_3", "water_splash_small_1", "water_splash_small_2",
+          "water_bullet_1", "water_bullet_2", "water_splash_medium_1", "water_splash_medium_2",
+          "water_splash_large_1", "water_splash_large_2", "water_blast_1"]
 # 只导其中几个：环境变量 SOUNDS_ONLY=<名字,...>(不设=全部)。
 _only = [x for x in os.environ.get("SOUNDS_ONLY", "").split(",") if x]
 if _only:

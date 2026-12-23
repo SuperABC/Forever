@@ -1,5 +1,5 @@
 # 生成烟雾弹的烟雾特效(无界面)：
-#   /Game/Asset/Effects/Weapon/NS_SmokeGrenade   Niagara 系统：复制引擎模板 FountainLightweight 后改参数(同 make_boat_wake.py 的做法)，
+#   /Game/Asset/Effects/Weapon/NS_SmokeGrenade   Niagara 系统：复制引擎模板 FountainLightweight 后改参数(同 WaterSplash/build_splash_assets.py 的做法)，
 #                                                持续喷 18 秒灰白烟，每团慢慢上升、变大、变淡，总共约 26 秒散尽
 #   /Game/Asset/Effects/Weapon/BP_SmokeGrenadeSmoke  特效蓝图(Actor + Niagara 组件，30 秒后自己销毁)，脚本用 spawn_effect 生成
 #                                                (Resource/Story/asset_smoke_grenade.script)
