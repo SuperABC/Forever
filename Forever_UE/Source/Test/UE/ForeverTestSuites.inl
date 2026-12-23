@@ -1578,6 +1578,31 @@ void UForeverTestSubsystem::BeginStreaming()
 	Phase = EPhase::StreamRun;
 }
 
+// streaming的最后几步：被打死的市民变成尸体、尸体按距离销毁和重新出现、复活时清掉(Framework/ForeverPopulaceFrameworkComponent.md"尸体")。
+// 只测通用规则：这几步不走DamageCitizen(它会广播citizen_decease，日程脚本可能马上把人复活)，直接调它里面的步骤；完整入口最后单独打一个人。
+bool UForeverTestSubsystem::BeginStreamCorpse()
+{
+	AForeverFrameworkActor* Actor = Framework.Get();
+	UForeverPopulaceFrameworkComponent* Populace = Actor->GetPopulaceFramework();
+	StreamVictim = nullptr;
+	for (Citizen* C : Actor->GetPopulace()->GetCitizens()) {
+		if (!C || !C->IsActive() || !C->IsInSimulation() || C == Actor->GetControlledCitizen() || C == StreamCitizen) continue;
+		if (!C->GetCurrentRoom() || !C->GetHousehold() || C->IsWalking()) continue;
+		StreamVictim = C;
+		break;
+	}
+	ACitizenElement* Element = StreamVictim ? Populace->FindOrSpawnCitizenByName(UTF8_TO_TCHAR(StreamVictim->GetName().c_str())) : nullptr;
+	Check(Element != nullptr, TEXT("streaming: a citizen to kill"));
+	if (!Element) return false;
+	StreamWalker = Element;
+	StreamFrom = Element->GetActorLocation();
+	PlaceStreamPlayer(StreamFrom + FVector(600.f, 0.f, 100.f));
+	StreamStep = EStreamStep::CorpseKill;
+	StreamStepStart = Actor->GetWorld()->GetTimeSeconds();
+	bStreamSawFade = false;
+	return true;
+}
+
 void UForeverTestSubsystem::NextStreamStep()
 {
 	StreamStep = static_cast<EStreamStep>(static_cast<uint8>(StreamStep) + 1);
@@ -1761,7 +1786,10 @@ void UForeverTestSubsystem::TickStreaming()
 			}
 			if (StreamRoomA) break;
 		}
-		if (!StreamRoomA) { EndStreaming(); return; } // 这张图没有相邻的房间
+		if (!StreamRoomA) { // 这张图没有相邻的房间：直接进尸体那几步
+			if (!BeginStreamCorpse()) EndStreaming();
+			return;
+		}
 		PlaceStreamPlayer(StreamFrom - StreamRoomDirection * 150.f);
 		break;
 	}
@@ -1777,6 +1805,114 @@ void UForeverTestSubsystem::TickStreaming()
 		PlaceStreamPlayer(StreamFrom);
 		PlaceStreamPlayer(StreamFrom + StreamRoomDirection * 150.f);
 		Check(Core->GetCurrentRoom() == StreamRoomB, TEXT("streaming: stepping back from the doorway keeps the player's room"), Core->GetCurrentRoom() ? UTF8_TO_TCHAR(Core->GetCurrentRoom()->GetAddress().c_str()) : TEXT("no room"));
+		if (!BeginStreamCorpse()) EndStreaming();
+		return;
+	}
+	case EStreamStep::CorpseKill: {
+		if (Elapsed < 1.5) return; // 等他渐显完
+		ACitizenElement* Element = StreamWalker.Get();
+		Citizen* Victim = StreamVictim;
+		UForeverPopulaceFrameworkComponent* Populace = Actor->GetPopulaceFramework();
+		Check(Element && Victim && Victim->IsActive(), TEXT("streaming: the citizen to kill is still there"));
+		if (!Element || !Victim || !Victim->IsActive()) { EndStreaming(); return; }
+		Ledger& Money = Actor->GetSociety()->GetLedger();
+		Money.Transfer(Holder::Outside(), Holder::Of(Victim), 123456, Flow::INJECTION);
+		StreamFrom = Element->GetActorLocation();
+		// FForeverDamage::DamageCitizen里的那几步，只少了广播citizen_decease：日程脚本可能在事件里把人复活(这里不认具体mod的脚本)。
+		Victim->TakeDamage(Victim->GetMaxHealth() + 1.f);
+		Populace->CancelCitizenActivities(Victim);
+		Demography::SettleKilled(*Actor->GetMap(), *Actor->GetSociety(), Victim);
+		Populace->HandleCitizenKilled(Victim);
+		Check(Victim->IsDead() && Victim->HasCorpse() && Victim->HasPosition() && !Victim->GetHousehold() && !Victim->GetJob() && Money.Balance(Holder::Of(Victim)) == 0,
+			TEXT("streaming: a killed citizen is settled at once and leaves a corpse in Core"));
+		Check(Populace->FindCorpse(Victim) == Element && !Populace->FindActiveCitizen(Victim) && Element->IsCorpse() && !Element->GetCitizenController() &&
+			Element->GetCapsuleComponent()->GetCollisionEnabled() == ECollisionEnabled::NoCollision,
+			TEXT("streaming: his actor becomes the corpse (no live actor, no controller, capsule out of the way)"));
+		Check(Element->GetMesh()->IsSimulatingPhysics(), TEXT("streaming: the corpse is a ragdoll"));
+		break;
+	}
+	case EStreamStep::CorpseFall: {
+		if (Elapsed < 3.0) return;
+		ACitizenElement* Element = Actor->GetPopulaceFramework()->FindCorpse(StreamVictim);
+		// 站着时骨盆在Actor中心附近；倒下以后贴近地面，比站着的中心低了小半个身高。
+		const float HalfHeight = Element ? Element->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 0.f;
+		Check(Element && Element->GetCorpseLocation().Z < StreamFrom.Z - HalfHeight * 0.4f, TEXT("streaming: the corpse falls to the ground"),
+			Element ? FString::Printf(TEXT("pelvis %.0f cm below the standing centre"), StreamFrom.Z - Element->GetCorpseLocation().Z) : FString(TEXT("no corpse actor")));
+		if (!Element) { EndStreaming(); return; }
+		StreamCorpseRest = Element->GetCorpseLocation();
+		PlaceStreamPlayer(StreamFrom + Side * kStreamFar + FVector(0.f, 0.f, 500.f));
+		break;
+	}
+	case EStreamStep::CorpseGone: {
+		ACitizenElement* Element = Actor->GetPopulaceFramework()->FindCorpse(StreamVictim);
+		if (Element && Element->GetStreamFade()->GetHidden() > 0.3f && HasFadeMaterial(Element->GetMesh())) bStreamSawFade = true;
+		if (Element && Elapsed < 10.0) return;
+		float X = 0.f, Y = 0.f, Z = 0.f;
+		StreamVictim->GetPosition(X, Y, Z);
+		const FVector Stored(X * kTestWorldScale, Y * kTestWorldScale, Z * kTestWorldScale);
+		Check(!Element && bStreamSawFade && StreamVictim->IsDead() && StreamVictim->HasCorpse(), TEXT("streaming: a far corpse fades out and its actor is removed, Core keeps the corpse"),
+			FString::Printf(TEXT("%s after %.1fs, fade seen %d"), Element ? TEXT("still there") : TEXT("removed"), Elapsed, bStreamSawFade));
+		Check(FVector::Dist2D(Stored, StreamCorpseRest) < 150.f && Stored.Z < StreamCorpseRest.Z + 10.f, TEXT("streaming: where the corpse came to rest is written back to Core"),
+			FString::Printf(TEXT("%.0f cm away, ground %.0f cm below the pelvis"), FVector::Dist2D(Stored, StreamCorpseRest), StreamCorpseRest.Z - Stored.Z));
+		StreamCorpseRest = Stored;
+		PlaceStreamPlayer(Stored + FVector(600.f, 0.f, 150.f));
+		break;
+	}
+	case EStreamStep::CorpseBack: {
+		UForeverPopulaceFrameworkComponent* Populace = Actor->GetPopulaceFramework();
+		Citizen* Victim = StreamVictim;
+		ACitizenElement* Element = Populace->FindCorpse(Victim);
+		if ((!Element || Elapsed < 3.0) && Elapsed < 10.0) return; // 等它重新生成，再留点时间塌稳
+		Check(Element && Element->IsCorpse() && !Populace->FindActiveCitizen(Victim), TEXT("streaming: coming back brings the corpse back (still no live actor)"),
+			FString::Printf(TEXT("%s after %.1fs"), Element ? TEXT("corpse actor") : TEXT("no corpse actor"), Elapsed));
+		if (Element) {
+			const FVector Pelvis = Element->GetCorpseLocation();
+			Check(FVector::Dist2D(Pelvis, StreamCorpseRest) < 150.f && Pelvis.Z - StreamCorpseRest.Z < 60.f, TEXT("streaming: the corpse reappears lying where it was"),
+				FString::Printf(TEXT("%.0f cm away, pelvis %.0f cm above the ground"), FVector::Dist2D(Pelvis, StreamCorpseRest), Pelvis.Z - StreamCorpseRest.Z));
+		}
+		// 复活(npc_revive)：尸体撤掉；之后不管把他放到哪，同一个人最多一个Actor，而且不是尸体。
+		const std::string Quote(1, '"');
+		auto Revive = [&](Citizen* Who) {
+			const std::string Name = Quote + Who->GetName() + Quote;
+			if (Who->IsDead()) {
+				NPCReviveChange Change(Name, "");
+				Actor->ApplyChange(&Change, ScriptContext());
+			}
+			if (Who->GetRoom()) {
+				NPCTeleportChange Change(Name, Quote + Who->GetRoom()->GetAddress() + Quote);
+				Actor->ApplyChange(&Change, ScriptContext());
+			}
+		};
+		Revive(Victim);
+		Check(Victim->IsActive() && !Victim->HasCorpse() && !Populace->FindCorpse(Victim), TEXT("streaming: npc_revive removes the corpse"));
+		Check(Actor->GetSociety()->GetLedger().Balance(Holder::Of(Victim)) == 0 && !Victim->GetJob() && Victim->GetHousehold() != nullptr,
+			TEXT("streaming: the revived citizen has no money or job and is back in a household"));
+		int32 Actors = 0, Corpses = 0;
+		for (TActorIterator<ACitizenElement> It(World); It; ++It) {
+			if (It->GetCitizen() != Victim) continue;
+			Actors++;
+			if (It->IsCorpse()) Corpses++;
+		}
+		Check(Actors <= 1 && Corpses == 0, TEXT("streaming: after a revival there is at most one actor of him and it is not a corpse"),
+			FString::Printf(TEXT("%d actors, %d corpses"), Actors, Corpses));
+
+		// 完整入口FForeverDamage::DamageCitizen打另一个人。日程脚本可能在citizen_decease里当场把人复活，也可能过一会儿才复活，
+		// 两种都要成立：只要还死着，就一定是结算过的尸体。
+		Citizen* Second = nullptr;
+		for (Citizen* C : Actor->GetPopulace()->GetCitizens()) {
+			if (!C || !C->IsActive() || !C->IsInSimulation() || C == Actor->GetControlledCitizen() || C == Victim || C == StreamCitizen) continue;
+			if (!C->GetCurrentRoom() || !C->GetHousehold() || C->IsWalking()) continue;
+			Second = C;
+			break;
+		}
+		ACitizenElement* SecondElement = Second ? Populace->FindOrSpawnCitizenByName(UTF8_TO_TCHAR(Second->GetName().c_str())) : nullptr;
+		if (SecondElement) {
+			FForeverDamage::DamageCitizen(World, SecondElement, Second->GetMaxHealth() + 1.f, std::string(), "test", "body");
+			Check(!Second->IsDead() || (Second->HasCorpse() && Populace->FindCorpse(Second) == SecondElement && !Populace->FindActiveCitizen(Second) && !Second->GetHousehold()),
+				TEXT("streaming: lethal weapon damage settles the citizen and turns his actor into a corpse"));
+			Revive(Second); // 别把死人留给后面的套件
+			Check(Second->IsActive() && !Populace->FindCorpse(Second), TEXT("streaming: the second citizen is alive again without a corpse"));
+		}
 		EndStreaming();
 		return;
 	}

@@ -493,22 +493,33 @@ void AForeverCharacter::BeginDeathPresentation()
 	if (bIsFirstPerson) ToggleCameraView();
 	UpdateMoveSpeeds();
 
-	// 胶囊体原地不动。碰撞不关(关了会触发离开房间/建筑的重叠结束事件)，只是不和布娃娃的刚体互相顶；镜头臂的碰撞检测本来就忽略自己。
-	const FVector velocity = GetVelocity();
+	StartRagdoll(GetVelocity());
+	cameraBoom->SocketOffset = defaultSocketOffset;
+}
+
+bool AForeverCharacter::StartRagdoll(const FVector& velocity)
+{
+	// 胶囊体原地不动。碰撞不在这里关(玩家关了会触发离开房间/建筑的重叠结束事件)，只是不和布娃娃的刚体互相顶；镜头臂的碰撞检测本来就忽略自己。
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
 
-	// 布娃娃：网格有物理资产才行(Manny/Quinn自带)，没有就保持死前的姿势(动画蓝图还在跑)。
 	USkeletalMeshComponent* body = GetMesh();
-	if (body && body->GetPhysicsAsset()) {
-		body->SetCollisionProfileName(TEXT("Ragdoll"));
-		body->SetAllBodiesSimulatePhysics(true);
-		body->SetSimulatePhysics(true);
-		body->WakeAllRigidBodies();
-		body->SetAllPhysicsLinearVelocity(velocity); // 跑着死的接着往前扑
+	if (!body) return false;
+	// 布娃娃要网格有物理资产：Manny/Quinn自带；mod的身体没配的借默认身体的(骨骼一根不差，刚体按骨骼名对得上)。
+	if (!body->GetPhysicsAsset()) {
+		if (UPhysicsAsset* borrowed = maleBodyMesh ? maleBodyMesh->GetPhysicsAsset() : nullptr) body->SetPhysicsAsset(borrowed, /*bForceReInit=*/true);
 	}
-	cameraBoom->SocketOffset = defaultSocketOffset;
+	if (!body->GetPhysicsAsset()) {
+		UE_LOG(LogTemp, Warning, TEXT("AForeverCharacter::StartRagdoll: %s has no physics asset (the default body's is missing too), the body keeps its pose."), *GetName());
+		return false;
+	}
+	body->SetCollisionProfileName(TEXT("Ragdoll"));
+	body->SetAllBodiesSimulatePhysics(true);
+	body->SetSimulatePhysics(true);
+	body->WakeAllRigidBodies();
+	body->SetAllPhysicsLinearVelocity(velocity); // 跑着死的接着往前扑
+	return true;
 }
 
 void AForeverCharacter::TickDeathPresentation(float realDeltaSeconds)

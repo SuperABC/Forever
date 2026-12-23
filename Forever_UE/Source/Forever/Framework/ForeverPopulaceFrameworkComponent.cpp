@@ -1287,17 +1287,27 @@ void UForeverPopulaceFrameworkComponent::AbortTaskOfWorker(Citizen* citizen) {
 
 void UForeverPopulaceFrameworkComponent::HandleElementEndPlay(Citizen* citizen, ACitizenElement* element) {
 	if (!citizen) return;
+	if (TObjectPtr<ACitizenElement>* corpse = corpseInstances.Find(citizen); corpse && corpse->Get() == element) {
+		corpseInstances.Remove(citizen);
+		spawnTimes.Remove(citizen);
+		return;
+	}
 	TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen);
 	if (!existing || existing->Get() != element) return;
 	activeInstances.Remove(citizen);
 	spawnTimes.Remove(citizen);
 }
 
-void UForeverPopulaceFrameworkComponent::HandleCitizenDeath(Citizen* citizen) {
+void UForeverPopulaceFrameworkComponent::CancelCitizenActivities(Citizen* citizen) {
 	AbortTaskOfWorker(citizen); // 开着车的任务让车自己开到站，其它取消
 	skipWalks.Remove(citizen);
 	if (!citizen) return;
 	CancelCommute(citizen);
+}
+
+void UForeverPopulaceFrameworkComponent::HandleCitizenDeath(Citizen* citizen) {
+	CancelCitizenActivities(citizen);
+	if (!citizen) return;
 
 	if (TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen)) {
 		if (*existing) {
@@ -1305,6 +1315,102 @@ void UForeverPopulaceFrameworkComponent::HandleCitizenDeath(Citizen* citizen) {
 		}
 		activeInstances.Remove(citizen);
 	}
+	RemoveCorpseActor(citizen);
+}
+
+void UForeverPopulaceFrameworkComponent::HandleCitizenKilled(Citizen* citizen) {
+	if (!citizen || !citizen->IsDead()) return;
+	TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen);
+	ACitizenElement* element = existing ? existing->Get() : nullptr;
+	activeInstances.Remove(citizen);
+	stuckStates.Remove(citizen);
+	if (!IsValid(element)) return;
+
+	// 先按"站着的位置、仰面倒下"记一份，布娃娃停稳以后流式销毁/存档时再按实际停下的地方更新(StoreCorpse)。
+	const FVector location = element->GetActorLocation();
+	const float feetZ = location.Z - element->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	citizen->LeaveCorpse(location.X / POPULACE_WORLD_SCALE, location.Y / POPULACE_WORLD_SCALE, feetZ / POPULACE_WORLD_SCALE,
+		FMath::UnwindDegrees(element->GetActorRotation().Yaw + 180.f));
+	element->GetStreamFade()->ShowNow(); // 正在渐显/渐隐时被打死：完整显示出来
+	element->BecomeCorpse(element->GetVelocity());
+	corpseInstances.Add(citizen, element);
+	spawnTimes.Add(citizen, GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0);
+}
+
+void UForeverPopulaceFrameworkComponent::HandleCitizenRevived(Citizen* citizen) {
+	RemoveCorpseActor(citizen);
+}
+
+ACitizenElement* UForeverPopulaceFrameworkComponent::FindCorpse(Citizen* citizen) const {
+	const TObjectPtr<ACitizenElement>* found = corpseInstances.Find(citizen);
+	return found ? found->Get() : nullptr;
+}
+
+void UForeverPopulaceFrameworkComponent::RemoveCorpseActor(Citizen* citizen) {
+	TObjectPtr<ACitizenElement>* existing = corpseInstances.Find(citizen);
+	if (!existing) return;
+	ACitizenElement* element = existing->Get();
+	corpseInstances.Remove(citizen);
+	spawnTimes.Remove(citizen);
+	if (IsValid(element)) element->Destroy();
+}
+
+void UForeverPopulaceFrameworkComponent::StoreCorpse(Citizen* citizen, ACitizenElement* element) {
+	if (!citizen || !IsValid(element) || !citizen->HasCorpse()) return;
+	FVector ground;
+	float yaw = 0.f;
+	element->GetCorpseRest(ground, yaw);
+	citizen->LeaveCorpse(ground.X / POPULACE_WORLD_SCALE, ground.Y / POPULACE_WORLD_SCALE, ground.Z / POPULACE_WORLD_SCALE, yaw);
+}
+
+ACitizenElement* UForeverPopulaceFrameworkComponent::SpawnCorpse(Citizen* citizen) {
+	if (!citizen || !citizen->HasCorpse() || !citizen->HasPosition() || !GetWorld()) return nullptr;
+	ACitizenElement* element = GetWorld()->SpawnActor<ACitizenElement>();
+	if (!element) return nullptr;
+	element->InitCorpse(citizen, this);
+	corpseInstances.Add(citizen, element);
+	spawnTimes.Add(citizen, GetWorld()->GetTimeSeconds());
+	element->GetStreamFade()->Appear();
+	return element;
+}
+
+bool UForeverPopulaceFrameworkComponent::StreamCorpse(Citizen* citizen, const FVector& playerLoc, float spawnDistUE, float despawnDistUE, double now) {
+	TObjectPtr<ACitizenElement>* existing = corpseInstances.Find(citizen);
+	if (!existing) {
+		if (corpseInstances.Num() >= maxCorpses || !citizen->HasPosition()) return false;
+		float mapX, mapY, mapZ;
+		citizen->GetPosition(mapX, mapY, mapZ);
+		const FVector location(mapX * POPULACE_WORLD_SCALE, mapY * POPULACE_WORLD_SCALE, mapZ * POPULACE_WORLD_SCALE);
+		if (StreamingDistance(playerLoc, location) >= spawnDistUE) return false;
+		return SpawnCorpse(citizen) != nullptr;
+	}
+	ACitizenElement* element = existing->Get();
+	if (!IsValid(element)) {
+		corpseInstances.Remove(citizen);
+		return false;
+	}
+	// 和静止的市民同一套：超出销毁距离先渐隐，淡完才销毁；途中玩家又靠近就淡回来。销毁前把停下的位置写回Core。
+	UStreamFadeComponent* fade = element->GetStreamFade();
+	if (StreamingDistance(playerLoc, element->GetCorpseLocation()) > despawnDistUE && now - spawnTimes.FindRef(citizen) >= minCitizenLifetime) {
+		fade->FadeOut();
+		if (fade->IsFadedOut()) {
+			StoreCorpse(citizen, element);
+			RemoveCorpseActor(citizen);
+		}
+	}
+	else {
+		fade->FadeIn();
+	}
+	return false;
+}
+
+void UForeverPopulaceFrameworkComponent::ReconcileCorpses() {
+	if (corpseInstances.IsEmpty()) return;
+	TArray<Citizen*> gone;
+	for (const auto& [citizen, element] : corpseInstances) {
+		if (!citizen || !IsValid(element) || !citizen->HasCorpse()) gone.Add(citizen);
+	}
+	for (Citizen* citizen : gone) RemoveCorpseActor(citizen);
 }
 
 ACitizenElement* UForeverPopulaceFrameworkComponent::FindOrSpawnCitizenByName(const FString& name) {
@@ -1447,6 +1553,7 @@ void UForeverPopulaceFrameworkComponent::TickComponent(float DeltaTime, ELevelTi
 	DrainPathResults();
 	UpdateCitizenLods(DeltaTime);
 	UpdateCitizenMoveRates();
+	ReconcileCorpses();
 
 	// 暂停/时间冻结时不计卡住。
 	if (DeltaTime > 0.f && GetWorld() && !GetWorld()->IsPaused()) CheckStuckCitizens(GetWorld()->GetTimeSeconds());
@@ -1509,7 +1616,12 @@ void UForeverPopulaceFrameworkComponent::TickComponent(float DeltaTime, ELevelTi
 		processed = i + 1;
 		int32 idx = (pollCursor + i) % total;
 		Citizen* citizen = allCitizens[idx];
-		if (!citizen || !citizen->IsActive()) continue;
+		if (!citizen) continue;
+		if (!citizen->IsActive()) {
+			// 留着尸体的死人：尸体也按距离生成/销毁，每次靠近都会出现(现在没有尸体清理)。离城、被移除、自然死亡的没有尸体。
+			if (citizen->IsDead() && citizen->HasCorpse() && StreamCorpse(citizen, playerLoc, spawnDistUE, despawnDistUE, now)) spawnCount++;
+			continue;
+		}
 
 		TObjectPtr<ACitizenElement>* existing = activeInstances.Find(citizen);
 
@@ -1663,6 +1775,8 @@ TArray<UForeverPopulaceFrameworkComponent::FWalkingSnapshot> UForeverPopulaceFra
 			citizen->SetCurrentGreen(destGreen, destCircle);
 		}
 	}
+	// 尸体：布娃娃现在停在哪就存哪，读档后在同一处出现。
+	for (auto& [citizen, element] : corpseInstances) StoreCorpse(citizen, element);
 	return walking;
 }
 

@@ -17,6 +17,9 @@
 #include "TimerManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/WidgetComponent.h"
+#include "PhysicsEngine/BodyInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Engine.h"
@@ -47,6 +50,8 @@
 // 靠近检测碰撞盒尺寸(UE单位，纯UE层判定，与Core数据无关)：水平半宽~1.2m，垂直半高~0.9m，贴近"对话交互"的实际范围。
 #define CITIZEN_PROXIMITY_HALF_XY 120.f
 #define CITIZEN_PROXIMITY_HALF_Z 90.f
+// 流式加载尸体时身体中线离地多高(cm，身高缩放前)：仰面躺平的人后背到中线大约这么多，开布娃娃后只塌一小下。
+#define CITIZEN_CORPSE_LIFT 20.f
 
 using namespace std;
 
@@ -174,11 +179,8 @@ void ACitizenElement::Tick(float DeltaTime) {
 	CORE_GUARD_END
 }
 
-void ACitizenElement::Init(Citizen* inCitizen, UForeverPopulaceFrameworkComponent* inFramework) {
-	citizen = inCitizen;
-	framework = inFramework;
-	if (!citizen) return;
-
+void ACitizenElement::SetupAppearance() {
+	UForeverPopulaceFrameworkComponent* inFramework = framework.Get();
 	// 当前游戏日期(按生日算年龄用)；全局时钟还没建时退回人口模拟"当前年份"的1月1日。
 	Time now(0, 1, 1, Player::kStartHour);
 	if (AForeverFrameworkActor* frameworkActor = Cast<AForeverFrameworkActor>(inFramework ? inFramework->GetOwner() : nullptr)) {
@@ -200,6 +202,17 @@ void ACitizenElement::Init(Citizen* inCitizen, UForeverPopulaceFrameworkComponen
 	}
 	// 身高：成年身高和成长曲线都在Core(Citizen::GetHeight)，这里只管缩放到这么高。Actor存在期间年龄变了不会跟着变，下次生成才更新。
 	ApplyHeight(citizen->GetHeight(now));
+	// 头像：小白人才有头像方块，按这个市民的头像文件贴上去；没有头像文件时保留默认头像。
+	if (avatars && !bCustomBody) SetAvatarTexture(avatars->GetCitizenAvatar(citizen, now));
+}
+
+void ACitizenElement::Init(Citizen* inCitizen, UForeverPopulaceFrameworkComponent* inFramework) {
+	citizen = inCitizen;
+	framework = inFramework;
+	if (!citizen) return;
+
+	// 身体和身高要先定，下面按胶囊体半高算落脚点。
+	SetupAppearance();
 
 	float worldX = 0.f, worldY = 0.f, worldZ = 0.f;
 	if (citizen->HasPosition()) {
@@ -235,9 +248,6 @@ void ACitizenElement::Init(Citizen* inCitizen, UForeverPopulaceFrameworkComponen
 
 	SetActorLocation(FVector(worldX, worldY, worldZ));
 
-	// 头像：小白人才有头像方块，按这个市民的头像文件贴上去；没有头像文件时保留默认头像。
-	if (avatars && !bCustomBody) SetAvatarTexture(avatars->GetCitizenAvatar(citizen, now));
-
 	BuildProximityBox();
 
 	// 自己的AI Controller：只在市民被spawn期间存在，EndPlay里销毁。
@@ -264,6 +274,106 @@ void ACitizenElement::EndPlay(const EEndPlayReason::Type EndPlayReason) {
 	}
 	citizen = nullptr;
 	Super::EndPlay(EndPlayReason);
+}
+
+void ACitizenElement::BecomeCorpse(const FVector& velocity) {
+	if (bCorpse) return;
+	bCorpse = true;
+
+	// AI控制器：尸体不走路，正在执行的指令一起丢掉(同EndPlay)。
+	if (aiController) {
+		aiController->ClearCommands();
+		if (GetController() == aiController) aiController->UnPossess();
+		aiController->Destroy();
+		aiController = nullptr;
+	}
+	// 靠近检测盒和交互选项：玩家正站在旁边的话，把屏幕上他的选项拿掉。
+	if (proximityBox) {
+		if (AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0))) {
+			if (UMeetOptionWidget* meetOption = playerController->GetMeetOptionWidget()) meetOption->RemoveName(citizenNameOnly);
+		}
+		proximityBox->DestroyComponent();
+		proximityBox = nullptr;
+	}
+	cachedOptions.Reset();
+	// 识别模式挂在身上的名字标签(UForeverIdentifyComponent::AddTag挂的UWidgetComponent)。
+	TArray<UWidgetComponent*> widgets;
+	GetComponents<UWidgetComponent>(widgets);
+	for (UWidgetComponent* widget : widgets) widget->DestroyComponent();
+
+	// 胶囊体留在原地、不再参与碰撞：人和子弹直接穿过，门这类按Pawn重叠的触发盒当他离开了。
+	// (玩家自己死的时候不能关，见AForeverCharacter::StartRagdoll的注释；市民没有那些按胶囊体重叠算的状态。)
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SetActorTickEnabled(false);
+	StartRagdoll(velocity);
+	// 车直接开过去(Ragdoll预设默认挡车)：AI开的车不会被路上的尸体卡住，也不会把它撞飞。
+	if (USkeletalMeshComponent* body = GetMesh()) body->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Ignore);
+}
+
+void ACitizenElement::InitCorpse(Citizen* inCitizen, UForeverPopulaceFrameworkComponent* inFramework) {
+	citizen = inCitizen;
+	framework = inFramework;
+	if (!citizen) return;
+	SetupAppearance();
+
+	// Core记的是尸体(骨盆)下方的地面。这里再找一次：记下的高度可能是路网底面，当时压着的东西也可能不在了。
+	float mapX = 0.f, mapY = 0.f, mapZ = 0.f;
+	citizen->GetPosition(mapX, mapY, mapZ);
+	FVector ground(mapX * CITIZEN_WORLD_SCALE, mapY * CITIZEN_WORLD_SCALE, mapZ * CITIZEN_WORLD_SCALE);
+	if (UWorld* world = GetWorld()) {
+		FCollisionQueryParams traceParams(SCENE_QUERY_STAT(CorpseSpawnGround), false, this);
+		FHitResult hit;
+		if (world->LineTraceSingleByChannel(hit, ground + FVector(0.f, 0.f, CITIZEN_SPAWN_TRACE_UP),
+			ground - FVector(0.f, 0.f, CITIZEN_SPAWN_TRACE_UP), ECC_Visibility, traceParams)) {
+			ground.Z = hit.ImpactPoint.Z;
+		}
+	}
+	// 躺着放：整个Actor仰面放平(俯仰90度=脸朝上，头指向记下的朝向)，身体中线离地CITIZEN_CORPSE_LIFT(随身高缩放)，
+	// 开了布娃娃只会塌一小下，不会从站姿重新倒一遍。
+	SetActorLocationAndRotation(ground + FVector(0.f, 0.f, CITIZEN_CORPSE_LIFT * GetActorScale3D().Z),
+		FRotator(90.f, citizen->GetCorpseYaw() + 180.f, 0.f));
+	BecomeCorpse(FVector::ZeroVector);
+}
+
+namespace {
+	// 尸体某根骨骼现在的世界位置。布娃娃在模拟时读它的刚体：市民的网格只在看得见时刷新骨骼姿势(OnlyTickPoseWhenRendered)，
+	// 尸体多半是在玩家背后、视野外被收回的，读骨骼会拿到倒下之前的旧位置。没有刚体(没开布娃娃)才退回骨骼。
+	bool CorpseBoneLocation(const USkeletalMeshComponent* body, FName bone, FVector& out) {
+		if (!body) return false;
+		if (const FBodyInstance* instance = body->GetBodyInstance(bone); instance && instance->IsValidBodyInstance()) {
+			out = instance->GetUnrealWorldTransform().GetLocation();
+			return true;
+		}
+		if (body->GetBoneIndex(bone) == INDEX_NONE) return false;
+		out = body->GetBoneLocation(bone);
+		return true;
+	}
+}
+
+FVector ACitizenElement::GetCorpseLocation() const {
+	FVector pelvis;
+	return CorpseBoneLocation(GetMesh(), TEXT("pelvis"), pelvis) ? pelvis : GetActorLocation();
+}
+
+void ACitizenElement::GetCorpseRest(FVector& outGround, float& outYaw) const {
+	const FVector pelvis = GetCorpseLocation();
+	outGround = pelvis - FVector(0.f, 0.f, CITIZEN_CORPSE_LIFT);
+	if (UWorld* world = GetWorld()) {
+		// 布娃娃(Ragdoll预设)和市民的胶囊体都不挡Visibility，打到的是地面、楼板或者压着的家具。
+		FCollisionQueryParams traceParams(SCENE_QUERY_STAT(CorpseGround), false, this);
+		FHitResult hit;
+		if (world->LineTraceSingleByChannel(hit, pelvis + FVector(0.f, 0.f, 30.f), pelvis - FVector(0.f, 0.f, 300.f), ECC_Visibility, traceParams)) {
+			outGround = hit.ImpactPoint;
+		}
+	}
+	// 躺着的朝向=骨盆指向头的水平方向。人还直着(刚死、或者没法布娃娃)时按"仰面倒下"估：头朝身后。
+	outYaw = GetActorRotation().Yaw + 180.f;
+	FVector head;
+	if (CorpseBoneLocation(GetMesh(), TEXT("head"), head)) {
+		const FVector spine = head - pelvis;
+		if (spine.SizeSquared2D() > 100.f) outYaw = FMath::RadiansToDegrees(FMath::Atan2(spine.Y, spine.X));
+	}
+	outYaw = FMath::UnwindDegrees(outYaw);
 }
 
 bool ACitizenElement::ComputeRoomLandingSpot(Room* room, float& outWorldX, float& outWorldY, float& outWorldZ) {
@@ -407,7 +517,7 @@ void ACitizenElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AAc
 }
 
 void ACitizenElement::RefreshOptions() {
-	if (!citizen) return;
+	if (!citizen || bCorpse) return; // 尸体没有交互选项，也不补建检测盒
 	cachedOptions.Reset();
 	for (const std::string& option : citizen->GetOptions()) {
 		cachedOptions.Add(UTF8_TO_TCHAR(option.c_str()));

@@ -1,7 +1,7 @@
 # 把 make_human.py 生成的人物素体导入 Sample mod 的插件(无界面，在主工程的编辑器里跑，把插件内容目录挂成 /Sample)：
 #   /Sample/Human/Mesh/SKM_Human_Male、SKM_Human_Female      骨骼网格(3 级 LOD，变形目标 Immature、ChildFace)
 #   /Sample/Human/Mesh/SK_Human                              骨架(mod 自己的一份；骨骼名、层级同主程序的 SK_Mannequin)
-#   /Sample/Human/Mesh/SKM_Human_*_PhysicsAsset              物理资产(导入时自动生成)
+#   物理资产：不带(2026-12-23)。导入时自动生成的那份会被删掉，主程序做布娃娃时借默认身体的，见 drop_physics
 #   /Sample/Human/Texture/T_Human_Male_D、T_Human_Female_D、T_Human_Eye
 #   /Sample/Human/Material/M_Human_Skin、M_Human_Hair、M_Human_Eye 和各自的材质实例(皮肤、头发、眼睛都是男女各一个)
 # mod 的资产不能引用主程序 /Game 下的资产，所以骨架、物理资产、材质、贴图全在插件里。主程序运行时核对骨骼一致后直接拿网格当角色，
@@ -184,8 +184,6 @@ def import_mesh(info, mats):
         raise RuntimeError("import created a new skeleton instead of using SK_Human: " + new_skeleton)
     dest = folder + "/" + name
     move(new_mesh, dest)
-    if new_physics is not None:
-        move(new_physics, dest + "_PhysicsAsset")
     mesh = eal.load_asset(dest)
     if mesh is None:
         raise RuntimeError("mesh not found after moving: " + dest)
@@ -214,7 +212,8 @@ def import_mesh(info, mats):
     if not unreal.ForeverAssetTools.generate_skeletal_lods(mesh, [p for p, _ in LODS], [z for _, z in LODS]):
         raise RuntimeError("generate_skeletal_lods failed")
     eal.save_asset(dest, False)
-    if eal.does_directory_exist(folder + "/" + name):        # 导入时的子目录：里面只剩占位材质
+    drop_physics(dest)                                       # 自动生成的物理资产不要(它还在下面要删的子目录里)
+    if eal.does_directory_exist(folder + "/" + name):        # 导入时的子目录：里面只剩占位材质和自动生成的物理资产
         eal.delete_directory(folder + "/" + name)
     sub = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
     b = mesh.get_bounds()
@@ -223,7 +222,29 @@ def import_mesh(info, mats):
         mesh.get_editor_property("physics_asset").get_name() if mesh.get_editor_property("physics_asset") else None, b.origin.z + b.box_extent.z))
 
 
+def drop_physics(dest):
+    """网格不带自己的物理资产(2026-12-23)。UE 导入时自动生成的那份很粗：刚体少(没有脚、锁骨、脖子，女的连小臂都没有)，
+    关节全是默认的限制(没有按膝、肘各自的活动范围调)，被打死倒地时像僵硬的人偶。不带的话，主程序做布娃娃时借默认身体的物理资产
+    (骨骼名、层级、参考姿势都照搬 Mannequin，所以对得上，见 Source/Forever/Player/ForeverCharacter.md"布娃娃")。
+    以后想让它自带：在物理资产编辑器里调好一份、挂回网格的"物理资产"栏，并去掉这一步。"""
+    mesh = eal.load_asset(dest)
+    if mesh is None:
+        raise RuntimeError("mesh not found: " + dest)
+    if mesh.get_editor_property("physics_asset") is not None:
+        mesh.set_editor_property("physics_asset", None)
+        eal.save_loaded_asset(mesh, False)
+    if eal.does_asset_exist(dest + "_PhysicsAsset"):         # 以前导入留下的
+        if not eal.delete_asset(dest + "_PhysicsAsset"):
+            raise RuntimeError("could not delete " + dest + "_PhysicsAsset")
+
+
 def main():
+    if os.environ.get("HUMAN_ONLY", "") == "physics":        # 只把现有两个网格的物理资产去掉，不重新导入
+        for name in ("SKM_Human_Male", "SKM_Human_Female"):
+            drop_physics(DEST + "/Mesh/" + name)
+            log("%s physics=%s" % (name, eal.load_asset(DEST + "/Mesh/" + name).get_editor_property("physics_asset")))
+        log("done ok")
+        return
     infos = json.load(open(SRC + "/human.json", encoding="utf-8"))
     tex = {sex: texture(info["texture"]) for sex, info in infos.items()}
     eye_tex = texture("T_Human_Eye")

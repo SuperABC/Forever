@@ -86,10 +86,15 @@ Cube每个面都是0-1 UV，6个面都显示头像；第一人称相机在方块
 - **相机**：第三人称弹簧臂连接点只在游泳/潜水时从胶囊体中心抬到头部(`cameraBoomHeight`默认70cm，`EnterSwimming`加上、`ExitSwimming`恢复到BeginPlay记下的原位置)。第一人称相机每帧在head骨骼上加`firstPersonCameraRaise`(默认15cm，世界向上，转成骨骼局部坐标)。
 - **游泳时缩短胶囊体**：竖直的站立胶囊体下端在水面下约`-swimFloatOffset+半高`(≈156cm)，比出水深度(0.6身高≈115cm)深，会在能出水之前就顶住岸坡。`EnterSwimming`把胶囊体缩成`swimCapsuleHalfHeight`(默认45，半径不变，以中心为基准，网格/相机/浮高不动)；`ExitSwimming`恢复站立尺寸并同时上移半高差值，保持下端位置不变，免得嵌进岸坡(出水时会有一点上移)。入水/出水阈值用BeginPlay缓存的站立身高，不读当前胶囊体。
 - **死亡镜头**(2026-11-27，`BeginDeathPresentation`，由`UForeverDeathFrameworkComponent`在玩家操控的这个角色被打死时调)：停火、退出瞄准/冲刺/游泳，第一人称切回第三人称；
-  移动关掉、胶囊体原地不动(碰撞不关，关了会发离开房间/建筑的重叠结束事件，只忽略`ECC_PhysicsBody`)；网格有物理资产就换`Ragdoll`碰撞预设全身模拟(带上死前速度)，没有就保持姿势。
+  移动关掉、胶囊体原地不动(碰撞不关，关了会发离开房间/建筑的重叠结束事件，只忽略`ECC_PhysicsBody`)；身体变布娃娃走`StartRagdoll`(带上死前速度，见下一条)。
   之后`Tick`只跑`TickDeathPresentation`(真实时间`FApp::GetDeltaTime`，世界被慢放/停住)：弹簧臂连接点跟到`pelvis`骨骼，臂长插值到`deathArmLength`(550)，
   控制旋转俯仰压到`deathCameraPitch`(-35°)、偏航按`deathOrbitSpeed`(10°/秒)绕圈，第三人称相机后处理饱和度在`deathDesaturateDuration`(2.5秒)内降到`deathSaturation`(0.15)。
   不可逆，这个Actor随后被撤掉，所以不做还原。参数都在`Death`分类里。
+- **布娃娃**(`StartRagdoll(velocity)`，2026-12-23从死亡镜头里拆出来，玩家和市民的尸体共用)：移动关掉，胶囊体忽略`ECC_PhysicsBody`，网格换`Ragdoll`碰撞预设全身模拟并带上`velocity`。
+  用哪个物理资产：网格资产自己的"物理资产"栏挂了就用它的(mod自带，不用在mod的C++里另外指定)；没挂就借默认身体(Manny)的——`ApplyCustomBody`要求骨骼和默认身体完全一致，刚体按骨骼名对得上，所以一定借得上。
+  UE导入骨骼网格时自动生成的物理资产很粗(刚体少、关节全是默认限制)，倒地像僵硬的人偶：Sample的人物原来带的就是这种，2026-12-23去掉了，改成借默认的，截图确认倒地自然、网格没有被拉伸(日志里死后用的是`PA_Mannequin`)。
+  借用的前提是参考姿势也和默认身体差不多：物理资产里记着关节的位置，骨骼长度差得多的身体借过来会被拉成默认身体的比例，这种要自己带一份调好的。
+  默认身体的物理资产本身丢了才会失败：打一条Warning、保持原姿势不倒，不另做放倒的兜底(用户定)。不可逆，靠销毁Actor撤销。
 - **入水阻力**：引擎Flying模式摩擦很小，冲刺入水(速度可达几千厘米/秒)会滑很久。游泳状态下水平速度超过`MaxFlySpeed`的部分按`swimOverspeedDecay`(默认8/秒，指数衰减)快速衰减，约半秒回到游泳速度。
 
 ## 鼠标视角(2026-12-17)

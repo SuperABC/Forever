@@ -1180,6 +1180,9 @@ void PopulaceSaveCodec::Save(const Populace& populace, const Map& map, const Soc
 		// 成年身高体重(追加在记录最后，按项目约定没升段版本)。
 		w.F32(c->adultHeight);
 		w.F32(c->adultWeight);
+		// 尸体还在不在世界里和它的朝向(追加在记录最后，按项目约定没升段版本)；位置就是上面的hasPosition/posX/Y/Z。
+		w.U8(c->corpse ? 1 : 0);
+		w.F32(c->corpseYaw);
 	}
 
 	// 班级。
@@ -1403,6 +1406,8 @@ Populace* PopulaceSaveCodec::Load(const SaveArchive& archive, Map& map,
 			c->inSimulation = r.U8() != 0;
 			c->adultHeight = r.F32();
 			c->adultWeight = r.F32();
+			c->corpse = r.U8() != 0;
+			c->corpseYaw = r.F32();
 			if (savedWalking && !r.Failed()) {
 				// 起算时间先记0，UE侧GenerateCitizens再用RebaseWalk对齐到当前游戏时钟。
 				if (walkGreenSaved) c->BeginWalkToGreen(walkPathSaved, walkGreenSaved, walkGreenCircleSaved, 0.0, walkSpeedSaved);

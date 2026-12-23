@@ -280,6 +280,159 @@ namespace {
 		}
 	}
 
+	// 被打死(Citizen::TakeDamage已经把人标成死亡)之后的结算和复活，见demography.md"被打死"。这里只测通用规则：
+	// 和自然死亡同一套善后；剧情角色不结算；复活的人名下什么都没有；复活后的回家规则；配偶再婚；尸体标记。
+	void CheckKilled(TestWorld& world, const Time& now) {
+		TestRun& run = TestRun::Get();
+		Map& map = *world.map;
+		Society& society = *world.society;
+		Ledger& ledger = society.GetLedger();
+		Treasury& treasury = society.GetTreasury();
+		auto kill = [](Citizen* citizen) { citizen->TakeDamage(citizen->GetMaxHealth() + 1.f); };
+		auto livesAt = [](const Citizen* citizen, const Room* room) {
+			const Household* household = citizen->GetHousehold();
+			return citizen->GetRoom() == room && household && household->GetRoom() == room && household->Contains(citizen);
+		};
+
+		// 有在世配偶、有工作、和配偶同住的人：结算和自然死亡一样；再结算一次什么都不变；复活后一无所有，回到家人那里。
+		Citizen* married = nullptr;
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (!citizen->IsActive() || !citizen->IsInSimulation() || !citizen->HasLivingSpouse() || !citizen->GetJob()) continue;
+			if (citizen->GetRoom() && citizen->GetRoom() == citizen->GetSpouse()->GetRoom()) { married = citizen; break; }
+		}
+		if (married) {
+			Citizen* spouse = married->GetSpouse();
+			Job* job = married->GetJob();
+			Room* home = married->GetRoom();
+			ledger.Transfer(Holder::Outside(), Holder::Of(married), 3000001, Flow::INJECTION);
+			treasury.Deposit(ledger, married, 1000001);
+			const int64_t own = ledger.Balance(Holder::Of(married)), ownDeposit = treasury.DepositOf(married);
+			const int64_t before = ledger.Balance(Holder::Of(spouse)), beforeDeposit = treasury.DepositOf(spouse);
+			kill(married);
+			run.Check(married->IsDead() && job->GetOccupant() == married && married->GetHousehold() != nullptr,
+				"lethal damage alone only marks the citizen dead (job and household untouched until the settlement)");
+			const vector<Citizen*> heirs = Demography::SettleKilled(map, society, married);
+			run.Check(heirs.size() == 1 && heirs[0] == spouse && ledger.Balance(Holder::Of(married)) == 0 && treasury.DepositOf(married) == 0 &&
+				ledger.Balance(Holder::Of(spouse)) == before + max<int64_t>(0, own) && treasury.DepositOf(spouse) == beforeDeposit + ownDeposit,
+				"a killed citizen's estate goes to his heirs like a natural death");
+			run.Check(job->GetOccupant() == nullptr && married->GetJob() == nullptr, "a killed citizen's job is released");
+			run.Check(married->GetHousehold() == nullptr && married->GetRoom() == home, "a killed citizen leaves his household and keeps his home as a record");
+			const int64_t settled = ledger.Balance(Holder::Of(spouse));
+			run.Check(Demography::SettleKilled(map, society, married).size() == 1 && ledger.Balance(Holder::Of(spouse)) == settled,
+				"settling the same death again moves nothing");
+
+			married->LeaveCorpse(1.5f, 2.5f, 0.25f, 45.f);
+			float x = 0.f, y = 0.f, z = 0.f;
+			married->GetPosition(x, y, z);
+			run.Check(married->HasCorpse() && married->HasPosition() && x == 1.5f && y == 2.5f && z == 0.25f && married->GetCorpseYaw() == 45.f,
+				"a dead citizen can leave a corpse with a position and a facing");
+			spouse->LeaveCorpse(1.f, 1.f, 1.f, 0.f);
+			run.Check(!spouse->HasCorpse(), "a living citizen cannot leave a corpse");
+
+			Demography::Revive(map, married);
+			run.Check(married->IsActive() && !married->HasCorpse() && !married->HasPosition() && married->GetCurrentRoom() == nullptr,
+				"a revived citizen has no corpse and is not placed anywhere until he is teleported");
+			run.Check(ledger.Balance(Holder::Of(married)) == 0 && treasury.DepositOf(married) == 0 && married->GetJob() == nullptr,
+				"a revived citizen has no money and no job");
+			run.Check(livesAt(married, home) && married->GetHousehold() == spouse->GetHousehold() && married->GetSpouse() == spouse,
+				"a revived citizen moves back in with his family");
+		}
+		else run.Note("no married working citizen living with the spouse, killing and reviving not exercised");
+
+		// 剧情角色(不参与模拟)被打死不结算：钱、工作、户都不动；复活后原样。
+		Citizen* story = nullptr;
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (citizen->IsActive() && citizen->IsInSimulation() && citizen->GetJob() && citizen->GetHousehold()) { story = citizen; break; }
+		}
+		if (story) {
+			story->SetInSimulation(false);
+			Job* job = story->GetJob();
+			Household* household = story->GetHousehold();
+			ledger.Transfer(Holder::Outside(), Holder::Of(story), 12345, Flow::INJECTION);
+			const int64_t balance = ledger.Balance(Holder::Of(story));
+			kill(story);
+			const vector<Citizen*> heirs = Demography::SettleKilled(map, society, story);
+			run.Check(heirs.empty() && ledger.Balance(Holder::Of(story)) == balance && job->GetOccupant() == story && story->GetHousehold() == household,
+				"a killed citizen outside the simulation is not settled");
+			Demography::Revive(map, story);
+			run.Check(story->IsActive() && story->GetJob() == job && story->GetHousehold() == household, "reviving him brings him back as he was");
+			story->SetInSimulation(true);
+		}
+
+		// 独居的人被打死：房子空出来；复活时房子还空着就住回去。
+		auto pickAlone = [&]() -> Citizen* {
+			for (Citizen* citizen : world.populace->GetCitizens()) {
+				if (citizen->IsActive() && citizen->IsInSimulation() && citizen->GetRoom() && Residents(citizen->GetRoom()).size() == 1 &&
+					citizen->GetRoom()->GetHouseholds().size() == 1) return citizen;
+			}
+			return nullptr;
+		};
+		if (Citizen* alone = pickAlone()) {
+			Room* home = alone->GetRoom();
+			kill(alone);
+			Demography::SettleKilled(map, society, alone);
+			run.Check(home->GetHouseholds().empty(), "the home of a killed citizen who lived alone becomes vacant");
+			Demography::Revive(map, alone);
+			run.Check(livesAt(alone, home) && home->GetHouseholds().size() == 1, "a revived citizen gets his still vacant home back");
+		}
+		else run.Note("nobody lives alone, vacancy after a killing not exercised");
+
+		// 复活时原来的家已经被不相干的人住了：有空房就换一间空房，没有就回去合住(另算一户)。
+		if (Citizen* alone = pickAlone()) {
+			Room* home = alone->GetRoom();
+			Citizen* stranger = nullptr;
+			for (Citizen* citizen : world.populace->GetCitizens()) {
+				if (!citizen->IsActive() || citizen == alone || !citizen->GetRoom() || citizen->GetRoom() == home || citizen->GetAge(now) < 18) continue;
+				if (citizen->GetSpouse() == alone || alone->GetSpouse() == citizen || IsCloseRelative(alone, citizen)) continue;
+				stranger = citizen;
+				break;
+			}
+			if (stranger) {
+				kill(alone);
+				Demography::SettleKilled(map, society, alone);
+				map.MoveCitizen(stranger, home);
+				bool related = false;
+				for (const Household* household : home->GetHouseholds()) related |= household->IsRelatedTo(alone);
+				const bool vacancy = map.PickVacantResidence() != nullptr;
+				Demography::Revive(map, alone);
+				if (related) run.Note("the picked stranger counts as family, the occupied home case is not exercised");
+				else if (vacancy) {
+					Room* moved = alone->GetRoom();
+					run.Check(moved && moved != home && livesAt(alone, moved) && moved->GetHouseholds().size() == 1,
+						"a revived citizen whose home is taken by strangers moves into a vacant home");
+				}
+				else {
+					run.Check(livesAt(alone, home) && alone->GetHousehold() != stranger->GetHousehold(),
+						"with no vacant home a revived citizen shares his old home as a separate household");
+				}
+			}
+		}
+
+		// 死的这段时间配偶再婚了：复活后自己是单身。
+		Citizen* widowed = nullptr;
+		Citizen* suitor = nullptr;
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (citizen->IsActive() && citizen->IsInSimulation() && citizen->HasLivingSpouse() && citizen->GetSpouse()->GetSpouse() == citizen) { widowed = citizen; break; }
+		}
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (widowed && citizen->IsActive() && citizen != widowed && citizen != widowed->GetSpouse() && !citizen->GetSpouse() && citizen->GetAge(now) >= 18) { suitor = citizen; break; }
+		}
+		if (widowed && suitor) {
+			Citizen* spouse = widowed->GetSpouse();
+			kill(widowed);
+			Demography::SettleKilled(map, society, widowed);
+			run.Check(!spouse->HasLivingSpouse(), "the spouse of a killed citizen counts as single");
+			spouse->SetSpouse(suitor);
+			suitor->SetSpouse(spouse);
+			Demography::Revive(map, widowed);
+			run.Check(widowed->IsActive() && widowed->GetSpouse() == nullptr && spouse->GetSpouse() == suitor,
+				"a revived citizen whose spouse remarried is single again");
+		}
+		else run.Note("no couple and single adult available, remarriage before a revival not exercised");
+
+		run.Check(ledger.Total() == 0, "ledger total stays zero after killings and revivals");
+	}
+
 	void CheckBirth(TestWorld& world, const Time& now) {
 		TestRun& run = TestRun::Get();
 		const Time today(now.GetYear(), now.GetMonth(), now.GetDay());
@@ -504,6 +657,7 @@ void DemographySuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckBirth(world, now);
 	CheckPairing(world, now);
 	CheckMoveOut(world);
+	CheckKilled(world, now);
 	const string afterScenarios = CheckResidency(world);
 	run.Check(afterScenarios.empty(), "homes and households agree after the forced scenarios", afterScenarios);
 	run.Check(world.society->GetLedger().Total() == 0, "ledger total is zero after the forced scenarios");

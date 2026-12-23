@@ -130,7 +130,21 @@ public:
 
 	// citizen死亡或离城后调用：Destroy对应Actor并摘除，之后流式生成和FindOrSpawnCitizenByName都跳过它。
 	// @citizen: 已经确认!IsActive()的citizen（死亡先调TakeDamage()判定，离城由Emigration置位）。
+	// 自然死亡、离城、remove_npc和玩家复活前撤尸体用；被武器打死的市民走下面的HandleCitizenKilled，留下尸体。
 	void HandleCitizenDeath(Citizen* citizen);
+
+	// ---- 被打死的市民和尸体(2026-12-23，见.md"尸体") ----
+	// 取消citizen手上的任务、通勤和排着队的走路(HandleCitizenDeath的前半段)。要在Core结算(岗位让出来)之前调：
+	// 任务要趁岗位还挂着才能把岗位脚本里的task变量清掉。
+	void CancelCitizenActivities(Citizen* citizen);
+	// citizen被武器打死(Core已经结算过)：把他在场景里的Actor变成倒在地上的尸体，从activeInstances挪到corpseInstances，
+	// 并在Core记下尸体的位置和朝向(Citizen::LeaveCorpse)。之后尸体按距离生成/销毁，直到复活。
+	void HandleCitizenKilled(Citizen* citizen);
+	// citizen复活了(Demography::Revive之后调)：撤掉他的尸体Actor。保证同一个人不会同时有尸体和活人。
+	void HandleCitizenRevived(Citizen* citizen);
+	// 这个市民的尸体Actor(没生成返回nullptr)和当前尸体Actor的数量。
+	ACitizenElement* FindCorpse(Citizen* citizen) const;
+	int32 GetCorpseCount() const { return corpseInstances.Num(); }
 
 	// 供AForeverFrameworkActor::EndPlay/析构在delete map/populace之前调用：取消排队中的寻路任务，
 	// 并忙等到已开始的任务全部结束(后台线程持有map裸指针)。原理见.md。
@@ -263,6 +277,19 @@ private:
 	// GenerateCitizens时缓存的扁平数组，用于按下标轮询分片；Citizen*不涉及所有权。
 	TArray<Citizen*> allCitizens;
 	TMap<Citizen*, TObjectPtr<ACitizenElement>> activeInstances;
+	// 尸体Actor(Citizen::HasCorpse的死人)，和activeInstances分开：走路、逃跑、身份标签、脚印、卡住检测这些遍历活人的代码都碰不到它们。
+	// 同样靠ACitizenElement::EndPlay回调HandleElementEndPlay摘除。
+	TMap<Citizen*, TObjectPtr<ACitizenElement>> corpseInstances;
+	// 按Core记的位置生成一具尸体并登记(调用方保证citizen->HasCorpse()、还没有尸体Actor)。
+	ACitizenElement* SpawnCorpse(Citizen* citizen);
+	// 把尸体现在停着的位置和朝向写回Core(流式销毁前、存档前)。
+	void StoreCorpse(Citizen* citizen, ACitizenElement* element);
+	// 销毁citizen的尸体Actor并摘除(没有就什么都不做)。
+	void RemoveCorpseActor(Citizen* citizen);
+	// 流式循环里处理一个留着尸体的死人：没有Actor且在生成距离内就生成，有Actor且超出销毁距离就渐隐后销毁。返回这次是否生成了Actor。
+	bool StreamCorpse(Citizen* citizen, const FVector& playerLoc, float spawnDistUE, float despawnDistUE, double now);
+	// 每帧对账：尸体表里已经不是尸体的(复活了)直接销毁。HandleCitizenRevived漏掉的路径靠它兜底。
+	void ReconcileCorpses();
 	// 市民网格LOD按离相机的距离强制，见UpdateCitizenLods。
 	void UpdateCitizenLods(float deltaTime);
 	float lodUpdateTimer = 0.f;
@@ -330,6 +357,10 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Populace")
 	int32 maxMovingCitizens = 16;
+
+	// 同时存在的尸体Actor数量上限(Core里的尸体不限，只是不同时显示)。距离和静止的市民用同一套。
+	UPROPERTY(EditDefaultsOnly, Category = "Populace")
+	int32 maxCorpses = 16;
 
 	// 移动中的市民生成/销毁距离是静止的这么多倍。
 	UPROPERTY(EditDefaultsOnly, Category = "Populace")

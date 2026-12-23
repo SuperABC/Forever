@@ -64,7 +64,7 @@ C++广播出来的**事件实例**（字段是字面量）。`Script::MatchEvent
   不写任何字段)：object成员用点号连接(`a.b`)，数组项用`[idx]`(`items[0]`、`items[1].x`)，数组名本身是长度(`items`，2026-11-28起)，int/double/bool/string直接写，null忽略(`FlattenJson`，见`expression.md`)。
   `GetLocalValue(展平名)`读出，脚本里写`$$local.a.b`、`$$local.items[0]`(分词器把紧跟变量名的`[数字]`并进变量token)。
 - `citizen_decease`(name/reason/killer/weapon/part，留空=不限)：市民死亡时由`UForeverStoryFrameworkComponent::BroadcastCitizenDecease`广播给主线脚本和
-  死者自己的Scheduler脚本(按name找，和`option_dialog`同一个模式)。`local.name`/`local.reason`读死者姓名和死因。
+  死者自己的Scheduler脚本(按name找，和`option_dialog`同一个模式)。`local.name`/`local.reason`读死者姓名和死因。武器致死时Core的结算(遗产过户、丢工作、移出住户)在广播之前已经做完(2026-12-23)。
 
 ### citizen_decease的击杀信息(武器击杀)
 

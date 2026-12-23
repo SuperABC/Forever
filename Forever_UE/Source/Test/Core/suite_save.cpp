@@ -28,6 +28,7 @@
 #include "society/economy.h"
 #include "society/settlement.h"
 #include "populace/household.h"
+#include "populace/demography.h"
 #include "common/error.h"
 #include <memory>
 #include "society/organization.h"
@@ -1160,6 +1161,18 @@ namespace {
 			world.society->GetLedger().Balance(Holder::Of(target)) == 0, "remove_npc: settled like emigration (job freed, rooms given up, balance zero)");
 		run.Check(respondedBefore && apply(owned, ownedSleep) == 0, "a removed citizen's scripts no longer respond to events");
 
+		// 被打死留下尸体的人：尸体标记、位置和朝向也要原样回来(UE层靠它在读档后把尸体重新摆出来)。
+		Citizen* body = nullptr;
+		for (Citizen* citizen : world.populace->GetCitizens()) {
+			if (citizen && citizen->IsActive() && citizen != target) { body = citizen; break; }
+		}
+		const string bodyName = body ? body->GetName() : string();
+		if (body) {
+			body->TakeDamage(body->GetMaxHealth() + 1.f);
+			Demography::SettleKilled(*world.map, *world.society, body);
+			body->LeaveCorpse(12.5f, 34.25f, 1.5f, 77.f);
+		}
+
 		SaveArchive archive;
 		MapSaveCodec::Save(*world.map, archive);
 		PopulaceSaveCodec::Save(*world.populace, *world.map, nullptr, archive);
@@ -1169,6 +1182,13 @@ namespace {
 		Populace* populace2 = map2 ? PopulaceSaveCodec::Load(archive, *map2, pending, error) : nullptr;
 		Citizen* loaded = populace2 ? populace2->FindCitizenByName(targetName) : nullptr;
 		run.Check(loaded && loaded->IsRemoved() && !loaded->IsActive(), "remove_npc: the removed state survives a save round trip", error);
+		if (body) {
+			Citizen* loadedBody = populace2 ? populace2->FindCitizenByName(bodyName) : nullptr;
+			float x = 0.f, y = 0.f, z = 0.f;
+			if (loadedBody) loadedBody->GetPosition(x, y, z);
+			run.Check(loadedBody && loadedBody->IsDead() && loadedBody->HasCorpse() && loadedBody->HasPosition() && x == 12.5f && y == 34.25f && z == 1.5f &&
+				loadedBody->GetCorpseYaw() == 77.f, "a corpse (flag, position and facing) survives a save round trip", error);
+		}
 		delete populace2;
 		delete map2;
 	}

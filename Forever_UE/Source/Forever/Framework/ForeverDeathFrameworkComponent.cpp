@@ -18,6 +18,7 @@
 #include "map/map.h"
 #include "player/player.h"
 #include "populace/citizen.h"
+#include "populace/demography.h"
 #include "populace/populace.h"
 #include "story/event.h"
 
@@ -165,7 +166,12 @@ void UForeverDeathFrameworkComponent::Revive() {
 	else {
 		// 跳时间期间脚本可能已经把他复活并放到了别处(比如市民Scheduler脚本的npc_revive+npc_teleport)：先撤掉他现有的Actor，统一从复活点重新生成。
 		populaceFramework->HandleCitizenDeath(citizen);
-		if (citizen->IsDead()) citizen->Revive();
+		// 玩家被打死时和别的市民一样结算过(ForeverDamage.cpp)：复活后没钱没工作，按Demography::Revive的规则重新入户。
+		if (citizen->IsDead()) {
+			if (framework->GetMap()) Demography::Revive(*framework->GetMap(), citizen);
+			else citizen->Revive();
+		}
+		populaceFramework->HandleCitizenRevived(citizen);
 		citizen->EndWalk();
 		citizen->SetCurrentRoom(nullptr);
 		citizen->SetCurrentGreen(nullptr, -1);

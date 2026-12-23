@@ -14,6 +14,7 @@
 #include "story/event.h"
 #include "populace/citizen.h"
 #include "populace/populace.h"
+#include "populace/demography.h"
 
 #include <cstdio>
 
@@ -73,6 +74,19 @@ void FForeverDamage::DamageCitizen(UWorld* world, ACitizenElement* target, float
 	const string hitPart = part.empty() ? string("body") : part;
 	const string location = framework->DescribeLocation(target->GetActorLocation());
 
+	// 被打死立刻结算(2026-12-23，和自然死亡同一套：遗产过户、岗位让出来、移出住户，见Core/populace/demography.md"被打死")，
+	// 玩家扮演的市民一样。先取消他手上的任务和通勤：任务要趁岗位还挂着才能把岗位脚本的task变量清掉。
+	// 放在广播citizen_decease之前：脚本在事件里马上npc_revive，复活的也是结算过的人。
+	UForeverPopulaceFrameworkComponent* populaceFramework = framework->GetPopulaceFramework();
+	if (populaceFramework) populaceFramework->CancelCitizenActivities(citizen);
+	if (framework->GetMap() && framework->GetSociety()) {
+		const vector<Citizen*> heirs = Demography::SettleKilled(*framework->GetMap(), *framework->GetSociety(), citizen);
+		FString heirNames;
+		for (const Citizen* heir : heirs) heirNames += (heirNames.IsEmpty() ? TEXT("") : TEXT("、")) + FString(UTF8_TO_TCHAR(heir->GetName().c_str()));
+		UE_LOG(LogTemp, Log, TEXT("人口：%s 被打死，%s"), UTF8_TO_TCHAR(citizen->GetName().c_str()),
+			!citizen->IsInSimulation() ? TEXT("剧情角色不结算") : heirNames.IsEmpty() ? TEXT("遗产给 政府") : *(TEXT("遗产给 ") + heirNames));
+	}
+
 	if (framework->GetStoryFramework()) {
 		// 凶手是否可见：连接死者和凶手中心点的线段有没有被遮挡物(墙等)挡住，两人自己不算遮挡。
 		bool visible = false;
@@ -91,8 +105,11 @@ void FForeverDamage::DamageCitizen(UWorld* world, ACitizenElement* target, float
 	if (UForeverDeathFrameworkComponent* death = framework->GetDeathFramework()) {
 		if (death->HandlePlayerDeath(target, citizen, killerName, weapon, hitPart, location)) return;
 	}
-	if (framework->GetPopulaceFramework()) {
-		framework->GetPopulaceFramework()->HandleCitizenDeath(citizen);
+	if (populaceFramework) {
+		// 变成倒在地上的尸体，留在世界里。脚本在citizen_decease里已经把他复活了(同步的npc_revive)就没有尸体：
+		// 和原来一样撤掉Actor，等npc_teleport把他放到别处。
+		if (citizen->IsDead()) populaceFramework->HandleCitizenKilled(citizen);
+		else populaceFramework->HandleCitizenDeath(citizen);
 	}
 }
 

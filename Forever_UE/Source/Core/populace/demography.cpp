@@ -76,9 +76,29 @@ namespace {
 	}
 }
 
+namespace {
+	// 过户本身：不看这个人现在是死是活(被打死的人到这里时已经标成死亡了)。规则见Demography::Bequeath的声明。
+	vector<Citizen*> TransferEstate(Map& map, Society& society, Citizen* citizen);
+
+	// 岗位让出来，怀孕和待搬出标记清掉(自然死亡和被打死共用)。
+	void ReleaseTies(Citizen* citizen) {
+		if (Job* job = citizen->GetJob()) {
+			job->SetOccupant(nullptr);
+			citizen->SetJob(nullptr);
+		}
+		citizen->ClearPregnancy();
+		citizen->SetPendingMoveOut(false);
+	}
+}
+
 vector<Citizen*> Demography::Bequeath(Map& map, Society& society, Citizen* citizen) {
+	if (!citizen || !citizen->IsActive()) return {};
+	return TransferEstate(map, society, citizen);
+}
+
+namespace {
+vector<Citizen*> TransferEstate(Map& map, Society& society, Citizen* citizen) {
 	vector<Citizen*> heirs;
-	if (!citizen || !citizen->IsActive()) return heirs;
 
 	// 继承人：在世配偶；没有就在世的子女(按出生顺序)。
 	if (citizen->HasLivingSpouse()) heirs.push_back(citizen->GetSpouse());
@@ -147,20 +167,55 @@ vector<Citizen*> Demography::Bequeath(Map& map, Society& society, Citizen* citiz
 	}
 	return heirs;
 }
+}
 
 vector<Citizen*> Demography::Kill(Map& map, Society& society, Citizen* citizen) {
 	if (!citizen || !citizen->IsActive()) return {};
-	vector<Citizen*> heirs = Bequeath(map, society, citizen);
-	if (Job* job = citizen->GetJob()) {
-		job->SetOccupant(nullptr);
-		citizen->SetJob(nullptr);
-	}
-	citizen->ClearPregnancy();
-	citizen->SetPendingMoveOut(false);
+	vector<Citizen*> heirs = TransferEstate(map, society, citizen);
+	ReleaseTies(citizen);
 	citizen->Die();
 	// 移出住户：独居的人死了房子就空出来。家(GetRoom)留着当记录。
 	if (Room* home = citizen->GetRoom()) home->RemoveResident(citizen);
 	return heirs;
+}
+
+vector<Citizen*> Demography::SettleKilled(Map& map, Society& society, Citizen* citizen) {
+	// 只管"已经死了、人还算在城里"的：没死的走Kill，离城/被移除的当时就结算过了。
+	if (!citizen || !citizen->IsDead() || citizen->IsDeparted() || citizen->IsRemoved()) return {};
+	// 剧情角色只由脚本安排，不结算(同自然死亡、配对等对他们的处理)。
+	if (!citizen->IsInSimulation()) return {};
+	vector<Citizen*> heirs = TransferEstate(map, society, citizen);
+	ReleaseTies(citizen);
+	if (Room* home = citizen->GetRoom()) home->RemoveResident(citizen);
+	return heirs;
+}
+
+void Demography::Revive(Map& map, Citizen* citizen, float health) {
+	if (!citizen || !citizen->IsDead()) return;
+	CORE_RANDOM_SCOPE("core.populace");
+	citizen->Revive(health);
+	if (citizen->IsDeparted() || citizen->IsRemoved()) return;
+
+	// 死的这段时间配偶已经再婚(配对时不会去动死者的指针)：他这边的婚姻也结束，不然会被当成有配偶，也会被算成那一户的亲属。
+	if (Citizen* spouse = citizen->GetSpouse(); spouse && spouse->GetSpouse() != citizen) citizen->SetSpouse(nullptr);
+
+	// 被结算过的人：家(GetRoom)留着当记录，但已经不在任何户里。没结算过的(剧情角色)还在原来的户里，不用动。
+	Room* home = citizen->GetRoom();
+	if (!home || citizen->GetHousehold()) return;
+	Room* target = home;
+	bool family = false;
+	for (const Household* household : home->GetHouseholds()) {
+		if (household->IsRelatedTo(citizen)) {
+			family = true;
+			break;
+		}
+	}
+	// 原来的家被别人住了：找一间空房；没有空房就回原来的家合住(AddResident给他另起一户)。
+	if (!family && !home->GetHouseholds().empty()) {
+		if (Room* vacant = map.PickVacantResidence()) target = vacant;
+	}
+	map.SettleCitizen(citizen, target);
+	citizen->SetCurrentRoom(nullptr); // SettleCitizen顺手把人放进了家里；复活后人在哪由npc_teleport决定
 }
 
 DemographyReport Demography::Daily(Populace& populace, Map& map, Society& society, const Time& now,

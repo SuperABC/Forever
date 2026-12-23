@@ -37,7 +37,7 @@
 - **销毁**：先把Actor位置转回地图单位`SetPosition`回`Citizen`（下次直接在记录位置出现），
   若还在走路，用控制器`GetRemainingWaypoints`的剩余路径`BeginWalk`交还Core，不丢目的地，再`Destroy()`并摘出`activeInstances`。
 - **死人和离城的人**：流式循环、`FindOrSpawnCitizenByName`、`RequestWalk`/`ApplyWalkResult`/`NotifyArrived`
-  都跳过`!IsActive()`（死亡或离城）的市民，`TeleportCitizen`打警告后返回；`HandleCitizenDeath`销毁其Actor，死亡和离城（`AForeverFrameworkActor`收到`DailyReport::departed`后逐个调用）共用它。复活（`npc_revive`）后再teleport才恢复，离城不可逆。
+  都跳过`!IsActive()`（死亡或离城）的市民，`TeleportCitizen`打警告后返回；`HandleCitizenDeath`销毁其Actor，死亡和离城（`AForeverFrameworkActor`收到`DailyReport::departed`后逐个调用）共用它。复活（`npc_revive`）后再teleport才恢复，离城不可逆。被武器打死的不销毁Actor，留下尸体，见下面"尸体"。
 
 ### `activeInstances`
 
@@ -45,6 +45,21 @@
 `Citizen*`键没法`UPROPERTY`，GC不会置空，所以`ACitizenElement::EndPlay`回调`HandleElementEndPlay`：
 Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从映射摘掉，避免悬空指针。
 `EndPlay`只把`map`置空，不主动`Destroy()`场上的Actor（关卡卸载会清理）。
+
+### 尸体（2026-12-23）
+
+被武器打死的市民不销毁Actor，变成倒在地上的尸体留在世界里。现在没有尸体清理：尸体一直在，跟着距离生成和销毁，每次靠近都会出现，直到这个人复活（`TODO.md`"尸体清理"）。自然死亡、离城、`remove_npc`不留尸体，照旧`HandleCitizenDeath`。
+
+- **状态在Core**：`Citizen::HasCorpse()`、位置（尸体下方的地面）和朝向，随存档（`Core/populace/citizen.md`"尸体"）。这里只管Actor。
+- **`corpseInstances`**（`Citizen* → ACitizenElement`）和`activeInstances`分开：走路、逃跑、身份标签、脚印、卡住检测这些遍历活人的代码都碰不到尸体，`FindActiveCitizen`也找不到它。同样靠`HandleElementEndPlay`摘除。
+- **`HandleCitizenKilled(citizen)`**（`FForeverDamage::DamageCitizen`调，这时Core已经结算过）：Actor从`activeInstances`挪到`corpseInstances`，`ACitizenElement::BecomeCorpse`变布娃娃，`Citizen::LeaveCorpse`先按站着的位置记一份。
+- **流式**：`TickComponent`的轮询里，`!IsActive()`但`HasCorpse()`的走`StreamCorpse`——和静止的市民同一套生成/销毁距离、最短存在时间和渐显渐隐；同时最多`maxCorpses`（16）具Actor，Core里的尸体数量不限。销毁前`StoreCorpse`把布娃娃停下的位置和朝向写回Core，下次在同一处出现（`SpawnCorpse`→`ACitizenElement::InitCorpse`躺着放）。距离按骨盆的位置算，不是Actor的位置：布娃娃会滚开，Actor自己不动。
+- **复活**：`HandleCitizenRevived(citizen)`销毁尸体Actor，`AForeverFrameworkActor::ApplyReviveNpc`和`UForeverDeathFrameworkComponent::Revive`在`Demography::Revive`之后调。另外`ReconcileCorpses`每帧对账，尸体表里已经不是尸体的直接销毁，保证同一个人不会同时有尸体和活人。
+- **存档**：`SyncPositionsToCore`顺带`StoreCorpse`；读档后尸体按距离重新生成，不走`pendingRestoreSpawns`。
+- `CancelCitizenActivities(citizen)`是从`HandleCitizenDeath`拆出来的前半段（取消任务、通勤、排着队的走路），被打死时要在Core结算之前单独调。
+- 玩家自己的尸体不进这张表，仍由`UForeverDeathFrameworkComponent`管（继续游戏时撤掉）。
+- 已知限制：重新加载的尸体是躺着放下去再塌一小下，不是原来的姿势；子弹和人都会穿过尸体，车直接开过去，爆炸不会把尸体炸飞。
+- 测试：UE `streaming`套件最后几步（`BeginStreamCorpse`起）：打死后Actor变尸体且Core已结算、倒地、走远渐隐销毁并写回位置、走回来在原地重新出现、`npc_revive`撤掉尸体、完整的`DamageCitizen`入口。
 
 ### `FindOrSpawnCitizenByName` / `SpawnCitizen`
 

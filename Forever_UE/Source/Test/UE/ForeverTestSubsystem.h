@@ -184,7 +184,12 @@ private:
 	Door* AssetsDoor = nullptr;
 	int32 AssetsDoorAccess = 0;
 	// streaming：飞机、停着的车、走路的市民各自的收回条件和渐显渐隐，步骤见TickStreaming。
-	enum class EStreamStep : uint8 { PlaneFly, PlaneGlide, PlaneLow, CarAppear, CarProxy, CarFadeOut, CarFadeBack, CarPromote, CarGone, CitizenWalk, CitizenGone, RoomSwitch, Count };
+	enum class EStreamStep : uint8 { PlaneFly, PlaneGlide, PlaneLow, CarAppear, CarProxy, CarFadeOut, CarFadeBack, CarPromote, CarGone, CitizenWalk, CitizenGone, RoomSwitch,
+		CorpseKill, CorpseFall, CorpseGone, CorpseBack, Count };
+	// streaming的最后几步(被打死的市民变成尸体、尸体按距离销毁和重新出现、复活时清掉)：挑一个市民生成出来、玩家站到旁边。挑不到返回false。
+	bool BeginStreamCorpse();
+	class Citizen* StreamVictim = nullptr;
+	FVector StreamCorpseRest = FVector::ZeroVector;
 	bool bStreamDone = false, bStreamFlowChanged = false, bStreamSawFade = false;
 	EStreamStep StreamStep = EStreamStep::PlaneFly;
 	double StreamStepStart = 0.0;

@@ -11,7 +11,7 @@
 | 资产 | 说明 |
 |---|---|
 | `/Sample/Human/Mesh/SKM_Human_Male`、`SKM_Human_Female` | 骨骼网格，3 级 LOD，两个变形目标 |
-| `/Sample/Human/Mesh/SK_Human`、`SKM_Human_*_PhysicsAsset` | 骨架、物理资产（导入时自动生成） |
+| `/Sample/Human/Mesh/SK_Human` | 骨架。物理资产不带（2026-12-23）：导入时自动生成的那份刚体少、关节全是默认限制，倒地很僵硬，`import_human.py` 的 `drop_physics` 会删掉它；主程序做布娃娃时借默认身体的。只想去掉现有网格上的物理资产、不重新导入：`set HUMAN_ONLY=physics` 再跑 `import_human.py` |
 | `/Sample/Human/Texture/T_Human_Male_D`、`T_Human_Female_D` | 头部贴图 2048x1024：眉毛、睫毛、嘴，其余全白；A 通道是粗糙度 |
 | `/Sample/Human/Texture/T_Human_Eye` | 眼睛贴图 256x256；A 通道是虹膜区域 |
 | `/Sample/Human/Material/M_Human_Skin`、`M_Human_Hair`、`M_Human_Eye` | 母材质 |

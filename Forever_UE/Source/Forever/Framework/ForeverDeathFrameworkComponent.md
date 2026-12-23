@@ -21,7 +21,7 @@
 4. **Reviving**：跳时间的黑屏完全盖住(`UFadeSubsystem::IsHeldBlack`)后撤尸体(`HandleCitizenDeath`，平时市民死亡的那一步推迟到这里)、收起死亡界面。
    跳的过程中玩家没有Pawn，`GetPlayerCitizen`退回`GetDeadCitizen()`，Core照样保护这个人(不离城/不自然死亡/不搬家)。
 5. **Revive**(`FinishTimeSkip`里、黑屏渐隐之前调)：按名字重新找到市民；跳时间期间脚本可能已经把他复活并放到别处(市民Scheduler的`npc_revive`+`npc_teleport`)，
-   所以先撤掉他现有的Actor，没复活就`Citizen::Revive`(满血)，清掉房间/绿化/行走，位置设成`Map::PickJunctionRespawn`(随机路口的人行道转角)，
+   所以先撤掉他现有的Actor，没复活就`Demography::Revive`(满血，见下面"玩家也照样结算")，清掉房间/绿化/行走，位置设成`Map::PickJunctionRespawn`(随机路口的人行道转角)，
    再`UForeverStoryFrameworkComponent::PossessCitizenByName`(和change_control同一套：生成Actor、Possess、激活动态属性、冻结世界等建筑LOD)。
    地图上没有路口就在家里复活。然后交互选项列表重新露出、`ResumeDialogsAfterRevive`播死亡期间压着的前台对话，最后发`player_revive`(name、location=复活地址)。
 
@@ -34,6 +34,8 @@
 - 短信照常存进短信库，收件人是玩家时只在左上角提示。
 
 ## 关键设计
+
+- **玩家也照样结算**(2026-12-23，用户定)：被打死的那一刻`FForeverDamage::DamageCitizen`已经做了`Demography::SettleKilled`(钱、存款、国债、股票、房产、车过户给继承人，丢工作，移出住户)，早于这里的接管。`Revive`里调`Demography::Revive`：按规则重新入户，配偶再婚的变回单身。所以复活后身无分文、没有工作；背包在`Player`身上，不受影响。玩家的尸体仍由这里管(继续游戏时撤掉)，不记成Core里的持久尸体。
 
 - 时间全按真实时间算，世界被慢放/停住时照样推进；组件`bTickEvenWhenPaused`。
 - 结算界面期间世界停住：脚本计时器(包括市民Scheduler死后4秒复活自己的那种)、市民、交通都不走，尸体定格。

@@ -49,6 +49,10 @@ public:
 	// 之后每帧按真实时间把镜头拉远、绕着尸体慢慢转、画面褪色。不可逆：这个Actor随后会被撤掉。见ForeverCharacter.md"死亡镜头"。
 	void BeginDeathPresentation();
 	FORCEINLINE bool IsInDeathPresentation() const { return bDeathPresentation; }
+	// 身体变成布娃娃(玩家的死亡镜头和市民的尸体共用，2026-12-23)：停掉移动，网格按Ragdoll预设模拟物理，velocity是倒下时带着的速度。
+	// 自定义身体(mod的avatar)没配物理资产时借默认身体的——骨骼一样(ApplyCustomBody保证)，所以一定借得上。
+	// 默认身体的物理资产也没有(资产丢了)就打警告、保持原来的姿势不倒，返回false。不可逆，靠销毁Actor撤销。
+	bool StartRagdoll(const FVector& velocity);
 
 protected:
 	virtual void BeginPlay() override;

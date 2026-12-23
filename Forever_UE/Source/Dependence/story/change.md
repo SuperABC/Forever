@@ -144,7 +144,8 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
   - 挑住处时用`record_object`的`.reserved`避开别的剧情已经占了的房子(见上面"RecordObjectChange")。
   目前真正生效的字段见`Core/story/story.md`"spawn_npc"。
 - `npc_revive`(name, health可选，留空=满血)：UE层`AForeverFrameworkActor::ApplyReviveNpc`执行。只对已死亡的市民生效；复活后没有房间和位置，
-  需接`npc_teleport`。
+  需接`npc_teleport`。被武器打死的市民死的时候已经结算过(遗产过户、丢工作、移出住户，`Core/populace/demography.md`"被打死和复活")，
+  所以复活后没有钱、没有工作，按规则重新入户；地上的尸体同时撤掉(2026-12-23)。
 - `npc_teleport`(name, destination)：destination写`"home"`=该市民的家(`Citizen::GetRoom()`)。
 
 ## 资产Change

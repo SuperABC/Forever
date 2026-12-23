@@ -58,4 +58,14 @@ public:
 	static std::vector<Citizen*> Bequeath(Map& map, Society& society, Citizen* citizen);
 	// 自然死亡的善后：Bequeath、释放工作、Die()、移出住户。返回继承人。
 	static std::vector<Citizen*> Kill(Map& map, Society& society, Citizen* citizen);
+	// 被打死的善后(2026-12-23)：市民已经被Citizen::TakeDamage标成死亡(UE层的武器伤害)，这里补上和自然死亡同一套结算——
+	// 遗产过户、释放工作、清怀孕和待搬出、移出住户。实时做，所以之后再复活的人名下什么都没有。
+	// 不参与模拟的剧情角色(!IsInSimulation)不结算，他们的钱、工作、家只由脚本安排。返回继承人。
+	static std::vector<Citizen*> SettleKilled(Map& map, Society& society, Citizen* citizen);
+	// 复活(npc_revive、玩家死亡后继续游戏)：Citizen::Revive，然后
+	//   - 死的这段时间配偶已经再婚的，自己变回单身；
+	//   - 被结算过的人(有家但已经不在任何户里)重新入户：原来的家里还住着家人、或者房子空着，就回原来的家；
+	//     被别人住了就随机找一间空房；没有空房就回原来的家合住(另算一户)。
+	// 和Citizen::Revive一样不设当前房间和位置，要等npc_teleport。钱和工作不恢复，工作走Society::MatchUnemployed重新找。
+	static void Revive(Map& map, Citizen* citizen, float health = -1.f);
 };

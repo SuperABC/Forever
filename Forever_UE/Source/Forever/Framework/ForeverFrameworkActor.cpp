@@ -998,7 +998,11 @@ void AForeverFrameworkActor::ApplyReviveNpc(const NPCReviveChange* change, const
 		health = static_cast<float>(ToDouble(EvaluateExpression(change->GetHealth(), context)));
 	}
 	// 复活后没有房间也没有位置：要等npc_teleport(destination可写"home")把他放进某个房间才会出现。
-	citizen->Revive(health);
+	// Demography::Revive：被打死时已经结算过(没钱、没工作、移出了住户)，这里按规则重新入户、配偶改嫁的变回单身。
+	if (map) Demography::Revive(*map, citizen, health);
+	else citizen->Revive(health);
+	// 地上的尸体撤掉，不然同一个人会在世界里出现两次。
+	if (populaceFramework) populaceFramework->HandleCitizenRevived(citizen);
 }
 
 void AForeverFrameworkActor::ApplyRemoveNpc(const RemoveNpcChange* change, const ScriptContext& context) {

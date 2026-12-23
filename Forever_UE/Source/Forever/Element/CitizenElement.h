@@ -30,6 +30,19 @@ public:
 	// 房间中心+随机抖动、并把算出来的位置写回Citizen)，建一个靠近检测碰撞盒。
 	void Init(Citizen* inCitizen, UForeverPopulaceFrameworkComponent* inFramework);
 
+	// 流式加载一具尸体时调(代替Init，2026-12-23)：身体/身高/头像同Init，不建靠近检测盒和AI控制器；按Core记的尸体位置
+	// 和朝向(Citizen::HasCorpse)躺着放到地面上，再BecomeCorpse。见CitizenElement.md"尸体"。
+	void InitCorpse(Citizen* inCitizen, UForeverPopulaceFrameworkComponent* inFramework);
+	// 这个市民被打死了：自己变成倒在地上的尸体(布娃娃，AForeverCharacter::StartRagdoll)。撤掉AI控制器、靠近检测盒和
+	// 交互选项、身份标签；胶囊体不再碰撞(人、子弹直接穿过)，车也直接开过去。velocity=死时的速度。
+	// 不可逆：复活或流式销毁时由人口组件销毁这个Actor。
+	void BecomeCorpse(const FVector& velocity);
+	bool IsCorpse() const { return bCorpse; }
+	// 尸体现在在哪(骨盆的世界位置；布娃娃会被推开，Actor自己的位置不跟着走)。按距离销毁用。
+	FVector GetCorpseLocation() const;
+	// 尸体停下的地方：骨盆下方的地面(世界坐标)和躺着的朝向(骨盆指向头的水平方向，度)。写回Citizen::LeaveCorpse用。
+	void GetCorpseRest(FVector& outGround, float& outYaw) const;
+
 	// 置空citizen；销毁自己的AI Controller，并从framework摘掉自己。
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -85,6 +98,8 @@ protected:
 	virtual void Tick(float DeltaTime) override;
 
 private:
+	// Init和InitCorpse共用：按这个市民定身体(默认小白人或avatar指定的骨骼网格)、身高、头像。
+	void SetupAppearance();
 	void BuildProximityBox();
 	// 玩家当前控制的人物(不是自己)是否正压着proximityBox，过滤条件同OnOverlapBegin。
 	bool IsPlayerInProximity() const;
@@ -117,6 +132,7 @@ private:
 	TWeakObjectPtr<UForeverPopulaceFrameworkComponent> framework;
 
 	bool bDespawnExempt = false;
+	bool bCorpse = false; // 已经是尸体(BecomeCorpse)
 
 	UPROPERTY()
 	TObjectPtr<UBoxComponent> proximityBox; // 玩家靠近检测——和流式生成/销毁的距离判定是两回事

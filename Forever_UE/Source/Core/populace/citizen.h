@@ -373,8 +373,16 @@ public:
 	bool IsDead() const;
 	// 死亡：isDead置位、血量归零、结束行进、离开当前房间并清位置；不动“家”。
 	void Die();
-	// 复活：清除isDead，血量恢复(<=0或超过maxHealth取满血)；不设房间/位置。
+	// 复活：清除isDead，血量恢复(<=0或超过maxHealth取满血)；不设房间/位置(留着尸体的话连尸体一起清掉)。
+	// 只动这个市民自己；被结算过的人要重新入户、配偶改嫁等善后在Demography::Revive，UE层复活统一走那个。
 	void Revive(float health = -1.f);
+	// 尸体：被打死以后身体还留在世界里("死着")。UE层据此按距离生成/销毁尸体Actor，每次靠近都会出现，直到复活。
+	// 位置就记在上面SetPosition那套字段里(脚底高度)，yaw是躺着的朝向(UE的Yaw，度)。只对死人有效，Revive()会清掉。
+	// 自然死亡不留尸体。尸体清理(TODO.md)做了以后也调ClearCorpse。见citizen.md"尸体"。
+	bool HasCorpse() const;
+	float GetCorpseYaw() const;
+	void LeaveCorpse(float x, float y, float z, float yaw);
+	void ClearCorpse();
 
 	// 离开城市(Emigration)：departed置位、断开工作、结束行进、离开当前房间并清位置；不动“家”和户，
 	// 账户由Emigration结算。不可逆。
@@ -455,6 +463,8 @@ private:
 	float health = 100.f;
 	float maxHealth = 100.f;
 	bool isDead = false;
+	bool corpse = false;     // 尸体还在世界里(位置在posX/Y/Z)
+	float corpseYaw = 0.f;
 	bool departed = false;
 	bool removed = false;
 

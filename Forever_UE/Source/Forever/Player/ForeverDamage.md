@@ -25,5 +25,13 @@
 - 被谁依赖：`UForeverAssetFrameworkComponent::ApplySingleDamage/ApplyAreaDamage/ApplySpawnEffect`、`UForeverWeaponComponent`(`ClassifyPart`)。
 
 ## 补充说明
+- **致死后的顺序**(2026-12-23)：`TakeDamage`把人打死以后——
+  1. 算好事件要用的信息(凶手是否可见、死亡地址)；
+  2. `UForeverPopulaceFrameworkComponent::CancelCitizenActivities`取消他手上的任务和通勤(要趁岗位还挂着，任务才能把岗位脚本的`task`清掉)；
+  3. Core结算`Demography::SettleKilled`(遗产过户、岗位让出来、移出住户；玩家扮演的市民一样，见`Core/populace/demography.md`"被打死和复活")；
+  4. 广播`citizen_decease`；
+  5. 死的是玩家就交给`HandlePlayerDeath`；
+  6. 其他市民`HandleCitizenKilled`变成倒在地上的尸体，留在世界里(`Framework/ForeverPopulaceFrameworkComponent.md`"尸体")。脚本在第4步里已经把他复活了的没有尸体，照旧`HandleCitizenDeath`撤掉Actor。
+  结算放在广播之前：脚本在事件里马上`npc_revive`，复活的也是结算过的人(没有钱、没有工作)。
 - 受伤事件：`DamageCitizen`里`TakeDamage`之后，没死就发`citizen_injured`(attacker=source、weapon、part、damage、health)，
   致死的那一击只发`citizen_decease`；单体/范围伤害都走这里不区分。

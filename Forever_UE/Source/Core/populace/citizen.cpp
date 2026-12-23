@@ -606,7 +606,25 @@ void Citizen::Remove() {
 
 bool Citizen::IsActive() const { return !isDead && !departed && !removed; }
 
+bool Citizen::HasCorpse() const { return corpse; }
+float Citizen::GetCorpseYaw() const { return corpseYaw; }
+
+void Citizen::LeaveCorpse(float x, float y, float z, float yaw) {
+	if (!isDead) return;
+	corpse = true;
+	corpseYaw = yaw;
+	SetPosition(x, y, z);
+}
+
+void Citizen::ClearCorpse() {
+	if (!corpse) return;
+	corpse = false;
+	corpseYaw = 0.f;
+	ClearPosition();
+}
+
 void Citizen::Revive(float newHealth) {
+	ClearCorpse();
 	isDead = false;
 	health = (newHealth <= 0.f || newHealth > maxHealth) ? maxHealth : newHealth;
 }

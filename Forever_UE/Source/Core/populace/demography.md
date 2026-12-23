@@ -30,6 +30,23 @@
    - 运行时不考虑离异、分居；开局就分居的夫妻不会自动团聚。
 5. **成年搬出**：今天满 18 岁、或之前标了 `pendingMoveOut` 的市民，家里还有别的活人（而且他没结婚）就搬到随机一间空房（`Map::PickVacantResidence`，和迁入同一个"没有任何户的住宅"判定）。没有空房就标 `pendingMoveOut`，之后每天重试；已经单独住或结了婚就清掉标记。搬走前家里的每个成年人给他一笔安家钱(`Flow::MOVE_OUT_FUNDS`，2026-12-12)：本人财富(余额+存款+国债)的一半 ÷ (户里未成年人数+1)，从活期付、不够先取存款(国债不动)，财富<=0的不给；之后孩子自己结算收支。开局不给未成年人分钱(`Settlement::InitFunds`)，所以这是孩子的第一笔钱。
 
+## 被打死和复活（2026-12-23）
+
+武器致死在 UE 层判定（`FForeverDamage::DamageCitizen` → `Citizen::TakeDamage` → `Die()`）。Core 这边有两个入口，都不在 `Daily` 里：
+
+- **`SettleKilled(map, society, citizen)`**：死的那一刻就做，和自然死亡同一套善后——遗产过户（`Bequeath` 的规则）、岗位让出来、清怀孕和待搬出、`Room::RemoveResident`。所以被打死的人不再领利息、分红、房租，岗位能补人，独居的房子空出来。玩家扮演的市民一样结算（用户定）。
+  - 不参与模拟的剧情角色（`!IsInSimulation()`）不结算：他们的钱、工作、家只由脚本安排。
+  - 孤儿不另加规则（用户定）：没有在世配偶时遗产本来就给子女，未成年的也一样；之后房租和服务按现有兜底由孩子自己付、未成年补助直接发给孩子，花完就欠着。孩子成年时净资产还是负的，月初会按离城规则整户搬走。
+- **`Revive(map, citizen, health)`**：`npc_revive` 和玩家死亡后的复活统一走它。结算是实时的，所以复活的人没有钱、没有工作（用户定）。这里做三件事：
+  1. `Citizen::Revive`（连尸体标记一起清掉）。
+  2. 死的这段时间配偶已经再婚（配对时不会去动死者的 `spouse`）：自己变回单身。
+  3. 被结算过的人（有家但已经不在任何户里）重新入户：原来的家里还住着家人、或者房子还空着，就回原来的家；被别人住了就随机找一间空房（`Map::PickVacantResidence`）；没有空房就回原来的家合住，另算一户。和 `Citizen::Revive` 一样不设当前房间和位置，要等 `npc_teleport`。
+  - 没被结算过的（剧情角色）还在原来的户里，只做第 1、2 步。
+  - 工作不恢复，走 `Society::MatchUnemployed` 重新找。党员资格和职务如果已经被 `Polit::RemoveGoneMembers` 摘掉，也不恢复。
+  - 复活的人如果一直没有收入、净资产为负，月初会按离城规则离开。
+- 尸体是 `Citizen` 上单独的标记（`citizen.md`"尸体"），和结算无关；自然死亡不留尸体。
+- 测试：CoreTest `demography` 套件的 `CheckKilled`。
+
 ## 搬家（`Map::MoveCitizen`）
 
 从原来的家 `Room::RemoveResident`（户空了删掉，房子变回空房），结束行走、清绿化和自由位置，再 `SettleCitizen` 到新家（家、当前房间、户都设好），有工作的重新 `Job::SetOccupant` 刷新工作脚本里的 `home` 地址。Core 侧这就是瞬移；UE 侧 `onDemography` 对每条搬家调 `UForeverPopulaceFrameworkComponent::TeleportCitizen`，有 Actor 的直接挪过去，同时作废在途寻路结果、通勤和跳时间的路段。

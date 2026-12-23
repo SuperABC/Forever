@@ -28,6 +28,15 @@
 `GetWalkGreen(outCircle)`：正在去的绿化区(存档用)。`Init`：Citizen记录的位置统一是脚底高度(房间落点和`TeleportToRoom`也写脚底)，Actor位置补半个胶囊高。
 - **街上生成时贴路面顶（2026-11-25）**：路网高度是路面mesh的底面(mesh厚20cm，顶面高20cm，碰撞是三角面)，`Init`里在街上(无房间/绿化区)按路网高度生成会让胶囊体整个陷进路面实体，桥上没有地形兜底，被推出时从底面掉到桥下。现在`Init`向下打一条`ECC_Visibility`射线(从路网高度上60cm到下20cm)，命中就把脚底放在命中点上，没命中保持原高度。
 
+## 尸体（2026-12-23）
+
+被武器打死的市民，Actor不销毁，变成尸体（谁来调、怎么流式见`Framework/ForeverPopulaceFrameworkComponent.md`"尸体"）。
+
+- `BecomeCorpse(velocity)`：销毁AI控制器；拆掉靠近检测盒，并把自己的交互选项从玩家的选项列表里拿掉（`RefreshOptions`对尸体不再补建）；撤掉识别模式挂在身上的名字标签；胶囊体关掉碰撞（人和子弹直接穿过，门这类按Pawn重叠的触发盒当他离开了）；`AForeverCharacter::StartRagdoll`；网格对车辆通道设成忽略，车直接开过去，不会被尸体卡住。不可逆，靠销毁Actor撤销。
+- `InitCorpse(citizen, framework)`：流式加载尸体时代替`Init`。身体、身高、头像同`Init`（两边共用`SetupAppearance`），不建检测盒和控制器；在Core记的位置重新找一次地面，整个Actor仰面放平（俯仰90度，头指向`Citizen::GetCorpseYaw()`）、身体中线离地20cm（随身高缩放），再`BecomeCorpse`，只塌一小下。
+- `GetCorpseLocation()`=骨盆的世界位置；`GetCorpseRest(ground, yaw)`=骨盆下方的地面和骨盆指向头的水平方向，写回`Citizen::LeaveCorpse`用。都读布娃娃的刚体而不是骨骼：市民的网格只在看得见时刷新骨骼姿势，尸体多半是在视野外被收回的，读骨骼会拿到倒下之前的位置。
+- 没有物理资产的身体（mod的avatar）借默认身体的，见`Player/ForeverCharacter.md`"布娃娃"。
+
 ## 身体和身高（2026-12-22）
 
 `Init`一开始(算落脚点之前，因为落脚点要用胶囊体半高)定身体和身高：
