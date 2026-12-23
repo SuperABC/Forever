@@ -36,6 +36,7 @@
 - [ ] **资源打包**：脚本、mod 图片、对话语音和音乐这些从 `resource_paths` 读的原始文件，现在靠 `pak.bat` 把 `Resource/` 做成 junction 指回开发目录才能读到，正式分发时要 stage 进包（`config.md`、`ForeverVoiceSubsystem.md`）。
 - [ ] **mod 声明水体(泳池等)**：现在 mod 只能继承水面材质(`MI_WaterSurface` 的子实例)做出看起来像水的网格，那里不能游泳、没有水下画面：游泳/浮力(`ForeverWater::QuerySurface`)和水下后处理只认地图地形格上的水。要给 mod 一个接口声明一块水体(位置、范围、水位、材质、光学参数)，并让查询和后处理按相机/角色所在的水体取参数；要改 Dependence（`Source/Forever/Water/WaterWave.md`、`ForeverWaterFrameworkComponent.md`"已知限制"、`Tools/Internal/WaterMaterial/README.md`"mod 用这套水"）。
 - [ ] **mod 自定义红绿灯**：红绿灯的模型和灯色现在写死在主程序里(`ATrafficLightElement` 构造函数直接加载 `Asset/Roadnet/Traffic` 下的灯架和红黄绿三片灯罩，一个路口一个)，路网 mod 只能决定路口有没有信号灯，换不了外观，是场景里少数 mod 完全改不了样子的东西。要做成和路灯、门一样：路网 mod 给一个蓝图路径，蓝图必须继承 `ATrafficLightElement`(显示距离已经在父类 `ASceneElement` 上，2026-12-22)，灯色怎么亮由蓝图响应主程序推过来的信号状态；路径留空用现在的默认灯（`Forever/Element/TrafficLightElement.md`、`Forever/Framework/ForeverTrafficLightFrameworkComponent.md`、`Dependence/map/roadnet_mod.md`）。
+- [ ] **从背包往场景里放置固定物品**：玩家能把背包里的物品摆到场景里，摆好以后是固定物品，比如把一台电脑放在桌子上。现在固定物品只能由房间 mod(`PlaceFixture`)和建筑 mod(`AssignFurniture`)在开局布局时摆，它没有 `AssetMod`，挪不走、也进不了背包(`Player::StoreAsset`、`Player::AddWorldAsset`、`Asset::AddContent` 都拒绝它)；背包里的物品都带 `AssetMod`，拖出来只能落在玩家脚下，带物理和重力，位置和朝向选不了（`Core/player/asset.md`"固定物品"、`Core/map/room.md`"房间mod放的物品"、`Forever/Element/AssetElement.md`、`ForeverAssetFrameworkComponent.md`、`Forever/UI/InventoryWidget.md`、`InventoryTransfer.md`）。
 
 ## 玩法
 

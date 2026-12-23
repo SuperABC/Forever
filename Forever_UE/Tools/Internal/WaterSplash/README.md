@@ -7,7 +7,7 @@
 |---|---|
 | `T_WaterSplash` | 512 见方，2×2 四种水花精灵：一簇细水滴、几颗大水滴、一大把很细的水珠、一片被甩起来的水。每个粒子随机挑一格 |
 | `M_WaterSplash` | 受光的半透明(亮度跟着太阳、天光、夜晚走)，贴着别的东西时按深度淡出，落到水位以下一米再往下淡掉 |
-| `NS_WaterSplashSmall` | 脚步、小物件 |
+| `NS_WaterSplashSmall` | 小物件 |
 | `NS_WaterSplashBullet` | 子弹：又细又高的一股 |
 | `NS_WaterSplashMedium` | 人跳进水里 |
 | `NS_WaterSplashLarge` | 车掉进水里、水面附近的爆炸 |

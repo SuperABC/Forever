@@ -250,10 +250,11 @@ def glass_break():
 weather_rng = np.random.default_rng(20261222)
 
 
-def loop_noise(n, shape):
+def loop_noise(n, shape, gen=None):
     """Periodic noise of n samples whose spectrum follows shape(freqs) (amplitude per frequency)."""
+    gen = weather_rng if gen is None else gen
     freqs = np.fft.rfftfreq(n, 1.0 / SR)
-    spec = (weather_rng.standard_normal(len(freqs)) + 1j * weather_rng.standard_normal(len(freqs))) * shape(freqs)
+    spec = (gen.standard_normal(len(freqs)) + 1j * gen.standard_normal(len(freqs))) * shape(freqs)
     spec[0] = 0.0
     x = np.fft.irfft(spec, n)
     return x / (np.sqrt(np.mean(x ** 2)) + 1e-12)
@@ -265,12 +266,13 @@ def band(freqs, low, high, order=4):
     return 1.0 / np.sqrt(1.0 + (low / f) ** (2 * order)) / np.sqrt(1.0 + (f / high) ** (2 * order))
 
 
-def loop_wobble(n, cycles, depth):
+def loop_wobble(n, cycles, depth, gen=None):
     """Slow periodic gain wobble (a few whole cycles over the loop, random phases): 1 +- depth."""
+    gen = weather_rng if gen is None else gen
     t = np.arange(n) / n
     out = np.zeros(n)
     for c in cycles:
-        out += np.sin(2 * np.pi * (c * t + weather_rng.random()))
+        out += np.sin(2 * np.pi * (c * t + gen.random()))
     return 1.0 + depth * out / len(cycles)
 
 
@@ -525,9 +527,11 @@ def water_entry(length, thump_f0, thump_f1, thump_gain, burst_tau, burst_low, bu
     return out
 
 
-def water_wade(variant):
-    """A leg pushing through shallow water: a soft slosh, a couple of bubbles, hardly any droplets."""
-    return water_entry(0.5, 0, 0, 0.0, 0.045 + 0.01 * variant, 250, 3000 + 400 * variant, 0.5, 3 + variant, 6)
+# Wading used to be three one-shots (water_wade_1..3, one played per step), generated first of the water sounds; it is a
+# loop now (water_wade_loop below). They drew from water_rng before everything else, so the same draws are thrown away
+# here and the splashes that are left come out exactly as they were when they were imported.
+for _variant in range(3):
+    water_entry(0.5, 0, 0, 0.0, 0.045 + 0.01 * _variant, 250, 3000 + 400 * _variant, 0.5, 3 + _variant, 6)
 
 
 def water_small(variant):
@@ -564,7 +568,235 @@ def water_blast():
     return reverb(out, 0.6, 0.15, 0.2)
 
 
-LOOPS = {"rocket_flight", "weather_rain_light", "weather_rain_heavy", "weather_wind", "weather_snow"}
+def swell(duration, rise, fall):
+    """Gain curve of one soft movement: a raised-cosine rise over `rise` s, then an exponential fall (time constant `fall`)."""
+    t = t_axis(duration)
+    return np.where(t < rise, 0.5 - 0.5 * np.cos(np.pi * t / rise), np.exp(-(t - rise) / fall))
+
+
+def swept_lowpass(x, cutoff):
+    """Two one-pole low-passes in series whose cutoff (Hz, one value per sample) moves: a sound going dull or coming clear."""
+    a = 1.0 - np.exp(-2.0 * np.pi * np.asarray(cutoff) / SR)
+    out = np.empty(len(x))
+    first = second = 0.0
+    for i in range(len(x)):
+        first += a[i] * (x[i] - first)
+        second += a[i] * (first - second)
+        out[i] = second
+    return out
+
+
+def water_churn(duration, low, high, depth):
+    """Fast random gain (log-normal, mean 1): breaks a steady noise into the uneven chatter of running water."""
+    wobble = fft_filter(water_noise(duration), low=low, high=high)
+    gain = np.exp(depth * wobble / (np.sqrt(np.mean(wobble ** 2)) + 1e-12))
+    return gain / np.mean(gain)
+
+
+def water_dive():
+    """A swimmer ducking under (played by the character): head and shoulders slip in (a soft splash), the water
+    closes over (a rush that goes dull as the ears go under), a low gulp, and a string of bubbles rising behind."""
+    length = 1.7
+    out = np.zeros(int(length * SR))
+    t = t_axis(length)
+    mix_at(out, fft_filter(water_noise(0.6), low=350, high=5200) * swell(0.6, 0.045, 0.1), 0.0, 0.75)
+    close = swept_lowpass(water_noise(length), 240.0 * (5200.0 / 240.0) ** np.clip(1.0 - t / 0.5, 0.0, 1.0))
+    mix_at(out, close * swell(length, 0.14, 0.38), 0.03, 2.2)
+    mix_at(out, sweep(0.5, 165, 70, 0.14), 0.08, 0.4)
+    water_bubbles(out, 30, 0.16, 1.3, 300, 1300, 0.26)
+    return out
+
+
+def water_surface():
+    """Coming back up (played by the character): a rush that grows and comes clear as the head nears the surface,
+    the break through (a bright burst), then water running off head and shoulders and dripping back."""
+    length = 1.9
+    out = np.zeros(int(length * SR))
+    t = t_axis(length)
+    up = 0.28   # the moment the head breaks the surface
+    rush = swept_lowpass(water_noise(length), 260.0 * (4500.0 / 260.0) ** np.clip(t / up, 0.0, 1.0))
+    mix_at(out, rush * swell(length, up, 0.16), 0.0, 1.1)
+    water_bubbles(out, 9, 0.0, up, 380, 1200, 0.2)
+    mix_at(out, fft_filter(water_noise(0.7), low=350, high=6000) * swell(0.7, 0.02, 0.11), up - 0.02, 0.85)
+    runoff = fft_filter(water_noise(1.5), low=900, high=6000) * swell(1.5, 0.06, 0.36) * water_churn(1.5, 8, 70, 0.6)
+    mix_at(out, runoff, up + 0.02, 0.3)
+    water_drops(out, 60, up + 0.06, 1.4, 0.22)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Water, moving through it: seamless mono loops for wading, swimming and a hull under way. The splash component
+# (UForeverSplashFrameworkComponent) keeps one playing on the person or the boat. Built circularly like the weather
+# loops: everything is mixed in modulo the loop length, so there is no seam. Own generator.
+#
+# Where the rhythm comes from:
+#   wading, swimming - not from the sound. Both are steady textures; the splash component turns them up and down with
+#                      the feet and hands of the character (a foot swinging through the water or stepping into it, an
+#                      arm pulling), so there is one swell per step or stroke of the animation, in time with it. A loop
+#                      with steps or strokes of its own cannot keep time with the animation: the first take had 0.85 s
+#                      strokes against a breaststroke of 2.3 s, and the user heard "four or five strokes per stroke".
+#   hull wash        - from the sound: a bow wave about once a second. Volume and pitch follow the speed of the boat.
+# Nothing is triggered per step or per stroke as a one-shot (that turns into a rattle as soon as the steps come fast).
+#
+# Each loop is voiced twice:
+#   bubbles  - the main voice. A population of bubbles (after van den Doel's liquid sound model): every bubble is a
+#              decaying sine at 3/r Hz, thousands a second, nearly all of them tiny (high and a millisecond long), so
+#              they fuse into the wet tinkle of splashing water.
+#   splashes - underneath, about 5 dB down. Bright band-limited noise, the sheet of thrown water: long soft bursts
+#              shaped like the plunge splashes above in the hull wash (one per bow wave), steady in the other two.
+# What was tried first and thrown out after the user listened to it ("too dull, crackles, does not sound like wading /
+# swimming / a boat"): a body of 200-1900 Hz noise with a 90-400 Hz layer under it, a few dozen low bubbles a second
+# (380-1900 Hz, each one audible as a pop) and a fast random gain on the noise. The present recipe is what he picked
+# from four auditioned candidates per sound ("3 and 4 combined, 3 the more prominent").
+# ---------------------------------------------------------------------------------------------
+move_rng = np.random.default_rng(20261223)
+
+
+def rms(x):
+    return np.sqrt(np.mean(x ** 2)) + 1e-12
+
+
+def wrap_add(dst, src, start, gain=1.0):
+    """Mix src into the loop buffer dst from sample `start`, running round the end back to the beginning."""
+    index = (int(start) + np.arange(len(src))) % len(dst)
+    dst[index] += src * gain
+
+
+def loop_swells(n, events):
+    """Periodic gain curve: one swell (see swell()) per event (time s, gain, rise s, fall s)."""
+    out = np.zeros(n)
+    for at, gain, rise, fall in events:
+        wrap_add(out, swell(rise + fall * 6.0, rise, fall), at * SR, gain)
+    return out
+
+
+def soften(x, knee=6.0):
+    """Round off the rare spikes (many small things landing on the same sample) above `knee` times the average level,
+    so the loop is not normalized to one stray peak and left quiet everywhere else."""
+    level = knee * np.sqrt(np.mean(x ** 2))
+    return np.tanh(x / level) * level
+
+
+def loop_splash(out, at, size, low, high, attack, fall, wash=0.3, bubbles=2, drops=10, drop_span=0.4, drop_gain=0.3):
+    """One soft splash mixed into the loop at `at` s: the parts of water_entry without the thump and with a slower
+    start (a swell instead of a hit). The sheet of water thrown up, the water closing back in, a bubble or two,
+    droplets falling back."""
+    burst = attack + fall * 7.0
+    wrap_add(out, fft_filter(move_rng.standard_normal(int(burst * SR)), low=low, high=high) * swell(burst, attack, fall), at * SR, size)
+    if wash > 0:
+        t = t_axis(fall * 3.0)
+        wrap_add(out, fft_filter(move_rng.standard_normal(len(t)), low=160, high=1700) * np.sin(np.pi * t / (fall * 3.0)), (at + fall * 0.5) * SR, size * wash)
+    for _ in range(bubbles):
+        later = 0.01 + move_rng.random() ** 1.5 * fall * 4.0
+        f0 = 350.0 * 4.0 ** move_rng.random()
+        dur = 0.015 + move_rng.random() * 0.045
+        t = t_axis(dur)
+        pop = np.sin(2 * np.pi * np.cumsum(f0 * (1.0 + 0.4 * t / dur)) / SR) * decay(dur, dur * 0.35, 0.001)
+        wrap_add(out, pop, (at + later) * SR, size * 0.22 * (0.4 + 0.6 * move_rng.random()))
+    for _ in range(drops):
+        later = move_rng.random() ** 1.3 * drop_span
+        dur = 0.004 + move_rng.random() * 0.012
+        m = int(dur * SR)
+        tick = fft_filter(move_rng.standard_normal(m + 88), low=2500 + move_rng.random() * 4000)[:m] * decay(dur, dur * 0.3, 0.0003)
+        wrap_add(out, tick, (at + fall * 1.5 + later) * SR, size * drop_gain * (0.3 + 0.7 * move_rng.random()) * np.exp(-later / (drop_span * 0.6)))
+
+
+def loop_bubble_cloud(n, activity, per_second, r_min, r_max, gamma, power=0.5, rise=0.15):
+    """A population of bubbles over the loop, normalized to rms 1. `activity` (>= 0, one value per sample) says where
+    they are made; `per_second` is the rate where activity is 1. Radii (metres) follow a power law p(r) ~ r^-gamma
+    between r_min and r_max. A bubble rings at 3/r Hz, dies away faster the smaller it is, and glides up a little in
+    pitch. It is louder the bigger it is, by r^power: physics says 1.5, but then a few big ones stick out as pops;
+    with power = (gamma - 2.2) / 2 every octave carries the same energy and the many small ones fuse into a shimmer.
+    It is also quieter where little is going on, not just rarer: a lone full-size bubble in a quiet moment is a pop."""
+    out = np.zeros(n)
+    total = activity.sum()
+    count = int(move_rng.poisson(per_second * total / SR))
+    starts = move_rng.choice(n, size=count, p=activity / total)
+    k = 1.0 - gamma
+    radii = ((r_max ** k - r_min ** k) * move_rng.random(count) + r_min ** k) ** (1.0 / k)
+    depth = move_rng.random(count) * np.sqrt(activity[starts] / activity.max())
+    glide = move_rng.random(count) * rise
+    for start, r, dep, xi in zip(starts, radii, depth, glide):
+        f0 = 3.0 / r
+        d = 0.043 * f0 + 0.0014 * f0 ** 1.5   # damping of a bubble of that size, 1/s
+        t = np.arange(max(8, int(min(6.0 / d, 0.2) * SR))) / SR
+        wrap_add(out, np.sin(2 * np.pi * f0 * (t + 0.5 * xi * d * t * t)) * np.exp(-d * t), start, (r / r_max) ** power * dep)
+    return out / rms(out)
+
+
+def loop_hiss(n, low, high):
+    return loop_noise(n, lambda f: band(f, low, high, 2), move_rng)
+
+
+SPLASH_UNDER = 0.55   # level of the noise splashes against the bubbles (rms against rms): about 5 dB down
+
+
+def water_wade_loop(length=4.8):
+    """Legs moving through shallow water, as a steady texture with no rhythm of its own. The splash component plays it
+    louder and quieter with the feet (a swell each time a foot swings through the water or steps into it), so the
+    rhythm is the animation's and there is exactly one sound per step. Fine bubbles with a few bigger ones (the gulp
+    of a foot going under), over a long bright sheet of noise."""
+    n = int(length * SR)
+    stir = loop_wobble(n, (1, 2, 3, 5), 0.3, move_rng)
+    fine = loop_bubble_cloud(n, stir, 6000, 0.0003, 0.0025, 3.2)
+    body = loop_bubble_cloud(n, loop_wobble(n, (1, 3, 4), 0.4, move_rng), 60, 0.0015, 0.004, 2.4, power=0.6, rise=0.25)
+    air = loop_hiss(n, 1500, 9000) * stir
+    wet = fine + body * 0.12 + air / rms(air) * 0.35
+    splashes = loop_hiss(n, 600, 9000) * loop_wobble(n, (2, 3, 5), 0.3, move_rng) + loop_hiss(n, 160, 1700) * 0.2 * loop_wobble(n, (1, 2, 4), 0.3, move_rng)
+    return soften(wet / rms(wet) + splashes / rms(splashes) * SPLASH_UNDER)
+
+
+def water_swim_loop(length=5.1):
+    """A swimmer's arms and legs moving through the water, as a steady texture with no rhythm of its own: the splash
+    component plays it louder and quieter with the hands and feet, so each stroke of the animation gives one swell.
+    Fine bubbles with bigger gurgling ones (the pull), over the white water of the kick as noise."""
+    n = int(length * SR)
+    stir = loop_wobble(n, (1, 2, 3, 5), 0.3, move_rng)
+    fine = loop_bubble_cloud(n, stir, 6000, 0.0003, 0.0025, 3.2)
+    gurgle = loop_bubble_cloud(n, loop_wobble(n, (1, 3, 4), 0.4, move_rng), 120, 0.0012, 0.004, 2.4, power=0.6, rise=0.25)
+    air = loop_hiss(n, 1500, 9000) * stir
+    wet = fine + gurgle * 0.18 + air / rms(air) * 0.35
+    splashes = loop_hiss(n, 900, 7000) * loop_wobble(n, (2, 3, 5), 0.3, move_rng) + loop_hiss(n, 350, 3000) * 0.3 * loop_wobble(n, (1, 2, 4), 0.3, move_rng)
+    return soften(wet / rms(wet) + splashes / rms(splashes) * SPLASH_UNDER)
+
+
+# The take of the hull wash that the user approved was made with the generator in this state (it ran after two other
+# loops, which have been replaced since). water_wash_loop puts the generator back into it first, so that take comes
+# out again sample for sample whatever is generated before it.
+WASH_RNG_STATE = {"bit_generator": "PCG64", "state": {"state": 202077789771146511280145967178376734530, "inc": 259782701654927319670995664676838163347},
+                  "has_uint32": 0, "uinteger": 0}
+
+
+def water_wash_loop(length=8.0, waves=9):
+    """A hull under way at full speed: white water as a dense fizz of fine bubbles with bigger ones tumbling in it,
+    swelling and easing slowly; about once a second the bow meets a wave (a slap of bubbles, then a long whoosh of
+    thrown water with spray falling back). Played quieter and a little lower the slower the boat goes."""
+    move_rng.bit_generator.state = WASH_RNG_STATE
+    n = int(length * SR)
+    surge = loop_wobble(n, (1, 2, 3, 5), 0.35, move_rng)
+    whoosh = loop_hiss(n, 400, 6000) * 0.45 * loop_wobble(n, (1, 2, 3), 0.25, move_rng)
+    whoosh += loop_hiss(n, 2500, 11000) * 0.12 * loop_wobble(n, (2, 3, 7), 0.35, move_rng)
+    slap = []
+    for i in range(waves):
+        at = (i + 0.7 * (move_rng.random() - 0.5)) * length / waves
+        size = move_rng.random()
+        slap.append((at, 0.6 + 0.9 * size ** 1.5, 0.04, 0.2 + 0.1 * move_rng.random()))
+        loop_splash(whoosh, at, 1.3 + 0.9 * size, 350, 7000, 0.12 + 0.1 * move_rng.random(), 0.26 + 0.16 * move_rng.random(),
+                    wash=0.3, bubbles=0, drops=18, drop_span=0.7, drop_gain=0.6)
+    slap = loop_swells(n, slap)
+    fine = loop_bubble_cloud(n, surge + slap, 6000, 0.00025, 0.002, 3.0, power=0.4)
+    mid = loop_bubble_cloud(n, surge + 1.5 * slap, 400, 0.001, 0.003, 2.2, power=0.75, rise=0.25)
+    rush = loop_hiss(n, 450, 6000) * (surge + 0.8 * slap)
+    wet = fine + mid * 0.3 + rush / rms(rush) * 0.5
+    return soften(wet / rms(wet) + whoosh / rms(whoosh) * SPLASH_UNDER)
+
+
+LOOPS = {"rocket_flight", "weather_rain_light", "weather_rain_heavy", "weather_wind", "weather_snow",
+         "water_wade_loop", "water_swim_loop", "water_wash_loop"}
+
+# Peak level of the written file where it is not the usual 0.9. Wading is turned down to two thirds in the file itself:
+# the user asked for it that way ("change the sound file, add no logic"), so the game has no setting to match.
+PEAKS = {"water_wade_loop": 0.6}
 
 SOUNDS = {
     "pistol": pistol,
@@ -590,10 +822,7 @@ SOUNDS = {
     "thunder_near_2": thunder_near_2,
     "thunder_far_1": thunder_far_1,
     "thunder_far_2": thunder_far_2,
-    # 入水声：一次性的单声道，用自己的随机数发生器(water_rng)。趟水脚步 3 条、小水花 2 条、子弹入水 2 条、人跳水 2 条、车落水 2 条、水面爆炸 1 条。
-    "water_wade_1": lambda: water_wade(0),
-    "water_wade_2": lambda: water_wade(1),
-    "water_wade_3": lambda: water_wade(2),
+    # 入水声：一次性的单声道，用自己的随机数发生器(water_rng)。小水花 2 条、子弹入水 2 条、人跳水 2 条、车落水 2 条、水面爆炸 1 条。
     "water_splash_small_1": lambda: water_small(0),
     "water_splash_small_2": lambda: water_small(1),
     "water_bullet_1": lambda: water_bullet(0),
@@ -603,6 +832,12 @@ SOUNDS = {
     "water_splash_large_1": lambda: water_large(0),
     "water_splash_large_2": lambda: water_large(1),
     "water_blast_1": water_blast,
+    # 在水里活动的声音：下潜、出水各一条(一次性，角色自己放)；涉水、游泳、船行三条无缝循环(单声道，水花组件跟着速度调音量放)。
+    "water_dive_1": water_dive,
+    "water_surface_1": water_surface,
+    "water_wade_loop": water_wade_loop,
+    "water_swim_loop": water_swim_loop,
+    "water_wash_loop": water_wash_loop,
 }
 
 
@@ -636,7 +871,7 @@ def main():
         raw = fn()   # always generate, even when not written: the shared rng must be consumed in the same order
         if only is not None and name not in only:
             continue
-        samples = finish(raw, loop=name in LOOPS)
+        samples = finish(raw, peak=PEAKS.get(name, 0.9), loop=name in LOOPS)
         write_wav(out_dir / f"{name}.wav", samples)
         f = samples.astype(np.float64) / 32767
         rms_db = 20 * np.log10(np.sqrt(np.mean(f ** 2)) + 1e-9)

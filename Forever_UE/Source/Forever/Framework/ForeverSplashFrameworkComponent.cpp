@@ -1,6 +1,7 @@
 #include "Framework/ForeverSplashFrameworkComponent.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -26,12 +27,19 @@
 // 粒子由Tools/Internal/WaterSplash/build_splash_assets.py生成，声音由Tools/Internal/SoundGen/soundgen.py合成、import_sounds.py导入。
 #define SPLASH_EFFECT_PATH "/Game/Asset/Effects/Water/%s.%s"
 #define SPLASH_SOUND_PATH "/Game/Asset/Sound/%s_%d.%s_%d"
+#define SPLASH_LOOP_PATH "/Game/Asset/Sound/%s.%s"
 
 namespace ForeverSplashDetail {
 	constexpr float kSplashJump = 300.f;         // 一帧里挪了超过这么远(cm)算瞬移，不算速度
 	constexpr int32 kSplashMaxPerFrame = 8;      // 一帧最多放几团水花
 	constexpr float kSplashSoundGap = 0.07f;     // 同一种声音至少隔这么久(秒)才再放一条
 	constexpr float kSplashSettle = 1.5f;        // 载具生成出来的头这么久(秒)里落到水面上不算砸水
+	constexpr int32 kSplashVoices = 8;           // 持续的水声同时最多放几条(趟水、游泳、船行都算)
+	constexpr float kVoiceIdle = 2.5f;           // 一条循环声安静了这么久(秒)才放掉(两次划水之间的安静不算停)
+	constexpr float kLimbStale = 0.5f;           // 手脚的位置这么久(秒)没变过，算动画没在更新(屏幕外的市民)
+	constexpr float kLimbTopTime = 2.f;          // "最近几步、几次划水里最快的那一下"记多久(秒)
+	constexpr float kLimbBurstTime = 0.12f;      // 脚踩进水里的那一声多快收掉(秒)
+	constexpr float kSoleBelowAnkle = 8.f;       // 脚踝骨骼离脚底多高(cm)
 }
 
 UForeverSplashFrameworkComponent::UForeverSplashFrameworkComponent() {
@@ -60,13 +68,18 @@ void UForeverSplashFrameworkComponent::EnsureAssets() {
 			if (USoundBase* sound = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT(SPLASH_SOUND_PATH), name, index, name, index))) out.Add(sound);
 		}
 	};
-	sounds(TEXT("water_wade"), 3, wadeSounds);
 	sounds(TEXT("water_splash_small"), 2, smallSounds);
 	sounds(TEXT("water_bullet"), 2, bulletSounds);
 	sounds(TEXT("water_splash_medium"), 2, mediumSounds);
 	sounds(TEXT("water_splash_large"), 2, largeSounds);
 	sounds(TEXT("water_blast"), 1, blastSounds);
-	if (wadeSounds.Num() == 0 || smallSounds.Num() == 0 || bulletSounds.Num() == 0 || mediumSounds.Num() == 0 || largeSounds.Num() == 0 || blastSounds.Num() == 0) {
+	auto loop = [](const TCHAR* name) {
+		return LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT(SPLASH_LOOP_PATH), name, name));
+	};
+	wadeLoop = loop(TEXT("water_wade_loop"));
+	swimLoop = loop(TEXT("water_swim_loop"));
+	washLoop = loop(TEXT("water_wash_loop"));
+	if (smallSounds.Num() == 0 || bulletSounds.Num() == 0 || mediumSounds.Num() == 0 || largeSounds.Num() == 0 || blastSounds.Num() == 0 || !wadeLoop || !swimLoop || !washLoop) {
 		UE_LOG(LogTemp, Warning, TEXT("UForeverSplashFrameworkComponent: some water sounds under /Game/Asset/Sound are missing (run Tools/Internal/SoundGen/soundgen.py and Tools/Internal/import_sounds.py), those splashes are silent."));
 	}
 	attenuation = NewObject<USoundAttenuation>(this, NAME_None, RF_Transient);
@@ -74,6 +87,15 @@ void UForeverSplashFrameworkComponent::EnsureAssets() {
 	attenuation->Attenuation.bSpatialize = true;
 	attenuation->Attenuation.AttenuationShapeExtents = FVector(200.f, 0.f, 0.f);
 	attenuation->Attenuation.FalloffDistance = FMath::Max(soundDistance - 200.f, 100.f);
+	// 持续的水声：自己趟水、自己开船时镜头就在声源边上，4米以内满音量；从4米往里方位感逐渐去掉、1.5米以内完全不分左右
+	// (否则镜头绕着人转时声音左右乱跳)。
+	loopAttenuation = NewObject<USoundAttenuation>(this, NAME_None, RF_Transient);
+	loopAttenuation->Attenuation.bAttenuate = true;
+	loopAttenuation->Attenuation.bSpatialize = true;
+	loopAttenuation->Attenuation.NonSpatializedRadiusStart = 400.f;
+	loopAttenuation->Attenuation.NonSpatializedRadiusEnd = 150.f;
+	loopAttenuation->Attenuation.AttenuationShapeExtents = FVector(400.f, 0.f, 0.f);
+	loopAttenuation->Attenuation.FalloffDistance = FMath::Max(soundDistance - 400.f, 100.f);
 }
 
 bool UForeverSplashFrameworkComponent::QueryWater(const FVector& at, float& outSurfaceZ) const {
@@ -95,7 +117,11 @@ void UForeverSplashFrameworkComponent::TickComponent(float DeltaTime, ELevelTick
 	APlayerCameraManager* camera = world ? UGameplayStatics::GetPlayerCameraManager(world, 0) : nullptr;
 	frameMap = frameworkActor ? frameworkActor->GetMap() : nullptr;
 	frameRipple = frameworkActor ? frameworkActor->GetRippleFramework() : nullptr;
-	if (!frameMap || !frameRipple || !camera) return;
+	if (!frameMap || !frameRipple || !camera) {
+		// 地图没了(这一局结束)：正放着的循环声没人要了，让它们淡出。
+		UpdateLoops(DeltaTime);
+		return;
+	}
 	EnsureAssets();
 	frameTime = world->GetTimeSeconds();
 	frameCamera = camera->GetCameraLocation();
@@ -106,6 +132,7 @@ void UForeverSplashFrameworkComponent::TickComponent(float DeltaTime, ELevelTick
 	GatherVehicles(DeltaTime, frameCamera, reach);
 	GatherItems(DeltaTime, frameCamera, reach);
 	TickTest(DeltaTime);
+	UpdateLoops(DeltaTime);
 
 	// 已经销毁的人、车、物品从表里清掉。
 	pruneTimer += DeltaTime;
@@ -128,11 +155,13 @@ void UForeverSplashFrameworkComponent::GatherPeople(float deltaTime, const FVect
 		const UCapsuleComponent* capsule = citizen->GetCapsuleComponent();
 		// 坐在车里的人是隐藏的，不算。
 		const bool bSeen = !citizen->IsHidden() && FVector::DistSquared2D(location, cameraLocation) < reach * reach;
-		TrackBody(bodies.FindOrAdd(citizen), location, capsule ? capsule->GetScaledCapsuleHalfHeight() : 90.f, (float)citizen->GetActorScale3D().X, citizen->IsSwimmingNow(), bSeen, deltaTime);
+		TrackBody(bodies.FindOrAdd(citizen), location, capsule ? capsule->GetScaledCapsuleHalfHeight() : 90.f, (float)citizen->GetActorScale3D().X, citizen->IsSwimmingNow(), bSeen, deltaTime,
+			citizen->GetMesh(), citizen->GetActorForwardVector());
 	});
 }
 
-void UForeverSplashFrameworkComponent::TrackBody(FBody& body, const FVector& location, float halfHeight, float scale, bool bSwimming, bool bSeen, float deltaTime) {
+void UForeverSplashFrameworkComponent::TrackBody(FBody& body, const FVector& location, float halfHeight, float scale, bool bSwimming, bool bSeen, float deltaTime,
+	const USkeletalMeshComponent* mesh, const FVector& forward) {
 	using namespace ForeverSplashDetail;
 	// 碰水=脚没进水里、头顶没潜到水面下半米以外。
 	float surfaceZ = 0.f;
@@ -143,11 +172,14 @@ void UForeverSplashFrameworkComponent::TrackBody(FBody& body, const FVector& loc
 		body.last = location;
 		body.lastImmersion = immersion;
 		body.travelled = 0.f;
+		body.bLimbs = false;
 		body.bValid = true;
 		return;
 	}
 	// 屏幕外的市民隔几帧才挪一次位置：速度按位移算，没挪的那几帧就是0，挪的那一帧偏大，攒起来走过的距离是对的。
 	const FVector velocity = (location - body.last) / deltaTime;
+	// 持续的水声跟的是平滑过的速度：按位移算出来的速度一帧一帧地跳。
+	body.speed = FMath::FInterpTo(body.speed, bTouch ? (float)velocity.Size2D() : 0.f, deltaTime, 6.f);
 	if (bTouch) {
 		const FVector2D center(location.X, location.Y);
 		const FVector surface(location.X, location.Y, surfaceZ);
@@ -165,16 +197,115 @@ void UForeverSplashFrameworkComponent::TrackBody(FBody& body, const FVector& loc
 			const float spacing = FMath::Max((bSwimming ? swimStroke : wadeStep) * scale, 10.f);
 			if (body.travelled >= spacing) {
 				body.travelled = FMath::Fmod(body.travelled, spacing);
-				// 每一步(每划一下)溅一小团、起一个小圈。慢慢游(踩水)不溅。
-				if (!bSwimming || speed > 150.f) {
-					frameRipple->AddImpact(center, 11.f * scale, bSwimming ? 260.f : 180.f);
-					Emit(bSwimming ? ESplash::Small : ESplash::Step, surface, scale);
-				}
+				// 每一步(每划一下)在水面上起一个小圈。只是波纹：不溅水花(一步一团看着怪)，也不出声(声音是下面的循环声)。慢慢游(踩水)不起。
+				if (!bSwimming || speed > 150.f) frameRipple->AddImpact(center, 11.f * scale, bSwimming ? 260.f : 180.f);
 			}
 		}
+		// 趟水、游泳的水声：一条没有自带节奏的水声跟着人，按手脚的动作调大调小(LimbDrive)，所以一步一声、一次划水一声，
+		// 时间点和动画对得上。试过两种不行的：一步放一声一次性的音效，走快了成了一串哒哒哒；循环声里自带步子和划水的节奏，
+		// 和动画对不上(蛙泳2.3秒划一次，循环里0.85秒一次，听着是划一次水响四五声)。
+		const float fullSpeed = FMath::Max(bSwimming ? swimFullSpeed : wadeFullSpeed, 30.f);
+		const float pace = FMath::Pow(FMath::Clamp((body.speed - 15.f) / (fullSpeed - 15.f), 0.f, 1.f), 0.6f);   // 走(游)得多快，0~1
+		const float limbs = LimbDrive(body, mesh, forward, surfaceZ, scale, bSwimming, deltaTime);
+		float level = 0.f;
+		float pitch = 1.f;
+		if (bSwimming) {
+			// 原地踩水也有手脚的动作声；往前游时两次划水之间留一点水流声。读不到手脚就按游的速度出声。
+			level = limbs < 0.f ? pace : FMath::Max(limbs, swimFloor * pace);
+			pitch = FMath::GetMappedRangeValueClamped(FVector2f(fullSpeed * 0.4f, fullSpeed * 2.2f), FVector2f(0.95f, 1.15f), body.speed);
+		}
+		else {
+			// 站着不动、原地挪脚不出声；水刚没过脚面时声音小。读不到脚就按走的速度出声。
+			level = (limbs < 0.f ? 1.f : limbs) * pace * FMath::GetMappedRangeValueClamped(FVector2f(touchDepth, 15.f), FVector2f(0.45f, 1.f), immersion);
+			pitch = FMath::GetMappedRangeValueClamped(FVector2f(fullSpeed * 0.3f, fullSpeed * 2.25f), FVector2f(0.95f, 1.2f), body.speed);
+		}
+		// 人的水声不滤波、音调也不往低里压：水声一闷就不像水了(试过按水深压暗、慢的时候降调，听着发闷)。
+		DriveLoop(body.voice, bSwimming ? ELoop::Swim : ELoop::Wade, surface, level * FMath::Clamp(scale, 0.6f, 1.2f), pitch / FMath::Clamp(FMath::Sqrt(scale), 0.85f, 1.2f), 20000.f);
+	}
+	else {
+		body.bLimbs = false;
 	}
 	body.last = location;
 	body.lastImmersion = immersion;
+}
+
+float UForeverSplashFrameworkComponent::LimbDrive(FBody& body, const USkeletalMeshComponent* mesh, const FVector& forward, float surfaceZ, float scale, bool bSwimming, float deltaTime) {
+	using namespace ForeverSplashDetail;
+	// 两只脚、两只手：引擎小白人的骨骼名。别的骨架(mod的形象)没有这四根就不看手脚。
+	static const FName limbNames[4] = { FName(TEXT("foot_l")), FName(TEXT("foot_r")), FName(TEXT("hand_l")), FName(TEXT("hand_r")) };
+	if (!mesh) return -1.f;
+	for (const FName& name : limbNames) if (!mesh->DoesSocketExist(name)) return -1.f;
+
+	const FTransform& toWorld = mesh->GetComponentTransform();
+	FVector world[4];
+	FVector local[4];
+	bool bMoved = false;
+	for (int32 limb = 0; limb < 4; limb++) {
+		world[limb] = mesh->GetSocketLocation(limbNames[limb]);
+		local[limb] = toWorld.InverseTransformPosition(world[limb]);
+		bMoved |= !local[limb].Equals(body.limbLocal[limb], 0.01);
+	}
+	body.limbElapsed += deltaTime;
+	body.burst *= FMath::Exp(-deltaTime / kLimbBurstTime);
+	if (!body.bLimbs) {
+		// 刚碰到水：先记下位置，下一帧起才有速度。
+		for (int32 limb = 0; limb < 4; limb++) {
+			body.limbWorld[limb] = world[limb];
+			body.limbLocal[limb] = local[limb];
+		}
+		body.limbElapsed = 0.f;
+		body.swingTop = wadeSwing;
+		body.pullTop = swimPullSpeed;
+		body.burst = 0.f;
+		body.drive = 0.f;
+		body.bSoleUnder[0] = body.bSoleUnder[1] = true;
+		body.bLimbs = true;
+		return 0.f;
+	}
+	if (!bMoved) {
+		// 动画这一帧没更新(远处的市民动画是降频的)：沿用上一次的；一直不更新就不看手脚了。
+		return body.limbElapsed > kLimbStale ? -1.f : FMath::Max(body.drive, body.burst);
+	}
+	const float step = FMath::Max(body.limbElapsed, 1.0e-4f);
+	const float keep = FMath::Exp(-step / kLimbTopTime);
+	float drive = 0.f;
+	if (bSwimming) {
+		// 手相对身体往后划得多快：划水的那一下。往前伸(收手)不算——那是顺着水的，没什么声音。
+		// "最快"按最近几次划水里最快的那一下算，所以动画放快放慢、换一套泳姿，都是一次划水一个完整的起伏。
+		const FVector back = -toWorld.InverseTransformVectorNoScale(forward);
+		float hands = 0.f;
+		float feet = 0.f;
+		for (int32 limb = 2; limb < 4; limb++) hands = FMath::Max(hands, (float)FVector::DotProduct(local[limb] - body.limbLocal[limb], back) / step);
+		for (int32 limb = 0; limb < 2; limb++) feet = FMath::Max(feet, (float)FVector::Dist(local[limb], body.limbLocal[limb]) / step);
+		body.pullTop = FMath::Clamp(FMath::Max(hands, body.pullTop * keep), swimPullSpeed * 0.5f, swimPullSpeed * 2.5f);
+		const float pull = FMath::Clamp((hands - body.pullTop * 0.26f) / (body.pullTop * 0.74f), 0.f, 1.f);
+		const float legs = FMath::Clamp((feet - swimPullSpeed * 0.37f) / (swimPullSpeed * 0.63f), 0.f, 1.f);
+		drive = FMath::Max(FMath::Pow(pull, 1.5f), swimKick * legs);
+	}
+	else {
+		// 脚在水里往前摆得多快(是走路速度的几倍；站着的那只脚在世界里不动，是0)，摆得最快的那一下是这一步最响的时候。
+		// 水浅的时候迈步的脚是抬出水面的，摆的时候没声，踩回水里的那一下另算一声，脚落得越快越响。
+		const float pace = FMath::Max(body.speed, 60.f);
+		body.swingTop *= keep;
+		for (int32 foot = 0; foot < 2; foot++) {
+			const FVector moved = world[foot] - body.limbWorld[foot];
+			const float swing = (float)moved.Size2D() / step / pace;
+			body.swingTop = FMath::Clamp(FMath::Max(body.swingTop, swing), wadeSwing * 0.5f, wadeSwing * 1.5f);
+			const bool bUnder = world[foot].Z - kSoleBelowAnkle * scale < surfaceZ;
+			if (bUnder) {
+				drive = FMath::Max(drive, FMath::Cube(FMath::Clamp(swing / body.swingTop, 0.f, 1.f)));
+				if (!body.bSoleUnder[foot]) body.burst = FMath::Max(body.burst, FMath::Clamp((float)moved.Size() / step / FMath::Max(wadeEntrySpeed, 1.f), 0.4f, 1.f));
+			}
+			body.bSoleUnder[foot] = bUnder;
+		}
+	}
+	for (int32 limb = 0; limb < 4; limb++) {
+		body.limbWorld[limb] = world[limb];
+		body.limbLocal[limb] = local[limb];
+	}
+	body.limbElapsed = 0.f;
+	body.drive = drive;
+	return FMath::Max(body.drive, body.burst);
 }
 
 void UForeverSplashFrameworkComponent::GatherVehicles(float deltaTime, const FVector& cameraLocation, float reach) {
@@ -219,6 +350,7 @@ void UForeverSplashFrameworkComponent::TrackHull(FHull& hull, const FVector& cen
 		return;
 	}
 	const FVector velocity = (center - hull.last) / deltaTime;
+	hull.speed = FMath::FInterpTo(hull.speed, bTouch ? (float)velocity.Size2D() : 0.f, deltaTime, 5.f);
 	if (bTouch) {
 		FVector forward = forwardAxis;
 		forward.Z = 0.0;
@@ -254,6 +386,12 @@ void UForeverSplashFrameworkComponent::TrackHull(FHull& hull, const FVector& cen
 				Emit(ESplash::Spray, FVector(bow.X - right.X * extent.Y * 0.6, bow.Y - right.Y * extent.Y * 0.6, surfaceZ), strength, yaw + (heading > 0.f ? 65.f : 115.f));
 			}
 		}
+		// 船身划开水的声音：一条循环声跟着船，开得越快越响、音调略高；大船比小船响。慢的时候只压掉最亮的那一层
+		// (4千赫以上的飞沫声)，开到六成速度就完全放开——压得再狠就发闷，不像水声了。
+		// 往哪个方向挪都算(横着漂也在划水)。引擎声不归这里，是船自己的事。
+		const float drive = FMath::Clamp((hull.speed - 40.f) / FMath::Max(washFullSpeed - 40.f, 1.f), 0.f, 1.f);
+		DriveLoop(hull.voice, ELoop::Wash, FVector(center.X, center.Y, surfaceZ), FMath::Pow(drive, 0.7f) * FMath::Clamp(size / 300.f, 0.5f, 1.2f),
+			0.9f + 0.3f * drive, FMath::Exp(FMath::Lerp(FMath::Loge(4000.f), FMath::Loge(16000.f), FMath::Sqrt(drive))));
 	}
 	hull.last = center;
 	hull.lastDepth = depth;
@@ -358,7 +496,6 @@ void UForeverSplashFrameworkComponent::Emit(ESplash kind, const FVector& locatio
 	const TArray<TObjectPtr<USoundBase>>* sounds = nullptr;
 	float volume = 1.f;
 	switch (kind) {
-	case ESplash::Step: system = splashSmall; size = 0.55f * scale; sounds = &wadeSounds; volume = 0.55f; break;
 	case ESplash::Small: system = splashSmall; size = 0.8f * scale; sounds = &smallSounds; volume = 0.7f; break;
 	case ESplash::Bullet: system = splashBullet; size = 1.4f * scale; sounds = &bulletSounds; volume = 0.6f; break;
 	case ESplash::Medium: system = splashMedium; sounds = &mediumSounds; volume = 0.9f; break;
@@ -378,6 +515,92 @@ void UForeverSplashFrameworkComponent::Emit(ESplash kind, const FVector& locatio
 		lastSoundTime[(int32)kind] = now;
 		USoundBase* sound = (*sounds)[FMath::RandRange(0, sounds->Num() - 1)];
 		UGameplayStatics::PlaySoundAtLocation(world, sound, location, volume * soundVolume * FMath::Clamp(scale, 0.5f, 1.5f), FMath::FRandRange(0.92f, 1.08f) / FMath::Clamp(FMath::Sqrt(scale), 0.8f, 1.3f), 0.f, attenuation);
+	}
+}
+
+void UForeverSplashFrameworkComponent::DriveLoop(int32& voice, ELoop kind, const FVector& location, float level, float pitch, float lowPass) {
+	using namespace ForeverSplashDetail;
+	// 太远的听不见，不占位置(正放着的没人要了会自己淡出)。
+	if (FVector::DistSquared(location, frameCamera) > soundDistance * soundDistance) return;
+	int32 index = INDEX_NONE;
+	if (voice != 0) {
+		for (int32 candidate = 0; candidate < voices.Num(); candidate++) {
+			if (voices[candidate].serial == voice && voices[candidate].kind == kind) {
+				index = candidate;
+				break;
+			}
+		}
+	}
+	if (index == INDEX_NONE) {
+		// 还没在放：够响才开一条。从趟水变成游泳这样换了种类的也走这里，原来那条没人要了自己淡出。
+		USoundBase* sound = kind == ELoop::Wade ? wadeLoop : kind == ELoop::Swim ? swimLoop : washLoop;
+		AActor* owner = GetOwner();
+		if (level < 0.03f || !sound || !owner) return;
+		if (voices.Num() == 0) {
+			voices.SetNum(kSplashVoices);
+			loopAudio.SetNum(kSplashVoices);
+		}
+		for (int32 candidate = 0; candidate < voices.Num(); candidate++) {
+			if (voices[candidate].serial == 0) {
+				index = candidate;
+				break;
+			}
+		}
+		// 位置都占满了：这一帧没声，等别的放完。
+		if (index == INDEX_NONE) return;
+		UAudioComponent* audio = loopAudio[index];
+		if (!audio) {
+			audio = NewObject<UAudioComponent>(owner, NAME_None, RF_Transient);
+			audio->SetupAttachment(owner->GetRootComponent());
+			audio->bAutoActivate = false;
+			audio->bAutoDestroy = false;
+			audio->bStopWhenOwnerDestroyed = true;
+			audio->bAllowSpatialization = true;
+			audio->AttenuationSettings = loopAttenuation;
+			audio->RegisterComponent();
+			owner->AddInstanceComponent(audio);
+			loopAudio[index] = audio;
+		}
+		audio->SetSound(sound);
+		audio->SetWorldLocation(location);
+		audio->SetVolumeMultiplier(0.001f);
+		// 从循环里随便一处开始放(三条循环都长过4秒)：每次迈步不是同一个开头，两条船也不会齐步。
+		audio->Play(FMath::FRandRange(0.f, 4.f));
+		voices[index] = FVoice();
+		voices[index].kind = kind;
+		voices[index].serial = voice = ++nextVoice;
+	}
+	FVoice& state = voices[index];
+	state.target = FMath::Clamp(level, 0.f, 1.5f);
+	state.bDriven = true;
+	if (UAudioComponent* audio = loopAudio[index]) {
+		audio->SetWorldLocation(location);
+		audio->SetPitchMultiplier(FMath::Clamp(pitch, 0.5f, 2.f));
+		audio->SetLowPassFilterEnabled(lowPass < 12000.f);
+		audio->SetLowPassFilterFrequency(FMath::Clamp(lowPass, 200.f, 20000.f));
+	}
+}
+
+void UForeverSplashFrameworkComponent::UpdateLoops(float deltaTime) {
+	using namespace ForeverSplashDetail;
+	for (int32 index = 0; index < voices.Num(); index++) {
+		FVoice& voice = voices[index];
+		if (voice.serial == 0) continue;
+		UAudioComponent* audio = loopAudio[index];
+		if (!voice.bDriven) voice.target = 0.f;
+		voice.bDriven = false;
+		// 人的水声跟着手脚的动作，要跟得紧(起来约0.02秒、落下约0.12秒)；船的水声跟着船速，起落都慢(0.1秒、0.3秒)。
+		const bool bLimbs = voice.kind != ELoop::Wash;
+		voice.level = FMath::FInterpTo(voice.level, voice.target, deltaTime, voice.target > voice.level ? (bLimbs ? 45.f : 9.f) : (bLimbs ? 8.f : 3.5f));
+		// 没声了先不放掉：两次划水、两步之间本来就有安静的时候，每次都重新开一条会掐掉起音。安静够久才放。
+		voice.idle = voice.target <= 0.f && voice.level < 0.01f ? voice.idle + deltaTime : 0.f;
+		if (voice.idle > kVoiceIdle) {
+			if (audio) audio->Stop();
+			voice.serial = 0;
+			continue;
+		}
+		const float volume = voice.kind == ELoop::Wade ? wadeVolume : voice.kind == ELoop::Swim ? swimVolume : washVolume;
+		if (audio) audio->SetVolumeMultiplier(FMath::Max(voice.level * volume * soundVolume, 0.001f));
 	}
 }
 
@@ -421,7 +644,6 @@ void UForeverSplashFrameworkComponent::RunTest(const FString& kind) {
 	point.Z = surfaceZ;
 	const FVector2D center(point.X, point.Y);
 	if (kind == TEXT("blast")) NotifyExplosion(point, 800.f);
-	else if (kind == TEXT("step")) { frameRipple->AddImpact(center, 11.f, 180.f); Emit(ESplash::Step, point, 1.f); }
 	else if (kind == TEXT("small")) { frameRipple->AddImpact(center, 12.f, 500.f); Emit(ESplash::Small, point, 1.f); }
 	else if (kind == TEXT("large")) { frameRipple->AddImpact(center, 200.f, 800.f); Emit(ESplash::Large, point, 1.f); }
 	else if (kind == TEXT("spray")) Emit(ESplash::Spray, point, 1.f, camera->GetCameraRotation().Yaw);
@@ -477,8 +699,15 @@ void UForeverSplashFrameworkComponent::LogInfo() const {
 		if (it->IsActive()) active++;
 	}
 	UE_LOG(LogTemp, Display, TEXT("Splash: %d splash particle components exist, %d of them still playing"), alive, active);
-	UE_LOG(LogTemp, Display, TEXT("Splash: %d people and %d vehicles in the water, %d moving items watched; splashes so far: step %lld small %lld bullet %lld medium %lld large %lld blast %lld spray %lld"),
-		people, vehicles, things, emitted[(int32)ESplash::Step], emitted[(int32)ESplash::Small], emitted[(int32)ESplash::Bullet], emitted[(int32)ESplash::Medium],
+	// 正在放的循环声：种类和现在的音量(0~1)。人和船都停了之后应该一条不剩。
+	FString loops;
+	for (const FVoice& voice : voices) {
+		if (voice.serial == 0) continue;
+		loops += FString::Printf(TEXT(" %s %.2f"), voice.kind == ELoop::Wade ? TEXT("wade") : voice.kind == ELoop::Swim ? TEXT("swim") : TEXT("wash"), voice.level);
+	}
+	UE_LOG(LogTemp, Display, TEXT("Splash: looping water sounds playing:%s"), loops.IsEmpty() ? TEXT(" none") : *loops);
+	UE_LOG(LogTemp, Display, TEXT("Splash: %d people and %d vehicles in the water, %d moving items watched; splashes so far: small %lld bullet %lld medium %lld large %lld blast %lld spray %lld"),
+		people, vehicles, things, emitted[(int32)ESplash::Small], emitted[(int32)ESplash::Bullet], emitted[(int32)ESplash::Medium],
 		emitted[(int32)ESplash::Large], emitted[(int32)ESplash::Blast], emitted[(int32)ESplash::Spray]);
 }
 
@@ -486,7 +715,7 @@ namespace {
 	// Forever.SplashTest <种类>：在镜头前的水面上演一遍某种碰水。
 	FAutoConsoleCommandWithWorldAndArgs GSplashTestCommand(
 		TEXT("Forever.SplashTest"),
-		TEXT("Act out one kind of water contact in front of the camera: Forever.SplashTest <shot|blast|step|small|medium|large|spray|wade|swim|dive|boat|drop>"),
+		TEXT("Act out one kind of water contact in front of the camera: Forever.SplashTest <shot|blast|small|medium|large|spray|wade|swim|dive|boat|drop>"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& args, UWorld* world) {
 			if (!world) return;
 			for (TActorIterator<AForeverFrameworkActor> it(world); it; ++it) {

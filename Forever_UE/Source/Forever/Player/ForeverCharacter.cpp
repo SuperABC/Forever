@@ -34,6 +34,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
 #include "PhysicsEngine/PhysicsAsset.h"
+#include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 
 #include "Element/BuildingElement.h"
@@ -143,6 +144,11 @@ AForeverCharacter::AForeverCharacter()
 	if (avatarTextureFinder.Succeeded()) {
 		avatarTexture = avatarTextureFinder.Object;
 	}
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> diveSoundFinder(TEXT("/Game/Asset/Sound/water_dive_1.water_dive_1"));
+	if (diveSoundFinder.Succeeded()) diveSound = diveSoundFinder.Object;
+	static ConstructorHelpers::FObjectFinder<USoundBase> surfaceSoundFinder(TEXT("/Game/Asset/Sound/water_surface_1.water_surface_1"));
+	if (surfaceSoundFinder.Succeeded()) surfaceSound = surfaceSoundFinder.Object;
 
 	weaponComponent = CreateDefaultSubobject<UForeverWeaponComponent>(TEXT("WeaponComponent"));
 	weaponVisualComponent = CreateDefaultSubobject<UForeverWeaponVisualComponent>(TEXT("WeaponVisualComponent"));
@@ -655,12 +661,15 @@ void AForeverCharacter::UpdateWaterState(float DeltaTime)
 		// 下潜意图：按住冲刺并且视线朝水下(与竖直向下的点积 > 阈值)。
 		const bool bDiveIntent = bIsSprinting && FVector::DotProduct(viewDirection, FVector::DownVector) > swimDiveLookDot;
 
-		const float floatZ = surfaceZ + swimFloatOffset; // 浮在水面时胶囊体中心的高度(原地/游动同一个高度，姿势高度差在动画里补)
+		// 浮在水面时胶囊体中心的高度(原地/游动同一个高度，姿势高度差在动画里补)。浮高要跟着身高缩放：整个角色是等比缩放的，
+		// 头离胶囊体中心的距离跟着变了，浮高不跟着变的话小孩的头就整个没在水里(个子高的反而浮得太高)。
+		const float bodyScale = GetCapsuleComponent()->GetShapeScale();
+		const float floatZ = surfaceZ + swimFloatOffset * bodyScale;
 		const float centerZ = location.Z;
 
 		if (!bDiveState) {
 			if (bDiveIntent) SetDiving(true);
-		} else if (!bDiveIntent && centerZ >= floatZ - 10.f) {
+		} else if (!bDiveIntent && centerZ >= floatZ - 10.f * bodyScale) {
 			// 回到水面且不再满足下潜条件：回游泳。
 			SetDiving(false);
 		}
@@ -713,6 +722,11 @@ void AForeverCharacter::UpdateWaterState(float DeltaTime)
 	bIsUnderwater = headZ < surfaceZ;
 	bIsSwimming = bSwimState;
 	bIsDiving = bSwimState && bDiveState;
+	// 下潜的声音：这次潜水里头第一次没进水的那一下。出水的声音在SetDiving(false)里。
+	if (bIsDiving && bIsUnderwater && !bDiveSounded) {
+		bDiveSounded = true;
+		if (diveSound) UGameplayStatics::PlaySound2D(this, diveSound, diveSoundVolume, FMath::FRandRange(0.95f, 1.05f));
+	}
 	bIsFastSwimming = bSwimState && bIsSprinting;
 	bIsSwimMoving = bSwimState && !GetLastMovementInputVector().IsNearlyZero();
 	UpdateSwimBody(DeltaTime);
@@ -722,6 +736,7 @@ void AForeverCharacter::EnterSwimming()
 {
 	bSwimState = true;
 	bDiveState = false;
+	bDiveSounded = false;
 	// 缩短胶囊体：竖直的长胶囊体下端比趴着的身体深得多，会在到出水深度之前就顶住岸坡。以中心为基准缩，网格/相机/浮高不受影响。
 	if (!bCapsuleShrunk) {
 		GetCapsuleComponent()->SetCapsuleSize(standingCapsuleRadius, swimCapsuleHalfHeight);
@@ -740,6 +755,7 @@ void AForeverCharacter::ExitSwimming()
 {
 	bSwimState = false;
 	bDiveState = false;
+	bDiveSounded = false; // 不是浮上来的(被挪走、换人操控)，不放出水的声音
 	bSwimUpHeld = false;
 	// 恢复站立胶囊体，同时整体上移半高的差值，保持下端位置不变，免得嵌进岸坡。
 	if (bCapsuleShrunk) {
@@ -764,6 +780,11 @@ void AForeverCharacter::SetDiving(bool bDive)
 	if (bDiveState == bDive) return;
 	bDiveState = bDive;
 	if (!bDive) bSwimUpHeld = false;
+	// 潜水结束只有一条路：回到水面而且不再往下潜(UpdateWaterState)。头进过水才算浮上来，放出水的声音。
+	if (!bDive && bDiveSounded) {
+		bDiveSounded = false;
+		if (surfaceSound) UGameplayStatics::PlaySound2D(this, surfaceSound, diveSoundVolume, FMath::FRandRange(0.95f, 1.05f));
+	}
 	// 游泳时镜头不能朝上(不进入水下)，潜水解锁全视角。
 	SetSwimCameraLimit(!bDive);
 }

@@ -16,6 +16,7 @@ class UStaticMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UTexture2D;
+class USoundBase;
 class AForeverFrameworkActor;
 
 UCLASS()
@@ -253,7 +254,7 @@ protected:
 	float swimSprintMultiplier = 2.5f;
 
 	// 浮在水面时胶囊体中心相对水面的高度(厘米，正=中心在水面上方)，游泳(原地/游动)统一用这一个值，高度不随姿势变。
-	// 要让水面到脖子、头露一点就调它。
+	// 要让水面到脖子、头露一点就调它。按标准身高(不缩放)的角色填，实际用的时候乘上身高的缩放倍数。
 	UPROPERTY(EditDefaultsOnly, Category = "Swim")
 	float swimFloatOffset = -60.f;
 
@@ -289,6 +290,18 @@ protected:
 	// 身体俯仰的插值速度(1/秒)。
 	UPROPERTY(EditDefaultsOnly, Category = "Swim")
 	float diveBodyPitchInterpSpeed = 5.f;
+
+	// 下潜和出水的声音(Tools/Internal/SoundGen/soundgen.py合成的water_dive_1、water_surface_1)，各放一次：
+	// 潜水时头第一次没进水里的那一下放diveSound；这次潜水结束、回到水面时放surfaceSound。只切了一下潜水、头没进过水的两样都不放。
+	// 只有玩家操控的角色会游泳，所以不带方位、按原样放。趟水和游泳的持续水声不在这里，由UForeverSplashFrameworkComponent出。
+	UPROPERTY(EditDefaultsOnly, Category = "Swim")
+	TObjectPtr<USoundBase> diveSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Swim")
+	TObjectPtr<USoundBase> surfaceSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Swim")
+	float diveSoundVolume = 0.9f;
 
 	// 给动画蓝图读的状态(蓝图里Cast成AForeverCharacter)：游泳或潜水(两者都为真，用同一套游泳动画) / 在潜水 / 头部在水面以下 / 按着冲刺键在游。
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Swim")
@@ -359,6 +372,7 @@ protected:
 	float standingCapsuleRadius = 34.f;
 	float standingCapsuleHalfHeight = 96.f; // 站立时的胶囊体尺寸，BeginPlay缓存
 	bool bDiveState = false;
+	bool bDiveSounded = false;   // 这一次潜水已经放过下潜的声音(头进过水)，回到水面时要放出水的声音
 	float bodyPitch = 0.f;       // 当前身体俯仰(度)
 	bool bCameraLimited = false;
 	float savedViewPitchMax = 89.9f;

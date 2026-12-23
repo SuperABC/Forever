@@ -1,7 +1,7 @@
 # 生成碰水时溅起的水花(UForeverSplashFrameworkComponent 用，见 Source/Forever/Framework/ForeverSplashFrameworkComponent.md)：
 #   /Game/Asset/Effects/Water/T_WaterSplash         四种水花精灵(make_splash_textures.py 生成)
 #   /Game/Asset/Effects/Water/M_WaterSplash         水花材质：受光的半透明
-#   /Game/Asset/Effects/Water/NS_WaterSplashSmall   脚步、小物件
+#   /Game/Asset/Effects/Water/NS_WaterSplashSmall   小物件
 #   /Game/Asset/Effects/Water/NS_WaterSplashBullet  子弹：又细又高的一股
 #   /Game/Asset/Effects/Water/NS_WaterSplashMedium  人跳进水里
 #   /Game/Asset/Effects/Water/NS_WaterSplashLarge   车掉进水里、水面附近的爆炸

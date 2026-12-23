@@ -27,7 +27,7 @@
 |---|---|---|
 | AvatarGen | 生成市民头像 PNG（按年龄段/性别），输出 `Resource/Avatars`（被 git 忽略，新机器需重新生成） | Node.js：`npm install` 后 `node generate.mjs`，详见其 README |
 | DialogVoice | 给 `.script` 里的对话台词批量合成语音（Azure 神经音色，另有离线 dummy 后端），文件名带内容哈希、不变不重合成，回写每句的 `voice` 字段（保留注释和格式）；带变量的台词跳过并列出 | `python Tools/Internal/DialogVoice/dialog_voice.py <script或目录> --voices <voices.json> [--backend azure\|dummy] [--dry-run] [--prune]`，azure 读环境变量 `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION`，详见其 README |
-| SoundGen | `soundgen.py` 合成武器/投掷物/入水等占位音效和雨/风/雪的环境音循环 WAV（numpy），再用 `import_sounds.py` 导入成 `/Game/Asset/Sound/*`；`voicegen.py` 合成占位对话语音（像说话的音高起伏，不是真人声），`--ogg` 用 ffmpeg 另存 OGG，生成的文件放进任一 `resource_paths` 目录即可给对话 `voice` 字段按文件名用（不用导入，见 `ForeverVoiceSubsystem.md`） | `python Tools/Internal/SoundGen/soundgen.py [输出目录]`；`python Tools/Internal/SoundGen/voicegen.py <输出目录> [--ogg]`（需要 ffmpeg 在 PATH 上） |
+| SoundGen | `soundgen.py` 合成武器/投掷物/入水等占位音效和雨/风/雪、趟水/游泳/船行的循环 WAV（numpy），再用 `import_sounds.py` 导入成 `/Game/Asset/Sound/*`；`voicegen.py` 合成占位对话语音（像说话的音高起伏，不是真人声），`--ogg` 用 ffmpeg 另存 OGG，生成的文件放进任一 `resource_paths` 目录即可给对话 `voice` 字段按文件名用（不用导入，见 `ForeverVoiceSubsystem.md`） | `python Tools/Internal/SoundGen/soundgen.py [输出目录]`；`python Tools/Internal/SoundGen/voicegen.py <输出目录> [--ogg]`（需要 ffmpeg 在 PATH 上） |
 | Perf | 性能基线的运行和分析脚本：一键跑带画面的五个性能场景(干净基线/细分采集/堆栈采样)，汇总指标、解析 GPU 分段和慢帧统计树、分析游戏线程调用栈，另有无界面的资产审计 | `powershell Tools/Internal/Perf/run_all.ps1`，见 `Internal/Perf/README.md` 和仓库根目录 `OPTIMIZATION.md` |
 | Building | 自制建筑材质的生成/导入，按结构给`.layout`打六面标签，从一楼模板生成室外布置用的占地和通路表 | `python Tools/Internal/Building/tag_layouts.py [--write]`等，见`Internal/Building/README.md` |
 | Furniture | 全部家具、设备和室外摆件(278件)：bpy程序建模+程序生成贴图+导入脚本，见`Internal/Furniture/README.md` |
