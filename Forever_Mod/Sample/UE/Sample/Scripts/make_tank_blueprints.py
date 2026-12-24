@@ -12,7 +12,7 @@
 #   UI/WBP_TankCrosshair                    准星：屏幕正中心，右键瞄准时坦克蓝图显示/关掉它
 #   (车灯)                                  坦克蓝图里的 Lamps 灯罩组件 + 两盏 SpotLight + SetLightBrightness 事件；灯罩网格 Model/Mesh/SM_Tank_Medium_Lamps
 #                                           由主工程的 Tools/Internal/Props(fam_tank.py 建模、import_props.py 导入)提供
-# 节点图和界面蓝图靠主工程的编辑器模块 ForeverTools 的 unreal.ForeverBlueprintTools / ForeverWidgetTools 生成(见 Forever_UE/Source/ForeverTools/ForeverTools.md)。
+# 节点图和界面蓝图靠主工程的编辑器模块 ForeverTools 的 unreal.ForeverBlueprintTools / ForeverWidgetTools 生成(见 Forever_UE/Source/Editor/ForeverTools.md)。
 # 设计、可调参数、已知限制见 Forever_Mod/Sample/Cpp/Sample/vehicle_tank.md；骨骼和轮子位置来自 Saved/TankRig/rig.json(make_tank_glb.py 写的)。
 #
 # 在**主工程**的编辑器里跑(要用主工程的类和 ForeverTools 模块；Sample 的迷你工程里只有预编译的 Forever 模块，没有这些工具)。

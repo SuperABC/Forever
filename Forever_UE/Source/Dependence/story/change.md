@@ -200,7 +200,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 - `global_setting`(setting, value)：运行时写全局设置字典(`Core/player/settings.md`)，`setting`是字面量键名(任意键)，`value`是表达式，求值结果原样存(保留类型)；
   由`Player::ApplyChange`执行。Core认的键(`time_flow_ratio`，1.0=1真实秒1游戏分钟，默认10.0，必须是正数)不合法时警告并忽略。
   脚本用`$$system.setting.<键>`读(下一帧同步)。主线脚本顶层的`global_settings`管开局初值。
-- `global_message`(message, category)：触发`global_message`事件广播，见`event.md`。`category`可选，字面量，逗号分隔多个：`main`/`organization`/`job`/`citizen`(市民日程脚本)/`vehicle`/`door`/`elevator`/`building`/`room`/`zone`/`asset`，限定只发给这几类脚本，写别的值解析时报错；不写=发给全部脚本(要遍历全城几千个岗位/日程/房间脚本，约35ms)，所以脚本应该写上。
+- `global_message`(message, category)：触发`global_message`事件广播，见`event.md`。`category`可选，字面量，逗号分隔多个：`main`/`organization`/`job`/`citizen`(市民日程脚本)/`vehicle`/`door`/`elevator`/`building`/`room`/`zone`/`asset`，限定只发给这几类脚本，写别的值解析时报错；不写=发给全部脚本：要遍历全城的岗位/日程/房间等脚本，没有这种触发器的虽然跳过匹配(`Script::ListensTo`)，遍历本身仍有开销，所以脚本应该写上。
 - `add_option`/`remove_option`(name, option, category)：给名字全局唯一的对象（门/电梯/市民/载具/资产/房间里的资产）增删交互选项，找不到静默忽略。`category`可选，字面量(不是表达式)：`citizen`/`vehicle`/`door`/`elevator`/`asset`，解析时写别的值会报错。指定后只有对应的域去找目标、场景里也只刷新那一类Actor；不写就保持旧行为，七个域各按名字试一遍(房间里的资产要遍历全部房间，每次约2ms)，所以脚本应该写上。
 - `for_range`(var, from, to, step可选默认1, until可选, do)：含两端；`until`(布尔表达式，2026-11-29)在每轮开始、循环变量写好之后求值，为真就结束整个循环(能用本轮的循环变量和上一轮子Change的结果，比如找到了就停：`"until": "$$tut_home != \"\""`)；本轮中途满足了条件，本轮剩下的子Change照常执行，要跳过就给它们写`condition`(子Change的`condition`就是continue)；循环变量默认写进循环体内的local（`$$local.<var>`，只在循环体内可见、不留在脚本变量里、不存档，外层事件字段照常可读）；`var`显式写`self.user.xxx`才写进脚本自己的变量池（写`self.`下其它名字打Warning，整个循环不执行）；
   `AForeverFrameworkActor::ApplyChange`里有迭代次数上限（`kMaxForRangeIterations`），超出截断并打警告。

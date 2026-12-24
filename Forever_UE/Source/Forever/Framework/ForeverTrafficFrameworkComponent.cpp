@@ -634,6 +634,9 @@ void UForeverTrafficFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 		}
 
 		const bool bDriven = IsDrivenByController(element);
+		// 开到地方停稳了：收回没活干的AI司机，之后这辆车才换得回替身。
+		if (bDriven) entry.driverIdleSince = 0.0;
+		else ReleaseIdleCarDriver(entry, element);
 		// 真车停稳、没人用、玩家走远了：换回替身(见ParkedVehicleProxy.md)。
 		if (!bDriven && !entry.bRecycling && !element->GetController() && CanUseParkedProxy(entry)
 			&& GetWorld()->GetTimeSeconds() - entry.spawnedAt >= minVehicleLifetime
@@ -1938,6 +1941,38 @@ void UForeverTrafficFrameworkComponent::DemoteToParkedProxy(FCarEntry& entry, AV
 	element->Destroy();
 	entry.element = nullptr;
 	SpawnParkedProxy(entry, false); // 同一帧换上，不渐变
+}
+
+bool UForeverTrafficFrameworkComponent::ReleaseIdleCarDriver(FCarEntry& entry, AVehicleElement* element) {
+	// 空闲满这么久(世界时间，秒)才收回：到达后脚本常常马上派下一趟，立刻收回只会白白销毁再重建。
+	static constexpr double kIdleSeconds = 2.0;
+	// 车速低于这个值(厘米/秒)才算停稳。
+	static constexpr float kSettledSpeed = 20.f;
+
+	TWeakObjectPtr<AVehicleCommandController>* found = carDrivers.Find(entry.name);
+	AVehicleCommandController* driver = found ? found->Get() : nullptr;
+	const bool bIdle = driver && element && driver->IsIdle() && element->GetController() == driver
+		&& !navTargets.Contains(entry.name)
+		&& !pendingNavigations.ContainsByPredicate([&](const FNavRequest& request) { return request.vehicleName == entry.name; })
+		&& FMath::Abs(element->GetForwardSpeed()) < kSettledSpeed;
+	if (!bIdle) {
+		entry.driverIdleSince = 0.0;
+		return false;
+	}
+	const double now = GetWorld()->GetTimeSeconds();
+	if (entry.driverIdleSince <= 0.0) {
+		entry.driverIdleSince = now;
+		return false;
+	}
+	if (now - entry.driverIdleSince < kIdleSeconds) return false;
+
+	entry.driverIdleSince = 0.0;
+	carDrivers.Remove(entry.name);
+	driver->Destroy(); // 销毁时自己放开这辆车(AController::Destroyed里UnPossess)
+	// 没有Controller的车输入不处理、拉手刹也不生效，靠驻车停住(同AVehicleElement::BeginPlay)。
+	element->SetDriveInput(0.f, 0.f, 0.f);
+	element->SetParked(true);
+	return true;
 }
 
 void UForeverTrafficFrameworkComponent::WarmVehicleClasses() {

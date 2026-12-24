@@ -487,6 +487,8 @@ namespace {
 		run.Check(child->GetAge(now) == 0 && child->IsActive(), "the newborn is age 0 and active");
 		run.Check(child->GetRoom() == mother->GetRoom() && Residents(mother->GetRoom()).size() >= 3,
 			"the newborn lives in the parents' shared home");
+		run.Check(child->GetHousehold() != nullptr && child->GetHousehold() == mother->GetHousehold(),
+			"the newborn joins the parents' household");
 		run.Check(find(mother->GetChildren().begin(), mother->GetChildren().end(), child) != mother->GetChildren().end() &&
 			find(father->GetChildren().begin(), father->GetChildren().end(), child) != father->GetChildren().end(),
 			"both parents list the newborn as a child");

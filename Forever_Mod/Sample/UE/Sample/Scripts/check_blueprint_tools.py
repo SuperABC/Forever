@@ -1,4 +1,4 @@
-# 蓝图节点图工具(unreal.ForeverBlueprintTools，主工程Source/ForeverTools)的自检(2026-12-10)：生成一个父类是主程序
+# 蓝图节点图工具(unreal.ForeverBlueprintTools，主工程Source/Editor)的自检(2026-12-10)：生成一个父类是主程序
 # AVehicleElement的蓝图/Sample/ToolCheck/BP_ToolCheck(存在Sample插件目录里)，加一个组件、几个变量、一小段事件图，编译，核对导出的图。
 # 用来确认工具的每种节点都能用，改了ForeverTools之后跑它。在**主工程**的编辑器里跑(脚本自己把Sample插件的内容目录挂成/Sample)：
 #   UnrealEditor-Cmd.exe <Forever_UE/Forever.uproject> -ExecutePythonScript="<本文件绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash

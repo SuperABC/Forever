@@ -225,9 +225,10 @@ bool UForeverPopulaceFrameworkComponent::IsFleeRangeExceeded(const FVector& loca
 
 void UForeverPopulaceFrameworkComponent::NotifyFleeEnded(Citizen* citizen, const char* reason) {
 	if (!citizen) return;
+	// 关卡正在卸载：Actor销毁引发的打断不再发事件，也不能碰citizen——框架Actor的EndPlay先于市民Actor执行，人口这时已经释放了。
+	if (!GetWorld() || GetWorld()->bIsTearingDown) return;
 	const std::string from = citizen->GetFleeFrom();
 	citizen->SetFleeFrom(std::string());
-	if (!GetWorld() || GetWorld()->bIsTearingDown) return; // 关卡正在卸载：Actor销毁引发的打断不再发事件
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	if (UForeverStoryFrameworkComponent* story = framework ? framework->GetStoryFramework() : nullptr) {
 		story->BroadcastFleeEnd(citizen->GetName(), from, reason ? reason : "interrupted");

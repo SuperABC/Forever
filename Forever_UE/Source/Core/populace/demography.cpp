@@ -252,11 +252,9 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 		Citizen* child = populace.SpawnNewborn(father ? father : mother, today);
 		if (!child) continue; // 只有取名mod返回空串时为空(撞名重试用完会直接抛异常退出本局，不会走到这里)
 		child->SetInSimulation(true); // 账户第一次有进账时才建，开局余额就是0
-		Room* home = mother->GetRoom();
-		if (father && father->IsActive() && father->GetRoom() && father->GetRoom() == mother->GetRoom()) home = father->GetRoom();
-		if (home) map.SettleCitizen(child, home);
 
-		// 亲属：父母各自记子女，和父母、已有的兄弟姐妹互相写亲属关系。
+		// 亲属：父母各自记子女，和父母、已有的兄弟姐妹互相写亲属关系。必须在入住之前：入住是按亲属关系归户的(Room::AddResident)，
+		// 先入住的话孩子这时和谁都没有关系，会自成一户。
 		vector<Citizen*> siblings;
 		for (Citizen* sibling : mother->GetChildren()) if (sibling) siblings.push_back(sibling);
 		if (father) {
@@ -272,6 +270,11 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 			LinkKin(father, child, RELATIVE_CHILD, RELATIVE_PARENT, year);
 		}
 		for (Citizen* sibling : siblings) LinkKin(sibling, child, RELATIVE_SIBLING, RELATIVE_SIBLING, year);
+
+		// 入住：并入父母那一户。
+		Room* home = mother->GetRoom();
+		if (father && father->IsActive() && father->GetRoom() && father->GetRoom() == mother->GetRoom()) home = father->GetRoom();
+		if (home) map.SettleCitizen(child, home);
 
 		DemographyReport::Birth birth;
 		birth.child = child;

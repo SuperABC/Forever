@@ -48,7 +48,7 @@ public:
 private:
 	// 按月份随机抽一个天气和强度，写进outType/outIntensity。
 	static void PickRandom(int month, Type& outType, float& outIntensity);
-	// 下一次自动换天气的间隔(游戏毫秒)：均值2天、标准差半天的正态分布，下限3个游戏小时。
+	// 下一次自动换天气的间隔(游戏毫秒)：均值1天、标准差6小时的正态分布，下限2个游戏小时。
 	static long long DrawIntervalMs();
 	// 类型或强度和现在不一样才算变。
 	void Apply(Type newType, float newIntensity);

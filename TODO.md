@@ -75,14 +75,11 @@
 
 ### 会卡死、崩溃、写坏配置或存档、让模拟出错的
 
-- [ ] **退出、回菜单、读档时有市民正在逃跑，读写已释放的 Citizen**(已核实)：市民 Actor 的 EndPlay 清指令时调 `NotifyFleeEnded`，它先碰 `citizen` 再判断关卡是否在卸载，而框架 Actor 已先释放了人口（`Forever/Controller/CitizenController.cpp:243`、`Forever/Framework/ForeverPopulaceFrameworkComponent.cpp:226`）。
-- [ ] **广播给全部脚本时直接遍历 Core 的容器**(已核实)：`ForEachScript` 对组织、岗位、市民、载具直接 range-for(只有资产先拷了快照)，广播期间(game_start、global_message、天气变化、台词播完、玩家睡觉死亡复活)脚本执行 `spawn_npc` 或 `grant_vehicle` 会让迭代器失效。每类先拷成指针快照再发（`Forever/Framework/ForeverStoryFrameworkComponent.cpp:332-359`）。
 - [ ] **菜单 Mod 面板刷新时，任一剧情脚本写错就把异常抛进引擎**：刷新会把 `story_scripts` 里每份脚本完整解析一遍，语法错、未知 change、缺字段都抛异常，这条调用链上没有任何保护；编辑器里是整个编辑器崩（`Forever/Mod/ForeverConfigBridgeSubsystem.cpp:28-63`、`Forever/UI/ModPanelWidget.cpp:60`）。
 - [ ] **路径编码不一致，装在带中文的目录下发现不了任何 mod**(没实际跑过)：UE 传给 Core 的是 UTF-8，Core 按系统代码页用(`ifstream(string)`、`filesystem::path(string)`、`LoadLibraryA`)；资源目录里有代码页表示不了的文件名时 `path::string()` 抛异常，整份配置被清空。小游戏读文本资源(`LoadModTextFile`)是同一个问题。Core 里路径统一走 `Utf8ToPath`/`PathToUtf8`、`LoadLibraryW`（`Core/common/config.cpp:187、:368`、`Core/common/loader.cpp:22`、`Dependence/common/mod.cpp:288`、`Basic/player/puzzle_common.h`）。
 - [ ] **JSON 解析失败后取错误信息读已释放内存**(已核实)：`Parse(const string& document…)` 里参数名遮住了成员，`begin` 取的是参数的指针；`Parse(istream&)` 把文件读进局部变量再转调。配置、楼层模板、脚本有语法错误时报出的行列号不可信，极端情况崩（`Dependence/common/json.cpp:87-98`）。
 - [ ] **对已在列表里的 mod 目录再添加一次，清掉该目录下所有 mod 的启用状态和参数**(已核实)：`AddDllPath` 先 `RemoveDllPath`，重新扫描只恢复"已发现"。重编 mod 后在配置界面对同一目录再点添加就中招（`Core/common/config.cpp:346、:447-456`）。
 - [ ] **游戏内读档在旧世界还在跑时就清空随机流、换掉启用表，异常路径不恢复配置**：校验失败游戏继续时所有随机流已被重建；之后任何一步抛异常时配置留在存档的 mod 集合上，之后开新局会把它写进 config.json（`Core/common/save.cpp:528-560`、`Core/common/registry.cpp:137`）。
-- [ ] **运行时出生的孩子自成一户**(已核实)：入住(按亲属关系归户)在登记亲属关系之前。未成年补助发给婴儿自己、房租婴儿户付一半、服务按 0 财富选最低档、父母离城时把孩子单独留下、成年搬出拿不到安家钱。两步调换顺序即可（`Core/populace/demography.cpp:257` 早于 `:268`）。
 - [ ] **工坊原料按没取整的比例预扣，批数却向下取整，原料凭空消失**(已核实)：每天 1 批、到岗率 0.8 时算出 0.9 批，产 0 批却扣 0.9 批原料，企业付过钱等于持续亏损（`Core/industry/manufacture.cpp:224-234`）。
 - [ ] **小游戏结束后画布还留着它的尺寸回调和输入状态**：画布跨局复用，`Canvas::Init` 不清回调和输入队列，俄罗斯方块和五行斗诀注册了回调不注销；之后玩别的小游戏时改窗口大小会调已释放的对象(堆损坏)，上一局没消费完的按键和鼠标按下状态也会带进下一局。ModHost 换小游戏时清了，UE 侧漏了（`Forever/UI/PuzzleWidget.cpp:95-139`、`Dependence/player/canvas.cpp:237`、`Basic/player/puzzle_tetris.cpp:45`）。
 - [ ] **建筑或园区落地途中抛异常，整栋楼和 mod 实例泄漏，mod dll 卸不掉**：`new Building` 后直接布局，没有保护；模板名不存在、组合没启用、tag 没候选且 fallback 没启用都是设计内的异常。用户在配置里关掉某个被当 fallback 的房间 mod 就会走到（`Core/map/map.cpp:660-678、:757、:796、:585`、`Core/map/building.cpp:968、:1399-1422`）。
@@ -97,7 +94,6 @@
 - [ ] **读档后和开局第一帧，区间里的火车、飞机原地刹停再重新加速**(已核实)：`lineSpeed` 不存档、初值 0；火车约 800 游戏秒才恢复，飞机在巡航高度上停住再加速（`Core/traffic/route.cpp:886、:963-983`）。
 - [ ] **公交相邻两站在路网上不通时线路不丢弃，车在两站之间瞬移**(已核实)：寻路返回空时不区分"同一节点"和"不可达"，"不可达整条线路丢弃"的警告永远不出现（`Core/traffic/route.cpp:517-521`、`Core/map/map.cpp:3912`）。
 - [ ] **公交的框架级脱困永远走不到**(已核实)：传送到下一站的唯一调用点在私家车登记表的循环里，线路车不在那张表里；物理段的公交翻车或被挡住时只能等玩家走出 160 米（`Forever/Framework/ForeverTrafficFrameworkComponent.cpp:650-673、:2169`）。
-- [ ] **AI 开到车位后司机不回收，车在 160 米内不会换回停车替身**(已核实)：到达后司机控制器一直占着车，换替身的条件不满足；通勤高峰玩家附近到达的车全部保持真车加一个每帧 Tick 的控制器（`Forever/Framework/ForeverTrafficFrameworkComponent.cpp:638、:1869、:2897-2938`）。
 - [ ] **跳时间期间没人开的火车挡线不计时**：玩家把火车丢在正线上去睡觉，这几小时不算进"挡线两小时送回车位"，期间线路车直接穿过它（`Core/traffic/route.cpp:792、:834、:1048`）。
 - [ ] **园区内部道路的导航锚点高度写死 0**(已核实)：非 0 高度地块上带内部路的园区，节点在平台下面，路线会接到楼里的边上(穿墙)（`Core/map/map.cpp:2910`）。同类：**园区铺地没加地块高度**，平台地块上铺地被埋住（`Forever/Framework/ForeverZoneFrameworkComponent.cpp:174、:182`）。
 - [ ] **程序化路网过山的几处错**：棋盘格出城路穿过贴着地图边的山时末端从山高直落到 0(已核实，城外点高度写死 0，`Basic/map/roadnet_checkboard.cpp:961`)；路穿过山里的河段时那几格路面掉到 0、埋在水下(路网只认地形名 `terrain_mountain`，`roadnet_checkboard.cpp:298`、`roadnet_jing.cpp:397`)；隧道地面端正好落在路口时生成零长度道路，路口方向和车道锚点算错(`roadnet_checkboard.cpp:313`、`roadnet_jing.cpp:412`)；井字路网两臂格点错位时抛异常、整局开不起来(概率很低，`roadnet_jing.cpp:455、:594`)；山能盖到地图中心而井字路网中间四条路不检查地形(`terrain_mountain.cpp:114`)。
@@ -109,7 +105,6 @@
 
 - [ ] **离城和被移除的人不清建筑、园区的房主，也不处理名下资产**：只清了房间的房主；整栋楼的房主离城后楼仍归他，他的车一直占着车位（`Core/society/emigration.cpp:38`，对照 `Core/populace/demography.cpp:140-167`）。
 - [ ] **需求上限不足 1 份的服务永远买不到**：每天 `需求=min(旧+增量, 上限)` 再取整，上限(`EMPTY_DAYS×每天需求`)小于 1 时永远到不了 1 份。按现在的数值，财富低于约 3900 元的人永远不买书，低于约 7070 不做美容，低于约 9350 不按摩，低于约 3750 不看视频，0~2 岁孩子不吃饭。每天需求大于 0 时上限至少取 1 份（`Basic/society/service_*.cpp` 的宏、`Core/society/economy.cpp:352`）。
-- [ ] **上下班计时器当天会重复触发**：到点后马上重抽窗口内的随机时刻、用 `mode:"next"` 重建，而 next 的规则是"钟点晚于现在就算当天"，平均每天触发约 1.7 次；在路上的人重新寻路，被别的事叫走的人被拉回去（`Forever_UE/Resource/Story/job_*.script` 全部 16 份）。
 - [ ] **两党的福利目标值没跟着调高的默认值改，共和党变成削减福利**：默认养老金/失业/未成年补助现在是 10000/8000/5000，共和党目标 8000/8000/3000；穷人和富人的效用都偏向民主党，和文档写的相反。目标值改成"默认值的倍数"（`Basic/polit/party_republican.cpp:16`、`party_democratic.cpp:16`、`Core/polit/policy.h:11`）。
 - [ ] **同种子的结果依赖对象地址和哈希表顺序的几处**：同一时刻到期的计时器按对象地址排序执行，整点几千条到期时先后顺序每次运行不同(`Core/populace/populace.h:135`、`Core/society/society.h:189`)；选空房按 `buildings` 的遍历顺序建候选，读档前后选到的房间不同(已核实，`Core/map/map.cpp:1873-1904`，迁入同理)；每日服务购买的顺序、站点编号、stocked 车辆编号、房间创建顺序和门牌号、同一事件命中多个里程碑的先后都跟着哈希表遍历顺序走(`Core/common/step.cpp:127`、`Core/traffic/traffic.cpp:384、:480、:531`、`Core/map/building.cpp:997-1022`、`Core/story/script.cpp:358-388`)；建筑 mod 挑朝向 13 处里 9 处没排序；dll 目录是无序表，注册顺序取决于安装路径的哈希(`Core/common/config.cpp:25`)。换编译器或标准库(比如 ModWeb 的 wasm)同种子会得到不同的城市。统一做法：进算法前按名字或下标排序。
 - [ ] **地址按空格切词，路名带空格时整条路上的地址都解析不了**：地图编辑器里给路起 "Main Street" 这样的名字后，`npc_teleport`、`record_object`、手机导航、`spawn_npc` 的住处对这条路上的建筑全部失效且不报错。读入时替换空白或报数据错误（`Core/map/map.cpp:2151-2253`、`Basic/map/roadnet_file.cpp:230`）。
@@ -129,6 +124,7 @@
 - [ ] **小游戏启动失败时，进行中那局的结果发错脚本**；被顶替的旧局也不给原脚本发任何结果（`Forever/Framework/ForeverStoryFrameworkComponent.cpp:1203`、`Forever/UI/PuzzleWidget.cpp:81`）。
 - [ ] **拖拽时丢失鼠标捕获**：背包拖到一半切窗口或被别的界面抢捕获后拖拽框残留；玩家死亡时拖拽框盖住死亡界面；地图拖出窗口松手后回来不按键也在平移（`Forever/UI/InventoryWidget.cpp:489-564`、`MapWidget.cpp:734`）。
 - [ ] **小孩头上的名字位置太低，和头重叠**(已核实原因)：识别名牌挂在人物的根组件上，相对高度用的是"已经乘过身高缩放的胶囊半高"减去固定的 15 厘米再加 5 厘米，而根组件本身带着身高缩放，这个相对高度又被乘了一遍。成年人(缩放 1)正好在头顶上方 5 厘米；缩放 0.5 的孩子名牌只在身体中心上方约 17 厘米，头顶在约 36 厘米处，名牌压在脸上。名牌的字也跟着缩放变小。改成用没缩放的胶囊半高算相对高度(头顶留的 5 厘米和名牌自己的大小要除掉缩放，保持和成年人一样)（`Forever/Player/ForeverIdentifyComponent.cpp:73-76`、`ForeverCharacter.cpp:326-334` 的 `ApplyHeight`）。
+- [ ] **切换投掷物时左上角的提示显示的是类型 id，不是名字**(已核实)：长按弹出的投掷物列表已经显示 `AssetMod::GetDisplay()` 的名字，但短按切换时那行"当前投掷物: … x数量"(`UForeverThrowableComponent::ShowActiveMessage`，`ForeverThrowableComponent.cpp:177`)还在打印类型 id，改成缓存里的 `display` 即可。这行提示本身是调试文字，发行版里不显示，见"设计"一节 UE 下的正式提示条那条。
 - [ ] **门禁判定**：没有真正的玩家门禁——`Door::CanPass` 里常锁对玩家同样生效，但 Owner 模式对玩家一律放行，按名字登记的例外(`Door::Register`)对玩家操控的市民也不生效(UE 传的是 `(nullptr, true)`)；门禁只在进触发盒那一刻判一次，人在盒里时脚本解锁不会开门；房间门的 Owner 判定按整栋楼的房主算而不是房间的房主；市民寻路也不看门禁（`door.md`、`DoorElement.md`、`Core/map/door.cpp:78-86`、`Forever/Element/DoorElement.cpp:228-274`）。
 - [ ] **小的**：短信 app 的"今天"只在有新短信时刷新(`Core/player/sms.cpp:308`)；第一人称下换人或上车后旧身体的动画一直全量更新(`ForeverCharacter.cpp:237、:257`)；全城短信共用 2000 条上限，NPC 群发会把玩家没回复的带选项短信挤掉(`Core/player/sms.h:38`)。
 
@@ -211,6 +207,7 @@
 - [ ] **存档读取对坏数据的防护不统一**：多处按读到的数直接分配，截断或损坏的存档可能先申请几个 G；UE 侧按文件头的未压缩长度直接分配(上限 2GB)。统一带上限检查（`Core/map/map.cpp:5763-6807`、`Forever/Mod/ForeverSaveSubsystem.cpp:240`）。
 - [ ] **随身状态与市民绑定**：现在身上的武器、弹匣余量、激活的是哪把都记在全局唯一的 `Player` 身上，不属于某个市民，切换操控别的市民后用的还是同一套。同样挂在 `Player` 上的还有五个物品槽(背包和手里的东西)、导航目标、正在放的音轨、手机和已打开的 app，换人后都原样跟到新角色身上；NPC 因此不能持有任何物品。要改成每个市民各有一份，切换操控时跟着换，`Player` 只留"当前操控谁"（`Core/player/player.h:93-99、:259、:274-284`、`ForeverWeaponComponent.md`、`ForeverCharacter.md`）。
 - [ ] **原材料分配**：`StartProduce()` 的 `overallRatio` 按整个工坊统一限制，多条产线争同一种紧缺原料时怎么分要重新设计（`manufacture.md`）。
+- [ ] **物流在跨天时瞬间结算，白天的卡车只是表现**：货在跨天那一步由 `Industry::Distribute()` 一次分完(工厂、独立仓库、进口 → 商店仓库和工坊原料仓)，然后把当天的送货目的地和件数写给组织脚本(`delivery[i].address/quantity`)，上午 10 点组织脚本再派员工开卡车把这些目的地跑一遍(delivery 任务，文档里自己写着"纯视觉")。卡车到没到和货无关：玩家把司机打死、把车开进海里，货早就在对方仓库里了，物流不受任何影响。方向是让货跟着车走：跨天只定"今天谁给谁送多少"，货装车时离开发货方、卡车到了才进收货方，车没到就没货(商店缺货、工坊缺料)；要一起定的：车没开到时怎么补(改天重送还是进口顶上)、损失算谁的、跳时间期间和玩家不在附近(车由 Core 推算)时怎么算、进口的货要不要也有车（`Core/industry/industry.md`"物流"、`Core/society/economy.md` 的 `RunServices`、`Resource/Story/organization_farm.script` 等三份送货脚本）。
 
 ### UE
 

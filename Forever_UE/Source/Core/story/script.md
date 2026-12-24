@@ -18,6 +18,7 @@ Citizen/Elevator等可以各自持有自己的`Script*`。
 
 - **`WrapScript`转调`mod->WrapScript`**：`Script::WrapScript`直接把参数原样转给
   `mod->WrapScript`，mod侧默认实现原样透传。`MatchEvent`收尾时调用一次`WrapScript`。
+- **`ListensTo(eventType)`**：这个脚本现在对这种事件有没有可能有反应。带ScriptMod的总是true(mod的`WrapScript`每个事件都要过一遍)，否则看`actives`里有没有里程碑带这种类型的触发器(`Milestone::HasTriggerOfType`)。返回false时`MatchEvent`一定什么都不产出，广播给全部脚本时先用它跳过。
 - **一个里程碑的触发条件是一个可以整体跳过的操作**：`MatchEvent`对每个里程碑的`MatchTrigger`用`GuardData`接数据错误(触发条件里的表达式写错)，接住后打一条警告、当作这次没触发，别的里程碑不受影响；mod错误和内部错误照常往外抛。`ReadScript`读文件时登记`ErrorScope(kErrorScopeFile, path)`，脚本语法错的报告里带文件路径。见`common/error.md`。
 - **`WrapScript`/`MatchEvent`都带`RequestHandle* request`参数**：`Script::WrapScript`原样转给
   `mod->WrapScript`；`Script::MatchEvent`把自己收到的`request`原样转给`WrapScript`，二者都只是

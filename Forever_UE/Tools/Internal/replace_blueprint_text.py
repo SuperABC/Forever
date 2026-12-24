@@ -7,7 +7,7 @@
 #   BP_TO      换成的文本(如 /Sample/)
 #   MOUNT_SAMPLE=1  先把 Sample 插件的内容目录挂成 /Sample(在主工程编辑器里改 Sample mod 的资产时要)
 # 运行(先关掉编辑器)：UnrealEditor-Cmd.exe <Forever_UE/Forever.uproject> -ExecutePythonScript="<本文件绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash
-# 日志前缀 BPTEXT；最后一行 "done ok" 才算成功。依赖编辑器工具 UForeverBlueprintTools::ReplaceInPinDefaults(见 Source/ForeverTools/ForeverTools.md)。
+# 日志前缀 BPTEXT；最后一行 "done ok" 才算成功。依赖编辑器工具 UForeverBlueprintTools::ReplaceInPinDefaults(见 Source/Editor/ForeverTools.md)。
 import os
 import traceback
 

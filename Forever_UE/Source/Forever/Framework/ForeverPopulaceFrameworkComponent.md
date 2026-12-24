@@ -175,7 +175,7 @@ Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从
 ## 逃跑（2026-11-19）
 `RequestFlee(citizen, target, fromName)`：拒绝条件(目标无效/就是自己/没有Actor/玩家占有/跳时间/在车里)静默返回(不进入逃跑状态、不发事件，脚本在`flee_start`里才记状态所以不用回滚)；还在走向车的通勤/任务行程像`RequestWalk`那样先取消；
 作废在途寻路、写`fleeFrom`、`currentRoom`置空(在路上)、`ACitizenElement::FleeFrom`推Flee指令，首次开始发`flee_start`(带`DescribeReturnAddress`在清指令/置空currentRoom之前取的要回到的房间)。`GetTransitPosition`现在把"没在走但不在任何房间"的市民也当在路上(逃跑结束后停在半路，新的导航从原地起算)。
-`PlanFleeStart/PlanFleeNext`包`Map::StartPedestrianFlee/NextPedestrianFlee`；`IsFleeRangeExceeded`；`NotifyFleeEnded`清`fleeFrom`并发`flee_end`(关卡卸载时不发)；`DescribeReturnAddress`给`flee_start`的destination；`ResumeFleeOnSpawn`读档恢复。
+`PlanFleeStart/PlanFleeNext`包`Map::StartPedestrianFlee/NextPedestrianFlee`；`IsFleeRangeExceeded`；`NotifyFleeEnded`清`fleeFrom`并发`flee_end`；关卡正在卸载(`bIsTearingDown`)时直接返回、不碰`citizen`(框架Actor的EndPlay先于市民Actor执行，人口这时已经释放，市民Actor销毁时清指令会走到这里)；`DescribeReturnAddress`给`flee_start`的destination；`ResumeFleeOnSpawn`读档恢复。
 
 ## 流式生成防重叠（2026-11-19）
 流式生成(TickComponent扫描)市民前，若生成点和任一已实例化市民的距离(三维)小于2m(`kSpawnMinSeparation`=200uu)就跳过，并`Citizen::SetWalkInstantiable(false)`，这趟路后续不再实例化(Core推算到走完，下次开始走路重新抽)。只对走路中的市民判断，没在走路的直接生成、不看距离。读档恢复、`FindOrSpawnCitizenByName`等强制生成不受影响。

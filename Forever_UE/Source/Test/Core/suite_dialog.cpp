@@ -127,9 +127,12 @@ namespace {
 			GameStartEvent event;
 			ScriptContext context;
 			context.self = &script;
+			// ListensTo：激活的里程碑里有这种事件的触发器才算监听(广播给大量脚本时靠它跳过不相干的)。
+			run.Check(script.ListensTo(event.GetType()) && !script.ListensTo("time_up"), "ListensTo: true only for event types an active milestone triggers on");
 			for (const ScriptAction& action : script.MatchEvent(&event, context, nullptr)) {
 				if (const Dialog* const* dialog = get_if<const Dialog*>(&action)) dialogs.push_back(*dialog);
 			}
+			run.Check(!script.ListensTo(event.GetType()), "ListensTo: false once the listening milestone has been dropped");
 			run.Check(dialogs.size() == 2, "dialog parsing: the milestone yields its two dialogs", to_string(dialogs.size()));
 			if (dialogs.size() == 2) {
 				run.Check(dialogs[0]->GetRecord() && !dialogs[1]->GetRecord(), "dialog record: defaults to true, \"record\": false is read");

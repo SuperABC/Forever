@@ -88,7 +88,7 @@
 ## 停车替身(2026-12-19，OPTIMIZATION.md G3)
 
 停在车位上没人用的车，离玩家远时用`AParkedVehicleProxy`(只有外观和碰撞盒，见`Element/ParkedVehicleProxy.md`)代替真车。
-- **能用替身的车**(`CanUseParkedProxy`)：`ParkState::Parked`、没在开(`IsDriving`)、没有线路、没有导航目标(`navTargets`)、没在跑线路/测试运行、没有AI司机，
+- **能用替身的车**(`CanUseParkedProxy`)：`ParkState::Parked`、没在开(`IsDriving`)、没有线路、没有导航目标(`navTargets`)、没在跑线路/测试运行、没有AI司机(开到地方停稳的会被收回，见"收回没活干的司机")，
   而且蓝图默认值`bRoadVehicle`开着(2026-12-21 由"不是飞机和船"改成看这个字段：不在路网上跑的飞机、船和 mod 的直升机/潜水艇有自己的收回规则或浮力，替身没有物理、还会贴地摆到水底；只看蓝图默认值，不认识具体车型)。
 - **生成**：进生成距离(120 米)时，能用替身且离玩家不到`parkedProxyPromoteDistance`(20 米，用户定)之外的先生成替身(每帧最多`maxProxySpawnsPerFrame`=4 个，渐显)，
   否则照旧生成真车。从没停稳过的车(`bSettled`=false，位置是车位+掉落高度)往下打射线贴到地面/楼板。
@@ -130,6 +130,8 @@
 ## 脚本驱动的车辆导航（vehicle_navigate / vehicle_arrive）
 
 `NavigateVehicle(name, destination)`（`ForeverFrameworkActor::ApplyChange`转发`VehicleNavigateChange`）只入队，`TickComponent`每帧最多处理`maxVehicleSpawnsPerFrame`个：`FindOrSpawnVehicle`（必要时生成车辆Actor，线路车/玩家正在开的车跳过）→ 选目的地（`"random"`=`PickRandomVehicleRoom`：车行导航图里有节点的房间，地下室优先，排除车当前房间；否则`Map::LocateRoom(地址)`）→ `GetOrCreateCarDriver`（通用`AVehicleCommandController`，经`SpawnDriver`，和公交共用）→ `ClearCommands`+`PushCommand(MakeNavigate(房间导航节点id))`。Controller的`SetNavigateFinishedCallback`回调只把结果入队，下一次Tick的`ProcessNavResults`里：到达则`SetCurrentRoom(目的房间)`并给这辆车自己的script发`VehicleArriveEvent`（规划失败只打警告，不重试）；回调不直接发事件，避免`vehicle_arrive`→`vehicle_navigate`→立刻到达的递归。`IsDrivenByController`也认`carDrivers`，所以导航中的车不会被流式销毁。**没有Actor的车和市民一样由Core推算**：`StartVehicleNavigation`对没有Actor的车直接同步规划（`PlanVehicleRouteToNode`），路线（UE单位）交给`Vehicle::BeginDrive`（速度=Controller的`maxSpeed`×`kUnspawnedDriveSpeedScale`(10)，和市民一致），`TickComponent`每帧`AdvanceDrive`推进并写回Transform（`entry.location/yaw`同步），走完发抵达；进入生成距离才`SpawnCar`并`HandOffDriveToActor`（`EndDrive`+Controller重新规划导航到目的房间）；走远（超过销毁距离）`HandBackDriveToCore`把Controller的剩余路径交还Core并销毁Actor。开局不会批量生成Actor。Core推算期间不经过路口管理；推算状态不进存档。
+- **收回没活干的司机**(`ReleaseIdleCarDriver`)：每帧对生成着、没人在开(没有指令)、不是玩家在操控的私家车检查：司机空闲(`IsIdle`)且正占着这辆车、没有导航目标和待处理的导航请求、车速低于 20 厘米/秒，持续满 2 秒(世界时间，记在`FCarEntry::driverIdleSince`)就销毁司机(从`carDrivers`去掉)，输入清零并驻车(`SetParked(true)`：没有Controller的车输入不处理、拉手刹也不生效)。下次导航时`GetOrCreateCarDriver`再建。
+  不收回的话这辆车因为有司机一直换不回停车替身，还多一个每帧Tick的Controller；等 2 秒是因为到达后脚本常常马上派下一趟(`vehicle_arrive`→`vehicle_navigate`)，立刻收回只会白白销毁再重建。
 `GenerateVehicles`不清请求队列（`game_start`比它先发生），`mapRef`没设时`ProcessPendingNavigations`不处理。注意：停在没有车行节点的房间里的车规划不出路线（只有工厂有车行节点）。
 
 ## 有序通行的基础设施

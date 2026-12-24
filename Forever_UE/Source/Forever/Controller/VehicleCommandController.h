@@ -85,6 +85,8 @@ public:
 	void ClearCommands();
 	void StopNow() { ClearCommands(); }
 	bool HasCommands() const { return !commands.IsEmpty(); }
+	// 没有指令、也没在执行什么(停着等下一条)。交通组件据此收回没活干的私家车司机。
+	bool IsIdle() const { return commands.IsEmpty() && state == EState::Idle; }
 
 	// 正在执行LoopNodes时的循环进度，供交还Core时刻表时对齐进度用（见UForeverTrafficFrameworkComponent::HandoffToKinematic）。
 	// legIndex：车所在的那一腿（leg i = 从nodes[i]到nodes[i+1]）；行驶中legFraction是这一腿已走的比例；

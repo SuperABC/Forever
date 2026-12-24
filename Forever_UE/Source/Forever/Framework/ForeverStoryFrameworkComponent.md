@@ -25,6 +25,8 @@ Story域的UE层接线点。`Core/story`的`Script`/`Story`只做纯C++的匹配
 - **`BroadcastToAllScripts(event, requestImplement, includeMain)`**：依次发给主线（可选）、每个`Organization`/`Job`、每个市民`Scheduler`、每辆车、有Script的门、电梯轿厢和门口（`ElevatorCabin`/`ElevatorFront`）、建筑/房间/园区实体脚本、
   以及资产脚本（玩家身上/estate/地上`worldAssets`/房间里的资产，含容器内容；`game_start`时对已`IsScriptStarted()`的跳过并置位，之后新建资产靠`StartAssetScript`补发）。
   `BroadcastGameStart`、`BroadcastGlobalMessage`、`BroadcastWeatherChange`、`BroadcastSpeakingFinish`共用。
+  发给每个脚本之前先问`Script::ListensTo(事件类型)`，不监听的直接跳过(省掉建上下文和逐个里程碑求触发条件)：全城约两万个脚本，绝大多数没有某种事件的触发器。
+  被跳过的脚本里别的事件类型的触发器，条件表达式这次不求值(条件里读`$$system.random`会影响随机序列)。
 - **`BroadcastGlobalMessage(message, category)`**：`global_message` Change触发，发`GlobalMessageEvent`给全部Script（含主线）；category(逗号分隔的脚本类别，空=全部)限定只遍历那几类，`BroadcastToAllScripts`按位掩码跳过不需要的类别。嵌套深度`globalMessageDepth`超过`kMaxGlobalMessageDepth`(8)时丢弃并警告，防止里程碑互相触发无限递归。
 - **`BroadcastWeatherChange(weather, intensity)`**：天气的类型或强度变了（自动随机换或`change_weather`）时由`AForeverFrameworkActor::Tick`调用，发`WeatherChangeEvent`(带变化后的类型和强度)给全部Script（含主线）；读档不广播。
 - **`BroadcastSpeakingFinish(label)`**：一句带label的台词播完时由`AdvanceDialog`/`AdvanceBackground`调用，发`SpeakingFinishEvent`给全部Script（含主线）。
@@ -178,7 +180,7 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 - **`UpdatePlayerName(name)`**：每帧同步给`Player::SetControlledName`(手机短信的"我")，变化时写系统变量`system.player.name`(脚本给玩家发短信用`"to":"$$system.player.name"`)。
 - **`UpdatePlayerLocation(address, vehicle)`**(2026-11-29)：`AForeverFrameworkActor::Tick`每帧在`UpdatePlayerName`后调，第一次和变化时写`system.player.address`(`Player::GetCurrentRoom()->GetAddress()`，不在房间里为空；驾驶时是车所在的房间)和`system.player.vehicle`(玩家Possess的`AVehicleElement`对应Core `Vehicle::GetName()`，驾驶或搭乘都算，步行为空)。`system.player.room`是房间名(不唯一)，要判断"到没到某个房间"用`address`和`record_object`拿到的地址比；进出房间事件只发给房间自己的脚本，主线脚本用`real`计时器轮询这两个变量(新手教学的写法)。2026-12-11加了第三个参数`position`(玩家Pawn的世界坐标)：写`system.player.position`="(x, y, z)"和`.x/.y/.z`(UE厘米，同其它vec3)，挪动超过10厘米才重写，没有Pawn时不动；`record_object`的`nearest`按它找最近的。
 - **`ReclaimDialogFocus()`**(2026-11-29)：手机/背包开着时脚本弹出前台对话(回复短信触发`receive_sms`、使用物品触发`use_asset`)，对话开始时记下的焦点是那个面板；面板关闭时它自己切回`GameOnly`+视口焦点，对话就收不到空格/点击，剧情卡住。所以`UPhoneWidget::ClosePhone`/`UInventoryWidget::ClosePanel`在切回游戏后调静态版`ReclaimDialogFocus(this)`：有前台对话就清掉`savedFocus`/`bSavedCursor`(对话结束回游戏)并`ShowCurrentItem()`重新切UIOnly、把焦点给当前台词/分支；没有对话什么都不做。别的会和脚本对话同时开着的面板关闭时也照这样调。
-- **`ForEachScript(includeMain, category, visit)`**(2026-11-29)：从`BroadcastToAllScripts`抽出来的全部脚本遍历(顺序：主线、组织/岗位、市民Scheduler、载具、门、电梯、建筑、房间、园区、资产快照)，`visit(script, asset)`的asset只对资产脚本非空(`BroadcastToAllScripts`据此处理资产的`game_start`只发一次)。**`GetActiveTasks()`**用它拼出所有脚本的`Script::GetTask()`，给Tab暂停页的"当前目标"(`UI/PausePanelWidget.md`)。
+- **`ForEachScript(includeMain, category, visit)`**(2026-11-29)：从`BroadcastToAllScripts`抽出来的全部脚本遍历(顺序：主线、组织/岗位、市民Scheduler、载具、门、电梯、建筑、房间、园区、资产)，先把要访问的脚本全部收成快照，收完再逐个访问：访问里执行的Change可能往这些容器里加东西(`spawn_npc`加市民、`grant_vehicle`加车、资产脚本改容器内容)，边遍历边访问迭代器会失效；访问期间新建的脚本不在这一轮里(它们的`game_start`由补发队列管)。`visit(script, asset)`的asset只对资产脚本非空(`BroadcastToAllScripts`据此处理资产的`game_start`只发一次)。**`GetActiveTasks()`**用它拼出所有脚本的`Script::GetTask()`，给Tab暂停页的"当前目标"(`UI/PausePanelWidget.md`)。
 
 ## 载具动作(actor_event，2026-12-10)
 

@@ -24,6 +24,9 @@
   每个trigger在同一次循环里先检查自己的控制条件，再检查类型/`Match`，`Core/story/script.cpp`
   的`Script::MatchEvent`不需要再单独维护一层触发条件检查。
 
+- **`HasTriggerOfType(type)`**：有没有这种事件的触发器，不看触发条件。`MatchTrigger`只可能在它为true时返回true，
+  给`Script::ListensTo`做广播前的快速判断。
+
 - **`changes`排在`dialogs`之前**（构造函数参数、字段声明顺序、`GetChanges`/`GetDialogs`两个
   getter的声明顺序、json字段顺序都一致）：`Change`是立即执行的（`SetValueChange`直接改
   `Container`的变量值），`Dialog`是延迟求值的（`Dialog::GetDialogs()`每次返回未求值的

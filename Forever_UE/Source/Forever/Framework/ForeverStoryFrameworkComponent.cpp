@@ -306,11 +306,14 @@ void UForeverStoryFrameworkComponent::BroadcastToAllScripts(Event& event, Reques
 	if (!story) return;
 	// 资产脚本的game_start同时置scriptStarted，之后新建的资产在StartAssetScript里补发。
 	const bool bGameStart = dynamic_cast<GameStartEvent*>(&event) != nullptr;
+	// 全城约两万个脚本，绝大多数没有这种事件的触发器：先问一句ListensTo，不监听的直接跳过(省掉建上下文和逐个里程碑求触发条件)。
+	const string& eventType = event.GetType();
 	ForEachScript(includeMain, category, [&](Script* script, Asset* asset) {
 		if (asset && bGameStart) {
 			if (asset->IsScriptStarted()) return;
 			asset->SetScriptStarted(true);
 		}
+		if (!script->ListensTo(eventType)) return;
 		BroadcastToScript(event, script, requestImplement);
 	});
 	CORE_GUARD_END
@@ -320,8 +323,11 @@ void UForeverStoryFrameworkComponent::ForEachScript(bool includeMain, const stri
 	if (!story) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 
+	// 先把要访问的脚本收成快照，收完再逐个访问：visit里执行的Change可能往这些容器里加东西(spawn_npc加市民、grant_vehicle加车、
+	// 资产脚本改容器内容)，边遍历边访问迭代器会失效。访问期间新建的脚本不在这一轮里(它们的game_start由补发队列管)。
+	TArray<TPair<Script*, Asset*>> targets;
 	auto visitOne = [&](Script* script) {
-		if (script) visit(script, nullptr);
+		if (script) targets.Emplace(script, nullptr);
 		};
 
 	// 只遍历category指定的那几类脚本(几千个岗位/日程/房间脚本全遍历一遍很慢)；空=全部。
@@ -394,12 +400,14 @@ void UForeverStoryFrameworkComponent::ForEachScript(bool includeMain, const stri
 		}
 	}
 
-	// 资产(玩家身上/地上/房间里，含容器内容)带的脚本，先摊平成快照(脚本里的Change可能改动容器)。
+	// 资产(玩家身上/地上/房间里，含容器内容)带的脚本。
 	TArray<Asset*> assets;
 	if (kinds & KindAsset) CollectAllAssets(framework, assets);
 	for (Asset* asset : assets) {
-		if (asset->GetScript()) visit(asset->GetScript(), asset);
+		if (asset->GetScript()) targets.Emplace(asset->GetScript(), asset);
 	}
+
+	for (const TPair<Script*, Asset*>& target : targets) visit(target.Key, target.Value);
 }
 
 std::string UForeverStoryFrameworkComponent::GetActiveTasks() {

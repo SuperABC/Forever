@@ -39,7 +39,7 @@
 
 - 时间全按真实时间算，世界被慢放/停住时照样推进；组件`bTickEvenWhenPaused`。
 - 结算界面期间世界停住：脚本计时器(包括市民Scheduler死后4秒复活自己的那种)、市民、交通都不走，尸体定格。
-- 复活点现在是随机路口——**待办(TODO.md)**：有医院以后，城里没有医院就不能复活，有医院在医院门口复活。
+- 复活点是随机一个路口(人行道转角，`Map::PickJunctionRespawn`)。
 - 参数(`slowMotionDilation`/`slowMotionDuration`/`reviveSkipDays`)是`EditAnywhere`，可以在FrameworkActor的组件细节里改。
 
 ## 依赖关系

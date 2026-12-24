@@ -101,6 +101,9 @@ public:
 
 	// 匹配事件，返回触发的动作列表(已经过WrapScript改写)；context.self会被强制设为this。
 	std::vector<ScriptAction> MatchEvent(Event* event, ScriptContext context, RequestHandle* request);
+	// 这个脚本现在对eventType这种事件有没有可能有反应：带ScriptMod的总是true(mod的WrapScript每个事件都要过一遍)，
+	// 否则看激活的里程碑里有没有这种触发器。返回false时MatchEvent一定什么都不产出，把一个事件发给大量脚本时先用它跳过。
+	bool ListensTo(const std::string& eventType) const;
 
 	void DeactivateMilestone(const std::string& name);
 

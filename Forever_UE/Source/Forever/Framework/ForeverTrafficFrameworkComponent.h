@@ -384,6 +384,8 @@ private:
 		// location换成车位/Core推算的位置时(到达、换车位、Core里行驶)清掉，按那时的朝向摆正生成。
 		bool bKeepRotation = false;
 		FRotator rotation = FRotator::ZeroRotator;
+		// AI司机从这个世界时间起一直没活干(0=不在计)，满一小段时间就收回，见ReleaseIdleCarDriver。
+		double driverIdleSince = 0.0;
 	};
 	TArray<FCarEntry> carEntries;
 	// 每种载具蓝图的外观快照(停车替身用)，预热时记下；没预热过的类第一次要用时现场生成一辆临时车记。
@@ -399,6 +401,9 @@ private:
 	void DestroyParkedProxy(FCarEntry& entry);
 	// 真车停稳了换成替身：记下完整姿态、销毁真车、原地生成替身。
 	void DemoteToParkedProxy(FCarEntry& entry, AVehicleElement* element);
+	// AI开到地方、停稳了、没有下一趟：收回司机，车进入驻车。留着司机这辆车就换不回替身(CanUseParkedProxy)，还多一个每帧Tick的
+	// Controller；下次导航时GetOrCreateCarDriver再建。每帧对"生成着、没人在开"的车调，返回true=这一帧收回了。
+	bool ReleaseIdleCarDriver(FCarEntry& entry, AVehicleElement* element);
 	// 把一辆停车位车辆登记进carEntries(按车位位姿，或读档时记录的位姿)，GenerateVehicles/RegisterParkedVehicle共用。
 	void AddCarEntry(Vehicle* vehicle);
 	// 读档后要强制生成回来的车(存档时有Actor的非线路车)：TickComponent每帧限量处理，不看距离。

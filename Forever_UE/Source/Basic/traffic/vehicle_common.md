@@ -23,7 +23,7 @@
    **只增不删**：导出遇到新材质/新贴图套就接在末尾写回，已有车的编号不变，不用重新导出别的车。要随 git 提交。
 3. **导入时建主材质**(`import_props.py` 的 `build_vehicle_packed`，masters 步骤每次都重建)：
    - 三张贴图数组 `/Game/Asset/Vehicle/Material/TA_VehiclePacked_{D,N,ORM}`：编号表里每个贴图套一层，取自 `/Game/Asset/Room/Texture` 的
-     `T_<套>_{D,N,ORM}`，烘焙上限 512(`PACKED_ARRAY_SIZE`)。用编辑器工具 `UForeverAssetTools::BuildTextureArray` 建(见 `Source/ForeverTools/ForeverTools.md`)。
+     `T_<套>_{D,N,ORM}`，烘焙上限 512(`PACKED_ARRAY_SIZE`)。用编辑器工具 `UForeverAssetTools::BuildTextureArray` 建(见 `Source/Editor/ForeverTools.md`)。
    - 主材质 `/Game/Asset/Vehicle/Material/M_VehiclePacked`：三个 Custom 节点按 UV1.x 查参数表(每个材质三行 float4：颜色和贴图层、
      粗糙度乘数/加数/法线强度/磨损、平铺尺寸/自发光)，参数表在建材质时按编号表写成常量数组。坐标 = UV0 × 平铺尺寸，加上贴图层，
      从三张数组取样，后面是和家具主材质 `M_Furniture` 一样的表面公式(颜色 × 乘数，顶点色 G 磨损提亮，顶点色 R 遮蔽)。
@@ -59,5 +59,5 @@ masters 步骤会按最新的编号表重建主材质和贴图数组(新材质�
 ## 依赖关系
 
 - 依赖：`Tools/Internal/Props`(`packed.py`、`kinds.py`、`make_props.py`、`import_props.py`、`import_rigs.py`)、`Tools/Internal/Furniture/flib.py`、
-  `Source/ForeverTools`(`BuildTextureArray`、`GenerateSkeletalLods`)。
+  `Source/Editor`(`BuildTextureArray`、`GenerateSkeletalLods`)。
 - 被谁依赖：`vehicle_*.md` 各载具 mod 的模型都按这里生成。

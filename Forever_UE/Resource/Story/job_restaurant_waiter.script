@@ -1,8 +1,9 @@
 {
 	// RestaurantWaiterJob的Script：上下班由计时器驱动。Core在Job::SetOccupant里给脚本写$$self.occupant(上班的人，空串=空岗)/
-	// home/workplace(房间地址)。game_start建两个当天的计时器，到时npc_navigate，再建次日的同名计时器。
+	// home/workplace(房间地址)。game_start建两个当天的计时器，到时npc_navigate，再建另一个计时器(出门到点建当天下班的，下班到点建次日出门的)。
 	// 10点出门去餐厅，20点回家(2026-12-12用户定)。
 	// 上下班时刻每天随机(2026-12-12)：出门9:30~10:30，回家19:30~20:30(基准前后各30/30分钟)。随机数是$$system.random，先存进self.user.commute_home/commute_work再拼成"时:分:00"。
+	// 两个计时器互相重建：出门到点时抽当天的下班时刻，下班到点时抽次日的出门时刻。不能到点后给自己重抽：next模式下钟点比现在晚就算今天，重抽到更晚的时刻会当天再触发一次。
 	"milestones": [
 		{
 			"milestone": "game_start",
@@ -29,8 +30,8 @@
 			"goal": "",
 			"changes": [
 				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.workplace", "condition": "$$self.occupant != \"\"" },
-				{ "type": "set_value", "variable": "self.user.commute_home", "value": "(570 + $$system.random % 61) % 1440" },
-				{ "type": "create_timer", "name": "leave_home", "time": "$$self.user.commute_home / 60 + \":\" + $$self.user.commute_home % 60 + \":00\"", "mode": "next" }
+				{ "type": "set_value", "variable": "self.user.commute_work", "value": "(1170 + $$system.random % 61) % 1440" },
+				{ "type": "create_timer", "name": "leave_work", "time": "$$self.user.commute_work / 60 + \":\" + $$self.user.commute_work % 60 + \":00\"", "mode": "next" }
 			],
 			"dialogs": [],
 			"subsequences": []
@@ -44,8 +45,8 @@
 			"goal": "",
 			"changes": [
 				{ "type": "npc_navigate", "name": "$$self.occupant", "destination": "$$self.home", "condition": "$$self.occupant != \"\"" },
-				{ "type": "set_value", "variable": "self.user.commute_work", "value": "(1170 + $$system.random % 61) % 1440" },
-				{ "type": "create_timer", "name": "leave_work", "time": "$$self.user.commute_work / 60 + \":\" + $$self.user.commute_work % 60 + \":00\"", "mode": "next" }
+				{ "type": "set_value", "variable": "self.user.commute_home", "value": "(570 + $$system.random % 61) % 1440" },
+				{ "type": "create_timer", "name": "leave_home", "time": "$$self.user.commute_home / 60 + \":\" + $$self.user.commute_home % 60 + \":00\"", "mode": "next" }
 			],
 			"dialogs": [],
 			"subsequences": []

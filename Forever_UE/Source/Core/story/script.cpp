@@ -474,6 +474,14 @@ vector<ScriptAction> Script::MatchEvent(Event* event, ScriptContext context, Req
 	return result;
 }
 
+bool Script::ListensTo(const string& eventType) const {
+	if (mod) return true;
+	for (auto node : actives) {
+		if (node->content->HasTriggerOfType(eventType)) return true;
+	}
+	return false;
+}
+
 void Script::DeactivateMilestone(const string& name) {
 	for (auto it = actives.begin(); it != actives.end(); ) {
 		if ((*it)->content->GetName() == name) {

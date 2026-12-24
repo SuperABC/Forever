@@ -23,7 +23,7 @@
 - **点击按钮后输入模式留在UI Only，直到3键真正松开**：点击时3通常还按着，此时切回游戏会清空按键状态，系统的按键重复随后让Pawn收到假的"按下"，又触发长按、再弹出列表。所以`Select`只隐藏列表(透明度0+`HitTestInvisible`，不能设Collapsed——Collapsed的控件拿不到键盘焦点)、撤掉慢放并激活投掷物，输入仍留在UI Only，等`NativeOnKeyUp`收到3键松开才`Close()`切回游戏；这期间按键重复都被控件吃掉。代价是点击后到松开3之前不能移动/转视角。`NativeTick`里有10秒保险，一直收不到松开就强行切回，免得卡死。`IsOpen()`在这两个阶段都为true。
 - **切输入模式会清空按键状态**：Pawn会收到假的"松开"，键还按着时系统的按键重复又会让它收到假的"按下"。所以`AForeverCharacter::ThrowKeyReleased`和`ThrowKeyPressed`在`IsOpen()`时都忽略，否则会反复触发长按、列表闪烁。不用"关闭后一段时间内忽略按下"的时间窗口：会让松开3后紧接着再按3按不出来。
 - 行的点击回调是C++原生委托(`FOnThrowListButtonSelected`，带type)，列表控件在创建每一行时绑定到`Select(type)`；不需要给蓝图暴露。
-- 名称显示`AssetMod::GetDisplay()`(`手雷  x10`)；mod没重写GetDisplay时退回物品名。HUD左上角的提示还没换。
+- 名称显示`AssetMod::GetDisplay()`(`手雷  x10`)；mod没重写GetDisplay时退回物品名。短按切换时左上角那行提示不走这里，由`UForeverThrowableComponent::ShowActiveMessage`打印，显示的是类型id。
 
 ## 依赖关系
 - 依赖：`UForeverTimeDilationSubsystem`、`UForeverThrowableComponent`(`ActivateByType`，列表数据`FThrowListItem`)、`UForeverKeyBindingSubsystem`、`UThrowListButtonWidget`。

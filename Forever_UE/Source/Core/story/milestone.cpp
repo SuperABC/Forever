@@ -57,6 +57,13 @@ bool Milestone::MatchTrigger(Event* e, const ScriptContext& context) const {
 	return false;
 }
 
+bool Milestone::HasTriggerOfType(const string& type) const {
+	for (auto trigger : triggers) {
+		if (trigger && trigger->GetType() == type) return true;
+	}
+	return false;
+}
+
 string Milestone::GetName() const {
 	return name;
 }

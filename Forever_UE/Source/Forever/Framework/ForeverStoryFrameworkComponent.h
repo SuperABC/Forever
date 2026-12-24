@@ -363,7 +363,7 @@ private:
 	void BroadcastToAllScripts(Event& event, RequestImplement& requestImplement, bool includeMain, const std::string& category = std::string());
 
 	// 按BroadcastToAllScripts的顺序遍历全部Script(category同上，空=全部；includeMain控制主线)。visit的第二个参数
-	// 是资产脚本的所属资产(别的为nullptr)，资产先摊平成快照再遍历。BroadcastToAllScripts和GetActiveTasks共用。
+	// 是资产脚本的所属资产(别的为nullptr)。全部脚本先收成快照再逐个访问(visit里的Change可能改动这些容器)。BroadcastToAllScripts和GetActiveTasks共用。
 	void ForEachScript(bool includeMain, const std::string& category, const TFunctionRef<void(Script*, Asset*)>& visit);
 
 	// 只把event发给一个Script(进出事件用)，匹配出的Dialog/Change交给ProcessScriptActions。

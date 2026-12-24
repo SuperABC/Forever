@@ -27,6 +27,8 @@ public:
 
 	// 任一触发事件的条件门+类型+字段全部匹配即返回true。
 	bool MatchTrigger(Event* e, const ScriptContext& context) const;
+	// 有没有type这种事件的触发器(不看触发条件)。MatchTrigger只可能在它为true时返回true，给Script::ListensTo做广播前的快速判断。
+	bool HasTriggerOfType(const std::string& type) const;
 
 	std::string GetName() const;
 
