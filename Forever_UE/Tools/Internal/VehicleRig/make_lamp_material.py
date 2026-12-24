@@ -11,7 +11,7 @@
 #       MI_VehicleLamp_Green       绿色航行灯(飞机右翼尖、船右舷)：绿 150，受亮度控制
 #       MI_VehicleLamp_HeadAlways  前灯，常亮(只给网格的车)
 #       MI_VehicleLamp_TailAlways  尾灯，常亮(只给网格的车)
-# 灯罩网格(make_lamp_mesh.py 从原模型拆出的灯罩面)用这几个材质实例，运行时不建动态材质，见 Source/Forever/Element/VehicleElement.md "车灯"。
+# 灯罩网格(Tools/Internal/Props 建的 SM_*_Lamps 和车体里的灯面)用这几个材质实例，运行时不建动态材质，见 Source/Forever/Element/VehicleElement.md "车灯"。
 # 为什么不用模型原来的灯罩材质：大多是半透明玻璃(glTF MI_Default_Blend_DS)，自发光被很低的不透明度压掉，调多大都看不出来(2026-12-12)。
 # 运行(先关掉编辑器)：UnrealEditor-Cmd.exe <Forever.uproject绝对路径> -ExecutePythonScript="<本文件绝对路径>" -unattended -stdout -FullStdOutLogOutput -nosplash
 # 日志前缀 LAMPMATERIAL；最后一行是 "done ok" 才算成功。可重复运行(已有的资产清空节点/改参数，不新建)。

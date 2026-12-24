@@ -23,7 +23,7 @@
 - **保存**：从当前关卡里的 `AForeverFrameworkActor` 取 Map/Populace/Society/Polit/Traffic/Story 组成 `SaveWorld` 传给
   `SaveGame::BuildArchive`，再写 UE 段(JSON：玩家操控的市民 `controlledCitizen`、车辆 `controlledVehicle`(多节车厢另记第几节 `controlledVehicleCar`)、位置朝向
   `pawnX/Y/Z/pawnYaw`、视角 `controlPitch/controlYaw`、`weaponSlot`、`magazineAmmo`)；
-  保存前先等后台寻路线程停下(`WaitForPendingPathfinding`)，再把场景里市民Actor的位置写回Core(`SyncPositionsToCore`，正在走路的市民存即时状态——剩余路径、目的地、速度，并记下每个市民是否已实例化，读档后按存档先把已实例化的市民全部生成出来；Actor在走的临时交给Core行进模拟，存完用`RestoreAfterSave`还原)；
+  保存前先等已派发的后台寻路算完(`UForeverPopulaceFrameworkComponent::FlushPendingPathfinding`，只等不取消，存完游戏接着玩)，再把场景里市民Actor的位置写回Core(`SyncPositionsToCore`，正在走路的市民存即时状态——剩余路径、目的地、速度，并记下每个市民是否已实例化，读档后按存档先把已实例化的市民全部生成出来；Actor在走的临时交给Core行进模拟，存完用`RestoreAfterSave`还原)；
   剧情对话进行中、谜题进行中拒绝保存(这些中间状态不进存档)；不在游戏关卡里（比如开始菜单）时拒绝保存。保存时把地图统计
   （`MapSaveCodec::GetLastReport`）和每个段的大小打进日志。
 - **测试用控制台命令**：`Forever.Save [路径]`、`Forever.Load [路径]`，不给路径就弹对话框。正式入口是暂停界面

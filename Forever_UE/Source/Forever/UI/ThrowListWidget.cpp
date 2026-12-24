@@ -13,12 +13,11 @@
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Framework/ForeverTimeDilationSubsystem.h"
 
 namespace {
 	// 打开列表期间的世界时间缩放。
 	constexpr float kSlowDilation = 0.1f;
-	// 低于这个时间缩放就视为世界已经被别的系统停住，不打开(同PausePanelWidget)。
-	constexpr float kThrowListPausedDilationThreshold = 0.01f;
 	// 点击按钮后最多等多久3键的松开(真实秒)，见NativeTick。
 	constexpr double kMaxAwaitReleaseSeconds = 10.0;
 }
@@ -32,7 +31,7 @@ void UThrowListWidget::NativeConstruct() {
 bool UThrowListWidget::Open(const TArray<FThrowListItem>& items, const FString& activeType) {
 	if (IsOpen()) return true;
 	// 世界已经被别的系统停住时不打开：否则关闭时会把它们的冻结意外解除。
-	if (UGameplayStatics::GetGlobalTimeDilation(this) < kThrowListPausedDilationThreshold) return false;
+	if (UForeverTimeDilationSubsystem::IsPaused(this)) return false;
 	if (!ListContainer || !buttonClass) {
 		UE_LOG(LogTemp, Warning, TEXT("UThrowListWidget: ListContainer或buttonClass未设置，无法打开列表。"));
 		return false;
@@ -56,8 +55,7 @@ bool UThrowListWidget::Open(const TArray<FThrowListItem>& items, const FString& 
 	// 行很多时让当前激活的那一行滚动到可见位置。
 	if (activeRow) ListContainer->ScrollWidgetIntoView(activeRow, false);
 
-	previousDilation = UGameplayStatics::GetGlobalTimeDilation(this);
-	UGameplayStatics::SetGlobalTimeDilation(this, kSlowDilation);
+	UForeverTimeDilationSubsystem::SetSlowMotion(this, FForeverTimeReason::ThrowList, kSlowDilation);
 	bOpen = true;
 	SetRenderOpacity(1.f);
 	SetVisibility(ESlateVisibility::Visible);
@@ -74,10 +72,8 @@ void UThrowListWidget::RestoreTimeDilation() {
 	if (!bOpen) return;
 	bOpen = false;
 
-	// 只在时间缩放还是我们设的值时还原；中途被别的系统改走(比如谜题冻结了世界)就不动它。
-	if (FMath::IsNearlyEqual(UGameplayStatics::GetGlobalTimeDilation(this), kSlowDilation, 0.005f)) {
-		UGameplayStatics::SetGlobalTimeDilation(this, previousDilation);
-	}
+	// 只撤掉自己的慢放；别的系统的暂停/慢放(比如谜题冻结了世界)不受影响。
+	UForeverTimeDilationSubsystem::SetSlowMotion(this, FForeverTimeReason::ThrowList, 1.f);
 }
 
 void UThrowListWidget::Close() {

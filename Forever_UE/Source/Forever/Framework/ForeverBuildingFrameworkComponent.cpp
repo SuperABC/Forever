@@ -20,6 +20,7 @@
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Kismet/GameplayStatics.h"
+#include "Framework/ForeverTimeDilationSubsystem.h"
 
 #include "map/map.h"
 #include "map/building.h"
@@ -172,7 +173,7 @@ void UForeverBuildingFrameworkComponent::TickComponent(float DeltaTime, ELevelTi
 	if (bFrozenForLod && postGenerationFrames > kPostGenerationGateFrames
 		&& (!bGameStarted || postGameStartFrames > kPostGenerationGateFrames) && pendingLodTransitionCount <= 0) {
 		bFrozenForLod = false;
-		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.f);
+		UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::LodFreeze, false);
 	}
 	CORE_GUARD_END
 }
@@ -249,7 +250,7 @@ bool UForeverBuildingFrameworkComponent::IsGameStarted() const {
 
 void UForeverBuildingFrameworkComponent::RequestFreezeUntilLodSettled() {
 	bFrozenForLod = true;
-	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 0.f);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::LodFreeze, true);
 }
 
 void UForeverBuildingFrameworkComponent::NotifyLodTransitionStarted() {

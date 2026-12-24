@@ -244,7 +244,8 @@ protected:
 	Traffic* traffic = nullptr;
 	Player* player = nullptr;
 
-	// 第一帧强制当作跨天:开局当天不会天然触发CrossDay(),否则第一天的Job/Organization调度表生成不出来。
+	// 新开局的第一帧强制当作跨天：开局当天不会天然触发CrossDay()，否则第一天的Job/Organization调度表生成不出来，工业也不会做第一天的配货(卡车没货可送)。
+	// 读档的局不强制：计时器、库存、账目都在存档里，再跨一次天会把整套日结多跑一遍、把已经过了的计划节点立刻重跑。
 	bool bIsFirstTick = true;
 
 	// 一帧里推进各Core域一次(Tick和跳时间共用)：map/populace/society/industry/(跨天则经济+移民)/traffic/story，

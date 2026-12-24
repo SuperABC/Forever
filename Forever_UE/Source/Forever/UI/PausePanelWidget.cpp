@@ -21,11 +21,7 @@
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
-
-namespace {
-	// 低于这个时间缩放就视为世界已经被别的系统停住(见OpenPanel)。
-	constexpr float kPausedDilationThreshold = 0.01f;
-}
+#include "Framework/ForeverTimeDilationSubsystem.h"
 
 void UPausePanelWidget::NativeConstruct() {
 	Super::NativeConstruct();
@@ -116,17 +112,13 @@ void UPausePanelWidget::TogglePanel() {
 
 void UPausePanelWidget::OpenPanel() {
 	if (IsOpen()) return;
-	// 暂停用全局时间缩放。建筑LOD冻结(ForeverBuildingFrameworkComponent)和谜题(PuzzleWidget)
-	// 也用时间缩放=0，并且结束时会改回1——它们已经把时间停住的时候不允许打开暂停界面，
-	// 否则它们结束时会把这里的暂停意外解除，关暂停界面时又会把它们的冻结解除。
-	// UE会把时间缩放夹到WorldSettings的最小值(默认0.0001)，不是精确的0，所以按阈值判断。
-	if (UGameplayStatics::GetGlobalTimeDilation(this) < kPausedDilationThreshold) return;
+	// 世界已经被别的系统停住(近处细节冻结、小游戏、地图、死亡结算等，见UForeverTimeDilationSubsystem)时不打开暂停界面。
+	if (UForeverTimeDilationSubsystem::IsPaused(this)) return;
 
 	SetVisibility(ESlateVisibility::Visible);
 	if (MessageText) MessageText->SetVisibility(ESlateVisibility::Collapsed);
 	RefreshGoals(); // 世界暂停期间里程碑不会变，打开时写一次就够
-	previousDilation = UGameplayStatics::GetGlobalTimeDilation(this);
-	UGameplayStatics::SetGlobalTimeDilation(this, 0.f);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Pause, true);
 
 	if (APlayerController* playerController = GetOwningPlayer()) {
 		playerController->bShowMouseCursor = true;
@@ -139,7 +131,7 @@ void UPausePanelWidget::ClosePanel() {
 	if (!IsOpen()) return;
 
 	SetVisibility(ESlateVisibility::Collapsed);
-	UGameplayStatics::SetGlobalTimeDilation(this, previousDilation);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Pause, false);
 
 	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 }
@@ -194,7 +186,7 @@ void UPausePanelWidget::HandleExitClicked() {
 void UPausePanelWidget::ExitToMainMenu(UObject* worldContext) {
 	if (!worldContext) return;
 	// 时间缩放挂在关卡的WorldSettings上，切关卡本来就会丢；这里还原只是防止切关卡这一帧里还有东西按0缩放跑。
-	UGameplayStatics::SetGlobalTimeDilation(worldContext, 1.f);
+	UForeverTimeDilationSubsystem::Reset(worldContext);
 	// 命令行带了配置文件启动的：不回菜单，直接退出程序(见UForeverModSubsystem::IsCommandLineSession)。
 	if (UForeverModSubsystem::IsCommandLineSession()) {
 		UForeverModSubsystem::QuitCommandLineSession(worldContext, FString());

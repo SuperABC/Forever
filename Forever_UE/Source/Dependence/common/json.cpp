@@ -47,6 +47,35 @@ static inline bool isControlCharacter(char ch) {
 	return ch > 0 && ch <= 0x1F;
 }
 
+// 写出时给字符串加引号并转义(引号、反斜杠、控制字符)，和JsonReader::DecodeString认的转义对称。键名和值都走它。
+static string quoteString(const string& value) {
+	string result;
+	result.reserve(value.size() + 2);
+	result += '"';
+	for (char c : value) {
+		switch (c) {
+		case '"': result += "\\\""; break;
+		case '\\': result += "\\\\"; break;
+		case '\b': result += "\\b"; break;
+		case '\f': result += "\\f"; break;
+		case '\n': result += "\\n"; break;
+		case '\r': result += "\\r"; break;
+		case '\t': result += "\\t"; break;
+		default:
+			if (isControlCharacter(c)) {
+				char buffer[8];
+				snprintf(buffer, sizeof(buffer), "\\u%04X", static_cast<unsigned int>(static_cast<unsigned char>(c)));
+				result += buffer;
+			}
+			else {
+				result += c;
+			}
+		}
+	}
+	result += '"';
+	return result;
+}
+
 static inline void uintToString(unsigned long long value, char*& current) {
 	*--current = 0;
 	do {
@@ -1742,7 +1771,7 @@ void FastWriter::WriteValue(const JsonValue& value) {
 		document += to_string(value.AsDouble());
 		break;
 	case DATA_STRING:
-		document += "\"" + value.AsString() + "\"";
+		document += quoteString(value.AsString());
 		break;
 	case DATA_BOOL:
 		document += value.AsBool() ? "true" : "false";
@@ -1764,7 +1793,7 @@ void FastWriter::WriteValue(const JsonValue& value) {
 			const string& name = *it;
 			if (it != members.begin())
 				document += ",";
-			document += "\"" + name + "\"";
+			document += quoteString(name);
 			document += ":";
 			WriteValue(value[name]);
 		}
@@ -1803,7 +1832,7 @@ void StyledWriter::WriteValue(const JsonValue& value) {
 		PushValue(to_string(value.AsDouble()));
 		break;
 	case DATA_STRING:
-		PushValue("\"" + value.AsString() + "\"");
+		PushValue(quoteString(value.AsString()));
 		break;
 	case DATA_BOOL:
 		PushValue(value.AsBool() ? "true" : "false");
@@ -1823,7 +1852,7 @@ void StyledWriter::WriteValue(const JsonValue& value) {
 				const string& name = *it;
 				const JsonValue& childValue = value[name];
 				WriteCommentBeforeValue(childValue);
-				WriteWithIndent("\"" + name + "\"");
+				WriteWithIndent(quoteString(name));
 				document += " : ";
 				WriteValue(childValue);
 				if (++it == members.end()) {
@@ -2022,7 +2051,7 @@ void StyledStreamWriter::WriteValue(const JsonValue& value) {
 		PushValue(to_string(value.AsDouble()));
 		break;
 	case DATA_STRING:
-		PushValue("\"" + value.AsString() + "\"");
+		PushValue(quoteString(value.AsString()));
 		break;
 	case DATA_BOOL:
 		PushValue(value.AsBool() ? "true" : "false");
@@ -2042,7 +2071,7 @@ void StyledStreamWriter::WriteValue(const JsonValue& value) {
 				const string& name = *it;
 				const JsonValue& childValue = value[name];
 				WriteCommentBeforeValue(childValue);
-				WriteWithIndent("\"" + name + "\"");
+				WriteWithIndent(quoteString(name));
 				*document << " : ";
 				WriteValue(childValue);
 				if (++it == members.end()) {

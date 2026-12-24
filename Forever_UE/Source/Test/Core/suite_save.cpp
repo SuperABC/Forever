@@ -104,6 +104,24 @@ namespace {
 
 	void CheckArchiveContainer(const SaveArchive& archive) {
 		TestRun& run = TestRun::Get();
+		// JSON写出要转义引号、反斜杠和控制字符：config.json里的mod参数、存档manifest带这些字符时，写出来的文件必须能原样读回。
+		{
+			const string tricky = "--path=\"C:\\maps\\a b.terrain\"\tline1\nline2\x01";
+			const string trickyKey = "key \"quoted\"\\";
+			JsonValue root;
+			root["value"] = tricky;
+			root[trickyKey] = 1;
+			for (int styled = 0; styled < 2; styled++) {
+				FastWriter fast;
+				StyledWriter pretty;
+				const string text = styled ? pretty.Write(root) : fast.Write(root);
+				JsonReader reader;
+				JsonValue back;
+				const bool ok = reader.Parse(text, back, false);
+				run.Check(ok && back["value"].AsString() == tricky && back[trickyKey].AsInt() == 1,
+					styled ? "styled json writer escapes strings and keys" : "fast json writer escapes strings and keys", text);
+			}
+		}
 		const vector<uint8_t> bytes = archive.Serialize();
 		run.Metric("archive bytes", static_cast<double>(bytes.size()), "B");
 		SaveArchive parsed;

@@ -25,7 +25,7 @@
 - 脚本里的对话/定时器是异步的，不算"响应完"，不会拖住黑屏。
 - 没有超时兜底：世界没就绪就渐隐，进去也是卡着的，所以只在进度满格时才渐隐。
 
-渐隐用`NativeTick`的`InDeltaTime`（真实时间）——等待期间世界被`SetGlobalTimeDilation(0)`冻结。
+渐隐用`NativeTick`的`InDeltaTime`（真实时间）——等待期间世界是冻结的(时间缩放0，见`Framework/ForeverTimeDilationSubsystem.md`)。
 
 ## 蓝图约定
 

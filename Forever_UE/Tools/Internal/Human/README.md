@@ -34,8 +34,6 @@
    ..\bpy_env\Scripts\python.exe make_human.py [输出目录] [--sex male|female] [--only head] [--draft] [--no-render]
    ```
    默认输出到 `Saved/Human/out`：两个 GLB、三张贴图、`human.json`、`prev/` 下的预览图。一男一女全流程约 80 秒。`--only head` 只出头部预览（调脸时用，约 40 秒）；`--draft` 降低提取精度。需要 `scikit-image`：`bpy_env` 不进 git，新机器上要装一次 `..\bpy_env\Scripts\python.exe -m pip install scikit-image`。
-4. **动画蓝图父类**(只需一次，已做)：`reparent_anim_blueprint.py` 把 `ABP_Unarmed` 的父类换成 C++ 的 `UForeverCharacterAnimInstance`(走路两腿收窄，见 `Source/Forever/Player/ForeverCharacterAnimInstance.md`)。
-
 3. **导入**
    ```
    UnrealEditor-Cmd.exe Forever.uproject -ExecutePythonScript="<绝对路径>/import_human.py" -unattended -stdout -FullStdOutLogOutput -nosplash

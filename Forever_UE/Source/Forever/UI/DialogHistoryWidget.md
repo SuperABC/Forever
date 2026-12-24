@@ -25,8 +25,8 @@
 ## 关键设计
 - **打开和关闭**：`AForeverPlayerController::ToggleDialogHistory`（H，`ForeverKeyBindingSubsystem` 的 `ToggleDialogHistory`）调 `OpenPanel`。
   - 死亡时、已有别的面板开着时（`IsPanelShown()`）、有独占的 mod 界面时不打开。
-  - 打开时和商店一样：全局时间膨胀置 0（暂停世界），UI Only 输入，显示鼠标，焦点给面板。
-  - 关闭时还原时间膨胀和输入模式，并调 `ReclaimDialogFocus`（同背包：前景对话还在时把焦点还给对话）。
+  - 打开时和商店一样：向 `UForeverTimeDilationSubsystem` 登记暂停（`DialogHistory`），UI Only 输入，显示鼠标，焦点给面板。
+  - 关闭时撤销暂停、还原输入模式，并调 `ReclaimDialogFocus`（同背包：前景对话还在时把焦点还给对话）。
   - 打开期间 Enhanced Input 不触发，Esc 和 H 由 `NativeOnKeyDown` 自己判断（H 用 `GetKey("ToggleDialogHistory")` 取配置后的按键）。**搜索框有焦点时 H 不关面板**：输入框没吃掉的字母键会冒泡上来，否则打字打到 h 面板就关了。
   - `CloseGameplayPanels`（玩家死亡）会关掉它。
 - **刷新**：
@@ -37,5 +37,5 @@
 - **显示格式**（条目共用的静态函数）：`FormatTime` 显示游戏时间"YYYY-MM-DD HH:mm"；`SourceKindLabel` 把来源种类 id 换成中文：市民、载具、门、电梯、电梯门口、物品。
 
 ## 依赖关系
-- 依赖：Core `Story::GetDialogHistory()`（`DialogHistory`）、`UForeverKeyBindingSubsystem`、`UForeverStoryFrameworkComponent::ReclaimDialogFocus`、条目控件 `UDialogHistoryGroupWidget`/`UDialogHistoryLineWidget`（由 ListView 按 Entry Widget Class 生成）。
+- 依赖：Core `Story::GetDialogHistory()`（`DialogHistory`）、`UForeverTimeDilationSubsystem`、`UForeverKeyBindingSubsystem`、`UForeverStoryFrameworkComponent::ReclaimDialogFocus`、条目控件 `UDialogHistoryGroupWidget`/`UDialogHistoryLineWidget`（由 ListView 按 Entry Widget Class 生成）。
 - 被谁依赖：`AForeverPlayerController`（创建并常驻，H 键开关，`IsPanelShown`/`CloseGameplayPanels`）。

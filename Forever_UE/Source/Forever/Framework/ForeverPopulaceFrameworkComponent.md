@@ -110,6 +110,7 @@ Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从
 - `pendingPathfindingTasks`和`bCancelPathfinding`是**static**：组件在EndPlay/析构期间随时可能被回收，实例成员活不过等待窗口。
 - 两处在`delete`前调`WaitForPendingPathfinding()`：先置`bCancelPathfinding`让排队中还没开始的任务直接跳过（只递减计数），
   再`Sleep(0.001f)`忙等计数归零。`GenerateCitizens`把`bCancelPathfinding`复位（PIE可能连续开）。
+- **存档前只等不取消**：`FlushPendingPathfinding()`忙等到已派发的任务全部算完，不置取消标志、不销毁线程池，游戏接着玩，结果照常回游戏线程落地(后台线程在读`map`和市民，存档要临时改市民状态)。`WaitForPendingPathfinding()`会丢掉排队中的寻路，只给关卡结束(`AForeverFrameworkActor::EndPlay`和析构)用。
 - **不要改成"派发GameThread任务再等它跑完"**：EndPlay本身跑在游戏线程上，会死锁。
 - `pathResultQueue`里没drain的残留结果只含纯数据指针值和`TArray<FVector>`，随组件销毁即可。
 - 屏幕左上角青色文字显示`pendingPathfindingTasks`（`bShowPathfindingQueue`，调试用，默认开）。
@@ -139,7 +140,7 @@ Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从
   `UForeverStoryFrameworkComponent`（`BroadcastNpcArrive`）、`Async/Async.h`、`Containers/Queue.h`、`HAL/PlatformProcess.h`。
 - 被依赖：`AForeverFrameworkActor`（`EnsurePopulaceGenerated`、`Tick`里转发`RequestWalk`/`TeleportCitizen`/`AddCitizen`、`EndPlay`/析构里`WaitForPendingPathfinding`）、
   `UForeverStoryFrameworkComponent`（`FindOrSpawnCitizenByName`）、武器系统（`HandleCitizenDeath`）、
-  存档子系统、`ACitizenElement`/`ACitizenController`（`NotifyArrived`、`HandleElementEndPlay`、`PlanWalkPath`）。
+  存档子系统（`FlushPendingPathfinding`、位置同步）、`ACitizenElement`/`ACitizenController`（`NotifyArrived`、`HandleElementEndPlay`、`PlanWalkPath`）。
 
 ## 行走实例化概率
 每次行走的寻路结果落地时(`ApplyWalkResult`)掷一次骰子(`Citizen::RollWalkInstantiable(全局概率)`)，决定这次行走是否参与流式实例化。

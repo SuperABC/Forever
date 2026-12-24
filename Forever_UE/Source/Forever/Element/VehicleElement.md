@@ -73,7 +73,7 @@
   - `brightness` = 路灯组件当前的昼夜亮度(`UForeverLampFrameworkComponent::GetBrightness`，夜里 1、白天 0，和路灯同一个时间段) × 在用(`IsInUse()`：玩家在开/搭乘；或有 `Route`(线路车)；或有控制器且没停在车位里——关卡里直接摆的车(没有 Core 车)有控制器就算)。
   - `bKinematic` = 现在是不是运动学(远处的线路车)，蓝图一般据此只亮灯罩、不开真实光源。
   - `Tick` 里 `UpdateLights()` 每帧算，两者有变化(包括第一帧)才调事件；`GetLightBrightness()` 返回最近一次传的亮度(测试读)。只给网格的车(基类)没人实现这个事件，灯罩只能做在网格里常亮。
-  - 现有载具蓝图的写法(`Tools/Internal/VehicleRig/set_vehicle_lights.py` 生成)：组件 `Lamps`(从原模型拆出的灯罩静态网格，材质 `/Game/Asset/Vehicle/Material/MI_VehicleLamp_*`，自发光读自定义图元数据第 0 位)和若干 `SpotLight`(默认隐藏、不投影)；事件里 `Lamps.SetCustomPrimitiveDataFloat(0, Brightness)`，每个 SpotLight `SetVisibility(Brightness>0 且 不是运动学)`。没有刹车灯。流程见 `Tools/Internal/VehicleRig/README.md`"车灯"。
+  - 现有载具蓝图的写法：组件 `Lamps`(灯罩静态网格，材质 `/Game/Asset/Vehicle/Material/MI_VehicleLamp_*`，自发光读自定义图元数据第 0 位)和若干 `SpotLight`(默认隐藏、不投影)；事件里 `Lamps.SetCustomPrimitiveDataFloat(0, Brightness)`，每个 SpotLight `SetVisibility(Brightness>0 且 不是运动学)`。没有刹车灯。做法见 `Tools/Internal/VehicleRig/README.md`"车灯"。
 - **飞机子类**：`APlaneElement` 继承本类(复用 Chaos 轮子/骨骼网格/近身选项/上下机/存档位置)，换成 3 个轮子，重写 `ControlMove`/`ControlLook`/`ControlWheel`/`ControlBrake`/`ControlFreeLook`，见 `PlaneElement.md`。船(`ABoatElement`)重写 `ControlMove`，并把 `ControlDrive`/`ControlBrake` 重写成空(船没有轮子)。
 - **推人的粗筛**(2026-12-19)：`PushNearbyCharacters`先看本帧场景里的人物(`AnyCharacterNear`，每帧取一次全部`ACharacter`给所有车共用)有没有在车身包围盒外扩1.5米内，附近没人就不发物理重叠查询。路口停着的车常有几十辆，原来每辆每帧查一次。
 - **弹簧臂只给玩家**(2026-12-19)：`SetPlayerCameraActive`，玩家坐着/开着时(`PossessedBy`玩家控制器)才打开载具上所有弹簧臂的 Tick(含蓝图里加的)，AI 开的车和停着的车不跑(每帧一次扫掠)。

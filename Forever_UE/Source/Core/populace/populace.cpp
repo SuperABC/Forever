@@ -525,7 +525,7 @@ void Populace::Tick(const Time& currentTime, bool crossedDay,
 	lastTickTime = currentTime;
 	hasLastTickTime = true;
 
-	// 跨天刷新脚本里的self.age(过生日的人加一岁；读档后第一帧也是跨天，旧存档没有self.age的在这里补上)。
+	// 跨天刷新脚本里的self.age(过生日的人加一岁)；新开局的第一帧也当成跨天(见AForeverFrameworkActor的bIsFirstTick)，在这里给每个人的脚本写上初值。
 	if (crossedDay) RefreshScriptAges(currentTime);
 
 	if (crossedDay) {

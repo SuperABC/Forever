@@ -149,6 +149,9 @@ public:
 	// 供AForeverFrameworkActor::EndPlay/析构在delete map/populace之前调用：取消排队中的寻路任务，
 	// 并忙等到已开始的任务全部结束(后台线程持有map裸指针)。原理见.md。
 	static void WaitForPendingPathfinding();
+	// 只等不取消：忙等到已派发的寻路任务全部算完，存档前用(后台线程在读map和市民，存档要临时改市民状态)。
+	// 不置取消标志、不销毁线程池，游戏接着玩；算完的结果照常回游戏线程落地。
+	static void FlushPendingPathfinding();
 	// 已派发未算完的异步寻路任务数(测试/性能采样用)。
 	static int32 GetPendingPathfindingTasks() { return pendingPathfindingTasks.load(); }
 

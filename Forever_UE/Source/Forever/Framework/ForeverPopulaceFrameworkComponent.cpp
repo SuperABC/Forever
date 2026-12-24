@@ -1043,6 +1043,12 @@ void UForeverPopulaceFrameworkComponent::WaitForPendingPathfinding() {
 	pathfindingPool.Reset(); // 下一局第一次寻路时重建
 }
 
+void UForeverPopulaceFrameworkComponent::FlushPendingPathfinding() {
+	while (pendingPathfindingTasks.load(std::memory_order_acquire) > 0) {
+		FPlatformProcess::Sleep(0.001f);
+	}
+}
+
 bool UForeverPopulaceFrameworkComponent::PlanWalkPath(Citizen* citizen, Room* destination, const FVector& from,
 	TArray<FVector>& outWaypoints) const {
 	if (!map || !citizen || !destination) return false;

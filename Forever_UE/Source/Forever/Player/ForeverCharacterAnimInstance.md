@@ -10,6 +10,5 @@
 
 - `FForeverCharacterAnimInstanceProxy::Evaluate_WithRoot`：先调 `EvaluateAnimationNode_WithRoot` 让动画图出姿势，再转成组件空间改骨骼，转回局部空间，返回 true。骨骼按名字找(`thigh_l/r`、`foot_l/r`)，找不到就跳过。
 - 参数在 `PreUpdate`(游戏线程)从动画实例拷到代理里，工作线程只读代理。
-- 父类是用 `Tools/Internal/Human/reparent_anim_blueprint.py` 无界面换的(只需跑一次)。
 
 以后"骨骼随年龄缩放"这类逻辑也可以加在这里(见 `Tools/Internal/Human/README.md`"留给逻辑的接口")。

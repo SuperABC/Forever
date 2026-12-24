@@ -136,9 +136,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogPolit, Log, All);
 
 AForeverFrameworkActor::~AForeverFrameworkActor()
 {
-	// 先等异步寻路任务跑完才能delete map/populace(后台线程还持有它们的裸指针)。地形显示网格的后台计算同理。
+	// 先等异步寻路任务跑完才能delete map/populace(后台线程还持有它们的裸指针)。地形显示网格的后台计算在EndPlay里等：
+	// 这里不能碰terrainFramework，析构时那个组件可能已经先被回收了。
 	UForeverPopulaceFrameworkComponent::WaitForPendingPathfinding();
-	if (terrainFramework) terrainFramework->WaitForPendingBuild();
 	delete skipStart;
 	delete skipTarget;
 	delete skipProfile;
@@ -160,6 +160,8 @@ void AForeverFrameworkActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 	// 先等异步寻路任务跑完;不能用"派发GameThread任务再等"的方式，EndPlay本身在GameThread上会死锁。
 	UForeverPopulaceFrameworkComponent::WaitForPendingPathfinding();
+	// 地形显示网格的后台计算同样在读map，也要在delete map之前等完：地形组件自己的EndPlay要到下面的Super::EndPlay里才被调到，那时map已经删了。
+	if (terrainFramework) terrainFramework->WaitForPendingBuild();
 
 	// 还开着的小游戏持有mod实例，先丢弃(Widget本身晚于这里销毁)。
 	if (AForeverPlayerController* playerController = Cast<AForeverPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0))) {
@@ -1409,8 +1411,8 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 
 	// Job/Organization各自独立的DailyPlan/ExecNode调度(见populace.md/society.md"两套独立timer")。
 	// Change*的所有权在产出它们的JobMod/OrganizationMod上，这里只读使用。
-	// 开局当天第一帧强制当成跨天，见.h里bIsFirstTick。
-	bool crossedDay = bIsFirstTick || player->CrossDay();
+	// 新开局的第一帧强制当成跨天，读档的局不强制，见.h里bIsFirstTick。
+	bool crossedDay = (bIsFirstTick && !FetchActiveLoad()) || player->CrossDay();
 	bIsFirstTick = false;
 
 	StepWorld(crossedDay);

@@ -60,8 +60,6 @@ protected:
 	UFUNCTION() void HandleSettingsClicked();
 
 private:
-	// 打开时记下的全局时间膨胀，关闭时还原(打开时置0暂停世界)。
-	float previousDilation = 1.f;
 	// 打开时把"当前目标"(所有脚本active里程碑的goal/description，见md)写进GoalText，暂停期间不变所以不每帧刷新。
 	void RefreshGoals();
 	void RefreshStatus();

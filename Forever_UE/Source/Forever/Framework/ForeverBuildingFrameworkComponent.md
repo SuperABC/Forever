@@ -192,10 +192,10 @@ building自身的世界旋转，看起来永远朝同一个方向，和building�
 游戏刚开始/`ChangeControlChange`切换玩家控制权的那一刻，附近building的近处LOD（楼层/
 房间细节）可能还没排队建完——玩家/市民会先掉到还没生成细节的地面上（物理碰撞体缺失），
 等建筑加载完才落地，观感很差。`UForeverStoryFrameworkComponent::ApplyControlChange`
-每次成功`Possess`之后都会调用一次`RequestFreezeUntilLodSettled()`：直接
-`UGameplayStatics::SetGlobalTimeDilation(world, 0.f)`把整个世界的时间倍率归零（物理/
+每次成功`Possess`之后都会调用一次`RequestFreezeUntilLodSettled()`：向`UForeverTimeDilationSubsystem`登记暂停请求
+(`LodFreeze`)，整个世界的时间倍率归零（物理/
 移动全部停摆，市民不会掉空），`TickComponent`每帧检查`pendingLodTransitionCount`是否
-清零，清零后自动恢复成`1.f`。
+清零，清零后撤销这个请求(别的系统还有暂停请求时世界继续停着，见`ForeverTimeDilationSubsystem.md`)。
 
 **开局的两段等待(2026-11-30)**：`IsWorldGenerationDone()`现在读`AForeverFrameworkActor::IsWorldGenerated()`(生成阶段走完)，
 外壳从这时起建；`IsGameStarted()`读`IsInitialGenerationDone()`(进入"加载近处细节"，新游戏即game_start广播完)，`ABuildingElement`的近处LOD从这时起才做。
@@ -310,7 +310,7 @@ UE对"同一个Actor根组件下挂大量Static简单碰撞子组件"会做"焊�
   `SpawnActor<ABuildingElement>()`）、`map/map.h`（`Map::GetBuildings()`）、
   `map/building.h`（`Building`，读层数、装饰物和各层的楼梯/坡道资产路径）、
   `UObject/ConstructorHelpers.h`（默认资产加载）、`UMaterialInstanceDynamic`、
-  `Engine/Engine.h`。真正的楼体几何生成依赖（`map/room.h`/`map/geometry.h`/
+  `Engine/Engine.h`、`Framework/ForeverTimeDilationSubsystem.h`（冻结世界）。真正的楼体几何生成依赖（`map/room.h`/`map/geometry.h`/
   `ProceduralMeshComponent`/`Components/StaticMeshComponent.h`/`Components/
   BoxComponent.h`/`Kismet/GameplayStatics.h`/`Containers/Queue.h`）现在都在
   `BuildingElement.cpp`里，这个组件自己不再需要。

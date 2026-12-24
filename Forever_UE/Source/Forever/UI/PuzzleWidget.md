@@ -16,12 +16,12 @@
 - **不能让`Puzzle`活过一局**(2026-11-25)：`puzzle`包着mod dll里创建的实例，mod dll在一局结束时卸载。
   `AbortPuzzle()`丢弃正在进行的小游戏(不发结果事件)，`AForeverFrameworkActor::EndPlay`在卸载前调它，`NativeDestruct`里再兜底一次。
   规则见`CONVENTIONS.md`第13节。
-- **玩家死亡时取消**(2026-11-28)：`CancelPuzzle()`=`AbortPuzzle()`+恢复游戏输入+时间缩放还原成打开前的值，由`AForeverPlayerController::CloseGameplayPanels`调。同样不发`puzzle_result`，启动它的脚本收不到结果。`IsRunning()`=有没有小游戏在跑。
+- **玩家死亡时取消**(2026-11-28)：`CancelPuzzle()`=`AbortPuzzle()`+恢复游戏输入+撤销暂停请求，由`AForeverPlayerController::CloseGameplayPanels`调。同样不发`puzzle_result`，启动它的脚本收不到结果。`IsRunning()`=有没有小游戏在跑。
 
 ## 依赖关系
 
-- 依赖：Core `Puzzle`、`Dependence/player/canvas.h`、`CanvasInputTranslation`。
+- 依赖：`Framework/ForeverTimeDilationSubsystem`、Core `Puzzle`、`Dependence/player/canvas.h`、`CanvasInputTranslation`。
 - 被谁依赖：`Framework/ForeverStoryFrameworkComponent`、`Mod/ForeverSaveSubsystem`、`Player/ForeverPlayerController`。
 
 ## 时间
-开始谜题时记下当前全局时间缩放并设0，结束时还原成之前的值；重复启动(上一局还没结束)不会覆盖记下的值。
+开始谜题时向`UForeverTimeDilationSubsystem`登记暂停(`Puzzle`)，结束时撤销，见`Framework/ForeverTimeDilationSubsystem.md`；一局顶替另一局时重复登记只算一次。

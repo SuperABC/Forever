@@ -12,12 +12,12 @@
    - `AForeverPlayerController::CloseGameplayPanels`关掉手机/背包/地图/投掷物列表/识别模式/商店，取消正在进行的小游戏(不发`puzzle_result`)；Pawn上的按键`DisableInput`；Controller上的热键按`IsPlayerDead()`屏蔽。
    - `UForeverStoryFrameworkComponent::AbortDialogsForDeath`中止正在播的前台/后台剧情对话；交互选项列表(`MeetOptionWidget`)收起。
    - Pawn就是死者时`AForeverCharacter::BeginDeathPresentation`：第一人称切第三人称、布娃娃、镜头拉远绕圈、褪色(见`Player/ForeverCharacter.md`"死亡镜头")。开车死的只有慢镜头和渐暗。
-   - 全局时间缩放=`slowMotionDilation`(0.2)，`UDeathWidget::BeginDeath`。
+   - 向`UForeverTimeDilationSubsystem`登记慢放(`Death`，倍率`slowMotionDilation`=0.2)，`UDeathWidget::BeginDeath`。
    - 发`player_decease`(给所有脚本含主线，字段同citizen_decease)。
 2. **Dying**：按真实时间(`FApp::GetDeltaTime`)走`slowMotionDuration`(3秒)，进度喂给`UDeathWidget::SetProgress`(渐暗+标题渐显)。
-3. **Menu**：时间缩放置0(世界停住，同暂停界面)，`ShowMenu`出现两个按钮、UI Only输入。没配死亡界面时直接走"继续游戏"，不让玩家卡死。
+3. **Menu**：再登记暂停(`Death`，世界停住，同暂停界面)，`ShowMenu`出现两个按钮、UI Only输入。没配死亡界面时直接走"继续游戏"，不让玩家卡死。
    - **退出游戏**：`UPausePanelWidget::ExitToMainMenu`，和暂停界面的退出按钮同一个函数(不存档，回主菜单)。
-   - **继续游戏**：`HideMenu`、时间缩放还原1，`BeginTimeSkip(现在+reviveSkipDays天, 回调Revive)`，跳不了(比如正在跳别的时间)就直接`Revive`。
+   - **继续游戏**：`HideMenu`、撤销自己的暂停和慢放，`BeginTimeSkip(现在+reviveSkipDays天, 回调Revive)`，跳不了(比如正在跳别的时间)就直接`Revive`。
 4. **Reviving**：跳时间的黑屏完全盖住(`UFadeSubsystem::IsHeldBlack`)后撤尸体(`HandleCitizenDeath`，平时市民死亡的那一步推迟到这里)、收起死亡界面。
    跳的过程中玩家没有Pawn，`GetPlayerCitizen`退回`GetDeadCitizen()`，Core照样保护这个人(不离城/不自然死亡/不搬家)。
 5. **Revive**(`FinishTimeSkip`里、黑屏渐隐之前调)：按名字重新找到市民；跳时间期间脚本可能已经把他复活并放到别处(市民Scheduler的`npc_revive`+`npc_teleport`)，
@@ -46,5 +46,5 @@
 
 - 依赖：`AForeverFrameworkActor`(`BeginTimeSkip`的完成回调、`GetPlayerCitizen`、`DescribeLocation`)、`UForeverPopulaceFrameworkComponent::HandleCitizenDeath`、
   `UForeverStoryFrameworkComponent`(`BroadcastToEveryone`/`PossessCitizenByName`)、`AForeverPlayerController`(`GetDeathWidget`/`CloseGameplayPanels`)、
-  `UI/DeathWidget`、`UI/FadeSubsystem`、`UI/PausePanelWidget::ExitToMainMenu`、Core `Map::PickJunctionRespawn`、`story/event.h`(`PlayerDeceaseEvent`/`PlayerReviveEvent`)。
+  `ForeverTimeDilationSubsystem`、`UI/DeathWidget`、`UI/FadeSubsystem`、`UI/PausePanelWidget::ExitToMainMenu`、Core `Map::PickJunctionRespawn`、`story/event.h`(`PlayerDeceaseEvent`/`PlayerReviveEvent`)。
 - 被谁依赖：`Player/ForeverDamage`(`HandlePlayerDeath`)、`AForeverPlayerController`(`IsPlayerDead`)、`UI/DeathWidget`(按钮)、`AForeverFrameworkActor::GetPlayerCitizen`。

@@ -15,6 +15,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+#include "Framework/ForeverTimeDilationSubsystem.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Fonts/SlateFontInfo.h"
@@ -344,8 +345,7 @@ void UMapWidget::OpenMap() {
 
 	SetVisibility(ESlateVisibility::Visible);
 	bEverDrawn = false; // 打开时重画一次(关着的时候地图可能变了，比如导航线)
-	previousDilation = UGameplayStatics::GetGlobalTimeDilation(this);
-	UGameplayStatics::SetGlobalTimeDilation(this, 0.f);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Map, true);
 	UpdateFavoriteButtons();
 
 	if (APlayerController* playerController = GetOwningPlayer()) {
@@ -359,7 +359,7 @@ void UMapWidget::CloseMap() {
 	if (GetVisibility() != ESlateVisibility::Visible) return;
 
 	SetVisibility(ESlateVisibility::Collapsed);
-	UGameplayStatics::SetGlobalTimeDilation(this, previousDilation);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Map, false);
 	bPressed = bDragging = false;
 	hoveredBuilding = nullptr;
 

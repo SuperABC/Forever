@@ -10,8 +10,8 @@
 #                                           右键瞄准(镜头移到炮塔顶，屏幕中心出准星)、C 键自由环视(炮塔不跟镜头)、排气烟
 #   UI/WBP_TankHud                          HUD(父类主程序的 ModWidget)：右上角显示车速。填在坦克蓝图的 hudWidgetClass 里，玩家上车自动显示
 #   UI/WBP_TankCrosshair                    准星：屏幕正中心，右键瞄准时坦克蓝图显示/关掉它
-#   (车灯)                                  坦克蓝图里的 Lamps 灯罩组件 + 两盏 SpotLight + SetLightBrightness 事件；灯罩网格 Models/SM_T34_Lamps
-#                                           由主工程的 Tools/Internal/VehicleRig/set_vehicle_lights.py 建，要先跑它
+#   (车灯)                                  坦克蓝图里的 Lamps 灯罩组件 + 两盏 SpotLight + SetLightBrightness 事件；灯罩网格 Model/Mesh/SM_Tank_Medium_Lamps
+#                                           由主工程的 Tools/Internal/Props(fam_tank.py 建模、import_props.py 导入)提供
 # 节点图和界面蓝图靠主工程的编辑器模块 ForeverTools 的 unreal.ForeverBlueprintTools / ForeverWidgetTools 生成(见 Forever_UE/Source/ForeverTools/ForeverTools.md)。
 # 设计、可调参数、已知限制见 Forever_Mod/Sample/Cpp/Sample/vehicle_tank.md；骨骼和轮子位置来自 Saved/TankRig/rig.json(make_tank_glb.py 写的)。
 #
@@ -91,7 +91,7 @@ TRACK_LINK_PITCH = 17.2    # 履带板节距，厘米(72 块一圈)
 WHEEL_RADIUS = 48.0        # 负重轮的物理半径：轮心离地高度(模型轮子半径 43.9 + 履带板厚度)，这样履带底面正好贴地
 SHELL_SPEED = 8000.0       # 炮弹蓝图自己的默认初速度(脚本里 spawn_actor 的 speed 会覆盖)
 # 车灯(主程序在夜里、车在用时调 SetLightBrightness，见 Forever_UE/Source/Forever/Element/VehicleElement.md "车灯")：
-# 灯罩网格是从坦克模型里拆出来的车头大灯玻璃，由主工程的 Forever_UE/Tools/Internal/VehicleRig/set_vehicle_lights.py 建(要先跑它)；
+# 灯罩网格是单独建的一件，由主工程的 Forever_UE/Tools/Internal/Props(fam_tank.py 建模、import_props.py 导入)提供；
 # 真实光源两盏，放在两个大灯玻璃前面一点，朝前稍微往下照；远处运动学(bKinematic)时不开。
 LAMP_MESH = '/Sample/Model/Mesh/SM_Tank_Medium_Lamps'
 HEADLIGHTS = (('HeadLightL', (272.0, -80.0, 132.0)), ('HeadLightR', (272.0, 80.0, 132.0)))   # 车体坐标，厘米(车头 +X、右 +Y)

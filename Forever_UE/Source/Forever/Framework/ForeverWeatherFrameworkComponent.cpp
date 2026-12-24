@@ -434,7 +434,12 @@ UStaticMesh* UForeverWeatherFrameworkComponent::BuildParticleMesh(int32 count, f
 	}
 
 	UStaticMesh* mesh = NewObject<UStaticMesh>(this, NAME_None, RF_Transient);
-	mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, TEXT("Weather"), TEXT("Weather")));
+	// 构造函数的第三个参数(导入时的槽名)只在编辑器版里有，打包用的游戏版里那个位置是叠加材质：只传两个参数，槽名另外赋值。
+	FStaticMaterial weatherSlot(nullptr, TEXT("Weather"));
+#if WITH_EDITORONLY_DATA
+	weatherSlot.ImportedMaterialSlotName = TEXT("Weather");
+#endif
+	mesh->GetStaticMaterials().Add(weatherSlot);
 	UStaticMesh::FBuildMeshDescriptionsParams buildParams;
 	buildParams.bMarkPackageDirty = false;
 	buildParams.bBuildSimpleCollision = false;

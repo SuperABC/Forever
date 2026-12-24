@@ -13,6 +13,7 @@
 
 #include "Engine/GameInstance.h"
 #include "Kismet/GameplayStatics.h"
+#include "Framework/ForeverTimeDilationSubsystem.h"
 #include "Misc/App.h"
 
 #include "map/map.h"
@@ -62,7 +63,7 @@ bool UForeverDeathFrameworkComponent::HandlePlayerDeath(ACitizenElement* element
 		// 玩家开着车死的：死者是藏起来的那个市民，镜头留在车上，只有慢镜头和渐暗。
 		if (element && controller->GetPawn() == element) element->BeginDeathPresentation();
 	}
-	UGameplayStatics::SetGlobalTimeDilation(this, slowMotionDilation);
+	UForeverTimeDilationSubsystem::SetSlowMotion(this, FForeverTimeReason::Death, slowMotionDilation);
 	if (UDeathWidget* widget = GetWidget()) widget->BeginDeath();
 	else UE_LOG(LogTemp, Warning, TEXT("UForeverDeathFrameworkComponent: deathWidgetClass未设置，死亡界面不会显示，慢镜头结束后直接继续游戏。"));
 
@@ -104,7 +105,7 @@ void UForeverDeathFrameworkComponent::TickComponent(float deltaTime, ELevelTick 
 void UForeverDeathFrameworkComponent::EnterMenu() {
 	state = EState::Menu;
 	// 世界停住(同暂停界面)：脚本计时器、市民、交通都不再走，尸体也定格。
-	UGameplayStatics::SetGlobalTimeDilation(this, 0.f);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Death, true);
 	if (UDeathWidget* widget = GetWidget()) widget->ShowMenu();
 	else Continue(); // 没有界面可点：直接继续游戏，不让玩家卡死
 }
@@ -116,7 +117,8 @@ void UForeverDeathFrameworkComponent::Continue() {
 	state = EState::Reviving;
 
 	if (UDeathWidget* widget = GetWidget()) widget->HideMenu();
-	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Death, false);
+	UForeverTimeDilationSubsystem::SetSlowMotion(this, FForeverTimeReason::Death, 1.f);
 
 	// 跳reviveSkipDays天(期间经济/计时器/事件照常发生)，跳完的回调里复活。跳不了(比如正在跳别的时间)就直接复活。
 	bool bSkipping = false;

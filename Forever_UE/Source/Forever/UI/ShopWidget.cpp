@@ -11,6 +11,7 @@
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Framework/ForeverTimeDilationSubsystem.h"
 
 #include <algorithm>
 #include <functional>
@@ -76,8 +77,7 @@ void UShopWidget::OpenShop(Organization* inOrganization) {
 	if (IsOpen()) return;
 
 	SetVisibility(ESlateVisibility::Visible);
-	previousDilation = UGameplayStatics::GetGlobalTimeDilation(this);
-	UGameplayStatics::SetGlobalTimeDilation(this, 0.f);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Shop, true);
 	if (APlayerController* playerController = GetOwningPlayer()) {
 		playerController->bShowMouseCursor = true;
 		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
@@ -89,7 +89,7 @@ void UShopWidget::CloseShop() {
 	if (!IsOpen()) return;
 
 	SetVisibility(ESlateVisibility::Collapsed);
-	UGameplayStatics::SetGlobalTimeDilation(this, previousDilation);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Shop, false);
 	organization = nullptr;
 	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 }

@@ -27,7 +27,7 @@
   `global_setting` Change(`Player::ApplyChange`)或Get `global setting`改写，脚本用`$$system.setting.time_flow_ratio`读。
 - `SetTime(const Time&)`/`CrossDay()`：`SetTime`记下跳变前的天数，让`CrossDay()`（相对上一次
   `Tick`/`SetTime`时的天数）能正确检测跨天；`AForeverFrameworkActor::Tick`据此判断
-  `crossedDay`（第一帧强制当作跨天），`SetTime`目前用于开局时间。
+  `crossedDay`（新开局的第一帧强制当作跨天，读档的局不强制，见`common/step.md`），`SetTime`目前用于开局时间。
 
 ## 开局时间=人口模拟结束年份
 

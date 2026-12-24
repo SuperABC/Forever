@@ -13,6 +13,7 @@ Mod）共用的JSON实现；`Core/common/config`、存档的JSON段、`RequestHa
 - **类型转换失败抛`DataException`**（`AsString`/`AsInt`/`AsUInt`/`AsDouble`/`AsBool`等），解析失败也抛它，
   异常体系见`error.md`。
 - `FastWriter`输出紧凑格式，`StyledWriter`输出带缩进的可读格式。
+- **写出时转义字符串**：三个写出类(`FastWriter`、`StyledWriter`、`StyledStreamWriter`)写字符串值和键名都加引号并转义引号、反斜杠和控制字符(`\b \f \n \r \t`，其余控制字符写成`\u00XX`)，和`JsonReader::DecodeString`认的转义对称。mod参数这类任意文本带引号或反斜杠时，写出的`config.json`和存档manifest仍是合法JSON。
 
 ## 依赖关系
 

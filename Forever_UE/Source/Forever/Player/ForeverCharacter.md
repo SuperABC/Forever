@@ -74,8 +74,7 @@ Cube每个面都是0-1 UV，6个面都显示头像；第一人称相机在方块
 
 - **玩家和 NPC 的差别**(`SetPlayerControlledMode`，2026-12-19)：`BeginPlay`/`PossessedBy`/`UnPossessed`按控制器是不是玩家调。NPC 不跑弹簧臂的 Tick(每帧一次扫掠)；
   动画只在被看到时更新(`OnlyTickPoseWhenRendered`)并开启动画降频(URO)；网格 LOD 由 `UForeverPopulaceFrameworkComponent::UpdateCitizenLods` 按离相机的距离强制(20 米内 LOD0、外面 LOD1)。
-  玩家一直强制 LOD0、一直更新姿势。动画蓝图 `ABP_Unarmed` 里脚部 IK(Control Rig `CR_Mannequin_FootIK`，每帧打射线找地面)那个节点只在 LOD0 跑(`LODThreshold=0`，
-  由 `Tools/Internal/set_foot_ik_lod.py` 设)，所以远处的市民不做脚部 IK。第一人称的"一直更新姿势"例外照旧。
+  玩家一直强制 LOD0、一直更新姿势。动画蓝图 `ABP_Unarmed` 里脚部 IK(Control Rig `CR_Mannequin_FootIK`，每帧打射线找地面)那个节点只在 LOD0 跑(`LODThreshold=0`)，所以远处的市民不做脚部 IK。第一人称的"一直更新姿势"例外照旧。
 
 ## 依赖关系
 - 依赖资产:`Content/Asset/Characters/Mannequins/Meshes/SKM_Manny_Simple`、`SKM_Quinn_Simple`、`Anims/Unarmed/ABP_Unarmed`(`ABP_Unarmed`的父类是C++的`UForeverCharacterAnimInstance`，在动画图之后统一把两腿收窄，见`ForeverCharacterAnimInstance.md`)、`Content/Blueprint/Player/Input/Actions/{IA_Move,IA_Look,IA_MouseLook}`、`Content/Blueprint/Player/Input/{IMC_Default,IMC_MouseLook}`。

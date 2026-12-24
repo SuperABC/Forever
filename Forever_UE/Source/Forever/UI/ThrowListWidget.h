@@ -66,5 +66,4 @@ private:
 	// 已经点击了按钮、列表已隐藏，但还在UI Only里等3键松开。
 	bool bAwaitingRelease = false;
 	double awaitStartRealTime = 0.0;
-	float previousDilation = 1.f;
 };

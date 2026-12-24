@@ -13,6 +13,7 @@
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Framework/ForeverTimeDilationSubsystem.h"
 
 #include "story/story.h"
 #include "story/dialog_history.h"
@@ -83,8 +84,7 @@ void UDialogHistoryWidget::OpenPanel() {
 	if (IsOpen()) return;
 
 	SetVisibility(ESlateVisibility::Visible);
-	previousDilation = UGameplayStatics::GetGlobalTimeDilation(this);
-	UGameplayStatics::SetGlobalTimeDilation(this, 0.f);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::DialogHistory, true);
 	if (APlayerController* playerController = GetOwningPlayer()) {
 		playerController->bShowMouseCursor = true;
 		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
@@ -102,7 +102,7 @@ void UDialogHistoryWidget::ClosePanel() {
 	if (!IsOpen()) return;
 
 	SetVisibility(ESlateVisibility::Collapsed);
-	UGameplayStatics::SetGlobalTimeDilation(this, previousDilation);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::DialogHistory, false);
 	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 	// 关面板时前台对话还在(理论上开着面板时进不来对话，保险起见)：把焦点还给对话。
 	UForeverStoryFrameworkComponent::ReclaimDialogFocus(this);

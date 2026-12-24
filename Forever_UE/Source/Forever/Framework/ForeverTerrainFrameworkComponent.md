@@ -29,7 +29,7 @@
   - **前提：运行时地图不变。** 后台线程在读`Map`(高度、细化高度、hatch、对角线)，而改地图的函数(`AddHatch`/`RemoveHatch`/`ForwardBuildingHatches`/
     `ApplyTerrainFits`/`DemolishAlongStrips`/`CreateBuildingAt`/`SetHeight`/`SetFineHeights`)目前只在开局生成阶段调用，地形重建要等生成结束才开始，所以安全。
     **以后要在运行中改地图，必须先`WaitForPendingBuild()`(等后台算完、丢掉结果)，改完再让受影响的级重建**(比如把它们的pivot设成`INT_MIN`)，否则会读写冲突。
-    `AForeverFrameworkActor`删`map`之前、本组件`EndPlay`都会先`WaitForPendingBuild()`。
+    `AForeverFrameworkActor::EndPlay`在`delete map`之前、本组件`EndPlay`都会调`WaitForPendingBuild()`(FrameworkActor的析构不调，那时本组件可能已经被回收)。
 - **顶点高度走`Map::SampleHeight`**（含细化高度数组）：主网格顶点、construction/挖洞三角形顶点、出生点都走它。
   第i级LOD每段长`4·2^i/64`个element（L0=1/16、L1=1/8、L2=1/4、L3=1/2、L4起≥1），起点都是整数element坐标，
   所以各级顶点正好落在17x17细化网格的下标上，只点采样，不平均；L4及以上只读到角点（=粗高度）。

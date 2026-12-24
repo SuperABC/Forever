@@ -57,6 +57,4 @@ private:
 
 	FSlateColor normalColor;
 
-	// 打开商店时暂停世界(全局时间膨胀置0)，关闭时还原成打开前的值。
-	float previousDilation = 1.f;
 };

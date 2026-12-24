@@ -40,11 +40,11 @@
 
 ## 依赖关系
 
-- 依赖：`Dependence/player/canvas.h`(抗锯齿图元)、Core `Map`/`Zone`/`Building`/`RoadJunction`/`Traffic`/`Player`(导航目标)、`UForeverTrafficFrameworkComponent`(导航线、`SyncNavigationTarget`)、`UMaterialInstanceDynamic`。
+- 依赖：`Dependence/player/canvas.h`(抗锯齿图元)、Core `Map`/`Zone`/`Building`/`RoadJunction`/`Traffic`/`Player`(导航目标)、`UForeverTrafficFrameworkComponent`(导航线、`SyncNavigationTarget`)、`UMaterialInstanceDynamic`、`UForeverTimeDilationSubsystem`。
 - 被谁依赖：`Player/ForeverPlayerController`(`ToggleMap`/`HandleCloseMap`)。
 
 ## 时间
-打开地图时记下当前全局时间缩放并设0暂停世界，关闭时还原成打开前的值(暂停面板、谜题、商店同一套做法)。
+打开地图时向`UForeverTimeDilationSubsystem`登记暂停(`Map`)，关闭时撤销，见`Framework/ForeverTimeDilationSubsystem.md`。
 
 ## 站名(2026-12-21)
 

@@ -16,4 +16,4 @@
 - 没有任何容器：显示`个数：n / 空手数`，不可行时个数标红；
 - 有容器：个数不限，显示`体积：x / 上限`(上限=容器剩余空间+手上能多拿的最大几件)，不可行时体积标红；
 - 总价超过余额(现金+存款，`Society::SpendableOf`)时总价标红。
-`BuyButton`：三项有任一不满足或购物车为空则什么都不做；否则`Economy::PlayerPurchaseCart`，成功后关闭界面。Esc或CloseButton关闭。输入模式切换同PausePanelWidget(UI Only+鼠标)。打开时记下当前全局时间膨胀并置0暂停世界，关闭时还原。
+`BuyButton`：三项有任一不满足或购物车为空则什么都不做；否则`Economy::PlayerPurchaseCart`，成功后关闭界面。Esc或CloseButton关闭。输入模式切换同PausePanelWidget(UI Only+鼠标)。打开时向`UForeverTimeDilationSubsystem`登记暂停(`Shop`)，关闭时撤销，见`Framework/ForeverTimeDilationSubsystem.md`。

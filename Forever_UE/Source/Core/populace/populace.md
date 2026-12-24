@@ -180,7 +180,7 @@ Factory一样不可见、创建不出来。`Populace`的析构函数`delete name
 所有citizen，比按`Organization`→`Component`→`Job`反查"这个job的occupant是谁"更
 直接。`request`（`RequestHandle*`）原样透传给`job->DailyPlan`/`job->ExecNode`，
 `Populace`自己不解读这个句柄，见`society/job.md`"按需查地址：RequestHandle参数"一节。
-`crossedDay`为true时遍历所有持有job的citizen，转调`job->DailyPlan(currentTime,
+`crossedDay`为true时(新开局的第一帧也传true，见`common/step.md`)遍历所有持有job的citizen，转调`job->DailyPlan(currentTime,
 request)`生成今天的调度表，塞进`Populace`自己的`jobTimerSet`（`std::set<std::tuple
 <Time, Citizen*, std::string>>`，按时间排序）；不论是否跨天，每帧从`jobTimerSet`
 弹出最多`kMaxJobTimersPerTick`个到期节点执行，避免单帧处理过多到期节点卡顿。
@@ -302,7 +302,7 @@ Organization类型已经在用同一套CDF算法，见`society.md`），详见`s
 ## 脚本里的self.age(2026-12-13)
 
 市民Scheduler脚本的`$$self.age`=周岁(`Citizen::GetAge(now)`，按生日，和选举、人口推进同一个算法)，由Populace写，脚本只读：
-- `RefreshScriptAges(now)`：全体刷新。`Tick`每次跨天调一次(过生日的加一岁；读档后第一帧也算跨天，旧存档没有`self.age`的在这里补上)；
+- `RefreshScriptAges(now)`：全体刷新。`Tick`每次跨天调一次(过生日的加一岁)，新开局的第一帧也当成跨天，在这里给每个人的脚本写上初值；
   开局广播game_start之前框架(`AForeverFrameworkActor::StartOpeningStory`、CoreTest测试世界)按开局时刻再调一次。
 - `WriteScriptAge(citizen)`：新建市民当场写一次(`AssignSchedulers`、`SpawnCitizen`，迁入/出生/spawn_npc都走后者)；Tick过就按最近一次Tick的时刻，
   否则按`currentYear - 出生年`(只有开局之前，开局广播前会刷新)。

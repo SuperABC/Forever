@@ -76,6 +76,4 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UDialogHistoryItem>> backgroundItems;
 	std::vector<int> searchResult;
 
-	// 打开时暂停世界(全局时间膨胀置0)，关闭时还原。
-	float previousDilation = 1.f;
 };

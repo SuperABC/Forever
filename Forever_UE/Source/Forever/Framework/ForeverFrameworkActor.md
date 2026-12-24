@@ -18,6 +18,7 @@
 - **`EndPlay`必须同步`delete`各域**，不能只靠析构函数：析构时机取决于UObject垃圾回收，可能晚于下一次PIE；`Map`持有的`ModLoader`析构时才`FreeLibrary`卸载mod dll，
   没卸载干净时下一次`LoadLibrary`拿到旧dll镜像，表现为"代码改了、编译成功、PIE里跑的还是旧逻辑"。`EndPlay`/析构里都要**先`WaitForPendingPathfinding()`**
   等异步寻路任务跑完(后台线程还持有`map`/`populace`裸指针；不能用"派发GameThread任务再等"，会在GameThread上死锁)。
+  `EndPlay`接着调`terrainFramework->WaitForPendingBuild()`，等地形显示网格的后台计算(同样在读`map`)完再`delete map`：地形组件自己的`EndPlay`要到`Super::EndPlay`里才执行，那时`map`已经删了。析构里不碰`terrainFramework`，那时组件可能已经被回收。
 - **每个`Ensure*Generated()`幂等，只保证自己那个域，不调别的域/步骤**，依赖顺序由`BuildGenerationStages`显式列出：人口要用`map`(`ComputeAccommodationTarget`/`Checkin`)；
   社会要用`map`/`populace`；玩家要用`populace->GetCurrentYear()`(开局时间=那一年1月1日7点(`Player::kStartHour`)，让生日/年龄与时钟自洽，见`populace.md`"生日换算")；
   产业/交通按地图生成；剧情独立。
@@ -36,7 +37,7 @@
 **生成阶段之后的三格(2026-11-30，`ESceneLoadStep`/`sceneStep`)**：生成阶段全部走完置`bWorldGenerated`(`IsWorldGenerated()`)并`RequestFreezeUntilLodSettled`冻结世界，之后`RunGenerationStep`按`sceneStep`走，每格同样先空一帧把文字画出来：
 1. **加载场景外壳**(`Shell`)：建筑从`IsWorldGenerated`起建全城外壳，等`UForeverBuildingFrameworkComponent::IsShellSettled()`(外壳排空、冻结已解开)。同时等地形碰撞在后台烘焙完(`UForeverTerrainFrameworkComponent::IsCollisionReady()`，2026-12-19)。
 2. **加载并执行主线剧情**(`Story`，只在`bGameStartPending`时有：新游戏，或读档恢复脚本失败)：`EnsureStoryGenerated`(新游戏在这里新建Story、Init；读档已在"恢复存档"建好，直接返回) + `StartOpeningStory`(`BroadcastGameStart`)。
-3. **加载近处细节**(`Detail`，`BeginNearDetail`)：置`bInitialGenerationDone`，近处LOD从这时起按玩家位置建，进度满格要等`IsLodSettled()`。读档在这里重新冻结到近处细节建完(玩家在"恢复载具与玩家"就已回到存档位置，那次冻结在外壳排空时解开了)；新游戏不另外冻结：剧情里占有市民自己会冻结，而game_start打开的小游戏也把时间倍率置0，冻结解除时会被改回1。
+3. **加载近处细节**(`Detail`，`BeginNearDetail`)：置`bInitialGenerationDone`，近处LOD从这时起按玩家位置建，进度满格要等`IsLodSettled()`。读档在这里重新冻结到近处细节建完(玩家在"恢复载具与玩家"就已回到存档位置，那次冻结在外壳排空时解开了)；新游戏不另外冻结：剧情里占有市民自己会冻结。
 - 读档的"恢复存档"留在生成阶段里，因为下一格"恢复载具与玩家"的`RestoreControlledPawn`要看`bScriptsRestored`。新游戏里"构建载具"/预热几格执行时Story还不存在。
 - 近处LOD(`ABuildingElement`按玩家距离建楼梯/房间/家具)等`IsInitialGenerationDone`才开始，免得在过渡用的DefaultPawn(地图中心)附近白建一圈；只有外壳用`IsWorldGenerated`。
 - 市民/物品/门/地形LOD环/水面/路口信号/线路车物理切换仍等`IsInitialGenerationDone`(game_start之后)，和原来一样。
@@ -80,7 +81,7 @@
 - 雨雪落不落得进屋不在这里判断(不看玩家在不在房间里)：天气组件自己拍一张自顶向下的遮挡图，屋里、桥下、树下都落不进去，屋顶和露台照样淋雨，见`ForeverWeatherFrameworkComponent.md`。
 **必须在`UpdateWind`之前**，风的倍数由它写入) → `UpdateWind` → `UpdateTreeShadows`(树格子投影，内部0.25秒一次) → `UpdateLamps` → 调度。
 
-调度：`crossedDay = bIsFirstTick || player->CrossDay()`(开局当天时钟刚设好，不会天然跨天，第一帧强制当作跨天，否则第一天的Job/Organization调度表永远生成不出来)。
+调度：`crossedDay = (bIsFirstTick && !FetchActiveLoad()) || player->CrossDay()`。开局当天时钟刚设好，不会天然跨天，所以新开局的第一帧强制当作跨天：排当天的Job/Organization调度表，工业(含全城物流配货，不跑第一天卡车没货可送)、经济日结、人口推进、迁入也照跑一次。读档的局不强制：计时器、库存、账目都在存档里，再跨一次天会把日结多跑一遍、把已经过了的计划节点立刻重跑。
 现场构造一个只覆盖这一帧的`RequestImplement`(Job/OrganizationMod通过`Post()`查市民家/工位地址，见`Core/common/implement.md`)，依次`Tick`：map → populace → society(两者的回调
 构造per-entity的`ScriptContext`，`context.self`指向`citizen->GetJob()->GetScript()`/`organization->GetScript()`，对每个`Change*`调`ApplyChange`；`Change*`所有权在产出它的mod实例上，这里只读) →
 `Economy::SyncIndustry` → industry → 每日经济(`crossedDay`时`Economy::Daily`，货款/服务/房租/工资/补助/月初分红，之后检查`Ledger::Total()==0`否则报错，见`Core/society/economy.md`) →

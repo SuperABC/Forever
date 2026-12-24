@@ -11,6 +11,7 @@
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Framework/ForeverTimeDilationSubsystem.h"
 
 #include "UI/CanvasInputTranslation.h"
 #include "Framework/ForeverFrameworkActor.h"
@@ -67,7 +68,7 @@ void UPuzzleWidget::CancelPuzzle() {
 	if (!puzzle) return;
 	AbortPuzzle();
 	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
-	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), previousDilation);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Puzzle, false);
 	CORE_GUARD_END
 }
 
@@ -90,8 +91,6 @@ void UPuzzleWidget::StartPuzzle(const FString& puzzleId, const FString& param) {
 		return;
 	}
 
-	// 重复启动时世界已经被上一局暂停了，不能把暂停后的值当成"之前的值"。
-	const bool alreadyPaused = puzzle != nullptr;
 	if (puzzle) {
 		delete puzzle;
 		puzzle = nullptr;
@@ -122,8 +121,8 @@ void UPuzzleWidget::StartPuzzle(const FString& puzzleId, const FString& param) {
 	// 手法。UMG的NativeTick走Slate自己的每帧真实时间(FApp::GetDeltaTime)，不经过
 	// AWorldSettings::TimeDilation缩放，所以世界归零之后这里的puzzle->Loop还是能按正常速度
 	// 跑，只是场景里的Actor/AI/物理(包括AForeverFrameworkActor::Tick驱动的城市模拟)会停住。
-	if (!alreadyPaused) previousDilation = UGameplayStatics::GetGlobalTimeDilation(GetWorld());
-	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 0.f);
+	// 一局顶替另一局时暂停请求已经登记过，重复登记只算一次。
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Puzzle, true);
 	CORE_GUARD_END
 }
 
@@ -142,7 +141,7 @@ void UPuzzleWidget::EndPuzzle(const JsonValue& result) {
 
 	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
 
-	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), previousDilation);
+	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Puzzle, false);
 
 	// 告诉启动这局小游戏的脚本：结束了(puzzle_result)。
 	if (AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()))) {

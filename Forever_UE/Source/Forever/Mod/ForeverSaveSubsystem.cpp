@@ -134,14 +134,14 @@ bool UForeverSaveSubsystem::SaveToFile(const FString& Path, FString& OutError) t
 	OutError = CheckCanSave(framework);
 	if (!OutError.IsEmpty()) return false;
 
-	// 保存前把UE侧的状态同步回Core：等后台寻路线程停下(它们读map)，再把场景里市民Actor的位置
+	// 保存前把UE侧的状态同步回Core：等已派发的后台寻路算完(它们读map；只等不取消，存完游戏接着玩)，再把场景里市民Actor的位置
 	// 写回Citizen；正在走路的市民按"已经走到目的地"写进存档，存完立刻还原，不影响正在进行的游戏。
-	UForeverPopulaceFrameworkComponent::WaitForPendingPathfinding();
+	UForeverPopulaceFrameworkComponent::FlushPendingPathfinding();
 	// 车辆的行驶状态先同步(会处理掉待发的到达，通勤到达可能触发市民再寻路，所以要在市民同步之前，并再等一次寻路)。
 	if (UForeverTrafficFrameworkComponent* trafficFramework = framework->GetTrafficFramework()) {
 		trafficFramework->SyncDrivesToCore();
 	}
-	UForeverPopulaceFrameworkComponent::WaitForPendingPathfinding();
+	UForeverPopulaceFrameworkComponent::FlushPendingPathfinding();
 	TArray<UForeverPopulaceFrameworkComponent::FWalkingSnapshot> walking;
 	if (UForeverPopulaceFrameworkComponent* populaceFramework = framework->GetPopulaceFramework()) {
 		walking = populaceFramework->SyncPositionsToCore();
