@@ -13,19 +13,52 @@
   - 玩家当官时，市民(或组织)前来贿赂：找上门、发短信或当面送钱送物，求玩家用手里的权力(调政策、批项目、放过违法等)办事；玩家可以收下办事、收下不办、拒绝或举报。
   - 玩家找到官员进行贿赂：用钱或物件换官员利用权力给玩家办事，官员可能接受、拒绝或反过来举报。
   两边都要有被发现的风险和后果(查处、撤职、坐牢、声望)，钱走账本。政治域的权力和政策、短信 app 是前置（`Core/polit/polit.md`、`Core/polit/power.md`、`Core/player/sms.md`）。
+  - 人类补充：
+    - Core只需提供查询某个市民的官职，某些scheduler或者job脚本可以在适当的时候查询玩家是否当官，如果当官的话就去玩家工作地点或者家里等着并加入对话选项，也可以查询自己是否当官，如果自己是官员的话提供被贿赂的选项。
+    - Core里需要提供一批针对经济的Change以供mod实现各自的贿赂与被贿赂的逻辑。
+    - 要支持市民和市民之间的贿赂，在common里写上默认的逻辑，默认不向市民贿赂，默认被贿赂时根据随机生成的人格来决定是否接受贿赂。
 - [ ] **警察对抗**（类似 GTA 那种警察和玩家的对抗）：玩家犯罪(伤人、杀人、抢车等)会被记通缉等级，等级越高出动的警察越多、手段越强(步行警察 → 警车追捕 → 封路、开枪)；玩家脱离警察视野一段时间后通缉逐渐消退，被抓住则被捕(接"在警局释放"那一条)。要有警察组织/警局、警察市民和警车，通缉等级的 event 和 change，以及 HUD 上的通缉显示（`ForeverDamage.md`、`ForeverWeaponComponent.md`）。
-- [ ] **五行斗诀PVE**（`battle.md`、`puzzle_wxdj.md`）
+  - 人类补充：
+    - 首先需要支持市民报警，可以只先只在common里实现市民目睹杀人现场的时候报警，如果没有任何人看到的话就顺理成章地没人报警，或者把整个房间里的人都杀了那么也无人报警。 
+    - 市民经过尸体的时候也要报警，不过因为没有目睹杀人过程，所以警察来了只是收尸而不进行追捕。
+    - 警察的逻辑也是由mod自己实现，Core不插手。接到报警后给在职警察发追捕change，如果警察都被玩家打死了那就没有警察了，但会开放招聘，第二天会有新警察。
+    - 还要给警察开放呼叫国际维和部队的change，国际维和部队由Core实现，不过由mod自行决定是否要呼叫。
+    - 允许城市里根本没有警察mod，这时报警是没人受理的，也不会有维和部队进场。
+- [ ] **五行斗诀PVE与剧情**（`battle.md`、`puzzle_wxdj.md`）
   - UE 的 PvE 入口没接：给玩家/敌人传特性列表、`SetCritBase`、敌人 `SetNoAccumulate(true)`；`ai.cpp` 按权重维数加载 PvE 权重并调用 PvE 特征。PvE 训练侧暂时移除了，要重做；接入需要另行批准。
   - 规则或系数改动后按"从零重训"流程重训 PvP 模型并重新导出；AI 目前看不到玩家的五行属性。
   - 强度评估：火之高兴、安如磐石、天动万象三个家族的第 20 式。
-- [ ] **五行斗诀通用剧情**（`puzzle_wxdj.md`）
   - `Wxdj.script` 还没有按 `puzzle_result` 的胜负分支。
   - 玩家只有 `xiaohua.txt` 一套招式，不会随剧情成长或换招式表。
   - 战报面板不能滚轮回看。
+  - 人类补充：
+    - 构造SchedulerMod或者继承SchedulerBasic，把五行斗诀的script附加进来，配合主线剧情给修炼者加上属性变量，这样非修炼者无法决斗，只能和修炼者决斗并且每次能读取对手的属性。
 - [ ] **操纵供应链与走私**：通过囤货或走私赚钱——
   - 囤货：玩家大量买进某种商品、占着仓库不卖，造成城里短缺、价格上涨后再高价卖出；要确认囤货造成的短缺真能推高价格：城内批发价现在一直是(进口价+出口价)/2，`Product::SetWholesalePrice` 除读档外没有任何调用方(批发价进了存档但从不变化)，零售价是 mod 定的固定值，两头都要先接上供需。
   - 走私：绕过进出口渠道把货运进运出城(避开关税或禁运)，赚差价；有被查获、没收和处罚的风险(接"警察对抗")。
   玩家要能拥有/租用仓库、自己运货，钱走账本（`Core/industry/industry.md`、`Core/industry/storage.md`、`Core/industry/product.md`、`Dependence/industry/product_mod.md`、`Core/polit/policy.md`）。
+  - 人类补充：
+    - 需要先模拟零售价的波动，我的想法是进口价和出口价基本固定，允许脚本通过change来修改，但是Core不会自动改，而零售价只是开局为进口出口平均值，后面要按照供需关系波动。我希望可以通过通用的供需关系逻辑让零售价处于进口价和出口价之间，因为低于出口价的话工厂就会直接全部出口，而高于进口价的话商店工厂又会全部进口，二者都是负反馈调节。
+    - 之后要实现囤货，那么需要给玩家操控工厂行为的change，怎么触发不需要Core来管，Core只提供change来对物流逻辑进行修改就足够了。
+    - 现在的关税是城市外的供应商交，这是之前为了保证进口价固定而设计的，但现在物价波动也实现的话，就没必要固定进口价了，关税改成城市内的进口商来交。
+    - 出口我想了一下感觉没啥好走私的，走私只有进口端做吧，可以免关税来赚钱。
+    - 此外，还需要实现玩家与个人或者组织的货物交易，初步想法是和个人只能交易背包里的东西，和组织可以交易卡车里的东西，只要卡车停到车位里组织就可以通过Core找到车里的货物并将其自动转移到工厂里。
+- [ ] **从背包往场景里放置固定物品**：玩家能把背包里的物品摆到场景里，摆好以后是固定物品，比如把一台电脑放在桌子上。现在固定物品只能由房间 mod(`PlaceFixture`)和建筑 mod(`AssignFurniture`)在开局布局时摆，它没有 `AssetMod`，挪不走、也进不了背包(`Player::StoreAsset`、`Player::AddWorldAsset`、`Asset::AddContent` 都拒绝它)；背包里的物品都带 `AssetMod`，拖出来只能落在玩家脚下，带物理和重力，位置和朝向选不了（`Core/player/asset.md`"固定物品"、`Core/map/room.md`"房间mod放的物品"、`Forever/Element/AssetElement.md`、`ForeverAssetFrameworkComponent.md`、`Forever/UI/InventoryWidget.md`、`InventoryTransfer.md`）。
+  - 人类补充：
+    - 这个功能是用来让玩家装饰自己的家和花园的，放置的时候根据玩家当前在房间内/建筑内/园区内来把物体记录在房间/建筑/园区名下。
+    - 摆放的时候需要用一个和物体几何一样但是灰色透明材质的预览物体显示其会被放在哪里，要支持跟随玩家当前朝向与对齐墙壁两种模式。
+    - 除了摆放以外，还需要一个操作能让玩家把摆出去的东西拿起来或者收到包里，为了不破坏对话选项的统一性我不想给它做成靠近弹出收起选项这种方式，具体怎么操作还没想好。
+    - 为了和普通物体如汉堡区分开，需要在物品的类别里新增fixture这个类别。Fixture只能摆放，不能直接从背包拖到房间里，且fixture不模拟物理，不会移动。摆放的入口也许可以做成背包里加一个放置按钮然后只对fixture生效。
+    - 但放置盒收回不是Fixture特有的，汉堡也可以手动放置比如想放到架子上而不是随便扔到地上，也可以拿起来即不开背包界面就给汉堡拿到手上。注意放置和收回只能在场景和手之间传输，背包和肩膀的东西必须先放到手上才能放置。
+    - 现在左右手是分开持物的，有些大的东西比如电脑冰箱之类fixture的东西需要双手拿着，所以持物系统要支持双手，asset里也要增加是否双手的字段。初步阶段只把双手持物的状态和数据做好就行，不用在场景里显示玩家双手抱着什么东西，毕竟现在也没有此类动画。
+
+## 功能
+
+- [ ] **动画自定义**：交互动画由独立 mod 提供任意实现，调用方只按语义标签请求（动作 id + 参与者角色），不写资产路径，也不直接调用提供者的代码。提供者注册演出定义和资产，宿主负责查找、校验、播放和冲突/缺失处理；一个 mod 可以调用其他 mod 注册的动作。Core 只增加与 UE 无关的表演动作接口，UE 负责统一演出：在同一时间基准驱动已有 Actor，包括玩家的通用动作/Montage 层、门的显式开合、站位对齐和可通行时机；手动门与门禁分开，动画只做表现，缺失或取消不能影响玩法。ScriptMod 用通用 Change 触发，placeholder 可替换，不把 Post 作为主通路。
+- [ ] **运镜自定义**：电影视角、上下飞机等镜头变换由 mod 提供，独立于 Actor 动画。需要有可编排的相机轨道/镜头切换，以及 ViewTarget、镜头参数、输入和 UI 的进入与恢复，并明确被打断、暂停和读档时的处理。
+- [ ] **路网mod自定义**：roadnet_file 的车道资产写死在 /Game/Asset/Roadnet/Unit/Mesh/，树和灯的 tag 对应表写在 C++ 里；.roadnet 不走 resource_paths；路口面沥青、隧道墙、红绿灯外观换不了；路口缩进等几何要自己抄；路面材质要在插件里另放一份 M_RoadUnit。
+  - 人类补充：
+    - 路网及其关联的的所有内容都要可自定义，包括路口、路灯、植被、红绿灯、桥墩、隧道口侧壁等。
 - [ ] **各状态值低的时候加惩罚**：现在只有清醒度掉到 0 会强制睡觉；服务状态(饱食度、短视频等，由 service mod 声明，见 `Forever_UE/Source/Core/society/service.md`)掉到 0% 没有任何后果。要给各状态值低的时候加上惩罚。
 - [ ] **市民房间内行为**：市民在房间里没有任何活动，没有工作或日程的市民就站在分配到的房间里不动；做的时候房间内寻路要感知家具(现在不感知，靠布局器保证房间中央和门前留空)，房间分区之间也没有隔墙（`citizen.md`、`populace.md`、`CitizenElement.md`、`room.md`）。
 - [ ] **市民跟随与同行**：现在每个市民都单独寻路、单独走（`RequestWalk` 一人一条路线），没有跟随玩家或者几个人一起走的情况。要支持市民跟随玩家，多个市民同行就做成市民跟随市民，以及对应的 change（`ForeverPopulaceFrameworkComponent.md`、`Controller/CitizenController.md`、`citizen.md`）。
@@ -46,20 +79,28 @@
 - [ ] **路网站点名称显示与独立站点时刻表显示**：①路网站点(公交站)的站牌上显示站名和经过的线路名。给人看的名字已经有了(2026-12-21：地图编辑器里给线路、公交站、车站预设起名，游戏里是 `Station::GetDisplayName()` 和 `Route::RouteLine::display`，没起名的退回内部编号)，目前只有 M 地图上会显示起了名字的站名；站牌、车内报站、线路名还没有地方显示，没起名的站也还没有自动生成的给人看的名字。②独立站点(火车站、机场)的时刻屏显示真实的到发时刻，现在屏上是固定画面（`station_bus.md`、`route_bus.md`、`room_train_station.md`、`Core/traffic/route.md`"时刻表"、`Core/traffic/station.md`"显示名"、`MapWidget.md`"站名"）。
 - [ ] **载具细节**：①**损毁(通用)**：所有载具都能受伤害——子弹、爆炸(`single_damage`/`area_damage`)和碰撞都扣耐久，耐久见底就坏掉(开不动、冒烟/起火之类的表现)，不按载具种类写死，各车型在载具蓝图/mod 里只填参数；现在子弹、爆炸打不坏载具（`ForeverDamage.md`）。②**油量(通用)**：所有载具都有油量，开车消耗、耗尽开不动，加油的入口另定；不只是飞机。③飞机专有的：起落架收放、襟翼；轮子没刷权重时不随转动画（`PlaneElement.md`）。④HUD：载具自带 HUD 的入口已有（`VehicleElement.md` 的 `hudWidgetClass`），飞机/船/汽车自己的 HUD 还没做，耐久和油量做好后要显示在上面。
 - [ ] **实例化资产跟随工业**：房间里实例化出来的物品(比如商店仓库里的 10 个汉堡)和仓库库存数字无关，捡走不扣库存、不付钱；要跟着产业的库存和买卖走（`room_warehouse.md`、`Core/industry/industry.md`）。
-- [ ] **从背包往场景里放置固定物品**：玩家能把背包里的物品摆到场景里，摆好以后是固定物品，比如把一台电脑放在桌子上。现在固定物品只能由房间 mod(`PlaceFixture`)和建筑 mod(`AssignFurniture`)在开局布局时摆，它没有 `AssetMod`，挪不走、也进不了背包(`Player::StoreAsset`、`Player::AddWorldAsset`、`Asset::AddContent` 都拒绝它)；背包里的物品都带 `AssetMod`，拖出来只能落在玩家脚下，带物理和重力，位置和朝向选不了（`Core/player/asset.md`"固定物品"、`Core/map/room.md`"房间mod放的物品"、`Forever/Element/AssetElement.md`、`ForeverAssetFrameworkComponent.md`、`Forever/UI/InventoryWidget.md`、`InventoryTransfer.md`）。
-
-### 可以丰富的点(2026-12-23 review 记下的，按领域合并，每条都是顺着现有设计能长出来的)
-
-- [ ] **天气**：天气拆成独立的量(云量、降水量、雨/雪、雾、雷暴)而不是三选一的枚举，随机规律交给全局设置或气候 mod；闪电进 Core 并有脚本事件("打雷时停电")；天气影响模拟(车速、出行、产量)；晴天晨雾；浪幅随风力；水下听到的雨声风声和岸上不同；脚印车辙扩到沙滩泥地；天气预报（`Core/player/weather.md`、`ForeverWeatherFrameworkComponent.md`）。
-- [ ] **政治**：玩家不能投票、入党、参选；党员只减不增(死亡/离城就移出)，几年后各党不足 2 人就再也选不出党首，需要入党机制；政策和权力由 mod 登记(id、单位、上下限)（`Core/polit/polit.md`）。
-- [ ] **手机**：桌面没有翻页(约 15 个图标后画到导航栏底下且点不到)、图标是纯色方块(`AppMod` 没有图标和角标接口)；短信不能主动发、不能删会话；导航 app 的类型下拉显示的是 mod id，收藏只有家和公司；音乐 app 只扫文件夹(mod 不能提供歌单或 UE 声音资产)；小游戏里不能播放声音(接口没有)；画布收不到文字输入(大写、标点、中文)（`Core/player/phone.md`、`Dependence/player/canvas.md`）。
-- [ ] **人口和经济**：运行时不维护工作经历和同事关系(再就业/裁员/倒闭/`hire_npc` 都不写 `JobExperience`)；一个组织只有一个工资数(不能按岗位定)；运行时配对没有年龄差条件(18 岁可以配 80 岁)；遗产只认配偶和子女(没有继承人的车留在原地永久占车位)；迁入只有单身成年人；存款和国债按结息那一刻余额计整月利息；倒闭重启时旧股份直接作废没有清算；被打死的剧情角色仍占着岗位；书和衣服全靠进口(可加印刷厂、服装厂把配方系统用起来)（`Core/populace/demography.md`、`Core/society/economy.md`）。
+- [ ] **各天气效果独立**：天气拆成独立的量(云量、降水量、雨/雪、雾、雷暴)而不是三选一的枚举，随机规律交给全局设置或气候 mod；闪电进 Core 并有脚本事件("打雷时停电")；晴天晨雾；浪幅随风力；水下听到的雨声风声和岸上不同；脚印车辙扩到沙滩泥地；天气预报（`Core/player/weather.md`、`ForeverWeatherFrameworkComponent.md`）。
+- [ ] **玩家参与政治**：玩家不能投票、入党、参选；党员只减不增(死亡/离城就移出)，几年后各党不足 2 人就再也选不出党首，需要入党机制；政策和权力由 mod 登记(id、单位、上下限)（`Core/polit/polit.md`）。
+- [ ] **手机与app优化**：桌面没有翻页(约 15 个图标后画到导航栏底下且点不到)、图标是纯色方块(`AppMod` 没有图标和角标接口)；短信不能删；导航 app 的类型下拉显示的是 mod id，收藏只有家和公司；音乐 app 只扫文件夹(mod 不能提供歌单或 UE 声音资产)；小游戏里不能播放声音(接口没有)；画布收不到文字输入(大写、标点、中文)（`Core/player/phone.md`、`Dependence/player/canvas.md`）。
+- [ ] **工资与动态工作经历**：运行时不维护工作经历和同事关系(再就业/裁员/倒闭/`hire_npc` 都不写 `JobExperience`)；一个组织只有一个工资数(不能按岗位定)；
+- [ ] **人口细节**：运行时配对没有年龄差条件(18 岁可以配 80 岁)；遗产只认配偶和子女(没有继承人的车留在原地永久占车位)；迁入只有单身成年人，可以考虑迁入夫妻或者一家人；存款和国债按结息那一刻余额计整月利息；倒闭重启时旧股份直接作废没有清算；被打死的剧情角色仍占着岗位（`Core/populace/demography.md`、`Core/society/economy.md`）。
 - [ ] **岗位和店铺内容**：13 个小游戏只有汉堡店接进了工作脚本，其余 12 个没有启动入口(文档里已写好对应职业)；餐厅/理发/美容/按摩/照相/手机店的员工没有给玩家的选项，玩家买不到这些服务；商场兜底的 `room_shop` 没有仓库，开出来永远没货；Basic 的 mod 都没重写 `GetDisplay()`，界面上是 `BarberOrganization12` 这类内部名（`Basic/player/puzzle_games.md`、`Basic/society/`）。
-- [ ] **建筑和房间**：行人导航接电梯(现在楼层间只有楼梯，高层楼的市民只能爬楼，电梯只有玩家用)；电梯到站/开关门事件、呼梯排队、各层门口各自的选项、井道口的层门或挡板(轿厢不在这一层时开口是空的)、`ElevatorSpec` 给速度和初始楼层；园区只有一种(接口已支持车行出入口/内部车道/多栋楼，道闸模型 `SM_Zone_Barrier` 已做没用上)，园区里的楼写死 `building_residence_middle`；建筑 mod 都没有可调参数；别墅除客厅外全是 `room_empty`；机场港口没有室外布置；放不下时整块空着(可退化成绿地或停车场)；`RoomLayoutInfo` 不带楼层/外墙/标签(做不出"顶层""临街")；可交互固定物只有床；窗只有静态网格、走廊楼梯间的窗夜里不亮；数据驱动的建筑(一份 JSON 描述"模板名 + 每层槽位的房间 + 层数范围 + 配色"，不写 C++ 就能加楼)（`Core/map/building.md`、`Core/map/cabin.md`、`Basic/map/`）。
-- [ ] **路网和地形**：程序化路网过河过海自动换桥(`_b` 桥面和 `AddPier` 已有，只有 `roadnet_file` 在用)、产出绿化区/停车道/单行道；路口的转向车道限制、左转专用相位、信号时长由路网 mod 配；路灯只有路网一个宿主(园区、建筑地块、绿化区摆不了路灯)；`terrain_beach` 只登记不生成(可自动铺海岸沙滩)；河汇流后下游不变宽、没有湖；`.terrain` 不带细高度；没连路的绿化区没有导航；拆楼后的空地不回填（`Core/map/roadnet.md`、`Basic/map/terrain_*.md`）。
-- [ ] **交通**：线路运行时增减车辆、首末班和夜间停运；每段限速、每站停站时间由线路 mod 给；手动公交线共站(现在两条线经过同一位置会建两个站两块站牌)；晚点(`GetDelaySeconds`)显示在站台；玩家开的有轨载具进站没有 `enter_stop/leave_stop`；`VehicleMod::capacity` 接上满员；载具向 AI 声明驾驶参数(现在卡车、跑车、坦克同速同转弯)；船和飞机的 AI 驾驶；AI 倒车不看身后、不会绕过停在路中的车；车厢支持蓝图(灯光、车门)；刹车灯/转向灯、引擎声；存档不记载具速度(空中的飞机读档后直掉)（`Core/traffic/route.md`、`VehicleCommandController.md`）。
-- [ ] **角色和武器**：换弹只能整弹匣(备弹 29、容量 30 时永远换不了)；没有持枪动画和手部 IK(枪悬在手前，所有枪瞄准姿势一样)；第三人称开火的射线从相机出发(相机和角色之间的东西先被打中，应从枪口打第二条线)；伤害部位按胶囊高度分；投掷物和生命值没有正式界面(现在是调试文字)；`citizen_flee` 不能指定速度；市民不会游泳；识别标签不显示年龄职业、自己头上也有；`Custom` 开火方式只能用截屏这一种 UE 能力（`ForeverWeaponComponent.md`、`ForeverCharacter.md`）。
-- [ ] **界面**：地图缺图例、按类别筛选、搜索、悬停显示建筑名、自己打标记；背包不显示重量(`Asset::GetWeight` 没用)、没有物品说明和图标、不能丢弃或拆分指定数量、拖拽目标不高亮；商店只能买不能卖、购买失败没有反馈；设置缺分辨率/窗口模式/垂直同步/帧率上限/视野角/第二键位；没有手柄支持；界面文字全部写死中文、没有本地化途径；存档只有"弹对话框手动存"，没有自动存档和快速存档；跳时间不能中止；对话历史不能重播语音（`Forever/UI/`）。
+- [ ] **建筑与房间布局**：建筑放不下与拆楼之后地整块空着(可退化成绿地或停车场)；`RoomLayoutInfo` 不带楼层/外墙/标签(做不出"顶层""临街")；数据驱动的建筑(一份 JSON 描述"模板名 + 每层槽位的房间 + 层数范围 + 配色"，不写 C++ 就能加楼)（`Core/map/building.md`、`Core/map/cabin.md`、`Basic/map/`）。
+- [ ] **路口车道连线限制**：路口的转向目前是全连通，要按车道数合理连接，比如不能在左车道上右转；路灯只有路网一个宿主(园区、建筑地块、绿化区摆不了路灯)；
+- [ ] **交通动态变化**：线路运行时增减车辆、首末班和夜间停运；每段速度、每站停站时间由线路 mod 给；晚点(`GetDelaySeconds`)显示在站台；允许玩家开公共交通，并且正常发 `enter_stop/leave_stop`，在站点可以把载具还给线路；`VehicleMod::capacity` 接上满员；载具向 AI 声明驾驶参数(现在卡车、跑车、坦克同速同转弯)；船和飞机的 AI 驾驶；AI 倒车不看身后、不会绕过停在路中的车；车厢支持蓝图(灯光、车门)；刹车灯/转向灯、引擎声；存档不记载具速度(空中的飞机读档后直掉)（`Core/traffic/route.md`、`VehicleCommandController.md`）。
+- [ ] **武器交互**：换弹只能整弹匣(备弹 29、容量 30 时永远换不了)；没有持枪动画和手部 IK(枪悬在手前，所有枪瞄准姿势一样)；伤害没有按部位区分；投掷物和生命值没有正式界面(现在是调试文字)；`citizen_flee` 不能指定速度；市民不会游泳；头上的识别标签不显示年龄职业；
+- [ ] **界面优化**：地图缺图例、按类别筛选、搜索、悬停显示建筑名、自己打标记；背包不显示重量(`Asset::GetWeight` 没用)、没有物品说明和图标、不能丢弃或拆分指定数量、拖拽目标不高亮；商店只能买不能卖、购买失败没有反馈；设置缺分辨率/窗口模式/垂直同步/帧率上限/视野角/第二键位；存档只有"弹对话框手动存"，没有自动存档和快速存档；对话历史不能重播语音（`Forever/UI/`）。
+- [ ] **本地化**：界面文字全部写死中文、没有本地化途径；
+- [ ] **播放视频**：弹出一个 UI 播放视频(播放/暂停/跳过、播完自动关)。脚本用 change(新 ChangeKind) 触发，mod 和脚本也能用 Post 请求(RequestHandle，类型两个词，进 `Core/common/implement.md` 总表)触发和查询状态，做法参照音乐的 `music` change 和 `music track` 请求；视频来源规则同音乐/对话语音(/开头是 UE 资产，否则从 resource_paths 读文件)，播完/被跳过要发事件给脚本（`Core/player/music.md`、`ForeverMusicFrameworkComponent.md`、`Dependence/story/change.md`）。
+- [ ] **mod 声明水体(泳池等)**：现在 mod 只能继承水面材质(`MI_WaterSurface` 的子实例)做出看起来像水的网格，那里不能游泳、没有水下画面：游泳/浮力(`ForeverWater::QuerySurface`)和水下后处理只认地图地形格上的水。要给 mod 一个接口声明一块水体(位置、范围、水位、材质、光学参数)，并让查询和后处理按相机/角色所在的水体取参数；要改 Dependence（`Source/Forever/Water/WaterWave.md`、`ForeverWaterFrameworkComponent.md`"已知限制"、`Tools/Internal/WaterMaterial/README.md`"mod 用这套水"）。
+- [ ] **mod 自定义红绿灯**：红绿灯的模型和灯色现在写死在主程序里(`ATrafficLightElement` 构造函数直接加载 `Asset/Roadnet/Traffic` 下的灯架和红黄绿三片灯罩，一个路口一个)，路网 mod 只能决定路口有没有信号灯，换不了外观，是场景里少数 mod 完全改不了样子的东西。要做成和路灯、门一样：路网 mod 给一个蓝图路径，蓝图必须继承 `ATrafficLightElement`(显示距离已经在父类 `ASceneElement` 上，2026-12-22)，灯色怎么亮由蓝图响应主程序推过来的信号状态；路径留空用现在的默认灯（`Forever/Element/TrafficLightElement.md`、`Forever/Framework/ForeverTrafficLightFrameworkComponent.md`、`Dependence/map/roadnet_mod.md`）。
+- [ ] **script concept 支持每帧 tick**：让 mod 能做出实时效果。现在 `ScriptMod` 只有 `WrapScript` 一个钩子——脚本匹配到事件、取出一批动作之后才调到 mod，mod 只能改写这批动作；脚本本身完全是事件驱动的，最细的时间粒度是计时器，mod 的 C++ 没有任何"每帧被调一次"的入口，做不了随时间连续变化的东西(跟随、渐变、按帧推进的状态机)。要做：给 `ScriptMod` 加一个每帧调用的虚函数(带帧时间和请求对象)，mod 在里面产出 Change，由主程序照常执行。做的时候要定：①只对声明了要 tick 的脚本调用(全城约 2 万个脚本实例不能每帧都问一遍)；②每帧的耗时预算；③tick 里发的 Change 和帧率有关，改模拟状态的会破坏同种子可复现，要么只允许表现类的 Change，要么明确这部分不保证可复现；④暂停和跳时间期间调不调、帧时间怎么给；⑤这是给基类加新虚函数，要改 Dependence 并升版本号（`Dependence/story/script_mod.md`、`Core/story/script.md`、`ForeverStoryFrameworkComponent.md`）。
+- [ ] **脚本语言**：表达式加函数调用(`min/max/floor/round/abs`、`len`、补零格式化、`random(a,b)`、字符串包含，现在岗位脚本靠 `/ 60 + ":" + % 60` 拼时刻)；可重复的计时器(`repeat`/`interval`，现在每个岗位脚本都要在 `time_up` 里重建同名计时器)；条件分支(`if/else` 块或一组 Change 共用一个 condition)；`create_timer` 的归属类别补上组织/岗位/资产，`add_option` 支持建筑/房间/园区；`record_object` 加筛选(楼层、空房、没有剧情角色)；`spawn_actor` 返回句柄并配 `destroy_actor`；市民 Actor 调 `ApplyChange` 带 `$$self`；蓝图函数库暴露"读脚本变量"(`EvaluateAs` 已实现只给 `UModWidget` 用)；`open_widget` 传参数和"打开时暂停世界"；ModTest 加一个只载入并校验 `.script` 的模式；任务日志(里程碑的 `visible/goal/description` 现在只在暂停面板列出来)（`Dependence/story/expression.md`、`change.md`、`Core/story/story.md`）。
+- [ ] **mod 面板报错**：被拒绝挂载的 mod pak、版本不一致或加载失败的 dll 在面板上标出来并写原因(数据已有：`GetRejectedPaks`、`Config::GetIncompatibleMods`)；mod 声明参数表(名字、类型、默认值、范围、说明)，面板按表生成控件，写错参数名时警告；mod 列表显示给人看的名字和说明（`ModPanelWidget.md`、`Dependence/common/mod.md`）。
+- [ ] **窗的样式只能由建筑 mod 给**：应该有建筑定默认，然后支持room自行指定是否换成别的窗。
+- [ ] **主程序里其实属于"内容"、可以考虑挪进 mod 的**：默认人物和动画蓝图、默认头像和头像池、短信和导航两个内置 app、9 项政策和权力、天气种类和外观、红绿灯、默认地形 plain、路口沥青、隧道墙、碎窗资产、水的外观、"铁路调度"短信、电梯的两个脚本、rail 的车宽和手感常量、红绿灯时长。
+- [ ] **建筑侧门和后门**：现在建筑的行人 `outside` 和车辆 `entrance`/`exit` 只能接朝向方向的边界路。允许给行人或车辆出入口指定连接方向（侧门、后门等）；Core 按指定方向找路，该方向有路就接入导航图，没路就忽略该连接（`Core/map/building.md`、`Core/map/map.md`）。
+- [ ] **寻路考虑门禁**：现在市民和车辆寻路只看几何导航图，门禁只在到门前由 UE 按 `Door::CanPass` 判定，所以市民会绕路甚至走到进不去的门，玩家可视导航也可能这样导。寻路要按通行者身份套用同一套门禁规则，不能走无权通过的门；`set_door`、`register_door` 或换操控对象后，已有路线和可视导航也要按新的可通行性更新，无路可走就明确失败（`Core/map/door.md`、`Core/map/map.md`）。
 
 ## 资产
 
@@ -68,13 +109,9 @@
 
 ## Bug
 
+- [ ] **假窗亮度自定义**：目前只按"是不是住宅"决定窗户拉不拉窗帘来调整假窗亮度，需要交给mod自定义。
 - [ ] **玩家开走通勤中的私家车**：组织任务的车被玩家开走有 `OnTaskVehicleTaken` 处理，市民开车通勤没有对应处理，`ApplyEnterVehicle` 只清了车的导航指令（`ForeverTrafficFrameworkComponent.cpp` 的 `ApplyEnterVehicle`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"）。要改成：①主人已在车里(`CommutePhase::Driving`)：现在通勤行程不结束、也没有导航完成回调，主人永久卡在"在途无位置"、从地图消失。改成在载具的下车点(`VehicleMod` 的 `exitOffset`)把他放下来、结束行程，再给 scheduler 发一个"被抢车" event，由 scheduler 脚本决定他步行去公司、抢车还是别的行为。②主人还在走向车(`CommutePhase::WalkToCar`)：现在行程不取消，玩家下车把车丢在别处后，主人到原停车房"上车"，车会从玩家丢下的位置自己开去目的地(相当于瞬移进远处的车)。改成取消这次开车、直接改成走路去目的地，再给 scheduler 发一个"丢车" event。
 - [ ] **尸体清理**：被武器打死的市民现在会结算、倒地并留下尸体(2026-12-23，`Core/populace/demography.md`"被打死和复活"、`ForeverPopulaceFrameworkComponent.md`"尸体")，但尸体一直留着，只有这个人复活才消失；自然死亡的人在玩家眼前仍然直接消失。要做：尸体按时间、离玩家的距离和数量上限清理(清理时调 `Citizen::ClearCorpse`)，自然死亡要不要倒地留尸体一起定。
-
-下面是 2026-12-23 review 找到的。路径都相对 `Forever_UE/Source/`；(已核实)=我对照代码确认过，没标的是阅读结论、触发场景按代码推出来的，(存疑)=有一步没确认。
-
-### 会卡死、崩溃、写坏配置或存档、让模拟出错的
-
 - [ ] **菜单 Mod 面板刷新时，任一剧情脚本写错就把异常抛进引擎**：刷新会把 `story_scripts` 里每份脚本完整解析一遍，语法错、未知 change、缺字段都抛异常，这条调用链上没有任何保护；编辑器里是整个编辑器崩（`Forever/Mod/ForeverConfigBridgeSubsystem.cpp:28-63`、`Forever/UI/ModPanelWidget.cpp:60`）。
 - [ ] **路径编码不一致，装在带中文的目录下发现不了任何 mod**(没实际跑过)：UE 传给 Core 的是 UTF-8，Core 按系统代码页用(`ifstream(string)`、`filesystem::path(string)`、`LoadLibraryA`)；资源目录里有代码页表示不了的文件名时 `path::string()` 抛异常，整份配置被清空。小游戏读文本资源(`LoadModTextFile`)是同一个问题。Core 里路径统一走 `Utf8ToPath`/`PathToUtf8`、`LoadLibraryW`（`Core/common/config.cpp:187、:368`、`Core/common/loader.cpp:22`、`Dependence/common/mod.cpp:288`、`Basic/player/puzzle_common.h`）。
 - [ ] **JSON 解析失败后取错误信息读已释放内存**(已核实)：`Parse(const string& document…)` 里参数名遮住了成员，`begin` 取的是参数的指针；`Parse(istream&)` 把文件读进局部变量再转调。配置、楼层模板、脚本有语法错误时报出的行列号不可信，极端情况崩（`Dependence/common/json.cpp:87-98`）。
@@ -87,9 +124,6 @@
 - [ ] **开着车被打死，那辆车的输入被永久关掉，也没走下车流程**：死亡时 `DisableInput`，全工程没有 `EnableInput`；复活时没发下车事件、没处理车位。现在触发机会少，做了市民反击和载具伤害后会常见（`Forever/Framework/ForeverDeathFrameworkComponent.cpp:61、:140`）。
 - [ ] **背包和对话队列持有裸指针，物品或脚本被销毁后继续用**：背包"使用"时脚本里 `deduct_asset` 扣同类会立即销毁物品，返回后继续解引用；背包开着时世界不暂停，计时器脚本销毁物品后行里的指针悬空。对话队列的分支项存着裸 `Script*`，物品脚本里同时有 `destroy_asset` 和带选项的对话时，玩家再点选项访问已释放对象。现有脚本没这么写，是 mod 作者一写就崩的坑（`Forever/UI/InventoryWidget.cpp:419-434`、`InventoryTransfer.cpp:255-299`、`Forever/Framework/ForeverStoryFrameworkComponent.cpp:1547-1565、:2317`）。
 - [ ] **存档中途抛异常时不还原临时写进 Core 的行走状态**：mod 的存档函数抛异常时提示"存档失败"但游戏继续，在途市民在 Core 里多了一段和 Actor 并行的行走（`Forever/Mod/ForeverSaveSubsystem.cpp:145-208`）。
-
-### 交通、载具、路网
-
 - [ ] **线路车排队只在"一步不超过 30 游戏秒"时生效**(已核实)：默认流速下一帧超过 50 毫秒就整帧不排队，被挡住的火车照时刻表往前走、能穿进挡路的车；流速×帧时间一直超过 30 时排队永久失效。长步要切成若干子步，"这是跳时间"由调用方明说（`Core/traffic/route.cpp:30、:785-793`）。
 - [ ] **读档后和开局第一帧，区间里的火车、飞机原地刹停再重新加速**(已核实)：`lineSpeed` 不存档、初值 0；火车约 800 游戏秒才恢复，飞机在巡航高度上停住再加速（`Core/traffic/route.cpp:886、:963-983`）。
 - [ ] **公交相邻两站在路网上不通时线路不丢弃，车在两站之间瞬移**(已核实)：寻路返回空时不区分"同一节点"和"不可达"，"不可达整条线路丢弃"的警告永远不出现（`Core/traffic/route.cpp:517-521`、`Core/map/map.cpp:3912`）。
@@ -100,9 +134,6 @@
 - [ ] **`roadnet_file` 跳过坏路后，后面所有道路下标整体错位**(已核实)：地块有换算表、道路没有，地块边界路、绿化连接、公交站都会指错；只有手改或损坏的文件触发（`Basic/map/roadnet_file.cpp:222`）。手动线路数据的下标也不校验（`Basic/traffic/route_common.cpp:145、:292`）。
 - [ ] **长方形地图上粗级地形画到地图外**(没运行验证)：宽高不等(如 512x128)时覆盖范围超出短边，地图外画出一片沿边拉伸、没有碰撞的地形（`Forever/Framework/ForeverTerrainFrameworkComponent.cpp:112、:232`）。
 - [ ] **园区围墙的短段直接跳过**：大门和墙角之间不足 0.75 个单位的一小段没有墙，人能钻进去（`Forever/Framework/ForeverZoneFrameworkComponent.cpp:338`，代码里留着一句 TODO）。
-
-### 人口、经济、政治
-
 - [ ] **离城和被移除的人不清建筑、园区的房主，也不处理名下资产**：只清了房间的房主；整栋楼的房主离城后楼仍归他，他的车一直占着车位（`Core/society/emigration.cpp:38`，对照 `Core/populace/demography.cpp:140-167`）。
 - [ ] **需求上限不足 1 份的服务永远买不到**：每天 `需求=min(旧+增量, 上限)` 再取整，上限(`EMPTY_DAYS×每天需求`)小于 1 时永远到不了 1 份。按现在的数值，财富低于约 3900 元的人永远不买书，低于约 7070 不做美容，低于约 9350 不按摩，低于约 3750 不看视频，0~2 岁孩子不吃饭。每天需求大于 0 时上限至少取 1 份（`Basic/society/service_*.cpp` 的宏、`Core/society/economy.cpp:352`）。
 - [ ] **两党的福利目标值没跟着调高的默认值改，共和党变成削减福利**：默认养老金/失业/未成年补助现在是 10000/8000/5000，共和党目标 8000/8000/3000；穷人和富人的效用都偏向民主党，和文档写的相反。目标值改成"默认值的倍数"（`Basic/polit/party_republican.cpp:16`、`party_democratic.cpp:16`、`Core/polit/policy.h:11`）。
@@ -111,9 +142,6 @@
 - [ ] **步行时被换走的市民，Core 里的当前房间还是玩家接手前的**：玩家操控甲走到街上再换到乙，甲下一次调度要么站在街上不动，要么从旧房间算路、Actor 从街上直线走过去撞墙，60 秒后被脱困回收（`Forever/Framework/ForeverStoryFrameworkComponent.cpp:1145-1165`）。
 - [ ] **行走实例化概率只减不增**：按历史峰值算，玩家在高峰路口站过一次后全局概率永久降低，之后到人少的地方街上也长期没人；这个值不存档，读档前后街上人数不一样（`Forever/Framework/ForeverPopulaceFrameworkComponent.cpp:1700`）。
 - [ ] **小的**：开局年表里女性可能嫁给男性数组的哨兵(每局约一例，孩子的姓取自空名字，`Core/populace/populace.cpp:658`)；脱困回收的标记在别的销毁路径上不清，残留后新 Actor 走路期间不按距离销毁(`ForeverPopulaceFrameworkComponent.cpp:397、:813、:1194`)；`player_sleep` 先让市民入睡再开跳时间、不看跳时间是否真的开始(`ForeverFrameworkActor.cpp:803`)；岗位 mod 产出的最后一批 Change 不释放(`Dependence/society/job_mod.h`)。
-
-### 玩家、物品、界面
-
 - [ ] **往"附近"放物品会并进全城任意一处的同类物品**(已核实)：找合并目标时遍历的是全世界的地面物品，没有距离限制，东西凭空消失到远处那一堆（`Forever/UI/InventoryTransfer.cpp:89`）。
 - [ ] **合并和拆分堆叠丢失单件状态，可以刷满弹匣**：武器也参与合并，被并入那件的弹匣余量、剩余次数、脚本变量随实例销毁，拆出来的是满状态；两把空枪合成 x2 再拆出一把就是满弹匣；一堆 count=2 的枪还能当一把挂上肩。能不能堆叠应由物品 mod 声明，带实例状态的不合并（`Forever/UI/InventoryTransfer.cpp:77-93、:290`、`Core/player/player.cpp:125、:232-241、:439`）。
 - [ ] **换 Pawn 时旧身体的冲刺、瞄准、开火状态不复位**(没实机验证)：按着 Shift 上车，下车后不按 Shift 也是冲刺速度；按着 Shift 被换走的市民之后被 AI 带着以冲刺速度走；按着左键被换走时全自动武器每帧开火直到打空（`Forever/Player/ForeverCharacter.cpp:235-260`）。
@@ -127,42 +155,56 @@
 - [ ] **切换投掷物时左上角的提示显示的是类型 id，不是名字**(已核实)：长按弹出的投掷物列表已经显示 `AssetMod::GetDisplay()` 的名字，但短按切换时那行"当前投掷物: … x数量"(`UForeverThrowableComponent::ShowActiveMessage`，`ForeverThrowableComponent.cpp:177`)还在打印类型 id，改成缓存里的 `display` 即可。这行提示本身是调试文字，发行版里不显示，见"设计"一节 UE 下的正式提示条那条。
 - [ ] **门禁判定**：没有真正的玩家门禁——`Door::CanPass` 里常锁对玩家同样生效，但 Owner 模式对玩家一律放行，按名字登记的例外(`Door::Register`)对玩家操控的市民也不生效(UE 传的是 `(nullptr, true)`)；门禁只在进触发盒那一刻判一次，人在盒里时脚本解锁不会开门；房间门的 Owner 判定按整栋楼的房主算而不是房间的房主；市民寻路也不看门禁（`door.md`、`DoorElement.md`、`Core/map/door.cpp:78-86`、`Forever/Element/DoorElement.cpp:228-274`）。
 - [ ] **小的**：短信 app 的"今天"只在有新短信时刷新(`Core/player/sms.cpp:308`)；第一人称下换人或上车后旧身体的动画一直全量更新(`ForeverCharacter.cpp:237、:257`)；全城短信共用 2000 条上限，NPC 群发会把玩家没回复的带选项短信挤掉(`Core/player/sms.h:38`)。
-
-### 环境
-
 - [ ] **下雪前踩的脚印车辙出现在新雪上，跳时间后也还在**(已核实)：痕迹图从晴天起一直在记，没有"雪从这一刻开始积"的概念（`Forever/Framework/ForeverTrailFrameworkComponent.cpp:74`、`ForeverWeatherFrameworkComponent.cpp:549`）。
 - [ ] **打开暂停面板、地图时持续水声不停，波纹继续走**(已核实)：暂停是时间缩放 0，水花组件在帧时间极小时直接返回、不更新循环声；波纹组件把帧时间下限夹到 1 毫秒（`ForeverSplashFrameworkComponent.cpp:114`、`ForeverRippleFrameworkComponent.cpp:107`）。
 - [ ] **很短的跳时间也会把地面的雪和水瞬间清掉或积满**(已核实)："直接到位"只看隔了几帧没更新，不看跳了多久；地面状态也不进存档（`ForeverWeatherFrameworkComponent.cpp:497、:549`）。
 - [ ] **纬度相关**：南半球和赤道的季节不对(已核实，冬季写死 12~2 月，`Core/player/weather.cpp:26`)；高纬度进出极昼极夜的那一刻环境光、曝光、雾、星星跳变(`ForeverSkyFrameworkComponent.cpp:207`，白天系数改按太阳高度角算即可)。只在改了纬度设置后出现。
-
-### 小游戏(这批只在 ModHost 的 480×640 竖屏里验证过)
-
 - [ ] **打字追逐在 UE 里打不出标点，必输**：按键翻译表没有逗号句号，默认文章第 22 个字符就是逗号（`Forever/UI/CanvasInputTranslation.cpp`、`Basic/player/puzzle_chase.cpp:102`）。
 - [ ] **横屏下布局错**：德州扑克的玩家手牌盖住公共牌和按钮(`puzzle_poker.cpp:388-399`)；黄金矿工的物体重叠、左右上角的东西永远钩不到，平衡楼房的对准窗口缩到不足一半(`puzzle_miner.cpp:36-163`、`puzzle_tower.cpp:61`)。
 - [ ] **节奏大师按住键不放会自动命中**：宿主不过滤按键自动重复；平衡楼房、黄金矿工按住任意键同理自动连放（`puzzle_rhythm.cpp:204`、`Forever/UI/PuzzleWidget.cpp`）。
 - [ ] **小的**：零花钱大作战手里硬币超过列高后永远放不下(`puzzle_coins.cpp:69-103`)；德州扑克在有人输光的摊牌画面按 Esc 返回"未完成"(`puzzle_poker.cpp:408`)；多色试管 12 色×10 层×1 空管时生成开局可能卡很久(`puzzle_tubes.cpp:61-138`)。
-
-### 脚本语言和 JSON(现有脚本都没写到触发它的形式)
-
 - [ ] **表达式**：字符串拼接里的小数带六位小数，`5.0 == "5"` 为假(`Dependence/story/expression.cpp:363-400`)；超出 int 的整数字面量、带前导 0 的号码被悄悄改值，整数运算没有溢出保护(`:869-891、:408-433`)；数组字面量里不能有负数和运算，`$$x in [-1, 0]` 报错(`:676-755`)；`$$(表达式)` 打头的整段动态变量名永远是 0(`:578、:849`)；条件必须严格是布尔值，`"condition": "$$self.user.flag"` 直接报错(`:488`)。
 - [ ] **写变量的 Change 不展开变量名里的 `$$(…)`**：脚本没法按下标或动态键写变量，也不报错（`Core/story/script.cpp:168-182`）。
 - [ ] **可重复触发的里程碑带 subsequences 时，后续里程碑被重复激活**：后续触发一次、动作执行两遍(对话重复、钱扣两次)，重复项进存档；现有带后续的里程碑全是 `drop: true`（`Core/story/script.cpp:439-466`）。
 - [ ] **JSON 的 `/* */` 注释被当成 `//`**：注释和收尾括号同一行时整个文件解析失败，文档写明支持块注释（`Dependence/common/json.cpp:284-333`）。
-
-### Basic 的生成内容
-
 - [ ] **"保证至少一个超市"占的地和文档说的不一样，还可能失效**：代码以为拿到的是整块空地，实际是最小尺寸居中，超市落在街边正中、只有最小尺寸；占到的尺寸正好压在判断阈值上，浮点差一点这栋就变成路边摊，后面没有别的低密度商业地块时全城没有超市且不报错（`Basic/map/building_commerce_low.cpp:86-100、:149-168`）。
 - [ ] **小的**：农场、牧场小屋靠东角时小屋周围的树种到地块西边(`building_yard.cpp:74、:182`)；快递柜、垃圾站、自行车架、立牌没摆下也被记成已摆过(`building_yard.cpp:217-254`)；小绿地的树比设定密(9 种树各至少一棵，`green_park.cpp:37`)。
-
-### 存疑(有一步没确认，修之前先验证)
-
 - [ ] **跨 DLL 分配**：mod 对 Core 持有的 `Road` 调非虚的 `GetPoint`/`CalcDistance`，首次调用会在 mod 的堆上建弧长缓存，由 Core 释放；现在大概率被 Core 提前算过所以没触发。把路交给 mod 之前统一把缓存算好就稳了（`Basic/traffic/station_bus.cpp:50-143`、`Basic/map/roadnet_file.cpp:580`、`Dependence/map/geometry.cpp:179-196`）。
 - [ ] **`Node` 的全局 id 被寻路大量消耗**：每次取点都构造一个带 id 的临时节点，粗估每游戏日百万到千万级，计数随存档累加，长存档会逼近 int 上限；回绕后新旧节点可能撞 id。和 `OPTIMIZATION.md` 的 X2 是同一个计数器（`Dependence/map/geometry.cpp:13-18、:231-282`）。
 - [ ] **地图**：小路接入顺序依赖对象的堆地址，存档字节可能每次运行不同(`Core/map/map.cpp:1729-1786`)；可建设标记只在地形阶段算一次，路和铁轨贴合改了地形后不重算(`map.cpp:169-187`)；多车道路旁有建筑接入时内侧车道的边可能从车行图消失(`map.cpp:2412`)；拆楼时每栋泄漏一条反向车行边(`map.cpp:3579`)；既转弯又有坡的路上单侧开口那一节可能有小高差(`ForeverRoadnetFrameworkComponent.cpp:611`)。
 - [ ] **大楼边缘没有碰撞和房间检测**：近处细节和家具碰撞按"到楼中心的距离"判，边长约 120 米以上的楼站在角落时家具没有碰撞，更大的楼里可能没有房间检测盒。没确认现有地图里最大的楼体有多大（`Forever/Element/BuildingElement.cpp:1362-1370`）。
 - [ ] **跳时间**：跳时间进行中可以打开暂停界面并存档，读回来在途的人和车可能丢(`ForeverSaveSubsystem.cpp:115`)；跳时间收尾回调里再开一次跳时间会被后面的收尾冲掉(`ForeverFrameworkActor.cpp:1789-1803`)；跳时间期间兜底瞬移的车不清跳时间腿(`ForeverTrafficFrameworkComponent.cpp:2512-2559`)。
 - [ ] **载具**：玩家开过线路车后放手，线路控制器沿过期路径继续开(`VehicleCommandController.cpp:877、:1095`)；导航交接的失败路径不回滚，车位已放掉但车没动(`ForeverTrafficFrameworkComponent.cpp:2843-2864`)。
+- [ ] **资产挂载**：、打包版蓝图接口版本不符时被拒绝只写日志，表现是"东西都在但看不见"；编辑器里直接 PIE 进关卡不挂载。
 - [ ] **其它**：手机里打开过的 mod app 可能没在卸载 mod dll 之前销毁(两份报告对控件销毁先后的判断相反，`ForeverFrameworkActor.cpp:164-197`、`PhoneWidget.cpp:31`)；扔过一次的物品此后轻碰也会打碎窗(`AssetElement.cpp:232-247`)；站在轿厢门槛上乘电梯，门口脚本的楼层不更新(`BuildingElement.cpp:1034-1081`)；`room_flat` 的家具布局不看障碍区(`Basic/map/room_flat.cpp:92`)；高密度办公塔楼在窄长地块上核心筒和车道会重叠(`Basic/map/building_office_high.cpp:146`)；设置界面改键后 Esc 可能失灵(`SettingsWidget.cpp:157-258`)；脚本在 `citizen_decease` 里把玩家同步复活了仍进入死亡流程(`ForeverDeathFrameworkComponent.cpp:39`)；头像加载失败的记录跨局保留(`ForeverAvatarSubsystem.cpp:51-133`)。
+
+## 安全
+
+- [ ] **原生 mod DLL 签名认证**（2026-11-28 讨论定的路线）：原生 DLL 一旦加载就有和游戏进程相同的权限（写满硬盘、读写任意文件、联网），在进程内做导入表扫描或 API hook 都能被绕过，所以靠"签名 + 审核 + 用户知情"兜底，不做沙盒。
+  - 自建签名：Ed25519 之类的密钥对签 DLL 的 SHA-256（多个 DLL 和配套文件合成一份 manifest 整体签），公钥编进主程序；签名格式预留 key id，以后能换密钥。不用 Authenticode。先只由官方签（审过源码才签），以后需要再考虑给可信作者发子证书。签名工具放 `Tools/` 下。
+  - 校验必须在 `LoadLibrary` 之前（加载时 `DllMain` 就执行了）：两处加载点 [config.cpp:368](Forever_UE/Source/Core/common/config.cpp:368)、[loader.cpp:22](Forever_UE/Source/Core/common/loader.cpp:22)；可以参考 `ProbeModDll` 只读文件不执行代码的做法（[mod.cpp:374](Forever_UE/Source/Dependence/common/mod.cpp:374)）。哈希和加载要针对同一份内容，避免校验完、加载前文件被换（拷到临时目录再加载，或加载期间独占打开）。
+  - 未签名的不一律拒绝（mod 作者要开发调试）：首次加载弹窗直白提示"含未认证的原生代码，可访问你电脑上的任何文件"，用户确认后记住哈希，DLL 变了要重新确认；另加开发者模式开关。
+  - 吊销：启动时联网拉黑名单（哈希/签名 id），离线用上次缓存；可以晚于签名本身做。
+  - 分层原则：`.script`/layout/资产是数据，本身安全，不需要签名；能力尽量往 Change/Event 里补，减少必须写 DLL 的 mod。
+- [ ] **mod 作者的 SDK 包**：给仓库外的 mod 作者编译和自测用的包还没有打包脚本。现在所有 mod 都在仓库里，`.vcxproj` 用相对路径直接引用 `Forever_UE/Source/Dependence` 和 `Forever_UE/x64/<Config>`。要做的是一个脚本(如 `sdk.bat`)收集 Dependence 头文件、`Dependence.lib`、`ModTest.exe`、`Basic.dll`/`Empty.dll`(给 `--with` 解析引用)，附一个从 Empty 改的模板 `.vcxproj`(路径相对 SDK 目录)和说明(RuntimeLibrary 必须 `/MD`、三个导出函数)。开放第三方 mod、和签名认证一起做（`ModTest.md`、`Forever_Mod/README.md`）。
+- [ ] **资源打包**：脚本、mod 图片、对话语音和音乐这些从 `resource_paths` 读的原始文件，现在靠 `pak.bat` 把 `Resource/` 做成 junction 指回开发目录才能读到，正式分发时要 stage 进包（`config.md`、`ForeverVoiceSubsystem.md`）。
+- [ ] **资产目录没分"主程序兜底用的"和"Basic 的内容**：`Forever_UE/Resource/Story/` 混放了主程序公共脚本(`citizen_common`、`organization_trucks`、`vehicle_basic`、电梯的两个脚本)和 Basic 各 mod 的脚本，图片却在 `Resource/Mod/Basic/`。默认楼梯、坡道、轿厢和几个母材质既被主程序 C++ 引用、又和 Basic 的建筑/门/窗/家具放在同一批目录里，不能整个目录搬走。Sample 的教堂和摩天轮现在还直接引用 `/Game/Asset/Building/Material/Flagstone`。
+
+## 文档
+
+2026-12-23 review 顺带记下的文档和代码不匹配的地方，按目录合并。改的时候按 `CONVENTIONS.md`"文档只写现在是什么样"。
+
+- [ ] **会误导 mod 作者的(优先)**：`Dependence/map/feature.h:134` 写窗网格"+Y 是室外"，实际 -Y；`roadnet_mod.h:85` 等三处写预设"id 以 zone_ 开头是园区"，实际问工厂(还违反"id 格式任意")；`feature.md`、`zone_mod.h:23`、`building_mod.md:18`、`door_style.md`、`DoorAnimInstance.md` 还把门写成网格或骨骼网格加动画类，现在只有蓝图路径；`feature.md:79` 说树只能是静态网格；约 18 个头文件里 `GetDisplay` 的注释"目前只有党派用到…见 TODO.md"(载具、物品、app 已在用)；`terrain_file` 的文档说其它地形只作用在没占用的格子上(实际海会覆盖)；`terrain_mod.md` 的优先级数字；`change.md:186` 的时刻例子照抄会被当成减法；`expression.md` 说数组里的负号可用、读写共用寻址；`weapon_mod.md` 的三处；`room_mod.h:98`"每隔几十帧问一次"。
+- [ ] **Dependence/Core 公共层**：`save.md/.h`(id 可能重名、dll 常驻)、`config.h:34`/`config.md:128`(模板不去重)、`step.md:4`、`class.md:10`、`registry.md`("23 个 concept")、`mod.md:43、:57`(Test 已改名 Sample)、`json.md:13`、`Core/README.md`、`script.md`(按日期追加的流水、"20 个 Factory")、`story.md`、`script_mod.md:45`、`change.md:7`("57 种"现在 60 种)。
+- [ ] **Core 地图和交通**：`map.md:7、:14、:58、:71`、`map.h:42、:636`、`room.md:15`(门牌格式)、`building.md:37、:140`、`zone.md:84`、`roadnet.md:8、:51-64`(保留了整段旧方案)、`cabin.md`、`green.h:75`、`vegetation.md:5`、`traffic.md:16、:95、:142、:151`、`route.md:36、:89`、`rail.md:36`、`vehicle.h:80`。
+- [ ] **Core 人口、社会、玩家、政治**：`citizen.h:350`、`citizen.md:77`、`market.md:7`(价格系数的范围和回落，代码没有)、`economy.md:14`、`society.md:155`、`household.md`、`organization.md`、`populace.md:37`、`scheduler.md:252`、`product.md`、`player.md`(生命值一节等)、`weapon.md`、`sms.md`、`phone.md`、`polit.md`("月末选举"实际是月初)、`weather.h:51`、`wind.h:28`(间隔数字)、`weather.md`("现实 24 分钟一天"实际 144 秒)。
+- [ ] **UE 框架和 mod 子系统**：`ForeverFrameworkActor.h:66、:184`/`.md`("7 个顶层域""13 个域组件""mod dll 常驻不卸载"、生成阶段数)、`ForeverFrameworkComponent.md`、`ForeverMemoryReport.md`(整节过时)、`ForeverStoryFrameworkComponent.md`"生命周期"、`ForeverChangeLibrary.md`、`ForeverSaveSubsystem.md`、`CoreGuard.md`。
+- [ ] **UE 交通和市民**：`ForeverTrafficFrameworkComponent.md`("脱困补充"功能走不到、空的小节)、`.h:196、:394`、`VehicleCommandController.md`、`BoatElement.md`(推进参数默认值)、`PlaneWheel.md`、`VehicleWheelFront.md`、`ParkedVehicleProxy.md`("人走不进去"，实际替身不挡人)、`VehicleElement.md`、`ForeverPopulaceFrameworkComponent.md`"跳时间"、`ForeverCharacter.md`、`ForeverWeaponComponent.md`、`ForeverWeaponVisualComponent.md`、`ForeverHUD.md`、`ForeverExplosionEffect.md`、`ForeverDamage.md`、`CitizenElement.md`、`ForeverAvatarSubsystem.md`。
+- [ ] **UE 地图和环境**：`ForeverTerrainFrameworkComponent.md:96、:135`、`TerrainMaterialBuilder.h:13`(且没有配对 `.md`)、`ForeverRoadnetFrameworkComponent.md:7、:83、:102、:130`、`ForeverZoneFrameworkComponent.h:40`/`.md:59`、`ForeverVegetationFrameworkComponent.md:52`、`ForeverLampFrameworkComponent.md:13`、`LampElement.md:14`、`ForeverMusicFrameworkComponent.md:14`、`ForeverBuildingFrameworkComponent.md`(多处旧做法)、`BuildingElement.md`、`FurnitureCollision.md`、`ForeverAssetFrameworkComponent.md`、`AssetElement.md:10`、`ForeverSkyFrameworkComponent.md:10、:91、:108`、`ForeverWaterFrameworkComponent.cpp:284`、`ForeverWeatherFrameworkComponent.h:417`。
+- [ ] **UE 界面**：`InventoryWidget.h`("B 键可关")、`SettingsWidget.h`(脚本名)、`ForeverPlayerController.md`(已删的 `KeyBindings.ini`)、`.h:48`、`ThrowListButtonWidget.md`、`SectionSpeakingWidget.md`、`InventoryTransfer.md`、`PuzzleWidget.md`。
+- [ ] **Basic**：建筑 md 的通用段落是整段复制的、多处过时("办公区保持空地""三个 zone""注册七个类型")；`building_ranch.md`、`building_farm.md`、`building_burger_factory.h:7`、`building_airport.md`、`building_port.md`、`building_commerce_low.md`、`green_park.md`、`component_*.md`、`basic.md:34`；10 个 `room_*.md` 带同一段无关样板，`room_furnish.md`、`room_flat.md`、`room_train_station.md`；`roadnet_checkboard.md`、`roadnet_jing.md`；`terrain_mountain.md`、`terrain_ocean.md` 各有约 40 行河流内容；`service_food.md`、`service_video.md`、`manufacture_farm.md`、`job_video_maker.md`、`job_stall_keeper.md`、`organization_common.md`、`organization_farm.md`("派员工开卡车"实际没车)；`vehicle_train.md:18`、`vehicle_plane.md`、`vehicle_bus.md`(下车点数值)、`station_bus.md`、`station_air.md`、`route_bus.cpp:47`(速度校准按"1 真实秒=120 游戏秒"，默认是 600)；`weapon_*.md`、`asset_*.md`("共 14 个"、Cube 占位)；两党的 `.h/.md` 立场描述。
+- [ ] **mod 文档缺的约定**：材质的逐实例数据位、渐变占用的数据位、骨骼和插槽命名、窗的朝向要写进 `Forever_Mod/README.md` 和对应的 `*_mod.md`。比如道路单元、建筑等以重复cube拼成的ISM的材质里是有逐实例的数据的，用于纹理对齐cube。
+
 
 ## 设计
 
@@ -302,71 +344,3 @@
 - 逐实例数据位：外墙对齐贴图读 5 个数(`M_Building`)、窗玻璃读第 5、6 位(`M_WindowGlass`)、灯罩读第 0 位(`M_RoomLamp`)、路面读 6 个数(`M_RoadUnit`)、渐变占用自定义图元数据第 0、1 位；mod 的材质想要这些效果必须从主工程的母材质派生或照同样的数据位自己做，这些约定只写在主程序文档和工具 README 里，mod 文档里没有。
 - 地面高度 20 厘米(假定人行道高 20 厘米)、地面材质参数名 `Frame`；风的参数集 `MPC_Wind` 要硬引用主工程资产。
 - 手机画布字体写死 `Microsoft YaHei`。
-
-## 内容搬到 mod 的阻碍
-
-按"把 Basic 的某个 mod 连同资产、脚本整体搬到 `Forever_Mod/Sample`，游戏还能不能照常工作"评估的结果(2026-12-23)。
-
-**总的结论**：24 个 concept 的 C++ 都只依赖 Dependence，Core 和 UE 不认任何具体 id，资产路径都是 mod 给的字符串(`/Sample/...` 和 `/Game/...` 走同一条加载路径)，楼层模板和脚本走所有 `resource_paths`，所以**代码层面都能搬**。阻碍集中在下面几类。Sample 目前只有 asset、building、component、room、scheduler、script、vehicle、weapon 八个 concept 的例子，地形、路网、园区、绿化、站点、线路、组织、岗位、服务、产品、仓库、工坊、取名、党派没有被外部 mod 实际验证过(Tutorial 有地形、路网、app，Wxdj 有小游戏)。
-
-| concept | 结论 | 主要阻碍 |
-|---|---|---|
-| terrain | 能搬 | 全图最多 8 种；默认地形 plain 留在主程序；程序化路网和河只认 Basic 的地形 id；`.terrain` 文件只能用 `--path` 给绝对路径，不走 `resource_paths` |
-| roadnet | 代码能搬，内容有阻碍 | `roadnet_file` 的车道资产写死在 `/Game/Asset/Roadnet/Unit/Mesh/`，树和灯的 tag 对应表写在 C++ 里；`.roadnet` 不走 `resource_paths`；路口面沥青、隧道墙、红绿灯外观换不了；路口缩进等几何要自己抄；路面材质要在插件里另放一份 `M_RoadUnit` |
-| zone、green、component | 能搬 | 园区没有按权重生成和路灯入口；绿化多边形只能由路网 mod 给 |
-| building | 功能上都能搬 | 共用库(配色、门窗登记、室外布置、家具布局器)在 Basic 内部；室外布置只认编进 dll 的模板表；材质的逐实例数据约定没写进 mod 文档；外壳只能是盒子；分区固定枚举 |
-| room | 能搬 | 家具布局库和尺寸表是 Basic 私有，外部房间想摆家具要自己写坐标(Sample 的教堂房间没摆家具，这条路没被验证过)；窗的样式只能由建筑 mod 给 |
-| vehicle | 轮式车能搬，飞机和船有阻碍 | 飞机、船的行为本体是主程序的专用类，新的运动方式只能纯蓝图实现；AI 驾驶参数不由载具声明；多节车厢的车厢不能用蓝图；公共脚本 `vehicle_basic.script` 在主程序 |
-| station、route | 能搬，要成组搬 | 火车站和机场只能挂在建筑上，楼、站点、线路、载具互相按 id 引用；新的交通方式(缆车、地铁)卡在：线路只有两种且必须成环、非路网线路一律按火车排队、姿态只有偏航和俯仰、速度和停站时间全线一个值、车辆数只在开局定、站点必须在楼里或路边 |
-| organization、job、service、product、storage、manufacture | 能搬 | 房间 tag 和仓库分类是裸字符串约定、没有集中清单；组织必须带一个脚本(哪怕是空的)才算卖家 |
-| scheduler | 能搬，外观有阻碍 | 头像 PNG 只能从主程序 `Resource/Avatars` 选；身体骨架必须和默认人物一致，不能带自己的动画蓝图 |
-| name、party | 能搬 | 党派只能对 9 项政策提主张 |
-| asset | 能搬 | 实体类固定(触发盒、流式距离写死)，mod 给的 Actor 蓝图只当外观 |
-| weapon | 能搬(Sample 火箭筒是先例) | 开火方式三选一；没有持枪动画接口；基础挂点在 Core |
-| app、puzzle | 能搬 | 只能用 CPU 画布、收不到文字输入；app 状态不进存档(`AppMod::SaveState` 没有调用方)；没有图标和角标接口 |
-| script | 能搬 | 脚本词汇表封闭(见设计一节)；脚本文件名和里程碑名全局平铺，两个 mod 重名会互相覆盖 |
-
-**共同的阻碍**
-
-- [ ] **脚本和资源的位置**：`Forever_UE/Resource/Story/` 混放了主程序公共脚本(`citizen_common`、`organization_trucks`、`vehicle_basic`、电梯的两个脚本)和 Basic 各 mod 的脚本，图片却在 `Resource/Mod/Basic/`。Basic 的脚本挪到 `Resource/Mod/Basic/` 之后，"搬走一个 mod 要带哪些文件"才一目了然；公共脚本要在文档里列明。
-- [ ] **资产目录没分"主程序兜底用的"和"Basic 的内容"**：默认楼梯、坡道、轿厢和几个母材质既被主程序 C++ 引用、又和 Basic 的建筑/门/窗/家具放在同一批目录里，不能整个目录搬走。Sample 的教堂和摩天轮现在还直接引用 `/Game/Asset/Building/Material/Flagstone`。
-- [ ] **制作工具只认主工程路径**：`Tools/Internal/Building` 的 `tag_layouts.py`、`yard_paths.py`、`import_building.py`，`Villa/make_villa_rooms.py`，`Furniture/import_furniture.py`，`Props/make_door_actors.py`，`make_effect_blueprints.py`，MapEmbed(以 Basic 源文件为模板)都写死了输入输出；`Props` 的 `import_props.py`/`import_rigs.py` 已支持 `PROPS_PROJECT=sample`，可以当样板。地图编辑器内置地形列表写死五种。
-- [ ] **mod 的 UE 内容怎么被找到**：从 `resource_paths` 扫 `.uplugin`/`.pak`，不是 `dll_paths`，只把目录加进 dll 路径时模型蓝图全没有且没有提示；打包版蓝图接口版本不符时被拒绝只写日志，表现是"东西都在但看不见"；编辑器里直接 PIE 进关卡不挂载。
-- [ ] **mod 文档缺的约定**：材质的逐实例数据位、渐变占用的数据位、骨骼和插槽命名、窗的朝向(见上一节第五类)要写进 `Forever_Mod/README.md` 和对应的 `*_mod.md`。
-
-**mod 还缺的能力**
-
-- [ ] **播放视频**：弹出一个 UI 播放视频(播放/暂停/跳过、播完自动关)。脚本用 change(新 ChangeKind) 触发，mod 和脚本也能用 Post 请求(RequestHandle，类型两个词，进 `Core/common/implement.md` 总表)触发和查询状态，做法参照音乐的 `music` change 和 `music track` 请求；视频来源规则同音乐/对话语音(/开头是 UE 资产，否则从 resource_paths 读文件)，播完/被跳过要发事件给脚本（`Core/player/music.md`、`ForeverMusicFrameworkComponent.md`、`Dependence/story/change.md`）。
-- [ ] **mod 声明水体(泳池等)**：现在 mod 只能继承水面材质(`MI_WaterSurface` 的子实例)做出看起来像水的网格，那里不能游泳、没有水下画面：游泳/浮力(`ForeverWater::QuerySurface`)和水下后处理只认地图地形格上的水。要给 mod 一个接口声明一块水体(位置、范围、水位、材质、光学参数)，并让查询和后处理按相机/角色所在的水体取参数；要改 Dependence（`Source/Forever/Water/WaterWave.md`、`ForeverWaterFrameworkComponent.md`"已知限制"、`Tools/Internal/WaterMaterial/README.md`"mod 用这套水"）。
-- [ ] **mod 自定义红绿灯**：红绿灯的模型和灯色现在写死在主程序里(`ATrafficLightElement` 构造函数直接加载 `Asset/Roadnet/Traffic` 下的灯架和红黄绿三片灯罩，一个路口一个)，路网 mod 只能决定路口有没有信号灯，换不了外观，是场景里少数 mod 完全改不了样子的东西。要做成和路灯、门一样：路网 mod 给一个蓝图路径，蓝图必须继承 `ATrafficLightElement`(显示距离已经在父类 `ASceneElement` 上，2026-12-22)，灯色怎么亮由蓝图响应主程序推过来的信号状态；路径留空用现在的默认灯（`Forever/Element/TrafficLightElement.md`、`Forever/Framework/ForeverTrafficLightFrameworkComponent.md`、`Dependence/map/roadnet_mod.md`）。
-- [ ] **script concept 支持每帧 tick**：让 mod 能做出实时效果。现在 `ScriptMod` 只有 `WrapScript` 一个钩子——脚本匹配到事件、取出一批动作之后才调到 mod，mod 只能改写这批动作；脚本本身完全是事件驱动的，最细的时间粒度是计时器，mod 的 C++ 没有任何"每帧被调一次"的入口，做不了随时间连续变化的东西(跟随、渐变、按帧推进的状态机)。要做：给 `ScriptMod` 加一个每帧调用的虚函数(带帧时间和请求对象)，mod 在里面产出 Change，由主程序照常执行。做的时候要定：①只对声明了要 tick 的脚本调用(全城约 2 万个脚本实例不能每帧都问一遍)；②每帧的耗时预算；③tick 里发的 Change 和帧率有关，改模拟状态的会破坏同种子可复现，要么只允许表现类的 Change，要么明确这部分不保证可复现；④暂停和跳时间期间调不调、帧时间怎么给；⑤这是给基类加新虚函数，要改 Dependence 并升版本号（`Dependence/story/script_mod.md`、`Core/story/script.md`、`ForeverStoryFrameworkComponent.md`）。
-- [ ] **脚本语言**：表达式加函数调用(`min/max/floor/round/abs`、`len`、补零格式化、`random(a,b)`、字符串包含，现在岗位脚本靠 `/ 60 + ":" + % 60` 拼时刻)；可重复的计时器(`repeat`/`interval`，现在每个岗位脚本都要在 `time_up` 里重建同名计时器)；条件分支(`if/else` 块或一组 Change 共用一个 condition)；`create_timer` 的归属类别补上组织/岗位/资产，`add_option` 支持建筑/房间/园区；`record_object` 加筛选(楼层、空房、没有剧情角色)；`spawn_actor` 返回句柄并配 `destroy_actor`；市民 Actor 调 `ApplyChange` 带 `$$self`；蓝图函数库暴露"读脚本变量"(`EvaluateAs` 已实现只给 `UModWidget` 用)；`open_widget` 传参数和"打开时暂停世界"；ModTest 加一个只载入并校验 `.script` 的模式；任务日志(里程碑的 `visible/goal/description` 现在只在暂停面板列出来)（`Dependence/story/expression.md`、`change.md`、`Core/story/story.md`）。
-- [ ] **请求(RequestHandle)**：没有政治域的请求(谁执政、政策值、党首、权力，脚本/app/界面都读不到)，没有查询当前天气和风的请求，`story`/`traffic` 两个域也还没有任何请求（`Core/common/implement.md`）。
-- [ ] **mod 面板**：被拒绝挂载的 mod pak、版本不一致或加载失败的 dll 在面板上标出来并写原因(数据已有：`GetRejectedPaks`、`Config::GetIncompatibleMods`)；mod 声明参数表(名字、类型、默认值、范围、说明)，面板按表生成控件，写错参数名时警告；mod 列表显示给人看的名字和说明（`ModPanelWidget.md`、`Dependence/common/mod.md`）。
-
-**主程序里其实属于"内容"、可以考虑挪进 mod 的**：默认人物和动画蓝图、默认头像和头像池、短信和导航两个内置 app、9 项政策和权力、天气种类和外观、红绿灯、默认地形 plain、路口沥青、隧道墙、碎窗资产、水的外观、"铁路调度"短信、电梯的两个脚本、rail 的车宽和手感常量、红绿灯时长。
-
-## 文档和代码不一致
-
-2026-12-23 review 顺带记下的，按目录合并。改的时候按 `CONVENTIONS.md`"文档只写现在是什么样"。
-
-- [ ] **会误导 mod 作者的(优先)**：`Dependence/map/feature.h:134` 写窗网格"+Y 是室外"，实际 -Y；`roadnet_mod.h:85` 等三处写预设"id 以 zone_ 开头是园区"，实际问工厂(还违反"id 格式任意")；`feature.md`、`zone_mod.h:23`、`building_mod.md:18`、`door_style.md`、`DoorAnimInstance.md` 还把门写成网格或骨骼网格加动画类，现在只有蓝图路径；`feature.md:79` 说树只能是静态网格；约 18 个头文件里 `GetDisplay` 的注释"目前只有党派用到…见 TODO.md"(载具、物品、app 已在用)；`terrain_file` 的文档说其它地形只作用在没占用的格子上(实际海会覆盖)；`terrain_mod.md` 的优先级数字；`change.md:186` 的时刻例子照抄会被当成减法；`expression.md` 说数组里的负号可用、读写共用寻址；`weapon_mod.md` 的三处；`room_mod.h:98`"每隔几十帧问一次"。
-- [ ] **Dependence/Core 公共层**：`save.md/.h`(id 可能重名、dll 常驻)、`config.h:34`/`config.md:128`(模板不去重)、`step.md:4`、`class.md:10`、`registry.md`("23 个 concept")、`mod.md:43、:57`(Test 已改名 Sample)、`json.md:13`、`Core/README.md`、`script.md`(按日期追加的流水、"20 个 Factory")、`story.md`、`script_mod.md:45`、`change.md:7`("57 种"现在 60 种)。
-- [ ] **Core 地图和交通**：`map.md:7、:14、:58、:71`、`map.h:42、:636`、`room.md:15`(门牌格式)、`building.md:37、:140`、`zone.md:84`、`roadnet.md:8、:51-64`(保留了整段旧方案)、`cabin.md`、`green.h:75`、`vegetation.md:5`、`traffic.md:16、:95、:142、:151`、`route.md:36、:89`、`rail.md:36`、`vehicle.h:80`。
-- [ ] **Core 人口、社会、玩家、政治**：`citizen.h:350`、`citizen.md:77`、`market.md:7`(价格系数的范围和回落，代码没有)、`economy.md:14`、`society.md:155`、`household.md`、`organization.md`、`populace.md:37`、`scheduler.md:252`、`product.md`、`player.md`(生命值一节等)、`weapon.md`、`sms.md`、`phone.md`、`polit.md`("月末选举"实际是月初)、`weather.h:51`、`wind.h:28`(间隔数字)、`weather.md`("现实 24 分钟一天"实际 144 秒)。
-- [ ] **UE 框架和 mod 子系统**：`ForeverFrameworkActor.h:66、:184`/`.md`("7 个顶层域""13 个域组件""mod dll 常驻不卸载"、生成阶段数)、`ForeverFrameworkComponent.md`、`ForeverMemoryReport.md`(整节过时)、`ForeverStoryFrameworkComponent.md`"生命周期"、`ForeverChangeLibrary.md`、`ForeverSaveSubsystem.md`、`CoreGuard.md`。
-- [ ] **UE 交通和市民**：`ForeverTrafficFrameworkComponent.md`("脱困补充"功能走不到、空的小节)、`.h:196、:394`、`VehicleCommandController.md`、`BoatElement.md`(推进参数默认值)、`PlaneWheel.md`、`VehicleWheelFront.md`、`ParkedVehicleProxy.md`("人走不进去"，实际替身不挡人)、`VehicleElement.md`、`ForeverPopulaceFrameworkComponent.md`"跳时间"、`ForeverCharacter.md`、`ForeverWeaponComponent.md`、`ForeverWeaponVisualComponent.md`、`ForeverHUD.md`、`ForeverExplosionEffect.md`、`ForeverDamage.md`、`CitizenElement.md`、`ForeverAvatarSubsystem.md`。
-- [ ] **UE 地图和环境**：`ForeverTerrainFrameworkComponent.md:96、:135`、`TerrainMaterialBuilder.h:13`(且没有配对 `.md`)、`ForeverRoadnetFrameworkComponent.md:7、:83、:102、:130`、`ForeverZoneFrameworkComponent.h:40`/`.md:59`、`ForeverVegetationFrameworkComponent.md:52`、`ForeverLampFrameworkComponent.md:13`、`LampElement.md:14`、`ForeverMusicFrameworkComponent.md:14`、`ForeverBuildingFrameworkComponent.md`(多处旧做法)、`BuildingElement.md`、`FurnitureCollision.md`、`ForeverAssetFrameworkComponent.md`、`AssetElement.md:10`、`ForeverSkyFrameworkComponent.md:10、:91、:108`、`ForeverWaterFrameworkComponent.cpp:284`、`ForeverWeatherFrameworkComponent.h:417`。
-- [ ] **UE 界面**：`InventoryWidget.h`("B 键可关")、`SettingsWidget.h`(脚本名)、`ForeverPlayerController.md`(已删的 `KeyBindings.ini`)、`.h:48`、`ThrowListButtonWidget.md`、`SectionSpeakingWidget.md`、`InventoryTransfer.md`、`PuzzleWidget.md`。
-- [ ] **Basic**：建筑 md 的通用段落是整段复制的、多处过时("办公区保持空地""三个 zone""注册七个类型")；`building_ranch.md`、`building_farm.md`、`building_burger_factory.h:7`、`building_airport.md`、`building_port.md`、`building_commerce_low.md`、`green_park.md`、`component_*.md`、`basic.md:34`；10 个 `room_*.md` 带同一段无关样板，`room_furnish.md`、`room_flat.md`、`room_train_station.md`；`roadnet_checkboard.md`、`roadnet_jing.md`；`terrain_mountain.md`、`terrain_ocean.md` 各有约 40 行河流内容；`service_food.md`、`service_video.md`、`manufacture_farm.md`、`job_video_maker.md`、`job_stall_keeper.md`、`organization_common.md`、`organization_farm.md`("派员工开卡车"实际没车)；`vehicle_train.md:18`、`vehicle_plane.md`、`vehicle_bus.md`(下车点数值)、`station_bus.md`、`station_air.md`、`route_bus.cpp:47`(速度校准按"1 真实秒=120 游戏秒"，默认是 600)；`weapon_*.md`、`asset_*.md`("共 14 个"、Cube 占位)；两党的 `.h/.md` 立场描述。
-
-## 安全
-
-- [ ] **原生 mod DLL 签名认证**（2026-11-28 讨论定的路线）：原生 DLL 一旦加载就有和游戏进程相同的权限（写满硬盘、读写任意文件、联网），在进程内做导入表扫描或 API hook 都能被绕过，所以靠"签名 + 审核 + 用户知情"兜底，不做沙盒。
-  - 自建签名：Ed25519 之类的密钥对签 DLL 的 SHA-256（多个 DLL 和配套文件合成一份 manifest 整体签），公钥编进主程序；签名格式预留 key id，以后能换密钥。不用 Authenticode。先只由官方签（审过源码才签），以后需要再考虑给可信作者发子证书。签名工具放 `Tools/` 下。
-  - 校验必须在 `LoadLibrary` 之前（加载时 `DllMain` 就执行了）：两处加载点 [config.cpp:368](Forever_UE/Source/Core/common/config.cpp:368)、[loader.cpp:22](Forever_UE/Source/Core/common/loader.cpp:22)；可以参考 `ProbeModDll` 只读文件不执行代码的做法（[mod.cpp:374](Forever_UE/Source/Dependence/common/mod.cpp:374)）。哈希和加载要针对同一份内容，避免校验完、加载前文件被换（拷到临时目录再加载，或加载期间独占打开）。
-  - 未签名的不一律拒绝（mod 作者要开发调试）：首次加载弹窗直白提示"含未认证的原生代码，可访问你电脑上的任何文件"，用户确认后记住哈希，DLL 变了要重新确认；另加开发者模式开关。
-  - 吊销：启动时联网拉黑名单（哈希/签名 id），离线用上次缓存；可以晚于签名本身做。
-  - 分层原则：`.script`/layout/资产是数据，本身安全，不需要签名；能力尽量往 Change/Event 里补，减少必须写 DLL 的 mod。
-- [ ] **mod 作者的 SDK 包**：给仓库外的 mod 作者编译和自测用的包还没有打包脚本。现在所有 mod 都在仓库里，`.vcxproj` 用相对路径直接引用 `Forever_UE/Source/Dependence` 和 `Forever_UE/x64/<Config>`。要做的是一个脚本(如 `sdk.bat`)收集 Dependence 头文件、`Dependence.lib`、`ModTest.exe`、`Basic.dll`/`Empty.dll`(给 `--with` 解析引用)，附一个从 Empty 改的模板 `.vcxproj`(路径相对 SDK 目录)和说明(RuntimeLibrary 必须 `/MD`、三个导出函数)。开放第三方 mod、和签名认证一起做（`ModTest.md`、`Forever_Mod/README.md`）。
-- [ ] **资源打包**：脚本、mod 图片、对话语音和音乐这些从 `resource_paths` 读的原始文件，现在靠 `pak.bat` 把 `Resource/` 做成 junction 指回开发目录才能读到，正式分发时要 stage 进包（`config.md`、`ForeverVoiceSubsystem.md`）。
