@@ -50,6 +50,10 @@ public:
 
 private:
 	void ComputeRecipe();
+	// 按实际要生产的批数计算净外部原料需求和产出总量（成品+副产品），供 StartProduce 在取整后核对与预扣。
+	// batches里为0/负的target不生产。
+	void ComputeBatchConsumption(const std::unordered_map<std::string, int>& batches,
+		std::unordered_map<std::string, float>& needs, float& outputAmount) const;
 
 	Industry* industry;
 	ManufactureFactory* factory;

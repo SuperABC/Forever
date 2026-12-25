@@ -12,6 +12,7 @@
 #include "UI/CanvasInputTranslation.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
+#include "Framework/ForeverUISubsystem.h"
 #include "common/implement.h"
 
 #undef UpdateResource
@@ -56,6 +57,8 @@ FIntPoint UPhoneWidget::ComputeCanvasSize() const {
 
 void UPhoneWidget::OpenPhone() {
 	CORE_GUARD_BEGIN("UPhoneWidget::OpenPhone")
+	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
+	if (ui && !ui->CanOpen(this)) return;
 	if (!phone) {
 		FIntPoint size = ComputeCanvasSize();
 		canvas.Init(size.X, size.Y);
@@ -64,11 +67,9 @@ void UPhoneWidget::OpenPhone() {
 	}
 
 	SetVisibility(ESlateVisibility::Visible);
-
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = true;
-		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
-		SetKeyboardFocus();
+	if (ui) {
+		ui->PushPanel(this, EForeverUIInputMode::UIOnly);
+		ui->BindPanelKeys(this, FName(TEXT("TogglePhone")), NAME_None, NAME_None, true, [this]() { ClosePhone(); });
 	}
 	CORE_GUARD_END
 }
@@ -78,9 +79,7 @@ void UPhoneWidget::ClosePhone() {
 	SetVisibility(ESlateVisibility::Collapsed);
 	for (bool& pressed : pressedInside) pressed = false; // 关着收不到抬起，下次打开不能凭空发一个
 
-	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
-	// 回复短信等触发的前台对话还在：把焦点还给对话，不然关掉手机后对话收不到输入、剧情卡住。
-	UForeverStoryFrameworkComponent::ReclaimDialogFocus(this);
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 
 	// 不delete phone/canvas——手机要跨越开关手机保持多任务状态(桌面/正在跑的App/最近任务
 	// 列表)，只有Widget自己被销毁(NativeDestruct)时才真正释放，见类注释第1点。
@@ -149,6 +148,9 @@ void UPhoneWidget::BlitCanvasToImage() {
 }
 
 FReply UPhoneWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) {
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		if (ui->HandleKeyDown(this, InKeyEvent.GetKey())) return FReply::Handled();
+	}
 	int32 code = CanvasInputTranslation::TranslateKey(InKeyEvent.GetKey());
 	if (code != 0) canvas.PushKey(code);
 	return FReply::Handled();

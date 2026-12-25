@@ -190,6 +190,55 @@ void Manufacture::WorkAccount() {
 	pendingProduction.clear();
 }
 
+void Manufacture::ComputeBatchConsumption(const unordered_map<string, int>& batches,
+	unordered_map<string, float>& needs, float& outputAmount) const {
+	needs.clear();
+	outputAmount = 0.f;
+	if (!mod || batches.empty()) return;
+
+	// targetTypes和ComputeRecipe一致：配置里出现过的target都算内部可展开的产品，
+	// 即使它当天被副产品完全抵消、activeN为0。
+	unordered_set<string> targetTypes;
+	for (const auto& [target, N] : mod->targets) targetTypes.insert(target);
+
+	unordered_map<string, float> rawIngredients;
+	unordered_map<string, float> producedByproducts;
+	function<void(const string&, float)> expand = [&](const string& productType, float absoluteQuantity) {
+		Product* p = industry->FindProduct(productType);
+		if (!p || p->GetBatchSize() <= 0.f) return;
+		float requiredBatches = absoluteQuantity / p->GetBatchSize();
+		for (const auto& [ingredient, ratePerBatch] : p->GetIngredients()) {
+			float need = ratePerBatch * requiredBatches;
+			if (targetTypes.count(ingredient)) {
+				expand(ingredient, need);
+			}
+			else {
+				rawIngredients[ingredient] += need;
+			}
+		}
+	};
+	for (const auto& [target, batchesCount] : batches) {
+		if (batchesCount <= 0) continue;
+		Product* p = industry->FindProduct(target);
+		if (!p || p->GetBatchSize() <= 0.f) continue;
+		float quantity = batchesCount * p->GetBatchSize();
+		outputAmount += quantity;
+		for (const auto& [bp, ratePerBatch] : p->GetByproducts()) {
+			float amount = ratePerBatch * batchesCount;
+			producedByproducts[bp] += amount;
+			outputAmount += amount;
+		}
+		expand(target, quantity);
+	}
+
+	// 和ComputeRecipe的Step4一致：副产品只抵消外部原料，不抵消内部target的展开量。
+	for (const auto& [ingredient, needed] : rawIngredients) {
+		float covered = producedByproducts.count(ingredient) ? producedByproducts.at(ingredient) : 0.f;
+		float actual = max(0.f, needed - covered);
+		if (actual > 0.f) needs[ingredient] = actual;
+	}
+}
+
 void Manufacture::StartProduce(float capacityRatio) {
 	if (targets.empty()) return;
 	if (!(capacityRatio > 0.f)) { // 今天不产(系数正好是0)
@@ -221,15 +270,56 @@ void Manufacture::StartProduce(float capacityRatio) {
 	float overallRatio = min(materialRatio, spaceRatio);
 
 	pendingProduction.clear();
+	unordered_map<string, int> actualBatchesByTarget;
+	vector<string> sortedTargets;
 	for (const auto& [target, activeN] : targets) {
+		sortedTargets.push_back(target);
+	}
+	sort(sortedTargets.begin(), sortedTargets.end());
+	for (const string& target : sortedTargets) {
+		int activeN = targets.at(target);
 		int actualBatches = static_cast<int>(floor(activeN * capacityRatio * overallRatio));
 		actualBatches = max(0, actualBatches);
-		if (actualBatches > 0) pendingProduction[target] = actualBatches;
+		if (actualBatches > 0) actualBatchesByTarget[target] = actualBatches;
 	}
 
-	// 按overallRatio预扣原料，让下一轮StartProduce()看到准确的当前存量。
-	for (const auto& [ingredient, standard] : ingredients) {
-		float consume = standard * capacityRatio * overallRatio;
+	// 连续比例只用来决定候选批数；原料是真正的整数批数生产，必须按这批实际能产出的
+	// 成品/副产品重新计算净外部需求。先按候选批数检查库存和产出空间，不够就按当前
+	// 完成比例从高到低减一批（同比例按target名），循环到可行；这避免一边按扁平的
+	// overallRatio扣原料、一边逐target向下取整导致扣多/扣少。
+	unordered_map<string, float> actualNeeds;
+	float actualOutputAmount = 0.f;
+	while (!actualBatchesByTarget.empty()) {
+		ComputeBatchConsumption(actualBatchesByTarget, actualNeeds, actualOutputAmount);
+		bool feasible = true;
+		for (const auto& [ingredient, need] : actualNeeds) {
+			if (need > inputCache->GetAmount(ingredient) + 1e-4f) {
+				feasible = false;
+				break;
+			}
+		}
+		if (actualOutputAmount > outputCache->GetSpace() + 1e-4f) feasible = false;
+		if (feasible) break;
+
+		string reduceTarget;
+		float bestFillRatio = -1.f;
+		for (const string& target : sortedTargets) {
+			auto it = actualBatchesByTarget.find(target);
+			if (it == actualBatchesByTarget.end() || it->second <= 0) continue;
+			float fillRatio = static_cast<float>(it->second) / static_cast<float>(targets.at(target));
+			if (reduceTarget.empty() || fillRatio > bestFillRatio + 1e-6f) {
+				reduceTarget = target;
+				bestFillRatio = fillRatio;
+			}
+		}
+		if (reduceTarget.empty()) break;
+		if (--actualBatchesByTarget[reduceTarget] <= 0) actualBatchesByTarget.erase(reduceTarget);
+	}
+
+	if (actualBatchesByTarget.empty()) actualNeeds.clear();
+	pendingProduction = actualBatchesByTarget;
+	// 预扣的是上面这组分批实际需要的净外部原料，WorkAccount会按同一组分批结算成品和副产品。
+	for (const auto& [ingredient, consume] : actualNeeds) {
 		if (consume > 0.f) inputCache->Output(ingredient, consume);
 	}
 }

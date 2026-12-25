@@ -10,6 +10,16 @@
 
 namespace {
 
+	struct RSource {
+		EInvZone zone = EInvZone::Container;
+		Asset* asset = nullptr;
+		Asset* parent = nullptr;
+	};
+	struct RDest {
+		EInvZone zone = EInvZone::Container;
+		Asset* container = nullptr;
+	};
+
 	// asset是不是container的祖先(或就是它)：把容器拖进自己/自己的后代会成环。
 	bool ContainsRecursive(const Asset* asset, const Asset* target) {
 		if (asset == target) return true;
@@ -19,31 +29,8 @@ namespace {
 		return false;
 	}
 
-	bool IsAtSource(Player* player, const FInvSource& source) {
-		Asset* asset = source.asset;
-		if (InventoryTransfer::IsSlot(source.zone)) {
-			return player->GetByPath(TCHAR_TO_UTF8(*InventoryTransfer::SlotPath(source.zone))) == asset;
-		}
-		if (source.parent) {
-			const auto& contents = source.parent->GetContents();
-			auto it = contents.find(asset->GetName());
-			return it != contents.end() && it->second == asset;
-		}
-		if (source.zone == EInvZone::Room) {
-			Room* room = player->GetCurrentRoom();
-			if (!room) return false;
-			auto it = room->GetAssets().find(asset->GetName());
-			return it != room->GetAssets().end() && it->second == asset;
-		}
-		if (source.zone == EInvZone::Nearby) {
-			auto it = player->GetWorldAssets().find(asset->GetName());
-			return it != player->GetWorldAssets().end() && it->second.asset == asset;
-		}
-		return false;
-	}
-
 	// 目标规则，见InventoryWidget.h/计划里的表。slotAsset的占用也在这里查。
-	bool CanPlace(Player* player, const FInvDest& dest, Asset* asset, FString& error) {
+	bool CanPlace(Player* player, const RDest& dest, Asset* asset, FString& error) {
 		switch (dest.zone) {
 		case EInvZone::LeftShoulder:
 		case EInvZone::RightShoulder:
@@ -74,11 +61,12 @@ namespace {
 	}
 
 	// 目标列表(容器内容/房间根/附近根)里同type且非容器的物品，用于合并堆叠。
-	Asset* FindMergeTarget(Player* player, const FInvDest& dest, Asset* asset) {
+	Asset* FindMergeTarget(Player* player, const RDest& dest, Asset* asset) {
 		if (asset->IsContainer() || InventoryTransfer::IsSlot(dest.zone)) return nullptr;
 
 		auto matches = [&](Asset* candidate) {
-			return candidate && candidate != asset && !candidate->IsContainer() && !candidate->IsFixture() && candidate->GetType() == asset->GetType();
+			return candidate && candidate != asset && candidate->GetCount() > 0 && !candidate->IsContainer()
+				&& !candidate->IsFixture() && candidate->GetType() == asset->GetType();
 		};
 		if (dest.container) {
 			for (const auto& [name, content] : dest.container->GetContents()) if (matches(content)) return content;
@@ -101,7 +89,7 @@ namespace {
 		return transform;
 	}
 
-	bool Place(Player* player, const FInvDest& dest, Asset* asset, FVector pawnLocation) {
+	bool Place(Player* player, const RDest& dest, Asset* asset, FVector pawnLocation) {
 		if (InventoryTransfer::IsSlot(dest.zone)) {
 			return player->AddByPath(TCHAR_TO_UTF8(*InventoryTransfer::SlotPath(dest.zone)), asset);
 		}
@@ -117,7 +105,7 @@ namespace {
 	}
 
 	// 把asset从源位置摘下来(不delete)。nearbyEntry用来在回滚时原样放回附近根。
-	bool Detach(Player* player, const FInvSource& source, Player::WorldAsset& nearbyEntry) {
+	bool Detach(Player* player, const RSource& source, Player::WorldAsset& nearbyEntry) {
 		Asset* asset = source.asset;
 		if (InventoryTransfer::IsSlot(source.zone)) {
 			return player->RemoveByPath(TCHAR_TO_UTF8(*InventoryTransfer::SlotPath(source.zone))) == asset;
@@ -137,7 +125,7 @@ namespace {
 	}
 
 	// 回滚：把整个摘下来的asset放回源位置。
-	void Reattach(Player* player, const FInvSource& source, const Player::WorldAsset& nearbyEntry) {
+	void Reattach(Player* player, const RSource& source, const Player::WorldAsset& nearbyEntry) {
 		Asset* asset = source.asset;
 		if (InventoryTransfer::IsSlot(source.zone)) {
 			player->AddByPath(TCHAR_TO_UTF8(*InventoryTransfer::SlotPath(source.zone)), asset);
@@ -153,7 +141,7 @@ namespace {
 	// get_asset/lose_asset事件：地面区(房间/附近)->身上区(肩/手/背/容器)是获得(成功或失败)，身上区->地面区是
 	// 失去(只会成功)，同类区之间不发。事件发给这件资产自己的脚本(sender传空)，容器会连里面的东西一起发，
 	// 并在左上角显示，见UForeverStoryFrameworkComponent::NotifyAssetEvent。
-	void NotifyTransfer(UForeverAssetFrameworkComponent* assetFramework, const FInvSource& source, const FInvDest& dest,
+	void NotifyTransfer(UForeverAssetFrameworkComponent* assetFramework, const RSource& source, const RDest& dest,
 		Asset* asset, bool bSuccess) {
 		AForeverFrameworkActor* framework = assetFramework ? Cast<AForeverFrameworkActor>(assetFramework->GetOwner()) : nullptr;
 		UForeverStoryFrameworkComponent* story = framework ? framework->GetStoryFramework() : nullptr;
@@ -181,12 +169,12 @@ namespace {
 	// 把武器asset拖到已有武器occupant的肩膀上：两把互换，肩上的武器放到asset原来的位置(同一个槽位/容器/房间/附近)。
 	// 摘下两件→校验occupant能不能放到asset的原位置→各自放好；任一步失败整体回滚。
 	bool SwapShoulderWeapon(Player* player, UForeverAssetFrameworkComponent* assetFramework, FVector pawnLocation,
-		const FInvSource& source, const FInvDest& dest, Asset* occupant, FString& OutError) {
+		const RSource& source, const RDest& dest, Asset* occupant, FString& OutError) {
 		Asset* asset = source.asset;
 		if (asset->GetCount() != 1 || occupant->GetCount() != 1) { OutError = TEXT("成堆的武器不能互换"); return false; }
 
-		const FInvDest sourceDest{ source.zone, source.parent };
-		const FInvSource occupantSource{ dest.zone, occupant, nullptr };
+		const RDest sourceDest{ source.zone, source.parent };
+		const RSource occupantSource{ dest.zone, occupant, nullptr };
 
 		Player::WorldAsset nearbyEntry;
 		if (!Detach(player, source, nearbyEntry)) { OutError = TEXT("无法取出物品"); return false; }
@@ -198,7 +186,7 @@ namespace {
 		}
 
 		auto rollback = [&](bool occupantPlaced) {
-			if (occupantPlaced) Detach(player, FInvSource{ source.zone, occupant, source.parent }, ignored);
+			if (occupantPlaced) Detach(player, RSource{ source.zone, occupant, source.parent }, ignored);
 			Reattach(player, occupantSource, ignored);
 			Reattach(player, source, nearbyEntry);
 		};
@@ -247,17 +235,85 @@ namespace InventoryTransfer {
 		}
 	}
 
+	Asset* FindLiveAsset(Player* player, const FString& name) {
+		if (!player || name.IsEmpty()) return nullptr;
+		const std::string nameUtf8 = TCHAR_TO_UTF8(*name);
+		Asset* found = player->FindAssetByName(nameUtf8);
+		if (found && found->GetCount() > 0) return found;
+		Room* room = player->GetCurrentRoom();
+		if (!room) return nullptr;
+		auto it = room->GetAssets().find(nameUtf8);
+		if (it != room->GetAssets().end() && it->second && it->second->GetCount() > 0) return it->second;
+		for (const auto& [rootName, root] : room->GetAssets()) {
+			if (!root) continue;
+			Asset* descendant = root->FindDescendant(nameUtf8);
+			if (descendant && descendant->GetCount() > 0) return descendant;
+		}
+		return nullptr;
+	}
+
+	bool ResolveSource(Player* player, const FInvSource& source, Asset*& outAsset, Asset*& outParent) {
+		outAsset = nullptr;
+		outParent = nullptr;
+		if (!player || source.assetName.IsEmpty()) return false;
+		const std::string assetName = TCHAR_TO_UTF8(*source.assetName);
+		if (IsSlot(source.zone)) {
+			outAsset = player->GetByPath(TCHAR_TO_UTF8(*SlotPath(source.zone)));
+			return outAsset && outAsset->GetName() == assetName && outAsset->GetCount() > 0;
+		}
+		if (!source.parentName.IsEmpty()) {
+			outParent = FindLiveAsset(player, source.parentName);
+			if (!outParent || !outParent->IsContainer()) return false;
+			auto it = outParent->GetContents().find(assetName);
+			if (it == outParent->GetContents().end() || !it->second || it->second->GetCount() <= 0) {
+				outAsset = nullptr;
+				outParent = nullptr;
+				return false;
+			}
+			outAsset = it->second;
+			return true;
+		}
+		if (source.zone == EInvZone::Room) {
+			Room* room = player->GetCurrentRoom();
+			if (!room) return false;
+			auto it = room->GetAssets().find(assetName);
+			if (it == room->GetAssets().end() || !it->second || it->second->GetCount() <= 0) return false;
+			outAsset = it->second;
+			return true;
+		}
+		if (source.zone == EInvZone::Nearby) {
+			auto it = player->GetWorldAssets().find(assetName);
+			if (it == player->GetWorldAssets().end() || !it->second.asset || it->second.asset->GetCount() <= 0) return false;
+			outAsset = it->second.asset;
+			return true;
+		}
+		return false;
+	}
+
 	bool Transfer(Player* player, UForeverAssetFrameworkComponent* assetFramework, FVector pawnLocation,
-		const FInvSource& source, const FInvDest& dest, bool all, FString& OutError) {
+		const FInvSource& inSource, const FInvDest& inDest, bool all, FString& OutError) {
 		OutError.Empty();
+		if (!player) return false;
+		RSource source;
+		source.zone = inSource.zone;
+		if (!ResolveSource(player, inSource, source.asset, source.parent)) {
+			OutError = TEXT("物品已不存在或已离开原位置");
+			return false;
+		}
 		Asset* asset = source.asset;
-		if (!player || !asset) return false;
+		RDest dest;
+		dest.zone = inDest.zone;
+		if (!inDest.containerName.IsEmpty()) {
+			dest.container = FindLiveAsset(player, inDest.containerName);
+			if (!dest.container || !dest.container->IsContainer()) {
+				OutError = TEXT("目标容器已不存在");
+				return false;
+			}
+		}
 		if (asset->IsFixture()) { OutError = TEXT("这件东西是固定的，拿不走"); return false; }
 
 		// 同一区域内拖拽视为无操作(同一个槽位、同一个列表/容器视图)。
 		if (source.zone == dest.zone && (IsSlot(source.zone) || source.parent == dest.container)) return false;
-
-		if (!IsAtSource(player, source)) { OutError = TEXT("物品已不在原位置"); return false; }
 
 		// 目标肩膀已有武器：互换而不是报"该位置已有物品"。
 		if (IsShoulder(dest.zone) && asset->IsWeapon()) {

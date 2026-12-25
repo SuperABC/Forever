@@ -27,12 +27,22 @@ namespace {
 
 TMap<FString, TArray<FString>> UForeverConfigBridgeSubsystem::ComputeRequiredModIds() const {
 	TMap<FString, TArray<FString>> required;
+	lastModRowsError.Reset();
 
 	// 全部Story screen脚本的mod_dependences——无条件计入，不看这份脚本自己有没有被启用
 	// (Story screen里的脚本本来就是"要加载"的，没有单独的启用/禁用开关)。
 	for (const std::string& scriptPath : Config::GetStoryScripts()) {
 		FString dependent = FString::Printf(TEXT("剧情脚本 %s"), *FPaths::GetCleanFilename(UTF8_TO_TCHAR(scriptPath.c_str())));
-		for (const std::string& id : Script::GetModDependences(scriptPath)) {
+		std::vector<std::string> dependences;
+		std::string error;
+		if (!Script::TryReadModDependences(scriptPath, dependences, error)) {
+			// 菜单只是在算依赖锁定：脚本写坏不能让异常穿进 Slate。真正开局仍由完整解析拒绝。
+			if (!lastModRowsError.IsEmpty()) lastModRowsError += TEXT("\n");
+			lastModRowsError += FString::Printf(TEXT("%s: %s"),
+				*FPaths::GetCleanFilename(UTF8_TO_TCHAR(scriptPath.c_str())), UTF8_TO_TCHAR(error.c_str()));
+			continue;
+		}
+		for (const std::string& id : dependences) {
 			required.FindOrAdd(UTF8_TO_TCHAR(id.c_str())).AddUnique(dependent);
 		}
 	}

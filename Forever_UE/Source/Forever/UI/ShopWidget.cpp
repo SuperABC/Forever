@@ -12,6 +12,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Framework/ForeverTimeDilationSubsystem.h"
+#include "Framework/ForeverUISubsystem.h"
 
 #include <algorithm>
 #include <functional>
@@ -40,14 +41,18 @@ void UShopWidget::NativeConstruct() {
 }
 
 FReply UShopWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) {
-	if (InKeyEvent.GetKey() == EKeys::Escape) {
-		CloseShop();
-		return FReply::Handled();
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		if (ui->HandleKeyDown(this, InKeyEvent.GetKey())) return FReply::Handled();
 	}
-	return FReply::Unhandled();
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }
 
 void UShopWidget::OpenShop(Organization* inOrganization) {
+	const bool bAlreadyOpen = IsOpen();
+	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
+	FForeverUIOpenPolicy policy;
+	policy.bExclusive = false; // 可以从对话选项里打开
+	if (!bAlreadyOpen && ui && !ui->CanOpen(this, policy)) return;
 	organization = inOrganization;
 
 	if (ShopNameText) {
@@ -77,11 +82,9 @@ void UShopWidget::OpenShop(Organization* inOrganization) {
 	if (IsOpen()) return;
 
 	SetVisibility(ESlateVisibility::Visible);
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Shop, true);
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = true;
-		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
-		SetKeyboardFocus();
+	if (ui) {
+		ui->PushPanel(this, EForeverUIInputMode::UIOnly, FForeverTimeReason::Shop, nullptr, 20);
+		ui->BindPanelKeys(this, NAME_None, NAME_None, NAME_None, true, [this]() { CloseShop(); });
 	}
 }
 
@@ -89,9 +92,8 @@ void UShopWidget::CloseShop() {
 	if (!IsOpen()) return;
 
 	SetVisibility(ESlateVisibility::Collapsed);
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Shop, false);
 	organization = nullptr;
-	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 }
 
 void UShopWidget::HandleCloseClicked() {

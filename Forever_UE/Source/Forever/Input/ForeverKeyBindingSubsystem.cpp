@@ -62,10 +62,9 @@ const TArray<UForeverKeyBindingSubsystem::FBindingDefinition>& UForeverKeyBindin
 		// 界面类都绑在AForeverPlayerController上(玩家会换着操控不同市民/载具，Controller是换人时不变的对象)。
 		{ TEXT("TogglePhone"), EKeys::P, TEXT("手机"), kGroupUI },
 		{ TEXT("ToggleInventory"), EKeys::B, TEXT("背包"), kGroupUI },
-		// 地图：M开关，Esc只关不开，见UMapWidget::ToggleMap/CloseMap。
+		// 界面：自己的 ToggleX 开关；ClosePanel 是所有可关闭界面共用的返回/关闭键(默认 Esc)。
 		{ TEXT("ToggleMap"), EKeys::M, TEXT("地图"), kGroupUI },
-		{ TEXT("CloseMap"), EKeys::Escape, TEXT("关闭地图"), kGroupUI },
-		// 暂停界面：界面打开期间关闭键由UPausePanelWidget自己的NativeOnKeyDown按GetKey比对。
+		{ TEXT("ClosePanel"), EKeys::Escape, TEXT("关闭界面"), kGroupUI },
 		{ TEXT("TogglePause"), EKeys::Tab, TEXT("暂停"), kGroupUI },
 		{ TEXT("ToggleDialogHistory"), EKeys::H, TEXT("对话历史"), kGroupUI },
 		// 按住显示鼠标(兜底：鼠标被吞时也能叫出来)，松开恢复。

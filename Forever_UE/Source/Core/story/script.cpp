@@ -75,6 +75,8 @@ unordered_map<string, Script::FileCache> Script::caches = {};
 int Script::liveCount = 0;
 bool Script::startQueueEnabled = false;
 deque<Script*> Script::pendingStarts;
+static Script::DestroyedCallback destroyedCallback = nullptr;
+static void* destroyedCallbackContext = nullptr;
 
 Script::Script(ScriptFactory* factory, const string& id) :
 	mod(nullptr),
@@ -97,11 +99,24 @@ Script::Script(ScriptFactory* factory, const string& id) :
 }
 
 Script::~Script() {
+	if (destroyedCallback) destroyedCallback(destroyedCallbackContext, this);
 	if (mod) factory->DestroyScript(mod);
 	liveCount--;
 	if (!pendingStarts.empty()) {
 		auto it = find(pendingStarts.begin(), pendingStarts.end(), this);
 		if (it != pendingStarts.end()) pendingStarts.erase(it);
+	}
+}
+
+void Script::SetDestroyedCallback(DestroyedCallback callback, void* context) {
+	destroyedCallback = callback;
+	destroyedCallbackContext = context;
+}
+
+void Script::ClearDestroyedCallback(void* context) {
+	if (destroyedCallbackContext == context) {
+		destroyedCallback = nullptr;
+		destroyedCallbackContext = nullptr;
 	}
 }
 
@@ -407,6 +422,45 @@ const vector<string>& Script::GetModDependences(const string& path) {
 	ReadScript(path);
 	auto it = caches.find(path);
 	return it != caches.end() ? it->second.modDependences : empty;
+}
+
+bool Script::TryReadModDependences(const string& path, vector<string>& outDependences, string& error) {
+	outDependences.clear();
+	error.clear();
+	if (path.empty()) {
+		error = "script path is empty";
+		return false;
+	}
+	ifstream fin(path);
+	if (!fin.is_open()) {
+		error = "cannot open script file";
+		return false;
+	}
+	JsonReader reader;
+	JsonValue root;
+	if (!reader.Parse(fin, root)) {
+		error = "JSON syntax error: " + reader.GetErrorMessages();
+		return false;
+	}
+	if (!root.IsObject()) {
+		error = "script root is not an object";
+		return false;
+	}
+	const JsonValue& value = root["mod_dependences"];
+	if (value.IsNull()) return true;
+	if (!value.IsArray()) {
+		error = "mod_dependences is not an array";
+		return false;
+	}
+	for (unsigned int i = 0; i < value.size(); i++) {
+		if (!value[i].IsString()) {
+			error = "mod_dependences[" + to_string(i) + "] is not a string";
+			outDependences.clear();
+			return false;
+		}
+		outDependences.push_back(value[i].AsString());
+	}
+	return true;
 }
 
 vector<ScriptAction> Script::MatchEvent(Event* event, ScriptContext context, RequestHandle* request) {

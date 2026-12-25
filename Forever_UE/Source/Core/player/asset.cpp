@@ -146,6 +146,7 @@ bool Asset::IsScriptStarted() const { return scriptStarted; }
 void Asset::SetScriptStarted(bool value) { scriptStarted = value; }
 
 Asset* Asset::FindDescendant(const string& childName) const {
+	if (count <= 0) return nullptr;
 	auto it = contents.find(childName);
 	if (it != contents.end()) return it->second;
 	for (const auto& [key, content] : contents) {
@@ -195,6 +196,7 @@ Asset* Asset::RemoveContent(const string& name) {
 const unordered_map<string, Asset*>& Asset::GetContents() const { return contents; }
 
 int Asset::CountByType(const string& queryType) const {
+	if (count <= 0) return 0;
 	int total = (type == queryType) ? count : 0;
 	for (const auto& [name, content] : contents) total += content->CountByType(queryType);
 	return total;

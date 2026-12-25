@@ -43,8 +43,7 @@ product type→每天批数。
 - **`StartProduce(capacityRatio)`**：用`inputCache`存量和`outputCache`剩余空间算这一轮能产几批。
   `materialRatio`=所有原料里`现存量/(标准需求×capacityRatio)`最小的那个（上限1）；`spaceRatio`=
   `outputCache`剩余空间/(标准满负荷产出×capacityRatio)（限制在[0,1]）；`overallRatio=min`两者，
-  每个target的批数=`floor(activeN×capacityRatio×overallRatio)`。最后按`overallRatio`**预扣**`inputCache`原料
-  （让下一轮看到准确的当前存量，不等结算时才扣）。`capacityRatio`由`Industry::Tick`按到岗率×当天的波动系数算出，可以大于1。效果就是先定今天想产多少，再按原料和产出仓剩余空间截断：产出仓还剩1.5天的空间、今天只产0.5天的量，就全部产出。
+  每个target的批数=`floor(activeN×capacityRatio×overallRatio)`。**连续比例只用于定候选批数，预扣原料按取整后的实际批数重新算**：`ComputeBatchConsumption`复用配方展开/副产品抵消规则，得到实际成品、副产品和净外部原料；再检查库存和产出仓空间，不够就按当前完成比例从高到低减一批(同比例按target名)，直到可行。只扣这份实际需求，保证`pendingProduction`为0时不扣原料，且不会按扁平比例多扣。`capacityRatio`由`Industry::Tick`按到岗率×当天的波动系数算出，可以大于1。效果就是先定今天想产多少，再按原料和产出仓剩余空间截断：产出仓还剩1.5天的空间、今天只产0.5天的量，就全部产出。
 - **`SeedOutputCache()`**：新开局给产出cache放半天产量（每个target：`floor(activeN×batchSize/2)`），读档不调用。
 
 ### 创建失败：`IsValid()`

@@ -195,6 +195,12 @@ public:
 	// 摘下amount个指定类型的物品(必要时拆堆叠)交给调用方(out)，所有权转给调用方。数量不够返回false且不改
 	// 变任何状态。被摘下的件如果是容器，里面的东西跟着一起走。
 	bool TakeOwned(const std::string& type, int amount, std::vector<Asset*>& out);
+	// 脚本deduct_asset用：真正扣完时不全立即摘出槽位，而是把原Asset留在原处、数量置0，
+	// 由TakeZeroAssets在帧末安全点统一摘除销毁，避免事件回调返回后调用方手里还拿着已释放的Asset*。
+	// 不足整堆的拆分件不在槽位里，直接放进detachedZeroAssets等同一清理。
+	bool DeductOwned(const std::string& type, int amount, std::vector<Asset*>& eventAssets);
+	// 摘除并返回Player持有的所有数量<=0的资产(含DeductOwned拆出的零数量件)；真实delete由调用方做。
+	std::vector<Asset*> TakeZeroAssets();
 
 	// 按名字找资产(手/肩/背及其容器内容、estate、worldAssets)；找不到返回nullptr。房间里的见Map::FindAssetByName。
 	Asset* FindAssetByName(const std::string& name) const;
@@ -282,6 +288,7 @@ private:
 	// 房间外的物品，Player独占持有，见上面"房间外的物品"一节。
 	std::unordered_map<std::string, WorldAsset> worldAssets;
 	std::unordered_map<std::string, Weapon*> weapons; // 见FindWeapon
+	std::vector<Asset*> detachedZeroAssets; // DeductOwned拆出来的零数量件，下一次TakeZeroAssets一起返回
 };
 
 

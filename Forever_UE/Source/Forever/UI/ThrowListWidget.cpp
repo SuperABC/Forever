@@ -14,6 +14,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Framework/ForeverTimeDilationSubsystem.h"
+#include "Framework/ForeverUISubsystem.h"
 
 namespace {
 	// 打开列表期间的世界时间缩放。
@@ -31,7 +32,10 @@ void UThrowListWidget::NativeConstruct() {
 bool UThrowListWidget::Open(const TArray<FThrowListItem>& items, const FString& activeType) {
 	if (IsOpen()) return true;
 	// 世界已经被别的系统停住时不打开：否则关闭时会把它们的冻结意外解除。
-	if (UForeverTimeDilationSubsystem::IsPaused(this)) return false;
+	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
+	FForeverUIOpenPolicy policy;
+	policy.bBlockWhenPaused = true;
+	if (ui && !ui->CanOpen(this, policy)) return false;
 	if (!ListContainer || !buttonClass) {
 		UE_LOG(LogTemp, Warning, TEXT("UThrowListWidget: ListContainer或buttonClass未设置，无法打开列表。"));
 		return false;
@@ -59,11 +63,9 @@ bool UThrowListWidget::Open(const TArray<FThrowListItem>& items, const FString& 
 	bOpen = true;
 	SetRenderOpacity(1.f);
 	SetVisibility(ESlateVisibility::Visible);
-
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = true;
-		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
-		SetKeyboardFocus();
+	if (ui) {
+		ui->PushPanel(this, EForeverUIInputMode::UIOnly, NAME_None, nullptr, 15);
+		ui->BindPanelKeys(this, NAME_None, NAME_None, FName(TEXT("ThrowItem")), true, [this]() { Close(); });
 	}
 	return true;
 }
@@ -82,8 +84,7 @@ void UThrowListWidget::Close() {
 	bAwaitingRelease = false;
 	SetRenderOpacity(1.f);
 	SetVisibility(ESlateVisibility::Collapsed);
-
-	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 }
 
 void UThrowListWidget::Select(const FString& type) {
@@ -101,15 +102,15 @@ void UThrowListWidget::Select(const FString& type) {
 	awaitStartRealTime = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
 	SetRenderOpacity(0.f);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = false;
-	}
-	SetKeyboardFocus();
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->Refresh();
 }
 
 void UThrowListWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime) {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		if (ui->HandleInputReleasedByMouseState(this)) return;
+	}
 	// 保险：万一一直收不到3键的松开(焦点丢了之类)，等太久就强行切回游戏，免得玩家卡在UI Only里。
 	if (bAwaitingRelease && GetWorld() && GetWorld()->GetRealTimeSeconds() - awaitStartRealTime > kMaxAwaitReleaseSeconds) {
 		Close();
@@ -117,14 +118,11 @@ void UThrowListWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 }
 
 FReply UThrowListWidget::NativeOnKeyUp(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) {
-	FKey throwKey = EKeys::Three;
-	if (UGameInstance* gameInstance = GetGameInstance()) {
-		if (UForeverKeyBindingSubsystem* keyBindings = gameInstance->GetSubsystem<UForeverKeyBindingSubsystem>()) {
-			throwKey = keyBindings->GetKey(TEXT("ThrowItem"));
-		}
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		if (ui->HandleInputReleased(this, InKeyEvent.GetKey())) return FReply::Handled();
 	}
-	if (InKeyEvent.GetKey() == throwKey) {
-		// 列表还在(没点任何按钮，只关闭，什么都不激活)，或者点完按钮后在等松开(这时才切回游戏)。
+	if (InKeyEvent.GetKey() == EKeys::Escape) {
+		// UI子系统没有时(例如单独测试控件)也保留Esc这个兜底出口。
 		Close();
 		return FReply::Handled();
 	}

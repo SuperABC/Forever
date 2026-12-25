@@ -21,7 +21,7 @@ class FOREVER_API UAssetButtonWidget : public UUserWidget
 
 public:
 	// 由UInventoryWidget刷新列表时调用(行对象会被复用，所以每次刷新都会重新Setup)。
-	// @inAsset: 非owning，真正所有权在槽位/容器/房间/Player
+	// @inAsset: 只在Setup这一刻读取名字/显示文本，不保存指针
 	// @inZone: 这一行属于哪个列表(Container/Room/Nearby)
 	// @inParent: 这一行所在的容器(根视图为nullptr)，拖拽时作为源的parent
 	void Setup(UInventoryWidget* inOwner, Asset* inAsset, EInvZone inZone, Asset* inParent);
@@ -29,9 +29,9 @@ public:
 	// 设置成"返回上一级"占位行(asset为空，不能被选中/拖拽)。
 	void SetupAsBack(UInventoryWidget* inOwner, EInvZone inZone);
 
-	Asset* GetAsset() const { return asset; }
+	const FString& GetAssetName() const { return assetName; }
 	EInvZone GetZone() const { return zone; }
-	Asset* GetParentContainer() const { return parentContainer; }
+	const FString& GetParentName() const { return parentName; }
 	bool IsBackRow() const { return bIsBackRow; }
 
 	void SetRowSelected(bool bSelected);
@@ -63,8 +63,10 @@ private:
 	static constexpr double kDoubleClickInterval = 0.3;
 
 	TWeakObjectPtr<UInventoryWidget> owner;
-	Asset* asset = nullptr; // 非owning，IsBackRow()==true时恒为nullptr
-	Asset* parentContainer = nullptr;
+	// 只存名字；行动作发生时由UInventoryWidget重新向Core解析并校验位置。
+	// 不能缓存Asset*：物品可能在没有经过本控件的情况下被脚本销毁。
+	FString assetName;
+	FString parentName;
 	EInvZone zone = EInvZone::Container;
 	bool bIsBackRow = false;
 	double lastClickTime = -1000.0;

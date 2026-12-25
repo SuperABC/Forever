@@ -27,7 +27,7 @@
   - 点中建筑：`Player::SetNavigationTarget(建筑地址)`+`SyncNavigationTarget()`，原来的导航被替换(就是取消再重新规划)，规划是同步的，地图暂停着路线也能马上画出来。
   - `ClearTargetButton`(可选)：`ClearNavigationTarget()`+`SyncNavigationTarget()`，取消导航。导航目标的规则见`Framework/ForeverTrafficFrameworkComponent.md`"玩家导航线"。
   - `HomeButton`/`WorkplaceButton`(可选，2026-12-15)：导航到操控市民的家/工位所在房间，和点建筑一样替换当前导航。地址经请求`citizen home`/`citizen workplace`(不给name=操控的市民，和手机导航app"收藏"标签同一个请求)；打开地图时没有家/工位的那个按钮`SetIsEnabled(false)`。
-- 打开时是UI Only输入模式，Enhanced Input收不到键，所以Esc/M必须在`NativeOnKeyDown`里直接拦截(OpenMap把键盘焦点设给自己)；`ToggleMap`(M)与`CloseMap`(Esc，只关不开)的区别在此。
+- 打开时是UI Only输入模式，Enhanced Input收不到键，所以`NativeOnKeyDown`先转给 `UForeverUISubsystem::HandleKeyDown`；地图绑 `ToggleMap`(默认M，开/关都行)和统一的 `ClosePanel`(默认Esc，只关不开)，实际键位取玩家设置。
 - `CloseButton`是给鼠标用户的备用关闭按钮。
 
 ## 蓝图(`WBP_Map`)
@@ -41,7 +41,7 @@
 ## 依赖关系
 
 - 依赖：`Dependence/player/canvas.h`(抗锯齿图元)、Core `Map`/`Zone`/`Building`/`RoadJunction`/`Traffic`/`Player`(导航目标)、`UForeverTrafficFrameworkComponent`(导航线、`SyncNavigationTarget`)、`UMaterialInstanceDynamic`、`UForeverTimeDilationSubsystem`。
-- 被谁依赖：`Player/ForeverPlayerController`(`ToggleMap`/`HandleCloseMap`)。
+- 被谁依赖：`Player/ForeverPlayerController`(`ToggleMap`)、`UForeverUISubsystem`(关闭键)。
 
 ## 时间
 打开地图时向`UForeverTimeDilationSubsystem`登记暂停(`Map`)，关闭时撤销，见`Framework/ForeverTimeDilationSubsystem.md`。

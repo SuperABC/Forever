@@ -66,6 +66,12 @@ public:
 	// 取出最早登记的一个，没有返回nullptr。逐个取(而不是一次取走整批)：补发时脚本里的Change可能删掉队列里后面的脚本，析构会把它摘掉。
 	static Script* PopPendingStart();
 
+	// 宿主监听“Script实例即将析构”(当前只有UE对话系统用：取消属于该脚本的待选项/执行中选项)。
+	// 回调只能按指针身份清理，不能解引用或再调用该Script；CoreTest/ModTest不设置时无操作。
+	using DestroyedCallback = void(*)(void* context, Script* script);
+	static void SetDestroyedCallback(DestroyedCallback callback, void* context);
+	static void ClearDestroyedCallback(void* context);
+
 	void SetValue(const std::string& name, const ValueType& value) override;
 
 	void RemoveValue(const std::string& name, bool recursive) override;
@@ -98,6 +104,10 @@ public:
 	static const std::unordered_map<std::string, ValueType>& GetGlobalSettings(const std::string& path);
 
 	static const std::vector<std::string>& GetModDependences(const std::string& path);
+
+	// 菜单只读顶层 mod_dependences 用：不构造里程碑、不写脚本缓存，失败返回 false 和原因，不抛异常。
+	static bool TryReadModDependences(const std::string& path, std::vector<std::string>& outDependences,
+		std::string& error);
 
 	// 匹配事件，返回触发的动作列表(已经过WrapScript改写)；context.self会被强制设为this。
 	std::vector<ScriptAction> MatchEvent(Event* event, ScriptContext context, RequestHandle* request);

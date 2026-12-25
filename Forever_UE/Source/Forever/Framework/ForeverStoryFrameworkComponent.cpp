@@ -5,6 +5,7 @@
 #include "Framework/CoreGuard.h"
 
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/ForeverUISubsystem.h"
 #include "Framework/ForeverPopulaceFrameworkComponent.h"
 #include "Framework/ForeverBuildingFrameworkComponent.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
@@ -1568,9 +1569,11 @@ bool UForeverStoryFrameworkComponent::EnqueueDialog(const Dialog* dialog, const 
 	};
 
 	TArray<FPendingItem> items;
+	Script* ownerScript = dynamic_cast<Script*>(deferredContext.self);
 	for (Section section : dialog->GetDialogs()) {
 		FPendingItem item;
 		item.context = deferredContext;
+		item.ownerScript = ownerScript;
 
 		if (section.IsBranch()) {
 			item.bBranch = true;
@@ -2255,10 +2258,14 @@ std::string UForeverStoryFrameworkComponent::InterruptBackground(TArray<FPending
 
 void UForeverStoryFrameworkComponent::BeginPlay() {
 	Super::BeginPlay();
+	Script::SetDestroyedCallback(&UForeverStoryFrameworkComponent::ScriptDestroyedCallback, this);
 }
 
 void UForeverStoryFrameworkComponent::EndPlay(const EEndPlayReason::Type EndPlayReason) {
 	CORE_GUARD_ALWAYS_BEGIN("UForeverStoryFrameworkComponent::EndPlay")
+	Script::ClearDestroyedCallback(this);
+	activeDialogExecutions.Reset();
+	dialogSelectDepth = 0;
 	// ApplyActorChange缓存的Change是宿主自己new的，在这里(mod卸载之前)释放；Actor的登记一并清掉。
 	for (auto& entry : actorChangeCache) {
 		for (Change* change : entry.second) delete change;
@@ -2335,24 +2342,85 @@ void UForeverStoryFrameworkComponent::SelectDialogOption(int32 index) {
 	}
 	FDialogHistoryGroupRef nestedHistory = current.history;
 
+	FDialogExecution execution;
+	execution.ownerScript = current.ownerScript;
+	const bool bOuterSelection = dialogSelectDepth == 0;
+	if (bOuterSelection) bDialogsInvalidatedDuringSelect = false;
+	activeDialogExecutions.Add(&execution);
+	dialogSelectDepth++;
+
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	if (framework) {
 		for (const Change* change : selected.GetChanges()) {
+			if (execution.cancelled) break;
 			framework->ApplyChange(change, current.context);
+			if (execution.cancelled) break;
 		}
 	}
 
 	// 选中后追加的对话应该紧接着这个分支之后立刻播放，插到队头而不是排到队尾；多个嵌套
 	// Dialog之间要保持相对顺序，insertCursor随每次插入新增的条目数往后走。
-	int32 insertCursor = 0;
-	for (Dialog* nested : selected.GetDialogs()) {
-		int32 before = pendingQueue.Num();
-		EnqueueDialog(nested, current.context, insertCursor, nestedHistory, historyOptionIndex >= 0);
-		insertCursor += pendingQueue.Num() - before;
+	if (!execution.cancelled) {
+		int32 insertCursor = 0;
+		for (Dialog* nested : selected.GetDialogs()) {
+			if (execution.cancelled) break;
+			int32 before = pendingQueue.Num();
+			EnqueueDialog(nested, current.context, insertCursor, nestedHistory, historyOptionIndex >= 0);
+			insertCursor += pendingQueue.Num() - before;
+		}
 	}
 
+	activeDialogExecutions.Remove(&execution);
+	dialogSelectDepth--;
+	if ((execution.cancelled || bDialogsInvalidatedDuringSelect) && bOuterSelection) {
+		bDialogsInvalidatedDuringSelect = false;
+		RefreshDialogsAfterInvalidation();
+		return;
+	}
 	ShowCurrentItem();
 	CORE_GUARD_END
+}
+
+void UForeverStoryFrameworkComponent::ScriptDestroyedCallback(void* context, Script* script) {
+	if (context) static_cast<UForeverStoryFrameworkComponent*>(context)->HandleScriptDestroyed(script);
+}
+
+void UForeverStoryFrameworkComponent::HandleScriptDestroyed(Script* script) {
+	if (!script) return;
+	for (FDialogExecution* execution : activeDialogExecutions) {
+		if (execution && execution->ownerScript == script) execution->cancelled = true;
+	}
+
+	const uint64 oldForegroundId = pendingQueue.Num() > 0 ? pendingQueue[0].id : 0;
+	const uint64 oldBackgroundId = backgroundQueue.Num() > 0 ? backgroundQueue[0].id : 0;
+	auto removeOwnedBy = [script](TArray<FPendingItem>& queue) {
+		for (int32 i = queue.Num() - 1; i >= 0; --i) {
+			if (queue[i].ownerScript == script) queue.RemoveAt(i);
+		}
+	};
+	removeOwnedBy(pendingQueue);
+	removeOwnedBy(backgroundQueue);
+	const uint64 newForegroundId = pendingQueue.Num() > 0 ? pendingQueue[0].id : 0;
+	const uint64 newBackgroundId = backgroundQueue.Num() > 0 ? backgroundQueue[0].id : 0;
+
+	// 正在SelectDialogOption里执行时，等它退出后统一刷新界面；当前循环会检查取消标记。
+	if (dialogSelectDepth > 0) {
+		bDialogsInvalidatedDuringSelect = true;
+		return;
+	}
+	if (newForegroundId != oldForegroundId) ShowCurrentItem();
+	if (newBackgroundId != oldBackgroundId) {
+		if (UWorld* world = GetWorld()) world->GetTimerManager().ClearTimer(backgroundTimer);
+		backgroundVoiceItem = 0;
+		ShowCurrentBackground();
+	}
+}
+
+void UForeverStoryFrameworkComponent::RefreshDialogsAfterInvalidation() {
+	ShowCurrentItem();
+	if (UWorld* world = GetWorld()) world->GetTimerManager().ClearTimer(backgroundTimer);
+	backgroundVoiceItem = 0;
+	ShowCurrentBackground();
 }
 
 bool UForeverStoryFrameworkComponent::IsPlayerDead() const {
@@ -2379,13 +2447,15 @@ void UForeverStoryFrameworkComponent::AbortDialogsForDeath() {
 	if (USectionSpeakingWidget* speakingWidget = playerController->GetSectionSpeakingWidget()) speakingWidget->HideLine();
 	if (USectionOptionWidget* optionWidget = playerController->GetSectionOptionWidget()) optionWidget->HideOptions();
 	if (UBackgroundSpeakingWidget* backgroundWidget = playerController->GetBackgroundSpeakingWidget()) backgroundWidget->HideLine();
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		if (USectionSpeakingWidget* speakingWidget = playerController->GetSectionSpeakingWidget()) ui->RemovePanel(speakingWidget);
+		if (USectionOptionWidget* optionWidget = playerController->GetSectionOptionWidget()) ui->RemovePanel(optionWidget);
+	}
 
-	// 前台对话切过UIOnly、显示过鼠标：还给游戏(死亡慢镜头期间是游戏输入，结算界面出来时由死亡界面自己切UI)。
-	// 对话前开着的手机等面板已经被CloseGameplayPanels关掉了，不用还焦点给它们。MeetOption由死亡流程统一收起，这里不碰。
+	// 对话前开着的手机等面板已经被CloseGameplayPanels关掉了；MeetOption由死亡流程统一收起，这里不碰。
 	if (bForegroundDialogActive) {
 		bForegroundDialogActive = false;
 		savedFocus.Reset();
-		AForeverPlayerController::RestoreGameInputOf(playerController);
 	}
 	CORE_GUARD_END
 }
@@ -2409,10 +2479,9 @@ void UForeverStoryFrameworkComponent::ClearDialogsForTimeSkip() {
 void UForeverStoryFrameworkComponent::ReclaimDialogFocus() {
 	CORE_GUARD_BEGIN("UForeverStoryFrameworkComponent::ReclaimDialogFocus")
 	if (!bForegroundDialogActive || pendingQueue.Num() == 0) return;
-	// 对话开始前记下的焦点是刚关掉的面板：对话结束时改成回到游戏(ShowCurrentItem收尾分支见previous不可见也会回游戏，这里显式清掉)。
 	savedFocus.Reset();
 	bSavedCursor = false;
-	// 重复显示同一项没有副作用(语音按项id判断不会重播)，借它重新切UIOnly并把焦点给当前台词/分支控件。
+	// 重新把当前台词/分支面板压回栈顶（正常由界面栈在下方关闭后自动完成，这里兜底旧调用）。
 	ShowCurrentItem();
 	CORE_GUARD_END
 }
@@ -2480,7 +2549,7 @@ void UForeverStoryFrameworkComponent::ShowCurrentItem() {
 	UMeetOptionWidget* meetOptionWidget = playerController->GetMeetOptionWidget();
 
 	if (pendingQueue.Num() == 0) {
-		// 没有前台对话(只有后台台词，或本来就没对话)：不碰输入模式/鼠标/焦点/MeetOption——后台对话不能抢走手机等面板的焦点。
+		// 没有前台对话(只有后台台词，或本来就没对话)：不碰MeetOption——后台对话不能抢走手机等面板的焦点。
 		if (!bForegroundDialogActive) return;
 		bForegroundDialogActive = false;
 
@@ -2488,41 +2557,18 @@ void UForeverStoryFrameworkComponent::ShowCurrentItem() {
 		if (optionWidget) optionWidget->HideOptions();
 		// 对话结束，重新露出MeetOption（Visible是AddToViewport()之后的默认可见状态）。
 		if (meetOptionWidget) meetOptionWidget->SetVisibility(ESlateVisibility::Visible);
-
-		TSharedPtr<SWidget> previous = savedFocus.Pin();
 		savedFocus.Reset();
-		if (!FSlateApplication::IsInitialized()) return;
-		FSlateApplication& slate = FSlateApplication::Get();
-
-		// 对话期间别人已经接管了焦点(分支选项里open_shop/start_puzzle打开了商店/小游戏)：不动，否则会把它们的焦点抢回游戏。
-		const TSharedPtr<SWidget> focused = slate.GetKeyboardFocusedWidget();
-		const bool dialogHasFocus = (speakingWidget && (speakingWidget->HasKeyboardFocus() || speakingWidget->HasFocusedDescendants())) ||
-			(optionWidget && (optionWidget->HasKeyboardFocus() || optionWidget->HasFocusedDescendants()));
-		TSharedPtr<SWidget> viewport;
-		if (GEngine && GEngine->GameViewport) viewport = GEngine->GameViewport->GetGameViewportWidget();
-		if (focused.IsValid() && !dialogHasFocus && focused != viewport) return;
-
-		if (bSavedCursor && previous.IsValid() && previous != viewport && previous->GetVisibility().IsVisible()) {
-			// 对话前在UI里(比如手机开着)：焦点还给那个控件。光SetInputMode不一定拿得到焦点，再显式SetKeyboardFocus一次(同PuzzleWidget)。
-			playerController->bShowMouseCursor = true;
-			FInputModeUIOnly mode;
-			mode.SetWidgetToFocus(previous);
-			mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-			playerController->SetInputMode(mode);
-			slate.SetKeyboardFocus(previous, EFocusCause::SetDirectly);
-			return;
+		if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+			ui->RemovePanel(speakingWidget);
+			ui->RemovePanel(optionWidget);
 		}
-		// 对话前在游戏里(或原来那个控件已经不在/不可见)：恢复游戏输入。光改SetInputMode不够：UIOnly期间点击会把Slate焦点转到
-		// Button上，焦点留在UI时Look收不到鼠标移动(鼠标不消失、没法转视角)，必须再SetFocusToGameViewport()抢回来。
-		AForeverPlayerController::RestoreGameInputOf(playerController);
 		return;
 	}
 
-	// 从"没有前台对话"进入：记下对话前的鼠标显示和键盘焦点，结束时还原(同一段对话换句/显示分支不重复记)。
+	// 从"没有前台对话"进入。输入/焦点由界面栈管理，不再保存和恢复Slate控件。
 	if (!bForegroundDialogActive) {
 		bForegroundDialogActive = true;
-		bSavedCursor = playerController->bShowMouseCursor;
-		savedFocus = FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetKeyboardFocusedWidget() : nullptr;
+		savedFocus.Reset();
 	}
 
 	// 对话展示期间把MeetOption藏起来，免得"靠近市民能问什么"的列表和剧情对话同屏抢注意力/抢点击。
@@ -2543,10 +2589,9 @@ void UForeverStoryFrameworkComponent::ShowCurrentItem() {
 		widgetToFocus = speakingWidget;
 	}
 
-	// 对话展示期间切UIOnly:Pawn的Enhanced Input收不到输入，Jump/Move/MeetOption不会误触发(GameAndUI下按空格推进对话角色会跳)。
-	// 代价是SectionSpeaking的空格推进改走NativeOnKeyDown，所以widgetToFocus必须是当前显示的Widget才能拿到键盘焦点
-	// (见UI/SectionSpeakingWidget.h)。每次都设一遍，重复设置无副作用。
-	playerController->bShowMouseCursor = true;
-	UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, widgetToFocus, EMouseLockMode::DoNotLock, false);
+	// 前台对话作为UIOnly面板入栈；商店/小游戏等从对话里打开时叠在它上面，关闭后自动回到当前台词/选项。
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		ui->PushPanel(widgetToFocus, EForeverUIInputMode::UIOnly, NAME_None, nullptr, 10);
+	}
 	CORE_GUARD_END
 }

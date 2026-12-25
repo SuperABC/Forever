@@ -37,10 +37,15 @@ public:
 	// 列表行/拖拽框的文字：类型名 [xN] [容器]。
 	static FString DescribeAsset(const Asset* asset, int amount);
 
+	// 把列表行当时记下的资产名和位置重新向Core解析；资产已销毁、数量为0或已离开原位置返回nullptr。
+	// 只供当次点击/拖拽使用，调用方不能把返回值长期保存。
+	Asset* ResolveRowAsset(const UAssetButtonWidget* row) const;
+
 protected:
 	virtual void NativeConstruct() override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual FReply NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 	virtual void NativeDestruct() override;
 	virtual FReply NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
@@ -117,7 +122,7 @@ private:
 	Asset* ResolveRoomContainer() const;
 	Asset* ResolveNearbyContainer() const;
 
-	static FString BuildBreadcrumb(const FString& root, const TArray<Asset*>& stack);
+	FString BuildBreadcrumb(const FString& root, const TArray<FString>& stack) const;
 	static FString SlotName(EInvZone zone);
 
 	// 把鼠标位置翻译成拖拽目标区域；不在任何区域上返回false。
@@ -127,9 +132,10 @@ private:
 	TWeakObjectPtr<UAssetButtonWidget> selectedBody;
 	TWeakObjectPtr<UAssetButtonWidget> selectedOther; // 房间/附近列表里的选中行，仅高亮
 
-	TArray<Asset*> bodyContainerStack;
-	TArray<Asset*> roomContainerStack;
-	TArray<Asset*> nearbyContainerStack;
+	// 进入过的子容器只记名字；刷新时重新解析并逐层验证父子关系，不长期保存Asset*。
+	TArray<FString> bodyContainerStack;
+	TArray<FString> roomContainerStack;
+	TArray<FString> nearbyContainerStack;
 
 	TArray<TObjectPtr<UAssetButtonWidget>> bodyPool;
 	TArray<TObjectPtr<UAssetButtonWidget>> roomPool;
@@ -160,7 +166,7 @@ private:
 	bool bSlotDragAll = false;
 	FVector2D slotPressPos = FVector2D::ZeroVector;
 	UPROPERTY() TObjectPtr<UAssetButtonWidget> dragGhost;
-	void CreateGhost(Asset* asset, bool bAll);
+	void CreateGhost(const FString& assetName, bool bAll);
 	void UpdateGhost(const FVector2D& screenPosition);
 	void DestroyGhost();
 	// 按松手位置确定目标区域并交给InventoryTransfer::Transfer。

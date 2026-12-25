@@ -4,6 +4,7 @@
 #include "Framework/CoreGuard.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverDeathFrameworkComponent.h"
+#include "Framework/ForeverUISubsystem.h"
 
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/Button.h"
@@ -36,22 +37,19 @@ void UDeathWidget::SetProgress(float progress) {
 void UDeathWidget::ShowMenu() {
 	SetVisibility(ESlateVisibility::Visible);
 	SetButtonsVisible(true);
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = true;
-		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
-		SetKeyboardFocus();
-	}
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->PushPanel(this, EForeverUIInputMode::UIOnly, NAME_None, nullptr, 40);
 }
 
 void UDeathWidget::HideMenu() {
 	SetButtonsVisible(false);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
-	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 }
 
 void UDeathWidget::EndDeath() {
 	SetButtonsVisible(false);
 	SetVisibility(ESlateVisibility::Collapsed);
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 }
 
 void UDeathWidget::SetButtonsVisible(bool bVisible) {

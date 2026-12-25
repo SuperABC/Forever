@@ -12,7 +12,7 @@
   - 键盘/鼠标事件队列用**定长环形队列`RingBuffer`**(纯POD，不涉及堆)，不用`std::deque`，否则一侧`push`分配的块被另一侧`pop`用自己的`operator delete`释放，会堆损坏。队列满了丢弃新事件。
   - `Bitmap`(`GetImage`/`PutImage`/`PutRawImage`)是`std::vector`：约定哪个模块创建的`Bitmap`就只由这个模块扩容/释放，不要让另一侧对同一个vector做修改。
   - 尺寸变化回调`ResizeFunc`是**裸函数指针+`void* userData`**，不用`std::function`，原因同上。
-- **尺寸**：`Init(w,h)`分配缓冲区(不触发回调)；宿主侦测到视口尺寸变化后调`Resize`重新分配(旧内容不保留，反正每帧整张重画)，并调已注册的`ResizeFunc`通知PuzzleMod调整布局；尺寸没变直接跳过。同一时刻只支持一个回调。
+- **尺寸与会话复用**：`Init(w,h)`先调`ResetRuntime()`清掉旧所有者的 `ResizeFunc/userData`、键盘/鼠标事件队列、鼠标按键状态和滚轮累计，再分配缓冲区(不触发回调)。小游戏结束/取消/顶替时也先调`ResetRuntime()`，所以回调里的 `userData` 在 Puzzle 被销毁前一定已经注销，新一局不会带旧输入。宿主侦测到视口尺寸变化后调`Resize`重新分配(旧内容不保留，反正每帧整张重画)，并调当前注册的`ResizeFunc`通知PuzzleMod调整布局；尺寸没变直接跳过。同一时刻只支持一个回调。
 - **宽线**：`PutLine(..., width)`按线宽算出矩形(两个填充三角形)，复用`PutTriangle`的扫描线填充；`width<=1`退化成1像素Bresenham。端点先取整，很短的线段会塌成一个点，多段拼接时拐角外侧有缝：连续折线(道路、路线)用下面的`PutPolyline`。
 - **抗锯齿图元**(2026-12-13，移植自地图编辑器`Tools/MapEditor`的`rsFill`/`bandOf`，游戏内地图`UMapWidget`用)：浮点像素坐标，像素(x,y)覆盖[x,x+1)×[y,y+1)。
   - `FillPolygon(xy, count)`：非零环绕规则；每行4条子扫描线求交点、取填充区间，区间在每个像素里占的横向长度/4累加成覆盖率，按覆盖率×画笔alpha经`BlendPixel`混合。凹多边形、自交都行。

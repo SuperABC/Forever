@@ -16,6 +16,7 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Framework/ForeverTimeDilationSubsystem.h"
+#include "Framework/ForeverUISubsystem.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Fonts/SlateFontInfo.h"
@@ -325,10 +326,8 @@ void UMapWidget::WarmUp() {
 }
 
 FReply UMapWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) {
-	const FKey key = InKeyEvent.GetKey();
-	if (key == EKeys::Escape || key == EKeys::M) {
-		CloseMap();
-		return FReply::Handled();
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		if (ui->HandleKeyDown(this, InKeyEvent.GetKey())) return FReply::Handled();
 	}
 	return FReply::Unhandled();
 }
@@ -340,18 +339,20 @@ void UMapWidget::ToggleMap() {
 
 void UMapWidget::OpenMap() {
 	if (GetVisibility() == ESlateVisibility::Visible) return;
+	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
+	FForeverUIOpenPolicy policy;
+	policy.bBlockWhenPaused = true;
+	if (ui && !ui->CanOpen(this, policy)) return;
 
 	EnsureResources();
 
 	SetVisibility(ESlateVisibility::Visible);
 	bEverDrawn = false; // 打开时重画一次(关着的时候地图可能变了，比如导航线)
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Map, true);
 	UpdateFavoriteButtons();
 
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = true;
-		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
-		SetKeyboardFocus();
+	if (ui) {
+		ui->PushPanel(this, EForeverUIInputMode::UIOnly, FForeverTimeReason::Map);
+		ui->BindPanelKeys(this, FName(TEXT("ToggleMap")), NAME_None, NAME_None, true, [this]() { CloseMap(); });
 	}
 }
 
@@ -359,11 +360,10 @@ void UMapWidget::CloseMap() {
 	if (GetVisibility() != ESlateVisibility::Visible) return;
 
 	SetVisibility(ESlateVisibility::Collapsed);
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Map, false);
 	bPressed = bDragging = false;
 	hoveredBuilding = nullptr;
 
-	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 }
 
 void UMapWidget::HandleCloseButtonClicked() {

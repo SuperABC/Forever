@@ -6,7 +6,8 @@
 - 槽位按钮和行内的 `Button` 构造时设为 `HitTestInvisible`（`SButton` 会吞掉按下事件，拖拽和双击到不了上层），鼠标事件由面板按几何命中判断槽位、由行自己处理。槽位点击（不拖动）= 让容器列表显示该槽位容器的内容；槽位按钮文字显示 `原标签: 物品`（取按钮第一个 TextBlock 子控件）。
 - 拖拽：按下并拖动开始；不按 Ctrl 拖 1 个，按住 Ctrl（拖拽开始时取）拖整个堆叠；拖拽框只显示物品名和数量。松手后 `PerformDrop` 按鼠标位置确定目标区域，调用 `InventoryTransfer::Transfer`。
 - 附近：`UForeverAssetFrameworkComponent::CollectNearby` 用球形物理重叠查询（半径 `kNearbyRadiusCm`=10m，对象类型 PhysicsBody）收集玩家周围、归 `Player::worldAssets` 持有的物品，按距离排序；只在打开面板和每次操作之后收集，不每帧收集。列表行对象池复用（`FillList`）。
-- 进入的子容器栈在每次刷新前用 `TrimStack` 校验，拖拽移走/销毁容器后自动截断。
+- 进入的子容器栈、选中行和拖拽源都只记资产名/位置，不长期保存 `Asset*`。每次刷新前 `TrimStack` 按名字重新解析并逐层验证父子关系；使用、进入/退出、拖拽和松开时都重新解析并检查“仍是同一个活资产、仍在原槽位/容器”。
+- `HandleUse` 触发 `NotifyUseAsset` 后按原名和原位置重新解析；脚本扣掉了当前物品(数量变0)时不会再对旧指针调用 `Use()`。
 - 编辑器手工步骤：`WBP_Inventory` 里加 `NearbyList`（ScrollBox）、`NearbyLabel`（TextBlock），可选 `MessageText`；删掉 `DropButton`/`PickButton`/`ResetButton`（代码不再绑定）。
 
 ## 补充（拖拽框、悬停样式、槽位文字）

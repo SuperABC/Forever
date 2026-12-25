@@ -200,3 +200,8 @@ Core层`Story::ApplyChange`不认识`AActor`/`APlayerController`/UMG Widget，�
 - **`SendActorEvent(caller, name)`**：所属脚本为空返回false；否则构造`ActorEvent(name)`+局部变量，`BroadcastToScript`。
 - **`GetEventSender()`**：上面两个入口和`NotifyVehicleAction`执行期间，`eventSender`(弱指针，`TGuardValue`设置/恢复，支持嵌套)记着是哪个Actor触发的，`ApplySpawnActor`用它定`Instigator`。
 - 原来弹射物专用的`NotifyProjectileHit`和`UForeverProjectileBridgeComponent`的静态委托已删除。
+
+## 对话与生命周期(2026-12-25)
+
+- 前台台词/分支的 `USectionSpeakingWidget`/`USectionOptionWidget` 通过 `UForeverUISubsystem` 入栈，不再由本组件保存/恢复 Slate 焦点；对话中打开商店/小游戏后关闭会回到对话。`AbortDialogsForDeath`/跳时间清空时把两个控件出栈。
+- `FPendingItem` 记 `ownerScript`(只比指针值)；`Script` 析构通过 `Script::SetDestroyedCallback` 通知本组件：移掉队列里属于它的条目、置正在执行选项的 `FDialogExecution.cancelled`，随后按队列头是否变化刷新前台/后台。`SelectDialogOption` 每条 Change 前后检查取消标记并跳过剩余 Change/嵌套对话；执行中的本地副本不靠队列清理兜底。

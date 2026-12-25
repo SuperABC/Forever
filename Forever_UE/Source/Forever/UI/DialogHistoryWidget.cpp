@@ -14,6 +14,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Framework/ForeverTimeDilationSubsystem.h"
+#include "Framework/ForeverUISubsystem.h"
 
 #include "story/story.h"
 #include "story/dialog_history.h"
@@ -29,21 +30,9 @@ void UDialogHistoryWidget::NativeConstruct() {
 }
 
 FReply UDialogHistoryWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) {
-	const FKey key = InKeyEvent.GetKey();
-	if (key == EKeys::Escape) {
-		ClosePanel();
-		return FReply::Handled();
-	}
-	// 开关键(默认H)也能关；搜索框在打字时不算(字母键没被输入框吃掉会冒泡到这里，输入h不能把面板关了)。
-	FKey toggleKey = EKeys::H;
-	if (UGameInstance* gameInstance = GetGameInstance()) {
-		if (UForeverKeyBindingSubsystem* keyBindings = gameInstance->GetSubsystem<UForeverKeyBindingSubsystem>()) {
-			toggleKey = keyBindings->GetKey(TEXT("ToggleDialogHistory"));
-		}
-	}
-	if (key == toggleKey && !IsSearchFocused()) {
-		ClosePanel();
-		return FReply::Handled();
+	// 搜索框在打字时，H 等字母键不能触发切换关闭；Esc仍然由栈统一处理。
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		if (ui->HandleKeyDown(this, InKeyEvent.GetKey(), !IsSearchFocused())) return FReply::Handled();
 	}
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }
@@ -82,13 +71,13 @@ void UDialogHistoryWidget::TogglePanel() {
 
 void UDialogHistoryWidget::OpenPanel() {
 	if (IsOpen()) return;
+	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
+	if (ui && !ui->CanOpen(this)) return;
 
 	SetVisibility(ESlateVisibility::Visible);
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::DialogHistory, true);
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = true;
-		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
-		SetKeyboardFocus();
+	if (ui) {
+		ui->PushPanel(this, EForeverUIInputMode::UIOnly, FForeverTimeReason::DialogHistory);
+		ui->BindPanelKeys(this, FName(TEXT("ToggleDialogHistory")), NAME_None, NAME_None, true, [this]() { ClosePanel(); });
 	}
 
 	// 上次关掉以后新记的对话：按两个搜索框现在的文字重新搜一遍，滚到最新。
@@ -102,10 +91,7 @@ void UDialogHistoryWidget::ClosePanel() {
 	if (!IsOpen()) return;
 
 	SetVisibility(ESlateVisibility::Collapsed);
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::DialogHistory, false);
-	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
-	// 关面板时前台对话还在(理论上开着面板时进不来对话，保险起见)：把焦点还给对话。
-	UForeverStoryFrameworkComponent::ReclaimDialogFocus(this);
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 }
 
 void UDialogHistoryWidget::HandleCloseClicked() {

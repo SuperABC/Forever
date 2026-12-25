@@ -19,6 +19,7 @@
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverAssetFrameworkComponent.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
+#include "Framework/ForeverUISubsystem.h"
 #include "Player/ForeverCharacter.h"
 #include "Player/ForeverThrowableComponent.h"
 
@@ -36,21 +37,27 @@ namespace {
 		EInvZone::LeftShoulder, EInvZone::RightShoulder, EInvZone::LeftHand, EInvZone::RightHand, EInvZone::Back,
 	};
 
-	// 进入过的容器栈可能因为拖拽移走/销毁物品而失效：从栈底开始逐层确认还在上一层里，
-	// 不在了就截断到这里(确认之前不解引用栈里的指针)。
-	void TrimStack(TArray<Asset*>& stack, TFunctionRef<bool(Asset*)> inBase) {
+	// 进入过的容器栈只存名字。刷新时从栈底起逐层按名字重新查找并确认还在上一层里，
+	// 找不到/换了对象就截断到这里；不会留下悬空Asset*。
+	void TrimStack(TArray<FString>& stack, Player* player, TFunctionRef<bool(Asset*, Asset*)> inBase) {
 		for (int32 i = 0; i < stack.Num(); ++i) {
-			bool found = false;
-			if (i == 0) {
-				found = inBase(stack[0]);
-			} else {
-				for (const auto& [name, content] : stack[i - 1]->GetContents()) {
-					if (content == stack[i]) { found = true; break; }
-				}
-			}
-			if (!found) {
+			Asset* asset = InventoryTransfer::FindLiveAsset(player, stack[i]);
+			if (!asset || !asset->IsContainer()) {
 				stack.SetNum(i);
 				return;
+			}
+			if (i == 0) {
+				if (!inBase(asset, nullptr)) { stack.SetNum(i); return; }
+			}
+			else {
+				Asset* parent = InventoryTransfer::FindLiveAsset(player, stack[i - 1]);
+				bool found = false;
+				if (parent) {
+					const auto& contents = parent->GetContents();
+					auto it = contents.find(TCHAR_TO_UTF8(*stack[i]));
+					found = it != contents.end() && it->second == asset;
+				}
+				if (!found) { stack.SetNum(i); return; }
 			}
 		}
 	}
@@ -127,25 +134,37 @@ bool UInventoryWidget::FindSlotAt(const FVector2D& screenPosition, EInvZone& out
 }
 
 Asset* UInventoryWidget::ResolveBodyContainer() const {
-	if (bodyContainerStack.Num() > 0) return bodyContainerStack.Last();
+	if (bodyContainerStack.Num() > 0) return InventoryTransfer::FindLiveAsset(GetPlayer(), bodyContainerStack.Last());
 	Asset* slotAsset = GetSlotAsset(currentSlot);
 	return (slotAsset && slotAsset->IsContainer()) ? slotAsset : nullptr;
 }
 
 Asset* UInventoryWidget::ResolveRoomContainer() const {
-	return roomContainerStack.Num() > 0 ? roomContainerStack.Last() : nullptr;
+	return roomContainerStack.Num() > 0 ? InventoryTransfer::FindLiveAsset(GetPlayer(), roomContainerStack.Last()) : nullptr;
 }
 
 Asset* UInventoryWidget::ResolveNearbyContainer() const {
-	return nearbyContainerStack.Num() > 0 ? nearbyContainerStack.Last() : nullptr;
+	return nearbyContainerStack.Num() > 0 ? InventoryTransfer::FindLiveAsset(GetPlayer(), nearbyContainerStack.Last()) : nullptr;
 }
 
-FString UInventoryWidget::BuildBreadcrumb(const FString& root, const TArray<Asset*>& stack) {
+FString UInventoryWidget::BuildBreadcrumb(const FString& root, const TArray<FString>& stack) const {
 	FString text = root;
-	for (Asset* container : stack) {
-		text += TEXT(" > ") + FString(UTF8_TO_TCHAR(container->GetType().c_str()));
+	for (const FString& containerName : stack) {
+		Asset* container = InventoryTransfer::FindLiveAsset(GetPlayer(), containerName);
+		text += TEXT(" > ") + (container ? FString(UTF8_TO_TCHAR(container->GetType().c_str())) : containerName);
 	}
 	return text;
+}
+
+Asset* UInventoryWidget::ResolveRowAsset(const UAssetButtonWidget* row) const {
+	if (!row || row->IsBackRow() || row->GetAssetName().IsEmpty()) return nullptr;
+	FInvSource source;
+	source.zone = row->GetZone();
+	source.assetName = row->GetAssetName();
+	source.parentName = row->GetParentName();
+	Asset* asset = nullptr;
+	Asset* parent = nullptr;
+	return InventoryTransfer::ResolveSource(GetPlayer(), source, asset, parent) ? asset : nullptr;
 }
 
 void UInventoryWidget::NativeConstruct() {
@@ -173,6 +192,8 @@ void UInventoryWidget::TogglePanel() {
 }
 
 void UInventoryWidget::InitPanel() {
+	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
+	if (ui && !ui->CanOpen(this)) return;
 	SetVisibility(ESlateVisibility::Visible);
 
 	currentSlot = EInvZone::Back;
@@ -184,19 +205,15 @@ void UInventoryWidget::InitPanel() {
 	if (MessageText) MessageText->SetText(FText::GetEmpty());
 	RefreshAll();
 
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = true;
-		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
-		SetKeyboardFocus();
+	if (ui) {
+		ui->PushPanel(this, EForeverUIInputMode::UIOnly);
+		ui->BindPanelKeys(this, FName(TEXT("ToggleInventory")), NAME_None, NAME_None, true, [this]() { ClosePanel(); });
 	}
 }
 
 void UInventoryWidget::ClosePanel() {
 	SetVisibility(ESlateVisibility::Collapsed);
-
-	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
-	// 使用物品等触发的前台对话还在：把焦点还给对话，不然关掉背包后对话收不到输入。
-	UForeverStoryFrameworkComponent::ReclaimDialogFocus(this);
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 }
 
 void UInventoryWidget::ClickSlot(EInvZone zone) {
@@ -215,7 +232,7 @@ void UInventoryWidget::ClearSelect() {
 }
 
 Asset* UInventoryWidget::GetUseTarget() const {
-	if (UAssetButtonWidget* row = selectedBody.Get()) return row->GetAsset();
+	if (UAssetButtonWidget* row = selectedBody.Get()) return ResolveRowAsset(row);
 	return GetSlotAsset(currentSlot);
 }
 
@@ -253,19 +270,20 @@ void UInventoryWidget::RefreshAll() {
 	if (player) {
 		// 拖拽可能把进入过的容器移走或销毁(合并)，先把失效的栈截断，再刷新各列表。
 		Asset* slotAsset = GetSlotAsset(currentSlot);
-		TrimStack(bodyContainerStack, [slotAsset](Asset* a) { return slotAsset && slotAsset->IsContainer() && [&] {
-			for (const auto& [name, content] : slotAsset->GetContents()) if (content == a) return true;
-			return false;
-		}(); });
-		TrimStack(roomContainerStack, [player](Asset* a) {
+		TrimStack(bodyContainerStack, player, [slotAsset](Asset* a, Asset*) {
+			if (!slotAsset || !slotAsset->IsContainer()) return false;
+			auto it = slotAsset->GetContents().find(a->GetName());
+			return it != slotAsset->GetContents().end() && it->second == a;
+		});
+		TrimStack(roomContainerStack, player, [player](Asset* a, Asset*) {
 			Room* room = player->GetCurrentRoom();
 			if (!room) return false;
-			for (const auto& [name, content] : room->GetAssets()) if (content == a) return true;
-			return false;
+			auto it = room->GetAssets().find(a->GetName());
+			return it != room->GetAssets().end() && it->second == a;
 		});
-		TrimStack(nearbyContainerStack, [player](Asset* a) {
-			for (const auto& [name, entry] : player->GetWorldAssets()) if (entry.asset == a) return true;
-			return false;
+		TrimStack(nearbyContainerStack, player, [player](Asset* a, Asset*) {
+			auto it = player->GetWorldAssets().find(a->GetName());
+			return it != player->GetWorldAssets().end() && it->second.asset == a;
 		});
 	}
 
@@ -336,7 +354,7 @@ void UInventoryWidget::RefreshBody() {
 	TArray<Asset*> assets;
 	Asset* container = ResolveBodyContainer();
 	if (container) {
-		for (const auto& [name, asset] : container->GetContents()) assets.Add(asset);
+		for (const auto& [name, asset] : container->GetContents()) if (asset && asset->GetCount() > 0) assets.Add(asset);
 		SortAssets(assets);
 	}
 	FillList(BodyList, bodyPool, EInvZone::Container, container, bodyContainerStack.Num() > 0, assets);
@@ -367,10 +385,10 @@ void UInventoryWidget::RefreshRoom() {
 	TArray<Asset*> assets;
 	Asset* container = ResolveRoomContainer();
 	if (container) {
-		for (const auto& [name, asset] : container->GetContents()) assets.Add(asset);
+		for (const auto& [name, asset] : container->GetContents()) if (asset && asset->GetCount() > 0) assets.Add(asset);
 	} else {
 		// 固定物品(床之类)拿不走，不进列表。
-		for (const auto& [name, asset] : room->GetAssets()) if (asset && !asset->IsFixture()) assets.Add(asset);
+		for (const auto& [name, asset] : room->GetAssets()) if (asset && asset->GetCount() > 0 && !asset->IsFixture()) assets.Add(asset);
 	}
 	SortAssets(assets);
 	FillList(RoomList, roomPool, EInvZone::Room, container, container != nullptr, assets);
@@ -385,7 +403,7 @@ void UInventoryWidget::RefreshNearby() {
 	TArray<Asset*> assets;
 	Asset* container = ResolveNearbyContainer();
 	if (container) {
-		for (const auto& [name, asset] : container->GetContents()) assets.Add(asset);
+		for (const auto& [name, asset] : container->GetContents()) if (asset && asset->GetCount() > 0) assets.Add(asset);
 		SortAssets(assets);
 	} else if (UForeverAssetFrameworkComponent* assetFramework = GetAssetFramework()) {
 		// 已按距离从近到远排好，不再按名字重排。
@@ -403,13 +421,23 @@ void UInventoryWidget::HandleUse() {
 	Player* player = GetPlayer();
 	if (!player) return;
 
+	FInvSource source;
+	if (UAssetButtonWidget* row = selectedBody.Get()) {
+		source.zone = row->GetZone();
+		source.assetName = row->GetAssetName();
+		source.parentName = row->GetParentName();
+	} else {
+		Asset* slotAsset = GetSlotAsset(currentSlot);
+		if (!slotAsset || slotAsset->GetCount() <= 0) return;
+		source.zone = currentSlot;
+		source.assetName = UTF8_TO_TCHAR(slotAsset->GetName().c_str());
+	}
 	Asset* asset = nullptr;
 	Asset* container = nullptr;
-	if (UAssetButtonWidget* row = selectedBody.Get()) {
-		asset = row->GetAsset();
-		container = ResolveBodyContainer();
-	} else {
-		asset = GetSlotAsset(currentSlot);
+	if (!InventoryTransfer::ResolveSource(player, source, asset, container)) {
+		ClearSelect();
+		RefreshAll();
+		return;
 	}
 	if (!asset) return;
 	bool bUsed = false; // 真的使用了才关背包，点在不可用物品上什么都不发生
@@ -427,6 +455,14 @@ void UInventoryWidget::HandleUse() {
 		}
 	}
 
+	// use_asset脚本可能已经调用扣物品/销毁；事件返回后不能继续用刚才的Asset*，必须按名字和原位置重新解析。
+	container = nullptr;
+	if (!InventoryTransfer::ResolveSource(player, source, asset, container)) {
+		ClearSelect();
+		RefreshAll();
+		if (bUsed) ClosePanel();
+		return;
+	}
 	if (asset->Use()) {
 		if (container) container->RemoveContent(asset->GetName());
 		else player->RemoveByPath(TCHAR_TO_UTF8(*InventoryTransfer::SlotPath(currentSlot)));
@@ -440,14 +476,14 @@ void UInventoryWidget::HandleUse() {
 
 void UInventoryWidget::EnterRow(UAssetButtonWidget* row) {
 	if (!row) return;
-	Asset* asset = row->GetAsset();
+	Asset* asset = ResolveRowAsset(row);
 	if (!asset || !asset->IsContainer()) return;
 
 	ClearSelect();
 	switch (row->GetZone()) {
-	case EInvZone::Container: bodyContainerStack.Add(asset); RefreshBody(); break;
-	case EInvZone::Room: roomContainerStack.Add(asset); RefreshRoom(); break;
-	case EInvZone::Nearby: nearbyContainerStack.Add(asset); RefreshNearby(); break;
+	case EInvZone::Container: bodyContainerStack.Add(row->GetAssetName()); RefreshBody(); break;
+	case EInvZone::Room: roomContainerStack.Add(row->GetAssetName()); RefreshRoom(); break;
+	case EInvZone::Nearby: nearbyContainerStack.Add(row->GetAssetName()); RefreshNearby(); break;
 	default: break;
 	}
 }
@@ -472,8 +508,9 @@ FReply UInventoryWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, co
 		pressedSlot = zone;
 		pressedRow = nullptr;
 		pressSource.zone = zone;
-		pressSource.asset = GetSlotAsset(zone);
-		pressSource.parent = nullptr;
+		Asset* slotAsset = GetSlotAsset(zone);
+		pressSource.assetName = slotAsset ? UTF8_TO_TCHAR(slotAsset->GetName().c_str()) : FString();
+		pressSource.parentName.Empty();
 		slotPressPos = InMouseEvent.GetScreenSpacePosition();
 		bSlotDragging = false;
 		UpdateSlotTints();
@@ -486,14 +523,21 @@ FReply UInventoryWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, co
 	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 }
 
+FReply UInventoryWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) {
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		if (ui->HandleKeyDown(this, InKeyEvent.GetKey())) return FReply::Handled();
+	}
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
+
 FReply UInventoryWidget::BeginRowPress(UAssetButtonWidget* row, const FPointerEvent& InMouseEvent) {
 	if (!row) return FReply::Unhandled();
 	bPressActive = true;
 	bSlotPressed = false;
 	pressedRow = row;
 	pressSource.zone = row->GetZone();
-	pressSource.asset = row->GetAsset(); // 返回行为nullptr，不能拖
-	pressSource.parent = row->GetParentContainer();
+	pressSource.assetName = row->GetAssetName(); // 返回行为空，不能拖
+	pressSource.parentName = row->GetParentName();
 	slotPressPos = InMouseEvent.GetScreenSpacePosition();
 	bSlotDragging = false;
 	return FReply::Handled().CaptureMouse(TakeWidget());
@@ -512,7 +556,7 @@ FReply UInventoryWidget::NativeOnMouseButtonUp(const FGeometry& InGeometry, cons
 		if (bSlotDragging) {
 			bSlotDragging = false;
 			DestroyGhost();
-			if (pressSource.asset) PerformDrop(pressSource, bSlotDragAll, position);
+			if (!pressSource.assetName.IsEmpty()) PerformDrop(pressSource, bSlotDragAll, position);
 		} else if (bWasSlot) {
 			EInvZone zone = EInvZone::Back;
 			if (FindSlotAt(position, zone) && zone == pressedSlot) ClickSlot(zone);
@@ -532,10 +576,11 @@ FReply UInventoryWidget::NativeOnMouseMove(const FGeometry& InGeometry, const FP
 	if (bPressActive) {
 		if (!bSlotDragging && FVector2D::Distance(position, slotPressPos) >= FSlateApplication::Get().GetDragTriggerDistance()) {
 			// 空槽位/返回行(asset为空)不能拖；Ctrl在拖拽开始的这一刻取。
-			if (pressSource.asset) {
+			Asset* dragAsset = pressSource.assetName.IsEmpty() ? nullptr : InventoryTransfer::FindLiveAsset(GetPlayer(), pressSource.assetName);
+			if (dragAsset) {
 				bSlotDragging = true;
 				bSlotDragAll = InMouseEvent.IsControlDown();
-				CreateGhost(pressSource.asset, bSlotDragAll);
+				CreateGhost(pressSource.assetName, bSlotDragAll);
 			}
 		}
 		if (bSlotDragging) UpdateGhost(position);
@@ -576,8 +621,9 @@ void UInventoryWidget::UpdateSlotTints() {
 	}
 }
 
-void UInventoryWidget::CreateGhost(Asset* asset, bool bAll) {
+void UInventoryWidget::CreateGhost(const FString& assetName, bool bAll) {
 	DestroyGhost();
+	Asset* asset = InventoryTransfer::FindLiveAsset(GetPlayer(), assetName);
 	if (!AssetButtonClass || !asset) return;
 
 	dragGhost = CreateWidget<UAssetButtonWidget>(GetOwningPlayer(), AssetButtonClass);
@@ -626,7 +672,7 @@ bool UInventoryWidget::ResolveDropTarget(const FVector2D& screenPosition, FInvDe
 	EInvZone slot;
 	if (FindSlotAt(screenPosition, slot)) {
 		outDest.zone = slot;
-		outDest.container = nullptr;
+		outDest.containerName.Empty();
 		return true;
 	}
 
@@ -635,19 +681,21 @@ bool UInventoryWidget::ResolveDropTarget(const FVector2D& screenPosition, FInvDe
 	};
 	if (hit(BodyList)) {
 		outDest.zone = EInvZone::Container;
-		outDest.container = ResolveBodyContainer();
+		Asset* container = ResolveBodyContainer();
+		outDest.containerName = container ? UTF8_TO_TCHAR(container->GetName().c_str()) : FString();
 		return true;
 	}
 	if (hit(RoomList)) {
 		outDest.zone = EInvZone::Room;
-		outDest.container = ResolveRoomContainer();
+		Asset* container = ResolveRoomContainer();
+		outDest.containerName = container ? UTF8_TO_TCHAR(container->GetName().c_str()) : FString();
 		return true;
 	}
 	if (hit(NearbyList)) {
 		outDest.zone = EInvZone::Nearby;
-		outDest.container = ResolveNearbyContainer();
+		Asset* container = ResolveNearbyContainer();
+		outDest.containerName = container ? UTF8_TO_TCHAR(container->GetName().c_str()) : FString();
 		return true;
 	}
 	return false;
 }
-

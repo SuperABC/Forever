@@ -897,6 +897,65 @@ namespace {
 		run.Check(red(32, 32) == 255 && red(32, 45) == 0 && red(32, 26) == 255, "canvas FillCircleAA: centre full, outside untouched");
 	}
 
+	struct CanvasResizeCounter { int calls = 0; };
+	void CountCanvasResize(void* data, int, int) { static_cast<CanvasResizeCounter*>(data)->calls++; }
+
+	void CheckCanvasSessionReset() {
+		TestRun& run = TestRun::Get();
+		Canvas canvas;
+		CanvasResizeCounter counter;
+		canvas.Init(64, 64);
+		canvas.SetResizeFunc(&CountCanvasResize, &counter);
+		canvas.Resize(80, 64);
+		run.Check(counter.calls == 1, "canvas calls the registered resize handler before a session reset");
+		canvas.PushKey(123);
+		canvas.PushMouseButton(MOUSE_LEFT, true);
+		canvas.PushMouseWheel(7);
+		canvas.Init(64, 64); // 新小游戏开始：旧回调和输入不能带过来
+		canvas.Resize(80, 64);
+		const MouseState mouse = canvas.GetMouseState();
+		run.Check(counter.calls == 1, "canvas Init drops the old owner's resize handler");
+		run.Check(!canvas.HasPendingKey() && !canvas.HasPendingMouseEvent() && canvas.ConsumeMouseWheel() == 0,
+			"canvas Init drops pending keyboard/mouse/wheel input");
+		run.Check(!mouse.buttons[MOUSE_LEFT] && mouse.x == 0 && mouse.y == 0, "canvas Init releases held mouse buttons and resets the cursor position");
+	}
+
+	void CheckDeductLeavesEmptyUntilCleanup() {
+		TestRun& run = TestRun::Get();
+		Player player;
+		player.Init();
+		Asset* whole = player.CreateAsset("asset_burger");
+		Asset* partial = player.CreateAsset("asset_burger");
+		run.Check(whole && partial, "deduct test can create hamburger assets");
+		if (!whole || !partial) return;
+		partial->SetCount(3);
+		run.Check(player.AddByPath("right", whole), "deduct test places a whole stack in the hand");
+		whole->SetCount(2);
+		// 右手拿整堆，把第二堆放进一个测试用容器里走递归容器路径。
+		Asset* bag = player.CreateAsset("asset_container");
+		run.Check(bag != nullptr, "deduct test can create a container");
+		if (bag) {
+			run.Check(bag->AddContent(partial), "deduct test places a partial stack inside a container");
+			run.Check(player.AddByPath("back", bag), "deduct test places that container on the back");
+		}
+		else {
+			player.DestroyAsset(partial);
+			partial = nullptr;
+		}
+		vector<Asset*> events;
+		const bool ok = player.DeductOwned("asset_burger", 3, events);
+		run.Check(ok && events.size() == 2, "DeductOwned takes a whole hand stack and one from a nested partial stack", to_string(events.size()));
+		run.Check(whole->GetCount() == 0 && player.GetByPath("right") == nullptr,
+			"a fully deducted stack stays allocated with count 0, but lookup treats it as absent before cleanup");
+		if (partial) run.Check(partial->GetCount() == 2, "a partially deducted stack keeps its remaining count");
+		const vector<Asset*> zeros = player.TakeZeroAssets();
+		run.Check(zeros.size() >= 1 && player.GetByPath("right") == nullptr, "TakeZeroAssets detaches and returns the empty slot asset");
+		run.Check(player.FindAssetByName(whole->GetName()) == nullptr, "zero-count asset is unregistered from its slot after cleanup");
+		run.Check(player.GetByPath("right") == nullptr, "detached empty slot stays empty after cleanup");
+		for (Asset* asset : zeros) player.DestroyAsset(asset);
+		// zeros包含whole(槽位)和partial拆出的零数量件；原partial仍在bag里(count2)，随player析构释放。
+	}
+
 	// 导航(Core/player/player.md"导航目标"、Core/map/map.md的types请求)：类型请求去重排序、navigation start/stop/target、
 	// 导航目标随player段存读、园区行人入口节点随地图存读、导航app的UnitTest。
 	void CheckNavigation(TestWorld& world) {
@@ -2034,6 +2093,8 @@ void SaveSuiteBody(TestWorld& world, const TestOptions& options) {
 	CheckSms(world);
 	CheckGlobalSettings(world);
 	CheckCanvasPrimitives();
+	CheckCanvasSessionReset();
+	CheckDeductLeavesEmptyUntilCleanup();
 	CheckNavigation(world);
 	CheckRequestRoutes(world);
 	CheckScriptStartQueue();

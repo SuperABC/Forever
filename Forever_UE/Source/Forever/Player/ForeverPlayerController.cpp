@@ -26,6 +26,7 @@
 #include "Framework/ForeverDeathFrameworkComponent.h"
 #include "Player/ForeverIdentifyComponent.h"
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/ForeverUISubsystem.h"
 #include "Framework/ForeverTrafficFrameworkComponent.h"
 #include "Element/BuildingElement.h"
 #include "Kismet/GameplayStatics.h"
@@ -97,8 +98,10 @@ void AForeverPlayerController::InitializeOnce() {
 	bInitialized = true;
 
 	// 菜单关卡留下的UI Only+鼠标指针状态挂在ViewportClient/LocalPlayer上，不会随旧Controller销毁还原，必须显式重置。
-	SetInputMode(FInputModeGameOnly());
-	bShowMouseCursor = false;
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		ui->SetAltCursor(false);
+		ui->Refresh();
+	}
 
 	// 全局热键的动态Context常驻加在Controller上，Pawn侧不重复加(见md)。
 	if (UEnhancedInputLocalPlayerSubsystem* subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer())) {
@@ -226,7 +229,6 @@ void AForeverPlayerController::SetupInputComponent() {
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("TogglePhone")), ETriggerEvent::Started, this, &AForeverPlayerController::TogglePhone);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("ToggleInventory")), ETriggerEvent::Started, this, &AForeverPlayerController::ToggleInventory);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("ToggleMap")), ETriggerEvent::Started, this, &AForeverPlayerController::ToggleMap);
-				enhancedInput->BindAction(keyBindings->GetAction(TEXT("CloseMap")), ETriggerEvent::Started, this, &AForeverPlayerController::HandleCloseMap);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("TogglePause")), ETriggerEvent::Started, this, &AForeverPlayerController::TogglePause);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("ToggleDialogHistory")), ETriggerEvent::Started, this, &AForeverPlayerController::ToggleDialogHistory);
 				enhancedInput->BindAction(keyBindings->GetAction(TEXT("TestNavigate")), ETriggerEvent::Started, this, &AForeverPlayerController::TestNavigate);
@@ -273,108 +275,40 @@ void AForeverPlayerController::ExitIdentify() {
 
 void AForeverPlayerController::BeginShowCursor() {
 	// 面板/对话/独占mod界面开着时鼠标本来就在，不管(松开时也就不用恢复)。
-	if (bShowMouseCursor) return;
-	bAltCursor = true;
-	bShowMouseCursor = true;
-	// 不指定焦点控件：键盘仍然走游戏(按着Alt照样能走路开车)；鼠标没被视口捕获，视角不跟着转，可以去点界面。
-	FInputModeGameAndUI mode;
-	mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	mode.SetHideCursorDuringCapture(false);
-	SetInputMode(mode);
+	if (IsPanelShown() || IsPlayerDead()) return;
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->SetAltCursor(true);
 }
 
 void AForeverPlayerController::EndShowCursor() {
-	if (!bAltCursor) return;
-	bAltCursor = false;
-	// 按着Alt期间打开了面板，或者玩家死了：输入归它们管。
-	if (IsPanelShown() || IsPlayerDead()) return;
-	RestoreGameInput();
-}
-
-void AForeverPlayerController::RestoreGameInput() {
-	bAltCursor = false;
-	for (int32 index = modWidgets.Num() - 1; index >= 0; --index) {
-		UModWidget* widget = modWidgets[index];
-		if (widget && widget->IsModal()) {
-			ApplyModalModInput(widget);
-			return;
-		}
-	}
-	// 光改SetInputMode不够：UI期间点击会把Slate焦点转到按钮上，焦点留在UI时Look收不到鼠标移动，要显式抢回游戏视口。
-	bShowMouseCursor = false;
-	UWidgetBlueprintLibrary::SetInputMode_GameOnly(this);
-	UWidgetBlueprintLibrary::SetFocusToGameViewport();
-}
-
-void AForeverPlayerController::RestoreGameInputOf(APlayerController* playerController) {
-	if (!playerController) return;
-	if (AForeverPlayerController* forever = Cast<AForeverPlayerController>(playerController)) {
-		forever->RestoreGameInput();
-		return;
-	}
-	playerController->bShowMouseCursor = false;
-	UWidgetBlueprintLibrary::SetInputMode_GameOnly(playerController);
-	UWidgetBlueprintLibrary::SetFocusToGameViewport();
-}
-
-void AForeverPlayerController::ApplyModalModInput(UModWidget* widget) {
-	// 游戏输入不屏蔽(车还能开)，只是鼠标点击和有焦点的控件先拿到输入。
-	bShowMouseCursor = true;
-	UWidget* focus = widget ? widget->GetInitialFocusWidget() : nullptr;
-	FInputModeGameAndUI mode;
-	mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	mode.SetHideCursorDuringCapture(false);
-	if (focus) mode.SetWidgetToFocus(focus->TakeWidget());
-	SetInputMode(mode);
-	// 光SetInputMode不一定拿得到焦点(同PuzzleWidget)，再显式设一次。
-	if (focus) focus->SetUserFocus(this);
+	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
+	if (!ui || !ui->IsAltCursor()) return;
+	// 按着Alt期间打开了面板时，栈顶策略本来就会盖过Alt；这里清掉标记，之后关面板也不会继续显示鼠标。
+	ui->SetAltCursor(false);
 }
 
 void AForeverPlayerController::TogglePhone() {
-	if (IsPlayerDead()) return;
 	if (phoneWidget) phoneWidget->TogglePhone();
 }
 
 void AForeverPlayerController::ToggleInventory() {
-	if (IsPlayerDead()) return;
 	if (inventoryWidget) inventoryWidget->TogglePanel();
 }
 
 void AForeverPlayerController::ToggleMap() {
-	if (IsPlayerDead()) return;
 	if (mapWidget) mapWidget->ToggleMap();
 }
 
 void AForeverPlayerController::ToggleDialogHistory() {
-	if (!dialogHistoryWidget || IsPlayerDead()) return;
-	if (dialogHistoryWidget->IsOpen()) {
-		dialogHistoryWidget->ClosePanel();
-		return;
-	}
-	if (IsPanelShown() || HasModalModWidget()) return;
-	dialogHistoryWidget->OpenPanel();
-}
-
-void AForeverPlayerController::HandleCloseMap() {
-	if (mapWidget) mapWidget->CloseMap();
+	if (dialogHistoryWidget) dialogHistoryWidget->TogglePanel();
 }
 
 void AForeverPlayerController::TogglePause() {
-	if (!pauseWidget || IsPlayerDead()) return;
-	if (pauseWidget->IsOpen()) {
-		pauseWidget->ClosePanel();
-		return;
-	}
-
-	if (IsPanelShown() || HasModalModWidget()) return;
-	pauseWidget->OpenPanel();
+	if (pauseWidget) pauseWidget->TogglePanel();
 }
 
 bool AForeverPlayerController::IsPanelShown() const {
-	auto isShown = [](const UUserWidget* widget) { return widget && widget->IsVisible(); };
-	return isShown(mapWidget) || isShown(phoneWidget) || isShown(inventoryWidget) || isShown(puzzleWidget) || isShown(shopWidget)
-		|| isShown(sectionSpeakingWidget) || isShown(sectionOptionWidget) || isShown(throwListWidget) || isShown(dialogHistoryWidget)
-		|| (pauseWidget && pauseWidget->IsOpen());
+	const UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
+	return ui && ui->HasPanels();
 }
 
 UModWidget* AForeverPlayerController::ShowModWidget(AActor* owner, TSubclassOf<UModWidget> widgetClass, bool bModal, const FString& scriptKey) {
@@ -390,8 +324,9 @@ UModWidget* AForeverPlayerController::ShowModWidget(AActor* owner, TSubclassOf<U
 	modWidgets.Add(widget);
 
 	if (bModal) {
-		bAltCursor = false;
-		ApplyModalModInput(widget);
+		if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+			ui->PushPanel(widget, EForeverUIInputMode::GameAndUI, NAME_None, widget->GetInitialFocusWidget());
+		}
 	}
 	return widget;
 }
@@ -415,6 +350,7 @@ void AForeverPlayerController::CloseModWidget(UModWidget* widget) {
 	if (!widget) return;
 	RemoveModWidgets([&](const UModWidget* shown) { return shown == widget; });
 	// 不在表里的(不是通过这里显示的)也照样从屏幕上拿掉。
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(widget);
 	if (widget->IsInViewport()) widget->RemoveFromParent();
 }
 
@@ -433,8 +369,10 @@ void AForeverPlayerController::RemoveModWidgets(TFunctionRef<bool(const UModWidg
 		modWidgets.RemoveAt(index);
 		if (!widget) continue;
 		bRemovedModal |= widget->IsModal();
+		if (widget->IsModal()) {
+			if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(widget);
+		}
 		widget->RemoveFromParent();
 	}
-	// 最后一个独占界面关了：鼠标和焦点还给游戏。主程序自己的面板开着时输入归它们管，不动。
-	if (bRemovedModal && !HasModalModWidget() && !IsPanelShown()) RestoreGameInput();
+	(void)bRemovedModal;
 }

@@ -9,6 +9,7 @@
 #include "common/step.h"
 #include "common/utility.h"
 #include "common/random.h"
+#include "common/registry.h"
 #include "society/job.h"
 #include "map/map.h"
 #include "populace/populace.h"
@@ -17,6 +18,7 @@
 #include "society/organization.h"
 #include "society/economy.h"
 #include "industry/industry.h"
+#include "industry/manufacture.h"
 #include "industry/product.h"
 #include "industry/storage.h"
 #include "player/player.h"
@@ -327,6 +329,33 @@ void EconSuiteBody(TestWorld& world, const TestOptions& options) {
 
 	// 摘要先算完再跑会改资金的场景，场景不进摘要。
 	const unsigned long long digestHash = digest.hash;
+	{
+		// 向下的取整必须同时作用到预扣原料：配到实际0批时不能再按连续比例扣掉一点。
+		ManufactureFactory& factory = Registry::Get().GetManufactureFactory();
+		Manufacture* manufacture = new Manufacture(&factory, "manufacture_burger", "test_integer_deduct", world.industry);
+		const auto& needs = manufacture->GetIngredientNeeds();
+		const auto& targets = manufacture->GetTargets();
+		int maxTarget = 0;
+		float totalNeed = 0.f;
+		for (const auto& [type, need] : needs) totalNeed += need;
+		for (const auto& [type, count] : targets) maxTarget = max(maxTarget, count);
+		bool noLoss = false;
+		if (manufacture->IsValid() && totalNeed > 0.f && maxTarget > 0) {
+			Storage* input = manufacture->GetInputCache();
+			const float capacity = input->GetCapacity();
+			for (const auto& [type, need] : needs) input->Input(type, need * capacity / totalNeed);
+			const auto before = input->GetStock();
+			manufacture->StartProduce(0.9f / static_cast<float>(maxTarget));
+			float biggestChange = 0.f;
+			for (const auto& [type, amount] : before) {
+				biggestChange = max(biggestChange, std::abs(input->GetAmount(type) - amount));
+			}
+			manufacture->WorkAccount();
+			noLoss = biggestChange < 1e-4f && manufacture->GetLastProduced().empty();
+		}
+		run.Check(noLoss, "manufacture with zero whole batches deducts no input material and produces nothing");
+		delete manufacture;
+	}
 	RunEconScenarios(world, domains);
 
 	// 摘要写盘供父进程比对同种子两次运行。

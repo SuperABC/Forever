@@ -131,6 +131,7 @@ mod可以通过请求`Get "game time"`拿到`{"date":"YYYY-MM-DD","time":"HH:mm"
 - `PlanCarry(sizes)`：商店用的携带方案。容器=背包和手里的容器(含嵌套容器)，各自剩余空间`GetSpace()`是一个箱子；先全部装进容器，装不下就把最大的拿在一只空手上，再不行第二大拿在另一只手上，还不行`feasible=false`。装箱用First-Fit-Decreasing(多箱装箱NP难，这是近似，单背包时精确)。返回每件的去处、是否有容器、空手数、容器剩余空间之和。
 - `StoreAsset(asset)`：背包→容器→右手→左手的收纳顺序(见`change.md`的pick_asset)，失败不改变状态。
 - `CountOwned(type)`/`TakeOwned(type, amount, out)`：左右手+背包(递归容器，不含肩膀)里的数量与摘取(必要时拆堆叠)，数量不够不改变状态。
+- **脚本扣除用 `DeductOwned`**：整堆扣完时把原`Asset`留在槽位/容器里、数量置0，拆出的部分堆叠件也置0后放`detachedZeroAssets`；`TakeZeroAssets()`在帧末安全点统一摘除并返回给宿主`DestroyAsset`。这保证`use_asset`的脚本在`deduct_asset`里扣掉当前物品后，`HandleUse`返回前不会拿到已释放指针。槽位/容器的零数量项在清理前被`GetByPath`/`FindAssetByName`/`FindDescendant`/`CountByType`当作不存在；`TakeOwned`仍是“真正摘出交给调用方”，供`drop_asset`等使用。`Player::DestroyAsset`本身仍然直接`delete`，调用方必须保证已经摘掉所有引用。
 - `FindWeapon(id)`：常驻武器对象(构造时给每个已启用weapon mod建一个`Weapon`+脚本，不随装备/换枪增删，不进存档)；`UForeverWeaponComponent`装备时取引用，`weapon:<id>`脚本键也从这里解析。
 - `FindAssetByName(name)`：手/肩/背及容器内容、worldAssets里按名字找；房间里的见`Map::FindAssetByName`。
 - `Player::ApplyChange`处理资产的`add_option`/`remove_option`(房间里的资产由`Map::ApplyChange`处理)。

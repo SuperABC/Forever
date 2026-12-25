@@ -235,9 +235,19 @@ Canvas::Canvas() {
 }
 
 void Canvas::Init(int inWidth, int inHeight) {
+	ResetRuntime();
 	width = inWidth;
 	height = inHeight;
 	AllocateBuffer();
+}
+
+void Canvas::ResetRuntime() {
+	keyQueue.Clear();
+	mouseQueue.Clear();
+	mouseState = MouseState();
+	wheelDelta = 0;
+	resizeFunc = nullptr;
+	resizeUserData = nullptr;
 }
 
 void Canvas::Resize(int inWidth, int inHeight) {

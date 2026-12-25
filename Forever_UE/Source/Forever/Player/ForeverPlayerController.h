@@ -116,7 +116,6 @@ protected:
 	TObjectPtr<UMapWidget> mapWidget;
 
 	void ToggleMap();
-	void HandleCloseMap();
 
 	// 暂停界面(保存/加载)：Tab键(TogglePause)打开；打开期间是UI Only输入，关闭由UPausePanelWidget自己处理。
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
@@ -140,8 +139,6 @@ protected:
 	// 按住Alt(ShowCursor)显示鼠标，松开恢复：兜底，任何时候鼠标被吞了都能叫出来。鼠标本来就显示着(面板/对话/独占mod界面)时不管。
 	void BeginShowCursor();
 	void EndShowCursor();
-	// 鼠标是Alt叫出来的：松开时才需要恢复。
-	bool bAltCursor = false;
 
 	// 长按3的投掷物选择列表，由AForeverCharacter在长按时Open。WBP_ThrowList在BP_ForeverPlayerController的类默认值里指定。
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
@@ -214,11 +211,6 @@ public:
 	void CloseModWidget(UModWidget* widget);
 	bool HasModalModWidget() const;
 
-	// 主程序面板关闭/对话结束等"把输入还给游戏"的统一入口：还有独占mod界面时显示鼠标+GameAndUI、焦点给最后打开的独占界面；
-	// 没有时隐藏鼠标+GameOnly+焦点还给游戏视口。顺便清掉Alt显示鼠标的标记。
-	void RestoreGameInput();
-	// 控件/组件用：playerController是AForeverPlayerController就调RestoreGameInput，否则(菜单关卡等)直接隐藏鼠标+GameOnly+焦点给视口。
-	static void RestoreGameInputOf(APlayerController* playerController);
 	const TArray<TObjectPtr<UModWidget>>& GetModWidgets() const { return modWidgets; }
 
 protected:
@@ -228,8 +220,6 @@ protected:
 
 	// 把modWidgets里满足条件的全部关掉；关掉了独占的且已经没有独占的了，就把输入还给游戏。
 	void RemoveModWidgets(TFunctionRef<bool(const UModWidget*)> match);
-	// 独占mod界面的输入：显示鼠标、GameAndUI(游戏输入不屏蔽)、键盘焦点给它的initialFocus控件。
-	void ApplyModalModInput(UModWidget* widget);
 	// 主程序自己的面板(手机/背包/地图/商店/小游戏/对话/投掷物列表/暂停页)有没有开着的：开着时输入模式归它们管。
 	bool IsPanelShown() const;
 };

@@ -235,6 +235,29 @@ namespace {
 		out << text;
 	}
 
+	void CheckLightweightScriptDependencies(const TestOptions& options) {
+		TestRun& run = TestRun::Get();
+		const filesystem::path dir = filesystem::path(options.outDir) / "fault";
+		error_code ec;
+		filesystem::create_directories(dir, ec);
+		const filesystem::path path = dir / "deps_only.script";
+		// 只读依赖不能构造里程碑：里面放一个未知Change，完整ReadScript会抛，但菜单只需要读到根节点依赖。
+		WriteFile(path, R"({ "mod_dependences": ["mod_a", "mod_b"], "milestones": [ { "milestone": "bad", "changes": [ { "type": "definitely_unknown" } ] } ] })");
+		vector<string> deps;
+		string error;
+		const bool ok = Script::TryReadModDependences(path.string(), deps, error);
+		run.Check(ok && error.empty() && deps == vector<string>({ "mod_a", "mod_b" }),
+			"TryReadModDependences reads root dependencies without parsing milestone changes", error);
+		WriteFile(path, "{ not json");
+		run.Check(!Script::TryReadModDependences(path.string(), deps, error) && !error.empty() && deps.empty(),
+			"TryReadModDependences reports malformed JSON without throwing", error);
+		WriteFile(path, "{ \"mod_dependences\": \"not_an_array\" }");
+		run.Check(!Script::TryReadModDependences(path.string(), deps, error) && !error.empty() && deps.empty(),
+			"TryReadModDependences rejects a non-array dependency list", error);
+		run.Check(!Script::TryReadModDependences((dir / "missing.script").string(), deps, error) && !error.empty(),
+			"TryReadModDependences reports a missing file without throwing", error);
+	}
+
 	// 坏config：ReadConfig不抛异常，读完配置是空的(不是读到一半的半份)，原因能查到。最后把原来的config读回来。
 	void CheckBadConfig(const TestOptions& options) {
 		TestRun& run = TestRun::Get();
@@ -726,6 +749,7 @@ void RunFaultSuite(const TestOptions& options) {
 	CheckKinds();
 	CheckScopes();
 	CheckParsers();
+	CheckLightweightScriptDependencies(options);
 	CheckBadConfig(options);
 	CheckSeedRange(options);
 	CheckResourceOrder(options);

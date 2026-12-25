@@ -113,6 +113,9 @@ namespace {
 
 	// 不能存档的时刻：剧情对话进行中、谜题进行中(这些中间状态不进存档)。返回拒绝原因，可以存时返回空。
 	FString CheckCanSave(AForeverFrameworkActor* framework) {
+		if (framework->IsTimeSkipping()) {
+			return TEXT("跳时间进行中，无法保存");
+		}
 		if (framework->GetStoryFramework() && framework->GetStoryFramework()->IsDialogActive()) {
 			return TEXT("对话进行中，无法保存");
 		}

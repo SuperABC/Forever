@@ -9,25 +9,25 @@
 
 void UAssetButtonWidget::Setup(UInventoryWidget* inOwner, Asset* inAsset, EInvZone inZone, Asset* inParent) {
 	owner = inOwner;
-	asset = inAsset;
+	assetName = inAsset ? FString(UTF8_TO_TCHAR(inAsset->GetName().c_str())) : FString();
+	parentName = inParent ? FString(UTF8_TO_TCHAR(inParent->GetName().c_str())) : FString();
 	zone = inZone;
-	parentContainer = inParent;
 	bIsBackRow = false;
 	lastClickTime = -1000.0;
 	SetRowSelected(false);
 	bHovered = false; // 行对象被复用且可能刚好在鼠标下，悬停状态等下一次MouseEnter再置
 	UpdateButtonState(false);
 
-	if (Text && asset) {
-		Text->SetText(FText::FromString(UInventoryWidget::DescribeAsset(asset, asset->GetCount())));
+	if (Text && inAsset) {
+		Text->SetText(FText::FromString(UInventoryWidget::DescribeAsset(inAsset, inAsset->GetCount())));
 	}
 }
 
 void UAssetButtonWidget::SetupAsBack(UInventoryWidget* inOwner, EInvZone inZone) {
 	owner = inOwner;
-	asset = nullptr;
+	assetName.Empty();
+	parentName.Empty();
 	zone = inZone;
-	parentContainer = nullptr;
 	bIsBackRow = true;
 	lastClickTime = -1000.0;
 	SetRowSelected(false);
@@ -102,6 +102,7 @@ void UAssetButtonWidget::Click() {
 	bool bIsDoubleClick = (now - lastClickTime) <= kDoubleClickInterval;
 	lastClickTime = now;
 
+	Asset* asset = ownerWidget->ResolveRowAsset(this);
 	if (bIsDoubleClick && asset && asset->IsContainer()) {
 		ownerWidget->EnterRow(this);
 	} else {

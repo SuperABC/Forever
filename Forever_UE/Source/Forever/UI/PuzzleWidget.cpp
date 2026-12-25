@@ -12,6 +12,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Framework/ForeverTimeDilationSubsystem.h"
+#include "Framework/ForeverUISubsystem.h"
 
 #include "UI/CanvasInputTranslation.h"
 #include "Framework/ForeverFrameworkActor.h"
@@ -56,6 +57,8 @@ void UPuzzleWidget::NativeConstruct() {
 
 void UPuzzleWidget::AbortPuzzle() {
 	CORE_GUARD_BEGIN("UPuzzleWidget::AbortPuzzle")
+	canvas.ResetRuntime();
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 	if (!puzzle) return;
 	delete puzzle;
 	puzzle = nullptr;
@@ -67,8 +70,6 @@ void UPuzzleWidget::CancelPuzzle() {
 	CORE_GUARD_BEGIN("UPuzzleWidget::CancelPuzzle")
 	if (!puzzle) return;
 	AbortPuzzle();
-	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Puzzle, false);
 	CORE_GUARD_END
 }
 
@@ -81,6 +82,11 @@ void UPuzzleWidget::NativeDestruct() {
 
 void UPuzzleWidget::StartPuzzle(const FString& puzzleId, const FString& param) {
 	CORE_GUARD_BEGIN("UPuzzleWidget::StartPuzzle")
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		FForeverUIOpenPolicy policy;
+		policy.bExclusive = false;
+		if (!ui->CanOpen(this, policy)) return;
+	}
 	// 先创建新的这局：puzzle id没注册/没在config"puzzle_mods"里启用时Puzzle构造会抛数据错误(DataException)，
 	// 只跳过这一次start_puzzle——打日志、不执行，正在进行的上一局(如果有)原样保留。mod错误和内部错误不在这里接。
 	Puzzle* created = nullptr;
@@ -92,6 +98,7 @@ void UPuzzleWidget::StartPuzzle(const FString& puzzleId, const FString& param) {
 	}
 
 	if (puzzle) {
+		canvas.ResetRuntime();
 		delete puzzle;
 		puzzle = nullptr;
 	}
@@ -107,22 +114,9 @@ void UPuzzleWidget::StartPuzzle(const FString& puzzleId, const FString& param) {
 	puzzle->Init(&canvas, &request);
 
 	SetVisibility(ESlateVisibility::Visible);
-
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = true;
-		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
-		// SetInputMode_UIOnlyEx内部也会尝试把焦点给到WidgetToFocus，这里再显式抢一次
-		// 双重保险——现在SetIsFocusable(true)已经在NativeConstruct里打开，这一步能成功拿到
-		// 焦点。
-		SetKeyboardFocus();
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		ui->PushPanel(this, EForeverUIInputMode::UIOnly, FForeverTimeReason::Puzzle, nullptr, 20);
 	}
-
-	// 冻结城市模拟，跟UForeverBuildingFrameworkComponent::RequestFreezeUntilLodSettled同一个
-	// 手法。UMG的NativeTick走Slate自己的每帧真实时间(FApp::GetDeltaTime)，不经过
-	// AWorldSettings::TimeDilation缩放，所以世界归零之后这里的puzzle->Loop还是能按正常速度
-	// 跑，只是场景里的Actor/AI/物理(包括AForeverFrameworkActor::Tick驱动的城市模拟)会停住。
-	// 一局顶替另一局时暂停请求已经登记过，重复登记只算一次。
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Puzzle, true);
 	CORE_GUARD_END
 }
 
@@ -134,14 +128,12 @@ void UPuzzleWidget::EndPuzzle(const JsonValue& result) {
 		UE_LOG(LogTemp, Warning, TEXT("Puzzle result root is not an object, result fields ignored."));
 	}
 
+	canvas.ResetRuntime();
 	delete puzzle;
 	puzzle = nullptr;
 
 	SetVisibility(ESlateVisibility::Collapsed);
-
-	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
-
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Puzzle, false);
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 
 	// 告诉启动这局小游戏的脚本：结束了(puzzle_result)。
 	if (AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()))) {

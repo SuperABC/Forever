@@ -238,3 +238,8 @@ CoreTest `save`套件`CheckScriptLoadFailureCleanup`把一份在第二个选项�
 
 - `BuildDialogs`读三处`"record"`(Dialog、台词、选项，JSON字面量，缺省true)，含义见`Dependence/story/dialog.md`"历史记录"。台词的`label`/`voice`可以不写(缺字段=空)。
 - `FindDialogMilestone(const Dialog*)`(静态)：顶层Dialog(milestone的dialogs里那几段，不含选项分支里嵌套的)属于哪个Milestone，不是脚本文件里的(mod注入的)返回nullptr。`ReadScript`登记每个成功加入缓存的milestone的顶层Dialog，`ClearCache`清空。UE层`ProcessScriptActions`按它把同一个milestone一次触发的几段对话归成对话历史里的一组，见`dialog_history.md`。
+
+## 菜单只读依赖与脚本销毁通知
+
+- `TryReadModDependences(path, deps, error)` 只解析 JSON 根节点并校验 `mod_dependences`，不构造里程碑、不写 `caches`、不抛数据异常。菜单依赖锁定使用它；完整开局校验仍用 `ReadScript`。
+- `SetDestroyedCallback`/`ClearDestroyedCallback` 给宿主一个按 Script 指针身份清理的回调点（当前只有 UE 对话系统用）。`~Script` 先通知再释放 mod，回调不得解引用该 Script。

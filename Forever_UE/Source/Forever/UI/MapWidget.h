@@ -19,7 +19,7 @@ class Building;
 class Map;
 class AForeverFrameworkActor;
 
-// 游戏内地图：M键打开/Esc或M关闭(AForeverPlayerController::ToggleMap/HandleCloseMap)。
+// 游戏内地图：ToggleMap 开关，统一 ClosePanel 关闭；键位由界面栈按玩家绑定匹配。
 // 每次缩放/平移/悬停/导航变化后按屏幕分辨率重画一帧(地形格子+抗锯齿的道路/园区/建筑/线路/导航路线)，
 // 点建筑导航过去、清除按钮取消导航，详见MapWidget.md。
 UCLASS()
@@ -28,10 +28,10 @@ class FOREVER_API UMapWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	// 由AForeverPlayerController::ToggleMap调用(M键)：可见就CloseMap，不可见就OpenMap。
+	// 由AForeverPlayerController::ToggleMap调用：可见就CloseMap，不可见就OpenMap。
 	void ToggleMap();
 
-	// 由AForeverPlayerController::HandleCloseMap调用(Esc键)：地图已经关着时什么都不做，
+	// 由界面栈的 ClosePanel 或关闭按钮调用：地图已经关着时什么都不做，
 	// 不会把它打开——跟ToggleMap的区别就在这里，Esc只负责关。
 	void CloseMap();
 

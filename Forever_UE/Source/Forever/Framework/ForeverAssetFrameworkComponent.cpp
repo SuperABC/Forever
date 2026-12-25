@@ -623,13 +623,13 @@ void UForeverAssetFrameworkComponent::ApplyDeductAsset(const DeductAssetChange* 
 	if (amount <= 0) amount = 1;
 
 	std::vector<Asset*> taken;
-	if (!player->TakeOwned(type, amount, taken)) {
+	if (!player->DeductOwned(type, amount, taken)) {
 		story->NotifyAssetResult(/*bGet=*/false, type, "fail", sender);
 		return;
 	}
-	// 先发事件(资产还活着)再销毁。
+	// 先发事件(资产还活着)。数量已置0并留在原位，真正摘除/delete在帧末 FlushPendingDestroy
+	// 统一做——事件回调返回后调用方(比如背包HandleUse)手里可能还拿着原Asset*。
 	for (Asset* asset : taken) story->NotifyAssetEvent(asset, /*bGet=*/false, "success", sender);
-	for (Asset* asset : taken) player->DestroyAsset(asset);
 }
 
 void UForeverAssetFrameworkComponent::ApplyDropAsset(const DropAssetChange* change, const ScriptContext& context) {
@@ -814,6 +814,11 @@ void UForeverAssetFrameworkComponent::QueueDelete(Asset* asset) {
 }
 
 void UForeverAssetFrameworkComponent::FlushPendingDestroy() {
+	if (AForeverFrameworkActor* owner = Cast<AForeverFrameworkActor>(GetOwner())) {
+		if (Player* ownerPlayer = owner->GetPlayer()) {
+			for (Asset* zero : ownerPlayer->TakeZeroAssets()) ownerPlayer->DestroyAsset(zero);
+		}
+	}
 	if (!pendingDelete.empty()) {
 		AForeverFrameworkActor* owner = Cast<AForeverFrameworkActor>(GetOwner());
 		Player* ownerPlayer = owner ? owner->GetPlayer() : nullptr;

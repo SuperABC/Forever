@@ -22,6 +22,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Framework/ForeverTimeDilationSubsystem.h"
+#include "Framework/ForeverUISubsystem.h"
 
 void UPausePanelWidget::NativeConstruct() {
 	Super::NativeConstruct();
@@ -37,17 +38,8 @@ void UPausePanelWidget::NativeConstruct() {
 }
 
 FReply UPausePanelWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) {
-	const FKey key = InKeyEvent.GetKey();
-	// 开关键跟Controller上的TogglePause同一个(按配置)，Esc固定也能关。
-	FKey toggleKey = EKeys::Tab;
-	if (UGameInstance* gameInstance = GetGameInstance()) {
-		if (UForeverKeyBindingSubsystem* keyBindings = gameInstance->GetSubsystem<UForeverKeyBindingSubsystem>()) {
-			toggleKey = keyBindings->GetKey(TEXT("TogglePause"));
-		}
-	}
-	if (key == toggleKey || key == EKeys::Escape) {
-		ClosePanel();
-		return FReply::Handled();
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) {
+		if (ui->HandleKeyDown(this, InKeyEvent.GetKey())) return FReply::Handled();
 	}
 	return FReply::Unhandled();
 }
@@ -113,17 +105,17 @@ void UPausePanelWidget::TogglePanel() {
 void UPausePanelWidget::OpenPanel() {
 	if (IsOpen()) return;
 	// 世界已经被别的系统停住(近处细节冻结、小游戏、地图、死亡结算等，见UForeverTimeDilationSubsystem)时不打开暂停界面。
-	if (UForeverTimeDilationSubsystem::IsPaused(this)) return;
+	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
+	FForeverUIOpenPolicy policy;
+	policy.bBlockWhenPaused = true;
+	if (ui && !ui->CanOpen(this, policy)) return;
 
 	SetVisibility(ESlateVisibility::Visible);
 	if (MessageText) MessageText->SetVisibility(ESlateVisibility::Collapsed);
 	RefreshGoals(); // 世界暂停期间里程碑不会变，打开时写一次就够
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Pause, true);
-
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		playerController->bShowMouseCursor = true;
-		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
-		SetKeyboardFocus();
+	if (ui) {
+		ui->PushPanel(this, EForeverUIInputMode::UIOnly, FForeverTimeReason::Pause);
+		ui->BindPanelKeys(this, FName(TEXT("TogglePause")), NAME_None, NAME_None, true, [this]() { ClosePanel(); });
 	}
 }
 
@@ -131,9 +123,7 @@ void UPausePanelWidget::ClosePanel() {
 	if (!IsOpen()) return;
 
 	SetVisibility(ESlateVisibility::Collapsed);
-	UForeverTimeDilationSubsystem::SetPaused(this, FForeverTimeReason::Pause, false);
-
-	AForeverPlayerController::RestoreGameInputOf(GetOwningPlayer());
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 }
 
 void UPausePanelWidget::HandleSaveClicked() {
@@ -209,8 +199,5 @@ void UPausePanelWidget::ShowMessage(const FString& message, bool bError) {
 
 void UPausePanelWidget::RefocusSelf() {
 	if (!IsOpen()) return;
-	if (APlayerController* playerController = GetOwningPlayer()) {
-		UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(playerController, this, EMouseLockMode::DoNotLock, false);
-	}
-	SetKeyboardFocus();
+	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->Refresh();
 }

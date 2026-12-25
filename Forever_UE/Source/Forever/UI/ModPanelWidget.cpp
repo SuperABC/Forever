@@ -8,6 +8,8 @@
 #include "common/loader.h"
 
 #include "Components/Button.h"
+#include "Components/TextBlock.h"
+#include "Blueprint/WidgetTree.h"
 #include "ScrollBoxUtils.h"
 
 using ScrollBoxUtils::AddChildWithGap;
@@ -57,7 +59,18 @@ void UModPanelWidget::RefreshModList() {
 		return;
 	}
 
-	for (const FModRow& row : bridge->GetModRows()) {
+	const TArray<FModRow> rows = bridge->GetModRows();
+	const FString modRowsError = bridge->GetModRowsError();
+	if (!modRowsError.IsEmpty() && WidgetTree) {
+		if (UTextBlock* errorText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass())) {
+			errorText->SetText(FText::FromString(FString::Printf(TEXT("部分剧情脚本无法读取依赖：\n%s"), *modRowsError)));
+			errorText->SetColorAndOpacity(FSlateColor(FLinearColor(1.f, 0.35f, 0.25f)));
+			errorText->SetAutoWrapText(true);
+			AddChildWithGap(ModList, errorText);
+		}
+	}
+
+	for (const FModRow& row : rows) {
 		if (row.ConceptKey != selectedConceptKey) {
 			continue;
 		}

@@ -64,6 +64,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Config")
 	TArray<FModRow> GetModRows() const;
 
+	// 最近一次 GetModRows 无法读取的剧情脚本依赖说明（空=没有错误）。只给菜单显示，不走游戏开局校验。
+	UFUNCTION(BlueprintCallable, Category = "Config")
+	FString GetModRowsError() const { return lastModRowsError; }
+
 	UFUNCTION(BlueprintCallable, Category = "Config")
 	void AddDllPath(const FString& Path);
 
@@ -162,4 +166,6 @@ private:
 	// GetModDependences(按modId粒度条件计入)。key=被依赖的mod id，value=依赖它的一方
 	// (mod id或"剧情脚本 <文件名>"，去重)。
 	TMap<FString, TArray<FString>> ComputeRequiredModIds() const;
+
+	mutable FString lastModRowsError;
 };

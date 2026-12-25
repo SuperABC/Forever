@@ -23,7 +23,7 @@
 - 依赖:`Settings/ForeverGameUserSettings`(键位改动)、`IA_Move`资产(移动键)。
 - 被谁依赖:
   - `AForeverCharacter::SetupPlayerInputComponent`(`Jump`/`ToggleView`/`Sprint`/`MeetOptionUp`/`MeetOptionDown`/`MeetOptionSelect`/`FireWeapon`/`ReloadWeapon`/`SwitchWeapon1`/`SwitchWeapon2`/`AimWeapon`/`ThrowItem`)。
-  - `AForeverPlayerController::BeginPlay`/`SetupInputComponent`(整份`GetBindingContext()`常驻加入Enhanced Input子系统;`TogglePhone`/`ToggleInventory`/`ToggleMap`/`CloseMap`/`TogglePause`/`ToggleDialogHistory`(H，2026-12-13)/`ShowCursor`(左Alt)绑定,见`Player/ForeverPlayerController.md`)。
+  - `AForeverPlayerController::BeginPlay`/`SetupInputComponent`(整份`GetBindingContext()`常驻加入Enhanced Input子系统;`TogglePhone`/`ToggleInventory`/`ToggleMap`/`TogglePause`/`ToggleDialogHistory`(H，2026-12-13)/`ShowCursor`(左Alt)绑定,见`Player/ForeverPlayerController.md`)。`ClosePanel`(默认Esc)是所有可关闭界面共用的返回/关闭键，由界面栈在UI Only模式下按当前绑定匹配。
   - `UPausePanelWidget::NativeOnKeyDown`(用`GetKey("TogglePause")`取配置后的实际按键——UI Only模式下Enhanced Input不触发,只能自己比对按键)。
   - `UDialogHistoryWidget::NativeOnKeyDown`(同上用`GetKey("ToggleDialogHistory")`；搜索框有焦点时不算，免得输入h关掉面板)。
   - `AVehicleElement::SetupPlayerInputComponent`(`Handbrake`/`ExitVehicle`/`VehiclePrimary`/`VehicleSecondary`/`ThrottleUp`/`ThrottleDown`/`FreeLook`/`MeetOption*`)：所有载具的按键只在这里绑一次，转成 `ControlXxx` 事件，见 `Element/VehicleElement.md`"统一操控"。车/船/飞机/mod 蓝图都不再自己绑键。

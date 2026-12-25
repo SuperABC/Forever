@@ -172,12 +172,14 @@ Asset* Player::GetByPath(const string& path) const {
 		return nullptr;
 	}
 
+	if (current && current->GetCount() <= 0) return nullptr;
 	for (size_t i = nextIndex; i < parts.size() && current; ++i) {
 		const auto& contents = current->GetContents();
 		auto it = contents.find(parts[i]);
 		current = (it != contents.end()) ? it->second : nullptr;
+		if (current && current->GetCount() <= 0) return nullptr;
 	}
-	return current;
+	return current && current->GetCount() > 0 ? current : nullptr;
 }
 
 Asset* Player::RemoveByPath(const string& path) {
@@ -415,13 +417,17 @@ bool Player::ApplyChange(const Change* change, const ScriptContext& context) {
 Asset* Player::FindAssetByName(const string& name) const {
 	for (Asset* slot : { leftHand, rightHand, backPack, leftShoulder, rightShoulder }) {
 		if (!slot) continue;
-		if (slot->GetName() == name) return slot;
-		if (Asset* found = slot->FindDescendant(name)) return found;
+		if (slot->GetCount() > 0 && slot->GetName() == name) return slot;
+		if (Asset* found = slot->FindDescendant(name)) {
+			if (found->GetCount() > 0) return found;
+		}
 	}
 	for (const auto& [key, world] : worldAssets) {
 		if (!world.asset) continue;
-		if (world.asset->GetName() == name) return world.asset;
-		if (Asset* found = world.asset->FindDescendant(name)) return found;
+		if (world.asset->GetCount() > 0 && world.asset->GetName() == name) return world.asset;
+		if (Asset* found = world.asset->FindDescendant(name)) {
+			if (found->GetCount() > 0) return found;
+		}
 	}
 	return nullptr;
 }
@@ -595,6 +601,91 @@ bool Player::TakeOwned(const string& type, int amount, vector<Asset*>& out) {
 		}
 	}
 	return remaining <= 0;
+}
+
+bool Player::DeductOwned(const string& type, int amount, vector<Asset*>& out) {
+	if (amount <= 0 || CountOwned(type) < amount) return false;
+	int remaining = amount;
+
+	auto deductFromContainer = [&](auto&& self, Asset* container) -> void {
+		vector<string> names;
+		for (const auto& [name, content] : container->GetContents()) names.push_back(name);
+		sort(names.begin(), names.end());
+		for (const string& name : names) {
+			if (remaining <= 0) return;
+			const auto& contents = container->GetContents();
+			auto it = contents.find(name);
+			if (it == contents.end() || !it->second) continue;
+			Asset* content = it->second;
+			if (content->GetCount() <= 0) continue;
+			if (content->GetType() == type) {
+				if (content->GetCount() <= remaining) {
+					remaining -= content->GetCount();
+					out.push_back(content);
+					content->SetCount(0);
+				}
+				else if (Asset* piece = SplitAsset(content, remaining)) {
+					out.push_back(piece);
+					piece->SetCount(0);
+					detachedZeroAssets.push_back(piece);
+					remaining = 0;
+				}
+			}
+			else if (content->IsContainer()) {
+				self(self, content);
+			}
+		}
+	};
+
+	for (Asset** slot : { &leftHand, &rightHand, &backPack }) {
+		if (remaining <= 0) break;
+		Asset* asset = *slot;
+		if (!asset || asset->GetCount() <= 0) continue;
+		if (asset->GetType() == type) {
+			if (asset->GetCount() <= remaining) {
+				remaining -= asset->GetCount();
+				out.push_back(asset);
+				asset->SetCount(0);
+			}
+			else if (Asset* piece = SplitAsset(asset, remaining)) {
+				out.push_back(piece);
+				piece->SetCount(0);
+				detachedZeroAssets.push_back(piece);
+				remaining = 0;
+			}
+		}
+		else if (asset->IsContainer()) {
+			deductFromContainer(deductFromContainer, asset);
+		}
+	}
+	return remaining <= 0;
+}
+
+vector<Asset*> Player::TakeZeroAssets() {
+	vector<Asset*> out;
+	out.swap(detachedZeroAssets);
+	auto pruneChildren = [&](auto&& self, Asset* container) -> void {
+		vector<string> zeroChildren;
+		for (const auto& [name, content] : container->GetContents()) {
+			if (!content) continue;
+			if (content->GetCount() <= 0) zeroChildren.push_back(name);
+			else self(self, content);
+		}
+		for (const string& name : zeroChildren) {
+			if (Asset* removed = container->RemoveContent(name)) out.push_back(removed);
+		}
+	};
+	for (Asset** slot : { &leftHand, &rightHand, &backPack, &leftShoulder, &rightShoulder }) {
+		if (!*slot) continue;
+		if ((*slot)->GetCount() <= 0) {
+			out.push_back(*slot);
+			*slot = nullptr;
+		}
+		else {
+			pruneChildren(pruneChildren, *slot);
+		}
+	}
+	return out;
 }
 
 

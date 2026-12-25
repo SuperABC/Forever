@@ -79,7 +79,10 @@ class Canvas {
 public:
 	Canvas();
 
-	void Init(int width, int height); // 分配像素缓冲区，填充黑色不透明背景；不会触发ResizeFunc
+	// 开始一块新画布：先清空旧所有者的回调/输入状态，再分配像素缓冲区并填充黑色不透明背景；不会触发ResizeFunc。
+	void Init(int width, int height);
+	// 所有者结束或换局时调用：注销ResizeFunc，清空键盘/鼠标事件、按键状态和滚轮累计。Init也会调用。
+	void ResetRuntime();
 	// 宿主侦测到视口尺寸变化后调用:重新分配缓冲区(旧内容不保留)并调已注册的ResizeFunc;尺寸没变则跳过。
 
 	// 注册尺寸变化回调(PuzzleMod::Init里调用),同时只支持一个,重复调用覆盖,传nullptr取消。

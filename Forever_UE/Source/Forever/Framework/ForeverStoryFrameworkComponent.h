@@ -462,6 +462,8 @@ private:
 		FString voice;
 		// 入队时分配的编号：ShowCurrentItem会对同一项重复调用(无副作用)，语音只在显示的那一项换了时才重新播。
 		uint64 id = 0;
+		// 这条对话的主人脚本。脚本销毁通知到达时用它(只比指针值，不解引用)清队列/取消执行。
+		Script* ownerScript = nullptr;
 
 		// bBranch为true时有效，三个数组下标一一对应；optionHistory是这个选项在对话历史选项列表里的下标，-1=不记
 		TArray<FString> optionTexts;
@@ -475,6 +477,19 @@ private:
 		// 求值/执行这一项时用的上下文——self/system取自ShowDialog传入的context，local强制清空。
 		ScriptContext context;
 	};
+
+	// 一次选项分支执行期间的取消标记：主人Script析构时由HandleScriptDestroyed立即置位，
+	// SelectDialogOption在每条Change前后检查。地址只在这次同步执行期间登记在activeDialogExecutions。
+	struct FDialogExecution {
+		const Script* ownerScript = nullptr;
+		bool cancelled = false;
+	};
+	TArray<FDialogExecution*> activeDialogExecutions;
+	int32 dialogSelectDepth = 0;
+	bool bDialogsInvalidatedDuringSelect = false;
+	void HandleScriptDestroyed(Script* script);
+	static void ScriptDestroyedCallback(void* context, Script* script);
+	void RefreshDialogsAfterInvalidation();
 
 	// 把dialog->GetDialogs()展平成若干FPendingItem，插入pendingQueue的insertIndex位置，求值在这里同步完成。
 	// 开头连续带interrupt的台词不走insertIndex，插到pendingQueue队头；后面的(不管带不带interrupt)照常插到insertIndex。
