@@ -1,6 +1,7 @@
 #include "save.h"
 
 #include "common/config.h"
+#include "common/path.h"
 #include "common/registry.h"
 #include "common/utility.h"
 #include "common/random.h"
@@ -96,7 +97,7 @@ namespace {
 	}
 
 	string FileStem(const string& path) {
-		return filesystem::path(path).stem().string();
+		return PathToUtf8(Utf8ToPath(path).stem());
 	}
 
 	// 24个concept的统一操作表：按jsonKey枚举存活实例(id+计数器+状态版本)、临时创建实例取状态
@@ -457,7 +458,7 @@ void SaveGame::RestoreRandom(const SaveArchive& archive) {
 	RandomRegistry::Restore(entries);
 }
 
-vector<string> SaveGame::ValidateArchive(const SaveArchive& archive, SaveManifest& outManifest) {
+vector<string> SaveGame::ValidateArchiveStructure(const SaveArchive& archive, SaveManifest& outManifest) {
 	vector<string> errors;
 
 	// 段版本：不认识的段、比当前新、比最低可读还旧的段都拒绝。
@@ -494,15 +495,25 @@ vector<string> SaveGame::ValidateArchive(const SaveArchive& archive, SaveManifes
 		errors.push_back("manifest is corrupted" + (parseError.empty() ? string() : ": " + parseError));
 		return errors;
 	}
+	return errors;
+}
 
+vector<string> SaveGame::ValidateArchive(const SaveArchive& archive, SaveManifest& outManifest) {
+	vector<string> errors = ValidateArchiveStructure(archive, outManifest);
+	if (!errors.empty()) return errors;
+	return ValidateManifestForCurrentConfig(outManifest);
+}
+
+vector<string> SaveGame::ValidateManifestForCurrentConfig(const SaveManifest& manifest) {
+	vector<string> errors;
 	// mod：每个(jsonKey, modId)都要有已发现的DLL提供。
 	unordered_set<string> available;
 	for (const Config::ModEntry& entry : Config::GetModEnables()) {
 		available.insert(Config::ConceptKeyToJsonKey(entry.conceptKey) + "/" + entry.modId);
 	}
 	unordered_set<string> savedIds;
-	for (const SaveModRecord& mod : outManifest.mods) savedIds.insert(mod.modId);
-	for (const SaveModRecord& mod : outManifest.mods) {
+	for (const SaveModRecord& mod : manifest.mods) savedIds.insert(mod.modId);
+	for (const SaveModRecord& mod : manifest.mods) {
 		if (!available.count(mod.conceptKey + "/" + mod.modId)) {
 			errors.push_back("missing mod: " + mod.conceptKey + " / " + mod.modId);
 		}
@@ -516,23 +527,17 @@ vector<string> SaveGame::ValidateArchive(const SaveArchive& archive, SaveManifes
 
 	// 资源：脚本名、布局模板名都要能在配置的资源目录里找到。先重扫一遍，玩家运行中补回/删掉的文件才算数。
 	Config::RescanFiles();
-	for (const string& name : Config::FindMissingScripts(outManifest.scripts)) {
+	for (const string& name : Config::FindMissingScripts(manifest.scripts)) {
 		errors.push_back("missing script: " + name + " (add it to a configured resource path)");
 	}
-	for (const string& name : Config::FindMissingLayouts(outManifest.layouts)) {
+	for (const string& name : Config::FindMissingLayouts(manifest.layouts)) {
 		errors.push_back("missing layout: " + name + " (add it to a configured layout/resource path)");
 	}
 	return errors;
 }
 
 SaveGame::ConfigSnapshot SaveGame::ApplyManifestConfig(const SaveManifest& manifest) {
-	ConfigSnapshot snapshot;
-	for (const string& key : Config::GetConceptJsonKeys()) {
-		snapshot.conceptMods.emplace_back(key, Config::GetConceptMods(key));
-	}
-	snapshot.storyScripts = Config::GetStoryScripts();
-	snapshot.mainStory = Config::GetMainStoryScriptModName();
-
+	ConfigSnapshot snapshot = CaptureConfigSnapshot();
 	// 当前所有concept先清空，再按存档逐个填回——存档里没出现的concept就是"没启用任何mod"。
 	unordered_map<string, vector<pair<string, string>>> mods;
 	for (const string& key : Config::GetConceptJsonKeys()) mods[key];
@@ -551,12 +556,22 @@ SaveGame::ConfigSnapshot SaveGame::ApplyManifestConfig(const SaveManifest& manif
 	return snapshot;
 }
 
-void SaveGame::RestoreConfig(const ConfigSnapshot& snapshot) {
+SaveGame::ConfigSnapshot SaveGame::CaptureConfigSnapshot() {
+	ConfigSnapshot snapshot;
+	for (const string& key : Config::GetConceptJsonKeys()) {
+		snapshot.conceptMods.emplace_back(key, Config::GetConceptMods(key));
+	}
+	snapshot.storyScripts = Config::GetStoryScripts();
+	snapshot.mainStory = Config::GetMainStoryScriptModName();
+	return snapshot;
+}
+
+void SaveGame::RestoreConfig(const ConfigSnapshot& snapshot, bool reloadMods) {
 	for (const string& key : Config::GetConceptJsonKeys()) Config::SetConceptMods(key, {});
 	for (auto& [key, list] : snapshot.conceptMods) Config::SetConceptMods(key, list);
 	Config::SetStoryScripts(snapshot.storyScripts);
 	Config::SetMainStoryScriptModName(snapshot.mainStory);
-	Registry::Get().RefreshMods(); // dll平时是卸载的：先确保已加载，再刷新参数
+	if (reloadMods) Registry::Get().RefreshMods(); // dll平时是卸载的：先确保已加载，再刷新参数
 }
 
 vector<string> SaveGame::ValidateModsRegistered(const SaveManifest& manifest) {

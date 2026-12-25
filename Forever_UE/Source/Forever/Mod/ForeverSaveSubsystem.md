@@ -13,10 +13,15 @@
 - **保存对话框的默认文件夹**：`SaveWithDialog`让对话框一打开就在玩家设置的默认存档路径(设置界面"文件"页，
   `UForeverGameUserSettings::GetSavePath`)，没设置由系统决定；实际存到哪完全由玩家在对话框里选。和配置、存档都无关。
 - **写文件**：先写到同目录的 `<路径>.tmp`，写完整了再改名覆盖目标文件；写临时文件或改名失败都会删掉临时文件、原存档不动。直接写目标文件的话，写到一半失败会毁掉原来的存档。
-- **`RequestLoad` 的顺序**：读文件 → `SaveGame::ValidateArchive`（不改状态）→ `ApplyManifestConfig` 把存档的 mod
-  集合设成当前配置 → `MountModContent`(挂载mod的UE内容) → `ValidateModsRegistered` + `ValidateModStateVersions`。任何一步失败
-  都恢复原配置、返回 false 和中文/英文的错误列表；全部通过才登记 `pendingLoad` 并 `OpenLevel(World)`。菜单和
-  游戏内加载都走这一个函数。
+- **运行时读档先完全卸掉旧世界**：`RequestLoad` 只读文件并做 `ValidateArchiveStructure`（段版本/manifest，不依赖当前
+  mod 配置）→ 登记 `pendingLoad` → 切关。旧世界的 `EndPlay` 正常删除全部 Core 域并卸载所有 mod DLL；这时旧配置和旧随机流
+  都还原封不动。新世界 `AForeverFrameworkActor::ApplyPendingLoad`（`BeginPlay`）才 `CaptureConfigSnapshot` →
+  `ApplyManifestConfig` → `MountModContent` → `ValidateManifestForCurrentConfig` + `ValidateModsRegistered` +
+  `ValidateModStateVersions`。这些步骤此时只影响还没有生成的新世界。
+- **切换后的失败回菜单并恢复读档前的配置**：快照放在 `FForeverPendingLoad`。在 `BeginNearDetail`（整段读档成功）之前如果
+  校验失败或抛异常，`AForeverFrameworkActor::EndPlay` 会 `RestoreConfig(snapshot, false)`：恢复内存里的 mod 集合/剧情脚本，
+  但不重新加载旧 DLL，菜单里仍没有 mod DLL。此时旧世界已经卸载，读档失败不能再回到原游戏，只能回菜单显示原因。
+  菜单和游戏内加载都走这一条先卸后装的路。
 - **做成 GameInstance 子系统**：读档要跨一次 `OpenLevel`，`pendingLoad` 必须活过关卡切换；
   `AForeverFrameworkActor::FetchActiveLoad` 开局时 `ConsumePendingLoad()` 取走（GameMode 找出生点时就会触发，比
   `BeginPlay` 早，见 `ForeverFrameworkActor.md`）。

@@ -2,6 +2,7 @@
 
 #include "common/utility.h"
 #include "common/mod.h"
+#include "common/path.h"
 
 #include <fstream>
 #include <vector>
@@ -79,7 +80,7 @@ void FileTerrain::DistributeTerrain(int width, int height,
 		return;
 	}
 	{
-		ifstream file(path, ios::binary);
+		ifstream file(Utf8ToPath(path), ios::binary);
 		if (!file) {
 			debugf(DebugLevel::Warning, "FileTerrain cannot open %s, terrain left untouched.\n", path.c_str());
 			return;

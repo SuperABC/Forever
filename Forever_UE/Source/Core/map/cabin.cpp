@@ -7,6 +7,7 @@
 #include "common/config.h"
 
 #include <algorithm>
+#include <memory>
 
 using namespace std;
 
@@ -18,16 +19,17 @@ ElevatorCabin::ElevatorCabin(Building* building, int specIndex, const string& in
 
 	// 和Door同一个模式：指定了里程碑文件才创建Script，脚本变量供$$self.xxx引用。
 	if (!milestoneNames.empty() && scriptFactory) {
-		script = new Script(scriptFactory, scriptModName); // scriptModName为空=没有ScriptMod
+		auto owned = make_unique<Script>(scriptFactory, scriptModName); // scriptModName为空=没有ScriptMod
 		for (const string& milestoneName : milestoneNames) {
-			script->ReadMilestones(Config::GetScriptPath(milestoneName));
+			owned->ReadMilestones(Config::GetScriptPath(milestoneName));
 		}
-		script->SetOwner(ScriptOwnerKind::ElevatorCabin, this);
-		script->SetStableKey("elevator_cabin:" + interactName);
-		script->SetValue("name", ValueType(interactName));
-		script->SetValue("building", ValueType(building ? building->GetName() : string()));
-		script->SetValue("min", ValueType(minLevel));
-		script->SetValue("max", ValueType(maxLevel));
+		owned->SetOwner(ScriptOwnerKind::ElevatorCabin, this);
+		owned->SetStableKey("elevator_cabin:" + interactName);
+		owned->SetValue("name", ValueType(interactName));
+		owned->SetValue("building", ValueType(building ? building->GetName() : string()));
+		owned->SetValue("min", ValueType(minLevel));
+		owned->SetValue("max", ValueType(maxLevel));
+		script = owned.release();
 	}
 }
 

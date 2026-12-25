@@ -24,6 +24,10 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
 - **`WriteConfig`写回绝对路径，不转成相对`configDir`的路径**——`config.json`不是跨设备
   使用的文件（每台开发机上mod/资源的实际存放位置经常不一样），配置界面的Add按钮拿到的
   本来就是绝对路径；`ReadConfig`仍然兼容解析相对路径写法，只是不会再有代码主动生成它。
+- **所有对外的路径字符串都是 UTF-8**：配置、资源索引、脚本/布局/存档里出现的路径和 Core 各接口的
+  `std::string path` 都按 UTF-8 传递；进 `std::filesystem::path`、开文件、`LoadLibraryW` 前统一用
+  `Utf8ToPath`，从文件系统转回字符串用 `PathToUtf8`。不再用 `path(string)` / `path::string()` /
+  `ifstream(string)` / `LoadLibraryA` 走系统 ANSI 代码页；中文目录和中文资源文件名因此也能被发现、打开。
 - **`ReadConfig`找不到文件或JSON语法错误时留空，不抛异常**，但会打一条警告日志区分"文件
   **内容类型不对也一样**(例如`dll_paths`里混进一个数字，`AsString()`会抛数据错误)：`ReadConfig`在自己里面接住，整份配置清空(`ClearState`)而不是留下读到一半的半份，原因记在`GetLastReadError()`(单行文字，带类别和config路径)并打一条Error日志。调用方本来就按"读完是空的"判定配置无效。`AddResourcePath`扫描目录用带`error_code`的迭代器，无权限的子目录跳过而不是抛`filesystem_error`。
   打不开"（可能路径错了，也可能另一个进程正独占持有，比如正在`WriteConfig`）和"JSON语法
@@ -35,7 +39,7 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
   (取id列表必须调它的函数)。
 - **`AddDllPath`探测完立即`FreeLibrary`,不长期持有句柄**——探测阶段只需要确认"这是不是
   一个合法mod dll"，真正常驻加载是`ModLoader`的职责；`Config`和`ModLoader`各自独立
-  `LoadLibraryA`同一个dll两次在Windows上是安全的(按路径做引用计数)。探测时会真正调用一次
+  `LoadLibraryW`同一个dll两次在Windows上是安全的(按路径做引用计数)。探测时会真正调用一次
   `GetMod<Concept>`读取返回的`vector<string>*`内容（不只是探测符号是否存在），拿到这个dll
   实际提供哪些`(concept, modId)`，供`GetModEnables()`等按id粒度展示用；本工程统一动态CRT
   (MultiThreadedDLL/MultiThreadedDebugDLL)，调用方只读不释放这份mod内static数据是安全的。
@@ -79,6 +83,10 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
   的条目），防止手写config.json时一次性塞了多个条目。
 - **`RemoveDllPath`连带清理孤儿启用状态**——一个dll被移除时，它贡献的`(concept, modId)`
   会从对应`<concept>_mods`数组里一并删掉，不留下"启用着一个已经不存在的dll提供的id"。
+- **对已在列表里的目录再`AddDllPath`是原位重扫**：先只摘掉这个根目录上一次的发现结果（目录→dll→mod id、
+  该目录的依赖/不兼容记录），不动`conceptMods`/`stashedModArgs`；扫完仍由某个已配置dll提供的 id 保留启用项、
+  启用项里的参数和禁用时暂存的参数，重扫后不再提供的 id 连同这些配置一起删。不要先用`RemoveDllPath`，
+  那样会把仍存在 id 的启用状态和参数也清掉。
 - **`GetConceptMods`只做字符串切分,不做任何格式校验/解析**——参数部分原样返回,具体格式
   完全由消费方（mod自己注册的creator函数）决定；`Config`/`ModLoader`全程不关心参数内容。
 - **`resource_paths`用和`dll_paths`同一套
@@ -94,9 +102,9 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
   `GetResourceRootPaths`、写回`config.json`都按这个顺序；扫描时发现同名脚本、同名layout会打警告说明用了哪个。
   这个函数
   给`RequestImplement`的`"resource path"`查询用，让mod能读`.txt`等非`.script`/`.layout`数据文件。
-  **索引的键(文件名)和值(完整路径)都是UTF-8**(`Dependence/common/path.h`的`PathToUtf8`/`Utf8ToPath`)：Windows上
-  `path.string()`给的是系统代码页(GBK)，而脚本、mod、UE都按UTF-8传文件名，中文名(比如`冰心月光.mp3`)以前查不到。
-  用返回的路径开文件要先`Utf8ToPath`(UE侧`UTF8_TO_TCHAR`)。
+  **索引的键(文件名)和值(完整路径)都是UTF-8**：脚本、mod、UE都按UTF-8传文件名，中文名(比如`冰心月光.mp3`)
+  也能查到；返回值开文件时由读文件的一方转成`std::filesystem::path`(见`Dependence/common/path.h`的
+  `Utf8ToPath`/`PathToUtf8`)。
   `ListResourceFiles(folder, extensions)`：每次调用都现场扫一遍每个根目录下的`<root>/<folder>`(不递归)，扩展名不分大小写、
   带不带点都行(空表=全部)，返回排好序去重的UTF-8文件名；扫到的文件顺手登记进上面的索引，所以游戏中途新放进去的文件
   马上能按名字找到。给`"resource files"` post用(Music app的曲库)。
@@ -153,7 +161,8 @@ Story screen的`.script`列表，并能把当前内存状态写回文件（`Writ
 
 - 依赖:`Dependence/common/json.h`(解析JSON)、`Core/common/loader.h`
   (`GetModConceptDescriptors()`探测符号表、`kModDependenciesSymbol`)、`<windows.h>`
-  (`LoadLibraryA`/`GetProcAddress`/`FreeLibrary`,只在`.cpp`里出现,头文件不引入)。
+  (`LoadLibraryW`/`GetProcAddress`/`FreeLibrary`,只在`.cpp`里出现,头文件不引入),`common/path.h`
+  (`Utf8ToPath`/`PathToUtf8`)。
 - 被谁依赖:`Source/Forever/Mod/ForeverModSubsystem.cpp`；游戏启动配置界面
   （Story/Mod/Resource三screen）读取`GetModEnables()`/`GetModDependences()`等展示，
   写入`SetModEnabled()`/`AddStoryScript()`等，最终调`WriteConfig()`落盘。

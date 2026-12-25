@@ -108,7 +108,7 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 
 宿主和mod dll之间的**导出符号约定**：24个concept各自的三个导出函数名(`GetMod<Concepts>`/`RegisterMod<Concepts>`/
 `FinishMod<Concepts>`)、每个dll一份的依赖声明符号`GetModDependencies`，以及concept名到`config.json`里key的换算
-(`ModConceptJsonKey`：`"Terrains"`->`"terrain_mods"`)。另外提供`ProbeModDll(path)`：不加载、不执行，只读文件判断
+(`ModConceptJsonKey`：`"Terrains"`->`"terrain_mods"`)。另外提供`ProbeModDll(path)`（`path` 是 UTF-8，内部用 `Utf8ToPath` 开文件）：不加载、不执行，只读文件判断
 一个dll是不是mod dll、是不是调试版；以及宿主把自己的东西交给mod dll的**宿主绑定**(`ModHostBinding`、`BindModHost`、
 入口宏`FOREVER_MOD_BIND_HOST`)。
 

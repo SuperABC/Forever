@@ -188,6 +188,8 @@ protected:
 
 	// 读档:第一次调用时从UForeverSaveSubsystem取走等待中的读档请求(之后一直返回同一份,没有读档返回nullptr)。
 	FForeverPendingLoad* FetchActiveLoad();
+	// 新世界开局时应用读档请求的目标mod配置并做依赖它的校验；旧世界此时已经完整卸载。
+	void ApplyPendingLoad();
 	TSharedPtr<FForeverPendingLoad> activeLoad;
 	bool bActiveLoadFetched = false;
 	// 读档时人口是否按存档恢复了(社会段按人口段的市民下标引用市民)，以及人口段留给社会段去连的

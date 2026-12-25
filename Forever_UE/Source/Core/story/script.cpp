@@ -8,10 +8,12 @@
 #include "common/utility.h"
 #include "common/json.h"
 #include "common/config.h"
+#include "common/path.h"
 #include "player/settings.h"
 
 #include <fstream>
 #include <filesystem>
+#include <memory>
 #include "story/story.h"
 #include "map/map.h"
 #include "map/door.h"
@@ -91,11 +93,21 @@ Script::Script(ScriptFactory* factory, const string& id) :
 		if (!mod) {
 			THROW_EXCEPTION(DataException, "Script mod " + id + " is not registered or not enabled.\n");
 		}
-		type = mod->GetType();
-		name = mod->GetName();
+	}
+	try {
+		if (mod) {
+			type = mod->GetType();
+			name = mod->GetName();
+		}
+		if (startQueueEnabled) pendingStarts.push_back(this);
+	} catch (...) {
+		if (mod) {
+			factory->DestroyScript(mod);
+			mod = nullptr;
+		}
+		throw;
 	}
 	liveCount++;
-	if (startQueueEnabled) pendingStarts.push_back(this);
 }
 
 Script::~Script() {
@@ -267,7 +279,7 @@ void Script::ReadScript(const string& path) {
 		return;
 	}
 
-	if (!filesystem::exists(path)) {
+	if (!filesystem::exists(Utf8ToPath(path))) {
 		debugf(DebugLevel::Warning, "Script path does not exist: %s.\n", path.data());
 		return;
 	}
@@ -275,7 +287,7 @@ void Script::ReadScript(const string& path) {
 	JsonReader reader;
 	JsonValue root;
 
-	ifstream fin(path);
+	ifstream fin(Utf8ToPath(path));
 	if (!fin.is_open()) {
 		THROW_EXCEPTION(DataException, "Failed to open file: " + path + ".\n");
 	}
@@ -431,7 +443,7 @@ bool Script::TryReadModDependences(const string& path, vector<string>& outDepend
 		error = "script path is empty";
 		return false;
 	}
-	ifstream fin(path);
+	ifstream fin(Utf8ToPath(path));
 	if (!fin.is_open()) {
 		error = "cannot open script file";
 		return false;
@@ -1391,11 +1403,11 @@ vector<string> Script::BuildSubsequences(const JsonValue& root) {
 Script* MakeScript(ScriptFactory* factory, const string& scriptModName, const vector<string>& milestoneNames) {
 	if (!factory) return nullptr;
 	if (scriptModName.empty() && milestoneNames.empty()) return nullptr;
-	Script* script = new Script(factory, scriptModName); // scriptModName为空=没有ScriptMod
+	auto script = make_unique<Script>(factory, scriptModName); // scriptModName为空=没有ScriptMod
 	for (const string& milestoneName : milestoneNames) {
 		script->ReadMilestones(Config::GetScriptPath(milestoneName));
 	}
-	return script;
+	return script.release();
 }
 
 

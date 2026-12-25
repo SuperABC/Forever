@@ -2,6 +2,7 @@
 
 #include "common/mod.h"
 #include "common/json.h"
+#include "common/path.h"
 #include "common/utility.h"
 
 #include <cctype>
@@ -174,7 +175,7 @@ void FileRoadnet::DistributeRoadnet(int width, int height,
 		debugf(DebugLevel::Warning, "FileRoadnet has no --path, roadnet left empty.\n");
 		return;
 	}
-	ifstream file(path, ios::binary);
+	ifstream file(Utf8ToPath(path), ios::binary);
 	if (!file) {
 		debugf(DebugLevel::Warning, "FileRoadnet cannot open %s, roadnet left empty.\n", path.c_str());
 		return;

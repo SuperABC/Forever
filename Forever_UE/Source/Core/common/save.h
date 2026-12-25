@@ -146,6 +146,10 @@ public:
 	// 加载前校验(不改任何状态)：段版本、manifest解析、mod是否都被已发现的DLL提供、依赖、
 	// 脚本/布局资源是否都在。返回错误列表(空=通过)，manifest解析成功时写进outManifest。
 	static std::vector<std::string> ValidateArchive(const SaveArchive& archive, SaveManifest& outManifest);
+	// 只查存档自身：段版本/必需段/manifest。不依赖当前启用了哪些mod，可在旧世界卸载前调用。
+	static std::vector<std::string> ValidateArchiveStructure(const SaveArchive& archive, SaveManifest& outManifest);
+	// 查manifest里的mod/依赖/脚本/布局在当前Config下是否齐全；必须在应用目标manifest之后调用。
+	static std::vector<std::string> ValidateManifestForCurrentConfig(const SaveManifest& manifest);
 
 	// 读档前的配置快照：ApplyManifestConfig之后校验失败时用它恢复。
 	struct ConfigSnapshot {
@@ -154,9 +158,14 @@ public:
 		std::string mainStory;
 	};
 
+	// 取当前Config的mod集合/剧情脚本快照。
+	static ConfigSnapshot CaptureConfigSnapshot();
+
 	// 把存档用到的mod集合/剧情脚本设成当前Config(只改内存)并Registry::ReloadModArgs()，返回改之前的快照。
 	static ConfigSnapshot ApplyManifestConfig(const SaveManifest& manifest);
-	static void RestoreConfig(const ConfigSnapshot& snapshot);
+	// 恢复Config的mod集合/剧情脚本。reloadMods=false用于旧世界已经卸掉、还没开新局的回菜单路径：
+	// 只恢复配置字段，不把旧DLL重新加载进菜单。
+	static void RestoreConfig(const ConfigSnapshot& snapshot, bool reloadMods = true);
 
 	// mod是否真的注册进了Factory(DLL已加载且已启用)，必须在ApplyManifestConfig之后调用，见save.md
 	static std::vector<std::string> ValidateModsRegistered(const SaveManifest& manifest);

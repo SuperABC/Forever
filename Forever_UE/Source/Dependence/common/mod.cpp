@@ -1,5 +1,7 @@
 #include "mod.h"
 
+#include "common/path.h"
+
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -285,7 +287,7 @@ namespace {
 	// 只认64位(x64的PE32+)：32位dll本来也加载不进64位进程。字段偏移见微软的PE格式文档。
 	class PeReader {
 	public:
-		explicit PeReader(const string& path) : file(path, ios::binary) {}
+		explicit PeReader(const string& path) : file(Utf8ToPath(path), ios::binary) {}
 
 		bool Open() {
 			if (!file) return false;

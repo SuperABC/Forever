@@ -124,9 +124,9 @@ namespace {
 	string NormalizePath(const string& path) {
 		if (path.empty()) return path;
 		error_code absoluteError;
-		filesystem::path absolute = filesystem::absolute(filesystem::path(path), absoluteError);
-		if (absoluteError) absolute = filesystem::path(path);
-		string result = ToForwardSlashes(absolute.lexically_normal().string());
+		filesystem::path absolute = filesystem::absolute(Utf8ToPath(path), absoluteError);
+		if (absoluteError) absolute = Utf8ToPath(path);
+		string result = ToForwardSlashes(PathToUtf8(absolute.lexically_normal()));
 		while (result.size() > 3 && result.back() == '/') result.pop_back(); // "C:/"这种根目录保留斜杠
 		if (result.size() >= 2 && result[1] == ':') result[0] = static_cast<char>(toupper(static_cast<unsigned char>(result[0])));
 		return result;
@@ -138,7 +138,7 @@ namespace {
 bool Config::CheckFileFormat(const filesystem::path& filePath, const string& format) {
 	if (!filesystem::is_regular_file(filePath))
 		return false;
-	string ext = filePath.extension().string();
+	string ext = PathToUtf8(filePath.extension());
 	for (char& c : ext) {
 		c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
 	}
@@ -184,7 +184,7 @@ const string& Config::GetLastReadError() { return lastReadError; }
 void Config::ReadConfigFile(const string& path) {
 	ClearState();
 
-	ifstream fin(path);
+	ifstream fin(Utf8ToPath(path));
 	if (!fin.is_open()) {
 		// 留空不抛异常，调用方据此回退默认目录；但要打警告，区分"文件打不开"(路径错/被独占)和"JSON语法错误"。
 		debugf(DebugLevel::Warning, "[Config] cannot open config file: %s\n", path.c_str());
@@ -194,8 +194,9 @@ void Config::ReadConfigFile(const string& path) {
 	// 必须canonical()而不是parent_path()：Resource/在打包产物里是mklink /J目录连接，词法化的".."
 	// 不会跟随reparse point，会在归档目录树内部兜圈子，走不到真实开发树。PIE下是无副作用的空操作。
 	error_code canonicalError;
-	filesystem::path canonicalPath = filesystem::canonical(filesystem::path(path), canonicalError);
-	configDir = (canonicalError ? filesystem::path(path) : canonicalPath).parent_path().string();
+	filesystem::path inputPath = Utf8ToPath(path);
+	filesystem::path canonicalPath = filesystem::canonical(inputPath, canonicalError);
+	configDir = PathToUtf8((canonicalError ? inputPath : canonicalPath).parent_path());
 
 	JsonReader reader;
 	JsonValue root;
@@ -209,20 +210,20 @@ void Config::ReadConfigFile(const string& path) {
 
 	for (const auto& dllPath : root["dll_paths"]) {
 		// 相对路径相对configDir解析
-		filesystem::path resolved(dllPath.AsString());
+		filesystem::path resolved = Utf8ToPath(dllPath.AsString());
 		if (resolved.is_relative()) {
-			resolved = filesystem::path(configDir) / resolved;
+			resolved = Utf8ToPath(configDir) / resolved;
 		}
-		AddDllPath(ToForwardSlashes(resolved.string()));
+		AddDllPath(ToForwardSlashes(PathToUtf8(resolved)));
 	}
 
 	for (const auto& resourcePath : root["resource_paths"]) {
 		// 和dll_paths同一个相对路径解析规则，相对configDir。
-		filesystem::path resolved(resourcePath.AsString());
+		filesystem::path resolved = Utf8ToPath(resourcePath.AsString());
 		if (resolved.is_relative()) {
-			resolved = filesystem::path(configDir) / resolved;
+			resolved = Utf8ToPath(configDir) / resolved;
 		}
-		AddResourcePath(ToForwardSlashes(resolved.string()));
+		AddResourcePath(ToForwardSlashes(PathToUtf8(resolved)));
 	}
 
 	mainStoryScriptModName = root["main_story"].AsString();
@@ -277,11 +278,11 @@ void Config::ReadConfigFile(const string& path) {
 
 	for (const auto& scriptPath : root["story_scripts"]) {
 		// 和dll_paths/resource_paths同一个相对路径解析规则，相对configDir。
-		filesystem::path resolved(scriptPath.AsString());
+		filesystem::path resolved = Utf8ToPath(scriptPath.AsString());
 		if (resolved.is_relative()) {
-			resolved = filesystem::path(configDir) / resolved;
+			resolved = Utf8ToPath(configDir) / resolved;
 		}
-		AddStoryScript(ToForwardSlashes(resolved.string()));
+		AddStoryScript(ToForwardSlashes(PathToUtf8(resolved)));
 	}
 
 	// 所有以"_mods"结尾的顶层key都当作一个concept的mod列表；元素"id"或"id 参数..."按第一个空格切开
@@ -337,13 +338,32 @@ vector<string> Config::GetMods() {
 
 void Config::AddDllPath(const string& rawPath) {
 	const string path = NormalizePath(rawPath); // 同一个目录只认一种写法
-	filesystem::path dir(path);
+	filesystem::path dir = Utf8ToPath(path);
 	if (!filesystem::exists(dir) || !filesystem::is_directory(dir)) {
 		debugf(DebugLevel::Warning, "[Config] mod path does not exist: %s\n", path.c_str());
 		return;
 	}
 
-	RemoveDllPath(path);
+	// 重新扫描一个已在列表里的目录时，先只摘掉旧目录的发现结果；启用状态和参数留在下面，
+	// 扫完后只清掉不再由任何 dll 提供的 id。不能走 RemoveDllPath：它会把仍存在的 id 的配置也删掉。
+	vector<pair<string, string>> previousIds;
+	auto oldPath = dllPaths.find(path);
+	if (oldPath != dllPaths.end()) {
+		for (const string& dll : oldPath->second) {
+			auto idsIt = dllConceptIds.find(dll);
+			if (idsIt != dllConceptIds.end()) {
+				previousIds.insert(previousIds.end(), idsIt->second.begin(), idsIt->second.end());
+			}
+			dllConceptIds.erase(dll);
+		}
+		dllPaths.erase(oldPath);
+	}
+	incompatibleDlls.erase(path);
+	for (const auto& [conceptKey, modId] : previousIds) {
+		(void)conceptKey;
+		modDependences.erase(modId);
+		modConsumptions.erase(modId);
+	}
 
 	// skip_permission_denied：递归到无权限子目录时跳过，而不是抛filesystem_error中断整次扫描
 	error_code dirIterError;
@@ -355,17 +375,17 @@ void Config::AddDllPath(const string& rawPath) {
 		// 先只读文件看导出表/导入表(ProbeModDll，不加载、不执行)：没有导出任何GetMod<Concepts>的不是mod，直接跳过——
 		// 这里会无差别递归整个目录树，无关dll的DllMain不能因为"探测一下"就被执行。
 		// 调试版(导入了调试CRT)也跳过：/MDd的std::string布局和Release不兼容，跨DLL读返回的vector<string>会崩(见config.md)。
-		const ModDllProbe probe = ProbeModDll(entry.path().string());
+		const ModDllProbe probe = ProbeModDll(PathToUtf8(entry.path()));
 		if (!probe.isMod || probe.isDebug)
 			continue;
 
-		string full = ToForwardSlashes(filesystem::absolute(entry.path()).string());
+		string full = ToForwardSlashes(PathToUtf8(filesystem::absolute(entry.path())));
 		bool valid = false;
 		vector<pair<string, string>> ids;
 		vector<pair<string, vector<string>>> perModDependences;
 		vector<pair<string, vector<string>>> perModConsumptions;
 
-		HMODULE modHandle = LoadLibraryA(full.data());
+		HMODULE modHandle = LoadLibraryW(Utf8ToPath(full).c_str());
 		if (modHandle) {
 			// 先比Dependence版本，再调任何别的导出函数：版本不同的dll里vector/string等布局可能已经对不上，
 			// 连读一次id列表都可能越界。不一致就当这个dll不存在(它提供的mod不会被发现)，记进GetIncompatibleMods。
@@ -433,6 +453,17 @@ void Config::AddDllPath(const string& rawPath) {
 			}
 		}
 	}
+
+	// 重扫后这个目录不再提供、别处也没有提供的 id：连同启用项(参数在启用项里)和禁用时暂存的参数一起删。
+	for (const auto& [conceptKey, modId] : previousIds) {
+		if (IsModDiscovered(conceptKey, modId)) continue;
+		const string jsonKey = ConceptKeyToJsonKey(conceptKey);
+		auto& entries = conceptMods[jsonKey];
+		entries.erase(remove_if(entries.begin(), entries.end(),
+			[&modId](const pair<string, string>& entry) { return entry.first == modId; }),
+			entries.end());
+		stashedModArgs.erase(StashKey(jsonKey, modId));
+	}
 }
 
 void Config::RemoveDllPath(const string& rawPath) {
@@ -483,7 +514,7 @@ vector<string> Config::GetLayouts() {
 		auto it = layoutPaths.find(root);
 		if (it == layoutPaths.end()) continue;
 		for (const auto& layout : it->second) {
-			const string templateName = filesystem::path(layout).stem().string();
+			const string templateName = PathToUtf8(Utf8ToPath(layout).stem());
 			auto [existing, inserted] = seen.emplace(templateName, layout);
 			if (!inserted) {
 				debugf(DebugLevel::Warning, "[Config] layout \"%s\" exists more than once: using %s, ignoring %s\n", templateName.c_str(), existing->second.c_str(), layout.c_str());
@@ -497,7 +528,7 @@ vector<string> Config::GetLayouts() {
 
 void Config::AddResourcePath(const string& rawPath) {
 	const string path = NormalizePath(rawPath); // 同一个目录只认一种写法
-	filesystem::path dir(path);
+	filesystem::path dir = Utf8ToPath(path);
 	if (!filesystem::exists(dir) || !filesystem::is_directory(dir)) {
 		debugf(DebugLevel::Warning, "[Config] resource path does not exist: %s\n", path.c_str());
 		return;
@@ -519,7 +550,7 @@ void Config::AddResourcePath(const string& rawPath) {
 		error_code absoluteError;
 		const filesystem::path absolutePath = filesystem::absolute(entry.path(), absoluteError);
 		if (absoluteError) continue;
-		string full = ToForwardSlashes(absolutePath.string());
+		string full = ToForwardSlashes(PathToUtf8(absolutePath));
 		error_code typeError;
 		// 文件名索引用UTF-8(键和值都是)：脚本/mod/UE传的都是UTF-8文件名，中文名的音乐/语音才能对上。同一个目录里重名取先扫到的。
 		if (entry.is_regular_file(typeError) && !typeError) files.emplace(PathToUtf8(entry.path().filename()), ToForwardSlashes(PathToUtf8(absolutePath)));
@@ -542,13 +573,13 @@ void Config::AddResourcePath(const string& rawPath) {
 	const bool known = find(resourceRootOrder.begin(), resourceRootOrder.end(), path) != resourceRootOrder.end();
 	if (!known) resourceRootOrder.push_back(path); // 重扫已有的目录不改变它的位置
 	for (const string& script : scripts) {
-		const string name = filesystem::path(script).stem().string();
+		const string name = PathToUtf8(Utf8ToPath(script).stem());
 		for (const string& otherRoot : resourceRootOrder) {
 			if (otherRoot == path) continue;
 			auto other = resourcePaths.find(otherRoot);
 			if (other == resourcePaths.end()) continue;
 			for (const string& otherScript : other->second) {
-				if (filesystem::path(otherScript).stem().string() != name) continue;
+				if (PathToUtf8(Utf8ToPath(otherScript).stem()) != name) continue;
 				debugf(DebugLevel::Warning, "[Config] script \"%s\" exists in more than one resource path (%s and %s); the path listed first wins.\n", name.c_str(), otherScript.c_str(), script.c_str());
 			}
 		}
@@ -590,7 +621,7 @@ string Config::GetScriptPath(const string& name) {
 		auto it = resourcePaths.find(root);
 		if (it == resourcePaths.end()) continue;
 		for (const auto& script : it->second) {
-			if (filesystem::path(script).stem().string() == name) {
+			if (PathToUtf8(Utf8ToPath(script).stem()) == name) {
 				return script;
 			}
 		}
@@ -621,7 +652,7 @@ vector<string> Config::ListResourceFiles(const string& folder, const vector<stri
 	vector<string> names;
 	for (const string& root : resourceRootOrder) {
 		error_code error;
-		const filesystem::path dir = folder.empty() ? filesystem::path(root) : filesystem::path(root) / Utf8ToPath(folder);
+		const filesystem::path dir = folder.empty() ? Utf8ToPath(root) : Utf8ToPath(root) / Utf8ToPath(folder);
 		if (!filesystem::is_directory(dir, error) || error) continue;
 		for (const auto& entry : filesystem::directory_iterator(dir, filesystem::directory_options::skip_permission_denied, error)) {
 			error_code typeError;
@@ -698,7 +729,7 @@ vector<string> Config::FindMissingScripts(const vector<string>& scripts) {
 		// 存档manifest里的脚本名也包括story_scripts配置的脚本，它们的文件可以不在任何resource_paths里。
 		bool isStoryScript = false;
 		for (const string& storyPath : storyScriptPaths) {
-			if (filesystem::path(storyPath).stem().string() == name && filesystem::exists(storyPath)) { isStoryScript = true; break; }
+			if (PathToUtf8(Utf8ToPath(storyPath).stem()) == name && filesystem::exists(Utf8ToPath(storyPath))) { isStoryScript = true; break; }
 		}
 		if (!isStoryScript) missing.push_back(name);
 	}
@@ -707,7 +738,7 @@ vector<string> Config::FindMissingScripts(const vector<string>& scripts) {
 
 vector<string> Config::FindMissingLayouts(const vector<string>& layouts) {
 	unordered_set<string> available;
-	for (const string& path : GetLayouts()) available.insert(filesystem::path(path).stem().string());
+	for (const string& path : GetLayouts()) available.insert(PathToUtf8(Utf8ToPath(path).stem()));
 	vector<string> missing;
 	for (const string& name : layouts) {
 		if (!available.count(name)) missing.push_back(name);
@@ -888,7 +919,7 @@ void Config::RemoveResourcePath(const string& rawPath) {
 }
 
 void Config::AddStoryScript(const string& path) {
-	if (!CheckFileFormat(filesystem::path(path), ".script")) {
+	if (!CheckFileFormat(Utf8ToPath(path), ".script")) {
 		debugf(DebugLevel::Warning, "[Config] not a .script file: %s\n", path.c_str());
 		return;
 	}
@@ -959,7 +990,7 @@ void Config::WriteConfig(const string& path) {
 	StyledWriter writer;
 	string text = writer.Write(root);
 
-	ofstream fout(path);
+	ofstream fout(Utf8ToPath(path));
 	if (!fout.is_open()) {
 		debugf(DebugLevel::Warning, "[Config] cannot write config to %s\n", path.c_str());
 		return;

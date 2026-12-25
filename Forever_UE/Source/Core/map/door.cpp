@@ -9,6 +9,7 @@
 #include "common/config.h"
 
 #include <algorithm>
+#include <memory>
 
 using namespace std;
 
@@ -22,14 +23,15 @@ Door::Door(const string& id, DOOR_KIND_TYPE kind, const string& tag, const DoorS
 	access(static_cast<DOOR_ACCESS_TYPE>(spec.access)) {
 
 	if (!interactName.empty()) {
-		script = new Script(scriptFactory, spec.scriptModName);
+		auto owned = make_unique<Script>(scriptFactory, spec.scriptModName);
 		for (const string& milestoneName : spec.milestoneNames) {
-			script->ReadMilestones(Config::GetScriptPath(milestoneName));
+			owned->ReadMilestones(Config::GetScriptPath(milestoneName));
 		}
-		script->SetOwner(ScriptOwnerKind::Door, this);
-		script->SetStableKey("door:" + id);
-		script->SetValue("name", ValueType(interactName));
-		script->SetValue("label", ValueType(spec.name));
+		owned->SetOwner(ScriptOwnerKind::Door, this);
+		owned->SetStableKey("door:" + id);
+		owned->SetValue("name", ValueType(interactName));
+		owned->SetValue("label", ValueType(spec.name));
+		script = owned.release();
 	}
 }
 

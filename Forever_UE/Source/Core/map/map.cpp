@@ -584,7 +584,7 @@ void Map::PlacePresets() {
 bool Map::CreateZoneAt(const std::string& id, Lot* lot, const Quad& placedQuad, const unordered_map<int, Road*>& boundaryRoads, int direction) {
 	ZoneMod* mod = zoneFactory.CreateZone(id); // 到这里才真正创建，唯一一次
 	if (!mod) return false;
-	Zone* zone = new Zone(&zoneFactory, mod);
+	auto zone = make_unique<Zone>(&zoneFactory, mod);
 	zone->SetPosition(placedQuad.GetPosX(), placedQuad.GetPosY(), placedQuad.GetSizeX(), placedQuad.GetSizeY());
 	// Zone::GetRotation()直接转发parentLot->GetRotation()，不需要另外调SetRotation。
 	zone->SetParentLot(lot);
@@ -593,35 +593,40 @@ bool Map::CreateZoneAt(const std::string& id, Lot* lot, const Quad& placedQuad, 
 	}
 	zone->Layout(direction); // 必须在SetPosition/SetBoundaryRoad之后
 	zone->BuildDoors(*this); // 园区大门——Layout()填好mod->gates之后才能读到数据
-	BuildZoneScript(zone);
+	BuildZoneScript(zone.get());
 
 	// 出入口和内部道路共用一份anchorCache(每个zone一份)：坐标+类别重合就复用同一个zone侧锚点。围墙/大门无需搬运(Zone直接转发mod)。
 	vector<tuple<float, float, bool, Node*>> anchorCache;
 	for (const ZoneAccessPoint& pt : mod->vehicleEntries) {
-		ConnectZoneAccessPoint(zone, pt.x, pt.y, pt.width, true, true, anchorCache);
+		ConnectZoneAccessPoint(zone.get(), pt.x, pt.y, pt.width, true, true, anchorCache);
 	}
 	for (const ZoneAccessPoint& pt : mod->vehicleExits) {
-		ConnectZoneAccessPoint(zone, pt.x, pt.y, pt.width, true, false, anchorCache);
+		ConnectZoneAccessPoint(zone.get(), pt.x, pt.y, pt.width, true, false, anchorCache);
 	}
 	for (const ZoneAccessPoint& pt : mod->pedestrianAccess) {
 		// 园区一侧的节点记下来：玩家导航到园区时走到其中一个(同一个点被复用时只记一次)。
-		Node* accessNode = ConnectZoneAccessPoint(zone, pt.x, pt.y, pt.width, false, true, anchorCache);
+		Node* accessNode = ConnectZoneAccessPoint(zone.get(), pt.x, pt.y, pt.width, false, true, anchorCache);
 		if (accessNode && find(zone->pedestrianAccessNodes.begin(), zone->pedestrianAccessNodes.end(), accessNode) == zone->pedestrianAccessNodes.end()) {
 			zone->pedestrianAccessNodes.push_back(accessNode);
 		}
 	}
 
 	vector<Road*> builtInternalRoads;
+	// 内部道路在SetInternalRoads之前还不归Zone所有；后面任一步抛异常时由这里delete，避免漏掉。
+	struct InternalRoadsGuard {
+		vector<Road*>& roads;
+		bool released = false;
+		~InternalRoadsGuard() { if (!released) for (Road* road : roads) delete road; }
+	} internalRoadsGuard{ builtInternalRoads };
 	for (const ZoneInternalRoadSpec& roadSpec : mod->internalRoads) {
-		builtInternalRoads.push_back(ConnectZoneInternalRoad(zone, roadSpec, anchorCache));
+		builtInternalRoads.push_back(ConnectZoneInternalRoad(zone.get(), roadSpec, anchorCache));
 	}
 	zone->SetInternalRoads(builtInternalRoads);
+	internalRoadsGuard.released = true; // Zone现在持有这些Road
 
 	// 内部建筑统一由InitBuildings落地(Layout要用InitBuildings开头才加载的buildingLayoutLibrary)，直接读zone->GetMod()->internalBuildings。
 
-	if (!AddZone(zone)) {
-		delete zone; // ~Zone()里factory->DestroyZone(mod)会跟着跑，重名时不留悬空引用
-	}
+	if (AddZone(zone.get())) zone.release(); // Map接管；重名时守卫析构，~Zone释放mod
 	return true;
 }
 
@@ -659,12 +664,11 @@ bool Map::CreateBuildingAt(const std::string& id, Lot* lot, Lot* adaptiveParent,
 	}
 	BuildingMod* mod = buildingFactory.CreateBuilding(id); // 到这里才真正创建，唯一一次
 	if (!mod) return false;
-	Building* building = new Building(&buildingFactory, mod);
+	auto building = make_unique<Building>(&buildingFactory, mod);
 	// 重名要在布局之前查：Layout/MergeBuildingNavigation/BuildDoors这些会把building的指针登记进导航记录、
 	// 开口请求、门和电梯的表里，等到最后AddBuilding才发现重名再delete，那些地方就留下了悬空指针。
 	if (buildings.find(building->GetName()) != buildings.end()) {
 		debugf(DebugLevel::Warning, "Duplicate building name \"%s\", rejected.\n", building->GetName().data());
-		delete building; // ~Building()里DestroyBuilding(mod)会跟着跑
 		if (created) *created = nullptr;
 		return true; // 和以前一样：这个id是能创建的，只是这一栋没放成，调用方不需要换别的id重试
 	}
@@ -677,14 +681,18 @@ bool Map::CreateBuildingAt(const std::string& id, Lot* lot, Lot* adaptiveParent,
 	BuildingNavResult navResult;
 	building->Layout(direction, buildingLayoutLibrary, roomFactory, componentFactory, navResult);
 	// 显式占位传真实direction
-	MergeBuildingNavigation(building, navResult);
-	ForwardBuildingHatches(building);
+	MergeBuildingNavigation(building.get(), navResult);
+	ForwardBuildingHatches(building.get());
 	building->BuildDoors(*this);
 	building->BuildElevators(*this);
-	BuildBuildingScripts(building);
-	BuildRoomAssets(building);
-	AddBuilding(building); // 重名已经在上面查过，这里一定成功
-	if (created) *created = building;
+	BuildBuildingScripts(building.get());
+	BuildRoomAssets(building.get());
+	if (!AddBuilding(building.get())) { // 重名已经在上面查过，这里一定成功
+		if (created) *created = nullptr;
+		return true;
+	}
+	Building* rawBuilding = building.release(); // Map从此拥有它
+	if (created) *created = rawBuilding;
 	return true;
 }
 
@@ -756,22 +764,21 @@ void Map::InitBuildings() {
 		for (const ZoneInternalBuildingSpec& spec : specs) {
 			BuildingMod* mod = buildingFactory.CreateBuilding(spec.type);
 			if (!mod) continue;
-			Building* building = PlaceZoneInternalBuilding(zone, spec, zoneInternalRoads, mod);
+			auto building = unique_ptr<Building>(PlaceZoneInternalBuilding(zone, spec, zoneInternalRoads, mod));
 			BuildingNavResult navResult;
 			building->Layout(spec.direction, buildingLayoutLibrary, roomFactory, componentFactory, navResult);
 			// 用spec自己声明的朝向
-			MergeBuildingNavigation(building, navResult);
-			ForwardBuildingHatches(building);
+			MergeBuildingNavigation(building.get(), navResult);
+			ForwardBuildingHatches(building.get());
 			building->BuildDoors(*this);
 			building->BuildElevators(*this);
-			BuildBuildingScripts(building);
-			BuildRoomAssets(building);
-			if (AddBuilding(building)) {
-				zone->AddInternalBuilding(building);
+			BuildBuildingScripts(building.get());
+			BuildRoomAssets(building.get());
+			if (AddBuilding(building.get())) {
+				Building* rawBuilding = building.release(); // Map先接管；随后登记进Zone
+				zone->AddInternalBuilding(rawBuilding);
 			}
-			else {
-				delete building; // ~Building()里factory->DestroyBuilding(mod)会跟着跑
-			}
+			// AddBuilding拒绝重名时building守卫析构，~Building里释放mod。
 		}
 	}
 
@@ -795,7 +802,7 @@ void Map::InitBuildings() {
 		for (auto& result : results) {
 			BuildingMod* mod = buildingFactory.CreateBuilding(result.type);
 			if (!mod) continue;
-			Building* building = new Building(&buildingFactory, mod);
+			auto building = make_unique<Building>(&buildingFactory, mod);
 			building->SetPosition(result.footprint.GetPosX(), result.footprint.GetPosY(),
 				result.footprint.GetSizeX(), result.footprint.GetSizeY());
 			// Building::GetRotation()直接转发parentLot->GetRotation()，不需要另外调SetRotation。
@@ -806,13 +813,13 @@ void Map::InitBuildings() {
 			BuildingNavResult navResult;
 			building->Layout(-1, buildingLayoutLibrary, roomFactory, componentFactory, navResult);
 			// FillRemainder落地没有direction概念，传-1(mod可能兜底选方向，见building_mod.h)
-			MergeBuildingNavigation(building, navResult);
-			ForwardBuildingHatches(building);
+			MergeBuildingNavigation(building.get(), navResult);
+			ForwardBuildingHatches(building.get());
 			building->BuildDoors(*this);
 			building->BuildElevators(*this);
-			BuildBuildingScripts(building);
-			BuildRoomAssets(building);
-			if (!AddBuilding(building)) delete building;
+			BuildBuildingScripts(building.get());
+			BuildRoomAssets(building.get());
+			if (AddBuilding(building.get())) building.release(); // 否则守卫析构会释放整栋楼
 		}
 
 		lot->ClearCandidates();
@@ -2941,7 +2948,7 @@ Road* Map::ConnectZoneInternalRoad(Zone* zone, const ZoneInternalRoadSpec& spec,
 Building* Map::PlaceZoneInternalBuilding(Zone* zone, const ZoneInternalBuildingSpec& spec,
 	const vector<Road*>& builtInternalRoads, BuildingMod* mod) {
 
-	Building* building = new Building(&buildingFactory, mod);
+	auto building = make_unique<Building>(&buildingFactory, mod);
 	auto [wx, wy] = ZoneLocalToWorld(zone, spec.x, spec.y);
 	building->SetPosition(wx, wy, spec.sizeX, spec.sizeY);
 	building->SetParentZone(zone);
@@ -2953,7 +2960,7 @@ Building* Map::PlaceZoneInternalBuilding(Zone* zone, const ZoneInternalBuildingS
 		}
 	}
 
-	return building;
+	return building.release();
 }
 
 const vector<Road*>& Map::GetRoads() const {
@@ -4575,12 +4582,14 @@ Door* Map::CreateDoor(DOOR_KIND_TYPE kind, Zone* zone, Building* building, Room*
 		interactName = ownerName + " " + spec.name + to_string(seq);
 	}
 
-	Door* door = new Door(id, kind, tag, spec, zone, building, room, interactName,
+	auto ownedDoor = make_unique<Door>(id, kind, tag, spec, zone, building, room, interactName,
 		x, y, z, width, height, yaw, level, isVehicleGate, &scriptFactory);
+	Door* door = ownedDoor.get();
 
 	doorsById[id] = door;
 	if (!interactName.empty()) doorsByInteractName[interactName] = door;
 	allDoors.push_back(door);
+	ownedDoor.release();
 
 	return door;
 }
@@ -4589,18 +4598,22 @@ ElevatorCabin* Map::CreateElevatorCabin(Building* building, int specIndex, int n
 	if (!building) return nullptr;
 	string interactName = building->GetName() + " 电梯" + to_string(number) + "轿厢";
 	int initialLevel = std::clamp(0, spec.minFloor, spec.maxFloor);
-	ElevatorCabin* cabin = new ElevatorCabin(building, specIndex, interactName, spec.shaftIndex, spec.minFloor, spec.maxFloor,
+	auto owned = make_unique<ElevatorCabin>(building, specIndex, interactName, spec.shaftIndex, spec.minFloor, spec.maxFloor,
 		initialLevel, building->GetFloorWorldZ(initialLevel), spec.cabinScriptModName, spec.cabinMilestoneNames, &scriptFactory);
+	ElevatorCabin* cabin = owned.get();
 	elevatorCabinsByName[interactName] = cabin;
+	owned.release();
 	return cabin;
 }
 
 ElevatorFront* Map::CreateElevatorFront(Building* building, int specIndex, int number, const ElevatorSpec& spec) {
 	if (!building) return nullptr;
 	string interactName = building->GetName() + " 电梯" + to_string(number) + "门口";
-	ElevatorFront* front = new ElevatorFront(building, specIndex, interactName, spec.minFloor, spec.maxFloor,
+	auto owned = make_unique<ElevatorFront>(building, specIndex, interactName, spec.minFloor, spec.maxFloor,
 		spec.frontScriptModName, spec.frontMilestoneNames, &scriptFactory);
+	ElevatorFront* front = owned.get();
 	elevatorFrontsByName[interactName] = front;
+	owned.release();
 	return front;
 }
 
@@ -4626,13 +4639,13 @@ namespace {
 	Script* MakeEntityScript(ScriptFactory& factory, const string& modName, const vector<string>& milestoneNames,
 		const string& name, const string& address) {
 		if (milestoneNames.empty()) return nullptr;
-		Script* script = new Script(&factory, modName); // modName为空=没有ScriptMod
+		auto owned = make_unique<Script>(&factory, modName); // modName为空=没有ScriptMod
 		for (const string& milestoneName : milestoneNames) {
-			script->ReadMilestones(Config::GetScriptPath(milestoneName));
+			owned->ReadMilestones(Config::GetScriptPath(milestoneName));
 		}
-		script->SetValue("name", ValueType(name));
-		script->SetValue("address", ValueType(address));
-		return script;
+		owned->SetValue("name", ValueType(name));
+		owned->SetValue("address", ValueType(address));
+		return owned.release();
 	}
 }
 

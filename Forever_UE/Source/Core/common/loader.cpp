@@ -1,5 +1,6 @@
 #include "loader.h"
 
+#include "common/path.h"
 #include "common/random.h"
 
 #include <windows.h>
@@ -19,7 +20,7 @@ void* ModLoader::LoadHandle(const string& dllPath) {
 	if (it != modHandles.end())
 		return it->second;
 
-	HMODULE handle = LoadLibraryA(dllPath.data());
+	HMODULE handle = LoadLibraryW(Utf8ToPath(dllPath).c_str());
 	if (!handle)
 		return nullptr;
 

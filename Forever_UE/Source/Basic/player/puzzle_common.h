@@ -1,6 +1,7 @@
 #pragma once
 
 #include "player/puzzle_mod.h"
+#include "common/path.h"
 #include "common/utility.h"
 
 #include <algorithm>
@@ -187,7 +188,7 @@ inline bool LoadModTextFile(RequestHandle* request, const std::string& fileName,
 	JsonValue params(DATA_OBJECT);
 	params["name"] = fileName;
 	if (request->Get("resource path", params) != RequestStatus::Ok) return false;
-	std::ifstream file(request->GetResponse()["path"].AsString(), std::ios::binary);
+	std::ifstream file(Utf8ToPath(request->GetResponse()["path"].AsString()), std::ios::binary);
 	if (!file) return false;
 	std::ostringstream buffer;
 	buffer << file.rdbuf();

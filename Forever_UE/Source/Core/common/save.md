@@ -109,14 +109,18 @@ CoreTest save 套件的 `CheckDomainLoadFailureCleanup` 逐段截掉最后一个
   - `gameVersion`：只用于显示和排查。
 - **存档里不出现文件路径**：脚本、布局、mod 都只存名字和 id；`dll_paths/resource_paths` 不进存档。
 - **24 个 concept 的统一操作表**（`GetConceptOps`，用模板 + 成员函数指针生成；concept 清单来自 `Registry::ForEachConcept`，这里不再自己列一遍）：枚举存活实例（计数器、状态版本）、临时建实例取状态版本、恢复计数器、检查是否已注册。
-- **加载前校验分两步**：
-  1. `ValidateArchive`（不改状态）：段版本 → manifest → 每个 `(concept, id)` 都有已发现的 DLL 提供 → 每个 mod 声明的依赖也在存档的 mod 集合里 → 脚本和布局资源都能在配置的目录里找到。资源检查前会先 `Config::RescanFiles`，因为文件列表是启动时扫描缓存的。
-  2. `ApplyManifestConfig` 把存档的 mod 集合和剧情脚本设成当前 Config（只改内存，不写回 config.json），并 `ReloadModArgs`。之后做两项检查：
-     - `ValidateModsRegistered`：mod 必须已经注册进 Factory（DLL 只在 `Registry` 构造和 `RefreshMods()` 时加载），
-       读档需要一个当时没加载的 DLL 就会在这里报出来，提示重启。
-     - `ValidateModStateVersions`：只对 `stateVersion>0` 的 mod 临时建实例比较。
+- **加载前校验分两段**：
+  1. `ValidateArchiveStructure`（不改状态）：只查存档自身的段版本、必需段和 manifest；不依赖当前启用了哪些 mod，能在旧世界还运行时先做。
+     `ValidateArchive` 是它的组合：结构通过后再调 `ValidateManifestForCurrentConfig`，一次返回全部错误，给不涉及切换关卡的调用方用。
+  2. 新世界 `BeginPlay` 才 `ApplyManifestConfig`：把存档的 mod 集合和剧情脚本设成当前 Config（只改内存，不写回 config.json），
+     并 `ReloadModArgs`。旧世界此时已经完整销毁、mod DLL 已全部卸载，所以 `RandomRegistry::Reset()` 不会碰到活着的旧流。
+     之后依次做 `ValidateManifestForCurrentConfig`（每个 `(concept, id)` 都有已发现的 DLL 提供、每个 mod 声明的依赖也在存档的
+     mod 集合里、脚本和布局资源都能找到；资源检查前会先 `Config::RescanFiles`）、`ValidateModsRegistered`（mod 已注册进 Factory）、
+     `ValidateModStateVersions`（只对 `stateVersion>0` 的 mod 临时建实例比较）。
 
-     任何一步失败，调用方用返回的快照 `RestoreConfig` 恢复。
+     `CaptureConfigSnapshot` 在修改前取旧配置；UE 把快照放进 `FForeverPendingLoad`，新世界整个读档成功前任何失败都会在
+     `AForeverFrameworkActor::EndPlay` 用 `RestoreConfig(snapshot, false)` 恢复旧配置（不把旧DLL加载回菜单）。
+     这也覆盖目标 mod 校验、恢复世界途中抛异常的情况。成功走完 `BeginNearDetail` 才清掉恢复标记。
 - **命名计数器复位(新开局)**：`ResetInstanceCounters` 把所有已启用 mod 的计数器清零，UE 在每局的"加载模组"阶段调用(读档不调)。mod dll 由 `Registry` 常驻加载，计数器是 dll 里的 static，不清的话同一进程第二次开局名字会接着上一局往下编。
 - **命名计数器恢复(读档)**：`RestoreInstanceCounters` 由 `AForeverFrameworkActor::BuildMapTerrain` 在地图按存档恢复之后、其余域恢复之前调用。之后新建的 mod 实例会从存档时的编号接着往下编，不和恢复出来的名字撞。
 - **JsonStateWriter/Reader**：Writer 用"层级栈 + 闭合时挂回父节点"的方式构建 JSON，不持有指向容器内部的指针；Reader 只做 const 访问。二进制数据用 base64 存成字符串。

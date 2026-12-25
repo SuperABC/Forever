@@ -266,37 +266,18 @@ bool UForeverSaveSubsystem::RequestLoad(const FString& Path, FString& OutError) 
 	load->path = Path;
 	if (!ReadArchive(Path, load->archive, OutError)) return false;
 
-	// 1) 不改任何状态的校验：段版本、manifest、mod是否都有DLL提供、依赖、脚本/布局资源。
-	std::vector<std::string> errors = SaveGame::ValidateArchive(load->archive, load->manifest);
+	// 只查存档自身(段版本/必需段/manifest)。目标配置下的mod、依赖、资源检查要等旧世界卸载、
+	// 新世界应用manifest之后再做——不能为了校验读档去改还在运行的旧世界。
+	std::vector<std::string> errors = SaveGame::ValidateArchiveStructure(load->archive, load->manifest);
 	if (!errors.empty()) {
 		OutError = TEXT("无法加载存档：\n") + JoinErrors(errors);
 		return false;
 	}
 
-	// 2) 把存档的mod集合设成当前配置，确保DLL都已加载、mod状态版本兼容；失败就恢复原配置。
-	SaveGame::ConfigSnapshot snapshot = SaveGame::ApplyManifestConfig(load->manifest);
-	UGameInstance* gameInstance = GetGameInstance();
-	if (gameInstance) {
-		if (UForeverModSubsystem* modSubsystem = gameInstance->GetSubsystem<UForeverModSubsystem>()) {
-			modSubsystem->MountModContent();
-		}
-	}
-	errors = SaveGame::ValidateModsRegistered(load->manifest);
-	if (errors.empty()) errors = SaveGame::ValidateModStateVersions(load->manifest);
-	if (!errors.empty()) {
-		SaveGame::RestoreConfig(snapshot);
-		// 上面的校验为了看mod状态版本把dll加载进来了。在菜单里(没有正在进行的游戏)校验失败就不会进游戏，
-		// 要卸载回去，保持"菜单里进程里没有mod dll"；游戏进行中发起的读档不能卸载(dll正在用)。
-		if (!FindFramework(GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)) {
-			Script::ClearCache();
-			Registry::Get().UnloadMods();
-		}
-		OutError = TEXT("无法加载存档：\n") + JoinErrors(errors);
-		return false;
-	}
-
-	// 3) 通过：登记读档请求，重新进入World关卡(菜单和游戏内加载走同一条路径)。
+	// 登记读档请求并重新进入World关卡(菜单和游戏内加载走同一条路径)。
+	// 旧世界在切换关卡时完整销毁并卸载全部mod DLL；新世界BeginPlay才应用目标的mod集合。
 	pendingLoad = load;
+	UGameInstance* gameInstance = GetGameInstance();
 	if (gameInstance) {
 		// 先变黑再进World(OpenLevel要同步加载很久，期间画面不刷新)，见UFadeSubsystem。
 		if (UFadeSubsystem* fade = gameInstance->GetSubsystem<UFadeSubsystem>()) {
@@ -312,11 +293,7 @@ catch (...) {
 	// 读档途中抛了异常(多半来自mod或坏数据)：变成一条错误提示，不让它穿进引擎。
 	const ErrorReport report = DescribeCurrentException();
 	UE_LOG(LogTemp, Error, TEXT("读档失败：\n%s"), UTF8_TO_TCHAR(report.ToText().c_str()));
-	// 读档中途可能已经把mod dll加载进来了：在菜单里(没有正在进行的一局)就卸载回去。
-	if (!FindFramework(GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)) {
-		Script::ClearCache();
-		Registry::Get().UnloadMods();
-	}
+	pendingLoad.Reset();
 	OutError = FString::Printf(TEXT("读档失败：%s"), UTF8_TO_TCHAR(report.ToLine().c_str()));
 	return false;
 }

@@ -3,7 +3,7 @@
 ## 职责
 
 给定一批已经被`Config::AddDllPath`确认过"实现了某个Mod接口"的dll绝对路径,针对某个具体
-concept,真正`LoadLibraryA`并常驻句柄、解析`RegisterMod<Concept>`/`FinishMod<Concept>`符号
+concept,真正`LoadLibraryW`并常驻句柄(路径是UTF-8，经`Utf8ToPath`转宽字符)、解析`RegisterMod<Concept>`/`FinishMod<Concept>`符号
 并调用,把dll里的mod注册进调用方传入的具体`<Concept>Factory*`实例。
 
 ## 关键设计

@@ -197,6 +197,12 @@ void AForeverFrameworkActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	// 还有mod实例活着(=泄漏)的dll不会被卸载，Registry会打警告(LogForeverCore)，见CONVENTIONS.md"mod dll的生命周期"。
 	Script::ClearCache();
 	Registry::Get().UnloadMods();
+	// 本次读档还没成功走完就结束了(例如目标mod校验失败、恢复世界时抛异常)：旧世界已经卸载，
+	// 把内存配置恢复成读档前的那套，免得起新局时沿用了失败存档的mod集合。这里不重载旧DLL。
+	if (activeLoad.IsValid() && activeLoad->restoreConfigOnFailure) {
+		SaveGame::RestoreConfig(activeLoad->previousConfig, false);
+		activeLoad->restoreConfigOnFailure = false;
+	}
 	});
 	CoreGuard::EndSession();
 
@@ -225,7 +231,10 @@ void AForeverFrameworkActor::BeginPlay()
 		playerController->InitializeOnce();
 	}
 
-	// 读档：各个域在各自的生成步骤里按存档恢复（所有存档段都是必须的）。mod集合已经在RequestLoad里按存档设好了。
+	// 读档：旧世界及其mod DLL已经在切关时卸载完毕，这里才把存档的mod集合设成当前配置并校验。
+	ApplyPendingLoad();
+
+	// 读档：各个域在各自的生成步骤里按存档恢复（所有存档段都是必须的）。mod集合已由ApplyPendingLoad设好。
 	if (FForeverPendingLoad* load = FetchActiveLoad()) {
 		UE_LOG(LogTemp, Warning, TEXT("AForeverFrameworkActor: loading %s - the world is restored from the save (sections missing from older saves are regenerated)."),
 			*load->path);
@@ -421,6 +430,8 @@ void AForeverFrameworkActor::BeginNearDetail()
 	sceneStep = ESceneLoadStep::Detail;
 	// 整段生成流程结束：时钟/市民/物品/门……开始工作，建筑从这时起按玩家位置建近处LOD，黑屏等IsLodSettled才渐隐。
 	bInitialGenerationDone = true;
+	// 读档到这一步已经完整成功：之后回菜单不再需要恢复读档前的配置。mid-load异常仍会在EndPlay里恢复。
+	if (activeLoad.IsValid()) activeLoad->restoreConfigOnFailure = false;
 	// 读档：玩家在"恢复载具与玩家"里就已经回到存档位置，那次冻结在外壳排空时已经解开，这里重新冻结到近处细节建完。
 	// 新游戏不另外冻结：剧情里占有市民时自己会冻结，而game_start打开的小游戏也把时间倍率置0，冻结解除时会被改回1。
 	if (!bGameStartPending && buildingFramework) buildingFramework->RequestFreezeUntilLodSettled();
@@ -1845,6 +1856,32 @@ FForeverPendingLoad* AForeverFrameworkActor::FetchActiveLoad()
 		}
 	}
 	return activeLoad.Get();
+}
+
+void AForeverFrameworkActor::ApplyPendingLoad()
+{
+	FForeverPendingLoad* load = FetchActiveLoad();
+	if (!load) return;
+
+	// 先拍快照再改配置：ApplyManifestConfig自己也可能在加载目标mod时抛异常，那时由EndPlay按这份快照恢复。
+	load->previousConfig = SaveGame::CaptureConfigSnapshot();
+	load->restoreConfigOnFailure = true;
+	SaveGame::ApplyManifestConfig(load->manifest);
+	if (UGameInstance* gameInstance = GetGameInstance()) {
+		if (UForeverModSubsystem* modSubsystem = gameInstance->GetSubsystem<UForeverModSubsystem>()) {
+			modSubsystem->MountModContent();
+		}
+	}
+
+	// 旧世界已经卸载，现在Config里是目标mod集合；mod注册、状态版本和资源检查都在这个配置下做。
+	std::vector<std::string> errors = SaveGame::ValidateManifestForCurrentConfig(load->manifest);
+	if (errors.empty()) errors = SaveGame::ValidateModsRegistered(load->manifest);
+	if (errors.empty()) errors = SaveGame::ValidateModStateVersions(load->manifest);
+	if (!errors.empty()) {
+		std::string message = "无法加载存档：";
+		for (const std::string& error : errors) message += "\n" + error;
+		THROW_EXCEPTION(DataException, message + "\n");
+	}
 }
 
 void AForeverFrameworkActor::BuildMapTerrain()

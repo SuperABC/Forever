@@ -5,6 +5,7 @@
 #include "common/random.h"
 #include "common/error.h"
 #include "common/json.h"
+#include "common/path.h"
 #include "common/utility.h"
 #include "common/registry.h"
 
@@ -21,7 +22,9 @@
 #include <filesystem>
 #include <cstdint>
 #include <fstream>
+#include <memory>
 #include <sstream>
+#include <unordered_set>
 
 
 using namespace std;
@@ -102,9 +105,12 @@ namespace {
 				float z = floorBaseZ + (floorHeight - max(y1, y2));
 				float yaw = face.normalYaw + building->GetRotation();
 
-				Door* door = map.CreateDoor(kind, zone, building, room, tag, *spec,
-					worldPos.first, worldPos.second, z, width, height, yaw, level, false);
-				if (door) out.push_back(door);
+				unique_ptr<Door> ownedDoor(map.CreateDoor(kind, zone, building, room, tag, *spec,
+					worldPos.first, worldPos.second, z, width, height, yaw, level, false));
+				if (ownedDoor) {
+					out.push_back(ownedDoor.get());
+					ownedDoor.release();
+				}
 			}
 		}
 	}
@@ -618,15 +624,15 @@ void BuildingLayoutLibrary::ReadTemplates(const vector<string>& paths) {
 
 	for (const auto& path : paths) {
 		ErrorScope fileScope(kErrorScopeFile, path);
-		if (!filesystem::exists(path)) {
+		if (!filesystem::exists(Utf8ToPath(path))) {
 			THROW_EXCEPTION(DataException, "Path does not exist: " + path + ".\n");
 		}
 
-		filesystem::path p(path);
-		if (p.extension().string() != ".layout") continue;
-		string basename = p.stem().string();
+		filesystem::path p = Utf8ToPath(path);
+		if (PathToUtf8(p.extension()) != ".layout") continue;
+		string basename = PathToUtf8(p.stem());
 
-		ifstream fin(path);
+		ifstream fin(p);
 		if (!fin.is_open()) {
 			THROW_EXCEPTION(DataException, "Failed to open file: " + path + "\n");
 		}
@@ -877,8 +883,13 @@ Building::Building(BuildingFactory* factory, BuildingMod* mod) :
 		THROW_EXCEPTION(DataException, "Building mod is null.\n");
 	}
 
-	type = mod->GetType();
-	name = mod->GetName();
+	try {
+		type = mod->GetType();
+		name = mod->GetName();
+	} catch (...) {
+		factory->DestroyBuilding(mod);
+		throw;
+	}
 }
 
 Building::~Building() {
@@ -987,10 +998,10 @@ void Building::Layout(int inputDirection, const BuildingLayoutLibrary& library,
 		if (it != componentMap.end()) return it->second;
 		ComponentMod* componentMod = componentFactory.CreateComponent(key.first);
 		if (!componentMod) return nullptr;
-		Component* component = new Component(&componentFactory, componentMod, this);
-		componentMap[key] = component;
-		components.push_back(component);
-		return component;
+		auto component = make_unique<Component>(&componentFactory, componentMod, this);
+		componentMap[key] = component.get();
+		components.push_back(component.get());
+		return component.release();
 		};
 
 	// component为""的分组：不共用实例，每个Room用房间自己声明的component各建一个(ResolveRoomComponent)。
@@ -1043,19 +1054,43 @@ void Building::Layout(int inputDirection, const BuildingLayoutLibrary& library,
 		ArrangeRow(spec.level, spec.slot, "", spec.acreage, component, roomFactory, "", &componentFactory, &spec);
 	}
 
-	// 每个Room自己中心点的导航锚点，供BuildPedestrianNavigation()里"single"/"row"类型的
-	// 导航端点引用。不做ConfigRoom/PlacePivots——那些依赖furniture/pivots，还没有迁移。
-	for (Room* room : rooms) {
-		auto [wx, wy] = LocalToWorld(room->GetPosX(), room->GetPosY());
-		float z = GetFloorWorldZ(room->GetLayer());
-		room->SetNavigationNode(new Node("building", wx, wy, z));
+	// 从这里开始会分配导航节点/连接。它们还没交给Map，Layout中途抛异常时由这里全部释放；
+	// 离开函数后归调用方的BuildingNavResult(随后交Map)所有。
+	try {
+		// 每个Room自己中心点的导航锚点，供BuildPedestrianNavigation()里"single"/"row"类型的
+		// 导航端点引用。不做ConfigRoom/PlacePivots——那些依赖furniture/pivots，还没有迁移。
+		for (Room* room : rooms) {
+			auto [wx, wy] = LocalToWorld(room->GetPosX(), room->GetPosY());
+			float z = GetFloorWorldZ(room->GetLayer());
+			room->SetNavigationNode(new Node("building", wx, wy, z));
+		}
+
+		BuildParkingSlots();
+		BuildAssignedFurniture();
+
+		BuildPedestrianNavigation(library, resolvedDirection, navOut);
+		BuildVehicleNavigation(library, resolvedDirection, navOut);
+	} catch (...) {
+		unordered_set<Node*> nodes;
+		unordered_set<Connection*> connections;
+		for (const vector<Node*>* list : { &navOut.nodes, &navOut.vehicleNodes, &navOut.outsideNodes,
+			&navOut.vehicleEntranceNodes, &navOut.vehicleExitNodes }) {
+			for (Node* node : *list) nodes.insert(node);
+		}
+		for (const vector<Connection*>* list : { &navOut.connections, &navOut.vehicleConnections }) {
+			for (Connection* connection : *list) connections.insert(connection);
+		}
+		for (Room* room : rooms) {
+			if (room->GetNavigationNode()) nodes.insert(room->GetNavigationNode());
+			for (ParkingSlot* slot : room->GetParkingSlots()) if (slot && slot->navigationNode) nodes.insert(slot->navigationNode);
+			room->SetNavigationNode(nullptr);
+			for (ParkingSlot* slot : room->GetParkingSlots()) if (slot) slot->navigationNode = nullptr;
+		}
+		for (Connection* connection : connections) delete connection;
+		for (Node* node : nodes) delete node;
+		navOut = BuildingNavResult{};
+		throw;
 	}
-
-	BuildParkingSlots();
-	BuildAssignedFurniture();
-
-	BuildPedestrianNavigation(library, resolvedDirection, navOut);
-	BuildVehicleNavigation(library, resolvedDirection, navOut);
 }
 
 void Building::BuildAssignedFurniture() {
@@ -1192,9 +1227,11 @@ void Building::BuildParkingSlots() {
 				slotData.stocked = spec.stocked;
 				slotData.offRoad = spec.offRoad;
 				auto [wx, wy] = LocalToWorld(slotData.centerX, slotData.centerY);
-				slotData.navigationNode = new Node("building", wx, wy, z);
+				auto node = make_unique<Node>("building", wx, wy, z);
+				slotData.navigationNode = node.get();
 				ParkingSlot* created = room->AddParkingSlot(slotData);
 				parkingSlotsByRect[level][spec.parkingIndex].push_back(created);
+				node.release();
 			}
 		}
 	}
@@ -1285,7 +1322,7 @@ void Building::AssignRoom(int level, int slot, const string& roomType, Component
 
 	RoomMod* roomMod = roomFactory.CreateRoom(roomType);
 	if (!roomMod) return;
-	Room* room = new Room(&roomFactory, roomMod, this, component, level);
+	auto room = make_unique<Room>(&roomFactory, roomMod, this, component, level);
 
 	const Single& single = singles[slot];
 	room->SetPosition(single.GetPosX(), single.GetPosY(), single.GetSizeX(), single.GetSizeY());
@@ -1297,10 +1334,11 @@ void Building::AssignRoom(int level, int slot, const string& roomType, Component
 	room->SetOpenAir(ComputeOpenAir(*room));
 	room->LayoutFurniture();
 	ApplyRoomSurfaces(*room);
-	component->AddRoom(room);
+	component->AddRoom(room.get());
 
-	rooms.push_back(room);
-	singleRoomBySlot[level][slot] = room;
+	rooms.push_back(room.get());
+	Room* rawRoom = room.release();
+	singleRoomBySlot[level][slot] = rawRoom;
 }
 
 void Building::ArrangeRow(int level, int slot, const string& roomType, float acreage, Component* component,
@@ -1331,13 +1369,15 @@ void Building::ArrangeRow(int level, int slot, const string& roomType, float acr
 			else {
 				ComponentMod* componentMod = componentFactory->CreateComponent(componentType);
 				if (!componentMod) continue;
-				owner = new Component(componentFactory, componentMod, this);
+				auto created = make_unique<Component>(componentFactory, componentMod, this);
+				owner = created.get();
 				components.push_back(owner);
+				created.release();
 			}
 		}
 		RoomMod* roomMod = roomFactory.CreateRoom(pieceType);
 		if (!roomMod) continue;
-		Room* room = new Room(&roomFactory, roomMod, this, owner, level);
+		auto room = make_unique<Room>(&roomFactory, roomMod, this, owner, level);
 
 		if (alongY) {
 			room->SetVertices(row.GetLeft(), row.GetBottom() + div * i, row.GetRight(), row.GetBottom() + div * (i + 1));
@@ -1367,10 +1407,11 @@ void Building::ArrangeRow(int level, int slot, const string& roomType, float acr
 		room->SetOpenAir(ComputeOpenAir(*room));
 		room->LayoutFurniture();
 		ApplyRoomSurfaces(*room);
-		owner->AddRoom(room);
+		owner->AddRoom(room.get());
 
-		rooms.push_back(room);
-		rowRoomBySlot[level][slot].push_back(room);
+		rooms.push_back(room.get());
+		Room* rawRoom = room.release();
+		rowRoomBySlot[level][slot].push_back(rawRoom);
 	}
 }
 
@@ -1405,7 +1446,9 @@ Component* Building::ResolveRoomComponent(const string& roomType, int level, int
 			", which is not enabled (building " + name + ", level " + to_string(level) + ", slot " + to_string(slot) + ").\n");
 	}
 	Component* component = new Component(&componentFactory, componentMod, this);
+	auto guard = unique_ptr<Component>(component);
 	components.push_back(component);
+	guard.release();
 	return component;
 }
 
@@ -1607,10 +1650,19 @@ void Building::BuildDoors(Map& map) {
 		float floorBaseZ = GetFloorWorldZ(level); // 门的z是世界高度
 
 		vector<Door*> roomDoors;
+		// 这一组在挂到Room之前由局部守卫持有：建到一半或挂到一半抛异常时，已经建好的门也要释放。
+		struct RoomDoorsGuard {
+			vector<Door*>& doors;
+			~RoomDoorsGuard() { for (Door* door : doors) delete door; }
+		} roomDoorsGuard{ roomDoors };
 		BuildDoorsForElement(map, room->GetDoors(), room->GetDoorTags(), room->GetMod()->doorSpecs,
 			room->GetPosX(), room->GetPosY(), room->GetSizeX(), room->GetSizeY(),
 			floorHeight, floorBaseZ, level, DOOR_KIND_ROOM, nullptr, this, room, roomDoors, &mod->doorSpecs);
-		for (Door* door : roomDoors) room->AddDoorEntity(door);
+		while (!roomDoors.empty()) {
+			Door* door = roomDoors.back();
+			room->AddDoorEntity(door); // 成功交给Room后才从守卫里摘掉
+			roomDoors.pop_back();
+		}
 	}
 }
 
@@ -1642,12 +1694,14 @@ void Building::BuildElevators(Map& map) {
 		}
 		// 轿厢和门口成对创建、互相关联，编号n按这栋楼已建的电梯数+1(两个交互名共用同一个n)。
 		int number = static_cast<int>(elevatorCabins.size()) + 1;
-		ElevatorCabin* cabin = map.CreateElevatorCabin(this, static_cast<int>(i), number, spec);
-		ElevatorFront* front = map.CreateElevatorFront(this, static_cast<int>(i), number, spec);
-		cabin->SetFront(front);
-		front->SetCabin(cabin);
-		elevatorCabins.push_back(cabin);
-		elevatorFronts.push_back(front);
+		unique_ptr<ElevatorCabin> cabin(map.CreateElevatorCabin(this, static_cast<int>(i), number, spec));
+		unique_ptr<ElevatorFront> front(map.CreateElevatorFront(this, static_cast<int>(i), number, spec));
+		cabin->SetFront(front.get());
+		front->SetCabin(cabin.get());
+		elevatorCabins.push_back(cabin.get());
+		cabin.release(); // 建筑从这一行起拥有轿厢
+		elevatorFronts.push_back(front.get());
+		front.release();
 	}
 }
 

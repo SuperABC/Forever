@@ -31,25 +31,33 @@ Asset::Asset(AssetFactory* factory, const string& id) :
 	mod = factory->CreateAsset(id);
 	if (!mod) return;
 
-	MOD_CALL(mod, mod->SetProperty());
-	name = mod->GetName(); // mod保证全局唯一，拷贝一份：GetName()返回的是mod内部缓冲
-	type = mod->GetType();
-	mobility = mod->mobility;
-	weight = mod->weight;
-	size = mod->size;
-	volume = mod->volume;
-	backpack = mod->backpack;
-	weaponFlag = mod->weapon;
-	weaponType = mod->weaponType;
-	usableUses = mod->usable;
-	usesLeft = mod->usable > 0 ? mod->usable : 0;
-	productType = mod->productType;
-	throwableFlag = mod->throwable;
-	assetPath = mod->assetPath;
-	animPath = mod->animPath;
-	meshScale = mod->meshScale;
+	try {
+		MOD_CALL(mod, mod->SetProperty());
+		name = mod->GetName(); // mod保证全局唯一，拷贝一份：GetName()返回的是mod内部缓冲
+		type = mod->GetType();
+		mobility = mod->mobility;
+		weight = mod->weight;
+		size = mod->size;
+		volume = mod->volume;
+		backpack = mod->backpack;
+		weaponFlag = mod->weapon;
+		weaponType = mod->weaponType;
+		usableUses = mod->usable;
+		usesLeft = mod->usable > 0 ? mod->usable : 0;
+		productType = mod->productType;
+		throwableFlag = mod->throwable;
+		assetPath = mod->assetPath;
+		animPath = mod->animPath;
+		meshScale = mod->meshScale;
 
-	InitScript(mod->scriptModName, mod->milestoneNames);
+		InitScript(mod->scriptModName, mod->milestoneNames);
+	} catch (...) {
+		delete script;
+		script = nullptr;
+		factory->DestroyAsset(mod);
+		mod = nullptr; // 构造函数没完成不会调~Asset
+		throw;
+	}
 }
 
 Asset::Asset(const AssetFixtureDesc& desc, const string& uniqueName) :
@@ -60,8 +68,16 @@ Asset::Asset(const AssetFixtureDesc& desc, const string& uniqueName) :
 	type = desc.type;
 	assetPath = desc.assetPath;
 	animPath = desc.animPath;
-	InitScript(desc.scriptModName, desc.milestoneNames); // 可能抛(脚本mod没启用/里程碑文件有错)，所以放在分配fixture之前
-	fixture = new AssetFixtureDesc(desc);
+	try {
+		InitScript(desc.scriptModName, desc.milestoneNames); // 可能抛(脚本mod没启用/里程碑文件有错)，所以放在分配fixture之前
+		fixture = new AssetFixtureDesc(desc);
+	} catch (...) {
+		delete fixture;
+		fixture = nullptr;
+		delete script;
+		script = nullptr;
+		throw;
+	}
 }
 
 void Asset::InitScript(const string& scriptModName, const vector<string>& milestoneNames) {

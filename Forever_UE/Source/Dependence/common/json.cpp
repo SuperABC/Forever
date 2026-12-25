@@ -115,20 +115,24 @@ JsonReader::JsonReader()
 
 bool JsonReader::Parse(const string& document, JsonValue& root, bool collectComments) {
 	this->document = document;
-	const char* begin = document.data();
-	const char* end = begin + document.length();
-	return Parse(begin, end, root, collectComments);
+	return ParseDocument(root, collectComments);
 }
 
 bool JsonReader::Parse(istream& sin, JsonValue& root, bool collectComments) {
-	string doc;
-	getline(sin, doc, (char)EOF);
-	return Parse(doc, root, collectComments);
+	document.clear();
+	getline(sin, document, (char)EOF);
+	return ParseDocument(root, collectComments);
 }
 
 bool JsonReader::Parse(const char* beginDoc, const char* endDoc, JsonValue& root, bool collectComments) {
-	begin = beginDoc;
-	end = endDoc;
+	if (beginDoc && endDoc && endDoc > beginDoc) document.assign(beginDoc, endDoc);
+	else document.clear();
+	return ParseDocument(root, collectComments);
+}
+
+bool JsonReader::ParseDocument(JsonValue& root, bool collectComments) {
+	begin = document.data();
+	end = begin + document.size();
 	this->collectComments = collectComments;
 	current = begin;
 	lastValueEnd = 0;
@@ -148,8 +152,8 @@ bool JsonReader::Parse(const char* beginDoc, const char* endDoc, JsonValue& root
 	// strict mode: root must be array or object
 	if (!root.IsArray() && !root.IsObject()) {
 		token.type = TOKEN_ERROR;
-		token.start = beginDoc;
-		token.end = endDoc;
+		token.start = begin;
+		token.end = end;
 		AddError(
 			"A valid JSON document must be either an array or an object value.",
 			token);

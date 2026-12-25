@@ -12,6 +12,9 @@ struct FForeverPendingLoad {
 	FString path;
 	SaveArchive archive;
 	SaveManifest manifest;
+	// 旧世界卸载后、新世界开局时先拍下当时的配置；在本次读档成功完成前若失败，EndPlay用它恢复配置。
+	SaveGame::ConfigSnapshot previousConfig;
+	bool restoreConfigOnFailure = false;
 };
 
 // 存档/读档的UE侧入口，详见ForeverSaveSubsystem.md。
@@ -29,8 +32,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Save")
 	bool SaveWithDialog(FString& OutError);
 
-	// 读档：读文件、校验(版本/mod/依赖/资源)、把存档的mod集合应用到当前配置、确认mod都已加载，
-	// 全部通过才登记pendingLoad并OpenLevel(World)；任何一步失败都恢复原配置、返回false并给出原因。
+	// 读档第一步：读文件并做只依赖存档自身的校验，登记pendingLoad并OpenLevel(World)。
+	// 目标mod配置由新世界BeginPlay在旧世界及其mod已完全卸载后才应用和校验，见ForeverSaveSubsystem.md。
 	// 菜单和游戏内都调用这一个函数。
 	UFUNCTION(BlueprintCallable, Category = "Save")
 	bool RequestLoad(const FString& Path, FString& OutError);

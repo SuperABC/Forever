@@ -14,6 +14,7 @@
 #include <iomanip>
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 
 using namespace std;
@@ -31,20 +32,25 @@ Room::Room(RoomFactory* factory, RoomMod* mod, Building* parentBuilding, Compone
 		THROW_EXCEPTION(DataException, "Room mod is null.\n");
 	}
 
-	MOD_CALL(mod, mod->SetProperty());
-	type = mod->GetType();
-	name = mod->GetName();
-	properties.isResidence = mod->isResidence;
-	properties.residenceCapacity = mod->residenceCapacity;
-	properties.isWorkspace = mod->isWorkspace;
-	properties.workspaceCapacity = mod->workspaceCapacity;
-	properties.isStorage = mod->isStorage;
-	properties.storageType = mod->storageType;
-	properties.rent = mod->rent;
-	properties.isManufacture = mod->isManufacture;
-	properties.manufactureTypes = mod->manufactureTypes;
-	scriptModName = mod->scriptModName;
-	scriptMilestones = mod->milestoneNames;
+	try {
+		MOD_CALL(mod, mod->SetProperty());
+		type = mod->GetType();
+		name = mod->GetName();
+		properties.isResidence = mod->isResidence;
+		properties.residenceCapacity = mod->residenceCapacity;
+		properties.isWorkspace = mod->isWorkspace;
+		properties.workspaceCapacity = mod->workspaceCapacity;
+		properties.isStorage = mod->isStorage;
+		properties.storageType = mod->storageType;
+		properties.rent = mod->rent;
+		properties.isManufacture = mod->isManufacture;
+		properties.manufactureTypes = mod->manufactureTypes;
+		scriptModName = mod->scriptModName;
+		scriptMilestones = mod->milestoneNames;
+	} catch (...) {
+		factory->DestroyRoom(mod); // 构造函数没完成不会调~Room
+		throw;
+	}
 }
 
 Room::~Room() {
@@ -239,9 +245,8 @@ void Room::CreatePlacedAssets(AssetFactory& assetFactory, unordered_set<string>&
 	// 只读遍历mod的两个vector，字符串在Core这一侧拷贝(跨DLL分配器)。
 	for (const RoomAssetSpec& spec : mod->placedAssets) {
 		const string assetType = spec.assetType;
-		Asset* asset = new Asset(&assetFactory, assetType);
+		auto asset = make_unique<Asset>(&assetFactory, assetType);
 		if (!asset->IsValid()) {
-			delete asset;
 			if (warned.insert(assetType).second) {
 				debugf(DebugLevel::Warning, "Asset mod %s is not available, rooms that place it stay without it (first seen in room %s).\n",
 					assetType.c_str(), GetAddress().c_str());
@@ -250,7 +255,7 @@ void Room::CreatePlacedAssets(AssetFactory& assetFactory, unordered_set<string>&
 		}
 		asset->SetCount(spec.count);
 		asset->SetGround(groundOf(spec.u, spec.v, spec.z, spec.yaw, true)); // z是底面该落的高度
-		if (!AddAsset(asset)) delete asset;
+		if (AddAsset(asset.get())) asset.release();
 	}
 
 	const string address = GetAddress();
@@ -265,9 +270,9 @@ void Room::CreatePlacedAssets(AssetFactory& assetFactory, unordered_set<string>&
 		desc.scriptModName = spec.scriptModName;
 		desc.milestoneNames.assign(spec.milestoneNames.begin(), spec.milestoneNames.end());
 		const string fixtureName = base + " " + desc.type + to_string(++serials[desc.type]);
-		Asset* asset = new Asset(desc, fixtureName);
+		auto asset = make_unique<Asset>(desc, fixtureName);
 		asset->SetGround(groundOf(spec.u, spec.v, spec.z, spec.yaw, false)); // 固定物品的网格原点在底面，按给定位置原样摆
-		if (!AddAsset(asset)) delete asset;
+		if (AddAsset(asset.get())) asset.release();
 	}
 	// 建筑mod用AssignFurniture摆进来的固定物品：世界摆位Building已经算好，名字和上面同一套序号。
 	for (const AssignedFixture& fixture : assignedFixtures) {
@@ -279,13 +284,13 @@ void Room::CreatePlacedAssets(AssetFactory& assetFactory, unordered_set<string>&
 		desc.scriptModName = fixture.scriptModName;
 		desc.milestoneNames = fixture.milestoneNames;
 		const string fixtureName = base + " " + desc.type + to_string(++serials[desc.type]);
-		Asset* asset = new Asset(desc, fixtureName);
+		auto asset = make_unique<Asset>(desc, fixtureName);
 		AssetGround ground;
 		ground.x = fixture.x; ground.y = fixture.y; ground.z = fixture.z;
 		ground.yaw = fixture.yawDegrees;
 		ground.restOnBottom = false;
 		asset->SetGround(ground);
-		if (!AddAsset(asset)) delete asset;
+		if (AddAsset(asset.get())) asset.release();
 	}
 	assignedFixtures.clear();
 }
@@ -372,9 +377,11 @@ bool ParkingSlot::Contains(float x, float y) const {
 const vector<ParkingSlot*>& Room::GetParkingSlots() const { return parkingSlots; }
 
 ParkingSlot* Room::AddParkingSlot(const ParkingSlot& slot) {
-	ParkingSlot* created = new ParkingSlot(slot);
-	parkingSlots.push_back(created);
-	return created;
+	auto created = make_unique<ParkingSlot>(slot);
+	ParkingSlot* raw = created.get();
+	parkingSlots.push_back(raw);
+	created.release();
+	return raw;
 }
 
 int Room::FindFreeSlot(const string& category) const {

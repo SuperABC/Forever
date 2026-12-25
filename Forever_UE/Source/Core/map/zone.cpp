@@ -38,8 +38,13 @@ Zone::Zone(ZoneFactory* factory, ZoneMod* mod) :
 		THROW_EXCEPTION(DataException, "Zone mod is null.\n");
 	}
 
-	type = mod->GetType();
-	name = mod->GetName();
+	try {
+		type = mod->GetType();
+		name = mod->GetName();
+	} catch (...) {
+		factory->DestroyZone(mod);
+		throw;
+	}
 }
 
 Zone::~Zone() {

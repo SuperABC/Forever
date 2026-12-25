@@ -15,8 +15,13 @@ Component::Component(ComponentFactory* factory, ComponentMod* mod, Building* par
 		THROW_EXCEPTION(DataException, "Component mod is null.\n");
 	}
 
-	type = mod->GetType();
-	name = mod->GetName();
+	try {
+		type = mod->GetType();
+		name = mod->GetName();
+	} catch (...) {
+		factory->DestroyComponent(mod);
+		throw;
+	}
 }
 
 Component::~Component() {

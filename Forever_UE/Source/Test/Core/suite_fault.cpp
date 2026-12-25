@@ -10,7 +10,9 @@
 #include "industry/industry.h"
 #include "industry/product.h"
 #include "map/building.h"
+#include "map/door.h"
 #include "map/map.h"
+#include "map/room.h"
 #include "player/canvas.h"
 #include "player/phone.h"
 #include "player/app.h"
@@ -38,6 +40,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -228,6 +231,28 @@ namespace {
 			THROW_EXCEPTION(InternalException, "TryParse must not leave a trace behind");
 		}, report);
 		run.Check(report.context.size() == 1, "a failed Time::TryParse leaves no trace for later reports", JoinContext(report));
+	}
+
+	// 解析报错的行列号来自 reader 自己保存的文本，不是调用方传进来的缓冲区。
+	void CheckJsonErrorLifetime() {
+		TestRun& run = TestRun::Get();
+		string document = "{\n\t\"a\": 1\n\t\"b\": 2\n}";
+		JsonReader reader;
+		JsonValue root;
+		const bool parsed = reader.Parse(document, root);
+		const string before = reader.GetErrorMessages();
+		document.assign(document.size(), 'X'); // 调用方的字符串原来指向的缓冲区已经变了
+		const string after = reader.GetErrorMessages();
+		run.Check(!parsed && !after.empty() && after == before && Contains(after, "Line 3, Column"),
+			"JSON syntax error keeps pointing at the owned document after the caller's string changed", before + " -> " + after);
+
+		istringstream stream("{\n\t\"a\": 1\n\t\"b\": 2\n}");
+		JsonReader streamReader;
+		JsonValue streamRoot;
+		const bool streamParsed = streamReader.Parse(stream, streamRoot);
+		const string streamError = streamReader.GetErrorMessages();
+		run.Check(!streamParsed && Contains(streamError, "Line 3, Column"),
+			"JSON syntax error from an istream keeps its line and column", streamError);
 	}
 
 	void WriteFile(const filesystem::path& path, const string& text) {
@@ -465,6 +490,65 @@ namespace {
 		// 没注册的id：数据错误(config没启用/名字写错)，GuardData接得住。
 		const bool unknownFinished = GuardData([&] { Puzzle puzzle(&factory, "puzzle_that_does_not_exist"); }, report);
 		run.Check(!unknownFinished && report.kind == ErrorKind::Data, "creating a puzzle with an unknown id is a data error", report.ToLine());
+	}
+
+	// 建筑落地途中构造出来的对象，如果构造/读脚本抛异常，不能把已经拿到的mod实例漏在工厂里。
+	void CheckConstructionTeardown(const TestOptions& options) {
+		TestRun& run = TestRun::Get();
+
+		struct ThrowingRoomMod : RoomMod {
+			FOREVER_MOD_GENERIC_UNIT_TEST("room")
+			const char* GetType() const override { return "room_ctor_fault"; }
+			const char* GetName() override { return "room_ctor_fault"; }
+			void SetProperty() override { THROW_EXCEPTION(ModException, "room SetProperty throws on purpose"); }
+		};
+		RoomFactory rooms;
+		const string roomId = "room_ctor_fault";
+		rooms.SetModArgs({ { roomId, "" } });
+		rooms.RegisterRoom(roomId, [](const string&) -> RoomMod* { return new ThrowingRoomMod(); },
+			[](RoomMod* mod) { delete mod; });
+		ErrorReport report;
+		const bool roomFinished = GuardCall([&] {
+			RoomMod* mod = rooms.CreateRoom(roomId);
+			Room room(&rooms, mod, nullptr, nullptr, 0);
+		}, report);
+		run.Check(!roomFinished && report.kind == ErrorKind::Mod, "a throwing RoomMod::SetProperty aborts Room construction", report.ToLine());
+		run.Check(rooms.GetLiveInstances().empty(), "the Room constructor returns its mod instance before throwing");
+
+		struct ThrowingScriptMod : ScriptMod {
+			FOREVER_MOD_GENERIC_UNIT_TEST("script")
+			const char* GetType() const override { return "script_ctor_fault"; }
+			const char* GetName() override { return "script_ctor_fault"; }
+		};
+		const filesystem::path dir = filesystem::absolute(filesystem::path(options.outDir) / "fault" / "throw_script");
+		error_code ec;
+		filesystem::create_directories(dir, ec);
+		WriteFile(dir / "throw_me.script", "{ \"milestones\": [ ");
+		Config::AddResourcePath(dir.string());
+		ScriptFactory scripts;
+		const string scriptId = "script_ctor_fault";
+		scripts.SetModArgs({ { scriptId, "" } });
+		scripts.RegisterScript(scriptId, [](const string&) -> ScriptMod* { return new ThrowingScriptMod(); },
+			[](ScriptMod* mod) { delete mod; });
+		const bool scriptFinished = GuardCall([&] {
+			Script* script = MakeScript(&scripts, scriptId, { "throw_me" });
+			delete script;
+		}, report);
+		run.Check(!scriptFinished && report.kind == ErrorKind::Data, "MakeScript propagates a bad milestone file", report.ToLine());
+		run.Check(scripts.GetLiveInstances().empty(), "MakeScript destroys the half-built Script and its mod when milestone loading throws");
+
+		DoorSpec doorSpec;
+		doorSpec.scriptModName = scriptId;
+		doorSpec.milestoneNames = { "throw_me" };
+		const bool doorFinished = GuardCall([&] {
+			Door door("DoorFault", DOOR_KIND_BUILDING, "", doorSpec, nullptr, nullptr, nullptr, "fault door",
+				0.f, 0.f, 0.f, 1.f, 1.f, 0.f, 0, false, &scripts);
+		}, report);
+		run.Check(!doorFinished && scripts.GetLiveInstances().empty(),
+			"a Door constructor that fails while loading its script releases that script and mod instance");
+		Script::ClearCache();
+		Config::RemoveResourcePath(dir.string());
+		filesystem::remove_all(dir, ec);
 	}
 
 	// 坏的脚本、layout、表达式：都是数据错误，报告里带文件。
@@ -749,6 +833,7 @@ void RunFaultSuite(const TestOptions& options) {
 	CheckKinds();
 	CheckScopes();
 	CheckParsers();
+	CheckJsonErrorLifetime();
 	CheckLightweightScriptDependencies(options);
 	CheckBadConfig(options);
 	CheckSeedRange(options);
@@ -756,6 +841,7 @@ void RunFaultSuite(const TestOptions& options) {
 	CheckEventLocalValue();
 	CheckVehicleCategory();
 	CheckExceptionFromModDll(options);
+	CheckConstructionTeardown(options);
 	// 后半要mod和世界：一个种子、小地图就够了。子进程用一份派生的config：把script_mods里的script_empty去掉
 	// (世界还能生成出来就说明Core不依赖这个占位脚本mod)，再启用占位的应用/线路/站点mod。不管当前config.json
 	// 的主线是什么都这样派生(菜单"读取配置"会把别的故事的config写进config.json)：主线本身就是script_empty时，
