@@ -1379,7 +1379,7 @@ void Map::InitVegetation() {
 	CORE_RANDOM_SCOPE("core.map");
 	auto canPlace = [this](float x, float y) { return CanPlaceTree(x, y); };
 
-	// 三个宿主都支持单棵/一排/一片三种请求(TreeRequests，见feature.h)，各自只提供参考系的换算
+	// 四个宿主(路网/建筑/园区/绿化区)都支持单棵/一排/一片三种请求(TreeRequests，见feature.h)，各自只提供参考系的换算
 	// (TreeFrame)，展开逻辑统一在Vegetation::ExpandRequests。
 	int roadTrees = 0;
 	if (roadnet) {

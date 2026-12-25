@@ -2,11 +2,11 @@
 
 ## 职责
 
-`RepublicanParty`(`party_republican`)：共和党，主张提高税收和福利、收紧移民，穷人更倾向它。
+`RepublicanParty`(`party_republican`)：共和党。它提议比默认更高的企业税、所得税、消费税、房租税和进口关税，更高的退休金/失业补助/未成年补助，以及更低的移民目标比例(1.2，默认1.5，即收紧移民)。
 
 ## 关键设计
 
-- 提议是**固定目标值**，每次选举前`Propose`都重填同一组数(不看当前值)；Core把它换算成相对当前值的比例并夹到[0.9, 1.1]，所以政策每月最多朝目标走10%，到了目标就不再动。目标值是占位初值，写成文件顶部`REPUBLICAN_*`宏，等用户调：
+- 提议是**固定目标值**，每次选举前`Propose`都重填同一组数(不看当前值)；Core把它换算成相对当前值的比例并夹到[0.9, 1.1]，所以政策每月最多朝目标走10%，到了目标就不再动。目标值写成文件顶部`REPUBLICAN_*`宏：
 
 | 政策 | 目标值 |
 |---|---|
@@ -29,5 +29,5 @@
 
 - 依赖：`Dependence/polit/party_mod.h`、`agenda.h`、`party_common.h`。
 
-## 显示名(2026-11-28)
+## 显示名
 重写`GetDisplay()`返回"共和党"，短信/党首事件的`$$local.party_name`用它(`Party::GetDisplayName`)。`GetName()`仍是每个实例唯一的`RepublicanParty<n>`(ModTest要求两个实例不同名)。

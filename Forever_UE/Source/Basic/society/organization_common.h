@@ -6,7 +6,7 @@
 #include <vector>
 
 
-// ShopOrganization/FactoryOrganization共用的岗位计划调整和股本增发规则，见organization_shop.md。
+// 各组织共用的岗位计划调整和股本增发规则，见organization_common.md。
 int64_t DistressIssue(const OrganizationMonthlyState& state);
 int PlannedCount(const std::vector<Vacancy>& vacancies, const std::string& type);
 void AdjustPlan(std::vector<Vacancy>& vacancies, const OrganizationMonthlyState& state, const std::string& type,

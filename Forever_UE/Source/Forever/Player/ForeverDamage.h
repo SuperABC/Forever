@@ -9,7 +9,7 @@ class ACitizenElement;
 
 // 伤害结算：single_damage/area_damage两个Change的UE层执行体(设计见ForeverDamage.md)。伤害数值、衰减曲线、
 // 部位倍率都由脚本算好传进来，这里只负责"扣血 + 致死则广播击杀事件并处理死亡"，以及范围伤害的圈选和遮挡判断。
-// 目标只能是已实例化(场景里有Actor)的市民；载具以后另加DamageVehicle。
+// 目标只能是已实例化(场景里有Actor)的市民。
 struct FOREVER_API FForeverDamage
 {
 	// 对一个市民造成damage点伤害。source=凶手姓名、weapon=武器种类、part=命中部位(head/body/legs，空按body)，

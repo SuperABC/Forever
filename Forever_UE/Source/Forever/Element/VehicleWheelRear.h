@@ -5,8 +5,8 @@
 
 #include "VehicleWheelRear.generated.h"
 
-// 后轮配置——参与手刹，不参与转向。是否参与驱动由差速器配置(DifferentialSetup)决定，
-// 照抄引擎Vehicle模板TP_VehicleAdvWheelRear的最小配置。
+// 后轮配置——参与手刹和驱动，不参与转向。AxleType为Undefined时必须显式设bAffectedByEngine=true
+// 才会响应油门；前轮保持false，由DifferentialSetup默认的RearWheelDrive分配。
 UCLASS()
 class FOREVER_API UVehicleWheelRear : public UChaosVehicleWheel
 {

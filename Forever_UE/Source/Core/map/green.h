@@ -72,7 +72,7 @@ public:
 	// 地面纹理朝向(弧度)：用的是相邻材质时=贡献最多的那栋楼/园区的朝向(和它的楼体空隙地面对齐)，用默认材质时为0。
 	float GetGroundRotation() const;
 
-	// 圆内均匀随机一点，用于导航终点；圆序号越界返回圆心。调用方负责随机作用域。
+	// 圆内均匀随机一点(半径取sqrt)，用于导航终点；圆序号越界返回(0,0)。调用方负责随机作用域。
 	std::pair<float, float> RandomPointInCircle(int circleIndex) const;
 
 private:

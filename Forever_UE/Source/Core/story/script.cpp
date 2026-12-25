@@ -331,9 +331,9 @@ void Script::ReadScript(const string& path) {
 				for (Dialog* dialog : content->GetDialogs()) dialogMilestones[dialog] = content;
 			}
 		}
-		// name_reserve/global_settings/mod_dependences三个新增顶层字段——都是纯JSON
+		// name_reserve/global_settings/mod_dependences三个顶层字段——都是纯JSON
 		// 数据，字段不存在就保持空，和BuildChanges里各处xxx.IsNull()判断可选字段是同一个
-		// 既有约定，见script.md"主线剧情.script新增字段"一节。
+		// 既有约定，见script.md"主线脚本顶层字段"一节。
 		for (auto n : root["name_reserve"]) {
 			fileCache.nameReserve.push_back(n.AsString());
 		}

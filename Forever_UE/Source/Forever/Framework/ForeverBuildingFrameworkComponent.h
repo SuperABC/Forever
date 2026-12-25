@@ -49,8 +49,8 @@ struct FShellFrame {
 };
 
 // 每栋Building各有一个专属ABuildingElement(Source/Forever/Element/BuildingElement.h)，两级LOD
-// (远处单box/近处楼层内部结构)、电梯轿厢动画全在Element自己的Tick里做。这个组件只负责按
-// map->GetBuildings()生成Element、集中缓存全地图共用的默认资产、提供全局共享的LOD操作预算
+// (Far是真实外壳，Near再加室内细节)、外壳ISM和电梯轿厢表现都在Element里。这个组件负责按
+// map->GetBuildings()生成Element、缓存全地图共用的默认资产和外壳池、提供全局共享的LOD/外壳预算
 // 和"冻结世界"机制。设计与性能背景见ForeverBuildingFrameworkComponent.md。
 UCLASS()
 class FOREVER_API UForeverBuildingFrameworkComponent : public UForeverFrameworkComponent
@@ -61,9 +61,8 @@ public:
 	UForeverBuildingFrameworkComponent();
 
 	// 由AForeverFrameworkActor在Map::InitBuildings()跑完后调用一次。map生命周期由调用方持有。
-	// 遍历map->GetBuildings()给每栋building各SpawnActor一个ABuildingElement并Init()——Element
-	// 会自己同步建好远处灰色cube作为基线状态；不在这一步建任何近处楼层几何，近处楼层完全交给
-	// 各Element自己的Tick按距离增量构建。
+	// 遍历map->GetBuildings()给每栋building各SpawnActor一个ABuildingElement并Init()；Init只绑定
+	// 数据并排近处阶段，墙/地板/天花板外壳由各Element的BuildShell排队建完，Near细节随后按距离构建。
 	void GenerateBuildings(Map* inMap);
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,

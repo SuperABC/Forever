@@ -121,6 +121,53 @@ lambda内部完成到基类指针的隐式转换。
 - **不能留下会在卸载后被调用的东西**:不要开线程,不要向系统或别的库注册回调。
 - 你`new`出来交给游戏的对象(比如脚本mod造的`Change`)归创建它的mod实例所有,随实例一起销毁,不要让它活过实例。
 
+## 材质数据位、骨骼和插槽命名
+
+主程序通过材质读的数据分两套，索引都从0开始：**ISM 逐实例数据**(材质节点 `PerInstanceCustomData`，每个实例一份，主程序按实例写)和**图元自定义数据**(`CustomPrimitiveData`，整个网格组件一份，蓝图用 `SetCustomPrimitiveDataFloat` 写)。只有材质里写了对应的节点/参数才会用到。
+
+### ISM 的逐实例数据
+
+| 用在哪 | 索引 | 含义 |
+|---|---|---|
+| 建筑外壳 cube/box：墙、地板、天花板、楼体空隙铺地；`BuildingMod`/`RoomMod` 的 `SetSurfaceMaterial`、建筑 `gapMaterial` 的材质都贴在这些实例上 | 0、1 | 建筑朝向的 cos、sin |
+| | 2、3、4 | 楼体原点的世界 X、Y、Z（cm） |
+| 窗(`BuildingMod::windowSpecs.mesh`)、`outdoor` 静态摆件、露台家具等走 `QueueShellProp` 的常驻整件模型 ISM | 0~4 | 占位默认值 `(1,0,0,0,0)`，**不是**楼体朝向和原点 |
+| | 5 | 所在房间的灯亮度 0~1；没有房间的窗(走廊)恒为0 |
+| | 6 | 房间随机种子(按房间地址哈希，固定不变；没有房间为1) |
+| 道路单元的 ISM(`Road::GetMesh()` 的平铺路面/人行道，含 `GetSidewalkFreeMesh` 换用的无人行道段) | 0、1 | 沿路水平方向的单位向量 cos、sin |
+| | 2 | 扭转系数 `s*kappa`(1/cm；s=坡度，kappa=带符号偏航曲率) |
+| | 3、4 | 本段中心的世界 X、Y（cm） |
+| | 5 | 偏航曲率 kappa（1/cm） |
+| 房间灯(用 `RoomMod::AddFurniture` 摆的、继承 `ALampElement` 的蓝图里的静态网格) | 0 | 该房间的灯亮度 0~1 |
+| 植被 ISM(静态网格的树、灌木) | 0 | 树根世界高度 Z（cm） |
+
+- 内置材质的读法：`M_Building` 读 0~4，把贴图从楼体和一楼地面开始铺；`M_WindowGlass` 读 5、6，决定亮灯/窗帘/随机外观；`M_RoadUnit` 用 0、1 铺贴图，用 2~5 做弯道/坡道的 WorldPositionOffset 扭转；`M_RoomLamp` 用 0 算自发光；`M_Foliage`/`M_Tree` 用 0 算离根高度。生成脚本在 `Forever_UE/Tools/Internal/Building/import_building.py`、`Forever_UE/Tools/Internal/RoadUnit/import_road_units.py`、`Forever_UE/Tools/Internal/Props/import_props.py`、`Forever_UE/Tools/Internal/Furniture/import_furniture.py`。
+- mod 给的建筑/房间面材质、建筑 `gapMaterial`、窗材质、路面材质、房间灯罩材质、树材质，想沿用同样的对齐/扭转/亮灯/风摆效果，就按上表相同的索引和单位读；换用自己的参数材质则完全不依赖这些数据。
+- 上路只有 `BuildRoadInstances` 的平铺段写满 0~5；开口处换的无人行道段只写 0、1，其余为0(不扭转)。路口/开口的程序化网格、`pathRoadMaterial` 画的小路、园区围墙/内部道路的 ISM 都不写逐实例数据，材质节点取 `const default`(`M_RoadUnit` 的 0 位默认1、其余0，等于不旋转不扭转)。
+- 园区地面 `gapMaterial` 也是程序化网格，没有逐实例数据；主程序给它设材质参数 `Frame`=(cos,sin,0,0)，按园区朝向铺贴图的材质读这个参数(见`Forever_UE/Source/Dependence/map/zone_mod.md`)。
+
+### 图元自定义数据(载具、市民)
+
+- **第0位=车灯亮度**：内置载具灯罩材质 `MI_VehicleLamp_*` 读这个位；载具蓝图在 `SetLightBrightness(brightness, bKinematic)` 事件里调灯罩的 `SetCustomPrimitiveDataFloat(0, brightness)`(内置载具和 Sample 坦克的写法，见`Forever_UE/Tools/Internal/VehicleRig/README.md`"车灯")。自己写的灯罩材质同样读第0位。
+- **第1位=流式渐变进度**：`UStreamFadeComponent::kHiddenDataIndex=1`。载具(含停车替身)和市民流式生成/销毁时，主程序把网格材质临时换成渐变模板，并把隐藏进度(0=完全显示，1=完全透明)写到每个网格组件的图元自定义数据第1位。载具/市民头像的材质不要把第1位另作他用；停在车位上的替身也带这个组件。
+
+### 骨骼和插槽名
+
+主程序按名字找的骨骼/插槽：
+
+| 对象 | 名字 | 谁按这个名字找 |
+|---|---|---|
+| 人物 avatar 骨骼网格 | 和内置人物骨架完全一致：骨骼数量、名字、父子关系相同(顺序、参考姿势可不同) | `AForeverCharacter::ApplyCustomBody` 逐根核对，不通过就退回默认身体并警告。内置动画/动画蓝图按默认骨架做 |
+| 人物网格 | `head` | 第一人称相机、头像方块、水下判定优先用；没有则退回胶囊体 |
+| | `pelvis` | 死亡镜头跟骨盆 |
+| | `foot_l`、`foot_r`、`hand_l`、`hand_r` | 碰水时读四肢位置做脚步水声/水花；缺任一根就不按四肢算 |
+| 载具骨骼网格 | `VehicleMovement.WheelSetups[i].BoneName` | 每个必须是真实存在的骨骼。[0]/[1]是前轮、[2]/[3]是后轮；主程序按它们的中点算前轴和后轴(`ComputeWheelbase`/`GetFrontAxleLocation`)，`maxSteerAngle`覆盖只写前两个。轮骨局部Y是车轴、Z是转向轴 |
+| 载具蓝图 | `firstPersonSocket` | 车身网格上的插槽或骨骼名，留空=没有第一视角；`firstPersonOffset` 按车身坐标(+X前/+Y右/+Z上)偏移。内置模型用 `seat_driver`(坐垫上表面中心、人朝+X)；只给网格的线路车自动找 `seat_driver` |
+| 飞机 (`APlaneElement`) | `propellerBoneName`，默认 `Propeller` | 名字等于它的骨骼和所有以 `<名字>_` 开头的骨骼一起转；内置双发用 `Propeller_L/R`。可在飞机蓝图里改名字、轴和转速 |
+| 门原生动画(`DoorNativeAnimInstance`) | 名字以 `leaf` 开头的骨骼、名字为 `panel` 的骨骼 | 前者当平开门扇绕竖轴转(单开 `leaf`，双开 `leaf_l`/`leaf_r`)，后者当上掀门板；其它骨骼不动。用自绘动画蓝图(父类 `DoorAnimInstance`)时不看名字，自己用 `OpenProgress`/`OpenSide` |
+
+不被主程序读取的名字：`seat_passenger_N`(内置载具模型/工具用的乘客定位骨)；武器网格的 `sight`/`muzzle`/`grip` 插槽和 `WeaponMod::gripSocketName`(武器挂点、枪口位置用 `Forever_UE/Source/Dependence/player/weapon_mod.md` 的偏移字段，视野用 `aimFov`)；`SendVehicleAction(action, socket)` 的 `socket` 由蓝图自己选(内置坦克用 `muzzle`)，找不到就退回车身组件的变换。
+
 ## mod id和提交前自测(ModTest)
 
 **mod id的规则**：

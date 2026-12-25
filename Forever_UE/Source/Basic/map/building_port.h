@@ -4,7 +4,7 @@
 
 
 // 港口：只靠路网里的预设(roadnet presets，id"building_port")落地，不自己选地块。
-// 靠路一侧一间小房，远离路的一侧(水面上)一个船位，开局停一艘船。
+// 靠路一侧是客运楼(候船厅、售票厅、主厅、超市和后仓)，远离路的一侧(水面上)有8个船位，开局各停一艘船。
 class PortBuilding : public BuildingMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("building")

@@ -161,7 +161,7 @@ void Polit::Step(const Time& now) {
 	CORE_RANDOM_SCOPE("core.polit");
 	int monthKey = MonthKeyOf(now);
 	if (lastMonthKey == 0) {
-		lastMonthKey = monthKey; // 开局第一次只记录：第一次选举在第一个月末
+		lastMonthKey = monthKey; // 开局第一次只记录：第一次选举在进入下个月时
 	}
 	else if (monthKey != lastMonthKey) {
 		lastMonthKey = monthKey;
@@ -247,14 +247,14 @@ vector<Citizen*> Polit::HoldersOf(const string& powerId) const {
 }
 
 
-// 月末选举：全体在城成年人按"各党提议 + 自己的身份"投票，胜者成为下个月的执政党。设计见polit.md"选举"一节。
+// 月初选举(Step发现进入新月份时)：全体在城成年人按"各党提议 + 自己的身份"投票，胜者成为这个月的执政党。设计见polit.md"选举"一节。
 
 
 
 
 
 
-// ---- 投票模型参数(占位初值，等观察后调) ----
+// ---- 投票模型参数 ----
 // 每条提议先换算成相对当前值的比例r并夹到[RATIO_MIN, RATIO_MAX]；选民对一项政策的利益权重w按身份算：
 //   税类    w = -(TAX_BASE + TAX_WEALTH*pct)                         越富越反对加税
 //   福利类  w = (1-pct) * (BENEFIT_OTHER + (1-BENEFIT_OTHER)*受益)    越穷越支持，本项受益人(退休/失业/户里有未成年)更支持

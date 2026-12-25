@@ -29,7 +29,7 @@ public:
 	int64_t GetRetailPrice() const;  // 分
 	int64_t GetImportPrice() const;
 	int64_t GetExportPrice() const;
-	int64_t GetWholesalePrice() const; // 城市内批发价，=(进口价+出口价)/2，目前一直不变(还没有做市场调控)
+	int64_t GetWholesalePrice() const; // 城内默认批发价(独立仓库外的城内流向用它)，初始=(进口价+出口价)/2，目前没有市场调控(只有读档写回存档值)
 	void SetWholesalePrice(int64_t price);
 	const std::string& GetServiceType() const; // 空=暂不开放市民直接购买
 	float GetServiceQuality() const;

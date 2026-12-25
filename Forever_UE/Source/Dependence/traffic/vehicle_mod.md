@@ -21,6 +21,18 @@
   每节各有一个触发盒，宽高按模型外扩，**车长方向每端外扩`transitBoxMarginX`**(UE单位，默认150，负数=比模型短)。多节车厢要填负数让相邻两节的盒子隔开(火车-100，中间隔2米)；重叠的话各节各自弹选项，人站在连接处会看到两个"上车"。`exitOffset*`对每一节都一样用。
 - 带存档钩子(含命名计数器)，默认不存任何东西，见`common/mod.md`。
 
+## 载具蓝图里的骨骼和插槽
+
+- **轮子**：`CarMesh`的骨骼网格和`VehicleMovement.WheelSetups[i].BoneName`由蓝图子类 CDO 提供(Chaos 要求在构造函数阶段绑好，见`Forever/Element/VehicleElement.md`)。每个`BoneName`必须是骨架里真实存在的骨骼，至少4项：主程序按`[0]`/`[1]`的中点算前轴、`[2]`/`[3]`的中点算后轴(`ComputeWheelbase`/`GetFrontAxleLocation`)，`maxSteerAngle`覆盖只写到前两个；更多轮位只交给 Chaos，不参与这两项计算。轮子骨骼的局部Y是车轴(滚动)、局部Z是转向轴，`UVehicleWheelAnimInstance`按这个约定叠加旋转。内置模型的轮骨叫`Phys_Wheel_FL/FR/BL/BR`，但主程序只认`WheelSetups`里填的名字。
+- **第一视角**：蓝图 Class Defaults 的`firstPersonSocket`是车身网格`CarMesh`上的插槽或骨骼名，留空=没有第一视角(见`Forever/Element/VehicleElement.md`"第一视角")。`firstPersonOffset`按车身局部坐标(+X前/+Y右/+Z上，UE单位cm)叠加，不随插槽朝向转。内置载具模型用`seat_driver`(坐垫上表面中心、人面朝+X)；只给网格的线路车(`SetupMeshOnly`)没有蓝图可填，主程序自动用网格上的`seat_driver`插槽，找不到就不提供第一视角。
+- **飞机的螺旋桨**：`APlaneElement::propellerBoneName`默认`Propeller`，名字等于它的骨骼和所有以`<名字>_`开头的骨骼一起转，内置双发模型用`Propeller_L/R`；要换名字或转轴/转速，在飞机蓝图 Class Defaults 里改`propellerBoneName`/`propellerAxis`等属性。
+- `seat_passenger_N`是内置载具模型和建模工具用的乘客位定位骨，主程序不读。`SendVehicleAction(action, socket)`的`socket`由蓝图自己选(内置坦克用`muzzle`)，网格上没有这个名字时退回车身组件的变换。
+
+## 材质数据位
+
+- **车灯亮度走图元自定义数据第0位**：内置载具灯罩材质`/Game/Asset/Vehicle/Material/MI_VehicleLamp_*`读`CustomPrimitiveData`第0位控制自发光；蓝图在`SetLightBrightness(brightness, bKinematic)`事件里去调灯罩组件的`SetCustomPrimitiveDataFloat(0, brightness)`(内置蓝图和 Sample 坦克都这样做，见`Tools/Internal/VehicleRig/README.md`"车灯")。自己给载具做的灯罩材质也按第0位读亮度。
+- **流式渐变占用第1位**：`UStreamFadeComponent::kHiddenDataIndex=1`，载具(含停车替身)流式生成/销毁时，主程序把 Actor(含子 Actor)的骨骼/静态网格材质槽换成渐变模板，并往每个网格组件的图元自定义数据第1位写隐藏进度(0=完全显示，1=完全透明)，切回原材质前一直由它控制。所以载具的网格材质不要把第1位另作他用。这两套数据都只作用于普通网格组件的材质(ISM 的逐实例数据另见`map/building_mod.md`/`map/roadnet_mod.md`)。
+
 ## 依赖关系
 
 - 依赖：`common/mod.h`。

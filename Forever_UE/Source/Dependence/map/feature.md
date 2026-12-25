@@ -1,8 +1,8 @@
 # feature.h / .cpp
 
-Dependence/map里所有"feature"的纯数据描述(spec)统一放在这一个文件里：门(`DoorSpec`)、
-植被(`TreeSingleSpec`/`TreeLineSpec`/`TreeAreaSpec`/`TreeRequests`)。都是mod填写、Core读取的纯值类型，不含任何UE类型，
-资产只是待`LoadObject`的软路径字符串。以后map域再有新的spec也加在这里，按下面的格式各占一节，
+Dependence/map里所有"feature"的纯数据描述(spec)统一放在这一个文件里：门(`DoorSpec`)、窗(`WindowSpec`)、
+植被(`TreeSingleSpec`/`TreeLineSpec`/`TreeAreaSpec`/`TreeRequests`)、路灯(`LampSingleSpec`等)、建筑装饰和房间家具。都是mod填写、Core读取的纯值类型，不含任何UE类型，
+资产只是待加载的软路径字符串。以后map域再有新的spec也加在这里，按下面的格式各占一节，
 不再一个spec一个文件。
 
 ## 门(`DoorSpec`)
@@ -11,7 +11,7 @@ Dependence/map里所有"feature"的纯数据描述(spec)统一放在这一个文
 
 `DoorSpec`：一扇门"长什么样、谁能开"的纯数据描述，供`BuildingMod`/`RoomMod`/`ZoneMod`
 共用，分别填在`doorSpecs`表（按layout标签`tag`索引）或`ZoneGateSpec.door`里。本身不含
-任何UE类型，`mesh`只是一个待`LoadObject`的软路径字符串，和`BuildingMod::gapMaterial`
+任何UE类型，`blueprintPath`只是一个待加载的蓝图类路径字符串，和`BuildingMod::gapMaterial`
 这类"纯数据，UE层按路径加载"的字段是同一个约定。
 
 ### 关键设计
@@ -20,10 +20,10 @@ Dependence/map里所有"feature"的纯数据描述(spec)统一放在这一个文
   layout里没有标签的门洞不可选中，永远只是个洞；有标签但查不到对应`DoorSpec`、或者
   查到了但`blueprintPath`为空，同样只是个洞。只有`blueprintPath`非空才会真正创建Core的`Door`实例和UE的
   门Actor，见`Core/map/door.h`的`ResolveDoorSpec`。
-- **门是蓝图Actor(2026-12-20，原来是`mesh`+`animClass`两个字段)**：`blueprintPath`指向的蓝图必须继承`ADoorElement`。Core/Forever层只给出一个"开合度"(0~1，`openSeconds`秒走完)和往哪一侧开，门怎么动由蓝图决定：给自带的`DoorMesh`选骨骼网格和动画类，或者重写`OnOpenProgressChanged`移动自己加的网格。做法见`Source/Forever/Element/DoorElement.md`。
+- **门是蓝图Actor**：`blueprintPath`指向的蓝图必须继承`ADoorElement`。Core/Forever层只给出一个"开合度"(0~1，`openSeconds`秒走完)和往哪一侧开，门怎么动、模型/骨骼网格/动画类怎么配都由蓝图决定：给自带的`DoorMesh`选骨骼网格和动画类，或者重写`OnOpenProgressChanged`移动自己加的网格。`DoorSpec`没有网格/动画类字段。做法见`Source/Forever/Element/DoorElement.md`。
 - **门洞高度(2026-12-18)**：`fixedHeight`>0时开到地面的门洞从地板起固定这么高(地图单位)，上面补成墙；没开到地面的洞不改。
 - **门洞宽度(2026-12-18)**：`fixedWidth`>0时门洞固定这么宽(地图单位)，以 layout 门洞的中心为中心改宽度，挖墙和放门都按它；不管设没设，门洞都会被 Core 裁到所在那面墙的长度以内(`Source/Core/map/building.md`"门窗洞口")。
-- **门的缩放(2026-11-21)**：`widthScale`/`heightScale`/`thicknessFollowsHeight`控制Forever层怎么把门的模型缩放进门洞，缩放系数都是相对模型原始(关门姿势的包围盒)尺寸的倍数。`widthScale`默认0=让包围盒宽度匹配门洞宽度，非0=直接用；`heightScale`默认0=建筑/房间门匹配门洞高度、园区门(没有门洞高度)跟随宽度缩放，非0=直接用；`thicknessFollowsHeight`默认false=厚度跟随宽度缩放(平开/推拉门绕竖直轴转动，XY等比才不会让转开的门扇变形)，true=厚度跟随高度缩放(掀开的车库门)。这三个字段随DoorSpec一起存档(`map`，没升版本)。
+- **门的缩放**：`widthScale`/`heightScale`/`thicknessFollowsHeight`由`ADoorElement`用来缩放蓝图`DoorRoot`下的全部模型，缩放系数都是相对模型原始(关门姿势的包围盒)尺寸的倍数。`widthScale`默认0=让包围盒宽度匹配门洞宽度，非0=直接用；`heightScale`默认0=建筑/房间门匹配门洞高度、园区门(没有门洞高度)跟随宽度缩放，非0=直接用；`thicknessFollowsHeight`默认false=厚度跟随宽度缩放(平开/推拉门绕竖直轴转动，XY等比才不会让转开的门扇变形)，true=厚度跟随高度缩放(掀开的车库门)。这三个字段随DoorSpec一起存档。
 - **`access`用`int`不用`DOOR_ACCESS_TYPE`枚举**：`DoorSpec`是纯数据配置（mod作者在`Layout()`/
   `SetProperty()`里手写的字面值），`DOOR_ACCESS_TYPE`枚举定义在`Core/map/door.h`——
   `Dependence`层不能反向依赖`Core`，所以这里用`int`（0=Open/1=Owner/2=Locked，和
@@ -45,10 +45,11 @@ Dependence/map里所有"feature"的纯数据描述(spec)统一放在这一个文
 ## 窗(`WindowSpec`，2026-12-17)
 
 `WindowSpec{mesh, width, height, tile}`：一种窗"用哪个网格、标称多大"的纯数据描述，`BuildingMod::windowSpecs`按layout里窗洞的标签登记。
-- `mesh`：静态网格软路径，空=不放窗(只是洞)。约定网格原点在洞口底边中点、墙厚正中，宽沿X、高沿Z，-Y是室外。
-- `width`/`height`：网格的标称洞口(地图单位，1=10米)，Core按实际洞口算X、Z两个方向的缩放。
-- `tile`：沿墙按`width`拼接(连排窗、橱窗、幕墙)，块数取洞宽除以`width`四舍五入。
-- 怎么生成实例见`Source/Core/map/building.md`"建筑窗"。窗带网格自己的碰撞，人和子弹都挡。
+- `mesh`：静态网格软路径，空=不放窗(只是洞)。约定网格原点在洞口底边中点、墙厚正中，宽沿X、高沿Z，**-Y是室外一侧**。
+- `width`/`height`：网格的标称洞口(地图单位，1=10米)。实际摆放时X、Z分别缩放到洞口宽/高(每块宽/格高除以标称值)，墙厚方向Y不变；原点在底边中点，所以随墙的朝向和缩放直接摆到洞口中心。
+- `tile`：沿墙按`width`均分拼接(连排窗、橱窗、幕墙)，块数=`max(1, round(洞宽/width))`，每块宽=洞宽/块数。
+- 窗和露台摆件、`outdoor` 静态模型走同一个常驻整件模型 ISM(`QueueShellProp`)，每个实例有7个逐实例数据：0~4是占位默认值`(1,0,0,0,0)`，5=所在房间灯亮度(0~1，走廊等没有房间的窗恒为0)，6=房间随机种子(按房间地址哈希，没有房间为1)。内置玻璃材质`M_WindowGlass`读5、6控制亮灯和窗帘；自定义窗材质按同样的索引读才有同样的亮灯行为(见`Forever_Mod/README.md`"材质的数据位")。窗带网格自己的碰撞，人和子弹都挡。
+- 怎么生成实例见`Source/Core/map/building.md`"建筑窗"。
 
 ## 植被(`TreeSingleSpec`/`TreeLineSpec`/`TreeAreaSpec`/`TreeRequests`)
 
@@ -76,7 +77,7 @@ Dependence/map里所有"feature"的纯数据描述(spec)统一放在这一个文
   过滤全部由Core统一处理，规则只有一份。
 - **跨DLL安全**——mod只往自己对象的`trees`里写(`TreeRequests`的Add方法编译在Dependence里、
   链进各自DLL)，Core只按值拷贝/只读遍历，符合CONVENTIONS.md §4。num<=0或assetPath为空的请求直接忽略。
-- **`assetPath`是StaticMesh资产软路径**——UE层每个mesh一个ISM实例化渲染，不支持蓝图。
+- **`assetPath`按`common/mod.md`"资产路径规则"**：静态网格进ISM合并渲染(每个网格一个ISM，有统一的风摆)；骨骼网格(`animPath`可给动画序列/动画蓝图)和Actor蓝图由`ForeverPropFrameworkComponent`按相机距离逐个生成，不合并、没有统一风摆，只适合零星几棵。静态网格树的每个实例还写有逐实例数据0=树根世界高度(cm)，内置树材质用它算离根高度；骨骼网格/Actor树不是ISM，材质读不到这项。
 
 ### 依赖关系
 

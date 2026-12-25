@@ -45,10 +45,10 @@ namespace InventoryTransfer {
 	// 按名字和原位置重新解析拖拽源；物品已消失、数量<=0或不在原位置/原容器时返回false。
 	bool ResolveSource(Player* player, const FInvSource& source, Asset*& outAsset, Asset*& outParent);
 
-	// 松手后才调用：重新校验源与目标规则，通过后再真正移动(带回滚)。返回true=已移动；
+	// 松手后才调用：重新校验源与目标规则，通过后再真正移动(带回滚)；固定物品(Fixture)拒绝移动。返回true=已移动；
 	// false且OutError为空=无操作(同区域拖拽)，OutError非空=规则不允许/放不下的原因。
-	// all=true移动整个堆叠，false只移1个(堆叠>1时拆出一个新实例)；目标里有同type的非容器
-	// 物品时合并进去。
+	// all=true移动整个堆叠，false只移1个(堆叠>1时拆出一个新实例)；目标里有同type的非容器、
+	// 非固定物品时合并进去。
 	bool Transfer(Player* player, UForeverAssetFrameworkComponent* assetFramework, FVector pawnLocation,
 		const FInvSource& source, const FInvDest& dest, bool all, FString& OutError);
 

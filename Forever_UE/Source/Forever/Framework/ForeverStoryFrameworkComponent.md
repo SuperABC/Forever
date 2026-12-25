@@ -12,9 +12,14 @@ Story域的UE层接线点。`Core/story`的`Script`/`Story`只做纯C++的匹配
 
 ## 生命周期
 
-`Init(Story*)`由`AForeverFrameworkActor::EnsureStoryGenerated()`在创建完`Story`并调用完`story->Init()`之后调用一次（只存指针，不持有所有权）。
-`BroadcastGameStart()`紧接着被同一处代码调用——不放在本组件`BeginPlay()`里，因为`AForeverFrameworkActor::BeginPlay()`先级联触发所有子组件的`BeginPlay`、再依次调`Ensure*Generated()`，届时`story`还是空的。
-`EndPlay`清掉后台对话计时器和`backgroundQueue`。
+- 本组件是`AForeverFrameworkActor`的默认子对象，没有自己的`Tick`；由Actor在生成阶段/每帧调用。
+- `Init(Story*)`只存指针（不持有所有权），由`AForeverFrameworkActor::EnsureStoryGenerated()`在`Story::Init()`之后调用：新游戏在"加载并执行主线剧情"这一格、读档在"恢复存档"阶段。
+- `BroadcastGameStart()`由`AForeverFrameworkActor::StartOpeningStory()`在"加载并执行主线剧情"一格调用（只在`bGameStartPending`为真时：新游戏，或读档恢复脚本失败），不在本组件`BeginPlay()`里：
+  那里`story`还是空的，而且新游戏的`game_start`要等全城建筑外壳建完才广播。读档脚本状态恢复成功时不广播。
+- `BeginPlay`注册`Script::SetDestroyedCallback`：某个`Script`析构时通知本组件（`HandleScriptDestroyed`）——把队列里属于它的条目移掉、置正在执行的选项为已取消，并按队头是否变化刷新前台/后台对话。
+- `AForeverFrameworkActor::EndPlay`在删除Core各域**之前**调`Init(nullptr)`断开：之后的广播和系统变量写入因`story`为空直接跳过，不会碰到即将释放的Core对象。
+- 组件自己的`EndPlay`（`CORE_GUARD_ALWAYS`）清掉`Script`的析构回调、`activeDialogExecutions`和`dialogSelectDepth`，删掉`actorChangeCache`里缓存的Change、清`expressionCache`/`actorStates`，
+  清后台对话计时器和`backgroundQueue`，停掉前景/后台语音。之后`Super::EndPlay`。
 
 ## 事件广播入口
 

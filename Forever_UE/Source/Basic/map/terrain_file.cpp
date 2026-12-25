@@ -59,7 +59,7 @@ const char* FileTerrain::GetName() {
 }
 
 float FileTerrain::GetPriority() const {
-	// 最先执行：其它地形mod(山/海/河)若同时启用，只会在文件没占用的plain格上再叠加。
+	// 最先执行：山只会在plain格上生成，海/河在之后会覆盖文件给出的地形，见terrain_file.md。
 	return 1.0f;
 }
 

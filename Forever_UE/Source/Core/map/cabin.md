@@ -34,9 +34,9 @@
   - 楼层范围和已建电梯重叠的，后一条在 `Building::BuildElevators` 里跳过并警告，门口也不建。
 - **行程**：
   - `Launch(level)`：记下目标楼层。运行中再次 Launch 就是改目标，当前高度和速度（`velocity`，不存档）都保留：同向速度不变，反向先逐渐减速再反向加速；已经停在这一层时什么都不做。
-  - UE 推进行程：`ABuildingElement::UpdateCabins` 每帧调用 `Advance` 累加时间，用"匀速 + 两端缓入缓出"的速度积分（`BuildingElement.cpp`的`StepCabin`）算出当前高度并写回 `SetCurrentZ`，到站时调 `Arrive` 更新 `currentLevel`。
+  - UE 推进行程：`ABuildingElement::UpdateCabins` 每帧对 `IsMoving()` 的轿厢调 `Advance` 累加时间，用 `BuildingElement.cpp` 的 `StepCabin` 按(高度,速度)状态积分（加速度=巡航速度/加速时间）算出当前高度并写回 `SetCurrentZ`，到站时调 `Arrive` 更新 `currentLevel`。`StepCabin` 按约1/60秒的子步积分：朝目标加速到不超过巡航速度，剩余距离不够刹车时提前减速；速度方向与目标相反时先减速过零再反向加速。速度只在 `StepCabin` 里累积，运行中改目标时速度连续、位置不跳。
   - 这一步不管 LOD 都会执行，所以远景下电梯照样会到站。
-  - 速度和缓动时长用 `UForeverBuildingFrameworkComponent` 的 `cabinCruiseSpeed`/`cabinEaseSeconds`。
+  - 巡航速度和加速时长用 `UForeverBuildingFrameworkComponent` 的 `cabinCruiseSpeed`/`cabinEaseSeconds`（`accel = cruiseSpeed / max(easeSeconds, 0.01)`）。
 - **持有关系**：轿厢归 `Building::elevatorCabins`，门口归 `Building::elevatorFronts`，两个列表下标一一对应，Building 析构时都释放。`Map::elevatorCabinsByName` 只是索引。
 - **创建入口**：`Building::BuildElevators(Map&)` 逐条调用 `Map::CreateElevatorCabin` 和 `Map::CreateElevatorFront`。新开局时由 `Map::InitBuildings` 在 `BuildDoors` 之后调用；读档时由 `MapSaveCodec` 直接按存档重建。
 
@@ -49,7 +49,7 @@
   - 没给 `floor` 时解析 `command`：`B`/`b` 后面跟数字 n 表示 −n（地下 n 层）；否则取第一个数字 n，表示 n−1（n 楼）。
   - 超出范围都夹到范围内。
 - **触发盒**：UE 层（`ABuildingElement`）在轿厢内放一个触发盒，只在近处 LOD 存在：
-  - 宽和高取轿厢的 0.8（`kElevatorInnerScale`，底贴轿厢地板），沿开口方向深度取轿厢进深的 0.5（`kElevatorInnerDepthScale`）、贴着轿厢门平面，玩家走到轿厢最里面就不弹选项；跟着轿厢移动。
+  - 垂直于开口方向的宽取轿厢对应宽/深的 0.8、高取该楼最低层层高的 0.8（`kElevatorInnerScale`，底贴轿厢地板），沿开口方向深度取轿厢进深的 0.5（`kElevatorInnerDepthScale`）、贴着轿厢门平面，玩家走到轿厢最里面就不弹选项；跟着轿厢移动。
   - 只认玩家本人，进入时弹出轿厢的选项、离开时收起。
   - 门口有自己的触发盒，弹的是门口的选项（见 `front.md`）。两个盒子在开口处相邻，玩家站在门槛上时两组选项可能同时出现。
   - 选项运行中变化时，`AForeverFrameworkActor::RefreshInteractOptions` 按交互名找到轿厢所在楼的 `ABuildingElement`（`FindForBuilding`），调用 `RefreshElevatorCabinOptions` 重新烘焙；玩家正压着触发盒时整组换掉。

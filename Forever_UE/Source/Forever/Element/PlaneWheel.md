@@ -7,9 +7,9 @@
 ## 关键设计
 
 - **飞机的推力是直接作用在机身上的力**(见`PlaneElement.md`)，轮子不带动力(`bAffectedByEngine=false`)，只负责转向、滚动和刹车。
-- **鼻轮**：参与转向(地面A/D，`MaxSteerAngle=40`)，不参与刹车/手刹/驱动；半径25。**主轮**：不转向，参与刹车和手刹(Space)，用来在地面刹停/停机位驻车；半径30。
-- 悬挂行程8/8，`SuspensionDampingRatio=1.2`(过阻尼，落地不回弹)，`FrictionForceMultiplier=3`。
-- **半径是估值**，要按飞机模型的轮子大小调：在编辑器里基于这两个类各建一个蓝图子类改`WheelRadius`，再填进飞机蓝图的`WheelSetups[i].WheelClass`。(普通载具不用这样做，`AVehicleElement`有蓝图变量`wheelRadius`按轮位覆盖，飞机因为轮子类不同保留了单独的类。)
+- **鼻轮**(`WheelSetups[0]`)：参与转向(`MaxSteerAngle=40`)，不参与刹车/手刹/驱动；半径21。**主轮**(`WheelSetups[1]`、`[2]`)：不转向，参与刹车和手刹(Space)，用来在地面刹停/停机位驻车；半径31.5。
+- 两个类的摩擦系数都是3，悬挂行程8/8，`SuspensionDampingRatio=1.2`(过阻尼，落地不回弹)。
+- **半径是估值**，按飞机模型的轮子大小调：飞机是基类`AVehicleElement`里的特例，轮子类不同(鼻轮和主轮半径也不同)，所以不用基类那个"四个轮子同一个半径"的`wheelRadius`覆盖，而是在这两个类里设默认半径；要按车型改就建蓝图子类改`WheelRadius`，再填进飞机蓝图的`WheelSetups[i].WheelClass`。
 
 ## 依赖关系
 

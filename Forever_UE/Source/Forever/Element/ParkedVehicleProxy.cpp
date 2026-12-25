@@ -17,7 +17,8 @@ AParkedVehicleProxy::AParkedVehicleProxy()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	streamFade = CreateDefaultSubobject<UStreamFadeComponent>(TEXT("StreamFade"));
 
-	// 车身碰撞：一个和真车同预设(Vehicle 通道)的盒子，不模拟物理。AI 车照样刹车、生成车辆时照样避开、人走不进去。
+	// 车身碰撞：一个和真车同预设(Vehicle 通道)的盒子，不模拟物理。AI 车障碍扫描和生成车辆占位检测照样认它；
+	// Vehicle 预设对 Pawn 是 Ignore，所以它不挡人(真车靠 PushNearbyCharacters 推人，替身没有这一步)。
 	box = CreateDefaultSubobject<UBoxComponent>(TEXT("Body"));
 	box->SetupAttachment(RootComponent);
 	box->SetCollisionProfileName(UCollisionProfile::Vehicle_ProfileName);

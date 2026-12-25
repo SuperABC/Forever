@@ -60,10 +60,10 @@ class UForeverPropFrameworkComponent;
 class UForeverRoomLightFrameworkComponent;
 class UForeverWindowFrameworkComponent;
 
-// 生成阶段之后的三格："加载场景外壳"(等全城建筑外壳) → "加载并执行主线剧情"(要广播game_start时才有) → "加载近处细节"。
+// 生成阶段之后的收尾格："加载场景外壳"(等全城建筑外壳) → "加载并执行主线剧情"(要广播game_start时才有) → "加载近处细节"。
 enum class ESceneLoadStep : uint8 { Shell, Story, Detail };
 
-// 场景里唯一的Framework入口Actor,持有Core的7个顶层域对象,按域组件划分UE层职责,
+// 场景里唯一的Framework入口Actor,持有Core的8个顶层域对象,按域组件划分UE层职责,
 // 负责世界分阶段生成、每帧Tick编排和Change分发。详见ForeverFrameworkActor.md。
 UCLASS()
 class FOREVER_API AForeverFrameworkActor : public AActor
@@ -77,7 +77,7 @@ public:
 	// unique_ptr:UHT生成的VTableHelper构造函数看不到完整类型,会因~unique_ptr编译失败。
 	virtual ~AForeverFrameworkActor();
 
-	// 地图域拆成"Core数据 + UE网格"各步骤，由BuildGenerationStages登记、按顺序每帧执行一个。
+	// 地图域拆成"Core数据 + UE网格"各步骤，由BuildGenerationStages登记、按顺序分帧执行。
 	// 顺序不能变，各步骤自己不会调用其它步骤。读档时BuildMapTerrain恢复整张地图，其余Build*跳过。
 	void BuildMapTerrain();   // 新建/恢复Map，InitTerrains
 	void BuildMapRoadnet();
@@ -141,7 +141,7 @@ public:
 	Traffic* GetTraffic() const { return traffic; }
 	Player* GetPlayer() const { return player; }
 
-	// 玩家当前操控的市民：Pawn是市民时就是他；开车/坐公交时取载具记的下车后回到的那个市民(2026-12-15，上车到下车期间一直算被操控，
+	// 玩家当前操控的市民：Pawn是市民时就是他；开车/坐公交时取载具记的下车后回到的那个市民(上车到下车期间一直算被操控，
 	// 不然Job调度会带着藏起来的他去上班，开自己车通勤时Actor被销毁，玩家就下不了车)。没有Pawn返回nullptr。
 	// 玩家的钱就是它在Ledger里的账户，物品在Player上，见Core/society/economy.md"玩家参与经济"。
 	Citizen* GetControlledCitizen() const;
@@ -162,7 +162,7 @@ protected:
 	// 缺失就THROW_EXCEPTION,由RunGenerationStep统一处理。
 	void ValidateMainStoryDependencies();
 
-	// 世界生成阶段：BeginPlay登记，Tick每帧执行一个(RunGenerationStep)，见.md"分阶段生成"。
+	// 世界生成阶段：BeginPlay登记，Tick分帧执行(RunGenerationStep)，见.md"分阶段生成"。
 	struct FGenerationStage {
 		FText label;
 		TFunction<void()> run;
@@ -183,7 +183,8 @@ protected:
 
 	// 必须在这里同步delete各域,不能只靠析构函数:析构时机取决于UObject垃圾回收,可能晚于下一局开始——
 	// 各域持有的mod实例登记在进程级的Registry里(Factory::liveInstances/RandomRegistry),不及时释放会和下一局
-	// 的实例混在一起(存档按live实例收集mod状态)。mod dll本身由Registry常驻加载,不随EndPlay卸载。
+	// 的实例混在一起(存档按live实例收集mod状态)。各域都销毁之后调Registry::UnloadMods(),mod dll只在一局期间留在
+	// 进程里;还有活实例的dll不会卸载并打警告,见CONVENTIONS.md"mod dll的生命周期"。
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// 读档:第一次调用时从UForeverSaveSubsystem取走等待中的读档请求(之后一直返回同一份,没有读档返回nullptr)。
@@ -208,7 +209,7 @@ protected:
 	bool bInitialGenerationDone = false;
 	void RestoreControlledPawn(const FForeverPendingLoad& load);
 
-	// add_option/remove_option执行完之后，让场景里叫这个名字的市民/车辆/门刷新交互选项快照。
+	// add_option/remove_option执行完之后，让场景里叫这个名字的市民/车辆/资产/门/电梯刷新交互选项快照(可按category只刷新一类)。
 	void RefreshInteractOptions(const std::string& name, const std::string& category = std::string());
 
 	// add_option/remove_option的name是字面"$$self.name"、执行脚本带所有者信息时，直接作用在所有者上并刷新场景里的Actor，
@@ -234,7 +235,7 @@ protected:
 	// teleport_player：玩家操控的市民瞬移到某个房间(destination是房间地址表达式)。在载具里先强制下车；死亡流程中不执行。
 	void ApplyTeleportPlayer(const TeleportPlayerChange* change, const ScriptContext& context);
 
-	// 7个Core顶层域对象的生命周期都归这个Actor持有(纯C++类型,不是UPROPERTY),彼此平级,
+	// 8个Core顶层域对象的生命周期都归这个Actor持有(纯C++类型,不是UPROPERTY),彼此平级,
 	// 域之间的编排在这个Actor里做(如Populace不知道Map的存在,只通过Map::Checkin单向被读取,
 	// 见Source/Core/populace/populace.md)。Zone/Building/Roadnet等组件共用同一个Map实例。
 	Map* map = nullptr;
@@ -250,8 +251,8 @@ protected:
 	// 读档的局不强制：计时器、库存、账目都在存档里，再跨一次天会把整套日结多跑一遍、把已经过了的计划节点立刻重跑。
 	bool bIsFirstTick = true;
 
-	// 一帧里推进各Core域一次(Tick和跳时间共用)：map/populace/society/industry/(跨天则经济+移民)/traffic/story，
-	// 顺序不能变。时钟(player)和天气已经由调用方推进好。
+	// 一帧里推进各Core域一次(Tick和跳时间共用)：走Core的WorldStep::Step，顺序见Core/common/step.md。
+	// 时钟(player)和天气已经由调用方推进好。
 	void StepWorld(bool crossedDay);
 	void TickPopulaceDomain(bool crossedDay, RequestImplement& requestImplement);
 	void TickSocietyDomain(bool crossedDay, RequestImplement& requestImplement);

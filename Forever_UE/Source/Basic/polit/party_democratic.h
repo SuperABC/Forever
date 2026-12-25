@@ -5,7 +5,7 @@
 #include <string>
 
 
-// 民主党：主张降低税收和福利、放宽移民，富人更倾向它，设计见party_democratic.md。
+// 民主党：较低的税和福利、较高的移民目标比例(2.0)，设计见party_democratic.md。
 class DemocraticParty : public PartyMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("party")

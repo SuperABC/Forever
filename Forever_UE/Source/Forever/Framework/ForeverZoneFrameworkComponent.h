@@ -15,8 +15,9 @@ class Zone;
 struct ZoneWallSpec;
 struct FHitResult;
 
-// 园区(Zone)的围墙、大门、自定义模型和进出检测碰撞盒。围墙按ZoneMod声明的ZoneWallSpec沿边铺ISM实例；
-// 园区内部建筑不在这里画，由ForeverBuildingFrameworkComponent统一渲染。详见ForeverZoneFrameworkComponent.md。
+// 园区(Zone)的围墙、内部道路、自定义模型、地面和进出检测碰撞盒。围墙按ZoneMod声明的ZoneWallSpec沿边铺ISM实例；
+// 园区内部建筑由ForeverBuildingFrameworkComponent统一渲染，园区大门由ForeverDoorFrameworkComponent流式生成。
+// 详见ForeverZoneFrameworkComponent.md。
 struct ZoneInternalRoadSpec;
 UCLASS()
 class FOREVER_API UForeverZoneFrameworkComponent : public UForeverFrameworkComponent
@@ -30,15 +31,14 @@ public:
 	void GenerateZones(Map* inMap);
 
 private:
-	// 按mesh资产路径复用/新建ISM组件(同一路径的mesh只创建一个ISM，不同围墙段共用)，逻辑照抄
-	// ForeverRoadnetFrameworkComponent::GetOrCreateRoadISM。
+	// 按mesh资产路径复用/新建ISM组件(同一路径的mesh只创建一个ISM，围墙段和园区内部道路共用)。
 	UInstancedStaticMeshComponent* GetOrCreateWallISM(const std::string& meshPath);
 
 	// 按wall.direction取zone这条边的世界坐标起止点(局部坐标原点在zone矩形中心)，
 	// marginStart/marginEnd沿边收缩、depth/depthInward算出深度方向偏移，得到这段围墙的
-	// 世界空间中心线，套用和ForeverRoadnetFrameworkComponent::BuildRoadInstances的tileRange
-	// 同款"n∈[len/1.2u,len/0.8u]取最接近len/u的整数"算法摆放ISM实例，每个实例沿长度轴缩放
-	// 到actualSegLen/unit。n<=0(这段长度连一节unit都铺不出来)这次先跳过，不做退化兜底。
+	// 世界空间中心线。分段数和ForeverRoadnetFrameworkComponent::BuildRoadInstances的tileRange
+	// 同规则：每节缩放后长度在[0.75,1.5]×unit内，取最接近len/unit的合法整数n，每个实例沿长度轴
+	// 缩放到actualSegLen/unit。n<=0(这段长度连一节unit都铺不出来)跳过，不做退化兜底。
 	void BuildWallSegment(const ZoneWallSpec& wall, const Zone& zone);
 	// 园区内部道路的路面：按ZoneMod::internalRoads每条的mesh/meshUnit/meshWidth沿路铺(和围墙共用ISM缓存)。
 	void BuildInternalRoad(const ZoneInternalRoadSpec& road, const Zone& zone);
@@ -71,8 +71,8 @@ private:
 	UPROPERTY()
 	TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> wallMeshInstances;
 
-	// 碰撞盒 -> zone->GetName()(UTF-8)，进出园区事件用。烘焙好的快照，Overlap回调绝不解引用
-	// Zone*/Map*，和Building同一套安全原则。
+	// 碰撞盒 -> zone->GetName()(UTF-8)，进出园区事件用。回调不保存Zone*成员，只从这里取烘焙好的名字，
+	// 再经FrameworkActor按名字现查园区和它的Script。
 	TMap<UPrimitiveComponent*, std::string> zoneBoxNames;
 
 public:

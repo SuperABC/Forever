@@ -55,10 +55,10 @@ public:
 
 	const ValueType* FindValue(const std::string& name) const override;
 	// 只给Story的系统变量池(system.)打开：之后读system.random每次返回一个新的非负整数[0, 2^30)，
-	// 从core.story种子流取(CoreTest同种子可复现，UE里事件顺序有扰动不保证一致)。2026-12-12。
+	// 从core.story种子流取(CoreTest同种子可复现，UE里事件顺序有扰动不保证一致)。
 	void SetRandomSource(bool value) { randomSource = value; }
 
-	// ---- 运行时新建脚本的game_start补发(script.md"运行时补发game_start"，2026-12-13) ----
+	// ---- 运行时补发game_start(script.md"运行时补发game_start") ----
 	// 开局广播完game_start(或读档恢复完脚本)后打开：之后构造的每个Script都登记进待补发队列，析构时自动摘掉；
 	// UE层每帧用PopPendingStart逐个取出补发game_start(迁入/出生的市民、扩招的岗位、新分配的载具……)。关闭时清空队列。
 	static void SetStartQueueEnabled(bool enabled);
@@ -188,7 +188,7 @@ Container* FindWritableVariable(const std::string& name, const ScriptContext& co
 
 // 全部Script的运行时状态的存档读写(段名SAVE_SECTION_SCRIPTS，定义在common/save.h)：每个Script
 // 的里程碑premise、活动里程碑、变量、ScriptMod自己的状态。Script本身不在这里创建——各自的持有者
-// (门/组织/岗位/Scheduler/车辆/Story)读档时已经按原来的方式建好了Script(读同样的.script文件)，
+// (门/组织/岗位/Scheduler/车辆/Story)读档时已经在各自构造流程里建好了Script(读同样的.script文件)，
 // 这里按持有者的稳定键找到它、把状态覆盖回去。详见script.md。
 class ScriptSaveCodec {
 public:

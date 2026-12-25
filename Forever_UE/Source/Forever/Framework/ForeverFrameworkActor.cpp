@@ -263,7 +263,8 @@ void AForeverFrameworkActor::BuildGenerationStages()
 		Registry::Get().RefreshMods();
 		// 上一局的Script已随EndPlay全部销毁：清掉.script解析缓存，这一局重新读盘(编辑器里改过的脚本不用重启就生效)。
 		Script::ClearCache();
-		// 新开局：mod的命名计数器从0开始(mod dll常驻加载，不清的话名字会接着上一局往下编)。读档由存档恢复计数器。
+		// 新开局：mod的命名计数器从0开始(正常情况下dll每局重新加载、static本来就归零;因泄漏被留下的dll不会，所以显式清一遍)。
+		// 读档由存档恢复计数器。
 		if (!FetchActiveLoad()) SaveGame::ResetInstanceCounters();
 		// 依赖不满足就尽早拒绝生成世界。
 		ValidateMainStoryDependencies();

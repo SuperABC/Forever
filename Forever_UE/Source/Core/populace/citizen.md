@@ -69,13 +69,13 @@
   Forever层流式生成会跳过`IsDead()`的市民。默认100点血。UE层复活统一走`Demography::Revive`(被结算过的人重新入户等善后，见`demography.md`"被打死和复活")。
 - **尸体**(2026-12-23)：`corpse`标记=被打死以后身体还留在世界里("死着")，`corpseYaw`是躺着的朝向(UE的Yaw，度)。`LeaveCorpse(x,y,z,yaw)`只对死人有效：
   置标记，位置写进`SetPosition`那套字段(尸体下方的地面)，UE层流式加载直接按它算距离；`ClearCorpse()`清标记和位置；`Revive()`会调它。
-  自然死亡(`Demography::Kill`)不留尸体。现在没有尸体清理，尸体一直在，直到这个人复活(`TODO.md`)。两个字段追加在人口段市民记录最后存档。
+  自然死亡(`Demography::Kill`)不留尸体。尸体没有清理机制，一直在，直到这个人复活。两个字段追加在人口段市民记录最后存档。
   Actor怎么生成、怎么摆见`Forever/Framework/ForeverPopulaceFrameworkComponent.md`"尸体"。
 - **离城**：`departed`是另一个独立标记（不可逆）。`Depart()`：置`departed`、断开岗位（`Job::SetOccupant(nullptr)`）、`EndWalk`、`SetCurrentRoom(nullptr)`、`ClearPosition`，**保留“家”和户**，账户和房产由`Emigration`结算。`IsActive()`=!isDead&&!departed&&!removed，经济结算和UE流式生成判断“人在不在场”都用它。`departed`随人口段存档。
 - **被移除**(2026-11-28)：`removed`是第三个独立标记（不可逆），剧情`remove_npc`打上。`Remove()`做的事和`Depart()`一样(断开岗位、结束行进、离开房间、清位置，保留“家”)，账户和房产由`Emigration::Remove`按离城结算。`removed`追加在人口段市民记录最后存档。离城和被移除的市民，日程脚本不再响应任何事件(`Script::MatchEvent`按所有者判断)，死亡的照常响应。
 - **`Personality`/`Relation`**：`Personality`13项各自`clamp(GetRandomNormal(0, 1/3), -1, 1)`（±1大致对应3σ）；
   `Relation`6项全部初始化为0。两者都支持按枚举和按脚本变量名（`operator()(name)`，未知名抛
-  `InternalException`）访问。`Personality`值域统一为[-1,1]（`AdjustPersonalityValue`同样clamp到[-1,1]）；
+  `DataException`）访问。`Personality`值域统一为[-1,1]（`AdjustPersonalityValue`同样clamp到[-1,1]）；
   `Relation`强度值域为[0,1]（`AdjustAcquaintanceValue`clamp到[0,1]）。
 - **`Relation::category`**：必须创建时指定（无默认构造），`AddAcquaintance(name, category)`用`insert_or_assign`
   （`Relation`不可默认构造，不能用`operator[]`）。**配偶标记`RELATIONSHIP_KINSHIP`，不是`RELATIONSHIP_ROMANTIC`**：

@@ -3,8 +3,8 @@
 #include "map/building_mod.h"
 
 
-// 牧场(2026-12-08)：只在工厂低密度分区(AREA_INDUSTRY_LOW)上有权重，和农场同权重。
-// 临街一角一间小屋(room_ranch)，地块其余部分随机铺满矮灌木，地里放两头奶牛(带动画的自定义模型)，见building_ranch.md。
+// 牧场：只在工厂低密度分区(AREA_INDUSTRY_LOW)上有权重，和农场同权重。
+// 临街一角一间小屋(room_ranch)，地块其余部分随机铺满矮草，地里放两头奶牛(带动画的自定义模型)，见building_ranch.md。
 class RanchBuilding : public BuildingMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("building")

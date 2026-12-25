@@ -81,13 +81,12 @@
 
 ### 园区大门
 
-`ZoneGateSpec`带`DoorSpec door`字段（见`Dependence/map/zone_mod.h`），`mesh`为空=只是
-围墙让出的空当，不放门。`Zone`持有`doorEntities`（析构时释放）+`BuildDoors(Map&)`：遍历快照`gates`，
-`gate.door.mesh`非空就按和`ForeverZoneFrameworkComponent::BuildWallSegment`同一套
+`ZoneGateSpec`带`DoorSpec door`字段（见`Dependence/map/zone_mod.h`），`door.blueprintPath`为空=只是
+围墙让出的空当，不放门（门的可见外观只有蓝图路径）。`Zone`持有`doorEntities`（析构时释放）+`BuildDoors(Map&)`：遍历快照`gates`，
+`gate.door.blueprintPath`非空就按和`ForeverZoneFrameworkComponent::BuildWallSegment`同一套
 "参考边+margin+depth+depthInward"公式算出世界坐标(Core端复刻，算地图单位不是UE单位)，
-调`map.CreateDoor(DOOR_KIND_ZONE, ...)`。`IsVehicleGate`按这段范围是否和
-`mod->vehicleEntries`/`vehicleExits`里任意一个出入口点重叠判定(按局部坐标离哪条边最近
-归属，和`Map::ConnectZoneAccessPoint`同一个思路)。由`Map::InitZones()`在
+调`map.CreateDoor(DOOR_KIND_ZONE, ...)`。`IsVehicleGate`：出入口点按局部坐标离哪条边最近
+归到与该大门同一条边，且它沿边覆盖的区间(点±width/2)与大门区间(marginStart到边长-marginEnd)有重叠。由`Map::InitZones()`在
 `zone->Layout(direction)`之后调用一次，详见`door.md`。
 
 ### 朝向、自定义模型和树的坐标换算

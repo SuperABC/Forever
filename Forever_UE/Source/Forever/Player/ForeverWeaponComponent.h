@@ -8,8 +8,8 @@ class Weapon;
 class AForeverCharacter;
 class UModWidget;
 
-// 挂在AForeverCharacter上的武器组件：开火/换弹/切枪等高频路径全是纯C++调用，只有致死时才
-// 跨到Story，见ForeverWeaponComponent.md。
+// 挂在AForeverCharacter上的武器组件：开火/换弹/切枪等逻辑在本类，每次开火通过Story发weapon_fire
+// 给武器脚本，伤害/击杀由脚本里的Change结算，见ForeverWeaponComponent.md。
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class FOREVER_API UForeverWeaponComponent : public UActorComponent
 {
@@ -61,14 +61,14 @@ public:
 private:
 	// 一次开火：瞄准/冷却/弹药检查通过后，按WeaponMod的FireMode分派到下面各自的结算路径。
 	void Fire();
-	// Hitscan：pelletCount颗弹丸各从摄像机打一条射线，每颗发一次weapon_fire事件给武器脚本，特效和伤害由脚本的Change完成。
+	// Hitscan/Launch：pelletCount颗弹丸各从摄像机打一条射线，每颗发一次weapon_fire事件给武器脚本，特效和伤害由脚本的Change完成。
 	void FireHitscan(AForeverCharacter* character);
 	// 每次开火的后坐力(一次开火只踢一次)。
 	void ApplyRecoil(AForeverCharacter* character);
 	// Custom(相机等)：调Weapon::FireCustom → WeaponMod::OnFire，mod通过RequestHandle向Core发请求(相机=截屏)。
 	void FireCustom(AForeverCharacter* character);
 
-	// 独占持有；Weapon自己经Factory创建/销毁WeaponMod(跨DLL安全)，这一层普通delete即可。
+	// 非拥有引用：Weapon由Player常驻持有、不随装备增删(见ForeverWeaponComponent.md"武器装备")。
 	Weapon* currentWeapon = nullptr;
 
 	int32 currentAmmo = 0;

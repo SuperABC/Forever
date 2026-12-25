@@ -8,12 +8,6 @@
 
 - **"一个本体独占一个mod实例"模型**：`RandomAcreage`/`GetAcreageMin`/`GetAcreageMax`/`GetPower`/`Assign`全是不需要实例的static方法，通过`BuildingFactory::RegisterBuilding`注册；楼层/房间等实例级数据都在非static的`Layout()`里设。
 - **`direction`兜底**：`direction`对显式占位是真实方向，权重CDF/`FillRemainder`落地时是`-1`。住宅/商店/工厂的`Layout()`先从`boundaryRoads`里随机挑一个有真实边界路的方向回写(行人/车辆导航的"outside"端点要靠它找到该连的路，见`building_mod.h`的`Layout()`注释)；之后按`quad`尺寸/长宽比算一个偏好方向，**只有偏好方向在`boundaryRoads`里确实有非空条目时才采用**，否则保留兜底方向。
-- **`GetPower(AREA_TYPE)`限定分区类型**：住宅/商店/工厂分别只在住宅/商业/工业三档分区返回`1.f`，否则会在别的分区和其它类型一起参与`FillRemainder`的权重CDF竞争而混入。没有对应建筑类型的分区(目前办公区，除中心lot被火车站/机场/园区占用外)保持空地，属预期。分区由路网生成，见`roadnet_jing.md`。
-- **火车站/机场的`Layout`依赖`RoadnetMod`之外的约定**：`stationMod`字符串指向`traffic/station_*`里的StationMod。
-
-## 三档密度与办公楼
-
-- `GetPower`只在对应类型和密度的分区返回`1.f`：`AREA_{RESIDENCE,COMMERCE,INDUSTRY,OFFICE}_{HIGH,MIDDLE,LOW}`。
 
 ## ResidenceLowBuilding
 
@@ -23,9 +17,9 @@
 - **楼体**(2026-12-07改，原来按设计尺寸摆、四周留空，用户嫌太小)：先从地块里扣掉**除临街那一侧以外三边各`kSideGap`=0.2(2m)**(2026-12-07用户要求：不然相邻两栋别墅的窗户直接贴在一起；临街那边不留，入户路/车道直接接到路上)，在剩下的范围里铺满窄边；长边不超过窄边的`kMaxAspect`=2倍时也铺满，超过就限制成窄边的2倍并在剩下的范围里居中。"临街那一侧"=最终的`direction`；地块局部系里西=X小的一侧、北=Y小的一侧(和模板、`InversePoint`同一套)，所以`footprint`的中心比例不再是0.5。留出来的空隙用`gapMaterial`铺(和`yard`同一种)。模板全是楼体范围内的纯比例，跟着楼体缩放——所以门窗、柱子、楼梯的实际尺寸会随地块变(下表的尺寸只是画模板时用的尺寸，不是游戏里的尺寸)；朝向只决定模板的北边线转到哪条边，朝向落在窄边上时模板会被拉成纵深方向更长。模板的北边线(y=0)是车道/入户路的起点，行人导航的`outside`端点在这条线上。
 - **房间**(2026-12-07改)：每栋的**客厅**是`room_villa`(住宅，容量6，这栋楼住的人都记在它身上，见`room_villa.md`)，其余房间还是`room_empty`(车库也是，带车库的四套里车库固定是一楼的第0个single)，都挂同一个`component_residence`。哪个槽位是客厅查户型表(`IsLivingRoom`)。选客厅是我定的(用户只说每套挑一个)：每套正好一个，在一楼、离入户门近，市民回家不用爬楼。
 - **材质**：外墙按体块配色，见下面"外观"。门洞标签`entrance`(入户门，双开实木门`BP_Door_HomeDouble`，洞 2.0 宽 × 3.0 高；c、d 两套那面墙只有 2.8 米，1.8 宽)/`garage`/`terrace`(2×3 米玻璃门)/`plain`(房门和墙短的露台门，洞宽 1.2 米)，宽度是绝对值不随楼体缩放，见`door_style.md`。
-- **车库车位和车行导航**(2026-12-07)：带车库的四套(`VillaSpec::garage`)，一楼模板的`parkings[0]`就是车库矩形(开口朝北=朝街)，`Layout()`里用`AssignParking(0, 0, spec)`、`spec.spacing=-1`把它整个算**一个**车位(不按宽度切)，归到车库房间(一楼第0个single)，种类`car`。车行导航只有一个节点N：x对着车位中心、在模板北边线**外**0.3(人行道上)，`parking0`↔N双向，N同时连`exit`和`entrance`。出库路线是Core的`PlanVehicleRouteFromSlot`：从车位中心沿开口方向直着倒出去，倒到"越过N再多一个车长"才停，然后正着开向后面第一个不共线的点。N放在边线外0.3是为了让倒车终点正好落在最近那条车道的中心线上(人行道5m+半条车道2.5m=7.5m=0.3+轿车车长4.5m)，倒完原地转90度沿车道开走；入库是沿车道开到同一个接入点，转90度直着开进车库，车头朝里。实测(游戏配置两个种子共23栋带车库的别墅)21栋倒车终点正好在车道中心，另外2栋临的路车道离地块边近4m，会倒过车道中心4m。要调倒车停在哪，只改一楼模板里这个节点的y偏移。车位不预置车(`stocked`不设，测出库用的预置车2026-12-07已删)，留给市民脚本的`grant_vehicle`按人分配。
+- **车库车位和车行导航**：带车库的四套(`VillaSpec::garage`)，一楼模板的`parkings[0]`就是车库矩形(开口朝北=朝街)，`Layout()`里用`AssignParking(0, 0, spec)`、`spec.spacing=-1`把它整个算**一个**车位(不按宽度切)，归到车库房间(一楼第0个single)，种类`car`。车行导航只有一个节点N：x对着车位中心、在模板北边线**外**0.3(人行道上)，`parking0`↔N双向，N同时连`exit`和`entrance`。出库路线是Core的`PlanVehicleRouteFromSlot`：从车位中心沿开口方向直着倒出去，倒到"越过N再多一个车长"才停，然后正着开向后面第一个不共线的点。N放在边线外0.3是为了让倒车终点正好落在最近那条车道的中心线上(人行道5m+半条车道2.5m=7.5m=0.3+轿车车长4.5m)，倒完原地转90度沿车道开走；入库是沿车道开到同一个接入点，转90度直着开进车库，车头朝里。实测(游戏配置两个种子共23栋带车库的别墅)21栋倒车终点正好在车道中心，另外2栋临的路车道离地块边近4m，会倒过车道中心4m。要调倒车停在哪，只改一楼模板里这个节点的y偏移。车位不预置车(`stocked`不设，测出库用的预置车2026-12-07已删)，留给市民脚本的`grant_vehicle`按人分配。
 
-### 家具(2026-12-07)
+### 家具
 
 用户要求：户型固定，所以由**别墅建筑**摆家具(不是房间mod)，用住宅里现成的那批家具(`/Game/Asset/Room/Mesh/<名字>`，尺寸表`room_furniture_catalog.h`)，按设计时每个房间的用途和实际楼体范围推导房间几何再摆。
 
@@ -37,8 +31,8 @@
   - 按用途摆：客厅/家庭室=电视墙+正对的沙发组(房间够深沙发摆在离电视3.2m处的房间中间，沿墙优先1/4、3/4处避开中心；否则靠对面墙)+茶几地毯扶手椅，大客厅每55㎡再加一组会客沙发；餐厅=长边平行于墙的餐桌(1~3张首尾相接)+两侧椅子+餐边柜；厨房=冰箱-台面-水槽-台面-灶台一排(墙长就续台面，带吊柜)，大厨房第二面墙再一排，够大或是餐厨就加餐桌；卧室=床(主卧双人，其余按大小，25%两张单人床夹床头柜)+床头柜+床尾地毯+衣柜+梳妆台+书桌椅，主卧床对面电视柜；卫生间=马桶/洗手台/浴缸/淋浴/洗衣机沿墙排；书房/画室=书桌椅+书架；储藏=书架当置物架+衣柜；茶室/观景房=双人沙发组；洗衣间=洗衣机+水槽+台面；衣帽间=一圈衣柜；玄关间=鞋柜+衣柜。车库不摆(整间是一个车位)。
   - 摆完再沿墙补件(`Fill`)：落地家具数不到 周长/`VILLA_FILL_SPACING`(3.5) 就从这个用途的小池子里随机挑柜子/绿植靠墙补，免得拉大后的房间太空。
   - 面积阈值都是缩小后空间里的平方米(真实面积÷2.25)。调参在头文件顶部的`#define`和各`Living()`/`Bedroom()`…里。
-- **墙上的东西**(2026-12-16)：`Decor()`给起居类房间挂一台空调、每扇窗两侧窗帘、1~3幅画。
-- **灯**(2026-12-20)：`HangLamps()`给每个房间(车库也有)天花板中间挂一盏住宅吸顶灯`Lamp_Home`，长边超过短边2倍的挂两盏；中间有高柜子就往旁边挪，规则同`room_furnish.md`"灯"。
+- **墙上的东西**：`Decor()`给起居类房间挂一台空调、每扇窗两侧窗帘、1~3幅画。
+- **灯**：`HangLamps()`给每个房间(车库也有)天花板中间挂一盏住宅吸顶灯`Lamp_Home`，长边超过短边2倍的挂两盏；中间有高柜子就往旁边挪，规则同`room_furnish.md`"灯"。
 - **提交给Core**：`Layout()`末尾对每件调`AssignFurniture(level, slot, spec)`(`BuildingFurnitureSpec`，位置写成纯偏移`{0, x/10, 0, y/10}`，按face 2，Core按朝向换算；见`Dependence/map/feature.md`"建筑摆进房间的家具")。**床**和公寓一样做成固定物品(`fixtureType="bed"`+`fixture_bed`里程碑)，走近能睡。家具归到它所在的那个single的房间，之后的存档/显示/碰撞和公寓家具走同一条路。过道/门厅/露台是corridor，摆不了、也没摆。
 - **随机**：款式变体、沿墙位置、可选件都走`GetRandom`(建筑mod自己的流)，同一套别墅每栋摆得不一样。因为`Layout()`里多了这些随机调用，这次之后同一个种子生成的别墅选型/材质和以前不同。
 - **脱离游戏检查**：布局器能单独编译——写个小程序`#include "building_residence_low_furnish.h"`、给一个随机函数、对八套别墅调`FurnishVilla`把结果导出来画俯视图(这次就是这么验的：6种楼体倍数×8套，检查出房间/互相重叠/空房间，倍数≥1时0问题；小程序和出图脚本没进仓库)。游戏里的效果我没看过。
@@ -106,4 +100,4 @@
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；同组的`building_residence_low_furnish.h`(布局器)和`building_residence_low_rooms.h`(生成的户型表)，以及住宅家具尺寸表`room_furniture_catalog.h`(生成的数据头，不是别的mod的代码)；用字符串引用`room_*`/`component_*`里各类型的id(Basic层文件间不互相`#include`)。
-- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModBuildings`注册七个类型，依赖表声明所需的component/room/script)；没有园区引用它(原来的`zone_residence_low`在2026-12-06合并园区时删了)；26个`preset_villa_*`模板在`Resource/Layouts`；`traffic/station_*`(火车站楼/机场楼的`stationMod`指向`station_train`/`station_air`，依赖表里是站点依赖楼，楼不依赖站点)。
+- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModBuildings`注册，依赖表声明所需的component/room/script)；没有园区引用它；`Resource/Layouts`里有它的`preset_villa_*`模板。

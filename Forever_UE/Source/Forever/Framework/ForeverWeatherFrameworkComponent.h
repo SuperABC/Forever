@@ -414,7 +414,6 @@ private:
 	// 雨/雪在世界里累计落下的位移(cm)。按速度逐帧累加而不是速度×时间：风变了粒子不会跳。
 	FVector rainTravel = FVector::ZeroVector;
 	FVector snowTravel = FVector::ZeroVector;
-	// 相机速度(平滑过)，雨丝的方向和长度按相对相机的速度算。
 	// 观察目标(玩家操控的人或车)上一帧的位置和平滑过的速度：雨丝的方向和长度按"雨相对它的速度"算。
 	// 不用相机位置：第三人称相机在摇臂上绕人转，转视角时相机自己的切向速度比雨的下落速度还大，雨丝方向会跟着乱变。
 	FVector lastViewTargetLocation = FVector::ZeroVector;

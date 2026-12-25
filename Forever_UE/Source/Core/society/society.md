@@ -152,7 +152,7 @@ ForeverFrameworkActor.md`"统一的Change消费入口：`ApplyChange`"一节。
 
 ## 单人求职与反查
 - `HireCitizen(citizen, organization, preferred, controlled)`：指定入职(`hire_npc`)，先看指定房间再看整个组织，有空岗用空岗、没有就随机顶替一名普通员工，规则见`Dependence/story/change.md`"hire_npc"。
-- `RecruitCitizen(citizen, year)`：给一个成年市民随机分配一个空缺岗位(spawn_npc `simulation:true`时用，补`JobExperience`)。
+- `RecruitCitizen(citizen, now)`：给一个没有工作、年龄在[18, 退休年龄)的市民随机安排一个开放的空缺岗位，成功返回true；已有工作、年龄不符或没有空岗返回false。`spawn_npc`写了`simulation:true`时和迁入者(`Immigration::Daily`)用，只设`Job`，不生成`JobExperience`。
 - `FindJobByScript(script)` / `FindOrganizationOfJob(job)`：由Job脚本反查岗位和所属组织，`pay_wage`/`open_shop`用。
 - `Citizen::IsInSimulation()==false`的市民不参与股东分配和招聘。
 

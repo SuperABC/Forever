@@ -13,7 +13,7 @@ Possess切换逻辑在那边）不是一回事——`Traffic`不知道UE Actor/C
 
 ## 关键设计
 
-### Init(Map*)的五步（顺序是硬约束）
+### Init(Map*)的六步（顺序是硬约束）
 
 必须在所有建筑落地之后调用——建筑的`Layout()`/导航图合并已经跑完，这里只读建筑缓存好的数据。
 同时必须早于UE侧"生成地形模型"（instantiate线路的铺轨要烘焙进地形，见`route.md`）。
@@ -32,7 +32,8 @@ Possess切换逻辑在那边）不是一回事——`Traffic`不知道UE Actor/C
    `VehicleFactory::GetIdsByCategory(种类)`随机选车型，`BindSlot`停进车位。Core不写死任何具体种类。**只在新开局的`Init`里跑一次**，
    读档(`TrafficSaveCodec::Load`)不再调`Init`，所以不会补车：玩家开走的船读档后还是1艘、在存档时的位置。**普通停车位的车不在`Init`里生成**，由
    脚本的`grant_vehicle`按人分配（见下"载具分配"）。
-5. `InitTransitVehicles`：按线路名排序后对每条`Route`（车辆编号`Transit<N>`因此与哈希顺序无关）的每条line按`GetLineVehicleCount(lineIdx)`(mod为每条线路单独指定，缺省1辆)创建车辆、
+5. `AttachRailVehicles`：按车名排序遍历停着且未绑定线路的车，对每条已建好的`Route`调`TryAttachRailVehicle`，车型匹配、车位在本线路某站的建筑里且贴着本线路轨道的车吸附成有轨载具，之后由该线路的轨道网络推进(见`rail.md`)。必须在`InitStockedVehicles`之后，因为吸附的对象是这一步刚摆进车位的车。
+6. `InitTransitVehicles`：按线路名排序后对每条`Route`（车辆编号`Transit<N>`因此与哈希顺序无关）的每条line按`GetLineVehicleCount(lineIdx)`(mod为每条线路单独指定，缺省1辆)创建车辆、
    `SetRouteBinding`、`AddVehicleToLine`。
 
 ### 载具分配：`GrantVehicle`（grant_vehicle change，2026-12-13）
@@ -92,7 +93,7 @@ Core不再写死"谁有车、几辆、什么种类"(原来的`AssignVehicles`：
   （`RequestHandle`）、`map/map.h`。
 - 被谁依赖：`common/implement.h`（`RequestImplement`）、
   `Forever/Framework/ForeverFrameworkActor.h/.cpp`（持有+`Tick`驱动+`ApplyChange`转发）、
-  `Forever/Framework/ForeverTrafficFrameworkComponent.cpp`（`CreateVehicle`/`DestroyVehicle`）。
+  `Forever/Framework/ForeverTrafficFrameworkComponent.cpp`（`GenerateVehicles`读线路/站点/车辆生成Actor，并铺轨、放桥墩和站牌；不负责创建/销毁Core的`Vehicle`）。
 - 存档`TrafficSaveCodec`依赖：`traffic/*`、`common/save.h`。
 - `TrafficSaveCodec`被谁依赖：`common/save.cpp`、`Forever/Framework/ForeverFrameworkActor.cpp`（`EnsureTrafficGenerated`）、`Forever/Mod/ForeverSaveSubsystem.cpp`（`Forever.SaveRoundTrip`）。
 
@@ -139,7 +140,7 @@ Core不再写死"谁有车、几辆、什么种类"(原来的`AssignVehicles`：
   - `links`（两个端点、`withinStation`、**最终几何**的 `TrackSegment` 列表）；
   - `lines`（每条线路的 `{name,stopIndex}` 条目）；
   - 每条线路上的车：车名，顺序决定发车相位。
-- **车辆**（按名字排序），每辆记：mod 注册 id、mod 状态、交互选项、停车位（房间 + 局部坐标 + 朝向 + `parkState` + `parkingSlotIndex`；读档后对`Parked`的车`BindSlot`、`Vanished`的车`SetVanished`重建占用，在途预定不存）、线路绑定、位置。读档失败时(2026-11-29)先让所有已建的车`ReleaseSlot`+`ClearReservation`(`~Vehicle`不放车位)，再由`unique_ptr`析构整个Traffic，见`Core/common/save.md`"读档失败的回收"。
+- **车辆**（按名字排序），每辆记：mod 注册 id、mod 状态、交互选项、停车位（房间 + 局部坐标 + 朝向 + `parkState` + `parkingSlotIndex`；读档后对`Parked`的车`BindSlot`、`Vanished`的车`SetVanished`重建占用）、线路绑定、位姿(x/y/z/yaw)、`wasSpawned`、预订车位(房间+下标；读档用`ReserveSlot`重建)、行驶快照(目的房间、速度、路径点；读档后由UE层`GenerateVehicles`恢复成`BeginDrive`)。读档失败时先让所有已建的车`ReleaseSlot`+`ClearReservation`(`~Vehicle`不放车位)，再由`unique_ptr`析构整个Traffic，见`Core/common/save.md`"读档失败的回收"。
 - **载具资产**（分配给市民/组织的车，`VehicleAsset`），追加在车辆之后：车名 + 所有者种类(0市民/1组织) + 所有者在人口/社会里的下标。读档时人口/社会段比交通晚恢复，所以`Load`只把它们记进`Traffic::pendingVehicleAssets`，人口/社会恢复后由`Traffic::ResolveVehicleAssets`按下标建`VehicleAsset`并挂回所有者列表（下标越界的丢弃）。`Save`因此多收`Populace*`/`Society*`参数（可空）。旧存档没有这一段（`AtEnd`）则不恢复载具资产。不动产资产不存（由`owner`/`stated`推导）。
 
 ### 关键设计
@@ -148,7 +149,7 @@ Core不再写死"谁有车、几辆、什么种类"(原来的`AssignVehicles`：
 - **线路不重新排，也不存寻路图/运动学**。`Route::Build` 按传入站点顺序给站点编号再交给 mod 的 `LayoutRoute`，站点顺序来自 `unordered_map` 的遍历顺序，读档后会变，所以不能重跑 `Build`。改为直接存 mod 的输出（站点表、externs、links、lines），读档把它们填回 `route->mod`，然后调 `Route::Assemble()` 重建寻路图和每条线路的运动学。这样不需要存逐边/逐腿数据，地图按存档原样恢复，规划结果一致。
 - **读档填回 mod 输出走虚函数**：externs/links/lines 经 `RouteMod::AddExtern/AddLink/AddLine` 交给 mod 自己拷进它的 vector(跨 DLL 堆，见 `Dependence/common/mod.md`"跨DLL的内存")。
 - **instantiate 线路的 links 几何要存最终值**：地形已经按它抬升/挖洞，读档不能重新采样。公交的 links 为空。
-- **站点用原来的构造函数重建**：mod 的创建和 `SetProperty` 和新开局一样，再用存档里的端口和连线覆盖，读档时不会重新调用 mod 的 `Layout` 换算。
+- **站点用原来的构造函数重建**：`Station` 构造函数照新开局创建 mod、调 `SetProperty`，建筑站点还会调一次 `Layout` 做坐标换算；随后用存档里的 `display`、端口和连线覆盖，并按存档的 mod 状态调 `LoadState`，不重跑 `InitStations`/`InitRoadsideStations` 的自动选站。
 - **公交位置**由 `elapsedSeconds` 推算，读档时恢复它，但不恢复 `lastTickTime`（`hasLastTickTime=false`）：读档后游戏时钟可能和存档时不一致，用旧值会算出负的时间差。
 - **交互选项**只在存档带脚本状态段时恢复（这时读档跳过 game_start 广播），否则 game_start 会再加一遍。
 - **有轨(2026-12-21，追加在任务行程之后)**：每条线路(按名字)的线路车相位修正量(排队晚点，只存非0的：车名+秒数)，再是每辆有轨载具(按车名)：线路名、车身链(路径下标+方向)、车头弧长、速度、偏好、阻塞计时、车位房间+下标、吸附时的车身、车位所在站名。读档在 `Route::Assemble` 之后，路径下标越界的跳过，`Route::AddRailVehicle` 登记并摆好位置。见 `rail.md`。

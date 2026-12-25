@@ -3,8 +3,8 @@
 #include "map/building_mod.h"
 
 
-// 汉堡厂(2026-12-08)：只在工厂高密度分区(AREA_INDUSTRY_HIGH)上有权重。
-// 地下一层车库(小车/货车) + 地上2~4层，每层一整间汉堡车间(room_burger_factory)，见building_burger_factory.md。
+// 汉堡厂：只在工厂高密度分区(AREA_INDUSTRY_HIGH)上有权重。
+// 地下一层车库(小车/货车) + 地上一层一整间汉堡车间(room_burger_factory)，见building_burger_factory.md。
 class BurgerFactoryBuilding : public BuildingMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("building")

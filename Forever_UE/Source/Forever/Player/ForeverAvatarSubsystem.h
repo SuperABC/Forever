@@ -9,7 +9,7 @@ class Time;
 class USkeletalMesh;
 class UTexture2D;
 
-// 市民头像贴图的加载器(磁盘PNG→UTexture2D，带LRU缓存)，详见ForeverAvatarSubsystem.md。
+// 市民头像贴图(磁盘PNG→UTexture2D，带LRU缓存)和骨骼网格身体的加载器，详见ForeverAvatarSubsystem.md。
 UCLASS()
 class FOREVER_API UForeverAvatarSubsystem : public UGameInstanceSubsystem
 {

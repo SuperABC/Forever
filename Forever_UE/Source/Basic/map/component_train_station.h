@@ -5,7 +5,7 @@
 #include <string>
 
 
-// TrainStationComponent/AirportComponent：火车站/机场建筑用的占位component。
+// 火车站建筑用的占位component，整栋一个。
 class TrainStationComponent : public ComponentMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("component")

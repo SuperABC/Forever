@@ -2,7 +2,7 @@
 
 ## 职责
 
-一局游戏里的对话历史（2026-12-13）。`DialogHistory` 是 `Story` 的成员（`Story::GetDialogHistory()`），跟随存档。UE 的对话历史面板（H 键，`Forever/UI/DialogHistoryWidget.md`）读它、搜它。
+一局游戏里的对话历史。`DialogHistory` 是 `Story` 的成员（`Story::GetDialogHistory()`），跟随存档。UE 的对话历史面板（H 键，`Forever/UI/DialogHistoryWidget.md`）读它、搜它。
 
 - **前景对话按组记**（`DialogHistoryGroup`）：一个 milestone 触发一次产生的对话算一组，包括它 dialogs 里的几段，以及玩家选了选项后进入的分支对话。
   - 组里每行是 `DialogHistoryLine`：普通台词（说话人+内容），或一组选项（`options` 非空，`chosen` 是选中的下标，-1=还没选）。

@@ -2,9 +2,9 @@
 
 ## 职责
 
-`ShopComponent`(`component_shop`)：component域的默认实现之一。
+`ShopComponent`(`component_shop`)：`room_shop`自带的组件；低密度商业的路边摊和超市不用它。
 
-Component域的默认实现，无字段、无逻辑的trivial占位。：
+无字段、无逻辑的trivial占位，只有`GetId()`/`GetType()`/`GetName()`和命名计数器。
 
 ## 关键设计
 
@@ -15,4 +15,4 @@ Component域的默认实现，无字段、无逻辑的trivial占位。：
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/component_mod.h`(`ComponentMod`基类)。
-- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册五个类型)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。
+- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册全部 component)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。

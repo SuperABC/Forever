@@ -6,9 +6,9 @@
 
 ## 关键设计
 
-- 是否参与驱动由差速器配置(`DifferentialSetup`)决定，这里不覆盖`bAffectedByEngine`(显式写false只为不留疑问，配合默认后轮驱动)；照抄引擎Vehicle模板`TP_VehicleAdvWheelFront`的最小配置。
-- `WheelRadius=35`是估值，**和模型实际轮子半径不一定对应**。按车型改半径不要建蓝图子类，直接在`AVehicleElement`蓝图里填`wheelRadius`，`BeginPlay`里会按轮位覆盖(`SetWheelRadius`)，因为Chaos建物理时读的是轮子类CDO、没法按实例改。`MaxSteerAngle`/悬挂行程(8/8)仍读这里的默认值，没法按车型改。
-- `FrictionForceMultiplier=3`。
+- **`bAffectedByEngine=false`显式写出来**：它在`UChaosVehicleWheel`里默认就是false，但`AxleType`默认`Undefined`时`SetupVehicle()`直接用这个原值决定`EngineEnabled`，并不是由差速器决定是否驱动。驱动轮是`UVehicleWheelRear`(显式true)，配合`DifferentialSetup`默认的后轮驱动。
+- `WheelRadius=35`是估值，**和模型实际轮子半径不一定对应**。按车型改半径不要建蓝图子类，直接在`AVehicleElement`蓝图里填`wheelRadius`，`BeginPlay`里会按轮位覆盖(`SetWheelRadius`)，因为Chaos建物理时读的是轮子类CDO、没法按实例改。转向角和抓地力也可在`AVehicleElement`蓝图的`maxSteerAngle`/`wheelFriction`里覆盖；悬挂行程(8/8)等仍读这里的类默认值，没法按车型改。
+- `FrictionForceMultiplier=3`；刹车扭矩`MaxBrakeTorque=3000`、`MaxHandBrakeTorque=6000`(引擎默认值的两倍，见`.cpp`)。
 
 ## 依赖关系
 

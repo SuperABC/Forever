@@ -6,9 +6,9 @@
 
 ## 关键设计
 
-- 上下班全在`Resource/Story/job_video_maker.script`：10:00出门去办公室，20:00回家(`leave_home`/`leave_work`两个计时器+`npc_navigate`)，没有到岗选项。改时间就改脚本里的time。
+- 上下班全在`Resource/Story/job_video_maker.script`：每天的出门时刻在9:00~11:00、回家时刻在18:00~22:00之间随机(`$$system.random`)，两个计时器互相重建；没有到岗选项。
 - `SetProperty`不指定`scriptModName`(脚本没有ScriptMod)，只设`milestoneNames={"job_video_maker"}`，`DailyPlan`留空，和`ShopSalerJob`同一套路。
-- 工资是组织的(`VideoCompanyOrganization::wage`，每日150元)，不在Job上。
+- 工资是组织的(`VideoCompanyOrganization::wage`，每日250元)，不在Job上。
 - `GetName()`全局唯一：static计数器+id+现拼，计数器存档见`Dependence/common/mod.md`。
 
 ## 依赖关系

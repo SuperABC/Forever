@@ -4,7 +4,7 @@
 
 `Change`是纯数据类——没有`Apply`之类的虚方法，执行逻辑在调用方按**种类**(`GetKind()`)分派。基类有
 `kind`（`ChangeKind`，构造时由子类传入、之后不变）+ `condition`（控制条件，`std::string`，`GetCondition`/`SetCondition`）。
-目前共57个具体子类(另有`request_get`/`request_post`共用的中间基类`RequestChange`)，每个子类只有字段 + getter/setter + 一个静态常量`Kind`。`GetType()`返回的snake_case字符串就是JSON里的`type`，
+目前共有60种具体Change(`ChangeKind`的60个枚举值；`request_get`/`request_post`共用一个中间基类`RequestChange`)，每个子类只有字段 + getter/setter + 一个静态常量`Kind`。`GetType()`返回的snake_case字符串就是JSON里的`type`，
 由种类查表得到。
 
 ## 种类(`ChangeKind`，2026-11-25)
@@ -41,7 +41,7 @@
 
 ## JSON分发
 
-`Core/story/script.h`的`Script::BuildChanges`认全部57种`type`，不认识的`type`直接`THROW_EXCEPTION`（剧情写错应尽早报错）；
+`Core/story/script.h`的`Script::BuildChanges`认全部60种`type`，不认识的`type`直接`THROW_EXCEPTION`（剧情写错应尽早报错）；
 `ApplyChange`链上没人认识的Change则只是不生效（运行时每次匹配后都会走，比解析阶段宽松）。
 2026-11-28删掉了从没实现过的13种(`game_end`/`play_video`/`bank_transaction`/`give_estate`/`remove_estate`/`give_vehicle`/`remove_vehicle`/
 `player_injured`/`player_cured`/`player_ill`/`player_recover`/`change_time`/`change_wanted`)，实现了`remove_value`/`deactivate_milestone`/`remove_npc`/`teleport_player`。
@@ -182,10 +182,8 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 
 ## 计时器与电梯
 
-- `create_timer`(name, time, category, label, mode)：`category`/`label`省略时计时器归创建它的脚本自己。`mode`（表达式，留空=`absolute`）：
-  `absolute`=游戏内绝对时刻（带年月日，如`"2024-05-01 08:00:00"`，已过去则无效）；`relative`=游戏内相对时长（从0年1月1日0时起算，
-  `"00:00:04"`=4个游戏秒后）；`real`=现实相对时长，写法同relative；`next`=游戏内未来某天的某个钟点（日期部分是相对天数，支持`"2月10日"`、
-  `"1月40日"`写法，时间部分是绝对钟点，早于当前钟点则天数再加一）。见`Core/story/story.md`"计时器"。
+- `create_timer`(name, time, category, label, mode)：`category`/`label`省略时计时器归创建它的脚本自己。`time`/`mode`都是表达式，`mode`留空=`absolute`：
+  `absolute`=游戏内绝对时刻（带年月日，已过去则无效），日期里的`-`会被表达式当成减法，所以`time`要写成字符串字面量：JSON里`"time": "\"2024-05-01 08:00:00\""`（或单引号`"time": "'2024-05-01 08:00:00'"`）；`relative`=游戏内相对时长，在当前游戏时间上加`time`，`"00:00:04"`=4个游戏秒后；`real`=现实相对时长，写法同relative；`next`=游戏内未来某天的某个钟点（日期部分是相对天数，支持`"2月10日"`、`"1月40日"`写法，时间部分是绝对钟点，不晚于当前钟点(早于或恰好等于)则天数再加一）。见`Core/story/story.md`"计时器"。
 - `remove_timer`(name)。
 - `launch_elevator`(building, elevator, command, floor)：`elevator`是电梯轿厢或门口的交互名(`$$self.name`，门口名按它关联的轿厢发车)，
   `building`只用于日志。`floor`可选，是层号表达式(0=1楼，负数=地下)，给了就直接按它发车；没给才把`command`解析成层号
@@ -215,7 +213,7 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
   `Forever_Mod/Empty/Cpp/Empty/empty_mods.h`（`EmptyScript`持有`ChangeControlChange`）。
 
 ## JumpTimeChange(`jump_time`)
-字段`time`、`mode`(均为表达式)，含义同`create_timer`的absolute/relative/next(不支持`real`)；目标不晚于现在静默不执行。
+字段`time`、`mode`(均为表达式)，含义同`create_timer`的absolute/relative/next(不支持`real`)；`absolute`的日期同样要写成字符串字面量(见上面"计时器与电梯")。目标不晚于现在静默不执行。
 执行见`ForeverFrameworkActor.md`“跳时间”。JSON：`{ "type": "jump_time", "time": "08:00:00", "mode": "next" }`。
 
 ## assign_task（组织派员工执行任务，2026-11-16）

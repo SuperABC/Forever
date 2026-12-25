@@ -5,8 +5,8 @@
 `Roadnet`是`RoadnetMod`的包装类，模式和`terrain.h`的`Terrain`一致：持有`RoadnetMod*`+
 `RoadnetFactory*`，构造时`CreateRoadnet`，析构走`factory->DestroyRoadnet`。比`Terrain`复杂的
 地方是`DistributeRoadnet`调用后要把mod产出的`Node`/`Intersection`/`Road`/`Lot`**深拷贝**成自己
-堆上持有的指针——mod实例本身在`Map::InitRoadnet()`跑完后就会被销毁，其内部`vector<Node>`等值
-语义容器跟着析构，`Roadnet`必须有自己独立的一份数据才能长期存活。
+堆上持有的指针：mod实例由`Roadnet`持有到析构，但它的产出只在生成时是输入，Core之后要长期读写、
+遍历并自行释放这些对象，读档也只靠自己的副本重建，所以必须有独立的一份数据。
 
 `RoadJunction`是路口数据结构：以一个`Intersection`为中心，收集所有以它为端点的`Road`，生成
 车行/行人导航锚点+路缘角点，并能构建路口内部的连接线。
@@ -48,20 +48,7 @@
   setback"之后的点。`setback`这个值必须由Forever层的道路tiling收缩量直接复用（不能自己
   另算一套），两者才能严丝合缝，见`Source/Forever/Framework/
   ForeverRoadnetFrameworkComponent.md`。
-- **【已改】`setback`现在直接取`Road::GetSetback(isStart)`**，由路网mod在所有路的车道配好之后按路口实际夹角写入
-  (Jing/Checkboard的`AssignJunctionSetbacks`，规则见各自.md)，每个approach各自一个值，可以为0。
-  下面是旧方案的说明（取整个路口最大半宽的统一值），仅供理解历史原因：
-- **（旧）`setback`取整个路口所有连接路里、总宽度(`Road::GetTotalWidth()`)最大的那条的**一半**，
-  不是任何一条路自己的宽度**（`RoadJunction::Build`先用一个`pending`数组扫一遍这个路口的所有
-  approach，边扫边求`globalSetback = max(所有路GetTotalWidth()/2)`，第二遍才用这个全局值给
-  每个approach赋`approach.setback`）——如果每条路的`setback`只按自己宽度算，窄的那条路会
-  退得不够深，它的可见路面很快就铺到了路口中心附近；而宽的那条路真正需要贯穿路口的车道
-  （离中心线2~3个车道宽的那些，见下面"车道居中"一节——居中之后单条路两侧最外缘到连线的
-  距离统一都是`GetTotalWidth()/2`），物理上落在窄路已经开始铺路面的范围内——车辆笔直穿过
-  路口时会压在"别的路"的可见路面mesh上（车道贴图/走向都不对）。取整个路口的全局最大值，
-  能保证不管哪条路多宽，它的车道在离路口中心`globalSetback`距离以内都还在"路口自己的地盘"
-  上。代价是窄的那条路会因此被迫留出比自己实际需要更深的一截路口进深，这是为了车道逻辑
-  正确而接受的空间开销，不是缺陷。
+- **`setback`直接取`Road::GetSetback(isStart)`**：每条路每一端一个值，由路网mod在车道配好之后按路口的实际夹角/宽度写入(每个approach一个值，可以为0)。`RoadJunction::Build`用它把锚点沿路回缩到`sampleT`：`tFrac = clamp(setback / 道路弧长, 0, 0.45)`，和Forever层铺路面用的是同一个值和同一个clamp，所以路口边界与可见路面的起点落在曲线上的同一点(见下面"路口高度")；0.45封顶避免两端收缩量之和超过整条路。
 - **车道居中：`Connection`连线代表整条车道横断面的几何中心，不是双向车道的分界线**——
   连线定义成整条车道横断面（`side0`+`side1`所有车道、停车道、人行道加总）的**几何中心**，
   不管两侧车道数/宽度怎么分配，连线始终严格居中——单行3车道时，连线正好在这3条车道的正

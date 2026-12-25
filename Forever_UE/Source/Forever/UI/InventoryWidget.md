@@ -10,6 +10,10 @@
 - `HandleUse` 触发 `NotifyUseAsset` 后按原名和原位置重新解析；脚本扣掉了当前物品(数量变0)时不会再对旧指针调用 `Use()`。
 - 编辑器手工步骤：`WBP_Inventory` 里加 `NearbyList`（ScrollBox）、`NearbyLabel`（TextBlock），可选 `MessageText`；删掉 `DropButton`/`PickButton`/`ResetButton`（代码不再绑定）。
 
+## 打开、关闭和输入
+
+`TogglePanel()` 由绑定 `ToggleInventory`（默认 B）的热键调用：可见就 `ClosePanel()`，不可见就 `InitPanel()`。`InitPanel()` 先向 `UForeverUISubsystem::CanOpen(this)` 申请打开许可（玩家死亡、跳时间或已有别的面板时拒绝），然后重置槽位/子容器状态、刷新列表，把自己以 UIOnly 登记到界面栈，并用 `BindPanelKeys` 绑定 `ToggleInventory` 与统一的关闭键；`ClosePanel()` 隐藏自己并 `RemovePanel`。输入模式、鼠标光标和焦点由界面栈决定，面板不再自己设置；是否可关闭也只在它是栈顶时由界面栈判断。
+
 ## 补充（拖拽框、悬停样式、槽位文字）
 - **槽位拖拽不走 UMG 的 DragDropOperation**：`FUMGDragDropOp` 的拖拽框会在 150ms 内从"发起拖拽的控件左上角"插值滑向鼠标，槽位拖拽是整个面板发起的，框就会从屏幕左上角飞过来。所以槽位由面板自己捕获鼠标（`CaptureMouse`），超过拖动阈值后用 `AssetButtonClass` 的一行做一个贴着鼠标的框（`CreateGhost/UpdateGhost`），松手在 `NativeOnMouseButtonUp` 里 `PerformDrop`。列表行同理：行按下时只通知面板（`BeginRowPress`），之后单击（`UAssetButtonWidget::Click`）和拖拽都由面板处理，槽位与列表行用同一套逻辑，不再使用 UMG 的 DragDropOperation。
 - **悬停/按下样式**：槽位按钮和行内 Button 都是 HitTestInvisible，原生样式失效；`InventoryButtonStyle.h` 的 `FInvButtonStyleState` 记下 WBP 里配置的按钮样式，按状态把 Normal 换成 Hovered/Pressed 复现默认响应。
@@ -24,4 +28,4 @@
 `HandleUse`真的使用了(目标可用)之后自动`ClosePanel()`；点在不可用物品上不会执行也不会关。
 
 ## 可聚焦
-`NativeConstruct`里`SetIsFocusable(true)`：打开背包时控制器切UIOnly输入模式并给面板焦点，不开会在日志里报"Attempting to focus Non-Focusable widget"(和商店/地图等面板一致，在cpp里设，不依赖WBP勾选)。
+`NativeConstruct` 里 `SetIsFocusable(true)`。界面栈把本面板压到栈顶后会给它键盘焦点；不可聚焦时焦点设置会失败，所以这一点在 C++ 里设，不依赖 WBP 勾选。

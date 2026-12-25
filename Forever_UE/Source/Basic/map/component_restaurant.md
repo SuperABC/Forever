@@ -2,7 +2,7 @@
 
 ## 职责
 
-`RestaurantComponent`(`component_restaurant`)：component域的默认实现之一。
+`RestaurantComponent`(`component_restaurant`)：`room_restaurant`自带的组件，一间餐厅一个，`organization_restaurant`认领一个。
 
 餐厅Component：`CommerceHighBuilding`一楼每个`room_restaurant`房间各占一个(`ArrangeRowEach`)，一个`organization_restaurant`认领一个。无字段、无逻辑的trivial占位。
 
@@ -15,4 +15,4 @@
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/component_mod.h`(`ComponentMod`基类)。
-- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册五个类型)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。
+- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册全部 component)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。

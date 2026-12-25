@@ -11,7 +11,7 @@ class RequestHandle;
 // 后续火箭筒等发射物武器的表现不靠FireMode：它们的开火事件照常发给武器脚本，脚本放蓝图Actor，见weapon_mod.md。
 enum class FireMode {
 	Hitscan = 0,	// 摄像机射线瞬间命中判定：每颗弹丸向武器脚本发一个weapon_fire事件，特效和伤害由脚本的Change完成
-	Custom = 1,		// 自定义(相机等):开火后调WeaponMod::OnFire,由mod自己通过RequestHandle向Core发请求,不走射线
+	Custom = 1,		// 自定义(相机等):开火后调WeaponMod::OnFire,由mod自己通过RequestHandle向Core发请求,不走射线;仍会向武器脚本发weapon_fire事件
 	Launch = 2,		// 发射弹体(火箭筒等):流程和Hitscan完全一样(射线、weapon_fire事件)，但射线只用来算瞄准点、不算子弹——
 					// 主程序不拿它做任何结算(现在指：射线打中窗不会把窗打碎)。伤害由脚本放出去的弹体自己结算
 };
@@ -25,7 +25,7 @@ public:
 	virtual const char* GetType() const = 0;
 	virtual const char* GetName() = 0;
 	// 给玩家看的名字(界面、短信、事件的$$local字段里显示用)。GetType是mod id、GetName是每个实例唯一的实例名，都不适合直接给玩家看。
-	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
+	// 默认退回GetName()，要显示的mod自己重写。目前Core读它的有Party(党名)、Vehicle/Asset(对话历史来源名、事件字段、投掷物列表)和App(手机桌面图标名)。
 	virtual const char* GetDisplay() { return GetName(); }
 
 	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
@@ -45,7 +45,7 @@ public:
 	std::string animPath;
 
 	// ---- 挂载 ----
-	// 固定挂载点(角色骨骼名,留空=挂在角色Root上);开火判定读mesh的实际世界坐标,与此字符串无关。
+	// 预留字段，目前没有读取方；挂载位置由attachOffset/backOffset/anchorOffset决定。
 	std::string gripSocketName;
 
 	// 瞄准锚点微调:在Core基础位置(weapon.cpp的kAimBase*)上的偏移,角色本地坐标,cm,X前/Y右/Z上。

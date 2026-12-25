@@ -2,9 +2,9 @@
 
 ## 职责
 
-`FarmBuilding`(`building_farm`)：农场，2026-12-08 替换原来的低密度工业建筑(`building_industry_low`，已删)。只在工厂低密度分区(`AREA_INDUSTRY_LOW`)上有权重。临街一角一间小屋(`room_farm` + `component_farm`，由`organization_farm`经营)，地块其余部分成排种卫矛灌木。
+`FarmBuilding`(`building_farm`)：农场。只在工厂低密度分区(`AREA_INDUSTRY_LOW`)上有权重。临街一角一间小屋(`room_farm` + `component_farm`，由`organization_farm`经营)，地块其余部分成排种一种作物。
 
-原低密度工业建筑里随机出现的牧场已经单独做成`building_ranch`(和农场各占一半，共用小屋模板，见`building_ranch.md`)；汉堡厂(`room_burger_factory`)放进高密度工业的`building_burger_factory`。
+牧场(`building_ranch`)和农场共用小屋模板、同在工厂低密度分区，见`building_ranch.md`；汉堡厂(`room_burger_factory`)放在工厂高密度的`building_burger_factory`里。
 
 ## 关键设计
 
@@ -14,7 +14,7 @@
 - **小屋模板**`preset_farm_hut_fg`：整个楼体就是一个single，北墙正中2m门，另外三面墙开窗；地面+屋顶；行人导航一个节点(0.5,0)连outside和这个single。几何由`Saved/FarmLayoutGen/gen_farm.py`生成(复用OfficeHighLayoutGen的`Level`)，标签由`Tools/Internal/Building/tag_layouts.py`打。
 - **作物田**(`LayoutTrees`)：用`Layout`存下的`facing`和小屋矩形(朝北坐标系，植被进存档、读档不再调`LayoutTrees`，所以不用存)。每个农场整块田只种一种作物(`plant_style::kCrops`六种里随机)；田离地块边`kFieldMargin=0.3`，离小屋`kHutClearance=0.3`。行方向随机(沿街或垂直于街)，株距=`max(作物半径*放大倍数*2*1.1, 0.1)`，行距=株距+`kRowPath=0.1`，行在田里居中；和小屋避让区相交的行切成两段。每段一个`AddTreeLine`，Core的`Vegetation`给每株随机朝向和缩放抖动。
 - **作物资产**：来自`plant_style.h`的`kCrops`清单(小麦、玉米、卷心菜、番茄架、向日葵、水稻，网格在`/Game/Asset/Vegetation/Mesh`，`Tools/Internal/Props/fam_plant.py`生成，材质`/Game/Asset/Vegetation/Material/M_Foliage`、风参数`MPC_Wind`)，详见`plant_style.md`；半径和放大倍数写在清单里，换资产要跟着改。渲染设置(剔除距离/投影/碰撞)由UE植被组件按网格大小统一定，见`Source/Forever/Framework/ForeverVegetationFrameworkComponent.md`。
-- **空调外机**(2026-12-16，用户要求)：小屋背面墙外靠西角放一台`AcOutdoor`(`AddDecoration`)，屋里的挂机由`room_farm`摆。
+- **空调外机**：小屋背面墙外靠西角放一台`AcOutdoor`(`AddDecoration`)，屋里的挂机由`room_farm`摆。
 
 ## 外观
 

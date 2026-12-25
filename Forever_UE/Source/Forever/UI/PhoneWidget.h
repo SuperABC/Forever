@@ -12,14 +12,14 @@ class UImage;
 class UTexture2D;
 
 // 手机宿主：把Core层Phone实例跑起来、画布贴到Image上、转发键鼠事件。由AForeverPlayerController常驻持有，
-// P键(TogglePhone)开关。与PuzzleWidget的差异(生命周期跨开关保持、画布尺寸取DisplayImage)见PhoneWidget.md。
+// TogglePhone绑定(默认P)开关。与PuzzleWidget的差异(生命周期跨开关保持、画布尺寸取DisplayImage)见PhoneWidget.md。
 UCLASS()
 class FOREVER_API UPhoneWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
 public:
-	// 由AForeverPlayerController::TogglePhone调用(P键)：可见就ClosePhone，不可见就
+	// 由AForeverPlayerController::TogglePhone调用(TogglePhone绑定，默认P)：可见就ClosePhone，不可见就
 	// OpenPhone。两个分支都不会delete/重建phone，见类注释第1点。
 	void TogglePhone();
 
@@ -45,8 +45,8 @@ protected:
 	TObjectPtr<UImage> DisplayImage;
 
 private:
-	void OpenPhone();  // 首次调用才New phone+canvas.Init；SetVisibility(Visible)+UIOnly输入模式
-	void ClosePhone(); // SetVisibility(Collapsed)+GameOnly输入模式；不delete phone/canvas
+	void OpenPhone();  // 首次调用才new phone+canvas.Init；显示并压入UIOnly界面栈
+	void ClosePhone(); // 隐藏并从界面栈注销；不delete phone/canvas
 
 	// 把canvas当前像素缓冲区贴到DisplayImage上，照抄UPuzzleWidget::BlitCanvasToImage。
 	void BlitCanvasToImage();

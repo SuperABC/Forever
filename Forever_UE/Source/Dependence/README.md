@@ -130,5 +130,8 @@
 `utility.h`把`debugf`的`LPCSTR`参数改成了`const char*`、不引入`<windows.h>`，避免
 头文件污染(其余均原样移植)。`debugf`后来重做成"带级别+可替换输出函数"，见`common/utility.md`。
 
-## GetDisplay(2026-11-28)
-每个concept的Mod基类(全部24个`*_mod.h`)在`GetType`/`GetName`后面都有`virtual const char* GetDisplay()`：给玩家看的名字(界面、短信、事件的`$$local`字段)。`GetType`是mod id、`GetName`是每个实例唯一的实例名，都不适合直接显示。默认实现返回`GetName()`，不是纯虚函数，所以现有mod不用改；要显示的mod自己重写。目前只有党派(内置两党)重写并被Core用上(`Party::GetDisplayName`)，其余concept还没用上，见根目录`TODO.md`。返回的指针由mod持有(同`GetName`)，Core只读拷贝。
+## GetDisplay
+
+每个concept的Mod基类(全部24个`*_mod.h`)在`GetType`/`GetName`后面都有`virtual const char* GetDisplay()`：给玩家看的名字(界面、短信、事件的`$$local`字段)。`GetType`是mod id、`GetName`是每个实例唯一的实例名，都不适合直接显示。默认实现返回`GetName()`，不是纯虚函数，所以不显示的mod不用改；要显示的mod自己重写。返回的指针由mod持有(同`GetName`)，Core只读拷贝。
+
+Core目前读它的地方：`Party::GetDisplayName`(党名，返回空时退回`GetName()`，用于短信和党首事件的`$$local.party_name`)、`Vehicle::GetDisplayName`(对话历史来源名、事件的`$$local.vehicle`、调度短信)、`Asset::GetDisplayName`(对话历史来源名、事件的`$$local.asset`、投掷物列表；返回空或与`GetName()`相同会退回Core记录的名字)、`App::GetDisplay`(手机桌面图标名)。其余concept的`GetDisplay`还没有读取方。

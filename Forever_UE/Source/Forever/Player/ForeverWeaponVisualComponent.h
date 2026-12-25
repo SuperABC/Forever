@@ -25,7 +25,7 @@ public:
 	void BeginShowing();
 	void EndShowing();
 
-	// 当前激活那把枪的枪口世界坐标(WeaponMod::muzzleOffset)，供开火时画弹道debugLine。没有激活的枪模型时返回false。
+	// 当前激活那把枪的枪口世界坐标(WeaponMod::muzzleOffset)，用于开火事件的fire字段。没有激活的枪模型时返回false。
 	bool GetActiveMuzzleWorldLocation(FVector& OutLocation) const;
 	// 当前激活武器模型的世界位置(weapon_fire事件的local.asset)，没有激活的武器模型返回false。
 	bool GetActiveWeaponWorldLocation(FVector& OutLocation) const;
@@ -54,7 +54,7 @@ private:
 		Asset* asset = nullptr;
 		TWeakObjectPtr<AActor> actor;
 		float modelScale = 1.f;
-		FVector muzzleLocal = FVector::ZeroVector; // 枪口在模型自己坐标系里的位置(缩放后、相对模型原点)，来自WeaponMod::muzzleOffset，只用于debugLine
+		FVector muzzleLocal = FVector::ZeroVector; // 枪口在模型自己坐标系里的位置(缩放后、相对模型原点)，来自WeaponMod::muzzleOffset，给开火事件的fire字段用
 		FVector anchor = FVector::ZeroVector; // 枪托锚点在模型自己坐标系里的位置(WeaponMod::anchorOffset)
 		FVector aimOffset = FVector::ZeroVector; // 瞄准锚点(枪托)在角色本地的位置(WeaponMod::attachOffset)
 		FVector backOffset = FVector::ZeroVector; // 背枪锚点(枪托)相对背枪骨骼(WeaponMod::backOffset，已按左右肩取反Y)

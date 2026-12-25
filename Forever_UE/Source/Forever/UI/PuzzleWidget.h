@@ -21,7 +21,7 @@ class FOREVER_API UPuzzleWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	// 由ApplyStartPuzzle调用：创建Core层Puzzle、Init()、设为可见、切UIOnly输入(原因见md)。
+	// 由ApplyStartPuzzle调用：创建Core层Puzzle、Init()、设为可见，并作为UIOnly界面登记到界面栈(见md)。
 	// puzzleId是PuzzleFactory里注册的id；param是脚本传的启动参数，Init前经PuzzleMod::SetParam交给小游戏，
 	// 与config.json里puzzle_mods的静态args不是一回事。
 	void StartPuzzle(const FString& puzzleId, const FString& param = FString());
@@ -30,7 +30,7 @@ public:
 	// puzzle持有mod dll里创建的实例，必须在mod dll卸载之前销毁，见CONVENTIONS.md"mod dll的生命周期"。
 	void AbortPuzzle();
 
-	// 玩家死亡时取消正在进行的小游戏：同AbortPuzzle不发puzzle_result，另外把输入还给游戏、世界时间缩放还原成打开前的值。
+	// 玩家死亡时取消正在进行的小游戏：同AbortPuzzle不发puzzle_result；界面栈负责恢复输入并撤销暂停。
 	// 没有小游戏在跑时什么都不做。
 	void CancelPuzzle();
 	bool IsRunning() const { return puzzle != nullptr; }
@@ -57,9 +57,7 @@ private:
 	// 把canvas当前像素缓冲区贴到DisplayImage上(CreateTransient+Lock/Memcpy/Unlock/UpdateResource)。
 	void BlitCanvasToImage();
 
-	// 小游戏结束（Loop返回非0）时调用：delete puzzle、隐藏自己、恢复正常的游戏内输入——
-	// 跟UForeverStoryFrameworkComponent::ShowCurrentItem队列清空分支的收尾逻辑一致
-	// （bShowMouseCursor=false+SetInputMode_GameOnly+SetFocusToGameViewport找回视口焦点）。
+	// 小游戏结束（Loop返回非0）时调用：delete puzzle、隐藏自己、从界面栈注销（由栈恢复输入并撤销暂停）。
 	void EndPuzzle(const JsonValue& result);
 
 	// 查真实视口像素分辨率，查不到时返回(fallbackWidth, fallbackHeight)——StartPuzzle()首次

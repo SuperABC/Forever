@@ -3,14 +3,14 @@
 ## 职责
 
 给定一批已经被`Config::AddDllPath`确认过"实现了某个Mod接口"的dll绝对路径,针对某个具体
-concept,真正`LoadLibraryW`并常驻句柄(路径是UTF-8，经`Utf8ToPath`转宽字符)、解析`RegisterMod<Concept>`/`FinishMod<Concept>`符号
+concept,真正`LoadLibraryW`并在一局期间保持句柄(路径是UTF-8，经`Utf8ToPath`转宽字符)、解析`RegisterMod<Concept>`/`FinishMod<Concept>`符号
 并调用,把dll里的mod注册进调用方传入的具体`<Concept>Factory*`实例。
 
 ## 关键设计
 
 - **和`Config`拆成两个类,而不是合并**——`Config`只回答"config.json配置的目录下,有哪些
   dll是合法mod"(探测完即释放句柄,详见`config.md`);`ModLoader`回答"把这些合法dll接入
-  某个具体系统的Factory"(常驻句柄,按需调用注册/收尾)。这是两件调用频率不同的事:探测在
+  某个具体系统的Factory"(在本局加载期间保持句柄,一局结束由`Registry::UnloadMods`卸载)。这是两件调用频率不同的事:探测在
   `ReadConfig`时做一次,注册要按每个系统(Building/Script/……)各自的Factory分别做。
 - **`GetModConceptDescriptors()`是全部24个concept的DLL导出符号名唯一权威列表**(表本身在`Dependence/common/mod.h/.cpp`，
   不依赖Core的ModTest也要用它；`loader.h`只是转include)——
@@ -39,7 +39,7 @@ concept,真正`LoadLibraryW`并常驻句柄(路径是UTF-8，经`Utf8ToPath`转�
 - **同一个mod id由两个dll提供时不拦，只警告**——Debug版dll扫描时已经跳过(见`config.md`)，剩下的情况是
   同一个mod的Release构建产物在两个目录里各有一份：`Config::GetMods()`按绝对路径去重后仍是两条路径，
   `RegisterConcept`会对同一个mod id重复调用`RegisterMod<Concept>`，后一次覆盖前一次，用哪份取决于注册顺序。
-  `Config::AddDllPath`发现时打一条Warning(两个dll的路径都写上，2026-11-29)，处理办法是只保留一份构建产物。
+  `Config::AddDllPath`发现时打一条Warning(两个dll的路径都写上)，处理办法是只保留一份构建产物。
 
 ### concept与domain对照
 
@@ -73,7 +73,7 @@ concept,真正`LoadLibraryW`并常驻句柄(路径是UTF-8，经`Utf8ToPath`转�
   经`ForEachConcept`对每个concept各调一次`RegisterConcept`，导出函数名从`Dependence/common/mod.h`的concept描述表里查，见`registry.md`)。
 
 ## 补充说明
-- `LoadHandle`(2026-12-05)：`LoadLibrary`后、`BindModHost`之前先比dll的`GetDependenceVersion()`和`FOREVER_DEPENDENCE_VERSION`，
+- `LoadHandle`：`LoadLibrary`后、`BindModHost`之前先比dll的`GetDependenceVersion()`和`FOREVER_DEPENDENCE_VERSION`，
   不一致就打Error、`FreeLibrary`、返回nullptr(`RegisterConcept`跳过这个dll)。发现阶段`Config::AddDllPath`已经筛过一次，这里防发现之后dll被换掉。
   见`Dependence/common/mod.md`"Dependence版本"。
-- `Unload(dllPath)`(2026-11-25)：卸载单个dll。调用前必须已经把它的注册项从各Factory注销，由`Registry::UnloadMods`统一做，见`registry.md`"卸载"。
+- `Unload(dllPath)`：卸载单个dll。调用前必须已经把它的注册项从各Factory注销，由`Registry::UnloadMods`统一做，见`registry.md`"卸载"。

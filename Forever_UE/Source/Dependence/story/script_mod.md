@@ -32,7 +32,7 @@
   `Dependence/story/change.md`"字段类型是`std::string`"一节）。非虚——只会被已经虚分派到
   mod侧的`WrapScript`重载从内部调用，天然已经跑在mod自己的模块里，不需要单独走vtable。
 - **典型用法**（`EmptyScript::WrapScript`）：`AutoCopy(actions)`之后，`FindLabel("control",
-  context)`找`test.json`里`{"type":"place_holder","label":"control"}`这一项的下标，找到后
+  context)`找`Forever_Mod/Sample/Resource/sample.script`里`{"type":"place_holder","label":"control"}`这一项的下标，找到后
   `request->Get("random citizen")`向Core查询一个随机citizen姓名，把结果
   字符串直接`SetName`塞进mod自己长期持有的`ChangeControlChange controlChange`成员，最后
   `actionStack.back()[idx] = &controlChange`原地替换掉那个`PlaceHolderChange`——
@@ -42,7 +42,7 @@
 
 ## 为什么`WrapScript`不能按值返回`vector<ScriptAction>`
 
-`ScriptMod`被`Forever_Mod`目录下几个预编译dll（`Empty`/`Wxdj`/`Test`）继承。mod dll的`new`/`delete`走C运行时的堆，
+`ScriptMod`被`Forever_Mod`目录下的几个dll（`Empty`的`EmptyScript`、`Sample`的`SampleScript`、`Yuanshen`的`YuanshenScript`）继承。mod dll的`new`/`delete`走C运行时的堆，
 而宿主`UnrealEditor-Forever.dll`是UE模块、走`FMemory`（`CONVENTIONS.md`第4节）。如果把`WrapScript`写成内联在头文件里的虚函数默认体
 `virtual std::vector<ScriptAction> WrapScript(...) { return actions; }`，没override它的
 mod会在自己的目标文件里生成这份默认实现的私有副本，用于填vtable——执行`return actions`时在
@@ -71,7 +71,7 @@ Core对象的STL容器mutator"，而是"mod的编译产物里默认实现构造�
 
 `ScriptMod`新增虚方法会在vtable末尾插入新槽位——如果某个dll是用旧版`ScriptMod`头文件编译的，
 它产出对象的vtable天然没有这个新槽位，Core这边按新头文件的槽位号去调用就会读到vtable数组
-越界的脏内存。给`ScriptMod`新增/修改虚方法前，要先确认`Empty`/`Wxdj`/`Test`三个mod能编译，
+越界的脏内存。给`ScriptMod`新增/修改虚方法前，要先确认`Empty`/`Sample`/`Yuanshen`三个mod能编译，
 改完头文件后把这三个dll也一起重新编译，不能只改`Dependence`这一层就算完事；如果新增的方法
 涉及跨DLL传递STL容器，参考上面"actionStack模式"，不要直接按值返回容器。只新增方法参数（不
 新增虚方法本身）不涉及vtable槽位变化，但函数签名变了同样要重新编译这三个mod，否则调用点

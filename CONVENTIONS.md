@@ -163,7 +163,7 @@ Player相关的C++类(`ForeverCharacter`/`ForeverPlayerController`/`ForeverPlaye
 
 ## 13. mod dll的生命周期:只在一局游戏期间留在进程里
 
-**规则**:mod dll在开局时加载(`AForeverFrameworkActor::BeginPlay`的`Registry::RefreshMods`),一局结束、七个域都销毁之后注销并卸载(`EndPlay`里的`Registry::UnloadMods`)。菜单界面上——不管是刚打开程序,还是打完一局退回来——进程里**没有任何mod dll**,所以菜单里可以随意添加、去掉、替换dll。编辑器和打包版是同一套逻辑。设计见`Forever_UE/Source/Core/common/registry.md`"卸载"。
+**规则**:mod dll在开局时加载(`AForeverFrameworkActor::BeginPlay`的`Registry::RefreshMods`),一局结束、八个域都销毁之后注销并卸载(`EndPlay`里的`Registry::UnloadMods`)。菜单界面上——不管是刚打开程序,还是打完一局退回来——进程里**没有任何mod dll**,所以菜单里可以随意添加、去掉、替换dll。编辑器和打包版是同一套逻辑。设计见`Forever_UE/Source/Core/common/registry.md`"卸载"。
 
 **dll一卸载,它的代码、虚函数表、静态数据就都不在内存里了。**这时还指进去的任何指针,下次用到就崩,而且崩的位置离原因很远。会指进mod dll的东西:
 

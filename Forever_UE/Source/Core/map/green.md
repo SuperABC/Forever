@@ -13,7 +13,7 @@
   - **活动圆**：圆心必须在多边形内；没连路的绿化区圆原样保留(不建导航点)；连了路的，对每个圆按"圆心到每条连路边**线段**的最短距离(垂足在段外取端点)"从近到远试，取第一条使"圆心→最近点"整条连线都在多边形内(`SegmentInsidePolygon`，凹角会被判出界)的边，记下`edge/footX/footY`，都不行就**丢弃该圆**。保留的圆重新编号(`GetCircles()`下标)。
 - **地址**：连了路==`<首条连路的路名> -1 <绿化名>`，圆==再加` <圆序号>`(`GetCircleAddress`)；没连路==绿化名本身(不支持寻址)。`-1`让`LocateRoom/Building/Zone`返回空，`Map::LocateGreen`再接手(`Roadnet::LocateLot`对`index<0`的既有处理)。
 - **导航节点**(`Circle::centerNode/footNode`)归`Map::navAnchorNodes`所有，`Green`只借用指针；由`Map::InitGreens`建：圆心→垂足一条行人`Connection`，垂足投影到连路边的那条路上、按物理顺序接入路网(`pendingBuildingRoadAccess`→`FlushPendingBuildingRoadAccess`，必须在异步寻路开始前完成)。只有行人图，**车辆不进绿化区**，车规划回退到最近车道点。
-- **随机点**：`RandomPointInCircle(i)`圆内均匀(半径取sqrt)，用于导航终点；调用方负责随机作用域(UE层的测试入口用`FMath`)。
+- **随机点**：`RandomPointInCircle(i)`圆内均匀(半径取sqrt)，用于导航终点；圆序号越界返回`(0,0)`。调用方负责随机作用域(UE层的测试入口用`FMath`)。
 - 不记录"玩家在哪块绿化里"，也没有包围盒注册表；只有市民对象记自己在哪块绿化(`Citizen::GetCurrentGreen()`)。
 
 ## 边的材质段(2026-12-21)

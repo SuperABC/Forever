@@ -58,7 +58,7 @@
 ### 用到的请求(`Core/player/player.cpp`，owner都是`Player::GetControlledName()`)
 - `sms changes`：变更计数 + 当前owner。每帧调一次，变了(或owner变了)才重新取下面的数据。
 - `sms threads`：会话列表(对方、最后一条、未读数、是否待回复)。
-- `sms thread {with}`：和某人的全部短信。
+- `sms messages {with}`：和某人的全部短信。
 - `sms read {with}`：标已读——只在会话页**前台真的在画**时调，后台跑逻辑不算看过。
 - `sms reply {id, option}`：回复。
 - `sms unread`：桌面角标用(Phone调，不是app)。

@@ -2,19 +2,16 @@
 
 ## 职责
 
-`ContainerAsset`(`asset_container`)：asset域的默认实现之一。
-
-物品/背包系统的默认资产，共14个`AssetMod`：
+`ContainerAsset`(`asset_container`)：背包容器，带`backpack=true`、`volume=80.0`。
 
 ## 关键设计
 
-- 武器资产的`weaponType`指向`WeaponMod` id(`weapon_pistol`等，见`weapon_*.md`)：在肩膀上激活时装备对应武器(激活只走肩膀；`weapon=true`的资产左右手拒绝)，桥接机制见`Core/player/player.h`的`ActivateShoulderWeapon`。武器资产的`milestoneNames={"asset_test"}`，对应`Resource/Story/asset_test.script`的测试脚本(捡起/测试获得/测试扣除/测试丢弃/测试扣除过量选项，`get_asset`/`lose_asset`里程碑`debug_print`)。
-- 备弹资产重量/体积很小(0.01~0.02)；武器资产重量3~4.5、体积8~10；`WeaponMod::ammoType`引用备弹资产id。
-- 网格是自己建的`/Game/Asset/Item/Mesh/SM_Item_Container`，`meshScale=1.5`。
-- 背包(`asset_container`)体积80：开局物品(5种备弹、霰弹枪、狙击枪、火箭筒+10发火箭弹、相机、手雷、烟雾弹各10个)合计约56.6，体积不够时`Asset::AddContent`静默返回false、物品直接丢掉——原来体积50，加了火箭筒和火箭弹后后面的相机/手雷/烟雾弹放不进去。往开局背包里加东西要先核对总体积(`ForeverCharacter.cpp`的`PossessedBy`)。
+- `mobility=Object`、`weight=2.0`、`size=5.0`、`volume=80.0`、`backpack=true`。
+- 网格 `/Game/Asset/Item/Mesh/SM_Item_Container`，`meshScale=1.5`。
+- 容量就是`volume`；往背包里放东西时`Asset::AddContent`体积不够会静默返回false、物品直接丢掉。玩家开局拿到哪些物品由剧情脚本用`grant_asset`决定(见`Source/Forever/Player/ForeverCharacter.cpp`)，改开局物品要先核对总体积。
 - `GetName()`必须全局唯一：`GetType()`+id现拼，计数器存档见`Dependence/common/mod.md`。
 
 ## 依赖关系
 
 - 依赖：`player/asset_mod.h`。
-- 被谁依赖：`basic.cpp`注册(依赖表里武器资产->武器->备弹资产)；`Core/player/asset.h`消费。
+- 被谁依赖：`basic.cpp`注册；`Core/player/asset.h`消费。

@@ -79,7 +79,7 @@ type必须是两个小写英文词、同一个资源查和改同名，CoreTest(s
   手机/小游戏界面每帧各自构造一个，见`Forever/Framework/ForeverStoryFrameworkComponent.md`等。
 - `SetScreenshotHandler`：Core看不到UE，截屏由`UForeverWeaponComponent`在相机开火时注入(`FScreenshotRequest`，存到玩家设置里的截屏文件夹，没设置是`<项目Saved>/Photos/`，见`Forever/Settings/ForeverGameUserSettings.md`)。
 - `GetResponse()`返回成员的引用(跨DLL约定，见`handle.md`)，下一次请求之前有效。
-- **请求来源**(2026-12-17)：`RequestContext::source`，空=世界。`RequestSourceScope(request, 来源)`在一段作用域里给这个请求对象标上来源，
+- **请求来源**：`RequestContext::source`，空=世界。`RequestSourceScope(request, 来源)`在一段作用域里给这个请求对象标上来源，
   离开作用域(包括异常)恢复。现在只有`Phone::Loop`/`LoopHidden`用它把手机调app期间标成`kRequestSourcePhone`，放歌请求据此把音轨记成手机声音
   (`Core/player/music.md`"声音类别")。直接收`RequestImplement*`：对象在没开RTTI的UE模块里构造，不能从`RequestHandle*`做`dynamic_cast`。
 

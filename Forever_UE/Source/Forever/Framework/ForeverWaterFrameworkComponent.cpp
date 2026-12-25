@@ -281,7 +281,7 @@ void UForeverWaterFrameworkComponent::UpdateWaterParameters() {
 	// mode：0=相机肯定在水面以上(或不在水里)，后处理关掉；1=近裁切面肯定整个在水下，不用算波浪；2=水面穿过近裁切面，逐像素算。
 	int32 mode = 0;
 	float baseAtCamera = -1.0e9f;
-	float flatLevel = -1.0e9f; // 相机所在格的水位(不含角点插值)，船尾浪花的材质还在用
+	float flatLevel = -1.0e9f; // 相机所在格的水位(不含角点插值)，水花粒子材质 M_WaterSplash 用它判断粒子是否落到水位以下
 	FLinearColor cornerLevels(0.f, 0.f, 0.f, 0.f), cornerAmplitudes(0.f, 0.f, 0.f, 0.f);
 	FLinearColor cell(0.f, 0.f, ForeverWater::kMapUnitCm / 16.f, ForeverWater::kFullIterations);
 	if (APlayerCameraManager* cameraManager = UGameplayStatics::GetPlayerCameraManager(world, 0)) {

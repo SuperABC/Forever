@@ -6,10 +6,10 @@
 `OrganizationMod*`（`Dependence/society/organization_mod.h`定义，具体类型如
 `ShopOrganization`）+一份自己的`Script*`（构造方式和`Job::Job()`同一套机制，见下
 "Script配置"一节），可以占多个`Component`（也可以要多种不同类型的`Component`，
-具体由mod的static `GetRequirements()`决定）。构造时**自己**遍历claimed components的每个
-workspace room、调`mod->DesignJobsForRoom(..., reset)`让mod往`vacancies`(岗位计划，`{房间名,类型}`)追加，再由`ReconcileJobs`按计划new出Job，
-逐条`new Job(...)`——`Job`的分配/释放全程在Core侧（`OrganizationMod`所在的
-`Dependence`层看不到`Job`这个Core类型，见下"分层约束"）。
+具体由mod的static `GetRequirements()`决定）。构造时调`DesignJobs(false)`让mod往
+`vacancies`(岗位计划，`{房间名,类型}`)追加，再由`ReconcileJobs`按计划创建/重开/关闭`Job`。
+`Job`的分配/释放全程在Core侧（`OrganizationMod`所在的`Dependence`层看不到`Job`
+这个Core类型，见下"分层约束"）。
 
 ## 关键设计
 
@@ -28,19 +28,26 @@ virtual void DesignJobsForRoom(const std::string& componentType, const std::stri
 ```
 
 真正的`Component`/`Room`遍历和`new Job(...)`全部在`Organization`（Core侧代码）
-里做：构造函数遍历`components`里每个`Component::GetRooms()`，对
-`IsWorkspace()`的room先`mod->vacancies.clear()`，调
+里做。构造函数先调`DesignJobs(false)`：遍历每个claimed `Component`的`Component::GetRooms()`，
+对`IsWorkspace()`的room调
 `mod->DesignJobsForRoom(component->GetType(), component->GetName(),
-room->GetType(), room->GetTag(), room->GetName(), room->WorkspaceCapacity())`，再读
-`mod->vacancies`里的每一条字符串，各`new Job(jobFactory, scriptFactory, 那个
-字符串, room)`。**需要判空**：`vacancies`里的jobType对应的`JobMod`如果未启用
-（没在`config.json`的`"job_mods"`数组里列出，见`Source/Core/common/
-registry.md`"`CheckModRegistered`"一节），`Job`内部的`mod`会是空指针——`Job`
-本身不会因此崩溃（各处都对`mod`判空），但如果不管就push进
-`jobs`，会得到一个永远不产出任何`Change`、却仍然会被`Society::
-RecruitCitizens`正常招进去占用一个citizen名额的"哑"`Job`。所以每个新`Job`先用
-`job->GetType().empty()`（`Job::GetType()`内部mod为空时返回空字符串）判断，为空
-就`delete`掉不留，只有真的建出有效mod的`Job`才push进`jobs`。
+room->GetType(), room->GetTag(), room->GetName(), room->WorkspaceCapacity(), reset && first)`。
+`reset`只在`DesignJobs(true)`时有效，而且只传给第一个房间；`vacancies`由mod自己在这个回调里清空/追加
+（Core不清，里面的`std::string`在mod的堆上）。
+
+然后`ReconcileJobs()`按`mod->vacancies`对账：
+- 键是(房间名, 岗位类型)。`vacancies`里房间不存在、或这个房间的计划数已达到
+  `max(1, WorkspaceCapacity()) × kMaxOvercrowd`(2)的条目被忽略。
+- 计划比现有开放岗位多：先重开这个房间这个类型已关闭的`Job`，不够再
+  `new Job(jobFactory, scriptFactory, 类型, room)`追加到`jobs`末尾（已有下标不变）。
+  **需要判空**：如果这个类型对应的`JobMod`未启用（没在`config.json`的`"job_mods"`里列出，
+  见`Source/Core/common/registry.md`"`CheckModRegistered`"一节），`Job::GetType()`返回空串；
+  这时直接`delete`这个新`Job`，不留在`jobs`里，否则会占着一个岗位名额却永远不产出任何`Change`。
+- 计划比现有开放岗位少：先关闭空缺岗位，不够再随机裁在岗的（`SetOccupant(nullptr)`、
+  员工`SetJob(nullptr)`变失业）；不裁`IsInSimulation()==false`的剧情角色，只剩他们时会少关几个。
+- `Job`只增不删，关闭用`Job::SetClosed(true)`（存档下标和脚本键`job:i:k`依赖顺序）。
+  `LayOffAll()`用于倒闭：关闭全部岗位、清空占岗者；`ReopenInitial()`=`DesignJobs(true)`+
+  `ReconcileJobs()`，让mod重新给出满编计划，空缺由`Society::MatchUnemployed`补上。
 
 ### 跨DLL数据传递约束
 
@@ -89,16 +96,18 @@ const unordered_map<string, pair<int, int>>& ShopOrganization::GetRequirements()
 }
 
 void ShopOrganization::DesignJobsForRoom(const std::string& componentType, const std::string&,
-	const std::string& roomType, const std::string& roomName, int workspaceCapacity, bool reset) {
+	const std::string& roomType, const std::string& roomTag, const std::string& roomName, int workspaceCapacity, bool reset) {
 	if (reset) vacancies.clear();
-	if (componentType == "component_shop" && roomType == "room_shop") {
+	if (componentType != "component_shop") return;
+	if (roomTag == "shop" || roomType == "room_shop") {
 		for (int i = 0; i < workspaceCapacity; i++) vacancies.push_back({ roomName, "job_shop_saler" });
 	}
 }
 ```
 
-**每个`room_shop`类型的workspace room按`WorkspaceCapacity()`配满编的店员**，接口同样支持"一个room配多种不同类型Job"。
-`GetPower()`固定返回`1.f`（目前只有这一种组织类型，权重值本身没有意义）。
+**`component_shop`里`roomTag=="shop"`或类型为`room_shop`的workspace room按`WorkspaceCapacity()`配满编的店员**，
+接口同样支持"一个room配多种不同类型Job"。`MonthlySettle`还会按利润/吃紧情况调整`vacancies`里的人数。
+`GetPower()`固定返回`1.f`；组织类型之间的权重由各mod的`GetPower()`决定。
 
 ### Script配置：和Job同一套`scriptModName`/`milestoneNames`机制
 
@@ -122,11 +131,14 @@ void ShopOrganization::DesignJobsForRoom(const std::string& componentType, const
 
 ### 招聘（`Society::RecruitCitizens`）
 
-收集所有`organizations`里`GetOccupant()==nullptr`的`Job*`到`vacancies`，收集
-所有`IsInSimulation()`、`GetJob()==nullptr`且年龄在[18, 退休年龄60)的`Citizen*`到
-`adults`，两边各自用项目统一的`GetRandom(n)`做Fisher-Yates洗牌，按
+`RecruitCitizens`直接转调`MatchUnemployed`：收集所有`organizations`里
+`IsOpen() && GetOccupant()==nullptr`的`Job*`到`vacancies`，收集
+`IsActive()`、`IsInSimulation()`、`GetJob()==nullptr`且年龄在[18, `policy.retirementAge`)(默认60)的
+`Citizen*`到`adults`，两边各自用项目统一的`GetRandom(n)`做Fisher-Yates洗牌，按
 `min(size)`一一配对（`vacancies[i]->SetOccupant(adults[i])`+
-`adults[i]->SetJob(vacancies[i])`），效果等价于随机配对。
+`adults[i]->SetJob(vacancies[i])`），效果等价于随机配对。每天`Economy::Daily`在倒闭处理之后
+也会调一次`MatchUnemployed`再就业。`RecruitCitizen(citizen, now)`是给单个市民
+（`spawn_npc`的`simulation:true`、迁入者）随机挑一个开放空缺岗位的版本。
 
 ### Organization自己的DailyPlan/ExecNode + timer（`Society::Tick`）
 

@@ -33,7 +33,7 @@ Core 对站/线的类型完全不关心，也不计算任何连线几何：几�
 
 ## Update / 停站事件
 
-- `Update(elapsedSeconds)` 是纯函数式（`elapsedSeconds` 是 `double`，对 `period` 取模之后的一圈内时间才转 `float`）：每辆车 `localTime = (elapsedSeconds + 均匀相位 + phaseAdjust) mod period`，逐 run 累减"行驶耗时+停靠耗时"，落在行驶区间用 `EvaluateRun`，落在停靠区间停在该 run 终点（`SetPitch(0)`），停靠事件报 `run.toStation`。俯仰角只在行驶时、instantiate 或 `tiltAlongPath` 的线路才非零。
+- `Update(elapsedSeconds)`：`elapsedSeconds` 是累计的 `double` 游戏秒，每辆车 `localTime = (elapsedSeconds + 均分相位 + phaseAdjust) mod period`（取模后的圈内时间才转 `float`），逐 run 累减"行驶耗时+停靠耗时"，落在行驶区间用 `EvaluateRun`，落在停靠区间停在该 run 终点并把俯仰置 0，停靠事件报 `run.toStation`。俯仰角只在行驶时、`instantiate` 或 `tiltAlongPath` 的线路才非零。非路网线路在正常帧间隔还会排队、改写 `phaseAdjust`（见"排队"）并先推进有轨载具；物理接管的车辆跳过。路网线路只按时刻表摆位。
 - 停站/离站边沿检测：和 `lastStopStation` 比较，在→不在=leaving，不在→在=entering，A→B=先 A leaving 再 B entering；`ConsumeStopEvents()` 取走；读档后 `SilenceInitialStopEvents()` 让第一次 Update 只记状态不发事件。Core 不碰 script，由 `AForeverFrameworkActor::Tick` 转发为 `enter_stop`/`leave_stop`。
 - **每条线路的车辆数**：`RouteLine::vehicleCount`(`Assemble` 从 `mod->lineVehicleCounts[线路下标]` 填，没给就是 -1)；`GetLineVehicleCount(lineIdx)` 取它：负数(mod 没指定)按 1 辆，**0 = 这条线不投放载具**(2026-12-21，编辑器里线路环的"计划车辆数"填 0)。`Traffic::InitTransitVehicles` 按它给每条线路创建车。不存档(读档时车辆按名字恢复)。
 - `Vehicle::IsPhysicsDriven()` 为真时 `Update` 跳过该车，时刻表相位照常累计。
@@ -49,7 +49,7 @@ Core 对站/线的类型完全不关心，也不计算任何连线几何：几�
 - **晚点追回**：停站停满 `dwellSeconds/3`(`kMinDwellRatio`)后，把剩下的停站时间直接跳过，最多跳到不晚点为止；车是停着的，看不出跳。不瞬移时刻表。
 - 线路车之间也排队：两条线路经过同一站、共用一根轨道时，谁先预约到谁先走。
 - 停站事件、`QueryVehicleState`、`SyncVehicleProgress` 都按加了修正量之后的时间算。路网线路(公交)和切到物理的车不排队。
-- `phaseAdjust` 现在随存档(原来是运行时数据)。
+- `phaseAdjust` 随存档。
 
 ## 有轨载具(2026-12-21)
 
@@ -63,7 +63,7 @@ Core 对站/线的类型完全不关心，也不计算任何连线几何：几�
 - `GetLineStopNodeIds(line)`：每个 run 起点站的 `stationNode` id（Map 辅助导航节点），顺序即行驶顺序；任何一站没有 road link 返回空。
 - `ResetStopState(vehicle)`：物理段交还时刻表时忘掉停靠状态。
 - `RemoveVehicle(vehicle)`：车要被销毁时由`Traffic::DetachVehicle`调。把它从线路的车辆列表、停靠状态、相位修正、还没取走的进站/离站事件里都拿掉，线路里不留它的指针。同一条线路上剩下的车按新的数量重新均匀排开(相位是按"第几辆/共几辆"算的)，所以拿掉一辆后其余的车位置会跳一下。
-- `SyncVehicleProgress(vehicle, legIndex, legFraction, dwelling, dwellFraction)`：给这辆车记一个运行时相位修正量 `phaseAdjust`（游戏秒，不存档），使"现在"对应的时刻表时间等于实车的路程进度（`legFraction` 是路程比例，经 `RunTimeAtArc` 换成时间）。UE 侧在 `HandoffToKinematic` 里、`ClearCommands` 之前用 `QueryLoopProgress` 取进度调用。
+- `SyncVehicleProgress(vehicle, legIndex, legFraction, dwelling, dwellFraction)`：给这辆车记一个相位修正量 `phaseAdjust`（游戏秒，随存档），使"现在"对应的时刻表时间等于实车的路程进度（`legFraction` 是路程比例，经 `RunTimeAtArc` 换成时间）。UE 侧在 `HandoffToKinematic` 里、`ClearCommands` 之前用 `QueryLoopProgress` 取进度调用。
 
 ## 实例化线路（火车铺轨）
 
@@ -86,7 +86,7 @@ mod 在 `BuildTrack` 里用 `AddPier(mesh, chains, defaultSpacing, minSpacing, r
 
 ## 手动线路（2026-11-23）
 
-`Route::Build` 在 `LayoutRoute` 之前把 `map->GetTransit()` 通过 `RouteMod::SetManualTransit` 交给 mod（只读指针），`BuildTrack` 之后清空；每个 `RouteStationInfo` 带 `presetIndex`（`Map::GetPresetIndexOfBuilding(station->GetBuilding())`，非预设建筑=-1）。mod 带 `--skip` 时据此从线路环找站，规划见 `route_mod.md`"手动线路"。Core 自己的规划/寻路没有新逻辑：extern 途经点、停靠、站穿过不停（`EDGE_THROUGH`）原本就支持，`transit` 套件（CoreTest）覆盖了火车的这条路径。
+`Route::Build` 在 `LayoutRoute` 之前把 `map->GetTransit()` 通过 `RouteMod::SetManualTransit` 交给 mod（只读指针），`BuildTrack` 之后以空指针撤销；每个 `RouteStationInfo` 带 `presetIndex`（`Map::GetPresetIndexOfBuilding(station->GetBuilding())`，非预设建筑=-1）。mod 带 `--skip` 时据此从线路环找站，规划见 `route_mod.md`"手动线路"。Core 的规划没有为手动线路单开分支：extern 途经点和停靠都走同一套 `PlanGraphLine`；过站不停是经过同下标的进站口->停靠位->出站口，不再有站内直通边（见"规划"）。
 
 ## 线路显示名(2026-12-21)
 

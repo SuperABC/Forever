@@ -34,15 +34,14 @@
   两个对角点各自的x/y两套ratio+offset)描述一个矩形，`PointParams`(4个float)描述一个点，
   `WallHole`(`unordered_map<int,vector<RectParams>>`，key是`FACE_DIRECTION`)描述一面墙上的
   门/窗开口列表。
-- **`Stair`/`Elevator`/`Ramp`/`Ceiling`/`Ground`/`Corridor`/`Hatch`/`Single`/`Row`九个元素类
-  - **地板/天花板标签与材质**：每块`Ceiling`/`Ground`有六个面的标签和材质(`SurfaceStyle`)，写法见下面“六面标签”。
-  +`Floor`+`BuildingLayoutLibrary`**：九个元素类都是`Quad`的子类，构造时只存一份`RectParams`，
+- **`Stair`/`Elevator`/`Ramp`/`Ceiling`/`Ground`/`Corridor`/`Hatch`/`Single`/`Row`九个元素类+`Floor`+`BuildingLayoutLibrary`**：九个元素类都是`Quad`的子类，构造时只存一份`RectParams`，
   调`InstanciateQuad(width,height)`才按楼层实际宽高换算出绝对`Quad`(局部坐标，原点在楼体
   左下角，未旋转)。`Floor`是一层楼实例化完的完整数据(9个vector)。`BuildingLayoutLibrary`
   是全局共享的模板仓库——`Map::InitBuildings()`加载一次(`ReadTemplates(Config::GetLayouts())`)，
   传给每个`Building::Layout()`查询。这个类故意不叫`Layout`：这个名字会和
   `ZoneMod::Layout()`/`BuildingMod::Layout()`/`Zone::Layout()`/`Building::Layout()`这一整套
   "落地后摆布局"虚方法命名冲突，容易看错成同一个概念。
+- **地板/天花板标签与材质**：每块`Ceiling`/`Ground`有六个面的标签和材质(`SurfaceStyle`)，写法见下面“六面标签”。
 - **`InverseParams`/`InverseDirection`/`InversePoint`/`InverseWall`四个方向转换函数**
   （`BuildingLayoutLibrary::ReadTemplates`解析`.layout`文件时，每个元素预算好4个朝向存起来，
   运行时按`face`查表是O(1)，不用现算）：`InverseParams`把矩形ratio参数转到另一个朝向；
@@ -137,7 +136,7 @@
   （`"<road> <index> <buildingName>"`/`"<road> <index> <zoneName> <buildingName>"`）
   一一对应。`Lot::GetAddress()`/`Zone::GetAddress()`/`Building::GetAddress()`/
   `Room::GetAddress()`/`Map::LocateRoom()`是配套的完整链条，详见`map.md`"寻址"一节。
-- **`RoomMod`/`ComponentMod`极简，只有`GetType()`/`GetName()`**：`Room`/`Component`不是
+- **`RoomMod`/`ComponentMod`不参与地块竞争**：`Room`/`Component`不是
   像`Zone`/`Building`那样要参与"在地图上竞争地块"的顶层concept，永远是`Building`自己在
   `Layout()`里显式创建的，不需要`Assign`/`RandomAcreage`/`GetPower`这套static注册机制。
 - **跨DLL安全**：`Building::Layout()`里`new Room(...)`/`new Component(...)`都是Core编译的

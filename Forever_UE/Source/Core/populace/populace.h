@@ -34,7 +34,7 @@ public:
 
 	const std::vector<Citizen*>& GetCitizens() const;
 
-	// 驱动饱食度衰减和Job/Scheduler两套定时器，见populace.md"Tick"。onActions回调带Citizen*，
+	// 驱动清醒度和Job/Scheduler两套定时器，见populace.md"Tick"。onActions回调带Citizen*，
 	// post原样透传给Job/Scheduler。
 	// 是否还有已到时(<=currentTime)但没处理的Job/Scheduler timer(每次Tick各有条数上限)。跳时间用：
 	// 反复Tick同一时刻直到它为false。
@@ -135,7 +135,7 @@ private:
 	std::set<std::tuple<Time, Citizen*, std::string>> jobTimerSet;
 	static constexpr int kMaxJobTimersPerTick = 16;
 
-	// 上一次Tick的游戏时间，用来算饱食度衰减的经过时间；不存档。
+	// 上一次Tick的游戏时间：用来算清醒度衰减的经过时间，也用来写脚本的self.age。不存档。
 	Time lastTickTime;
 	bool hasLastTickTime = false;
 	std::vector<Citizen*> forcedSleepers; // 本次Tick里清醒度掉到0、被强制睡下的市民，ConsumeForcedSleepers取走

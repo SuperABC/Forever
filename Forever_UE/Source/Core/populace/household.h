@@ -6,8 +6,8 @@
 #include <vector>
 
 
-// 户：住在同一个房间里、彼此有夫妻或父母子女关系（可经第三人间接相连）的一组人。同房间没有亲属
-// 关系的人算不同户。Room持有户，户持有成员，详见household.md。
+// 户：住在同一个房间里、彼此有夫妻、父母子女或兄弟姐妹关系（可经第三人间接相连）的一组人。
+// 同房间没有亲属关系的人算不同户。Room持有户，户持有成员，详见household.md。
 class Household {
 public:
 	explicit Household(Room* room);
@@ -20,7 +20,7 @@ public:
 	bool HasStoryMember() const;
 
 	bool Contains(const Citizen* citizen) const;
-	// citizen和本户任一成员是不是夫妻或父母子女关系。
+	// citizen和本户任一成员是不是夫妻、父母子女或兄弟姐妹关系。
 	bool IsRelatedTo(const Citizen* citizen) const;
 
 	void AddMember(Citizen* citizen);

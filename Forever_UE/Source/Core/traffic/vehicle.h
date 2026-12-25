@@ -52,8 +52,8 @@ public:
 	int GetCapacity() const;
 	void GetSize(float& outX, float& outY, float& outZ) const; // 立方体占位尺寸(UE单位)
 
-	// 这辆车是哪条线路的第几条line上的车——公共交通车辆(category!=car)由Traffic::InitRoutes()
-	// 创建后设置一次，UE层GenerateVehicles()据此把它当线路车生成(一直在场景里、远处按时刻表走)；
+	// 这辆车是哪条线路的第几条line上的车——线路车由Traffic::InitTransitVehicles()创建后设置一次
+	// (读档按车名恢复)，UE层GenerateVehicles()据此把它当线路车生成(一直在场景里、远处按时刻表走)；
 	// 普通小汽车不调这个，route恒为nullptr。
 	void SetRouteBinding(Route* route, int line);
 	Route* GetRoute() const;
@@ -77,9 +77,9 @@ public:
 	void AddOption(const std::string& option);
 	void RemoveOption(const std::string& option);
 
-	// 停车位信息：由Traffic::Init()在创建这辆预置车辆时设置一次，之后不会再变——车辆被
-	// 开走之后"停在哪"这件事不再有意义，这几个字段只服务于"生成时应该摆在世界哪个位置"
-	// 这一次性用途。
+	// 停在车位时的局部位姿：相对所在房间(room)中心的偏移/朝向。SetParking直接设置，BindSlot每次
+	// 停进车位都会按车位刷新；ReleaseSlot/SetVanished只清占用状态、不清这几个字段。UE层生成车辆时
+	// 用它们算停车位世界位姿；字段随车辆存档，读档恢复停车位上的车时由BindSlot重新算出。
 	void SetParking(Room* room, float localX, float localY, float localRotationDegrees);
 	Room* GetRoom() const;
 	void GetParkingLocalPosition(float& outX, float& outY) const;

@@ -10,10 +10,10 @@
 // config.json的静态读写类，详见config.md
 class Config {
 public:
-	// 找不到文件或JSON语法错误时静默留空，不抛异常
-	// 读配置。文件打不开、JSON语法错、内容类型不对都不会抛异常：整份配置留空，原因记在GetLastReadError()。
+	// 文件打不开、JSON语法错、内容类型不对都不会抛异常：整份配置留空。异常类失败的原因记在GetLastReadError()，
+	// 文件打不开和语法错只写日志(GetLastReadError()为空)。
 	static void ReadConfig(const std::string& path);
-	// 上一次ReadConfig读到一半出错的原因(单行文字)；成功、或只是文件打不开/语法错(那两种只打日志)时为空。
+	// 上一次ReadConfig因异常失败的原因(单行文字)；成功、或只是文件打不开/语法错(那两种只打日志)时为空。
 	static const std::string& GetLastReadError();
 
 	static std::string GetConfigDir();
@@ -31,13 +31,13 @@ public:
 	// 这些dll提供的mod一个都不会被发现。见config.md"Dependence版本"。
 	static std::vector<std::string> GetIncompatibleMods();
 
-	// 不去重：同名.layout后加载的覆盖先加载的
+	// 按resource_paths顺序返回.layout路径；同名模板(按文件basename)只保留先遇到的，其余打警告忽略
 	static std::vector<std::string> GetLayouts();
 
 	// 只收集路径，不探测/加载；脚本路径统一由resource_paths决定，见config.md
 	static void AddResourcePath(const std::string& path);
 
-	// config.json是否配置过resource_paths，调用方据此决定要不要回退默认目录
+	// 当前是否登记了任何资源根目录，调用方据此决定要不要回退默认目录
 	static bool HasResourcePaths();
 
 	// resource_paths扫描时顺带收集的.uplugin(编辑器挂载用)
@@ -49,7 +49,7 @@ public:
 	// 按bare文件名(不含扩展名)查.script绝对路径，找不到返回空串
 	static std::string GetScriptPath(const std::string& name);
 
-	// 按带扩展名的文件名在resource根目录下现扫递归查找(不缓存)，找不到返回空串
+	// 按带扩展名的文件名查AddResourcePath/ListResourceFiles建好的索引(不现场扫盘)，找不到返回空串
 	static std::string GetResourceFilePath(const std::string& fileName);
 	// 每个资源根目录下<folder>(UTF-8，相对根目录，空=根目录本身，不递归)里扩展名匹配的文件名(UTF-8，排好序去重)。
 	// 现场扫磁盘；扫到的登记进文件名索引，之后GetResourceFilePath能按名字找到。extensions不分大小写、带不带'.'都行，空=不限。
@@ -132,7 +132,7 @@ public:
 
 	static std::vector<std::string> GetStoryScripts();
 
-	// 序列化写回config.json；只在Start Game校验通过时调用一次，不是每次编辑都保存
+	// 序列化写回config.json；编辑不自动保存：Start Game校验通过时写回，配置面板的保存/读取配置也直接调用
 	static void WriteConfig(const std::string& path);
 
 	// ---- 存档(见Source/Core/common/save.md) ----

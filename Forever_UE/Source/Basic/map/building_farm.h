@@ -3,8 +3,8 @@
 #include "map/building_mod.h"
 
 
-// 农场(2026-12-08，替换原来的低密度工业建筑)：只在工厂低密度分区(AREA_INDUSTRY_LOW)上有权重。
-// 临街一角一间小屋(room_farm)，地块其余部分成排种卫矛灌木，见building_farm.md。
+// 农场：只在工厂低密度分区(AREA_INDUSTRY_LOW)上有权重。
+// 临街一角一间小屋(room_farm)，地块其余部分成排种一种作物，见building_farm.md。
 class FarmBuilding : public BuildingMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("building")

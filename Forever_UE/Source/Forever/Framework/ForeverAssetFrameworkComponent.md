@@ -2,74 +2,45 @@
 
 ## 职责
 
-地上的物品在场景里的实体(`AAssetElement`)：登记、**按玩家距离流式生成/销毁**，以及物品相关Change的执行。
-这个组件不持有`Asset`(Core层类型)的所有权，真正所有权在`Room::assets`(房间里的)或`Player::worldAssets`(室外的)。
+地上物品在场景里的实体(`AAssetElement`)：登记、按玩家距离流式生成/销毁、固定物品的选项实体管理，以及物品相关Change的执行(拾取/给予/扣除/丢下、伤害、特效、音效、销毁)。组件不持有`Asset`(Core层类型)的所有权；所有权在`Room::assets`(房间里的)或`Player::worldAssets`(室外的、扔出去的)。
 
-## 流式加载(2026-11-26)
+## 登记和流式
 
-- **登记表**：每件"在地上"的物品一条`FGroundEntry`(物品指针、名字、最后已知位置朝向、实体弱引用、生成时间)，
-  `groundEntries`数组 + `entryIndexByAsset`/`assetByName`两张索引。`Asset*`是Core的普通C++类型，不能标`UPROPERTY`；
-  实体用`TWeakObjectPtr`，被引擎销毁(掉出世界等)后自动失效，下次进入范围按最后已知位置重新生成。
-- **`RegisterGroundAssets()`**：开局和读档各调一次(`AForeverFrameworkActor`的"构建载具/恢复载具与玩家"阶段)，
-  扫所有房间的`Room::assets`和`Player::worldAssets`，只登记不生成。房间mod布局时放的物品(床、仓库里的汉堡)、
-  读档恢复的室内外物品都从这里进表——读档后室内物品看不见的问题就是这样解决的。
-- **归属**：登记项记着物品归哪个房间(`FGroundEntry::room`，`Room::assets`里的)，`nullptr`=`Player::worldAssets`(室外的、扔出去的)。
-  `SpawnWorldAsset`按"是不是在玩家当前房间的`Room::assets`里"判断(在房间里丢下/拖出来的都进当前房间)。
-- **离开房间就不再属于房间**(`DetachFromRoom`，判断在`ABuildingElement`)：两种情况——可移动物品的实体出了它所在房间的触发盒(`OnRoomOverlapEnd`，物品网格开了重叠事件；物品自己的选项触发盒、物品流式销毁、房间盒随近处LOD销毁补发的EndOverlap都不算，最后一种靠"物品原点还在盒子里"排除)；或者房间盒刚建好时，这个房间在Core里持有的物品此刻位置已经不在盒子里(盒子没建时被推出去的，`DetachAssetsOutside`，位置用`GetCurrentLocation`：有实体取实体位置，没有取Core摆位，布局后还没生成过的不判断)。转的时候`Room::RemoveAsset`→`Player::AddWorldAsset`(有实体先把这一刻的实际位置写回Core)，登记项`room`置空、选项总能弹、进背包"附近"列表。被推进隔壁房间也一样变成室外物品，不会转进那个房间。室外已有同名物品时留在原房间。
-- **`TickComponent`**(世界生成完之前不动，因为楼层地板要等那时才有碰撞)，以玩家Pawn为参考点：
-  - **玩家换房间**(轮询`Player::currentRoom`，它由房间触发盒设置；读档后无条件重做一次)→`OnPlayerRoomChanged`：
-    离开的房间的固定物品撤掉实体，进入的房间里**有脚本的**固定物品生成实体(只有弹选项的触发盒，第一次生成时补发`game_start`)；
-    所有可移动物品的实体重设`SetOptionsAllowed`——房间里的物品只在玩家就在那个房间里时弹选项，触发盒伸过墙也不会在隔壁房间弹。
-  - **固定物品不按距离流式**：显示和阻挡跟房间家具一起由`ABuildingElement::BuildRoomFurniture`建进ISM，随建筑近处LOD和楼层预算加载/拆掉；
-    没有脚本的固定物品从来没有实体。
-  - **可移动物品按水平距离流式**：小于加载距离(默认40米)且没有实体就生成，大于销毁距离(默认80米)
-    且有实体就(两个距离是`AAssetElement`类默认值里的`loadDistance`/`unloadDistance`，来自`ASceneElement`)`WriteBackToCore`(把实际位置朝向写回`Asset`的地面摆位)再销毁。每帧最多`maxAssetOpsPerTick`(4)个生成+销毁，
-    预算用完就停，下一帧从停下的下标(`streamCursor`)接着扫(一张256的地图大约4000条，扫一遍很便宜)。
-    `minAssetLifetime`(2秒)内不销毁，这是Chaos物理代理的安全要求。
-- **预热(`WarmUpAssets`，加载界面"预热物品"阶段，在`RegisterGroundAssets`之后)**：收集模型——每种已启用物品mod的(`Asset::CollectRegisteredMeshes`，每种临时建一个mod实例，命名计数器跳一个号、不恢复)、房间里和室外现有物品的、房间家具的；都经`UModAssetSubsystem`加载、留在它的缓存里；Actor的顺带量一次包围盒(构造一次)；编辑器里`FStaticMeshCompilingManager::FinishCompilation`等网格编译完；每种物品网格(含Cube占位)用`AAssetElement::SpawnWarmup`在高空临时生成一个实体、同一帧销毁(同`WarmVehicleClasses`)。
-- **`SpawnWorldAsset(asset, location, rotation)`**：把物品放到地上=登记 + 把落点写进Core + 立刻生成实体。丢弃、投掷、
-  背包面板拖出来都走它(都发生在玩家身边)。**`DestroyWorldAsset(asset)`**：物品离开地面=取消登记 + 销毁实体(没有实体就只取消登记)。
-  **任何会delete一件"在地上"的`Asset`的地方都必须先调`DestroyWorldAsset`**，否则登记表里留着悬空指针，Tick里会解引用它。
-- **`SpawnElementFor`**：先`StartAssetScript`(补发`game_start`，脚本一般在这时`add_option`)，再重新找登记项(脚本可能把物品弄走)，
-  然后`SpawnActorDeferred`+`Init`+`FinishSpawning`。固定物品的生成高度加20cm(地板slab上表面高19cm+1cm，同家具，2026-12-16；室内`restOnBottom`的物品加22cm)；`restOnBottom`的可移动物品按网格包围盒
-  把原点抬到"底面在给定高度上方2cm"，并把实际位置写回Core、清掉`restOnBottom`。
-- **`SyncWorldAssetsToCore`**：存档前把所有有实体的物品(室内室外)的位置写回Core；没有实体的保留上一次写回的位置。
-- `FindElementByName`只找得到当前有实体的物品。`spawn_effect`/`sound_effect`/`area_damage`的位置解析(`ResolvePosition`)
-  找不到实体时退回登记表里的最后已知位置(比如手雷到点时玩家已经走远)。
-- 固定物品(`Asset::IsFixture()`)：实体是静止的(见`AssetElement.md`)，从不写回位置；`pick_asset`/`destroy_asset`对它无效
-  (`DetachGroundAsset`当它不在地上)。
+- **登记表**：每件“在地上”的物品一条`FGroundEntry`(Asset*、room、名字、最后已知位置/朝向、`TWeakObjectPtr<AAssetElement>`、生成时间)。`groundEntries`数组加`entryIndexByAsset`/`assetByName`索引；`Asset*`是Core普通C++类型，不能标UPROPERTY。名字在登记时拷进entry，取消登记时不碰已可能失效的Asset。实体被引擎销毁(掉出世界等)后弱引用失效，下次进入范围按最后已知位置重新生成。
+- `RegisterGroundAssets()`在场景物品都生成/恢复后调一次：遍历所有建筑的`Room::assets`和`Player::worldAssets`，只登记不生成；房间物品记`room`，室外的`room=nullptr`。读档后同样把恢复的室内外物品登记进来。登记后把`bRoomKnown=false`，下一次Tick按玩家当前房间重做一遍固定物品选项实体。
+- **归属**：`SpawnWorldAsset`按“资产是不是玩家当前房间`Room::assets`里同名同一指针”判断`room`，否则算室外(`nullptr`)。所以房间里丢下/拖出来的物品归房，房间外的归`Player::worldAssets`。
+- **`TickComponent`**：等`IsInitialGenerationDone()`(楼层地板碰撞已建好)且存在登记项、玩家Pawn后工作；玩家换房间或`bRoomKnown=false`时调`OnPlayerRoomChanged`。可移动物品按与玩家的**水平距离**流式：<加载距离且无实体→`SpawnElementFor`；>销毁距离、已有实体、且`now-spawnedAt>=minAssetLifetime`(2秒，Chaos物理代理安全要求)时`WriteBackToCore`实际位置/朝向再销毁Actor。加载/销毁距离来自`ASceneElement::GetRange(AAssetElement::StaticClass())`的类默认值(`AAssetElement`构造函数设4000/8000cm，即40/80m)。每帧最多`maxAssetOpsPerTick`(4，至少1)个生成+销毁操作，预算用完把`streamCursor`留在下一条，下一帧接着扫；循环按当前`groundEntries.Num()`取模，因为生成会运行物品脚本、脚本可能增删登记项。
 
-## 关键设计
+## 固定物品、房间切换和选项
 
-- `AAssetElement`默认用项目通用的Cube占位网格(`/Game/Asset/Common/Mesh/Cube.Cube`，和
-  `ABuildingElement`同一份资产)；资产的`AssetMod::assetPath`非空时改用它指定的模型和`meshScale`缩放
-  (比如投掷物的球体)。带物理模拟+重力(Movable + 碰撞预设能被玩家推动)，不是纯摆设的Static网格。
-- `SpawnWorldAsset`用`SpawnActorDeferred`：先`Init`换好网格、把`meshScale`写进Transform再
-  `FinishSpawning`，物理体才会按最终的网格和缩放创建(Actor的根就是网格组件，缩放必须走Transform，
-  `FinishSpawning`会用传入的Transform覆盖根组件的缩放)。
-- `SpawnThrownAsset`：投掷。同一个Actor，额外`Launch`给初速度(开CCD、忽略投掷者)。Asset先记进
-  `Player::worldAssets`(房间外的物品，所有权归Player，不进`Room::assets`，落点在室内也一样)再生成Actor；
-  同名已存在则整个失败，不留没有归属的Actor。扔出去之后不会自动消失(落地后的效果由以后的物品自己设计)。
-- `CollectNearby(center, radiusCm, out)`：背包"附近"列表用。球形重叠查询(`ECC_PhysicsBody`对象类型，因为`AAssetElement`网格用`PhysicsActor`预设)走引擎物理宽相位，代价正比于附近物品数而不是`worldAssets`总量；只收归`Player::worldAssets`持有的(房间里的物品归`Room`，不进该列表)，位置取Actor实时位置，按距离从近到远排序。
+- **固定物品**(`Asset::IsFixture()`)不按距离流式。显示/阻挡由`ABuildingElement::BuildRoomFurniture`/`GatherFloorFurniture`建进房间家具的ISM/组合碰撞；没有脚本的固定物品从来没有`AAssetElement`。
+- 有脚本的固定物品(`OnPlayerRoomChanged`)：玩家离开房间时销毁其实体；进入的房间里有脚本的固定物品才`SpawnElementFor`生成实体(第一次生成时补发`game_start`)，实体只有弹选项的触发盒(网格隐藏、无碰撞)。可移动物品在所有实体上重设`SetOptionsAllowed(CanShowOptions)`：室外的总能弹，房间里的只在`entry.room==optionRoom`时能弹，避免触发盒伸过墙在隔壁弹。
+- `DetachFromRoom(asset, room)`：物品离开房间时由`ABuildingElement`调用(房间盒EndOverlap，或盒刚建好时`DetachAssetsOutside`发现物品已在盒外)。只处理可移动、当前确实在`room->GetAssets()`里、且室外还没有同名物品的资产；有实体先把实际位置/朝向写回Core，再把所有权从`Room::assets`转给`Player::worldAssets`，登记项`room=nullptr`，有实体则立刻允许弹选项。被推进隔壁房间也一样变成室外物品，不会转进那个房间。`GetCurrentLocation`供`DetachAssetsOutside`判断：有实体取实体位置，否则取Core地面摆位；`restOnBottom`且还没生成过的返回false(它没动过，不判断)。
+
+## 生成和销毁
+
+- **`SpawnElementFor(asset)`**：先`story->StartAssetScript(asset)`(脚本一般在这时`add_option`，且可能把物品捡起/弄走)，再按登记表重查；已有实体则返回。缩放：`assetPath`非空用`asset->GetMeshScale3`，空保持Cube缩放1。位置：固定物品Z加`ASSET_FIXTURE_HEIGHT_EPSILON=20cm`(地板面)；`restOnBottom`的可移动物品把原点按网格包围盒最低点抬到给定底面之上`ASSET_REST_HEIGHT_EPSILON=22cm`。用`LoadModel`取模型；非静态网格且非固定物品时用`MakeBodyTransform`算包围盒比例和中心：`restOnBottom`的布局物品把位置改成body中心，其它已有Actor摆位的物品保留`entry.location`、只取body的缩放。`SpawnActorDeferred`→`Init(asset)`→`SetOptionsAllowed`→`FinishSpawning`，让根网格/物理体按最终变换创建。登记实体和`spawnedAt`；`restOnBottom`时把抬过的实际位置写回entry和Core并清掉Core里的restOnBottom标记。
+- **`SpawnWorldAsset(asset, location, rotation)`**：调用方已把资产放进Room或worldAssets；本组件确定/更新登记归属、把落点写回Core地面摆位、销毁旧实体(如有)、立即`SpawnElementFor`。丢弃、投掷和背包面板拖出来都走它。
+- **`SpawnThrownAsset(asset, location, velocity, thrower)`**：先加入`Player::worldAssets`(同名已存在则整个失败，`asset`仍归调用方)，再`SpawnWorldAsset`并`Launch(velocity, thrower)`；若生成失败把worldAssets里的登记撤掉。扔出去以后不会自动消失。
+- **`DestroyWorldAsset(asset)`**：物品离开地面(被捡走/销毁)时销毁Actor并移除登记，不delete Asset本身。**任何会delete一件在地上Asset的地方都要先调它**，否则登记表会留悬空指针。`DestroyWorldAsset`没有实体时只移除登记。
+- **`SyncWorldAssetsToCore()`**：存档前把所有有实体的物品(室内室外)位置/朝向写回Core；没有实体的保留上一次写回的位置。
+- **`WarmUpAssets()`**：加载界面“预热物品”阶段在`RegisterGroundAssets`之后调用。收集已启用物品mod的注册网格(`Asset::CollectRegisteredMeshes`)、房间里和室外的现有物品、房间家具和固定物品的模型；静态网格走`UModAssetSubsystem`/`BuildFramework::ResolveAsset`进缓存并保留在`warmedMeshes`，骨骼网格/Actor加载并量一次包围盒；编辑器里等网格编译；每种物品网格(含Cube占位)用`AAssetElement::SpawnWarmup`在z=500000cm临时生成再同帧销毁，把组件注册/物理体创建开销摊到加载界面。
+- **`CollectNearby(center, radiusCm, out)`**：背包“附近”列表用。以`ECC_PhysicsBody`的球形重叠查引擎物理宽相位，只收当前有实体且归`Player::worldAssets`的资产(房间里的不收)，用实体实时位置按距离从近到远排序；去重。
+- **`FindElementByName(name)`**：只找当前有实体的物品；`ResolvePosition`找不到实体时退回`groundEntries`的最后已知位置。
+
+## 脚本驱动的Change
+
+- **pick_asset**：目标名取`asset`表达式，缺省取脚本变量`name`；`DetachGroundAsset`只在`Player::worldAssets`和所有`Room::assets`里找，固定物品返回空(拿不走也销毁不了)。没找到只打Warning、不产生事件。摘到后`Player::StoreAsset`：成功则`DestroyWorldAsset`、发`get_asset(success)`；并入已有堆叠(`Merged`)则再`QueueDelete(asset)`延迟delete(执行脚本可能正是它本身)；失败则`ReattachGroundAsset`放回原容器并发`get_asset(fail)`。
+- **grant_asset**：按`asset_type`(表达式)创建`Asset`，数量默认1(<=0取1)；若指定`slot`，只`Player::AddByPath`，成功则`StartAssetScript`+成功事件，失败事件后立即`DestroyAsset`，不自动改放其它位置；未指定则`StoreAsset`，`Merged`发成功并`QueueDelete`，其它成功`StartAssetScript`+成功，失败销毁并通知。
+- **deduct_asset**：`player->DeductOwned(type, amount, taken)`；成功时先对每个已取出的资产发`lose_asset`，数量已置0但对象仍活到帧末，由`FlushPendingDestroy`里的`TakeZeroAssets`统一destroy，避免事件回调返回后调用方还拿着已删除指针。
+- **drop_asset**：`TakeOwned`后把每件放到玩家面前(前方100cm、右侧按件数居中错开50cm)：玩家有当前房间就`room->AddAsset`，否则`player->AddWorldAsset`；再`SpawnWorldAsset`并逐件发`lose_asset(success)`。
+- **single_damage**：目标市民按名字查；没有活动`ACitizenElement`就跳过；伤害表达式的值>0才调`FForeverDamage::DamageCitizen`。**area_damage**用`ResolvePosition`求中心，按半径/伤害/遮挡/威力调`FForeverDamage::DamageArea`，再通知窗口组件打碎范围内窗、通知`ForeverSplashFrameworkComponent`爆炸入水效果。
+- **satisfy_service**：目标为空取玩家当前操控的市民，否则按名字查；`Society::SatisfyService(citizen, category, count)`，无可用服务只Warning。
+- **spawn_effect**：`effect`为空直接返回(没有默认特效)；位置取`position`表达式，否则取`asset`字段(缺省脚本所属资产)的实体位置或最后已知地面位置；`normal`可选(默认Up)、`scale`默认1(<=0取1)；经`AForeverExplosionEffect::Spawn`生成，并把生成Actor登记给执行Change的脚本(`RegisterActorOwner`)。
+- **sound_effect**：`sound`经表达式求值，包路径用`UForeverVoiceSubsystem::ToObjectPath`补对象名，再`LoadObject<USoundBase>`；位置规则同上；`volume`取max(0)、`pitch`非正时取1；`UGameplayStatics::PlaySoundAtLocation`。没有sound、没有位置或加载失败只打Warning。
+- **destroy_asset**：目标名同上；把名字去重加入`pendingDestroy`，若当前有实体会先`SetActorHiddenInGame(true)`+关碰撞，真正销毁延迟到`AForeverFrameworkActor::Tick`里的`FlushPendingDestroy`(在`FireExpiredTimers`之后、本帧无脚本执行时)。Flush先处理`TakeZeroAssets`和`pendingDelete`，再按名字重新`DetachGroundAsset`→`DestroyWorldAsset`→`Player::DestroyAsset`；固定物品在`DetachGroundAsset`里返回空，打Warning跳过。延迟原因：同一里程碑后面的Change还要用这件资产的脚本(`context.self`)。
 
 ## 依赖关系
 
-- 依赖：`Source/Forever/Element/AssetElement.h`(`SpawnActor`的目标类型；流式距离在它的父类`SceneElement.h`)、Core `player/player.h`/`player/asset.h`/`map/room.h`、`ForeverStoryFrameworkComponent`(`StartAssetScript`/`NotifyAssetEvent`/`NotifyAssetResult`)。
-- 被谁依赖：`Source/Forever/UI/InventoryWidget.h`(Drop/Pick交互)、`AForeverFrameworkActor::ApplyChange`(四个资产Change)、存档/读档流程。
-
-## 脚本驱动的背包Change
-
-`ApplyPickAsset/ApplyGrantAsset/ApplyDeductAsset/ApplyDropAsset`(由`AForeverFrameworkActor::ApplyChange`转发)。pick：在房间根/`worldAssets`里找到资产并摘下→`Player::StoreAsset`→成功`DestroyWorldAsset`+`get_asset(success)`，失败放回原处+`get_asset(fail)`。grant：`CreateAsset`+`SetCount`+`StoreAsset`。deduct/drop：`TakeOwned`，drop再`SpawnWorldAsset`到玩家身前。`FindElementByName(name)`按资产名找场景里的`AAssetElement`(带脚本的资产`SpawnWorldAsset`时先补发game_start再`Init`烘焙选项)。
-
-## spawn_effect / destroy_asset（2026-11-17）
-
-`ApplySpawnEffect`：`effect`留空直接返回(没有默认特效)；按`asset`字段(缺省=`context.self`的`name`变量)`FindElementByName`取Actor位置，`AForeverExplosionEffect::Spawn(world, 位置, UpVector, scale, 蓝图路径)`；找不到Actor打Warning。
-`ApplyDestroyAsset`：登记`pendingDestroy`(存名字不存指针)并立刻`SetActorHiddenInGame`+关碰撞；`FlushPendingDestroy`(`AForeverFrameworkActor::Tick`在`FireExpiredTimers`之后调用，此刻没有脚本在执行)按名字`DetachGroundAsset`→`DestroyWorldAsset`→`Player::DestroyAsset`。延迟的原因：同一个里程碑里后面的Change还要用被销毁资产的脚本(`context.self`)。
-
-## 堆叠合并与QueueDelete（2026-11-17）
-
-`ApplyPickAsset`/`ApplyGrantAsset`遇到`StoreResult::Merged`(并进了背包里同类堆叠，见`Player::StoreAsset`)：先发`get_asset(success)`，再`QueueDelete`延迟销毁这件已无用的资产(不能立刻delete：执行pick的脚本可能就是它自己的)，`FlushPendingDestroy`里统一delete。
-
-## ApplySoundEffect（2026-11-18）
-
-`sound_effect`的UE层：`ResolvePosition`求位置(规则同`ApplySpawnEffect`)，`sound`按UE资产路径`LoadObject<USoundBase>`(不含`.`补对象名)，`UGameplayStatics::PlaySoundAtLocation(volume, pitch)`。加载不到/没有位置只打Warning。
+- 依赖：`Element/AssetElement.h`、`Framework/ForeverBuildingFrameworkComponent.h`、`ForeverStoryFrameworkComponent`(补发`game_start`/资产事件)、`Player/ForeverDamage`/`ForeverExplosionEffect`/`ForeverVoiceSubsystem`/`ForeverWindowFrameworkComponent`/`ForeverSplashFrameworkComponent`、Core `player/{player,asset}.h`、`map/{map,room,building}.h`、`story/{change,expression,script}.h`、`Framework/CoreGuard.h`、`Kismet/GameplayStatics.h`、`Sound/SoundBase.h`。
+- 被谁依赖：`AForeverFrameworkActor`(`ApplyChange`转发资产/伤害/特效/音效Change、Tick里`FlushPendingDestroy`、生成/预热/存档流程)、`ABuildingElement`(房间盒判断后调`DetachFromRoom`、调`GetCurrentLocation`)、`UI/InventoryWidget`(Pick/Drop交互)和背包/投掷相关代码(`CollectNearby`、`SpawnThrownAsset`)。

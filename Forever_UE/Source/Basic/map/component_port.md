@@ -2,9 +2,9 @@
 
 ## 职责
 
-`PortComponent`(`component_port`)：component域的默认实现之一，港口建筑(`building_port`)里小房间归入的组合。
+`PortComponent`(`component_port`)：港口建筑(`building_port`)里候船厅、售票厅、主厅归入的组件，整栋一个。
 
-Component域的默认实现，无字段、无逻辑的trivial占位。
+无字段、无逻辑的trivial占位，只有`GetId()`/`GetType()`/`GetName()`和命名计数器。
 
 ## 关键设计
 

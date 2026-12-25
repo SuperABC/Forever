@@ -45,7 +45,7 @@ public:
 	ABuildingElement();
 
 	// 由GenerateBuildings()在SpawnActor之后立刻调用一次：绑定Building和framework(材质/网格解析缓存与共享配置都在framework上)，
-	// 建好进出触发盒；外壳(墙/地板/天花板)由Tick在世界生成完后一次性建出来(currentLod初值为Far)。
+	// 烘焙名字快照并登记场景摆件；Init不建外壳/检测盒，外壳由BuildShell建，进出盒随近处LOD生成。
 	void Init(Building* inBuilding, UForeverBuildingFrameworkComponent* inFramework);
 
 	virtual void Tick(float DeltaTime) override;
@@ -108,7 +108,7 @@ private:
 		bool bShown = false;
 	};
 
-	// 一台电梯轿厢的近处LOD表现——只在currentLod==Near时存在，随DeleteAllNearMeshes一起清空。
+	// 一台电梯轿厢的近处LOD表现——只在currentLod==Near时存在，随ClearNearSections一起清空。
 	// 轿厢的状态(所在楼层/行程)在Core的ElevatorCabin里，这里只按它摆放轿厢网格；innerTrigger是跟着轿厢移动的
 	// 轿厢内触发盒，见Core/map/cabin.md。
 	struct FElevatorCabin : FElevatorInteract {
@@ -226,7 +226,7 @@ private:
 		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
 
 	// 墙体/地板/天花板cube不再是这栋楼自己的组件：外壳开局建一次就不再增删，实例排进框架组件里全城合并的ISM
-	// (UForeverBuildingFrameworkComponent::QueueShellCube/QueueShellWall)，见BuildingElement.md。
+	// (UForeverBuildingFrameworkComponent::QueueShellCube/QueueShellBox)，见BuildingElement.md。
 	void AddCubeInstance(float centerX, float centerY, float centerZ,
 		float sizeX, float sizeY, float sizeZ, float rotation, UMaterialInterface* material);
 	void AddBoxInstance(float centerX, float centerY, float centerZ,
@@ -271,7 +271,7 @@ private:
 	// 数量少，不纳入ISM改造)，按floorIndex分组，方便ClearNearSections整栋清空。墙体/
 	// 地板/天花板cube走框架组件合并的外壳ISM，不经过这个数组。
 	TArray<TArray<TObjectPtr<UStaticMeshComponent>>> nearComponentsByFloor;
-	// 电梯轿厢，近处LOD专属，DeleteAllNearMeshes时一并清空。
+	// 电梯轿厢，近处LOD专属，ClearNearSections时一并清空。
 	TArray<FElevatorCabin> cabins;
 	TArray<FElevatorFront> fronts;
 	// 自定义模型(BuildDecorations产出)，近处LOD专属，ClearNearSections时销毁。

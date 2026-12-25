@@ -1,12 +1,15 @@
 # ThrowListButtonWidget
 
 ## 职责
-投掷物选择列表(`UThrowListWidget`)里的一行：一组可投掷物，一个按钮加一行文字"资产id  x数量"。点击时通过C++委托`onSelected(type)`通知列表控件。
+
+投掷物选择列表（`UThrowListWidget`）的一行：一组可投掷物对应一个按钮和一行文字。点击时通过 C++ 委托 `onSelected(type)` 通知列表控件。
 
 ## 关键设计
-- 逻辑在C++，外观在Blueprint子类`WBP_ThrowListButton`：需要名字对得上的`Button`(Button)和`Label`(TextBlock)。
-- 当前激活项的外观由C++处理，不需要蓝图写逻辑：`Setup`里按是否激活把`Button`的底色设成`activeColor`/`inactiveColor`(`EditDefaultsOnly`，在`WBP_ThrowListButton`的类默认值里调)。不要改回`BlueprintImplementableEvent`让蓝图实现：`Button`/`Label`是`protected`成员，蓝图图表里拿不到。
-- 点击回调用原生`DECLARE_DELEGATE_OneParam`而不是动态委托——只有C++的列表控件绑定它，不用暴露给蓝图，也能直接带`type`参数。
+
+- 逻辑在 C++，外观在 Blueprint 子类 `WBP_ThrowListButton`：需要名字对得上的 `Button`（`UButton`）和 `Label`（`UTextBlock`），两者都是 `BindWidget`、`BlueprintReadOnly`。
+- `Setup(type, display, count, active)` 保存 `type`，把 `Label` 设为 `"显示名  x数量"`（`display` 为空时退回 `type`，显示名来自 `Asset::GetDisplayName()`），并按 `active` 用 `activeColor`/`inactiveColor` 设按钮底色；这两个颜色是 `EditDefaultsOnly`，在 `WBP_ThrowListButton` 类默认值里调，不需要蓝图写逻辑。
+- 点击回调用原生 `DECLARE_DELEGATE_OneParam` 而不是动态委托：只有 C++ 的列表控件绑定它，不暴露给蓝图，并直接带 `type`。
 
 ## 依赖关系
-- 被谁依赖：`UThrowListWidget`(`Open`里为每组投掷物创建一行并绑定`onSelected`)。
+
+- 被 `UThrowListWidget::Open` 创建并调用 `Setup`，`onSelected` 绑定到 `UThrowListWidget::Select`。

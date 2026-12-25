@@ -97,7 +97,8 @@ public:
 	void AddDoorEntity(Door* door);
 	const std::vector<Door*>& GetDoorEntities() const;
 
-	// 门牌号，"b3-0001"这种格式(basement前缀+4位序号)，照抄老工程Room::SetNumber。
+	// 门牌号，"楼层前缀+4位补零序号"：地上层前缀是level，地下层是'b'+(-level)，中间没有分隔符
+	// (1楼1号="10001"，地下3楼1号="b30001")。
 	const std::string& GetNumber() const;
 	void SetNumber(int level, int number);
 	// 本层门牌序号(SetNumber的number，即门牌号最后4位)，门牌号不是SetNumber写出的格式时返回-1。

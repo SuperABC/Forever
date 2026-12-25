@@ -36,7 +36,7 @@ accommodation * exp(GetRandom(1000)/1000.0f * 0.4f - 0.2f)`，系数约0.82~1.22
   数组下标一旦分配就终身稳定，`chronology`里排队的死亡/生育事件引用的下标不会因为
   后续操作失效），再从`currentBirth+1`扫到`males[i].birth`逐年填
   `maleBirths[year]=i`——这样`maleBirths[year]`就是"出生年≤year的最后一个男性数组
-  下标"，婚姻匹配靠这个数组按年龄窗口二分区间取随机候选。
+  下标"，婚姻匹配按年龄窗口查两次表得到候选下标区间，再在区间里随机取候选。
 - **年表事件编码**：`chronology[year]`里每条`(eventIdx, LIFE_TYPE)`，
   `eventIdx>=0`表示女性数组下标，`eventIdx<0`表示`-男性数组下标`（真实下标从1开始，
   0留给哨兵，符号编码不会冲突）。

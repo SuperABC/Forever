@@ -95,14 +95,14 @@ public:
 	bool QueryLoopProgress(int32& outLegIndex, float& outLegFraction, bool& outDwelling, float& outDwellFraction) const;
 
 	// 正在行驶时的剩余路径（世界坐标，第一个点是车当前位置，其后是路径上还没走过的点）。
-	// 空闲/停靠中/没有有效路径返回false。"你在去哪"折线（UForeverTrafficFrameworkComponent::StartGuide）用它。
+	// 空闲/停靠中/没有有效路径返回false。交通组件交还Core、存档快照和路线调试用。
 	// 倒车出库阶段：waypoints = 车当前位置、倒车终点、之后的路径点，outReverseFirst=true(第一段是倒车)。
 	bool GetRemainingWaypoints(TArray<FVector>& outWaypoints, bool* outReverseFirst = nullptr) const;
 	bool IsReversing() const { return bReversing; }
 	// 正在开、但被前车/路口(含红灯)挡着要停住。交通组件的脱困计时用它区分"排队等灯"和"真卡住"。
 	bool IsTrafficStopping() const { return state == EState::Driving && bTrafficStoppingNow; }
 
-	// NavigateToNode指令结束时回调(bArrived=false表示规划不到)，在指令已出队、控制器回到Idle之后调用，
+	// NavigateToNode/FollowPath指令结束时回调(bArrived=false表示规划不到)，在指令已出队、控制器回到Idle之后调用，
 	// 所以回调里可以直接PushCommand。LoopNodes不回调。
 	void SetNavigateFinishedCallback(TFunction<void(AVehicleCommandController*, int32, bool)> callback) { navigateFinished = MoveTemp(callback); }
 

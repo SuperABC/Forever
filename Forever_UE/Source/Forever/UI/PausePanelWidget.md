@@ -8,10 +8,10 @@
   类默认值`SettingsWidgetClass`为空时用`/Game/Blueprint/UI/Settings/WBP_Settings`。
 - 由`AForeverPlayerController::InitializeOnce`常驻创建(`pauseWidgetClass`，`AddToViewport(10)`盖在其它常驻Widget上面)，`NativeConstruct`里默认`Collapsed`。
 - 暂停向`UForeverTimeDilationSubsystem`登记(`Pause`)，关闭时撤销，见`Framework/ForeverTimeDilationSubsystem.md`。世界已经被别的系统停住时(`IsPaused`：近处细节冻结、小游戏、地图、死亡结算等)不打开暂停界面。
-- 输入模式切换照抄`UMapWidget`：打开时UI Only+显示鼠标+`SetKeyboardFocus`，关闭时`AForeverPlayerController::RestoreGameInputOf`(Game Only+`SetFocusToGameViewport`，有独占mod界面时回到它)。UI Only下Enhanced Input收不到按键，关闭键要在`NativeOnKeyDown`里自己拦：比对`UForeverKeyBindingSubsystem::GetKey("TogglePause")`(按配置，不写死Tab)，`Esc`固定也能关。
+- 打开时由 `UForeverUISubsystem::PushPanel` 登记为 UIOnly 并暂停世界，关闭时 `RemovePanel`；输入模式、鼠标和焦点由界面栈恢复。`NativeOnKeyDown` 把按键交给 `HandleKeyDown`：只有本面板在栈顶时，`TogglePause`（默认 Tab，可在设置里改）或统一的 `ClosePanel`（默认 Esc）才会触发关闭。
 - 文件对话框关掉后键盘焦点不一定回到界面上，`RefocusSelf`重新抢一次，Tab/Esc才能继续关。
 - 加载成功时`RequestLoad`已经发起`OpenLevel`，关卡连同暂停状态和这个Widget一起销毁，新关卡的`AForeverPlayerController::InitializeOnce`重置输入模式，这里不收尾。
-- 打开前由Controller检查地图/手机/背包/谜题/商店/剧情对话/投掷物列表都没开着(见`AForeverPlayerController::TogglePause`)，避免两个UI Only界面抢焦点。
+- `OpenPanel` 先用 `CanOpen(this, policy)` 申请许可；`policy.bBlockWhenPaused=true`，且默认独占，所以死亡、跳时间、世界已被其他系统暂停或已有别的面板时都拒绝打开。是否可叠在其他界面上由界面栈统一判断，Controller 不再自己比较列表。
 
 ## 蓝图约定
 - `WBP_PausePanel`，父类`UPausePanelWidget`。
@@ -27,7 +27,7 @@
 - 保存前的UE侧状态同步、对话/谜题进行中拒绝保存已经在`UForeverSaveSubsystem::SaveToFile`里做了，见`ForeverSaveSubsystem.md`。
 
 ## 退出游戏按钮
-`ExitButton`（`BindWidgetOptional`）：`HandleExitClicked` 先 `ClosePanel()` 撤销暂停、还原输入模式，再 `OpenLevel("/Game/Levels/Menu.Menu")`。关卡切换会销毁当前世界的所有 Actor，`AForeverFrameworkActor::EndPlay` 同步 delete Core 侧的 map/populace/society/story/industry/traffic/player。没有存档确认，没保存的进度直接丢弃。回菜单后 `AForeverMenuController` 强制 GC 并打一行内存快照，见 `Framework/ForeverMemoryReport.md`。
+`ExitButton`（`BindWidgetOptional`）：`HandleExitClicked` 先 `ClosePanel()` 撤销暂停、还原输入模式，再 `OpenLevel("/Game/Levels/Menu.Menu")`。关卡切换会销毁当前世界的所有 Actor，`AForeverFrameworkActor::EndPlay` 同步 delete Core 侧的 map/populace/story/society/polit/industry/traffic/player 八个域。没有存档确认，没保存的进度直接丢弃。回菜单后 `AForeverMenuController` 强制 GC 并打一行内存快照，见 `Framework/ForeverMemoryReport.md`。
 编辑器手工步骤：`WBP_PausePanel` 里加一个 Button，变量名必须叫 `ExitButton`（文字"退出游戏"）。没加的话不影响编译，只是没有这个按钮。
 
 退出本身是静态函数`ExitToMainMenu(worldContext)`(`UForeverTimeDilationSubsystem`的`Reset`清掉全部暂停/慢放请求+`OpenLevel(Menu)`)，死亡界面的"退出游戏"(`UForeverDeathFrameworkComponent::ExitToMenu`)调的是同一个。命令行带了配置文件启动的进程不回菜单，这里直接退出程序(`UForeverModSubsystem::QuitCommandLineSession`，见`Mod/ForeverModSubsystem.md`"命令行配置文件")。

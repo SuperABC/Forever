@@ -382,7 +382,8 @@ void FileRoadnet::DistributeRoadnet(int width, int height,
 		greens.push_back(std::move(site));
 	}
 
-	// 园区/建筑预设：lot是output.lots下标，rect=[x0,x1,y0,y1]在该lot本地坐标系(见RoadnetMod::PlacementPreset)，id以zone_开头是园区。
+	// 园区/建筑预设：lot是output.lots下标，rect=[x0,x1,y0,y1]在该lot本地坐标系(见RoadnetMod::PlacementPreset)；
+	// 是园区还是建筑由Core的Map::PlacePresets查ZoneFactory::CheckRegistered(id)决定，不看id写法。
 	// 全部在Core(Map::PlacePresets)里落地，这里只搬数据。
 	const JsonValue& presetArray = output["presets"];
 	for (unsigned int i = 0; i < presetArray.size(); i++) {

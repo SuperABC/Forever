@@ -8,15 +8,8 @@
 
 - **"一个本体独占一个mod实例"模型**：`RandomAcreage`/`GetAcreageMin`/`GetAcreageMax`/`GetPower`/`Assign`全是不需要实例的static方法，通过`BuildingFactory::RegisterBuilding`注册；楼层/房间等实例级数据都在非static的`Layout()`里设。
 - **`direction`兜底**：`direction`对显式占位是真实方向，权重CDF/`FillRemainder`落地时是`-1`。住宅/商店/工厂的`Layout()`先从`boundaryRoads`里随机挑一个有真实边界路的方向回写(行人/车辆导航的"outside"端点要靠它找到该连的路，见`building_mod.h`的`Layout()`注释)；之后按`quad`尺寸/长宽比算一个偏好方向，**只有偏好方向在`boundaryRoads`里确实有非空条目时才采用**，否则保留兜底方向。
-- **`GetPower(AREA_TYPE)`限定分区类型**：住宅/商店/工厂分别只在住宅/商业/工业三档分区返回`1.f`，否则会在别的分区和其它类型一起参与`FillRemainder`的权重CDF竞争而混入。没有对应建筑类型的分区(目前办公区，除中心lot被火车站/机场/园区占用外)保持空地，属预期。分区由路网生成，见`roadnet_jing.md`。
-- **火车站/机场的`Layout`依赖`RoadnetMod`之外的约定**：`stationMod`字符串指向`traffic/station_*`里的StationMod。
 
-## 三档密度与办公楼
-
-- `GetPower`只在对应类型和密度的分区返回`1.f`：`AREA_{RESIDENCE,COMMERCE,INDUSTRY,OFFICE}_{HIGH,MIDDLE,LOW}`。
-- **商店(中密度 `CommerceMiddleBuilding`)**(2026-12-07重做，原来用的`preset_common_tshape_*`已删，高密度的兜底小楼也改用这里的双内街)：见下面"三种布局"。面积：`RandomAcreage()=8000+8000*rand`(2026-12-07用户改，原来`4000*(1+rand)^2`)，min 8000、max 16000。
-
-## 三种布局(2026-12-07)
+## 三种布局
 
 用户从示意图里挑的：不带中庭(高密度商场才有中庭)，只有商店和餐厅、没有仓库。模板北=临街面，朝向偏好长边正对的路。
 **楼体**(2026-12-07用户定，原来是占满地块、四周各留2m)：进深方向前后各留地块进深的10%空地(`kMargin`)；地块开间/进深>2(`kMaxAspect`)时楼体开间裁成楼体进深的2倍、居中，否则开间也左右各留10%。两种情况在2:1处正好接上(0.8×开间=2×0.8×进深)。空地铺`gapMaterial`。
@@ -37,7 +30,7 @@
 - **露台**：退台2楼的露台、错位叠盒的露台是corridor元素，临空的边是栏板(整面墙只留下面1.1m)；退台3楼和错位叠盒的露台有行人导航点，能走上去；退台2楼的露台只挨着店的外墙，走不上去。
 - **生成**：14个模板由一次性脚本生成(不在仓库里，备份在`Saved/CommerceMiddleLayoutGen/`：`gen_cm.py`生成、`check_cm.py`在多种楼体尺寸×层数下核对几何/楼板/门/行人连通/导航线穿墙、`sheet.py`出图)；外墙窗、走廊临外的墙、楼板都按几何自动推。标签由`Tools/Internal/Building/tag_layouts.py`打。用户之后在编辑器里手改的话以手改为准，别整套重新生成。
 - **验证**：游戏配置里启用了`building_commerce_middle`(2026-12-07加的)，`small.roadnet`两个种子各7栋，三种布局都出现，route套件0孤立房间。
-- **屋顶房间**(2026-12-16)：三种布局都有，最高的一层换成带上行楼梯的模板，上面再加一层屋面(`preset_commerce_{twinlane,terrace,stack_east,stack_west}_fr`，层高0.4)：四面整面开洞、留约1.1m女儿墙的single(`roof` tag，退化成`room_roof`，component用占位的`component_empty`——用`component_office`会被视频公司当空壳公司认领)，楼梯出口是corridor三面墙加顶的小屋，导航`downstair→小屋门口→房间`接上。`layers`含这一层，电梯只到它下面那层。模板由一次性脚本从标准层推出来，之后以手改的为准。退台、叠盒的楼梯小屋贴着屋面南边，女儿墙在小屋那一段断开。
+- **屋顶房间**：三种布局都有，最高的一层换成带上行楼梯的模板，上面再加一层屋面(`preset_commerce_{twinlane,terrace,stack_east,stack_west}_fr`，层高0.4)：四面整面开洞、留约1.1m女儿墙的single(`roof` tag，退化成`room_roof`，component用占位的`component_empty`——用`component_office`会被视频公司当空壳公司认领)，楼梯出口是corridor三面墙加顶的小屋，导航`downstair→小屋门口→房间`接上。`layers`含这一层，电梯只到它下面那层。模板由一次性脚本从标准层推出来，之后以手改的为准。退台、叠盒的楼梯小屋贴着屋面南边，女儿墙在小屋那一段断开。
 - **露台**(2026-12-16，用户要求做成带桌椅、可晒太阳的)：退台2、3楼和错位叠盒2楼起，伸出来的那块由corridor改成single 0，放`room_terrace`(`terrace` tag，`component_empty`)。退台2楼的露台原来走不到，现在联排西端让出4m宽的通道接过去。退台顶层模板由`fu-`换成`fu+`(能上屋顶)。叠盒里被上面盒子盖住的露台不算露天。
 
 ## 外观
@@ -88,4 +81,4 @@
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/building_mod.h`(`BuildingMod`基类)、`common/utility.h`(`GetRandom`)；用字符串引用`room_*`/`component_*`里各类型的id(Basic层文件间不互相`#include`)。
-- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModBuildings`注册七个类型，依赖表声明所需的component/room/script)；`zone_*.cpp`(`Residence{High,Middle,Low}Zone::Layout()`内部建筑分别引用`building_residence_{high,middle,low}`)；`traffic/station_*`(火车站楼/机场楼的`stationMod`指向`station_train`/`station_air`，依赖表里是站点依赖楼，楼不依赖站点)。
+- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModBuildings`注册，依赖表声明所需的component/room/script)。

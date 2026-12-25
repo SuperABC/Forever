@@ -1,20 +1,22 @@
 # AssetElement.h / AssetElement.cpp
 
 ## 职责
-`AAssetElement`：物品/资产在世界里的可视化表示。由`UForeverAssetFrameworkComponent::SpawnWorldAsset()`在Drop时`SpawnActor(Deferred)`+`Init(asset)`，`DestroyWorldAsset()`(Pick时)销毁；**不持有`Asset`所有权**(`asset`是非owning裸指针，真正所有权在`Room::assets`或某个容器的`contents`里，`EndPlay`置空)。父类是`ASceneElement`(见`SceneElement.md`)。
+`AAssetElement`：物品/资产在世界里的可视化与物理表示，父类`ASceneElement`。由`UForeverAssetFrameworkComponent::SpawnElementFor()`延后生成：`SpawnActorDeferred`之后在`FinishSpawning`前调用`Init(asset)`；也可由`DestroyWorldAsset`销毁实体，或由流式逻辑在玩家走远后销毁/走近再生成。**不持有`Asset`所有权**：`asset`是非owning裸指针，所有权在`Room::assets`或`Player::worldAssets`，`EndPlay`时清空。固定物品的Actor只承担选项触发盒，模型/阻挡在建筑家具ISM里。
 
 ## 关键设计
-- 模型：`AssetMod::assetPath`/`animPath`用`LoadModel`加载(静态网格/骨骼网格/Actor，`Dependence/common/mod.md`"资产路径规则")，空=默认`/Game/Asset/Common/Mesh/Cube.Cube`占位，加载失败回退引擎球体；投掷预览也用这个函数，保证和掉落物同一个模型。缩放不在`Init`里设，由生成方经`SpawnActorDeferred`的Transform传入(物理体在BeginPlay时就按这个缩放创建)。
-- **骨骼网格和Actor的物品(2026-12-20)**：根网格换成一个看不见的Cube，大小=模型包围盒×缩放，只管物理、碰撞和捡起判定；看得见的模型由`ModProp::Place`建好、关掉自己的碰撞和物理，挂在Cube上跟着动，`EndPlay`一起销毁。所以这种物品的Actor原点在包围盒中心，不在模型原点：生成方用`MakeBodyTransform`算缩放，房间布局第一次摆放时再把位置从模型原点换过去，之后存的都是Actor原点。
-- 物理：Movable + `PhysicsActor`碰撞预设 + 模拟物理 + 重力，玩家角色可以直接推动；`SetAngularDamping(3)`防止球体(投掷物)落地后无限滚动，不加线性阻尼以免飞行弧线偏离预览曲线。
-- `Launch(velocity, thrower)`：投掷初速度；`thrower`的碰撞被忽略(起点在投掷者胶囊体附近，否则会被顶开)；开CCD防止小而快的球体穿过薄墙/地面。同时打开物理碰撞通知：扔出去的物品碰到窗就把窗打碎(`OnThrownHit`→`UForeverWindowFrameworkComponent::BreakWindowAt`，一碰就碎、不看速度)。
-
-- **固定物品**(`Asset::IsFixture()`，没有`AssetMod`)：显示和阻挡跟房间家具一起由`ABuildingElement::BuildRoomFurniture`建进ISM(阻挡同样用网格资产自带的简单碰撞，见`FurnitureCollision.md`)，这个Actor只剩弹选项的触发盒：`Init`里走`SetupFixture`——关物理和重力、网格隐藏且`NoCollision`(用不上)。只在玩家进了它所在的房间、而且它有脚本时才生成(`UForeverAssetFrameworkComponent::OnPlayerRoomChanged`)。三轴缩放由生成方写进Transform(`Asset::GetMeshScale3`)。
-- **流式生成**：可移动物品的实体由`UForeverAssetFrameworkComponent`按玩家距离生成/销毁，不只在丢弃时；距离在构造函数里设(父类的`loadDistance`=4000、`unloadDistance`=8000厘米，即40米/80米，水平距离)。固定物品不看这两个值，仍按房间。`BeginPlay`里主动`UpdateOverlaps`一次，玩家已经站在触发盒里时也能立刻弹选项。
-
-## 弹选项的触发盒
-资产有脚本(`asset->GetScript()`非空)才在`Init`建触发盒(普通物品是世界120x120x80cm，随根缩放反算；固定物品个头大，取模型包围盒(`UModAssetSubsystem::GetLocalBounds`)、世界里水平各外扩80cm、上下各外扩20cm；与`AVehicleElement::BuildProximityBox`同一思路；只和Pawn通道重叠，2026-12-19)，玩家的`AForeverCharacter`进入时把`asset->GetOptions()`快照推给MeetOption；`RefreshOptions()`在`add_option/remove_option`后刷新；`SetOptionsAllowed(false)`时进了盒也不弹(物品组件按"玩家是不是在这件物品所在的房间"设置，室外物品总是允许)，切换时玩家正在盒里就立刻显示/撤掉；`EndPlay`撤掉屏幕上的选项(被捡走时引擎不一定补发End)。没有脚本不建盒。Overlap回调只读名字+选项快照(`assetNameOnly`/`cachedOptions`)，不解引用`asset`；只有玩家当前控制的`AForeverCharacter`(人物)进盒才弹选项，开车经过不算。
+- **模型**：`Init`用`LoadModel(assetPath, animPath)`取`FModAsset`(静态网格/骨骼网格/Actor)；`assetPath`为空=默认`/Game/Asset/Common/Mesh/Cube`占位；路径非空但`UModAssetSubsystem::Load`失败时回退引擎球体`/Engine/BasicShapes/Sphere`，保证返回有效模型。投掷预览也调用`LoadModel`，和掉落物用同一模型。缩放不在`Init`里设：由生成方经`SpawnActorDeferred`的Transform传入，物理体在`FinishSpawning`时按最终缩放创建。
+- **骨骼网格和Actor的物品**：`SetupModel`把根网格换成看不见、不投影的Cube(大小=模型包围盒×缩放，只管物理、碰撞和捡起)，看得见的模型由`ModProp::Place`建好、`ModProp::MakeVisualOnly`或关碰撞、`AttachToComponent(mesh, KeepWorldTransform)`挂到Cube上跟着动；`EndPlay`调`visual.Destroy()`。这种物品的Actor原点在包围盒中心而非模型原点：生成方用`MakeBodyTransform`按`GetLocalBounds`算Cube缩放/中心；房间布局第一次摆放时生成方把位置从模型原点换算到Actor原点，写回Core后以后存的都是Actor原点。
+- **物理**：普通物品根网格`Movable`、`PhysicsActor`碰撞预设、`SetSimulatePhysics(true)`、开重力；`SetGenerateOverlapEvents(true)`(被推出房间时靠房间盒EndOverlap转室外)。`SetAngularDamping(3)`防止球体落地后无限滚，不加线性阻尼以免投掷弧线偏离预览。玩家角色可直接推动。
+- **`Launch(velocity, thrower)`**：给物理体初速度；`thrower`非空时`IgnoreActorWhenMoving`，避免起点在投掷者胶囊里被顶开；开CCD防止小而快的物品穿过薄墙/地面；同时`SetNotifyRigidBodyCollision(true)`并登记`OnComponentHit`。`OnThrownHit`调用`UForeverWindowFrameworkComponent::BreakWindowAt(OtherComp, Hit.ImpactPoint, -NormalImpulse)`：一碰到窗就打碎，不看速度；打到其它组件时`BreakWindowAt`不做任何事。
+- **固定物品**(`Asset::IsFixture()`，没有`AssetMod`)：`SetupFixture`关物理/重力、`NoCollision`、关重叠、不投影、隐藏并把根组件设成`Static`。显示和阻挡由`ABuildingElement::GatherFloorFurniture`/`BuildRoomFurniture`/`BuildFurnitureCollision`建进所在房间的家具ISM/组合碰撞体(见`BuildingElement.md`/`FurnitureCollision.md`)；这个Actor用不上网格。它只在玩家进入所在房间且有脚本时才由`UForeverAssetFrameworkComponent::OnPlayerRoomChanged`生成，三轴缩放由`Asset::GetMeshScale3`写进Transform。
+- **流式**：可移动物品的实体由`UForeverAssetFrameworkComponent`按玩家水平距离生成/销毁，不只在丢弃时；距离是`AAssetElement`构造函数写的`loadDistance=4000`、`unloadDistance=8000`cm(40/80m，来自`ASceneElement`字段)。固定物品不按这两个距离，仍按房间。
+- **选项触发盒**：只在`asset->GetScript()`非空时由`Init`里的`BuildProximityBox`建一次，`proximityBox`是`UBoxComponent`：
+  - 普通物品：`SetBoxExtent(FVector(120,120,80)/ActorScale)`，即世界**半尺寸**120×120×80cm(全尺寸240×240×160cm)；Actor原点为中心。
+  - 固定物品：取`UModAssetSubsystem::GetLocalBounds`的包围盒，半尺寸=`bounds.Extent + FVector(80,80,20)/scale`(水平各外扩80cm、上下各20cm，按Actor缩放反算)，相对位置=`bounds.Center`；静态。
+  - 碰撞Profile `Trigger`，先忽略所有通道，只对`ECC_Pawn`重叠。`BeginPlay`里`UpdateOverlaps()`一次，玩家已经在盒内时也能立刻弹选项。
+- `OnOverlapBegin/End`只认玩家当前操控的`AForeverCharacter`(人物)，开车经过不算；用`bPlayerInBox`和`bOptionsAllowed`控制显示。`ShowOptions`通过玩家控制器的`MeetOptionWidget`先`RemoveName(assetNameOnly)`再逐个`AddOption(frameworkActor, cachedOptions[idx], assetNameOnly, idx)`；`HideOptions`调`RemoveName`。`RefreshOptions`在脚本增删选项后重新烘焙`cachedOptions`，若正显示则立即重弹；`SetOptionsAllowed(false)`在玩家仍在盒里时立刻收起，之后进盒不弹。`EndPlay`时若玩家还在盒里主动`HideOptions`(引擎不保证补发End)，再`visual.Destroy()`并清空`asset`。
+- **Overlap回调不读`asset`**：只用`assetNameOnly`和`cachedOptions`快照；`RefreshOptions`/`SetOptionsAllowed`由物品组件在脚本变化或换房间时调用。`asset`指针只在`Init`/`BuildProximityBox`/`BakeOptions`/`RefreshOptions`等游戏线程正常路径里使用。
 
 ## 依赖关系
-- 依赖：`SceneElement.h`(父类)、`Asset`/`AssetMod`(`Source/Dependence/player/asset_mod.h`)、`AForeverPlayerController::GetMeetOptionWidget`、`AForeverFrameworkActor`。
-- 被谁依赖：`UForeverAssetFrameworkComponent`、`UForeverThrowableComponent`(`LoadModel`/`Launch`)。
+- 依赖：`Element/SceneElement.h`(父类)、`Element/ModProp.h`与`Element/ModAssetSubsystem.h`(模型/可视模型)、`Player/ForeverWindowFrameworkComponent`(打碎窗)、`Player/ForeverPlayerController`、`Player/ForeverCharacter`、`UI/MeetOptionWidget`、`AForeverFrameworkActor`、Core `player/asset.h`(Asset/AssetGround)、`UGameplayStatics`、`UBoxComponent`/`UStaticMeshComponent`。
+- 被谁依赖：`UForeverAssetFrameworkComponent`(生成、预热、销毁、Launch、选项实体管理)、`UForeverThrowableComponent`(投掷预览用`LoadModel`)、`ABuildingElement`(房间盒把离开房间的物品转交`UForeverAssetFrameworkComponent`)。

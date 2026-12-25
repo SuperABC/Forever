@@ -120,7 +120,6 @@ public:
 
 	// 市民死亡时调用：构造CitizenDeceaseEvent，匹配主线Script + 死者自己的Scheduler Script
 	// (死亡只销毁UE侧Actor，Core里的Citizen和Scheduler还在)。
-	// 为什么不做通用广播见Source/Forever/Player/ForeverWeaponComponent.md。
 	// @name: 死者姓名字面量
 	// @reason: 死亡原因字面量（玩家用武器击杀时是"player"，武器种类见CitizenDeceaseEvent::weapon）
 	void BroadcastCitizenDecease(const FString& name, const FString& reason);

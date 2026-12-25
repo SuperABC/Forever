@@ -28,7 +28,8 @@
 // 全部Script的运行时状态(script.h)。读档时这一段存在就跳过开局的game_start广播，并恢复
 // 门/市民/车辆上脚本加过的交互选项。
 #define SAVE_SECTION_SCRIPTS "world.scripts"
-// 所有随机流的种子和状态(random.h的RandomRegistry)，读档后接着原序列走。这一段是可选的：旧档没有就按config重新播种。
+// 所有随机流的种子和状态(random.h的RandomRegistry)，读档后接着原序列走。这一段在格式校验中是可选的：
+// 不存在时跳过覆盖，保留按config播种的流。
 #define SAVE_SECTION_RANDOM "world.random"
 // UE侧状态(JSON，由ForeverSaveSubsystem读写)：当前操控的市民/车辆等。
 #define SAVE_SECTION_UE "ue"
@@ -41,8 +42,8 @@ struct SaveSectionVersion {
 };
 const std::vector<SaveSectionVersion>& GetSaveSectionVersions();
 
-// manifest里的一条mod记录：按(jsonKey, modId)记(同一个id可能在不同concept里重名)，args是
-// config.json里的参数字符串，stateVersion是保存时这个mod的GetStateVersion()(没有存活实例时为0)，
+// manifest里的一条mod记录：按(jsonKey, modId)记，jsonKey指明它属于哪个concept/Factory(id本身按约定全局唯一)，
+// args是config.json里的参数字符串，stateVersion是保存时这个mod的GetStateVersion()(没有存活实例时为0)，
 // counter是保存时这个mod类的命名计数器(-1表示没有/不恢复)。
 struct SaveModRecord {
 	std::string conceptKey; // config.json里的"<concept>_mods"
@@ -175,11 +176,11 @@ public:
 	static std::vector<std::string> ValidateModStateVersions(const SaveManifest& manifest);
 
 	// 把每个mod类的命名计数器恢复成存档里的值(临时创建一个实例、SetInstanceCounter、再销毁)。
-	// 必须在读档重建完所有mod实例之后调用。
+	// 读档时在地图按存档恢复之后、其余域重建之前调用，之后新建的mod实例才会接着存档时的编号。
 	static void RestoreInstanceCounters(const SaveManifest& manifest);
 
 	// 新开局用：把所有已启用mod的命名计数器清零(每个id临时创建一个实例、SetInstanceCounter(0)、再销毁)。
-	// mod dll由Registry常驻加载，计数器是dll里的static，不清的话同一进程第二次开局名字会接着上一局往下编。
+	// 正常卸载重载的dll计数器本来为0；因泄漏被Registry留在进程里的dll不重新加载，所以新开局仍要显式清零。
 	// 必须在上一局的mod实例全部销毁之后、这一局创建任何mod实例之前调用；读档不调(读档走RestoreInstanceCounters)。
 	static void ResetInstanceCounters();
 

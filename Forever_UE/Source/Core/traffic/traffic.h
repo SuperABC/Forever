@@ -21,7 +21,7 @@
 #include "common/archive.h"
 
 
-// Traffic：按name索引持有全部当前存在的Vehicle*/Station*/Route*。Init(Map*)的五步顺序和细节见traffic.md。
+// Traffic：按name索引持有全部当前存在的Vehicle*/Station*/Route*。Init(Map*)的六步顺序和细节见traffic.md。
 // 注意：这个类和UForeverTrafficFrameworkComponent（UE层Traffic域组件，上下车的Possess
 // 切换逻辑在那边，见ForeverTrafficFrameworkComponent.md）不是一回事，Traffic不知道UE
 // Actor/Controller的存在，两者没有互相持有关系。

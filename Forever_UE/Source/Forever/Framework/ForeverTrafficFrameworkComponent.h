@@ -97,7 +97,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traffic|Line")
 	float linePhysicsExitDistance = 16000.f;
 
-	// 这辆车当前在场景里的Actor(停着/私家车；线路车没有交互选项，不在这张表里)，找不到返回nullptr。
+	// 这辆车当前在 activeVehicles 里的 Actor(生成着的私家车、物理段线路车)，找不到返回nullptr。
 	AVehicleElement* FindVehicleElement(const FString& vehicleName) const;
 	// 这辆车现在的停车替身(见ParkedVehicleProxy.md)，没有返回nullptr。
 	AParkedVehicleProxy* FindParkedProxy(const FString& vehicleName) const;
@@ -193,8 +193,9 @@ public:
 	double GetTrafficClock() const { return trafficClock; }
 
 	// ---- 脚本驱动的车辆导航（vehicle_navigate change / vehicle_arrive 事件） ----
-	// 请求入队，TickComponent里每帧最多处理maxVehicleSpawnsPerFrame个（必要时生成车辆Actor）。
-	// destination：房间地址，或"random"=随机一个有车行节点的地下室房间。
+	// 请求入队，由TickComponent里的ProcessPendingNavigations按毫秒预算处理：每帧至少1个，之后用完8ms就停，
+	// 每帧最多64个（必要时在这里生成车辆Actor）。
+	// destination：房间地址，或"random"=随机一个有空闲车位、车位节点在车行图里且从当前位置沿车行图可达的房间（地下室优先）。
 	void NavigateVehicle(const FString& vehicleName, const FString& destination);
 	// 开到调用方已经预订好的车位(市民开车通勤用)：不再自己挑车位/不取消预订；任何一步失败(找不到车/玩家在开/
 	// 车位节点不在车行图/规划失败)都会产生bArrived=false的结果，保证OnVehicleNavigationFinished一定被调用。
@@ -393,7 +394,8 @@ private:
 	TMap<TObjectPtr<UClass>, FParkedVehicleLook> proxyLooks;
 
 	// ---- 停车替身(见ParkedVehicleProxy.md) ----
-	// 这辆车现在能不能用替身：停在车位上(Parked)、没在开、没在跑线路/测试运行、没有导航目标、不是飞机和船。
+	// 这辆车现在能不能用替身：停在车位上(Parked)、没在开、没在跑线路/测试运行、没有脚本导航目标、没有AI司机，
+	// 并且蓝图默认值 bRoadVehicle 开着（替身只给路网载具用，飞机/船/直升机/潜水艇不用）。
 	bool CanUseParkedProxy(const FCarEntry& entry) const;
 	const FParkedVehicleLook* GetProxyLook(UClass* vehicleClass, const FVector& nearLocation);
 	// 生成替身(从没停稳过的按车位往下打射线贴地)。bFadeIn=流式进入时渐显；真车换替身时直接显示。

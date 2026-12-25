@@ -1,30 +1,21 @@
-# ForeverLampFrameworkComponent.h / ForeverLampFrameworkComponent.cpp
+# ForeverLampFrameworkComponent.h / .cpp
 
 ## 职责
 
-全图路灯的生成与驱动：`GenerateLamps(map)`把Core(`Map::GetLamps()`)里的每盏灯生成成一个`ALampElement`蓝图Actor；
-`UpdateLamps(time, latitude, darkWeather, deltaTime)`每帧按游戏时间和天气开关灯，并按玩家相机距离切换每盏灯的近/远。
+全图路灯的生成与驱动：`GenerateLamps(map)`把Core(`Map::GetLamps()`)里的每盏灯生成成一个`ALampElement`蓝图Actor，并把灯杆网格收进全城共享的ISM；`UpdateLamps(time, latitude, darkWeather, deltaTime)`按游戏时间、日期和天气计算全城灯亮度，按玩家相机距离切换每盏灯的近/远。灯头、灯具模型、光斑Decal、真实光源参数在灯蓝图及其`ALampElement`基类上。
 
 ## 关键设计
 
-- **灯Actor + 全城共享灯杆ISM**：每盏灯仍是一个`ALampElement`蓝图Actor(光源、光斑Decal、近/远切换都在Actor上)，但灯杆网格不再由Actor渲染：
-  `RegisterLampMesh`读灯Actor蓝图里的静态网格组件，把它的世界变换排进全城共享的`UInstancedStaticMeshComponent`(每种"灯蓝图类+网格组件名"一个，存在`meshParts`)，并隐藏Actor自己的网格组件、关掉它的碰撞(碰撞用ISM默认值，只关了重叠事件)。
-  `GenerateLamps`期间只攒进`pending`，结束时`CommitLampInstances`一次性`AddInstances`；运行时`AddLamp`直接`AddInstance`。多种路灯只要是不同的灯蓝图，就各自得到自己的ISM。
-  蓝图类按路径各`LoadClass`一次并缓存(`classByPath`)，加载失败只打一次Warning并跳过这些灯。位置`(x*1000, y*1000, SampleHeight*1000)`，yaw由弧度转度，`AlwaysSpawn`。必须在地形网格生成之后调用(用`SampleHeight`)。
-- **每种灯的ISM参数来自基类**：建ISM时读灯Actor的`ALampElement::meshSettings`(`FLampMeshSettings`，见`LampElement.md`)：灯头发光槽/参数名/亮灭值、逐实例剔除距离、是否投影、是否有碰撞。组件自己不再有这些全局参数，同一种灯的所有实例共用。
-- **灯头发光**：原先在灯蓝图BeginPlay里对StaticMesh建动态材质、SetBrightness事件里把`EmissiveStrength`设成亮度×100。ISM里实例共用材质，所以改由框架做：每个ISM的灯头槽(`emissiveMaterialSlot`)建一个共享动态材质，昼夜变化时`ApplyEmissive`把参数写成`Lerp(off, on, 亮度)`。蓝图里那两处现在是多余的(不影响结果)，可以删。
-  灯材质要支持ISM：路灯现在是自制的蓝图`/Game/Asset/Roadnet/Lamp/BP_StreetLamp`(网格`SM_Lamp_Street`，单臂路灯，高8.4米，灯臂朝+X；`Tools/Internal/Props/make_lamp_actor.py`生成)，灯头发光槽`StreetLampGlow`用材质`M_LampGlow`(参数`EmissiveStrength`)，远处光斑贴花材质`/Game/Asset/Roadnet/Lamp/M_LampDecal`；这些材质都开了`Used with Instanced Static Meshes`+Nanite。
-- **开关灯规则**：天黑为亮(1)，否则灭(0)。天黑=夜里，或者白天但天很暗(`darkWeather`，云量到0.75以上，由`UForeverWeatherFrameworkComponent::IsDarkWeather`判断、FrameworkActor传进来，2026-12-23)。夜里指日落前20分钟到日出后20分钟，随纬度和季节变(`Core/common/daylight.md`，2026-12-20之前写死17点到7点)。`GetBrightness()`对外给出当前亮度(还没推过时是0)，载具车灯(`AVehicleElement::UpdateLights`，经`AForeverFrameworkActor::GetLampFramework()`)按它开关，和路灯同一个时间段。
-  只在目标亮度变化时遍历推送(`ApplyBrightness`)；`GenerateLamps`后`currentBrightness`重置为-1，保证新生成的灯下一帧同步。
-  运行中新增的灯(`AddLamp`)立即同步当前亮度。
-- **灯杆距离剔除**：灯杆ISM用逐实例剔除(`SetCullDistances(0, meshSettings.cullDistance)`，≤0不剔除)，**默认0=不剔除**：灯杆网格开Nanite(2026-11-18用户决定)，Nanite不认最大绘制距离，也不产生传统绘制调用。网格若改回非Nanite，才需要把它设成正数(如100000cm=1km)。背景：按场景图元统计(临时调试命令，已删)实测改ISM前灯杆是21290个独立组件、4.2万个材质段，是空中Draws过万的主要来源。
-- **近/远切换**：每`updateInterval`(0.2秒)用玩家相机位置(`PlayerCameraManager::GetCameraLocation`，第一人称/载具都以玩家看到的位置为准)遍历全部灯：
-  远处的灯距离<`nearDistance`(40m)调`SwitchNear()`，近处的灯距离>`farDistance`(50m)调`SwitchFar()`，两者之差是滞回，避免在边界反复切换。
-  状态就是灯自己的`IsNear()`，组件不另存缓存。新生成的灯默认远。真实光源/Decal的取舍在`ALampElement::RefreshLampEffects`里，见`LampElement.md`。
-- **运行时`AddLamp`/`RemoveLamp`**仿`UForeverVegetationFrameworkComponent::AddTree/RemoveTree`，暂无调用方。
-- 目前全部灯Actor在生成阶段一次性生成，没有按距离流式生成/销毁Actor(近/远只切换光源和Decal)。`RemoveLamp`不真删ISM实例(删除会重排其它实例的下标)，而是缩成0藏起来，下标不复用。
+- **灯Actor + 全城共享灯杆ISM**：每盏灯仍是一个`ALampElement`蓝图Actor(真实光源、光斑Decal、近/远状态都在Actor上)，但它的静态网格组件不再自己渲染。`RegisterLampMesh`遍历Actor上的所有`UStaticMeshComponent`(跳过ISM)，按“灯蓝图类路径#组件名”查/建`FLampMeshPart`(`meshParts`)，把网格组件的世界变换排进全城共享的`UInstancedStaticMeshComponent`，再隐藏Actor自己的网格组件并关掉其碰撞。ISM的碰撞按这种灯的`FLampMeshSettings::hasCollision`决定。同一个蓝图里有多个静态网格组件时各得一个ISM；不同类型的路灯因蓝图类不同也各得各的ISM。
+- **蓝图加载**：`GetOrLoadClass(blueprintPath)`调用`UModAssetSubsystem::LoadClassOf(..., ALampElement::StaticClass())`；加载失败只打一次Warning并跳过该路径的所有灯。`GenerateLamps`先按Core的`Lamps::GetBlueprintPaths()`建索引表，再逐灯`SpawnLamp`：位置`(x*1000, y*1000, Map::SampleHeight(x,y)*1000)`，yaw弧度转度，`AlwaysSpawn`。所以必须在地形网格能采样高度之后调用。
+- **生成期间批量添加**：`GenerateLamps`里`RegisterLampMesh(..., batch=true)`只把变换攒进`FLampMeshPart::pending`，生成结束由`CommitLampInstances`对每个ISM一次`AddInstances`并记一条日志。`AddLamp`的`batch=false`立即`AddInstance`。初始灯id沿用Core的`lamp.id`，`nextLampId`取最大值+1。`RemoveLamp`销毁Actor并把对应ISM实例缩成0藏起来，不真删实例(删除会重排其它实例下标)，实例下标不复用。`AddLamp`/`RemoveLamp`目前没有运行时调用方。
+- **每种灯的ISM参数来自`ALampElement::meshSettings`**：第一次遇到某蓝图的某个网格组件时读`FLampMeshSettings`：发光材质槽与参数名、亮/灭强度、逐实例剔除距离、是否投影、是否有碰撞。同一蓝图类的所有路灯共用这些设置及一个共享发光MID；它们在`GenerateLamps`里第一次建ISM时按当时`currentBrightness`(初始-1，clamp成0即灭)初始化参数。`ApplyEmissive`只在全城亮度目标变化时写每个共享MID的值`Lerp(emissiveStrengthOff, emissiveStrengthOn, brightness)`，不逐灯改材质。材质必须支持ISM/Nanite，现有默认路灯资产是`/Game/Asset/Roadnet/Lamp/BP_StreetLamp`，灯杆网格`SM_Lamp_Street`、灯头槽`StreetLampGlow`、`M_LampGlow`，远光斑材质`M_LampDecal`，生成/更新脚本见`Tools/Internal/Props/make_lamp_actor.py`。
+- **开关灯规则**：`target = darkWeather || Daylight::Compute(gameTime, latitude).IsNight(Daylight::HourOf(gameTime)) ? 1 : 0`。夜里(L0/夜定义见`Core/common/daylight.md`，含日落前/日出后的过渡窗口)和白天但天气足够暗(`darkWeather`，由`UForeverWeatherFrameworkComponent::IsDarkWeather`判定)都亮。`currentBrightness`只在目标变化时更新；`ApplyEmissive(target)`写ISM发光材质，再遍历`lampActors`调`ALampElement::ApplyBrightness(target)`更新真实光源/Decal。`GenerateLamps`后把`currentBrightness=-1`，保证下一帧重新同步。`GetBrightness()`返回`max(currentBrightness,0)`，载具车灯经`AForeverFrameworkActor::GetLampFramework()`读它，和路灯同一时间段。
+- **灯杆距离剔除**：建ISM时只有`meshSettings.cullDistance>0`才`SetCullDistances(0,RoundToInt(cullDistance))`。默认0：灯杆网格开Nanite，Nanite不认图元最大绘制距离，设正值对Nanite无效；网格非Nanite时才需要设置。该字段和其它`meshSettings`都在灯蓝图的Class Defaults里，不是组件的全局参数。
+- **近/远切换**：每`updateInterval`(默认0.2秒)用`PlayerCameraManager::GetCameraLocation`(第一人称、载具、第三人称都以玩家相机看到的位置为准)遍历`lampActors`，用距离平方比较：远的灯距离<`nearDistance`(默认4000cm=40m)调`SwitchNear()`，近处的灯距离>`farDistance`(默认5000cm=50m)调`SwitchFar()`，两者之间是滞回。状态就是灯Actor自己的`IsNear()`，组件不另存一份。新生成的灯默认远。真实光源和Decal的取舍见`LampElement.md`。
+- 组件构造函数关闭Tick(`bCanEverTick=false`)，由`AForeverFrameworkActor::Tick`在地形/天气更新之后调用`UpdateLamps`；`GenerateLamps`由“生成路灯模型”阶段调用。`EndPlay`不逐灯清理，Actor随关卡销毁。
 
 ## 依赖关系
 
-- 依赖：`Element/LampElement`、Core `Map`/`Lamps`、`Time`。
-- 被谁依赖：`Framework/ForeverFrameworkActor`(生成阶段`生成路灯模型`、`Tick`里`UpdateLamps`)。
+- 依赖：`Element/LampElement.h`、`Mod/ModAssetSubsystem`、Core `map/map.h`(`Map::GetLamps`/`SampleHeight`)、`common/daylight.h`、`common/utility.h`(`Time`)、`UMaterialInstanceDynamic`、`UInstancedStaticMeshComponent`、`APlayerCameraManager`/`UGameplayStatics`。
+- 被谁依赖：`AForeverFrameworkActor`(生成阶段“生成路灯模型”、Tick里调`UpdateLamps`，车灯通过`GetBrightness()`获取当前亮度)。

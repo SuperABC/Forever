@@ -2,9 +2,9 @@
 
 ## 职责
 
-`OfficeComponent`(`component_office`)：component域的默认实现之一。
+`OfficeComponent`(`component_office`)：办公楼的组件，高/中密度每层一个(componentId=层号)、低密度整栋一个。
 
-Component域的默认实现，无字段、无逻辑的trivial占位。：
+无字段、无逻辑的trivial占位，只有`GetId()`/`GetType()`/`GetName()`和命名计数器。
 
 ## 关键设计
 
@@ -15,4 +15,4 @@ Component域的默认实现，无字段、无逻辑的trivial占位。：
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/component_mod.h`(`ComponentMod`基类)。
-- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册五个类型)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。
+- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册全部 component)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。

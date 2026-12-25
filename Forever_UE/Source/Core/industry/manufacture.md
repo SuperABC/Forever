@@ -12,8 +12,8 @@
 
 ### 批次化的配方展开+副产物抵消（`ComputeRecipe()`，构造时跑一次）
 
-语义是"批次配方+整数批次"：一批最少产`batchSize`份，当天产几批必须是整数。mod里配置的`targets`是
-product type→每天批数。
+语义是"批次配方+整数批次"：每批产出`batchSize`份（`float`，可为小数），当天产出=批数×`batchSize`，批数必须是整数。
+`batchSize<=0`的配方工坊跳过。mod里配置的`targets`是product type→每天批数（整数）。
 
 1. **估算副产物**（`estimatedByproducts`）：假设每个配置的target原样满批达成，累加副产品量。只用来判断
    "副产物够覆盖几整批"，不是最终`byproducts`——否则会把"被别的target副产物覆盖、根本没独立生产"的那部分批次
@@ -25,7 +25,7 @@ product type→每天批数。
 4. **递归展开原料**：原料本身也是本工坊的target就继续展开（自产自用），否则算外部原料，按绝对量累加。
 5. **副产物再抵消外部原料**：绝对量直接相减（原料需求是连续的，不需要整数化）。得到`ingredients`。
 
-随后设置容量：`inputCache`=净外部原料总量，`outputCache`=净活跃批次产出+全部副产品总量（按满负荷），再都乘当天产能的最大倍数`MaxRandomExponential(outputFluctuation)`（封顶3约3.16，2026-12-15）：原料备得齐最好的一天，产出仓装得下。
+随后设置容量：`inputCache`=净外部原料总量，`outputCache`=净活跃批次产出+全部副产品总量（按满负荷），再都乘当天产能的最大倍数`MaxRandomExponential(outputFluctuation)`（Core把mod填的`outputFluctuation`夹到[1,10]，`<=1`或非有限值按1不波动；Basic的工坊填3，封顶约3.16）：原料备得齐最好的一天，产出仓装得下。
 `inputCache`设为只能放（需求方），精确product需求=各原料占单日总量的比例；`outputCache`只能取（供给方）。
 物流完全靠这两个cache的权限与需求驱动（见`industry.md`）。`mod->targets`为空时两个cache容量为0。
 

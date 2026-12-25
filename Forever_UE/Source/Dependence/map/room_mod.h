@@ -35,7 +35,7 @@ public:
 	virtual const char* GetType() const = 0;
 	virtual const char* GetName() = 0;
 	// 给玩家看的名字(界面、短信、事件的$$local字段里显示用)。GetType是mod id、GetName是每个实例唯一的实例名，都不适合直接给玩家看。
-	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
+	// 默认退回GetName()，要显示的mod自己重写。目前Core读它的有Party(党名)、Vehicle/Asset(对话历史来源名、事件字段、投掷物列表)和App(手机桌面图标名)。
 	virtual const char* GetDisplay() { return GetName(); }
 
 	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
@@ -95,7 +95,8 @@ public:
 	virtual void SetInstanceCounter(int) {}
 
 	// ---- 灯 ----
-	// 这个房间里的灯(Layout里用AddFurniture摆的、蓝图继承ALampElement的)和窗户该多亮，0~1。Core每隔几十帧问一次。
+	// 这个房间里的灯(Layout里用AddFurniture摆的、蓝图继承ALampElement的)和窗户该多亮，0~1。
+	// Core每帧调一次RoomLights::Update：玩家所在(和刚离开)的房间每次都问，其余房间每帧轮一批(每帧500间，第一次全部算完)。
 	// 默认天黑且有人就亮；想常亮、按自己的时间亮就重写。不要在里面用随机数、不要改自己的状态。
 	virtual float GetLightBrightness(const RoomLightInfo& info) const { return info.night && (info.citizens > 0 || info.player) ? 1.f : 0.f; }
 };

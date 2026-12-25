@@ -1,15 +1,34 @@
 # InventoryTransfer
 
-背包拖拽的搬运逻辑（不含控件）。`InventoryTransfer::Transfer(player, assetFramework, pawnLocation, source, dest, all, error)` 在**松手之后**才被调用，之前拖拽过程不做任何判断。
+背包拖拽的搬运逻辑（不含控件）。`InventoryTransfer::Transfer(player, assetFramework, pawnLocation, source, dest, all, error)` 只在松手之后调用；拖拽过程中不校验，也不修改 Core 状态。
 
-- 区域 `EInvZone`：左右肩、左右手、后背、容器列表、房间列表、附近列表；`FInvSource` 只记物品名和所在容器名，`FInvDest` 只记目标容器名。`Transfer` 在松手时 `ResolveSource` 重新找活资产并校验数量和位置；找不到/数量<=0/已移走就失败，不访问旧指针。`FindLiveAsset` 还会跳过数量为0、等待帧末清理的资产。
-- 目标规则：肩=武器且空；手=`mobility==Object`且空；后背=`mobility==Object`+`GetBackpack()`且空；容器=存在，且不能把容器放进自己或后代（防环）、体积够（`AddContent`）；房间=`GetCurrentRoom()!=nullptr`；附近恒可。同区域内拖拽是无操作。**肩膀已有武器时不报"已有物品"，改为互换**（见下）。
-- 数量：`all`=整个堆叠，否则只 1 个。目标里有同 type 的非容器物品 → 合并（数量累加，被并入实例销毁）；否则 n<count 时 `Player::SplitAsset` 拆成新实例（名字由 mod 保证唯一）。
-- 失败回滚：整体搬运放不进去就放回原位；拆分放不进去就把数量加回并销毁拆出的实例。
-- 世界表现：从房间根/附近根摘出 → `DestroyWorldAsset`；放入房间根/附近根 → `SpawnWorldAsset`（位置=玩家）。进入子容器里的物品没有 Actor。
+## 区域和寻址
 
-## get_asset/lose_asset事件
-`Transfer`在地面区(Room/Nearby)→身上区(肩/手/背/容器)时发`get_asset`(规则失败/放不下也发fail)，身上区→地面区成功时发`lose_asset`，同类区之间不发；事件发给资产自己的脚本(sender传空)。
+`EInvZone` 分肩、手、后背、容器列表、房间列表、附近列表。`FInvSource`/`FInvDest` 只保存区域和资产名/容器名，不保存 `Asset*`。源在松手时按名字和原位置重新解析（槽位、容器内容、当前房间根或其中的子容器、`worldAssets`）；已消失、数量为 0 或已离开原位置就失败。目标容器也重新解析，必须仍是活着的容器。进入子容器后，`parentName`/`containerName` 记录该容器。
+
+## 目标规则
+
+- 肩：只能放武器，且只能有一个。槽位已有另一件武器时两件互换，见下；已有非武器则拒绝。
+- 手：`mobility == Object` 且只能放 1 件；已有物品则拒绝。
+- 后背：`mobility == Object` 且有 `GetBackpack()`，只能放 1 件；已有物品则拒绝。
+- 容器：目标仍是活容器；不能把容器放进它自己或它的后代（防环）；容量由 `AddContent`（或合并时的剩余空间检查）决定。
+- 房间：放当前房间根，或进入的房间子容器；不在房间且目标是根时拒绝。
+- 附近：放 `Player::worldAssets` 根，或进入的子容器。
+- 槽位目标已被占用时拒绝。固定物品（`Asset::IsFixture()`）在任何移动前直接拒绝，不能拿、不能收进容器。
+- 同区域拖到同一位置是无操作，返回 false 且 `OutError` 为空。
+
+## 数量、合并和回滚
+
+`all=true` 移动整个堆叠，否则只移 1 个。堆叠大于 1 且只移 1 个时用 `Player::SplitAsset` 拆出一个新实例，名称由资产 mod 保证唯一。手只收数量为 1 的物品，在移动前单独检查。
+
+目标里已有同 type、非容器、非固定物品时合并到该堆叠：数量累加到目标；移整个堆叠时源实例被销毁，移部分时只减源堆叠的数量。容器内合并会先检查 `asset->GetSize() * amount` 是否超过容器剩余空间。合并和拆堆叠不会搬运或核验单件实例状态（脚本变量、弹匣余量等），也不检查源和目标的实例状态是否相同。
+
+不合并时先拆分（如有），再从源位置摘下并放入目标；整个移动放不进去就放回源位置，拆分件放不进去就把数量加回源堆叠并销毁拆分件。成功后按源/目标是否在房间根或附近根维护世界 Actor：离开根时 `DestroyWorldAsset`，放进根时 `SpawnWorldAsset`（位置取玩家位置）；子容器里的物品没有独立 Actor。
 
 ## 肩膀武器互换
-把武器拖到已有武器的肩膀上（左右肩同理，也包括左右肩之间互拖）：`SwapShoulderWeapon` 把肩上原来的武器放到新武器**原来所在的位置**（同一个槽位/容器/房间/附近），新武器背到肩上。两件武器都必须是单个（count==1）。流程：摘下新武器→摘下肩上武器→按普通目标规则校验肩上武器能放到原位置（例如原位置是后背就放不下，是手则要 mobility==Object）→各自放好；任一步失败整体回滚，提示原因。世界表现（原位置是房间根/附近根时生成肩上武器的 Actor、销毁新武器的 Actor）和 get/lose_asset 事件沿用普通搬运。肩上武器被换掉后，`ForeverWeaponVisualComponent` 会自动重新 `ActivateShoulderWeapon`。
+
+把武器拖到已有武器的肩膀上（包括左右肩之间互拖）时走 `SwapShoulderWeapon`：两件武器的 `count` 都必须为 1；先摘下新武器和肩上武器，再按普通目标规则校验肩上武器能放到新武器原来的位置（槽位、容器、房间根/子容器或附近根），两件各自放好。任一步失败整体回滚，返回失败原因。成功后同样维护世界 Actor，并为两次移动分别发送资产事件。
+
+## `get_asset`/`lose_asset` 事件
+
+`Transfer` 从地面区（`Room`/`Nearby` 根或子容器）移到身上区（肩/手/背/容器）时发 `get_asset`，规则失败也发 `fail`；从身上区移到地面区成功时发 `lose_asset`，同一类区域之间不发。事件发给资产自己的脚本（`sender` 传空）；容器会连同里面的物品逐个发事件。`NotifyAssetEvent` 先把整棵树摊平成快照再发，事件处理可以改动容器。

@@ -38,11 +38,10 @@ DailyPlan`留空，不产出任何调度节点，和`EmptyJob::DailyPlan`同一�
 写法补齐`PowerFunc`/`GetPower`，`Populace::AssignSchedulers()`的CDF算法和
 `Society::Init`是同一套写法，见`populace.md`。
 
-`SchedulerBasic::GetPower()`返回`1.f`，`EmptyScheduler::GetPower()`返回`0.f`
-（和`EmptyOrganization::GetPower()`同一个"占位类型权重为0，永远不会被随机选中，
-除非它是唯一注册的类型"约定）——当前`config.json`的`"scheduler_mods"`只启用了
-这两个类型时，`AssignSchedulers()`实际上总是选中`scheduler_basic`，这是预期
-行为，不是bug。
+`SchedulerBasic::GetPower()`返回`1.f`。`PickSchedulerId`把`GetPower`夹到[0,1]后建CDF；
+全部类型的权重都是0时退化成均匀随机（并先排除声明了保底人数的类型）。当前
+`config.json`的`"scheduler_mods"`启用`scheduler_basic`和`scheduler_sample`，两者的
+`GetPower()`都是`1.f`，所以剩下的人约各分到一半。
 
 ### 保底人数（2026-12-16）
 
@@ -56,14 +55,14 @@ Core的随机数先抽好再问，所以mod改不改都不影响随机流。接�
 
 ### Script配置：和`JobMod`/`OrganizationMod`同一个模式
 
-`SchedulerMod`新增`scriptModName`/`milestoneNames`两个普通成员字段（默认都
-为空），具体子类在自己的构造函数里直接赋值，`Scheduler`的构造函数据此建
-`Script`+`ReadMilestones`，和`Job::Job`/`Organization::Organization`逐字照抄，
-见`job.md`"Script配置"一节。`SchedulerBasic`不指定`scriptModName`，只配了`
-milestoneNames = { "schedule_empty" };`——`Resource/Story/schedule_empty.script`
+`SchedulerMod`有`scriptModName`/`milestoneNames`两个普通成员字段（默认都
+为空），具体子类在`SetProperty()`里填，`Scheduler`的构造函数先调`mod->SetProperty()`，
+再据此用`MakeScript`建`Script`，和`Job`/`Organization`同一套模式，
+见`job.md`"Script配置"一节。`SchedulerBasic::SetProperty()`不指定`scriptModName`，设
+`milestoneNames = { "schedule_empty", "citizen_common" }`——`Resource/Story/schedule_empty.script`
 是一个空的`{"milestones": []}`，纯粹是为了让"Mod指定Script类和script脚本文件"
 这条约定在Scheduler这个concept上也有一个可以指向的真实文件，不代表要跑通任何
-milestone内容。`script->SetValue("name", ...)`填的是`citizen->GetName()`（不是
+milestone内容；`citizen_common`见下节。`script->SetValue("name", ...)`填的是`citizen->GetName()`（不是
 `mod->GetName()`）——`Scheduler`从构造起就唯一绑定一个citizen，直接用citizen自己
 的名字给`$self.name`更贴切，和`Job`用`mod->GetName()`（因为一个Job类型可能有多个
 实例，需要mod自己的计数器区分）语义不同。
@@ -92,7 +91,7 @@ milestone内容。`script->SetValue("name", ...)`填的是`citizen->GetName()`�
   `Populace::Tick`（驱动调度）。
 
 ## 公共脚本 citizen_common（2026-11-19）
-`Resource/Story/citizen_common.script`是所有市民共用的基础事件响应(里程碑名`common_`前缀，避免同名覆盖)：`common_injured`(逃离攻击者)、`common_flee_start`(记要回到的房间)、`common_flee_end`(导航回去)、`common_decease`(清状态)。
+`Resource/Story/citizen_common.script`是所有市民共用的基础事件响应(里程碑名`common_`前缀，避免同名覆盖)：`common_injured`(逃离攻击者)、`common_flee_start`(记要回到的房间)、`common_flee_end`(导航回去)、`common_decease`(清状态)、`common_meeting_start/end`(党代会去/回会议室，见`polit.md`)、`common_grant_car`(game_start给成年市民50%概率发一辆car)。
 Scheduler mod在`SetProperty`里把`"citizen_common"`加进`milestoneNames`即可(`SchedulerBasic`已加)，自己独立的逻辑照常写在自己的脚本里。
 
 ## 基础属性（2026-12-22）

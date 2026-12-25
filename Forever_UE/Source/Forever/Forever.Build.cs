@@ -46,7 +46,7 @@ public class Forever : ModuleRules
 		PrivateDependencyModuleNames.Add("VorbisAudioDecoder");
 		// dr_libs：引擎自带的MP3逐帧解码(FMP3Decoder，WITH_DR_LIBS_MP3)，音乐/语音的.mp3文件用，见Player/ForeverAudioDecode.md。
 		PrivateDependencyModuleNames.Add("dr_libs");
-		// AudioExtensions：UForeverPcmSoundWave继承USoundWaveProcedural，虚表里有IAudioProxyDataFactory::CreateNewProxyData。
+		// AudioExtensions：UForeverStreamSoundWave继承USoundWaveProcedural，虚表里有IAudioProxyDataFactory::CreateNewProxyData。
 		PrivateDependencyModuleNames.Add("AudioExtensions");
 
 		// MeshDescription/StaticMeshDescription：雨雪粒子的网格是开局时用FMeshDescription现拼的静态网格，见Framework/ForeverWeatherFrameworkComponent.md。

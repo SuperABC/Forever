@@ -31,8 +31,8 @@ struct LeaderNotice {
 	std::string partyName;           // 给玩家看的党名(Party::GetDisplayName)
 	Citizen* citizen = nullptr;      // 当选/卸任的人
 	bool elected = true;             // true=当选，false=卸任
-	std::string reason;              // 卸任原因：replaced(被换下)/dead/departed；当选为空
-	Citizen* other = nullptr;        // 当选时=前任(可空)，卸任时=继任(dead/departed时为空)
+	std::string reason;              // 卸任原因：replaced(被换下)/dead/departed/removed；当选为空
+	Citizen* other = nullptr;        // 当选时=前任(可空)，卸任时=继任(dead/departed/removed时为空)
 };
 
 // 最近一次选举的结果(测试/日志用)。
@@ -72,7 +72,7 @@ public:
 	// 取走并清空待发的党首当选/卸任通知。
 	std::vector<LeaderNotice> ConsumeLeaderNotices();
 
-	// 月末选举：全体在城成年人投票，胜者成为执政党并调整政策基础值。Step在月份变化时调用，测试也可直接调。
+	// 月初选举(Step发现进入新月份时)：全体在城成年人投票，胜者成为执政党并调整政策基础值。测试也可直接调。
 	void HoldElection(const Time& now);
 
 	GovernmentPolicy& GetPolicy() { return policy; }

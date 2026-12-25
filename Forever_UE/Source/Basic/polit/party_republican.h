@@ -5,7 +5,7 @@
 #include <string>
 
 
-// 共和党：主张提高税收和福利、收紧移民，穷人更倾向它，设计见party_republican.md。
+// 共和党：较高的税和福利、较低的移民目标比例(1.2)，设计见party_republican.md。
 class RepublicanParty : public PartyMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("party")

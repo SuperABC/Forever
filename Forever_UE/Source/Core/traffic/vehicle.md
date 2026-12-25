@@ -11,7 +11,7 @@
 
 主要字段：
 
-- `name`：`Traffic`按这个索引，也是UE侧`Traffic::DestroyVehicle(name)`的key。
+- `name`：`Traffic`按这个索引；线路、站点和存档引用车辆也用它，全局唯一。
 - `GetDisplayName()`(2026-12-13)：给玩家看的名字，取`VehicleMod::GetDisplay()`(写法同`Asset::GetDisplayName`)，mod没重写或没有mod时退回`name`。对话历史里option_dialog分组的标题用，见`Core/story/dialog_history.md`。
 - `mod`：转发`GetType()`/`GetCategory()`/`IsDrivable()`/`IsBoardable()`/`GetCapacity()`/
   `GetSize()`/`GetBlueprintPath()`/`GetTransitMeshPath()`/网格变换/下车偏移等只读属性
@@ -40,13 +40,7 @@
 blueprintPath = "/Game/Asset/Vehicle/Actor/BP_Car_Exec.BP_Car_Exec_C";
 ```
 
-`Vehicle::GetBlueprintPath()`只读转发这个字段。`UForeverTrafficFrameworkComponent::
-ToggleVehicle`在生成车辆**之前**（这时已经通过`traffic->CreateVehicle(...)`拿到了具体的
-`Vehicle`实例）调用这个方法+`LoadClass<AVehicleElement>()`拿到具体该用哪个蓝图类，再拿这个
-类去`SpawnActor`——`UChaosWheeledVehicleMovementComponent`真正要求"必须在构造函数阶段就
-绑好"的是骨骼网格本身，而"选用哪个`UClass`去`SpawnActor`"这件事发生在构造函数执行**之前**，
-此时`Vehicle`实例已经存在，天然没有时序问题。骨骼网格/轮子骨骼名的具体设置在蓝图编辑器里
-完成，不需要C++代码，详见`Source/Forever/Element/VehicleElement.md`"多车型共存"一节。
+`Vehicle::GetBlueprintPath()`只读转发这个字段。UE层`UForeverTrafficFrameworkComponent`生成车辆时按它加载继承`AVehicleElement`的蓝图类再`SpawnActor`：停车位里的车在`AddCarEntry`之后的流式生成路径里用，线路车在`SpawnRouteVehicle`里用。没给蓝图或加载失败时退回`AVehicleElement`本身，并用`transitMeshPath`的网格(`SetupMeshOnly`)或立方体。骨骼网格/轮子骨骼名的具体设置在蓝图编辑器里完成，不需要C++代码，详见`Source/Forever/Element/VehicleElement.md`"多车型共存"一节。
 
 ## 创建失败：`IsValid()`
 
@@ -102,7 +96,7 @@ ToggleVehicle`在生成车辆**之前**（这时已经通过`traffic->CreateVehi
   它没有Actor，下次寻路由`StartVehicleNavigation`直接瞬移到目的车位(`ArriveAtReservedSlot`+写位姿)。
 - **倒车出库**：`DrivePoint.reverse`标记"以这个点为起点的那一段是倒车"，车头朝向取行进方向的反向；`SampleDrive`/`BeginDrive`据此算yaw，
   `IsDriveReversing(now)`查当前是否在倒车段。车长取`VehicleMod::sizeX`(UE单位)。
-- 存档：`parkState`(U8)+`parkingSlotIndex`(I32)，见`traffic.md`；预定不存(读档没有行驶路径)。
+- 存档：`parkState`(U8)+`parkingSlotIndex`(I32)，见`traffic.md`；预订车位(房间+下标)也随车辆存档，读档用`ReserveSlot`重建，行驶快照另有字段。
 
 ## 行驶快照与wasSpawned
 `DriveSnapshot`(路径/目的房间/速度)仅供存档：存前由UE层`SyncDrivesToCore`写入、存后`ClearDriveSnapshots`清掉；`WasSpawned`记录存档时是否有Actor，读档后强制生成。

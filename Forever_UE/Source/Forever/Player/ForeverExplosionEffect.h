@@ -22,9 +22,9 @@ struct FExplosionPart
 	TObjectPtr<UMaterialInstanceDynamic> material = nullptr;
 };
 
-// 命中点的程序化爆炸特效：火球+冲击波环+火花+闪光+烟，全部由引擎内置球体网格和
-// PointLight在Tick里驱动，不依赖任何手工制作的.uasset(没有Niagara)。播放约totalDuration
-// 秒后自动Destroy。只做视觉，不产生伤害/冲击力。详见ForeverExplosionEffect.md。
+// 命中点的程序化爆炸特效：火球+冲击波环+火花+闪光+烟，几何全部用引擎内置球体网格，
+// 配合项目里的ExplosionFire/ExplosionSmoke材质，由PointLight和Tick驱动(没有Niagara)。
+// 播放约totalDuration秒后自动Destroy。只做视觉，不产生伤害/冲击力。详见ForeverExplosionEffect.md。
 UCLASS()
 class FOREVER_API AForeverExplosionEffect : public AActor
 {

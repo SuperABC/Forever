@@ -22,7 +22,7 @@ class FOREVER_API UInventoryWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	// B键(ToggleInventory)：可见就ClosePanel，不可见就InitPanel。
+	// 按键绑定ToggleInventory(默认B)触发：可见就ClosePanel，不可见就InitPanel(打开许可由界面栈判断)。
 	void TogglePanel();
 
 	// 由UAssetButtonWidget调用：单击选中、双击进入容器、单击".."退出。

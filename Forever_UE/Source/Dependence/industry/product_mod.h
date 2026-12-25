@@ -17,7 +17,7 @@ public:
 	virtual const char* GetType() const = 0;
 	virtual const char* GetName() = 0;
 	// 给玩家看的名字(界面、短信、事件的$$local字段里显示用)。GetType是mod id、GetName是每个实例唯一的实例名，都不适合直接给玩家看。
-	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
+	// 默认退回GetName()，要显示的mod自己重写。目前Core读它的有Party(党名)、Vehicle/Asset(对话历史来源名、事件字段、投掷物列表)和App(手机桌面图标名)。
 	virtual const char* GetDisplay() { return GetName(); }
 
 	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
@@ -26,7 +26,7 @@ public:
 	virtual void SetProperty() = 0;
 
 	std::vector<std::string> categories;                        // 分类标签，任一交集即可入库
-	float batchSize = 1.f;                                       // 一批最少产多少份(x)
+	float batchSize = 1.f;                                       // 每批产出的份数(可为小数；实际产出=批数×batchSize)
 	std::unordered_map<std::string, float> ingredients;          // 每批需要的原料：type->数量
 	std::unordered_map<std::string, float> byproducts;           // 每批产生的副产品：type->数量
 

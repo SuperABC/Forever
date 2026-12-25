@@ -7,9 +7,8 @@
 ## 关键设计
 
 - **`GetPriority()`决定生成顺序**——`Map::InitTerrains()`按这个值降序排列所有已注册地形，
-  依次调用`DistributeTerrain`。数值越高越先跑，后跑的地形理论上可以覆盖先跑的（但具体覆盖
-  策略由每个Mod自己在`DistributeTerrain`内部决定，接口本身不强制）。已知取值：Ocean=1.0f，
-  Mountain=0.9f。
+  依次调用`DistributeTerrain`。数值越高越先跑，后跑的地形可以覆盖先跑的（但具体覆盖
+  策略由每个Mod自己在`DistributeTerrain`内部决定，接口本身不强制）。当前取值：`terrain_file`/`terrain_small`=1.0f、`terrain_mountain`=0.95f、`terrain_ocean`=0.9f、`terrain_river`=0.5f、`terrain_beach`=0.1f。
 - **`SetupTexture()`和`DistributeTerrain()`分两步**——`SetupTexture`只声明外观(地图界面颜色`SetMapColor`、地表材质`SetMaterial`)，`DistributeTerrain`才是真正改地图的算法。
   这样`Map`可以先统一调用一轮`SetupTexture`收集所有地形的外观(`Map::GetTerrainAppearances()`)，再按优先级顺序跑`DistributeTerrain`，两件事互不依赖执行顺序。
   `SetupTexture`是纯虚函数，但**材质不是必填**：没调`SetMaterial`的地形(`materialSpec.defined`为false)由渲染层用默认地表材质兜底(UE侧`TerrainMaterialBuilder`的`FallbackTerrainMaterial`，和默认地形`plain`同一套贴图)。

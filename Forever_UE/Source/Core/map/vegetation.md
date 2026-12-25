@@ -2,10 +2,10 @@
 
 ## 职责
 
-`Vegetation`是全图植被的统一存储：把三个宿主(路网/园区/建筑)提交的`TreeRequests`(单棵/一排/一片，定义在
+`Vegetation`是全图植被的统一存储：把四个宿主(路网/园区/建筑/绿化区)提交的`TreeRequests`(单棵/一排/一片，定义在
 `Source/Dependence/map/feature.h`)按宿主参考系换算后展开成一棵棵`TreeInstance`（位置、绕Z轴旋转、最终缩放、
-mesh下标）。由`Map`持有（`Map::GetVegetation()`），UE层`UForeverVegetationFrameworkComponent`一次性
-读出来按mesh分组实例化渲染。
+资产下标）。由`Map`持有（`Map::GetVegetation()`），UE层`UForeverVegetationFrameworkComponent`一次性
+读出来按资产分组实例化渲染。
 
 ## 关键设计
 
@@ -15,16 +15,17 @@ mesh下标）。由`Map`持有（`Map::GetVegetation()`），UE层`UForeverVeget
 - **展开规则**：`ExpandLine`沿线段均匀取`num`个点(含两端，`num==1`取中点)；`ExpandArea`在quad
   局部范围(中心原点、沿quad自己的轴向)均匀随机采样，再绕quad中心旋转`rotation`——和
   `Building::LocalToWorld`同一套cos/sin写法。
-- **过滤交给Map**——`PlaceFilter`由调用方提供，目前是`Map::CanPlaceTree`：越界、格子有水面、
-  格子有hatch(隧道口挖洞)都不种，过滤掉的点直接跳过(不补种)。所以河上的桥、隧道口附近的
-  行道树会自动缺掉。
-- **植被是整张地图最后一个阶段(`Map::InitVegetation`)**——在`InitBuildings`之后调用，这时路网上
-  Zone/Building/小路加的开口(`Road::GetOpenings`)、园区、建筑、房间都已经齐全。依次调路网
+- **过滤交给Map**——`PlaceFilter`由调用方提供，默认是`Map::CanPlaceTree`：越界、格子有水面、
+  格子有hatch(隧道口挖洞)都不种，过滤掉的点直接跳过(不补种)。路网mod设`filterRoadPlants=false`时
+  路网的路树/路灯只丢掉出图的点(`CheckXY`)，不按水面/挖洞过滤；绿化区在`CanPlaceTree`之外
+  还套一层`PointInPolygon`，多边形外不种。
+- **植被在建筑、园区和绿化区都生成完之后统一展开(`Map::InitVegetation`)**——必须在`InitBuildings`之后，这时路网上
+  Zone/Building/小路加的开口(`Road::GetOpenings`)、园区、建筑、房间都已经齐全。依次对路网
   (`roadnet->LayoutTrees()`，内部调`RoadnetMod::LayoutTrees(Core持有的roads)`再拷贝`mod->trees`)、每栋
-  建筑、每个园区的`LayoutTrees`，再用`ExpandRequests(trees, frame, filter)`展开。三个宿主的区别只在
+  建筑、每个园区、每块绿化区调各自的`LayoutTrees`，再用`ExpandRequests(trees, frame, filter)`展开。四个宿主的区别只在
   `TreeFrame`：`toLocal`把宿主参考系里的PointParams换成宿主局部坐标，`localToWorld`换世界坐标，
-  `rotation`是宿主旋转——路网是整张地图(不旋转)，建筑是`QuadNorthPointToLocal`/`QuadLocalToWorld`，
-  园区是`NorthPointToLocal`/`LocalToWorld`。单棵/一排两端直接换世界坐标；一片的两个对角先换局部坐标
+  `rotation`是宿主旋转——路网是整张地图(ratio相对地图宽高、不旋转)，建筑是`QuadNorthPointToLocal`/`QuadLocalToWorld`，
+  园区是`NorthPointToLocal`/`LocalToWorld`，绿化区是`GetBounds`包围盒的ratio+offset(不旋转)。单棵/一排两端直接换世界坐标；一片的两个对角先换局部坐标
   取矩形中心和尺寸，中心换世界坐标后按`rotation`在矩形内采样。只读遍历mod的容器，跨DLL安全。
 - **资产去重**：`RegisterAsset(assetPath, animPath)`返回下标，`TreeInstance::assetIndex`指向`GetTreeAssets()`——UE层
   先把所有资产一次性加载好，静态网格合并成ISM批量添加实例，骨骼网格和Actor逐个按距离生成。Core不判断类型。

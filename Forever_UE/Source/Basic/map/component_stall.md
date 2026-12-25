@@ -2,9 +2,9 @@
 
 ## 职责
 
-`StallComponent`(`component_stall`)：路边摊摊位的component(2026-12-09)，`room_stall`自带它，每个摊位各一个。由路边摊组织(`organization_stall`)认领，一个组织一个。
+`StallComponent`(`component_stall`)：路边摊摊位的component，`room_stall`自带它，每个摊位各一个。由路边摊组织(`organization_stall`)认领，一个组织一个。
 
-Component域的默认实现，无字段、无逻辑的trivial占位。：
+无字段、无逻辑的trivial占位，只有`GetId()`/`GetType()`/`GetName()`和命名计数器。
 
 ## 关键设计
 
@@ -15,4 +15,4 @@ Component域的默认实现，无字段、无逻辑的trivial占位。：
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/component_mod.h`(`ComponentMod`基类)。
-- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册五个类型)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。
+- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册全部 component)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。

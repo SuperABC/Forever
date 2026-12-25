@@ -11,9 +11,9 @@
   - **车站的"端 e"**=轨道 e 的出站口 `Out(e)` 与轨道 1-e 的进站口 `In(1-e)`(同一侧，相距=楼体进深×0.3，不是定值；2026-12-21 线路轨道往两侧让给存车线之前是×0.1)。每端在车站外沿航向直线延伸 `kStationExtend=2` 取**轴点 P**=(Out+In)/2+h×2；出站轨连接点 O'=P+右手侧×0.25，进站轨连接点 I'=P−右手侧×0.25(右手侧=(−hy,hx)，+Y 向南；`station_train` 保证出站轨在右手边)。
   - **站端连接(每个车站每端一份，`ensureEnd`)**：`Outlet(e)→Extern <站>_e<e>_out`(Out→O')、`Extern <站>_e<e>_in→Inlet(1-e)`(I'→In)，各一段 Bezier，两端臂长=弦长/3、方向都沿航向，扁 S 形，`terrainFollow=false`。后面不管这一端连出几条轨道都共用这份。extern 只是 Core 图里不停靠、不限速的过路节点(Outlet→Extern→Extern→Inlet 本来就是合法组合)。
   - **站间(`connectEnds`，每对车站端一份)**：中轴线 P_A→P_B 一段 Bezier(臂=两点距离/3)，按弧长 `kOffsetStep=4` 采样，两条铁轨(A→B 偏右、B→A 偏左，倒着走)**共用同一组采样点**偏移，所以永远平行(harness：轨距 0.5，不交叉)；相邻采样点之间 Hermite 三次贝塞尔(`OffsetRail`)，`terrainFollow=true`。links：`Extern A_e_out→Extern B_e_in`、`Extern B_e_out→Extern A_e_in`，两个方向一起生成(环线两方向、快线往返本来就成对使用)。
-  - **双线轨道**(2026-12-18)：站间、边界回转的两条平行铁轨(中轴线两侧各偏半个轨距=2.5米)只在右轨上铺一整块双线网格、用`TrackSegment::meshOffset`偏回中轴线，左轨不铺。`BuildTrack`细分时按每段的位置选网格：隧道里(下沉到底)`SM_Track_Double_Tunnel`、架空(轨道基准面比地面高出`kBridgeClearance`=1米)`SM_Track_Double_Bridge`、其余`SM_Track_Double`(带道砟)；手动线路按编辑器给的连线类型(tunnel/bridge/其余)整条选一种。站内铺单线`SM_Track_Single`(带道砟)；站端连接(收拢成单线的那几段)、边界半圆掉头和手绘线路从站口连到节点的缺口连线都在车站高度、架空，铺单线桥`SM_Track_Single_Bridge`(2026-12-18)；手绘线路节点处的转向连线仍是单线`SM_Track_Single`。
+  - **双线轨道**：站间、边界回转的两条平行铁轨(中轴线两侧各偏半个轨距=2.5米)只在右轨上铺一整块双线网格、用`TrackSegment::meshOffset`偏回中轴线，左轨不铺。`BuildTrack`细分时按每段的位置选网格：隧道里(下沉到底)`SM_Track_Double_Tunnel`、架空(轨道基准面比地面高出`kBridgeClearance`=1米)`SM_Track_Double_Bridge`、其余`SM_Track_Double`(带道砟)；手动线路按编辑器给的连线类型(tunnel/bridge/其余)整条选一种。站内铺单线`SM_Track_Single`(带道砟)；站端连接(收拢成单线的那几段)、边界半圆掉头和手绘线路从站口连到节点的缺口连线都在车站高度、架空，铺单线桥`SM_Track_Single_Bridge`；手绘线路节点处的转向连线仍是单线`SM_Track_Single`。
   - 桥高就是两端口的 z(火车站端口 z=1.5，3 楼地面)，**没有站内抬升/下降段**。每段都带 `mesh=kTrainBridgeMesh`、`meshUnit=kTrainBridgeUnit`(0.25，定义在 `route_train.cpp`，站外和站内都铺自制的 `/Game/Asset/Roadnet/Track/SM_Track_Single`(道砟、枕木、钢轨，每段 2.5 米，原点在段正中，z=0 是轨道基准面)，站内用 `station_train.h` 的 `kTrainTrackMesh`，两处是同一个网格；`meshUnit` 必须等于模型沿 X 的实际长度)。同一对车站端只生成一次(`pairKeys` 去重)。
-- **存车线口**(2026-12-21)：车站有下标2+t的进出站口(`station_train`有存车线的站)时，自动布局的站端连接(`ensureEnd`)和手绘线路的缺口连线都给它也连一条扁S，连到同向线路口连到的同一个点(O'/I'或节点)，岔道就在那里；线路条目仍只停0/1。这些站口连线铺单线桥`SM_Track_Single_Bridge`，它没有栏杆，两侧防护墙、检修道、外墙也压到轨道板顶以下(2026-12-21，几条在站外交汇、叠在一起时，高出轨道的部分会横穿、盖住另一条线)；站间长距离的双线桥`SM_Track_Double_Bridge`有栏杆。
+- **存车线口**：车站有下标2+t的进出站口(`station_train`有存车线的站)时，自动布局的站端连接(`ensureEnd`)和手绘线路的缺口连线都给它也连一条扁S，连到同向线路口连到的同一个点(O'/I'或节点)，岔道就在那里；线路条目仍只停0/1。这些站口连线铺单线桥`SM_Track_Single_Bridge`，它没有栏杆，两侧防护墙、检修道、外墙也压到轨道板顶以下(2026-12-21，几条在站外交汇、叠在一起时，高出轨道的部分会横穿、盖住另一条线)；站间长距离的双线桥`SM_Track_Double_Bridge`有栏杆。
 - **线路拓扑：1 座中央车站 + 东南西北最多各 1 座**(车站由 `building_train_station` 的 `Assign` 放，某方向没有合适位置就不放，见其 md)。`LayoutRoute` 里中央车站=到其它站距离之和最小的站，其它站按相对中央的主方向分到东/南/西/北(每个方向取离中央最近的一座)。
   - **连线几何**：每个外围站朝向中央的那一端 ↔ 中央车站的一端(`connectEnds`)，外围站远离中央的那一端 ↔ 对应方向的地图边界 extern(`boundaryExtern`，半圆掉头)。
   - **中央车站的端**：穿过中央是一端进、另一端出，所以一条线上的 A、B 两个外站必须接在中央的相反两端(`pickHubEnd`：航向和方向的点积之和最大选)；单站朝向哪一端用 `hubEndFacing`(点积大的端)。每条线都是 `throughHub`：`A边界→A站→中央→B站→B边界→B站→中央→A站→A边界`(首尾相接)，某一侧没有外站就由中央对应端直接连到指定边界。
@@ -25,8 +25,8 @@
     - n=1：外站-中央，外站远端连自己方向的边界，中央空闲端连到**对向**边界，一条线。
     - n=0(只有中央车站，含 `Assign` 退化出的单站)：按中轴线偏南北/偏东西，两端各连一条对向边界(`boundaryExtern(hub, e, dominantLabel(航向))`)，一条线 `hub(1)→bd1→hub(0)→bd0`。
   - **边界回转(`boundaryExtern`)**：同样是中轴线方案。设 D=轴点 P 到该边界的垂直距离：从端实际连出来的航向向前延伸 D/3 得到控制点 C，**C 到边界的垂足**就是 extern 的位置(沿边界方向夹在地图内)，轨道从航向平滑拐向边界。中轴线 P→(垂足往里缩半轨距)，控制臂=D/3；去程铁轨(右手侧)走到终点，**半径=半轨距(0.25)的半圆掉头**(两段 1/4 圆弧，臂=0.5523×半径)，回程铁轨(左手侧)沿同一组采样点回到 P。半圆顶点正好在边界上，就是 extern `bd_<站>_<轨道>_<方位>`(线路里串入的必经点)。links：`Extern <站>_e_out→bd`(去程铁轨+前半圆)、`bd→Extern <站>_e_in`(后半圆+回程铁轨)。原来的 90° 拐角没有了(harness 接缝航向突变>20° 的数量 0)，代价是地图边缘的急掉头(半径 2.5m)。extern 不停靠、不触发事件、不限速；原来的 600 秒静默停靠取消。
-- **车辆数**：每条火车线路默认 4 辆(`LayoutRoute` 给每条线路往 `lineVehicleCounts` 填 4)。手动线路(`--skip`)里环填了计划车辆数(`TransitData::Loop::vehicles`>=0，0=不投放)就用它；环的名字填进 `lineDisplays`(2026-12-21)。
-- **速度**(`SetProperty`，地图单位/游戏秒；1 真实秒=120 游戏秒)：`normalSpeed=0.1`、`sameStationSpeed=0.1`(火车不用)、`passSpeed=0.05`、`dwellSeconds=600`、`easeSeconds=10`(真实秒，从 0 加速到 `normalSpeed` 的时间，Core 据此得固定加速度，见 `route.md`)。`trackWidth=0.8`。
+- **车辆数**：每条火车线路默认 4 辆(`LayoutRoute` 给每条线路往 `lineVehicleCounts` 填 4)。手动线路(`--skip`)里环填了计划车辆数(`TransitData::Loop::vehicles`>=0，0=不投放)就用它；环的名字填进 `lineDisplays`。
+- **速度**(`SetProperty`，地图单位/游戏秒；真实换算按全局设置`time_flow_ratio`，默认10.0即1真实秒=600游戏秒，`easeSeconds`的基准倍率见`route_mod.md`)：`normalSpeed=0.1`、`sameStationSpeed=0.1`(火车不用)、`passSpeed=0.05`、`dwellSeconds=600`、`easeSeconds=10`(真实秒，从 0 加速到 `normalSpeed` 的时间，Core 据此得固定加速度，见 `route.md`)。`trackWidth=0.8`。
 
   | 类型 | 环线长度(地图单位) | speed | dwellSeconds | easeSeconds |
   |---|---|---|---|---|
@@ -54,7 +54,7 @@
 - 依赖：`Dependence/traffic/route_mod.h`、`station_train.h`(mesh 常量)、`route_common.h`(`MakeBezierSegment`)。
 - 被谁依赖：`Basic/basic.cpp` 注册进 `config.json` 的 `"route_mods"`；`Core/traffic/route.cpp`。
 
-## 手动线路 `--skip`（2026-11-23）
+## 手动线路 `--skip`
 
 `"route_train --skip"`：`LayoutRoute` 走 `LayoutManual`，`BuildTrack` 走 `BuildManualTrack`；数据与规划见 `route_mod.md`"手动线路"、`route_common.md`。
 

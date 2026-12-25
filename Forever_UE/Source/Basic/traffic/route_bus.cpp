@@ -44,7 +44,7 @@ void BusRoute::SetProperty() {
 	useRoadnet = true;
 	instantiate = false;
 
-	// 速度/dwellSeconds是游戏内秒单位(默认1真实秒=120游戏内秒)，校准依据见route_bus.md；公交只用normalSpeed(同站/通过速度用不上)。
+	// 速度/dwellSeconds是游戏内秒单位。真实换算按全局设置time_flow_ratio(默认10.0，1真实秒=10游戏分钟=600游戏秒)，见route_mod.md；公交只用normalSpeed(同站/通过速度用不上)。
 	normalSpeed = 0.025f;
 	sameStationSpeed = 0.025f;
 	passSpeed = 0.025f;

@@ -16,4 +16,4 @@
 - 没有任何容器：显示`个数：n / 空手数`，不可行时个数标红；
 - 有容器：个数不限，显示`体积：x / 上限`(上限=容器剩余空间+手上能多拿的最大几件)，不可行时体积标红；
 - 总价超过余额(现金+存款，`Society::SpendableOf`)时总价标红。
-`BuyButton`：三项有任一不满足或购物车为空则什么都不做；否则`Economy::PlayerPurchaseCart`，成功后关闭界面。Esc或CloseButton关闭。输入模式切换同PausePanelWidget(UI Only+鼠标)。打开时向`UForeverTimeDilationSubsystem`登记暂停(`Shop`)，关闭时撤销，见`Framework/ForeverTimeDilationSubsystem.md`。
+`BuyButton`：三项有任一不满足或购物车为空则什么都不做；否则`Economy::PlayerPurchaseCart`，成功后关闭界面。关闭按钮或统一的 `ClosePanel` 键（默认 Esc）关闭。`OpenShop` 用 `CanOpen(this, policy)` 检查（`bExclusive=false`，可从对话打开；死亡或跳时间时拒绝），然后以 UIOnly、层级 20、暂停理由 `Shop` 压入 `UForeverUISubsystem`；关闭时 `RemovePanel`，由界面栈恢复输入和暂停。见 `Framework/ForeverUISubsystem.md`。

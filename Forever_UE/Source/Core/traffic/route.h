@@ -101,7 +101,7 @@ public:
 	// 非路网线路寻路图里的全部路径(站内连线+站间连线，已去重)，UE按它铺轨/画图。
 	const std::vector<std::shared_ptr<TrackPath>>& GetTrackPaths() const;
 
-	// 把一辆车绑定到第lineIndex条线路，供Update()按时刻表驱动——Traffic::InitRoutes()按
+	// 把一辆车绑定到第lineIndex条线路，供Update()按时刻表驱动——Traffic::InitTransitVehicles()按
 	// GetLineVehicleCount()创建车辆后逐个调用这个方法。
 	void AddVehicleToLine(size_t lineIndex, Vehicle* vehicle);
 	// 把一辆车从它所在的线路上拿掉(车要被销毁时调，见Traffic::DetachVehicle)：车辆列表、停站状态、相位修正、
@@ -109,10 +109,10 @@ public:
 	// 这辆车不在任何线路上时什么都不做。
 	void RemoveVehicle(Vehicle* vehicle);
 
-	// 按elapsedSeconds(Traffic::Tick累加的游戏总秒数，单调递增)算每条线路每辆车当前应该在
-	// 哪个位置/停靠在哪个站，直接调vehicle->SetTransform(...)写回——纯函数式实现
-	// (只读elapsedSeconds，不在Route自己身上累积任何状态)，同一个elapsedSeconds重复调用
-	// 结果完全一致，见route.md"时刻表"一节。
+	// 按elapsedSeconds(Traffic::Tick累加的游戏总秒数，单调递增)更新每条线路每辆车的位姿/停靠状态：
+	// localTime=(elapsedSeconds+均分相位+phaseAdjust) mod period，直接调vehicle->SetTransform(...)写回。
+	// 非路网线路在正常帧间隔还会排队、改写phaseAdjust并先推进本线的有轨载具；物理接管的车辆跳过。
+	// 见route.md"Update / 停站事件"和"排队"。
 	void Update(double elapsedSeconds);
 
 	// 停站/离站事件：载具进入/离开停靠状态的边沿。Update()每次算完一辆车的相位后，和上一次

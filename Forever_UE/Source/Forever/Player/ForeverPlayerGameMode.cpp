@@ -15,7 +15,7 @@ AForeverPlayerGameMode::AForeverPlayerGameMode()
 	DefaultPawnClass = ADefaultPawn::StaticClass();
 	PlayerControllerClass = AForeverPlayerController::StaticClass();
 	PlayerStateClass = AForeverPlayerState::StaticClass();
-	HUDClass = AForeverHUD::StaticClass(); // 瞄准准心，见ForeverHUD.h
+	HUDClass = AForeverHUD::StaticClass(); // 只画左上角生命值；准心由各武器HUD蓝图自己画，见ForeverHUD.h
 }
 
 void AForeverPlayerGameMode::BeginPlay()

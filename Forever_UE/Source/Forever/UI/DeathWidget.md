@@ -17,11 +17,11 @@
 ## 关键设计
 
 - `BeginDeath`：`HitTestInvisible`(盖在画面上不拦截鼠标)，按钮收起，进度0。`SetProgress(p)`：遮罩`RenderOpacity=p×dimOpacity`，标题`RenderOpacity=p`。
-- `ShowMenu`：`Visible`、按钮出现、显示鼠标、UI Only输入并抢键盘焦点；`NativeOnKeyDown`吞掉所有按键(Esc/Tab不会漏出去开暂停)。
-- `HideMenu`(点了继续)：按钮收起、交还Game Only输入，遮罩留着，随后被跳时间的黑屏盖住；黑屏盖住后`EndDeath`隐藏。
+- `ShowMenu`：设为 `Visible`、显示按钮，并以 UIOnly 压入 `UForeverUISubsystem`（层级 40）；输入模式、鼠标和焦点由界面栈接管。`NativeOnKeyDown` 吞掉所有按键（Esc/Tab 不会漏出去开暂停）。
+- `HideMenu`（点了继续）：按钮收起、设为 `HitTestInvisible` 并从界面栈注销；遮罩留着，随后被跳时间的黑屏盖住；黑屏盖住后 `EndDeath` 隐藏并再次确保已注销。
 - 按钮回调经`AForeverFrameworkActor::GetDeathFramework()`调`Continue`/`ExitToMenu`，包在`CORE_GUARD`里。
 
 ## 依赖关系
 
-- 依赖：`Framework/ForeverDeathFrameworkComponent`。
+- 依赖：`Framework/ForeverDeathFrameworkComponent`、`Framework/ForeverUISubsystem`。
 - 被谁依赖：`AForeverPlayerController`(创建/持有)、`UForeverDeathFrameworkComponent`(驱动)。

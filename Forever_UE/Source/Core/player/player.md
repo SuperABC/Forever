@@ -5,7 +5,7 @@
 认错文件。
 
 `Player`承载：全局时钟（`Time*`+`Init/Tick/GetTime/SetTime/CrossDay`）、天气和风（`Weather`/`Wind`，见
-`weather.md`、`wind.md`；`TickWeather`一起推进、`SetWeather`强制换天气，天气一变风跟着重抽）、生命值（`GetHealth`/`TakeDamage`/`Heal`/`IsDead`）、资产系统（`Asset`的五个槽位+
+`weather.md`、`wind.md`；`TickWeather`一起推进、`SetWeather`强制换天气，天气一变风跟着重抽）、生命值（`GetHealth`/`TakeDamage`/`Heal`/`IsDead`，仅保留在`Player`上并随存档，见下"生命值"）、资产系统（`Asset`的五个槽位+
 不动产/载具表+房外物品`worldAssets`+路径寻址+脚本驱动的收纳/扣除）。`Phone`不由`Player`持有，
 由UE侧`PhoneWidget`持有。
 
@@ -38,17 +38,19 @@ EnsurePlayerGenerated()`在`player->Init()`之后把这个年份喂回`Player`�
 出生年/结婚年和开局时钟自洽：
 
 ```cpp
-player->SetTime(Time(populace->GetCurrentYear(), 1, 1, 8));
+player->SetTime(Time(populace->GetCurrentYear(), 1, 1, Player::kStartHour));
 ```
 
 开局时间固定是模拟结束那一年的**1月1日7点**(`Player::kStartHour`，UE建世界和CoreTest共用)。2026-11-27从8点改成7点：`next`计时器在钟点正好等于现在时排到明天(见`story.md`)，开局正好8点的话8点上班的人当天不出门；提前一小时开局，第一天的上班照常。
 
 ## 生命值
 
-进入武器系统时新增的最小闭环——只做"扣血/回血/是否死亡"，不做死亡后果（复活/game over
-等），见`Source/Forever/Player/ForeverWeaponComponent.md`。`health`/`maxHealth`默认都是
-`100.f`（随手给的默认值）。`TakeDamage(amount)`/`Heal(amount)`都假定`amount`是正数，不做
-防御性纠正，结果clamp到`[0, maxHealth]`。
+`Player`自身仍有`health`/`maxHealth`（默认都是`100.f`）和`GetHealth`/`GetMaxHealth`/
+`TakeDamage`/`Heal`/`IsDead`，也仍写进`world.player`段；但仓库里没有调用方。现在实际的
+生命值是`Citizen`的那一套（武器致死经`Citizen::TakeDamage`→`Die()`，死亡结算和复活见
+`populace/citizen.md`"死亡与复活"、`populace/demography.md`"被打死和复活"）。
+`Player::TakeDamage`把血量扣到不低于0，`Player::Heal`把血量加到不超过`maxHealth`，
+`Player::IsDead()`是`health<=0`。
 
 ## 资产系统
 
@@ -65,8 +67,8 @@ player->SetTime(Time(populace->GetCurrentYear(), 1, 1, 8));
   `GetCurrentRoom()`（`"room/<assetName>"`按`Room::GetAssets()`查），多段路径（如
   `"back/PistolAmmo"`）按`'/'`切分后逐段解析到容器再查`GetContents()`。
 - `AddByPath`的放入规则：`left`/`right`(手)要求`mobility==Object`、`count==1`且槽位为空
-  （武器也可以拿在手上，只是激活仍然只走肩膀）；`back`同上，额外要求
-  `asset->GetBackpack()==true`；`leftShoulder`/`rightShoulder`要求
+  （武器也可以拿在手上，只是激活仍然只走肩膀）；`back`要求`mobility==Object`、
+  `asset->GetBackpack()==true`且槽位为空（不检查`count`）；`leftShoulder`/`rightShoulder`要求
   `asset->IsWeapon()==true`且槽位为空（只能放武器）；`room`要求
   `GetCurrentRoom()!=nullptr`，转发给`currentRoom->AddAsset(asset)`；多段路径转发给
   `container->AddContent(asset)`，无mobility限制。
@@ -161,7 +163,7 @@ mod可以通过请求`Get "game time"`拿到`{"date":"YYYY-MM-DD","time":"HH:mm"
 - 房产里的物品；
 - 当前所在房间；
 - 散落在各个房间里的物品（`Room::assets`）。物品属于玩家域，所以存在这一段，不存在地图段；
-- 房间外的物品（`Player::worldAssets`，比如被扔出去的投掷物）：每个记位置朝向（6 个 float，UE 世界坐标）和整棵物品树。**不存速度**，读档后 UE 侧按位置朝向重新生成 Actor，从静止开始模拟。这一块在段的末尾，更早的存档没有它，读到末尾就当没有。
+- 房间外的物品（`Player::worldAssets`，比如被扔出去的投掷物）：每个记地面摆位（`AssetGround`，6 个 float + `restOnBottom`，地图单位+度）和整棵物品树。**不存速度**，读档后 UE 侧按位置朝向重新生成 Actor，从静止开始模拟。这一块在段的末尾，更早的存档没有它，读到末尾就当没有。
 
 ### 关键设计
 

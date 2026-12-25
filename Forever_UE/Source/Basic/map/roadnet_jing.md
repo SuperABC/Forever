@@ -2,7 +2,7 @@
 
 ## 职责
 
-`JingRoadnet`(`roadnet_jing`)：井字路网生成器，详见roadnet_jing.md。
+`JingRoadnet`(`roadnet_jing`)：井字路网生成器。
 
 ## 关键设计
 
@@ -10,9 +10,8 @@
 - **非中心lot的分区类型按1:1:1随机分配**：井字中心lot固定`AREA_TEST`(测试分区)；其余所有lot(4个紧邻中心的臂lot+4条放射臂细分出来的外圈lot，每次细分独立随机)调用
   文件内匿名namespace的`RandomHighDensityArea()`，从`{AREA_RESIDENCE_HIGH,
   AREA_COMMERCE_HIGH, AREA_INDUSTRY_HIGH}`等权重随机选一个(每个lot独立掷骰子，不保证
-  整张地图恰好1:1:1均分)。这是支撑`building_*.md`里`CommerceBuilding`/`IndustryBuilding`
-  (靠`GetPower(AREA_TYPE)`按分区类型竞争lot)的必要前提——分区类型如果单一固定，地图上只会
-  长出一种建筑。
+  整张地图恰好1:1:1均分)。各建筑靠`GetPower(AREA_TYPE)`按分区类型竞争lot，所以同一张地图上
+  才会出现住宅、商业、工业多种建筑。
 - **放射臂上没有Intersection，Road在"格点"处用普通Node断开**：`buildArm`沿臂每
   `ARM_SAMPLE_STEP=1`单位(10m)采样一次地形，每`ARM_SAMPLES_PER_CELL=32`个采样点(32单位=320m)
   是一个lot格子边长，这些"格点"(lot角点)、隧道出入口P/Q、抬升山路的每个采样点都只是普通`Node`，
@@ -98,14 +97,12 @@
   lot放弃(`break`/跳过，不`emplace_back`)。严格只认可建设标记，不认`"plain"`——
   可建设标记是`Map::InitTerrains`"周围3x3高度一致"规则标出来的(不保证在z=0，所以代码里用`isGround`：
   `isConstruction`再加`getHeight`≈0，本路网只在z=0的地面上建)
-  (见`Source/Core/map/map.md`，2026-11-21前是把地形名改成`"construction"`)，没被标记的那一圈格子，本质就是贴着mountain/river/
-  ocean这类不规则地形的边缘地带；之前的做法(`isBuildable`)只抽样四个角、而且plain和
-  construction都放过，会漏判——四个角都在晋升区内，lot中间却可能横穿一条贴着山体边缘的
+  (见`Source/Core/map/map.md`)，没被标记的那一圈格子，本质就是贴着mountain/river/
+  ocean这类不规则地形的边缘地带。只抽样四个角会漏判——四个角都在可建设区内，lot中间却可能横穿一条贴着山体边缘的
   窄长plain地带，那种地方实际地形不规则，不适合铺建筑用地。所有9处`lots.emplace_back`
-  调用都经过这个检查：井字中心+4个象限lot是直接`if`包住(原来没有任何地形检查)，4条放射臂
-  的细分循环是检查不通过就`break`(停止沿这条臂继续往外细分，和原来`isBuildable`的失败
-  语义一致)。
-- **行道树(`JingRoadnet::LayoutTrees`，粗估，待细调)**——地图全部生成完之后才调用，遍历Core
+  调用都经过这个检查：井字中心+4个象限lot是直接`if`包住，4条放射臂
+  的细分循环是检查不通过就`break`(停止沿这条臂继续往外细分)。
+- **行道树(`JingRoadnet::LayoutTrees`)**——地图全部生成完之后才调用，遍历Core
   传进来的大路(跳过小路；只放在平地和贴合地形(抬升山路)的路上——隧道口挖洞段和隧道内的段不放，和编辑器路网"只有ground/hug默认有树灯"一致；由`plantable`(和`roads`并行，建路时记)决定)，对每一侧有人行道的种一排：横向偏移沿用`Map::ComputeLaneAnchorPosition`的约定
   (`perp0=(-dy,dx)`、`shift=(side0宽-side1宽)/2`)，从人行道内侧量起占人行道宽度的`TREE_SIDEWALK_RATIO`(0.25)处；间距`TREE_SPACING`(1格=10m)。mesh是`TREE_MESH_PATH`(杨树大树`SM_Tree_Poplar_L`，高10.5米，见`plant_style.md`)，
   scale=`TREE_SCALE`(1，按原尺寸种)。纵向让出的距离不用定值，统一规则是"缺口边缘之外再留半个间距"：
@@ -117,12 +114,12 @@
   - 开口(`Road::GetOpenings`，只有小路接口和建筑/园区出入口两种来源)：缺口=开口自己的`width`，
     中心两侧各`width/2`，两侧人行道都去(小路开口没有可靠的side信息)。
   剩下连续的几棵合成一条`AddTreeLine`。河面和隧道口挖洞格子仍由Core的`Map::CanPlaceTree`跳过(程序化路网`filterRoadPlants`保持默认true)。
-- **路灯(`JingRoadnet::LayoutLamps`，先随便摆，待用户看效果再调)**——和行道树共用私有的`LayoutRows(hostRoads, spacing,
+- **路灯(`JingRoadnet::LayoutLamps`)**——和行道树共用私有的`LayoutRows(hostRoads, spacing,
   sidewalkRatio, emit)`（路口收缩距离、开口避让、每侧偏移都在这里，`emit`每次收到一段连续位置：side、起止点、盏数、沿路方向角）。
   灯行放在行道树**外侧**：`LAMP_SIDEWALK_RATIO`(0.9，树是0.25)，间距`LAMP_SPACING`(1.5格=15m)，蓝图路径`LAMP_BLUEPRINT_PATH`
   (`/Game/Asset/Roadnet/Lamp/BP_StreetLamp.BP_StreetLamp_C`)。朝向=沿路方向角 + (side0:-90 / side1:+90) +
   `LAMP_YAW_OFFSET`，所以两排自然差180度，两排都朝向路面；`LAMP_YAW_OFFSET`统一补偿蓝图里灯臂的初始朝向。
-- **路口缩进(`AssignJunctionSetbacks`，`DistributeRoadnet`最后调用，2026-11-25改写)**：所有路的车道配好之后，对每个Intersection的每条连接路，分别看它和左侧、右侧相邻路的夹角theta：
+- **路口缩进(`AssignJunctionSetbacks`，`DistributeRoadnet`最后调用)**：所有路的车道配好之后，对每个Intersection的每条连接路，分别看它和左侧、右侧相邻路的夹角theta：
   theta<=直角时精确算缩进=`(对方半宽 + 本路半宽*cos(theta)) / sin(theta)`(本路和对方朝向对方那侧的路缘线交点沿本路中线的距离)；theta>直角时缩进=对方半宽；
   theta>=平角(减容差约3°)的那一侧没有重叠，不缩进。每条路取两侧缩进的较大值，再按0.45倍路长封顶，用`Road::SetSetback(isStart, value)`写进Road，
   Core的`RoadJunction::Build`和行道树/路灯`LayoutRows`都读它。只连两条路的路口同一套规则，但平角容差放宽到5°(夹角>=175°不缩进)，其余按标准路口算。`roadnet_checkboard.cpp`、`roadnet_file.cpp`有拷贝，改一边要同步。

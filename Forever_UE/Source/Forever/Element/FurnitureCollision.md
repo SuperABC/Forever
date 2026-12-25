@@ -1,38 +1,19 @@
-# FurnitureCollision.h / FurnitureCollision.cpp
+# FurnitureCollision.h / .cpp
 
 ## 职责
 
-家具的阻挡碰撞在UE这一侧的部分：只剩碰撞响应的设置。房间家具和固定物品(床之类)都在`ABuildingElement::BuildRoomFurniture`的ISM里，共用这一份。
+家具阻挡碰撞在UE侧剩下的两件事：按网格资产是否带简单碰撞决定要不要开碰撞(`Apply`)，以及给碰撞体设统一的阻挡响应(`ApplyBlockingResponse`)。室内家具、露天家具、固定物品和窗的碰撞体都用这套响应。
 
 ## 关键设计
 
-- **碰撞体存在网格资产里**(2026-12-07改，用户要求；之前是运行时`GetBoxes`按网格名把包围盒拆成几块、另建一个隐藏的立方体ISM当碰撞体)：
-  每个家具网格(`/Game/Asset/Room/Mesh/<名字>`)的简单碰撞是1~7个盒子(可以带旋转)或胶囊，`BuildRoomFurniture`给每种网格的ISM开碰撞，每个实例各自带着资产的盒子。
-  - 碰撞体在`Tools/Internal/Furniture/fam_*.py`里和外形**写在同一个函数里、用同一批数**(`a.hit(...)`/`a.hit_capsule(...)`)，外形改了碰撞跟着走；
-    没写的=整个包围盒一个盒子；`a.no_hit()`和整件矮于8cm的(地毯)没有碰撞。结果进`furniture.json`的`collision`。
-  - `import_furniture.py`把它写成资产的`BodySetup.AggGeom.BoxElems`(导入时顺手写；只改了碰撞可以设`FURNITURE_COLLISION_ONLY=1`只改碰撞不重导网格)，
-    并把`CollisionTraceFlag`设成"复杂碰撞用简单碰撞代替"(射线也打在这几个盒子上，和以前用立方体时一样)。Interchange导入时自动生成的那个凸包被清掉。
-  - 现在的分块(和改之前一样，2026-11-26用户逐类指定的)：
-
-| 家具 | 盒子 |
-|---|---|
-| 床 | 床头板(到顶)；床身(到枕头顶0.60) |
-| 沙发、扶手椅 | 靠背(厚0.20、到顶)；坐垫(两扶手之间、到0.50)；左右扶手(各宽0.15、到0.62) |
-| 椅子、餐椅 | 靠背(到顶)；座面和椅腿(到0.47) |
-| 电视柜 | 柜体(到0.45)；电视屏(柜顶中间的薄板，到顶) |
-| 马桶 | 水箱(到顶)；座(到0.44) |
-| 淋浴 | 只有背面中间的立管和花洒臂；底盘不挡，人能走进去 |
-| 地毯 | 没有 |
-| 其余 | 一个等于包围盒的盒子 |
-
-  - 核对：`Tools/Internal/Furniture/inspect_furniture.py`会列出每个资产里存的盒子(日志搜`FURNITURE-INSPECT collision`)。
-- **资产里没有简单碰撞的网格不挡人**：`BuildRoomFurniture`看`BodySetup.AggGeom`的元素数，0个就`NoCollision`。别的mod自带的家具/固定物品网格要挡人，资产里得有简单碰撞(以前是代码兜底给一个包围盒，现在不兜底了)。
-- **`Apply(component)`**：看网格资产有没有简单碰撞，有就`ApplyBlockingResponse`，没有就`NoCollision`。室内家具ISM和露天房间的常驻ISM都走它。
-- **`ApplyBlockingResponse(component)`**：`ECC_WorldStatic`，只Block `ECC_Pawn`、`ECC_PhysicsBody`、`ECC_Visibility`、`ECC_Camera`，其余忽略。
-  Visibility是为了脚部IK，Camera是为了弹簧臂，原因见`BuildingElement.md`"房间家具"。
-- **代价**：以前整栋楼的家具碰撞合在一个组件里，现在每种用到的家具网格各一个带碰撞的ISM组件(一栋楼最多五十来个)。帧率有没有受影响没测过。
+- **碰撞形状在网格资产里**：每个家具网格(`/Game/Asset/Room/Mesh/<名字>`)的简单碰撞由`Tools/Internal/Furniture/fam_*.py`和外形写在同一处、用同一批尺寸(`a.hit(...)`盒、`a.hit_capsule(...)`胶囊)；什么都不写时留一个包围盒，`a.no_hit()`把简单碰撞清掉。`import_furniture.py`把它写进资产的`BodySetup.AggGeom`，并把`CollisionTraceFlag`设成`CTF_USE_SIMPLE_AS_COMPLEX`(射线也打在这些简单碰撞上)。`FURNITURE_COLLISION_ONLY=1`可只改碰撞不重导网格。具体每件家具的形状和尺寸看脚本/数据，不在本文重复一份。
+- **`Classify`和组合碰撞体**：室内家具和露天摆件/窗优先用`UCompoundCollisionComponent::BuildPacked`把资产自带的简单碰撞(盒/球/胶囊)按实例变换装进少量物理体(见`CompoundCollisionComponent.md`)。`Classify`把网格分成`Supported`(可装进组合体)、`Fallback`(含凸包/三角网或复杂碰撞当简单碰撞用)、`None`(没有碰撞)。`Supported`的网格由组合体负责碰撞，家具ISM自己设`NoCollision`；`Fallback`的网格保留ISM自己的碰撞，用`FurnitureCollision::Apply`。`None`不建碰撞体也不开ISM碰撞。
+- **`Apply(UStaticMeshComponent*)`**：只给`Fallback`网格的ISM用。它看网格`BodySetup->AggGeom`元素数：有就`ApplyBlockingResponse`，没有就`SetCollisionEnabled(NoCollision)`。不是每个家具ISM都走这里；室内家具ISM在`ABuildingElement::BuildRoomFurniture`里只对`Fallback`调用它，外壳的Cube/Box fallback也由框架组件自行设`BlockAll`。调用方(`BuildRoomFurniture`/`BuildFurnitureCollision`)只在近处家具碰撞距离内为`Supported`网格建组合体，所以`Supported`的碰撞不随家具显示常驻。
+- **`ApplyBlockingResponse(UPrimitiveComponent*)`**：开启`QueryAndPhysics`，对象类型`ECC_WorldStatic`，先对所有通道`Ignore`，再只`Block`：`ECC_Pawn`(玩家/市民)、`ECC_PhysicsBody`(投掷物/地上的物品)、`ECC_Visibility`和`ECC_Camera`。Visibility必须挡：Mannequin的脚部IK用Visibility球形射线找地面，否则站上家具盒顶时脚会塌进家具；Camera必须挡：弹簧臂探测默认走ECC_Camera，否则相机穿进家具。家具盒顶可以站，不能设成不可行走。
+- **固定物品**和普通房间家具共用同一批收集、家具ISM和碰撞逻辑(`ABuildingElement::GatherFloorFurniture`/`BuildFurnitureCollision`)；它们没有`AssetMod`时由`Asset::IsFixture()`识别，显示/阻挡跟随所在房间的Near，不按距离流式。
+- **代价/取舍**：组合体按每栋楼每层打包(`kFurnitureMaxExtent`限制水平跨度)，室内家具不长期带物理体；只有在家具碰撞距离内才建立。凸包/三角网网格退回ISM自带碰撞的旧形式，不能进组合体。具体打包规则和`Fallback`判定在`CompoundCollisionComponent.md`，不要在这里复制常量。
 
 ## 依赖关系
 
-- 依赖：引擎的`UPrimitiveComponent`。不依赖Core。
-- 被谁依赖：`ABuildingElement`(房间家具和固定物品的ISM)。
+- 依赖：UE的`UPrimitiveComponent`/`UStaticMeshComponent`、网格资产的`UBodySetup`(`AggGeom`)；不依赖Core。
+- 被谁依赖：`ABuildingElement`(房间家具、固定物品、露天家具的ISM和组合碰撞体)、`UForeverBuildingFrameworkComponent`(外壳的露天摆件/窗 fallback 和组合体)、`UCompoundCollisionComponent`的调用方。

@@ -102,9 +102,9 @@ public:
 	void SetControlledName(const std::string& name) { controlledName = name; }
 	const std::string& GetControlledName() const { return controlledName; }
 
-	// 生命值——"扣血/回血/是否死亡"最小闭环，不做死亡后果(复活/game over等)，见
-	// Source/Forever/Player/ForeverWeaponComponent.md。伤害/治疗量传负数没有意义，调用方
-	// 保证传正数，这里不做防御性纠正。
+	// Player自己的生命值字段和接口还保留并随存档，但已经没有调用方；现在实际的伤害和
+	// 治疗走Citizen::TakeDamage/Heal/IsDead(武器致死经Citizen)，见player.md"生命值"。
+	// 伤害/治疗量传负数没有意义，调用方保证传正数，这里不做防御性纠正。
 	float GetHealth() const;
 	float GetMaxHealth() const;
 	// @amount: 扣除的生命值(正数)，返回值是扣除后的剩余生命值(已clamp到[0, maxHealth])
@@ -136,7 +136,7 @@ public:
 	// 放入规则：
 	// - left/right(手)：要求mobility==Object、count==1且当前槽位为空（武器也可以拿在手上，
 	//   只是不能激活，激活仍然只走肩膀）。
-	// - back：同上，额外要求asset->GetBackpack()==true。
+	// - back：要求mobility==Object、asset->GetBackpack()==true且槽位为空(不检查count)。
 	// - leftShoulder/rightShoulder：要求asset->IsWeapon()==true且当前槽位为空（只能放
 	//   武器）。
 	// - room：要求GetCurrentRoom()!=nullptr，转发给currentRoom->AddAsset(asset)。
@@ -267,7 +267,7 @@ private:
 	NavigationTarget navigation;
 	std::string controlledName;
 
-	// 100点是随手给的默认值，具体数值等PIE里试手感再调。
+	// Player自己的生命值，默认100；实际生命值在Citizen上，见player.md"生命值"。
 	float health = 100.f;
 	float maxHealth = 100.f;
 

@@ -5,7 +5,7 @@
 #include <string>
 
 
-// Component域默认内容：五个类型都是无字段无逻辑的trivial占位，合并在本文件，详见component_residence.md。
+// 住宅的component：高/中密度住宅整栋一个，低密度别墅一个；无字段、无逻辑的trivial占位，详见component_residence.md。
 class ResidenceComponent : public ComponentMod {
 public:
 	FOREVER_MOD_GENERIC_UNIT_TEST("component")

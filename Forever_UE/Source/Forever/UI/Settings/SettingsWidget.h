@@ -17,7 +17,7 @@ class UVolumeRowWidget;
 // 设置界面：菜单根界面和暂停界面的"设置"按钮弹出(USettingsWidget::Open)，盖在最上层，关闭回到原来的界面。
 // 四个标签：画面(画质档位)、操控(全部键位+鼠标灵敏度/Y轴反转)、文件(截屏路径、默认存档路径)、声音(每个声音类别一个音量条)。
 // 设置存在UForeverGameUserSettings，每次改完写盘(滑条松手时写)，和配置、存档都无关。
-// 控件在WBP里摆(/Game/Blueprint/UI/Settings/WBP_Settings，由Tools/Internal/make_settings_ui.py生成，可以手工调)，
+// 控件在WBP里摆(/Game/Blueprint/UI/Settings/WBP_Settings，由Tools/Internal/make_settings_assets.py生成，可以手工调)，
 // 这里按名字绑定：标签按钮、页面切换器、关闭按钮必须有，其余没摆的那项就不生效。见SettingsWidget.md。
 UCLASS()
 class FOREVER_API USettingsWidget : public UUserWidget

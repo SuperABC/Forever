@@ -39,7 +39,7 @@
 // 10m*10m地图元素；hatches是地形挖洞标记(隧道口/地下室)，详见map.md。
 struct Element {
 	std::string terrain = "plain";
-	// 可建设标记(InitTerrains标出)：3x3范围内高度都为0。和地形类型无关，terrain始终是原始地形名。
+	// 可建设标记(InitTerrains标出)：3x3(含自身)范围内粗/细化高度极差小于kHeightEps，不要求高度为0。和地形类型无关，terrain始终是原始地形名。
 	bool construction = false;
 	float height = 0.f;
 	std::pair<bool, float> water{ false, 0.f };
@@ -106,7 +106,7 @@ public:
 	Map(int width, int height);
 	~Map();
 
-	// 按GetPriority()降序对所有已注册地形执行DistributeTerrain，再按"3x3范围内高度都为0"标记construction(可建设)。
+	// 按GetPriority()降序对所有已注册地形执行DistributeTerrain，再按"3x3(含自身)范围内粗/细化高度极差小于kHeightEps"标记construction(可建设)。
 	// 不含mod dll的发现/注册(归Registry，整个进程只跑一次)，见map.md。
 	void InitTerrains();
 
@@ -529,7 +529,7 @@ public:
 	// 房间灯光，UE层每帧推进(要纬度和玩家所在房间，Map不知道)，见room_light.md。
 	RoomLights& GetRoomLights() { return roomLights; }
 
-	// 空实现：Map域没有每帧逻辑，保持各域统一的Tick形状，见map.md。
+	// Map域没有每帧逻辑，只推进行人路线缓存用的游戏时钟并每小时清理超时条目，见map.md"行人路线缓存"。
 	void Tick(const Time& currentTime, bool crossedDay, RequestHandle* request);
 
 	// 处理门/电梯/资产选项/record_object相关的Change，返回是否认识该类型，详见map.md"ApplyChange"
@@ -633,7 +633,7 @@ private:
 	Node* BreakThroughLine(Road* road, bool isVehicle, int side, int laneIndex, float worldX, float worldY, float worldZ);
 
 	// 曲线路(有控制点)上车道贯通线的拆分点：在[tA,tB]内按路面单元(Forever BuildRoadInstances)同样的等弧长网格取点，
-	// 再按转角(>约17度)/节数上限把相邻单元合并成一段，返回内部拆分点t(不含tA、tB)。直线路/不需要拆返回空。
+	// 再按累计转角(>0.15rad，约9度)/节数上限(12)把相邻单元合并成一段，返回内部拆分点t(不含tA、tB)。直线路/不需要拆返回空。
 	// 拆出来的每一段由MakeLaneConnection拟合成一条带控制点的曲线，所以不用采得和路面单元一样密。
 	static std::vector<float> LaneSplitKnots(Road* road, float tA, float tB);
 

@@ -394,13 +394,13 @@ public:
 	FORCEINLINE UForeverWeaponComponent* GetWeaponComponent() const { return weaponComponent; }
 	FORCEINLINE UForeverWeaponVisualComponent* GetWeaponVisualComponent() const { return weaponVisualComponent; }
 	FORCEINLINE UForeverThrowableComponent* GetThrowableComponent() const { return throwableComponent; }
-	// 瞄准中且手上激活的是投掷物——供AForeverHUD决定画投掷曲线还是准星。
+	// 瞄准中且手上激活的是投掷物(武器瞄准/投掷物瞄准共用bIsAiming)；例如瞄准FOV在这个状态下不放大。
 	bool IsAimingThrow() const;
 
 	// 存档/读档：当前激活的肩膀槽位；读档时RestoreWeaponState按存档重新激活并恢复弹匣余量。
 	int32 GetActiveShoulderSlot() const { return activeShoulderSlot; }
 	void RestoreWeaponState(int32 slot, int32 magazineAmmo);
-	// 供AForeverHUD判断要不要画屏幕中心的准星。
+	// 正在瞄准(武器或投掷物)。武器HUD用它区分武器瞄准，开火/投掷也要求处于瞄准状态。
 	FORCEINLINE bool IsAiming() const { return bIsAiming; }
 
 	// 世界坐标(厘米)所在地图格有没有水：有则返回水面高度和该点地形(水底)高度(世界Z，厘米)。水体数据来自Core的Map::GetWater。

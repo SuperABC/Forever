@@ -2,9 +2,9 @@
 
 ## 职责
 
-`ResidenceComponent`(`component_residence`)：Component域默认内容：五个类型都是无字段无逻辑的trivial占位，合并在本文件，详见component_*.md。
+`ResidenceComponent`(`component_residence`)：住宅的组件：高/中密度住宅整栋一个，低密度别墅整栋一个。
 
-Component域的默认实现，无字段、无逻辑的trivial占位。：
+无字段、无逻辑的trivial占位，只有`GetId()`/`GetType()`/`GetName()`和命名计数器。
 
 ## 关键设计
 
@@ -15,4 +15,4 @@ Component域的默认实现，无字段、无逻辑的trivial占位。：
 ## 依赖关系
 
 - 依赖：`Source/Dependence/map/component_mod.h`(`ComponentMod`基类)。
-- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册五个类型)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。
+- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册全部 component)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。

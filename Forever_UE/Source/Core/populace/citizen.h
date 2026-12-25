@@ -347,7 +347,7 @@ public:
 	void BeginSleep(const Time& now, double hours);
 	void WakeUp();
 
-	// 是否接入经济系统，见citizen.md。不存档。
+	// 是否接入经济系统，见citizen.md。随人口段存档。
 	bool IsInSimulation() const;
 	void SetInSimulation(bool value);
 
@@ -378,7 +378,7 @@ public:
 	void Revive(float health = -1.f);
 	// 尸体：被打死以后身体还留在世界里("死着")。UE层据此按距离生成/销毁尸体Actor，每次靠近都会出现，直到复活。
 	// 位置就记在上面SetPosition那套字段里(脚底高度)，yaw是躺着的朝向(UE的Yaw，度)。只对死人有效，Revive()会清掉。
-	// 自然死亡不留尸体。尸体清理(TODO.md)做了以后也调ClearCorpse。见citizen.md"尸体"。
+	// 自然死亡不留尸体。尸体没有清理机制，一直留到Revive()/ClearCorpse()。见citizen.md"尸体"。
 	bool HasCorpse() const;
 	float GetCorpseYaw() const;
 	void LeaveCorpse(float x, float y, float z, float yaw);
@@ -459,7 +459,7 @@ private:
 
 	std::vector<std::string> options;
 
-	// 100点是随手给的默认值，待PIE试手感再调。
+	// 默认生命值100。
 	float health = 100.f;
 	float maxHealth = 100.f;
 	bool isDead = false;

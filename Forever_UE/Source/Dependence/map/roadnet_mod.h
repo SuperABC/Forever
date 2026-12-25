@@ -20,7 +20,7 @@ public:
 	virtual const char* GetType() const = 0;
 	virtual const char* GetName() = 0;
 	// 给玩家看的名字(界面、短信、事件的$$local字段里显示用)。GetType是mod id、GetName是每个实例唯一的实例名，都不适合直接给玩家看。
-	// 默认退回GetName()，要显示的mod自己重写。目前只有党派用到(Party::GetDisplayName)，其余concept还没用上，见TODO.md。
+	// 默认退回GetName()，要显示的mod自己重写。目前Core读它的有Party(党名)、Vehicle/Asset(对话历史来源名、事件字段、投掷物列表)和App(手机桌面图标名)。
 	virtual const char* GetDisplay() { return GetName(); }
 
 	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
@@ -82,7 +82,8 @@ public:
 
 	// 路网指定的园区/建筑"预设"：当作该mod自己Assign出来的结果，Core在所有mod的Assign之前先按顺序落地(Map::PlacePresets)。
 	// lotIndex是lots下标；矩形(x0,x1,y0,y1)在该lot本地坐标系里(原点WEST-NORTH角、x向东、y向南，单位同lot尺寸，lot尺寸已扣四向缩进)，
-	// direction=矩形贴靠的那条有路的边(FACE_WEST/EAST/NORTH/SOUTH，指矩形所在子地块的那一侧)。modId以zone_开头走ZoneFactory，否则走BuildingFactory。
+	// direction=矩形贴靠的那条有路的边(FACE_WEST/EAST/NORTH/SOUTH，指矩形所在子地块的那一侧)。
+	// modId是园区还是建筑由Core按Factory查：ZoneFactory认得(已注册且启用)这个id就按园区，否则按建筑；不看id格式。
 	struct PlacementPreset {
 		int lotIndex = -1;
 		std::string modId;

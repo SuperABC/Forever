@@ -779,9 +779,9 @@ float UForeverTerrainFrameworkComponent::SampleWaterDepthMeters(float mapX, floa
 }
 
 // 隧道口侧壁：对每个wall=true的hatch(RoadnetMod::AddTunnelHatch)，在洞的两条长边(沿rotation，横向
-// 偏移+-sizeY/2)各做一条竖直的墙；不加两个端头(起点端是和地面齐平的路面入口，终点端是隧道本身，隧道里
-// 的墙和顶棚用资产)。墙顶=不低于所在地形(取附近内外两侧地形最高处，可略突出地面，不留空缺)，墙底=洞底(floorStart->floorEnd，smoothstep)再往下埋一点；做成有
-// 厚度的小板(朝洞内的内面+朝洞外的外面+顶面)，内面可见、可碰撞。其它hatch(wall=false)一概没有墙。
+// 偏移+-sizeY/2)各做一条竖直的墙。墙顶=不低于所在地形(取附近内外两侧地形最高处，可略突出地面，不留空缺)，
+// 墙底=洞底(floorStart->floorEnd，smoothstep)再往下埋一点；做成有厚度的小板。
+// 两端按hatch.startWall/endWall分别加端墙，封住隧道资产房顶和地形之间的空洞；起点/终点是否封口由路网 mod 决定。
 #define TUNNEL_WALL_SEGMENT 0.25f       // 沿长度的断面间距(地图element单位)，墙顶跟着地形起伏
 #define TUNNEL_WALL_THICKNESS 0.1f      // 墙厚度
 #define TUNNEL_WALL_BOTTOM_EXTRA 0.1f   // 墙底比洞底再往下埋多少(埋在路面下)

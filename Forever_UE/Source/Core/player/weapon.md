@@ -10,10 +10,11 @@ Getter读。构造时调一次`mod->SetProperty()`(两段式约定，和`Asset::
 ## 和其余concept一致的三层结构
 
 其余所有concept(`Asset`/`Room`/`Storage`/`Product`/...)都有`Dependence` mod → `Core`
-wrapper → `Basic`默认内容的三层结构，`Weapon`是这套结构里Core层的wrapper。`Forever`层的
-`UForeverWeaponComponent::currentWeapon`成员是`Weapon*`（不是裸`WeaponMod*`），
-`EquipWeapon()`里`new Weapon(&Registry::Get().GetWeaponFactory(), id)`，构造函数内部
-完成创建+`SetProperty()`两步，`DestroyWeapon()`是普通`delete`。
+wrapper → `Basic`默认内容的三层结构，`Weapon`是这套结构里Core层的wrapper。`Player`
+构造时给每个已启用的weapon mod各`new Weapon(&Registry::Get().GetWeaponFactory(), id)`
+（构造函数内部完成创建+`SetProperty()`两步），常驻持有到`~Player()`才销毁；`Forever`层的
+`UForeverWeaponComponent::currentWeapon`只是`Weapon*`引用，`EquipWeapon()`按id从
+`Player::FindWeapon()`取，不负责创建/销毁。
 
 ## 为什么没有`Fire()`/`ApplyRecoil()`这类虚方法——和Core层wrapper是两件事
 
@@ -30,11 +31,12 @@ wrapper → `Basic`默认内容的三层结构，`Weapon`是这套结构里Core�
 
 - **创建时机**：构造`Weapon`时不建脚本(`UForeverWeaponVisualComponent::FindDef`为读模型参数会临时构造`Weapon`，不该建脚本)，
   `Player`构造时给每个已启用的weapon mod各建一个`Weapon`并调`EnsureScript()`(2026-11-18)，常驻到`~Player`才销毁，不随装备/换枪增删(`Player::FindWeapon(id)`取；`UForeverWeaponComponent::EquipWeapon`只是取引用)。所以飞行中的火箭弹在换枪后仍能通过`weapon:<id>`找到脚本；脚本变量跨换枪保留，但不进存档。
-- **稳定键**`weapon:<武器id>`，`ScriptOwnerKind::Weapon`；`UForeverStoryFrameworkComponent::FindScriptByKey`按它从玩家Pawn的`UForeverWeaponComponent`取装备中的那把，
+- **稳定键**`weapon:<武器id>`，`ScriptOwnerKind::Weapon`；`UForeverStoryFrameworkComponent::FindScriptByKey`按它从`Player::FindWeapon(武器id)`取常驻的`Weapon`的脚本，没装备的武器也能找到，
   这样`create_timer`等按键查脚本的机制也能用在武器脚本上。
 - 武器脚本没有场景实体：`spawn_effect`/`area_damage`必须填`position`(通常是`$$local.hit`)。
 
-`Weapon`不算伤害、不模拟弹道，`Weapon::GetFireMode()`只有`Hitscan`/`Custom`两种。
+`Weapon`不算伤害、不模拟弹道。`GetFireMode()`转发`WeaponMod::fireMode`，有`Hitscan`/`Custom`/`Launch`三种：
+`Hitscan`每颗弹丸发一个`weapon_fire`；`Custom`走`OnFire(request)`；`Launch`的流程同`Hitscan`（也发`weapon_fire`），但射线只用来算瞄准点，主程序不拿它做结算。
 
 ## 依赖关系
 

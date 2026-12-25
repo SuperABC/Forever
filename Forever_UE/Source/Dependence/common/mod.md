@@ -40,7 +40,7 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
 | `SetInstanceCounter(int)` | 不做事 | 读档后恢复计数器 |
 
 这是存档需求（"每个 mod 可以有专属序列化函数"）明确要求的 mod 类签名改动；改动后 Basic 和
-`Forever_Mod/{Empty,Test,Wxdj}` 都要重编。
+`Forever_Mod/` 下各外部mod组(`Empty`/`Sample`/`Tutorial`/`Wxdj`/`Yuanshen`)都要重编。
 
 ### 关键设计
 
@@ -54,7 +54,7 @@ mod 把自己的私有数据写进存档、读档时读回来的接口：`StateW
   `StateReader::GetSavedVersion()` 给出当时的版本，mod 自己决定旧格式怎么读。存档里的版本比当前 mod 新时，
   加载前校验就拒绝（`SaveGame::ValidateModStateVersions`）。
 - **命名计数器**：每个带 `static int count` 的 mod 类都实现 `Get/SetInstanceCounter` 直接读写自己的 `count`
-  （Basic 和三个外部 mod 已全部实现）。存档按 `(concept, id)` 记下存活实例的计数器最大值；读档重建完全部实例
+  （Basic 和 `Forever_Mod/` 下各外部mod都已实现）。存档按 `(concept, id)` 记下存活实例的计数器最大值；读档重建完全部实例
   后由 `SaveGame::RestoreInstanceCounters` 恢复（临时建一个实例 → Set → 销毁），这样读档后新建的实例不会和
   恢复出来的名字撞车。没实现这两个函数的第三方 mod 返回 -1、不恢复，万一撞名由
   `Map::AddZone/AddBuilding` 的重名检查兜底并打警告。

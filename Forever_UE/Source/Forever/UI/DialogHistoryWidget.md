@@ -23,11 +23,10 @@
 **`BP_ForeverPlayerController`**：类默认值里把 `dialogHistoryWidgetClass` 设成 `WBP_DialogHistory`。没设会在日志里警告，H 键不会打开面板。
 
 ## 关键设计
-- **打开和关闭**：`AForeverPlayerController::ToggleDialogHistory`（H，`ForeverKeyBindingSubsystem` 的 `ToggleDialogHistory`）调 `OpenPanel`。
-  - 死亡时、已有别的面板开着时（`IsPanelShown()`）、有独占的 mod 界面时不打开。
-  - 打开时和商店一样：向 `UForeverTimeDilationSubsystem` 登记暂停（`DialogHistory`），UI Only 输入，显示鼠标，焦点给面板。
-  - 关闭时撤销暂停、还原输入模式，并调 `ReclaimDialogFocus`（同背包：前景对话还在时把焦点还给对话）。
-  - 打开期间 Enhanced Input 不触发，Esc 和 H 由 `NativeOnKeyDown` 自己判断（H 用 `GetKey("ToggleDialogHistory")` 取配置后的按键）。**搜索框有焦点时 H 不关面板**：输入框没吃掉的字母键会冒泡上来，否则打字打到 h 面板就关了。
+- **打开和关闭**：`AForeverPlayerController::ToggleDialogHistory`（默认 H）调用 `TogglePanel`，进而 `OpenPanel`/`ClosePanel`。
+  - `OpenPanel` 先问 `UForeverUISubsystem::CanOpen(this)`（默认独占）；死亡、跳时间或已有别的面板时不打开。
+  - 打开时由界面栈以 UIOnly 登记（暂停理由 `DialogHistory`），同时负责显示鼠标和给焦点；关闭时隐藏自己并 `RemovePanel`，输入和暂停由界面栈恢复。没有单独的焦点回收逻辑。
+  - 界面栈用 `BindPanelKeys` 绑定 `ToggleDialogHistory` 和统一的 `ClosePanel`（默认 Esc）；另外 `NativeOnKeyDown` 先调 `HandleKeyDown`。**搜索框有焦点时 H 不关面板**：`HandleKeyDown` 传 `bAllowToggle=false`，Esc 仍可关，避免在搜索框输入字母时误关。
   - `CloseGameplayPanels`（玩家死亡）会关掉它。
 - **刷新**：
   - 两个搜索框的 `OnTextChanged` 各自调 Core 的 `SearchGroups`/`SearchBackground`（空查询=全部），按结果下标取缓存的 `UDialogHistoryItem`，`SetListItems`。
@@ -37,5 +36,5 @@
 - **显示格式**（条目共用的静态函数）：`FormatTime` 显示游戏时间"YYYY-MM-DD HH:mm"；`SourceKindLabel` 把来源种类 id 换成中文：市民、载具、门、电梯、电梯门口、物品。
 
 ## 依赖关系
-- 依赖：Core `Story::GetDialogHistory()`（`DialogHistory`）、`UForeverTimeDilationSubsystem`、`UForeverKeyBindingSubsystem`、`UForeverStoryFrameworkComponent::ReclaimDialogFocus`、条目控件 `UDialogHistoryGroupWidget`/`UDialogHistoryLineWidget`（由 ListView 按 Entry Widget Class 生成）。
-- 被谁依赖：`AForeverPlayerController`（创建并常驻，H 键开关，`IsPanelShown`/`CloseGameplayPanels`）。
+- 依赖：Core `Story::GetDialogHistory()`（`DialogHistory`）、`UForeverUISubsystem`（打开许可、键位、输入、焦点与暂停）、`UForeverStoryFrameworkComponent`、条目控件 `UDialogHistoryGroupWidget`/`UDialogHistoryLineWidget`（由 ListView 按 Entry Widget Class 生成）。
+- 被谁依赖：`AForeverPlayerController`（创建并常驻，默认 H 开关，`CloseGameplayPanels`）。

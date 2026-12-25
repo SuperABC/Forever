@@ -22,9 +22,9 @@
 - **距离度量**：`StreamingDistance`把Z差放大`POPULACE_VERTICAL_DISTANCE_WEIGHT`(5)倍，
   不同楼层的人一般互相看不到；生成和销毁用同一个度量，迟滞区间才一致。
 - **对外暴露**：`GetCitizenSpawnDistance()`/`GetCitizenDespawnDistance()`/`GetMovingDistanceScale()`和静态`StreamingDistanceBetween()`，门的流式加载(`ForeverDoorFrameworkComponent`)直接读这几个值，跟随市民的距离和度量。
-- **渐显渐隐**(2026-12-15)：`SpawnCitizen`后`UStreamFadeComponent::Appear()`；超出销毁距离先`FadeOut()`，期间照常走路，淡完才`HandBackCitizenToCore`，途中玩家又靠近就淡回来。上车、死亡等别处的销毁仍是瞬间消失。见`Element/StreamFadeComponent.md`。
-- **按距离强制网格 LOD**(`UpdateCitizenLods`，2026-12-19，距离用户定)：每 0.25 秒按离相机的距离给每个市民 Actor 强制 LOD：`citizenFootIkDistance`(20 米)内 LOD0，外面 LOD1(玩家操控的跳过，见 `ForeverCharacter.md`"玩家和 NPC 的差别")。脚部 IK 只在 LOD0 跑，远处的人蒙皮也更省。同一个 0.25 秒循环里按玩家 pawn 的距离开关每个市民的靠近检测盒(`citizenProximityActiveDistance`，10 米，见 `Element/CitizenElement.md`)。
-- **屏幕外的市民移动降频**(`UpdateCitizenMoveRates`，每帧，2026-12-19，用户定：只降不在屏幕上的，远处拿狙击枪瞄准时不能卡)：最近 0.1 秒没画到屏幕上(`WasRecentlyRendered`，被墙挡住也算)的市民，角色移动组件的 Tick 间隔设成 `offscreenMoveInterval`(0.066 秒，约每 4 帧一次，引擎按累计的时间走同样的距离)；在屏幕上的和玩家操控的设回 0(每帧)。转进视野的下一帧就恢复。
+- **渐显渐隐**：`SpawnCitizen`后`UStreamFadeComponent::Appear()`；超出销毁距离先`FadeOut()`，期间照常走路，淡完才`HandBackCitizenToCore`，途中玩家又靠近就淡回来。上车、死亡等别处的销毁仍是瞬间消失。见`Element/StreamFadeComponent.md`。
+- **按距离强制网格 LOD**(`UpdateCitizenLods`)：每 0.25 秒按离相机的距离给每个市民 Actor 强制 LOD：`citizenFootIkDistance`(20 米)内 LOD0，外面 LOD1(玩家操控的跳过，见 `ForeverCharacter.md`"玩家和 NPC 的差别")。脚部 IK 只在 LOD0 跑，远处的人蒙皮也更省。同一个 0.25 秒循环里按玩家 pawn 的距离开关每个市民的靠近检测盒(`citizenProximityActiveDistance`，10 米，见 `Element/CitizenElement.md`)。
+- **屏幕外的市民移动降频**(`UpdateCitizenMoveRates`，每帧：只降不在屏幕上的，远处拿狙击枪瞄准时不能卡)：最近 0.1 秒没画到屏幕上(`WasRecentlyRendered`，被墙挡住也算)的市民，角色移动组件的 Tick 间隔设成 `offscreenMoveInterval`(0.066 秒，约每 4 帧一次，引擎按累计的时间走同样的距离)；在屏幕上的和玩家操控的设回 0(每帧)。转进视野的下一帧就恢复。
 - **迟滞**：`citizenSpawnDistance`(2.0地图单位) < `citizenDespawnDistance`(4.0)，避免临界距离来回生成/销毁。
 - **静止/移动分开**：静止的（Actor没有走路命令）用上述两个距离，最多`maxStationaryCitizens`(16)个；
   移动中的（Actor有走路命令，或Core正在推算路线）距离乘`movingDistanceScale`(2)，最多
@@ -46,7 +46,7 @@
 Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从映射摘掉，避免悬空指针。
 `EndPlay`只把`map`置空，不主动`Destroy()`场上的Actor（关卡卸载会清理）。
 
-### 尸体（2026-12-23）
+### 尸体
 
 被武器打死的市民不销毁Actor，变成倒在地上的尸体留在世界里。现在没有尸体清理：尸体一直在，跟着距离生成和销毁，每次靠近都会出现，直到这个人复活（`TODO.md`"尸体清理"）。自然死亡、离城、`remove_npc`不留尸体，照旧`HandleCitizenDeath`。
 
@@ -73,12 +73,12 @@ Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从
 `RequestWalk(citizen, destination)`（Job产出`NPCNavigateChange`时由`AForeverFrameworkActor::Tick`的回调转发）：
 
 - 被玩家操控（`IsControlledByPlayer`，开车/坐车时也算）的市民整次调度不生效（不走路也不瞬移，被操控期间的调度不补）。
-  不能用Actor的`IsPlayerControlled()`判断(2026-12-15前就是这样)：上车后Pawn是载具，藏在原地的市民由自己的AI Controller占有，到点会照常去上班；开自己的车通勤时`BoardCar`还会销毁他的Actor，玩家就下不了车了。本文件里"被玩家占有"都按这个判断。
+  不能用Actor的`IsPlayerControlled()`判断：上车后Pawn是载具，藏在原地的市民由自己的AI Controller占有，到点会照常去上班；开自己的车通勤时`BoardCar`还会销毁他的Actor，玩家就下不了车了。本文件里"被玩家占有"都按这个判断。
 - 玩家操控期间`Citizen::currentRoom`不更新，还是接手前的房间。`WalkHomeFromHere(citizen)`(坐在载具上换人时原来的角色用)先清掉它，再`RequestWalk`回家，这样从实际站的位置起算。
 - 先`++latestWalkRequest[citizen]`得到请求序号；`DrainPathResults`丢弃序号过期的异步结果，
   避免旧导航的结果晚到把新路线盖掉。`TeleportCitizen`也递增序号来作废在途结果。
 - **起点**：在路上（`GetTransitPosition`：Actor控制器有指令，或Core在推算）从**当前位置**起算，
-  后台用`Map::PlanPedestrianRoute(nullptr, x, y, dest, z)`接到最近的行人边(垂足，沿边走到端点再按图走；2026-12-13以前接最近的节点，会穿墙进楼)，路径第一个点补上当前位置；
+  后台用`Map::PlanPedestrianRoute(nullptr, x, y, dest, z)`接到最近的行人边(垂足，沿边走到端点再按图走)，路径第一个点补上当前位置；
   不在路上用`currentRoom`的`GetNavigationNode()`，已经在目的地房间直接返回。
   新路线取代旧路线（`ACitizenElement::WalkTo`先`ClearCommands`），中途目标从未"到达"过，不会误发`npc_arrive`。
 - **没有可用导航节点**：没有Dijkstra可算，同步`ApplyWalkResult(..., 空路径)`。
@@ -151,36 +151,35 @@ Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从
 `Citizen::walkInstantiateProbability` 默认-1表示跟随全局；脚本 `spawn_npc` 的故事市民设成1，不受影响。该字段和本趟抽签结果随存档保存(未升版本)；全局概率与峰值不存档。
 
 ## 跳时间
-`BeginTimeSkip()`：丢弃未落地的寻路结果并使在途任务作废(序号+1)，把所有在途行走(Actor在走的、Core推算中的)`TeleportCitizen`到各自目的地，
-然后`bTimeSkipping`为真，`RequestWalk`直接`TeleportCitizen`。`EndTimeSkip()`关闭。玩家占有的市民不动。
+`BeginTimeSkip()`：先置`bTimeSkipping`，丢掉已算完还没落地的寻路结果并把`latestWalkRequest`里每个市民的序号+1(还在线程池里的结果随作废)。然后扫描`allCitizens`：玩家占有的市民跳过；Actor在走的读`ACitizenController::GetRemainingWaypoints`，Core推算中的读`Citizen::GetRemainingWalk`，连同目的地(房间或绿化区)拿到剩余路径。剩余路径至少2个点就`RegisterSkipWalk`登记成虚拟时钟腿(销毁Actor、Core里转成"在途无位置")，拿不到剩余路径的才`TeleportCitizen`/`TeleportCitizenToGreen`直接到达。`bTimeSkipping`期间新的`RequestWalk`走`StartSkipWalk`，同样先规划路径、登记成腿，而不是瞬移。
+`RegisterSkipWalk`按`路径长 / (默认MaxWalkSpeed × 市民速度倍率 × kUnspawnedWalkSpeedScale) × 每秒游戏秒数`算这条腿的时长，并扣掉上一条腿多出来的`GetSkipCreditSeconds`。`DecrementSkipLegs`每步扣剩余秒数；`CompleteSkipLegs`找出到时的腿(按姓名稳定排序)，房间目的地`SetCurrentRoom`并清位置，绿化目的地`SetCurrentGreen`并把位置放在路径终点，然后`ReportArrival`/`ReportArrivalGreen`(广播`npc_arrive`，乘客/任务衔接照常)；多出来的时间写进`SetSkipCreditSeconds`给下一条腿。`EndTimeSkip()`关闭`bTimeSkipping`，把没走完的腿按已走比例在路径上插值出当前位置，连同剩余路径交给`ApplyWalkResult`落成真实步行(有Actor就走，没有就Core推算，进入生成距离再实例化)。
 
 ## 开车通勤
-`RequestWalk`先问`Traffic::BeginCommute`：成功则`StartCommute`(走向车所在停车房，已在则直接`BoardCar`)；`ReportArrival`拦截到停车房的到达(不广播npc_arrive)→`BoardCar`：销毁市民Actor、currentRoom置空，车`NavigateVehicleToSlot`到预订车位；车到达/失败由`OnPassengerCarFinished`接回(失败落回原停车房)，市民在停车房出现后`RequestWalkInternal`走向最终目的地。Driving阶段的新RequestWalk被忽略；瞬移/死亡/WalkToCar期间的新请求`CancelCommute`。跳时间期间不开车。
+`RequestWalk`先问`Traffic::BeginCommute`：成功则`StartCommute`(走向车所在停车房，已在则直接`BoardCar`)；`ReportArrival`拦截到停车房的到达(不广播npc_arrive)→`BoardCar`：销毁市民Actor、currentRoom置空，车`NavigateVehicleToSlot`到预订车位；车到达/失败由`OnPassengerCarFinished`接回(失败落回原停车房)，市民在停车房出现后`RequestWalkInternal`走向最终目的地。Driving阶段的新RequestWalk被忽略；瞬移/死亡/WalkToCar期间的新请求`CancelCommute`。跳时间期间这条链路照常工作，只是步行段改走下面的`FSkipWalk`虚拟时钟、开车段由交通组件的`FSkipDrive`推进。
 
-## 组织任务与跳时间虚拟时钟（2026-11-16）
+## 组织任务与跳时间虚拟时钟
 
-- `AssignTask(组织,task,目的房间,categories,员工名)`(单程，2026-11-19改)：`Traffic::BeginTask`按`categories`顺序选人选车选车位；失败`BroadcastTaskFailed`给组织脚本；成功发`execute_task`给员工Job脚本，再走向车(`WalkToVehicle`)或直接走向目的地(走路任务)。
+- `AssignTask(组织,task,目的房间,categories,员工名)`(单程)：`Traffic::BeginTask`按`categories`顺序选人选车选车位；失败`BroadcastTaskFailed`给组织脚本；成功发`execute_task`给员工Job脚本，再走向车(`WalkToVehicle`)或直接走向目的地(走路任务)。
   `ReportArrival`拦截：走到车=`BoardTaskVehicle`(员工消失、车导航去目的车位，不广播npc_arrive)；走进目的房间=`EndTask`，先广播npc_arrive再`NotifyTaskResult`给组织脚本发`task_complete`。
   `OnPassengerCarFinished`先查任务行程→`OnTaskVehicleFinished`：到达则`FinishTaskLanding`让员工在目的车位的房间出现并走向目的房间；失败则员工落回出发停车房并发`task_failed(navigation)`。
   `OnTaskVehicleTaken`(玩家上了任务车，由`ApplyEnterVehicle`调)：取消行程、员工在出发停车房下车、发`task_failed(vehicle_taken)`。
   `RequestWalk`在员工开车时忽略；瞬移/新请求取代走路阶段=`AbortTaskOfWorker`；死亡时车继续开到站(worker置空)。
-- **跳时间虚拟时钟**：跳时间期间`RequestWalkInternal`不再瞬移，而是同步规划路径、换算成游戏秒(路径长/Core步速×60×timeFlowRatio)登记为`FSkipWalk`(市民Actor销毁，Core里"在途无位置")。
-  `AdvanceTripsForTimeSkip`每个分步先`DecrementSkipLegs`再反复`CompleteSkipLegs`，腿走完才`ReportArrival`(广播npc_arrive，通勤/任务衔接照常)，多出来的时间(`GetSkipCreditSeconds`)记在下一条腿账上；
-  `BeginTimeSkip`把在途的行走转成腿，`EndTimeSkip`把没走完的腿按进度插值后`ApplyWalkResult`落成真实步行。通勤开车不再在跳时间里禁用。
+- **跳时间虚拟时钟**：同前节"跳时间"。`StartSkipWalk`在`bTimeSkipping`时由`RequestWalkInternal`调用，按"房间→房间 / 房间→绿化 / 绿化→房间或绿化 / 上一条腿未走完时从插值位置重新规划"四种起点同步规划，登记`FSkipWalk`(市民Actor销毁，Core里"在途无位置")。
+  `AForeverFrameworkActor::AdvanceTripsForTimeSkip`每个分步先`DecrementSkipLegs`再反复`CompleteSkipLegs`，腿走完才`ReportArrival`(广播`npc_arrive`，通勤/任务衔接照常)，多出来的时间(`GetSkipCreditSeconds`)记在下一条腿账上。通勤开车在跳时间里照常：市民走向车、上车后由交通组件的虚拟时钟推进。
 
-## 脱困(2026-11-16)
+## 脱困
 
 `CheckStuckCitizens`每帧扫`activeInstances`：Controller有命令(在走路)的物理市民超过`stuckTimeoutSeconds`(默认60现实秒，暂停不计)没离开锚点`stuckMoveThreshold`(100UE单位)，就先渐隐(`FStuckState::bRecycling`)，淡完`HandBackCitizenToCore(..., bForce=true)`销毁Actor并把剩余路径交回Core推算(拿不到剩余路径则不动，下个周期再试)，30游戏秒内`respawnBlockedUntil`不重新生成。距离销毁也复用`HandBackCitizenToCore`。日志`脱困：市民 ...`。
 
-## 逃跑（2026-11-19）
+## 逃跑
 `RequestFlee(citizen, target, fromName)`：拒绝条件(目标无效/就是自己/没有Actor/玩家占有/跳时间/在车里)静默返回(不进入逃跑状态、不发事件，脚本在`flee_start`里才记状态所以不用回滚)；还在走向车的通勤/任务行程像`RequestWalk`那样先取消；
 作废在途寻路、写`fleeFrom`、`currentRoom`置空(在路上)、`ACitizenElement::FleeFrom`推Flee指令，首次开始发`flee_start`(带`DescribeReturnAddress`在清指令/置空currentRoom之前取的要回到的房间)。`GetTransitPosition`现在把"没在走但不在任何房间"的市民也当在路上(逃跑结束后停在半路，新的导航从原地起算)。
 `PlanFleeStart/PlanFleeNext`包`Map::StartPedestrianFlee/NextPedestrianFlee`；`IsFleeRangeExceeded`；`NotifyFleeEnded`清`fleeFrom`并发`flee_end`；关卡正在卸载(`bIsTearingDown`)时直接返回、不碰`citizen`(框架Actor的EndPlay先于市民Actor执行，人口这时已经释放，市民Actor销毁时清指令会走到这里)；`DescribeReturnAddress`给`flee_start`的destination；`ResumeFleeOnSpawn`读档恢复。
 
-## 流式生成防重叠（2026-11-19）
+## 流式生成防重叠
 流式生成(TickComponent扫描)市民前，若生成点和任一已实例化市民的距离(三维)小于2m(`kSpawnMinSeparation`=200uu)就跳过，并`Citizen::SetWalkInstantiable(false)`，这趟路后续不再实例化(Core推算到走完，下次开始走路重新抽)。只对走路中的市民判断，没在走路的直接生成、不看距离。读档恢复、`FindOrSpawnCitizenByName`等强制生成不受影响。
 
-## 绿化区行走（2026-11-20）
+## 绿化区行走
 - **去绿化区**：`RequestWalkToGreen(citizen, green, circle)`(`npc_navigate`的目的地不是房间时，`AForeverFrameworkActor`用`Map::LocateGreen`解析地址，没写圆序号=第0个圆)。
   不开车通勤(绿化里没有车位，进行中的任务/通勤被取代)，其余同`RequestWalk`。`RequestWalkInternal`/`ApplyWalkResult`/`FPendingWalkResult`都多带`greenDest/greenCircle`
   (房间目的地和绿化目的地二选一)；终点是圆内随机一点，在游戏线程用`ACitizenElement::ComputeGreenLandingSpot`取(自带随机作用域，Z取圆心节点高度)，

@@ -14,7 +14,7 @@
   是一个分组key，真正实例化`Room`之前先按这个key去重创建`Component`（同一个
   `(component,id)`只创建一次，后续`Room`都挂到同一个`Component`上），`Component`归属
   `parentBuilding`，不做任何跨building撮合。
-- **`ComponentMod`极简，只有`GetType()`/`GetName()`**：和`RoomMod`同理，`Component`不参与
+- **`ComponentMod`不参与地块竞争**：和`RoomMod`同理，`Component`不参与
   地块竞争，不需要`Assign`/`RandomAcreage`这套static注册机制——`GetType()`返回的字符串
   就是`AssignRoom`/`ArrangeRow`调用时传的`component`参数（比如`"office"`/`"warehouse"`，
   `Organization`按这个类型名撮合）。

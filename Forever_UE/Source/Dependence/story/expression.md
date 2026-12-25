@@ -12,7 +12,7 @@
 ## 关键设计
 
 - 变量名里可以内嵌`$$(expr)`动态拼名字，见文末"变量名里的内嵌表达式"。
-- **变量寻址**（`ResolveVariableName`，读`$$x`和写`set_value`共用），四个变量池对应`ScriptContext`的四个槽位：
+- **变量寻址**：`ResolveVariableName`给读`$$x`和写入定位所属变量池(四个槽位见下表)；能不能写另由Core的`FindWritableVariable`判断(只允许`self.user.xxx`和全局变量，见下)。
 
   | 写法 | 变量池 | 槽位 | 脚本能不能写 |
   |---|---|---|---|
@@ -23,7 +23,7 @@
 
   只有点号是分隔符，去掉前缀剩下的是变量名；没有前缀时整个名字(含下划线)就是变量名：`$$test`、
   `$$fuck_mona`、`$$self_x`读的都是全局变量。
-  `ResolveVariableName`同时被读（`$$x`）和写（`set_value`的`variable`）使用，写时只有`self.user.`开头的和全局能写。
+  读（`$$x`）直接用`ResolveVariableName`路由；写（`set_value`/`remove_value`/`request_get`·`request_post`/`record_object`/`for_range`的变量名）先经`ResolveVariableName`分前缀，再由Core的`FindWritableVariable`只放行`self.user.`开头和全局变量，其余打Warning并忽略。
 - **`self`的写入限制**(2026-12-15)：`self.name`/`self.address`/`self.task`……这些由程序写入，脚本拿它们按名字、地址找对象，被改掉会找不到自己或作用到别人身上。所以Change只能写`self.user.xxx`(脚本自己用的变量都放在这下面)和全局变量，
   写`self.`下其它名字、`system.`、`local.`都打一条Warning并忽略(读不受限)。五类会写变量的Change(`set_value`/`remove_value`/`request_get`·`request_post`/`record_object`/`for_range`)都用Core的`FindWritableVariable`(`Core/story/script.h`)判断；
   蓝图的`SetLocalXxx`只写`$$local`，要写`self`只能经`ApplyChange`执行这些Change，限制相同。C++(Core和mod)直接调`Script::SetValue`不受限。
@@ -36,7 +36,7 @@
   `Parse`失败返回false并`debugf`警告、`root`保持空；`EvaluateExpressionBool`解析失败时按**false**处理（并`debugf`警告，语法错误的condition不会被当成恒成立），`EvaluateExpression`解析失败时得空串（并`debugf`警告）。
   `$$`后第一个字符必须是字母/下划线/非ASCII才算变量，否则当字符串常量。
 - **隐式字符串拼接**：相邻两个操作数之间自动插入`+`；`+`任一侧是字符串即拼接。整数运算保持int，含double则转double；除零/模零抛异常。
-  `-`出现在表达式开头、运算符、`(`/`[`/`,`之后时是一元负号（中缀转后缀时改写成内部前缀运算符token，入栈不弹栈），所以`1 + -5`、`a * -5`、`(-3)`都能正确求值；优先级比`^`低、不高于`*`，即`-2^2 == -4`。
+  `-`出现在表达式开头、运算符或`(`之后时是一元负号（中缀转后缀时改写成内部前缀运算符token，入栈不弹栈），所以`1 + -5`、`a * -5`、`(-3)`都能正确求值；优先级比`^`低、不高于`*`，即`-2^2 == -4`。**数组字面量里不能用表达式**：`[`和`]`之间只接受操作数(变量/常量)，出现任何运算符(包括一元负号)都会报`Unexpected operator in array`，所以`[-5]`、`[a+b]`都不合法。
 - **`EvaluateExpression`/`EvaluateExpressionBool`**：把DSL源码就地`Parse`成一次性`Expression`再求值，Parse和Evaluate在同一次调用、同一个模块里完成，
   `Expression`树从不跨模块存活（原因见`change.md`"字段类型是`std::string`"）。所有Change/Event/Dialog字段都存源码字符串，统一用这两个函数求值。
 - **表达式树节点抽象基类叫`ExpressionNode`**，`Expression`这个名字留给对外门面类用。树节点层

@@ -25,7 +25,7 @@ public:
 private:
 	// 按天气强度抽一个风力：均值从天气强度0时的微风到强度1时的中等风，标准差从小到大(天气越恶劣风越没准)。
 	static float Draw(float weatherIntensity);
-	// 下一次自动变风的间隔(游戏毫秒)：均值1天、标准差6小时的正态分布(比天气快一倍)，下限1.5个游戏小时。
+	// 下一次自动变风的间隔(游戏毫秒)：均值半天、标准差3小时的正态分布(是天气的一半)，下限1个游戏小时。
 	static long long DrawIntervalMs();
 
 	float intensity = 0.15f;

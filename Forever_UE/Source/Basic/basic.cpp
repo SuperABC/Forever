@@ -261,7 +261,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ FarmBuilding::GetId(), { FarmComponent::GetId(), FarmRoom::GetId() } },
 		{ RanchBuilding::GetId(), { RanchComponent::GetId(), RanchRoom::GetId() } },
 		{ StorageSolidBuilding::GetId(), { StorageComponent::GetId(), SolidStorageRoom::GetId(), kRoomEmpty } }, // 固体仓库：一排库房+装卸场货车车位挂在没墙的空房上(2026-12-08)
-		{ BurgerFactoryBuilding::GetId(), { BurgerFactoryComponent::GetId(), BurgerFactoryRoom::GetId(), ParkingRoom::GetId() } }, // 汉堡厂：地下车库+地上2~4层车间(2026-12-08)
+		{ BurgerFactoryBuilding::GetId(), { BurgerFactoryComponent::GetId(), BurgerFactoryRoom::GetId(), ParkingRoom::GetId() } }, // 汉堡厂：地下车库+地上一层车间
 		{ OfficeLowBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId(), kRoomEmpty, TerraceRoom::GetId(), kComponentEmpty } }, // 地下室停车库；两个门厅是空房；屋顶是露台
 		{ OfficeHighBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId(), RoofRoom::GetId(), kComponentEmpty } }, // L型/底座塔楼，地下停车库(2026-12-08)
 		{ OfficeMiddleBuilding::GetId(), { OfficeComponent::GetId(), OfficeRoom::GetId(), ParkingRoom::GetId(), RoofRoom::GetId(), kComponentEmpty } }, // 通用T型楼，放得下就带地下停车场(2026-12-08)

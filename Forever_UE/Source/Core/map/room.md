@@ -12,7 +12,7 @@
   `parentBuilding`/`parentComponent`、`layer`（第几层，`Building::GetFloor(level)`的
   `level`）、`direction`（房间朝向，`FACE_DIRECTION`，见下"房间局部坐标系"）、`doors`/`windows`（`WallHole`，每侧的
   开门开窗位置，供`ForeverBuildingFrameworkComponent`渲染墙体开洞用）、`number`（门牌号，
-  `"b3-0001"`这种格式，`SetNumber(level,seq)`拼出——basement前缀+4位序号；`GetSequence()`反过来取出最后4位序号，
+  `SetNumber(level,seq)`拼成"楼层前缀+4位补零序号"：地上层前缀是`level`，地下层是`b`+`-level`，前缀和序号之间没有分隔符（1楼1号=`10001`，地下3楼1号=`b30001`）；`GetSequence()`反过来取出最后4位序号，
   格式只在`room.cpp`这一处维护，`record_object`返回房间的`number`字段用它)、
   `navigationNode`（这个房间中心点的导航锚点，供`Building::BuildPedestrianNavigation()`里
   `"single"`/`"row"`类型的导航端点引用）。`Room`本身不持有
@@ -24,7 +24,7 @@
   创建的mod再算一遍（见`map.md`）。`Source/Basic/map/room_*.cpp`里的各`RoomMod`子类按用途设置这些标志（住宅、工位、仓储、制造等）。
   消费方：`Map::ComputeAccommodationTarget()`/`Map::Checkin()`（居住）、`Organization`（工位）、`Industry`（仓储/制造）、
   `Traffic`（停车位见下"停车位"，不走这4类能力）。
-- **`RoomMod`极简，只有`GetType()`/`GetName()`**：`Room`不是像`Zone`/`Building`那样要参与
+- **`RoomMod`不参与地块竞争**：`Room`不是像`Zone`/`Building`那样要参与
   "在地图上竞争地块"的顶层concept，永远是`Building`自己在`Layout()`里通过`AssignRoom`/
   `ArrangeRow`显式创建的，不需要`Assign`/`RandomAcreage`/`GetPower`这套static注册机制。
 - **独占持有一个`RoomMod`实例**，和`Zone`/`Building`同一个模式：构造时创建、析构时

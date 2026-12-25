@@ -9,8 +9,8 @@ class UTextBlock;
 class UThrowListButtonWidget;
 struct FThrowListItem;
 
-// 长按3弹出的投掷物选择列表：每组可投掷的物品一个按钮(名称+数量)，点击激活该物品并关闭。
-// 打开期间世界慢放到0.1倍；松开3键时如果列表还开着，说明没点任何按钮，只关闭。
+// 长按ThrowItem绑定(默认3)弹出的投掷物选择列表：每组可投掷的物品一个按钮(显示名+数量)，点击激活该物品并关闭。
+// 打开期间世界慢放到0.1倍；松开ThrowItem时如果列表还开着，说明没点任何按钮，只关闭。
 // 逻辑都在C++里，外观由Blueprint子类(WBP_ThrowList)设计，需要的控件见下面的BindWidget成员和
 // ThrowListWidget.md。
 UCLASS()
@@ -19,17 +19,17 @@ class FOREVER_API UThrowListWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	// 打开列表。世界已经被别的系统冻结(时间缩放<0.01，比如暂停面板/谜题)时不打开，返回false。
+	// 打开列表。界面栈的CanOpen拒绝时不打开(例如已有别的面板或世界已被暂停)，返回false。
 	bool Open(const TArray<FThrowListItem>& items, const FString& activeType);
 
-	// 完全关闭：还原时间缩放和输入模式。幂等。
+	// 完全关闭：撤销自己的慢放、隐藏并从界面栈注销(输入由栈恢复)。幂等。
 	void Close();
 
-	// 列表正在显示，或者点击按钮后正在等3键真正松开(见Select)——这两个阶段输入都被控件占着。
+	// 列表正在显示，或者点击按钮后正在等ThrowItem真正松开(见Select)——这两个阶段都占着界面栈。
 	bool IsOpen() const { return bOpen || bAwaitingRelease; }
 
-	// 点击了某个按钮：激活该投掷物，列表隐藏、世界恢复正常速度，但**输入模式保持UI Only**，
-	// 等3键真正松开(NativeOnKeyUp)才切回游戏。点击时3键通常还按着，现在切回游戏会清空按键状态，
+	// 点击了某个按钮：激活该投掷物，列表隐藏、世界恢复正常速度，但**界面栈项保留在UI Only栈顶**，
+	// 等ThrowItem真正松开才Close。点击时该键通常还按着，现在切回游戏会清空按键状态，
 	// 系统的按键重复随后会让Pawn收到一次假的"按下"、又触发长按弹出列表；留在UI Only里，这些
 	// 重复按键都被控件吃掉，不会到Pawn。代价是点击后到松开3之前不能移动/转视角。
 	void Select(const FString& type);
