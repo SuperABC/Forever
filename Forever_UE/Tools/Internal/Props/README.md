@@ -10,6 +10,7 @@
 | `fam_fence.py` | 住宅园区围栏 `SM_Fence_Residence`（`/Game/Asset/Zone/Mesh`） |
 | `fam_traffic.py` | 红绿灯框架和红黄绿三个灯片、公交站牌 `SM_BusStop_Sign`（`/Game/Asset/Roadnet/Traffic`） |
 | `fam_parts.py` | 楼梯（折返 5 种 × 3 档级数、直跑 3 种 × 3 档）、坡道 2 种、轿厢 4 种（`/Game/Asset/Building/Mesh`） |
+| `fam_airport.py` | 机场跑道边线 `SM_Airport_RunwayEdge`（2m×0.12m 白线，`/Game/Asset/Building/Mesh`，`MI_Part_GlossWhite`，无碰撞） |
 | `fam_door.py` | 门 8 扇（骨骼网格，`/Game/Asset/Door`），见 `Source/Basic/map/door_style.md` |
 | `fam_window.py` | 窗 8 种（`/Game/Asset/Window`），见 `Source/Basic/map/window_style.md` |
 | `fam_glass.py`、`mats_glass.py` | 碎窗的默认资产 3 件（`/Game/Asset/Window`）：发光假窗 `SM_Window_BrokenGlow`、飞溅的碎片 `SM_Glass_Shard`、地上的碎玻璃 `SM_Glass_Debris`，见 `Source/Forever/Framework/ForeverWindowFrameworkComponent.md` |

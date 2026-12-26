@@ -22,18 +22,17 @@ void AirStation::SetProperty() {
 
 void AirStation::Layout(int direction, float sizeX, float sizeY) {
 	// 两条跑道，端口规则同TrainStation::Layout(下标=跑道号)，见station_air.md；停靠位在跑道中点。
-	constexpr float kRunwayDepth[2] = { 0.7f, 0.9f };
 	constexpr float kPortZ = 0.001f;
 
 	float headings[2] = { AlongAxisHeadingDegrees(direction, true), AlongAxisHeadingDegrees(direction, false) };
-	float inAlong[2] = { 0.3f, 0.7f }, outAlong[2] = { 0.7f, 0.3f };
+	float inAlong[2] = { kAirRunwayAlong[0], kAirRunwayAlong[1] }, outAlong[2] = { kAirRunwayAlong[1], kAirRunwayAlong[0] };
 
 	inlets.clear(); outlets.clear(); stops.clear(); connections.clear();
 	for (int r = 0; r < 2; r++) {
 		StationPortSpec in, out, stop;
-		in.position = NearRoadPoint(direction, inAlong[r], kRunwayDepth[r]);
-		out.position = NearRoadPoint(direction, outAlong[r], kRunwayDepth[r]);
-		stop.position = NearRoadPoint(direction, 0.5f, kRunwayDepth[r]);
+		in.position = NearRoadPoint(direction, inAlong[r], kAirRunwayDepth[r]);
+		out.position = NearRoadPoint(direction, outAlong[r], kAirRunwayDepth[r]);
+		stop.position = NearRoadPoint(direction, 0.5f, kAirRunwayDepth[r]);
 		in.headingDegrees = out.headingDegrees = stop.headingDegrees = headings[r];
 		in.z = out.z = stop.z = kPortZ;
 		inlets.push_back(in); outlets.push_back(out); stops.push_back(stop);

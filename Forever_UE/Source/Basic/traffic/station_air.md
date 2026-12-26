@@ -7,9 +7,9 @@
 ## 关键设计
 
 - 端口坐标/朝向的换算见`station_common.md`(`NearRoadPoint`/`AlongAxisHeadingDegrees`)。
-- **端口模型**：同 `station_train`，两条跑道 t=0/1 各有 `inlet t`/`outlet t`/`stop t`。沿路比例 0.3/0.7、进深 0.7/0.9，stop 在 0.5。同一跑道三个端口朝向相同，连线是直线，**全部没有 mesh**(机场跑道由楼体表现)。每条跑道两条连线：inlet→stop、stop→outlet。
+- **端口模型**：同 `station_train`，两条跑道 t=0/1 各有 `inlet t`/`outlet t`/`stop t`。沿路比例 0.3/0.7、进深 0.7/0.9，stop 在 0.5(`station_common.h`的`kAirRunwayAlong`/`kAirRunwayDepth`，机场楼体画白线也读这组)。同一跑道三个端口朝向相同，连线是直线，**全部没有 mesh**(机场地面线条由楼体的`SM_Airport_RunwayEdge`装饰表现)。每条跑道两条连线：inlet→stop、stop→outlet。
 - **端口 `z`**：抬高到 `0.001`(1cm)，让调试连线不和地面/楼体糊在一起，同时是车辆停靠高度，不能设太大。巡航高度由 `AirRoute::LayoutRoute` 在 link 的段里直接写，不再有 `overrideEdgeZ`。
-- **机场：楼体占满整个Building区域**(默认footprint，同火车站)——跑道深度(`0.7`/`0.9`)因此落在楼体范围之内，端口/连线的世界坐标只取决于占地矩形，不受footprint影响。
+- **机场：跑道始终以整块Building quad为参考**(端口/连线的世界坐标只取决于占地矩形，不受footprint影响)。航站楼只占贴路的前60%进深，后40%是机场停机坪；两条跑道的白线也在这块gap上，并从机场一侧延伸到另一侧。
 
 ## 依赖关系
 

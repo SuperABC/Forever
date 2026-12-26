@@ -1,6 +1,7 @@
 #include "building_airport.h"
 
 #include "building_style.h"
+#include "../traffic/station_common.h"
 #include "common/utility.h"
 
 #include <cmath>
@@ -17,6 +18,24 @@ namespace {
 		{ { "main", "PorcelainLight" }, { "lounge", "GlassGreen" }, { "west", "AluSilver" }, { "east", "AluSilver" } },
 		{ { "main", "AluSilver" }, { "lounge", "GlassNavy" }, { "west", "PorcelainDark" }, { "east", "PorcelainDark" } },
 	};
+
+	// AddDecoration的position是模板朝北坐标(face=2)，Core再按direction做InversePoint；这里把它反推回去。
+	// 和building_farm.cpp的NorthRatioToLocal是同一张表。qx/qy是整块quad的局部坐标(原点左上、地图单位)。
+	PointParams DecorationPointForQuad(const BuildingFootprintSpec& fp, int face,
+		float qx, float qy, float quadW, float quadH) {
+		const float bodyW = fp.sizeRatioX * quadW, bodyH = fp.sizeRatioY * quadH;
+		const float offsetX = (fp.centerRatioX - .5f) * quadW, offsetY = (fp.centerRatioY - .5f) * quadH;
+		const float lx = (qx - quadW * .5f + bodyW * .5f - offsetX) / bodyW;
+		const float ly = (qy - quadH * .5f + bodyH * .5f - offsetY) / bodyH;
+		float nx = lx, ny = ly;
+		switch (face) {
+			case FACE_WEST: nx = 1.f - ly; ny = lx; break;
+			case FACE_EAST: nx = ly; ny = 1.f - lx; break;
+			case FACE_SOUTH: nx = 1.f - lx; ny = 1.f - ly; break;
+			default: break;
+		}
+		return { nx, 0.f, ny, 0.f };
+	}
 }
 
 int AirportBuilding::count = 0;
@@ -31,9 +50,19 @@ const char* AirportBuilding::GetName() {
 
 void AirportBuilding::Layout(int& direction, const Quad& quad,
 	const std::unordered_map<int, Road*>& boundaryRoads) {
-	// 楼体占满整个Building区域(默认footprint，同火车站)，AirStation::Layout的两条跑道(depthRatio 0.7/0.9)因此落在楼体范围之内。
+	// 航站楼只占贴路的前60%进深，后40%交给gap铺成机场停机坪；跑道中心线仍以整块quad为准(AirStation::Layout)。
+	// 前60%与模板本身占用0..0.6的相对范围一致；缩进后剩余部分由BuildingElement的gap条带铺Asphalt。
 	stationMod = "station_air";
-	footprint = BuildingFootprintSpec();   // 默认就是中心(0.5,0.5)、占满(1,1)
+	const int face = (direction >= 0 && direction < 4) ? direction : FACE_NORTH;
+	constexpr float kTerminalDepth = 0.6f;
+	footprint = BuildingFootprintSpec();
+	if (face == FACE_WEST || face == FACE_EAST) {
+		footprint.sizeRatioX = kTerminalDepth;
+		footprint.centerRatioX = face == FACE_WEST ? kTerminalDepth * 0.5f : 1.f - kTerminalDepth * 0.5f;
+	} else {
+		footprint.sizeRatioY = kTerminalDepth;
+		footprint.centerRatioY = face == FACE_NORTH ? kTerminalDepth * 0.5f : 1.f - kTerminalDepth * 0.5f;
+	}
 	basements = 0;
 	layers = 2;
 	floorHeights = { 0.6f, 0.6f };
@@ -42,7 +71,29 @@ void AirportBuilding::Layout(int& direction, const Quad& quad,
 	constexpr int kComponentId = 0;
 	building_style::ApplyInterior(*this, building_style::Interior::Station);
 	building_style::ApplyScheme(*this, kSchemes);
-	building_style::SetPavement(*this, "OutdoorConcrete");
+	// 后身是机场停机坪：gap和layout里补的1楼室外pavement用同一张沥青材质，和航站楼里的地面区分开。
+	building_style::SetPavement(*this, "Asphalt");
+	// 两条跑道的两侧白线：长度/位置沿用AirStation的跑道(沿路0.3~0.7、进深0.7/0.9)，不另造一套坐标。
+	// 线宽用进深的7.5%做中心线偏置：内线0.625、外线0.975(相对进深)，都在0.6~1.0的后身apron内。
+	constexpr float kLineOffsetDepth = 0.075f, kLineWidth = 0.08f; // 地图单位: 线宽0.08=0.8m
+	constexpr float kLineMeshLength = 0.2f, kLineMeshWidth = 0.012f; // 2m×0.12m的自制白线网格
+	const float quadW = quad.GetSizeX(), quadH = quad.GetSizeY();
+	const float lineLength = (face == FACE_WEST || face == FACE_EAST) ? quadH : quadW; // 通到整块quad的左右两端
+	for (int runway = 0; runway < 2; runway++) {
+		for (int side = -1; side <= 1; side += 2) {
+			const float depth = kAirRunwayDepth[runway] + side * kLineOffsetDepth;
+			const PointParams q = NearRoadPoint(face, 0.5f * (kAirRunwayAlong[0] + kAirRunwayAlong[1]), depth);
+			DecorationSpec line;
+			line.assetPath = "/Game/Asset/Building/Mesh/SM_Airport_RunwayEdge.SM_Airport_RunwayEdge";
+			line.position = DecorationPointForQuad(footprint, face, q[0] * quadW + q[1], q[2] * quadH + q[3], quadW, quadH);
+			// outdoor摆件的z是相对铺地顶面再加的；填0，白线网格自己的底面(z=0)就正贴地面，厚度往上长。
+			line.z = 0.0f;
+			line.scaleX = lineLength / kLineMeshLength;
+			line.scaleY = kLineWidth / kLineMeshWidth;
+			line.outdoor = true; // 常驻外壳，远看/从楼上俯瞰不会因楼体LOD被拆掉
+			AddDecoration(line);
+		}
+	}
 	// 1楼大厅airport_fg+(10间房+2个停机坪+2台电梯井+楼梯)，2楼airport_fu-(2间房+2台电梯井)。
 	AssignFloor(0, "preset_station_plane_fg+", direction);
 	AssignFloor(1, "preset_station_plane_fu-", direction);
