@@ -335,7 +335,7 @@ void UForeverZoneFrameworkComponent::BuildWallSegment(const ZoneWallSpec& wall, 
 	int nLow = FMath::CeilToInt(rangeLenWorld / (1.5f * unitWorld));
 	int nHigh = FMath::FloorToInt(rangeLenWorld / (0.75f * unitWorld));
 	int n = (nLow <= nHigh && nLow > 0) ? FMath::Clamp(FMath::RoundToInt(rangeLenWorld / unitWorld), nLow, nHigh) : 0;
-	if (n <= 0) return; // TODO：这段长度连一节unit都铺不出来时的退化兜底渲染，这次先跳过。
+	if (n <= 0) return; // 长度连一节合法unit都铺不出来，这段围墙不生成。
 
 	float actualSegLen = rangeLenWorld / n;
 	float scaleAlong = actualSegLen / unitWorld;

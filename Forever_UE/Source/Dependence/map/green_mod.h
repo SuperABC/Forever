@@ -15,6 +15,20 @@ struct GreenGapSegment {
 	std::string material;
 };
 
+// 绿化多边形的只读地形取样。Core在InitGreens时用Map::SampleHeight在包围盒上铺一张高度栅格，
+// 让绿化mod按坡度和海拔调整布景密度；mod自己不用、也不能反向访问Map。
+// 坐标/高度都是地图单位(1=10m)；坡度SampleSlope返回梯度模长(高度/水平距离)，0=平地，1=45°。
+struct GreenTerrain {
+	int width = 0, height = 0;
+	float minX = 0.f, minY = 0.f;
+	float stepX = 0.f, stepY = 0.f;
+	std::vector<float> heights; // 行主序：y * width + x
+
+	bool IsEmpty() const { return width < 2 || height < 2 || heights.size() != static_cast<size_t>(width) * height; }
+	float SampleHeight(float x, float y) const;
+	float SampleSlope(float x, float y) const;
+};
+
 // Core把一块绿化多边形交给mod的只读输入，设计见green_mod.md。
 struct GreenShape {
 	std::vector<float> xy;       // 顶点{x0,y0,x1,y1,...}，地图单位(1=10m)，有符号面积>0，首尾不重复，可以是凹多边形
@@ -25,6 +39,7 @@ struct GreenShape {
 	std::vector<std::vector<GreenGapSegment>> edgeGaps;
 	// 所有边上段长加起来最长的那种非空材质(并列取先出现的)；一段都没有=空串。
 	std::string longestGap;
+	GreenTerrain terrain;        // 同一块范围上的地形高度栅格(见GreenTerrain)
 };
 
 // 市民活动圆(绿化局部=世界坐标，地图单位)。
@@ -62,6 +77,7 @@ public:
 	bool linked = false;
 	std::vector<std::vector<GreenGapSegment>> edgeGaps; // 见GreenShape::edgeGaps
 	std::string longestGap;                             // 见GreenShape::longestGap
+	GreenTerrain terrain;                               // 见GreenShape::terrain；坡度和海拔用于布景密度
 
 	// ---- 地面(LayoutGreen里设置；Layout先复位成不铺) ----
 	// 是否给绿化区铺一层地面。铺的话材质取longestGap，没有就取defaultGroundMaterial，两个都空就不铺。

@@ -1,5 +1,5 @@
 # 树(fam_tree.py 的 10 棵、fam_willow.py 的柳树)的材质。树皮贴图 BarkSmooth/BarkFurrow/BarkPlane 在 Furniture/textures.py。
-# 叶子：粗糙度拉到 0.9 以上(RoughMul 1 + RoughAdd 0.5)、法线贴图压低，主材质 M_Tree 里高光也压低：现实里看不到树叶反光。
+# 叶子：粗糙度拉到 0.9 以上(RoughMul 1 + RoughAdd 0.5)、法线贴图压低；2026-12-26 M_Tree 的 Specular 降为0，逆光不再把叶面反成白色。
 # 每种树的叶子三档：暗(树冠里面和底下)、中、亮(顶上和外侧)，另有一种更暗的做叶簇内芯。
 import os
 import sys

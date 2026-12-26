@@ -75,7 +75,8 @@
       "C:/Workspace/UE5/Projects/Forever/Forever_Mod/Empty/Cpp/x64/Release"
    ],
    "green_mods": [
-      "green_park --seed=20261219"
+      "green_park --seed=20261219",
+      "green_mountain"
    ],
    "job_mods": [
       "job_shop_saler --seed=20261219",

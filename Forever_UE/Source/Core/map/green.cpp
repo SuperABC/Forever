@@ -70,7 +70,7 @@ string Green::GetCircleAddress(int circleIndex) const {
 }
 
 void Green::Layout(const vector<float>& xy, const vector<Link>& inLinks,
-	const vector<vector<GreenGapSegment>>& inEdgeGaps, const string& longestGap, float longestRotation) {
+	const vector<vector<GreenGapSegment>>& inEdgeGaps, const string& longestGap, float longestRotation, const GreenTerrain& terrain) {
 	polygon = xy;
 	links = inLinks;
 	edgeGaps = inEdgeGaps;
@@ -85,6 +85,7 @@ void Green::Layout(const vector<float>& xy, const vector<Link>& inLinks,
 	shape.linked = !links.empty();
 	shape.edgeGaps = edgeGaps;
 	shape.longestGap = longestGap;
+	shape.terrain = terrain;
 
 	{
 		RandomScope scope(RandomRegistry::GetInstanceStream(mod));

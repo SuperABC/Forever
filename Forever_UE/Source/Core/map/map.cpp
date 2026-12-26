@@ -902,7 +902,25 @@ void Map::InitGreens() {
 		}
 		if (!mod) { skipped++; continue; }
 		Green* green = new Green(&greenFactory, mod);
-		green->Layout(xy, links, edgeGaps, longestGap, longestRotation);
+		// 把这块多边形的粗高度栅格交给绿化mod：按海拔、坡度决定布景密度(不能让mod直接读Map)。
+		GreenTerrain terrain;
+		float gx0 = 0.f, gy0 = 0.f, gx1 = 0.f, gy1 = 0.f;
+		PolygonBounds(xy, gx0, gy0, gx1, gy1);
+		const float gSpan = max(gx1 - gx0, gy1 - gy0);
+		const float gStep = max(0.25f, gSpan / 256.f); // 0.25地图单位=2.5m；超大绿化区最多257列
+		terrain.width = max(2, static_cast<int>(ceilf((gx1 - gx0) / gStep)) + 1);
+		terrain.height = max(2, static_cast<int>(ceilf((gy1 - gy0) / gStep)) + 1);
+		terrain.minX = gx0;
+		terrain.minY = gy0;
+		terrain.stepX = (gx1 - gx0) / (terrain.width - 1);
+		terrain.stepY = (gy1 - gy0) / (terrain.height - 1);
+		terrain.heights.resize(static_cast<size_t>(terrain.width) * terrain.height);
+		for (int ty = 0; ty < terrain.height; ty++) {
+			for (int tx = 0; tx < terrain.width; tx++) {
+				terrain.heights[ty * terrain.width + tx] = SampleHeight(gx0 + tx * terrain.stepX, gy0 + ty * terrain.stepY);
+			}
+		}
+		green->Layout(xy, links, edgeGaps, longestGap, longestRotation, terrain);
 
 		// 行人导航：圆心 -> 边上最近点 -> 路上的访问点(访问点统一在最后按物理顺序接)。
 		for (Green::Circle& circle : green->circles) {

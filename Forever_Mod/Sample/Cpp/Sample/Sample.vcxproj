@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -100,6 +100,7 @@
     <ClCompile Include="asset_rpg.cpp" />
     <ClCompile Include="asset_ammo_rpg.cpp" />
     <ClCompile Include="scheduler_sample.cpp" />
+    <ClCompile Include="green_mountain.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="building_church.h" />
@@ -113,6 +114,7 @@
     <ClInclude Include="asset_rpg.h" />
     <ClInclude Include="asset_ammo_rpg.h" />
     <ClInclude Include="scheduler_sample.h" />
+    <ClInclude Include="green_mountain.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

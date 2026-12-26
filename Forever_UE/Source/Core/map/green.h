@@ -49,7 +49,8 @@ public:
 	// 圆过滤：圆心必须在多边形内；绿化区连了路时，对每个圆按"圆心到连路边的线段最短距离"从近到远试，
 	// 取第一条使"圆心->线段最近点"整条连线都在多边形内的边，都不行就丢弃这个圆；没连路的绿化区圆原样保留。
 	void Layout(const std::vector<float>& xy, const std::vector<Link>& links,
-		const std::vector<std::vector<GreenGapSegment>>& edgeGaps = {}, const std::string& longestGap = "", float longestRotation = 0.f);
+		const std::vector<std::vector<GreenGapSegment>>& edgeGaps = {}, const std::string& longestGap = "", float longestRotation = 0.f,
+		const GreenTerrain& terrain = {});
 
 	const std::vector<float>& GetPolygon() const;
 	void GetBounds(float& minX, float& minY, float& maxX, float& maxY) const;

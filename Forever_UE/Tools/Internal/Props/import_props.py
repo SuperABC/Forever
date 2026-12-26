@@ -446,7 +446,9 @@ def build_tree_master():
     uv = g.node("TextureCoordinate", -1500, 0)
     coord = g.op("Multiply", -1300, 0, uv, g.scalar("UVScale", 1.0, -1500, 120))
     furniture_surface(g, coord)
-    g.out(g.scalar("Specular", 0.2, -420, 1400), "", "MP_SPECULAR")
+    # 2026-12-26：叶片的 F0 反射再压低到 0。之前 0.2 在逆光/高阳光角度会把成片叶面直接反射成白色，
+    # 粗糙度 0.75 以上也压不住；树叶只保留漫反射和 AO。树皮同为 M_Tree，也一起去掉镜面高光。
+    g.out(g.scalar("Specular", 0.0, -420, 1400), "", "MP_SPECULAR")
     sway = g.node("Custom", -900, 1700)
     sway.set_editor_property("output_type", E.CustomMaterialOutputType.CMOT_FLOAT3)
     sway.set_editor_property("description", "TreeWind")

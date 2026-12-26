@@ -9,6 +9,7 @@
 ### LOD网格
 
 - LOD级数为`max(1, floor(log2(地图最长边))-1)`，第i级边长`4·2^i`个element；每级都用`TERRAIN_LOD_GRID_SUBDIV`(64，65×65顶点)个网格段，级与级之间只有`size`不同。`ComputeLevel`里的顶点数组、行跨度、父子边界拼接偏移、sub-quad循环都由这个常量推导；`childPos`是固定的4×4子级覆盖位掩码，和细分数无关。
+- **地形投影**(2026-12-26)：可见的LOD网格`SetCastShadow(true)`，参与方向光的阴影图；隐藏的级仍然不进渲染/阴影通道，碰撞块继续`SetCastShadow(false)`。原先显示网格只画不投影，裸山时没问题；山上种树后，山脊背光面不暗、树却各自受光，从楼上往下看会像树悬在空中贴上去。地形投影会增加阴影通道里约`(64×64×2)`三角形/可见级，如真机发现开销过大，可先只对靠近相机的LOD级开，或加开关而不是退回完全不投影。
 - 顶点高度统一走`Map::SampleHeight`(含细化高度数组)。L0的64段覆盖4个element，正好每个element 16段，所以各级顶点落在17×17细化网格点上；施工/hatch裁剪新增的交点也由原三角形平面插值。采样与自适应对角线的规则见`Source/Core/map/map.md`的“细化高度”。
 - 法线是顶点法线：`SampleHeight`在左右/前后各`NORMAL_SAMPLE_STEP`(0.25 element)处做中心差分。法线只由位置决定，所以同一位置在不同LOD、对角线选择或hatch裁剪产生的独立顶点上法线一致，GPU插值后不出现三角形棱角；代价是陡坎被抹开约0.25 element。水面和隧道墙不走这套法线。
 - 世界还在分阶段生成(`IsInitialGenerationDone()`为假)时不更新LOD环，避免围着过渡用的DefaultPawn建网格。

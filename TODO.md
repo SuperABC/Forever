@@ -160,7 +160,6 @@
 ## 资产
 
 - [ ] **机场跑道**：没有专用的起飞/降落跑道，互联线路现在只用前两条跑道（`route_air.md`）。
-- [ ] **绿化区资产**：①`green_park` 的长椅、路灯等装饰还没放。②地形上的物件也由绿化区来摆，不给地形 mod 加接口：森林地形上的树、山体地形上的石头等，在绿化区范围内撒、避开路网和地块，远处按现在植被的做法(分格子的 ISM + Nanite，矮的按距离剔除)。现在地形只显示纹理(`TerrainMod::SetMaterial`)，上面没有任何摆放物；绿化 mod 已经能摆树(`AddTreeSingle`/`AddTreeLine`/`AddTreeArea` → Core Vegetation)和自定义模型(`AddDecoration`)（`green_park.md`、`Core/map/vegetation.md`、`ForeverTerrainFrameworkComponent.md`）。
 
 ## Bug
 
@@ -172,7 +171,6 @@
 - [ ] **程序化路网过山的几处错**：棋盘格出城路穿过贴着地图边的山时末端从山高直落到 0(已核实，城外点高度写死 0，`Basic/map/roadnet_checkboard.cpp:961`)；路穿过山里的河段时那几格路面掉到 0、埋在水下(路网只认地形名 `terrain_mountain`，`roadnet_checkboard.cpp:298`、`roadnet_jing.cpp:397`)；隧道地面端正好落在路口时生成零长度道路，路口方向和车道锚点算错(`roadnet_checkboard.cpp:313`、`roadnet_jing.cpp:412`)；井字路网两臂格点错位时抛异常、整局开不起来(概率很低，`roadnet_jing.cpp:455、:594`)；山能盖到地图中心而井字路网中间四条路不检查地形(`terrain_mountain.cpp:114`)。
 - [ ] **`roadnet_file` 跳过坏路后，后面所有道路下标整体错位**(已核实)：地块有换算表、道路没有，地块边界路、绿化连接、公交站都会指错；只有手改或损坏的文件触发（`Basic/map/roadnet_file.cpp:222`）。手动线路数据的下标也不校验（`Basic/traffic/route_common.cpp:145、:292`）。
 - [ ] **长方形地图上粗级地形画到地图外**(没运行验证)：宽高不等(如 512x128)时覆盖范围超出短边，地图外画出一片沿边拉伸、没有碰撞的地形（`Forever/Framework/ForeverTerrainFrameworkComponent.cpp:112、:232`）。
-- [ ] **园区围墙的短段直接跳过**：大门和墙角之间不足 0.75 个单位的一小段没有墙，人能钻进去（`Forever/Framework/ForeverZoneFrameworkComponent.cpp:338`，代码里留着一句 TODO）。
 - [ ] **离城和被移除的人不清建筑、园区的房主，也不处理名下资产**：只清了房间的房主；整栋楼的房主离城后楼仍归他，他的车一直占着车位（`Core/society/emigration.cpp:38`，对照 `Core/populace/demography.cpp:140-167`）。
 - [ ] **需求上限不足 1 份的服务永远买不到**：每天 `需求=min(旧+增量, 上限)` 再取整，上限(`EMPTY_DAYS×每天需求`)小于 1 时永远到不了 1 份。按现在的数值，财富低于约 3900 元的人永远不买书，低于约 7070 不做美容，低于约 9350 不按摩，低于约 3750 不看视频，0~2 岁孩子不吃饭。每天需求大于 0 时上限至少取 1 份（`Basic/society/service_*.cpp` 的宏、`Core/society/economy.cpp:352`）。
 - [ ] **两党的福利目标值没跟着调高的默认值改，共和党变成削减福利**：默认养老金/失业/未成年补助现在是 10000/8000/5000，共和党目标 8000/8000/3000；穷人和富人的效用都偏向民主党，和文档写的相反。目标值改成"默认值的倍数"（`Basic/polit/party_republican.cpp:16`、`party_democratic.cpp:16`、`Core/polit/policy.h:11`）。

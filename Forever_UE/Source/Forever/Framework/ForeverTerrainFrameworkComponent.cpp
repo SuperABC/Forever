@@ -254,7 +254,9 @@ void UForeverTerrainFrameworkComponent::GenerateTerrain(Map* inMap) {
 		UProceduralMeshComponent* comp = NewObject<UProceduralMeshComponent>(
 			owner, *FString::Printf(TEXT("TerrainLod_%d"), i));
 		comp->SetupAttachment(owner->GetRootComponent());
-		comp->SetCastShadow(false);
+		// 地形本身要进方向光阴影图：以前只画不投影，裸山看不出问题；山上种树后，山脊背光面不暗，
+		// 树却独立受光，从楼上往下看就像悬空贴在背景上。只给可见LOD开，隐藏的级(SetVisibility(false))仍不进阴影通道。
+		comp->SetCastShadow(true);
 		comp->SetCollisionEnabled(ECollisionEnabled::NoCollision); // 只画，碰撞见BuildCollisionChunks
 		if (terrainMaterial) comp->SetMaterial(0, terrainMaterial); // 材质只设一次(重建网格段不会清掉它)
 		comp->RegisterComponent();

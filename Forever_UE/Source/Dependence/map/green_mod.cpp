@@ -39,6 +39,7 @@ void GreenMod::Layout(const GreenShape& shape) {
 	linked = shape.linked;
 	edgeGaps = shape.edgeGaps;
 	longestGap = shape.longestGap;
+	terrain = shape.terrain;
 	addGround = false;
 	defaultGroundMaterial.clear();
 	circles.clear();
@@ -48,6 +49,28 @@ void GreenMod::Layout(const GreenShape& shape) {
 	triangleCumulative.clear();
 	triangulated = false;
 	LayoutGreen();
+}
+
+float GreenTerrain::SampleHeight(float x, float y) const {
+	if (IsEmpty()) return 0.f;
+	const float fx = max(0.f, min(static_cast<float>(width - 1), (x - minX) / max(stepX, 1e-6f)));
+	const float fy = max(0.f, min(static_cast<float>(height - 1), (y - minY) / max(stepY, 1e-6f)));
+	const int x0 = min(width - 1, static_cast<int>(fx));
+	const int y0 = min(height - 1, static_cast<int>(fy));
+	const int x1 = min(x0 + 1, width - 1);
+	const int y1 = min(y0 + 1, height - 1);
+	const float tx = fx - x0, ty = fy - y0;
+	const float h00 = heights[y0 * width + x0], h10 = heights[y0 * width + x1];
+	const float h01 = heights[y1 * width + x0], h11 = heights[y1 * width + x1];
+	return (h00 * (1 - tx) + h10 * tx) * (1 - ty) + (h01 * (1 - tx) + h11 * tx) * ty;
+}
+
+float GreenTerrain::SampleSlope(float x, float y) const {
+	if (IsEmpty()) return 0.f;
+	const float dx = max(stepX, 0.05f), dy = max(stepY, 0.05f);
+	const float gx = (SampleHeight(x + dx, y) - SampleHeight(x - dx, y)) / (2.f * dx);
+	const float gy = (SampleHeight(x, y + dy) - SampleHeight(x, y - dy)) / (2.f * dy);
+	return sqrtf(gx * gx + gy * gy);
 }
 
 void GreenMod::AddCircle(float x, float y, float r) {

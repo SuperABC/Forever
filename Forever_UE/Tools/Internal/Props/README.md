@@ -14,7 +14,7 @@
 | `fam_window.py` | 窗 8 种（`/Game/Asset/Window`），见 `Source/Basic/map/window_style.md` |
 | `fam_glass.py`、`mats_glass.py` | 碎窗的默认资产 3 件（`/Game/Asset/Window`）：发光假窗 `SM_Window_BrokenGlow`、飞溅的碎片 `SM_Glass_Shard`、地上的碎玻璃 `SM_Glass_Debris`，见 `Source/Forever/Framework/ForeverWindowFrameworkComponent.md` |
 | `fam_plant.py` | 作物 6 种、草 4 种（`/Game/Asset/Vegetation`，材质 `M_Foliage`），见 `Source/Basic/map/plant_style.md` |
-| `fam_tree.py`、`treelib.py`、`mats_tree.py` | 树 10 棵：杨、樱、松、梧桐、槐各大小两棵（类别 `tree`，材质 `M_Tree`），见下面“树”；`fam_willow.py` 是 Sample mod 的柳树（类别 `sample_tree`） |
+| `fam_tree.py`、`treelib.py`、`mats_tree.py` | 树 10 棵：杨、樱、松、梧桐、槐各大小两棵（类别 `tree`，材质 `M_Tree`），见下面“树”；`fam_willow.py` 是 Sample mod 的柳树（类别 `sample_tree`）；`fam_mountain.py`、`mats_mountain.py` 是 Sample mod 的山区橡树/松/灌丛、风化岩石、露岩、倒木和树桩（类别 `sample_tree`/`sample_static`，导到 `/Sample/Model`） |
 | `fam_weapon.py` | 手枪、步枪、霰弹枪、狙击枪、相机、手雷、烟雾弹（`/Game/Asset/Weapon`）；火箭筒和火箭弹归 Sample mod（`/Sample/Model`） |
 | `fam_item.py` | 物品掉落模型 11 件（`/Game/Asset/Item`） |
 | `fam_auto.py`、`fam_truck.py`、`fam_craft.py` | 私家车 5 款（见下面“私家车”；`auto_sheet.py` 出六视图拼图，`mats_auto.py` 车漆和所有载具共用的车窗玻璃）、卡车 5 款和公交、飞机/渔船/快艇/火车车厢（骨骼网格和灯罩网格，`/Game/Asset/Vehicle`） |
@@ -77,7 +77,7 @@
 - **内芯**：小枝上隔一段垫一个 20 面的深色小椭球挡叶缝。**要小**(用户两次嫌大)：半径 0.1~0.2 米，只垫在枝条跟前，不能鼓成看得见的一团；柳树通透，不垫。
 - **树皮贴图**(`Furniture/textures.py`)：`BarkSmooth`(杨、樱：光滑带横向皮孔)、`BarkFurrow`(槐、松、柳：竖向裂沟)、`BarkPlane`(悬铃木斑驳)。
 - **碰撞**：只有树干一根胶囊(用户定)，从地面起(下半球埋在地下)到第一根大枝的高度，不低于 2.2 米、不超过树高的六成；树冠不挡。
-- **材质 `M_Tree`**(`import_props.py` 的 `build_tree_master`)：表面同家具，叶子粗糙度拉到 0.9 以上、高光压到 0.2(用户：现实里看不到树叶反光)。风摆三层 + 阵风，代码是同文件的 `TREE_WIND`：
+- **材质 `M_Tree`**(`import_props.py` 的 `build_tree_master`)：表面同家具，叶子粗糙度拉到 0.9 以上；2026-12-26 用户看到逆光时成片叶面反成白色，`MP_SPECULAR` 从 0.2 直接降到 0，只留漫反射和 AO。风摆三层 + 阵风，代码是同文件的 `TREE_WIND`：
   1. 整树弯：离地越高越大，顺风偏着摆，每棵树一个相位；
   2. 大枝摆：同一根大枝上的枝、叶、内芯相位相同，离枝根越远越大；柳条另有“垂条”一项，像钟摆，越往下摆得越大；
   3. 叶片抖：只有叶片，每片一个相位，快而小。

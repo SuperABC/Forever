@@ -1,5 +1,6 @@
 #include "map/building_factory.h"
 #include "map/component_factory.h"
+#include "map/green_factory.h"
 #include "map/room_factory.h"
 #include "story/script_factory.h"
 #include "traffic/vehicle_factory.h"
@@ -18,6 +19,7 @@
 #include "asset_rpg.h"
 #include "asset_ammo_rpg.h"
 #include "scheduler_sample.h"
+#include "green_mountain.h"
 
 #pragma comment(lib, "Dependence.lib")
 
@@ -40,6 +42,7 @@ extern "C" __declspec(dllexport) void* GetModDependencies() {
 		{ RpgWeaponAsset::GetId(), { RpgWeapon::GetId() } },
 		{ RpgAmmoAsset::GetId(), {} },
 		{ SampleScheduler::GetId(), {} },
+		{ MountainGreen::GetId(), {} },
 	};
 	return (void*)&dependencies;
 }
@@ -168,4 +171,19 @@ extern "C" __declspec(dllexport) void RegisterModSchedulers(SchedulerFactory* fa
 }
 
 extern "C" __declspec(dllexport) void FinishModSchedulers(SchedulerFactory* factory) {
+}
+
+extern "C" __declspec(dllexport) void* GetModGreens() {
+	static std::vector<std::string> mods = { MountainGreen::GetId() };
+	return (void*)&mods;
+}
+
+extern "C" __declspec(dllexport) void RegisterModGreens(GreenFactory* factory) {
+	factory->RegisterGreen(MountainGreen::GetId(),
+		[](const std::string&) -> GreenMod* { return new MountainGreen(); },
+		[](GreenMod* green) { delete green; },
+		&MountainGreen::GetPowerFree, &MountainGreen::GetPowerLinked);
+}
+
+extern "C" __declspec(dllexport) void FinishModGreens(GreenFactory* factory) {
 }

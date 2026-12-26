@@ -11,6 +11,7 @@
 | `Human/Mesh`、`Human/Material`、`Human/Texture` | 人物模型 `SKM_Human_Male`、`SKM_Human_Female`，骨架 `SK_Human`，两个物理资产，皮肤、头发、眼睛的主材质和材质实例，头部和眼睛贴图(`scheduler_sample` 用) | 主工程 `Forever_UE/Tools/Internal/Human` 的 `make_human.py` 生成、`import_human.py` 导入；骨架是插件里自己的一份，骨骼名和层级同主程序的人物骨架 |
 | `T-34-85/Actor`、`Effects`、`Sound`、`UI` | 坦克的蓝图、特效、音效、界面(文件夹名是早先沿用下来的) | 迷你工程 `Scripts/make_tank_blueprints.py`、`make_tank_sounds.py` 生成 |
 | `RPG7/Actor`、`Effects`、`Sound`、`UI` | 火箭弹蓝图、尾焰特效、音效、界面(文件夹名同上) | 迷你工程 `Scripts/make_rpg_blueprints.py`、`make_rpg_hud.py` 生成 |
+| `Model/Mesh`、`Model/Material` | 山区绿化资产：`SM_Tree_MountainOak_L/M`、`SM_Tree_MountainPine_L/S`、`SM_Shrub_MountainHeath`、`SM_Rock_MountainBoulder_A/B/C`、`SM_Rock_MountainOutcrop_A`、`SM_Deadwood_MountainLog_A`、`SM_Deadwood_MountainStump_A` 及对应材质实例 | 主工程 `Forever_UE/Tools/Internal/Props/fam_mountain.py`、`mats_mountain.py` 用 bpy 程序生成，`import_props.py` 以 `PROPS_PROJECT=sample` 导入；全部自制，无第三方素材 |
 
 以后往这个目录加第三方资产时，在这里补上商品、作者、许可和改动说明。
 

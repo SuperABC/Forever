@@ -101,6 +101,14 @@ ModTest.exe还没编时它会先编`Forever_UE/Source/Test/Mod/ModTest.sln`。
 - 没有参数(除了通用的`--seed`)。在配置的`scheduler_mods`里加上`"scheduler_sample"`启用。
 - 模型是用`Forever_UE/Tools/Internal/Human`生成的。自己的mod想换模型：骨骼网格的骨骼名和父子关系必须和主程序的人物骨架完全一致，否则游戏打警告并退回小白人。
 
+## `green_mountain` 山区绿化
+
+`green_mountain` 是 Sample 的山区绿化区 mod。`config_small.json`（以及 `config_sample.json`）启用了它；它只处理路网文件里 `id` 显式写成 `green_mountain` 的多边形，随机权重为 0，不会自己跑到普通绿化区。
+
+- 不铺地面、不生成活动圆；所有物件都离多边形边至少 5m，避免树伸进相邻地块。树、灌丛和小碎石走 `AddTreeSingle` 的植被管线；少量大石块、露岩、倒木、树桩走 `AddDecoration`，都直接按地形 `SampleHeight` 落在坡面上。树、灌丛、石头的基础数量都是初版密度的 1 倍；只按坡度加权，不再随海拔衰减。
+- Sample 自制资产在 `/Sample/Model`：`SM_Tree_MountainOak_L/M`（宽伞冠的山区橡树）、`SM_Tree_MountainPine_L/S`（松）、`SM_Shrub_MountainHeath`、`SM_Rock_MountainBoulder_A/B/C`、`SM_Rock_MountainOutcrop_A`、`SM_Deadwood_MountainLog_A`、`SM_Deadwood_MountainStump_A`。几何由 `Forever_UE/Tools/Internal/Props/fam_mountain.py` 用 bpy 生成（岩石是带平断面的凸包断块再细分做剥蚀），材质在 `mats_mountain.py`。另外混入主程序已有的 `SM_Tree_Pine_L/S`、`SM_Tree_Sophora_L/S`、`SM_Tree_Plane_L/S`，直接共用 `/Game/Asset/Vegetation/Mesh` 的资产。
+- 重新生成/导入：`make_props.py <临时目录> --family fam_mountain --preview <预览目录>` → 主工程编辑器跑 `import_props.py`（`PROPS_PROJECT=sample`、`PROPS_DIR=<临时目录>`、`PROPS_PART=materials,meshes`、`PROPS_ONLY=SM_Tree_Mountain,SM_Shrub_Mountain,SM_Rock_Mountain,SM_Deadwood_Mountain`）→ 重编 Sample（或直接用 `Sample/UE/Sample/pak.bat` 打包）。
+
 ## 第三方资产的来源和许可
 
 这个 mod 没有第三方资产，模型都是自己建的，说明见`UE/Sample/Plugins/Sample/Content/SOURCE.md`；以后加第三方资产时在那里补一行。
