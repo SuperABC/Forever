@@ -43,7 +43,7 @@
 `Config::GetMainStoryScriptPaths()` 列出的每个 `.script` 文件和 `"milestones"` 平级支持三个可选字段（不写就是空/默认值）：
 
 - **`name_reserve`**（别名 `names`，两者合并）：字符串数组。`Populace::InitNames()` 在生成市民之前把它们逐个喂给 `Name::ReserveName` 占位，姓名生成器不会再生成同名结果，避免脚本写死的角色名和随机市民撞名。
-- **`global_settings`**：对象，键任意，值必须是 JSON 标量（布尔/整数/小数/字符串）；对象/数组/null 在 `ReadScript` 时写 Warning 并跳过。`Script` 只把解析结果放进 `FileCache`；UE 的 `EnsurePlayerGenerated()` 在新开局时逐个写进全局设置字典（`player/settings.md`），多个主线脚本后者覆盖前者；Core 认识的键（当前只有 `time_flow_ratio`，游戏时钟流速，默认 `10.0`）由使用方校验，非法值警告并忽略。
+- **`global_settings`**：对象，键任意，值必须是 JSON 标量（布尔/整数/小数/字符串）；对象/数组/null 在 `ReadScript` 时写 Warning 并跳过。`Script` 只把解析结果放进 `FileCache`；UE 的 `EnsurePlayerGenerated()` 在新开局时逐个写进全局设置字典（`player/settings.md`），多个主线脚本后者覆盖前者；Core 认识的键（当前只有 `time_flow_ratio`，游戏时钟流速，默认 `1.0`）由使用方校验，非法值警告并忽略。
 - **`mod_dependences`**：字符串数组，元素是 mod id（任意字符串）。校验时不看 id 格式，直接问全部 24 个 Factory：`AForeverFrameworkActor::ValidateMainStoryDependencies()` 在 `BeginPlay()` 最前面（生成任何东西之前）对每个 id 调 `Registry::CheckModRegistered(id)`，只要任意 Factory 认得就算通过；有 id 没有任何 concept 注册就抛异常，交给 `BeginPlay()` 的 `catch` 处理。id 按约定全局唯一（`CONVENTIONS.md` 第 5 节）。
 
 这三个字段和 milestones 是纯 JSON 数据，不需要等 `ScriptMod`/`Story` 就绪。`ReadScript` 一次把整份 `FileCache` 解析好；静态方法 `GetNameReserve(path)`/`GetGlobalSettings(path)`/`GetModDependences(path)` 各自先 `ReadScript(path)`（命中缓存直接返回）再取字段，供 `BeginPlay()`/`Populace::InitNames()`/`EnsurePlayerGenerated()` 在 `Story` 对象和里程碑正式加载之前查询。文件缺失或字段缺失返回空。

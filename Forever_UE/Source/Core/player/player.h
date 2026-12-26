@@ -37,7 +37,7 @@ public:
 	// 初始化玩家时钟：创建Time，默认设为kStartHour点（真正的起始日期由调用方随后SetTime决定）。
 	void Init();
 
-	// 时钟周期更新：按真实帧时长推进游戏时钟，流速是全局设置time_flow_ratio(默认10.0，1真实秒=10游戏分钟)，
+	// 时钟周期更新：按真实帧时长推进游戏时钟，流速是全局设置time_flow_ratio(默认1.0，1真实秒=1游戏分钟)，
 	// 见player.md"time_flow_ratio"一节、settings.md。
 	// @delta: 本帧时长（秒）
 	void Tick(float delta);
@@ -254,7 +254,7 @@ private:
 	// 上一次Tick/SetTime时的游戏天数，用于跨天检测
 	int day = -1;
 
-	// 全局设置字典。time_flow_ratio默认10.0：1现实秒=10游戏分钟，一天(1440分钟)需要144现实秒(2.4分钟)。
+	// 全局设置字典。time_flow_ratio默认1.0：1现实秒=1游戏分钟，一天(1440分钟)需要1440现实秒(24分钟)。
 	GlobalSettings settings;
 	// Tick里还没凑够1毫秒的零头(毫秒)，累加到下一帧；时钟只走整毫秒。不进存档(不到1毫秒)。
 	double pendingMilliseconds = 0.0;

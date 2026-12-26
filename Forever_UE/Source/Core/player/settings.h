@@ -15,7 +15,7 @@ class JsonValue;
 // Core自己认的键在kKnownKeys里登记了校验规则(比如time_flow_ratio必须是正数)，其余键原样存，由用到它的mod/脚本自己解释。
 class GlobalSettings {
 public:
-	// 时钟流速：1.0=1真实秒1游戏分钟，默认10.0。Player::Tick读它。
+	// 时钟流速：1.0=1真实秒1游戏分钟，默认1.0。Player::Tick读它。
 	static constexpr const char* kTimeFlowRatio = "time_flow_ratio";
 	// 纬度(度)：北极90到南极-90，默认30(北纬30度)。UE的天空组件按它和游戏日期算日月星的真实轨迹(日出日落随纬度和季节变)，每帧读。
 	static constexpr const char* kLatitude = "latitude";

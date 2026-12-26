@@ -117,7 +117,7 @@ private:
 	double PerfSettleStart = 0.0;
 	// perform(静息)采样期间把时钟流速压到几乎为0，结束后恢复成这个值。
 	double PerfSavedFlow = 10.0;
-	// 静息采样(perform/night)期间的时钟流速，默认0.001(几乎停住)；-ForeverTestIdleFlow=10 改成游戏默认流速，看"人不动、世界照常走"(太阳在转、整点有人出门)时的帧。
+	// 静息采样(perform/night)期间的时钟流速，默认0.001(几乎停住)；-ForeverTestIdleFlow=10 改成较快的走钟档，看"人不动、世界照常走"(太阳在转、整点有人出门)时的帧。
 	double IdleFlow = 0.001;
 	// perform：建筑LOD收敛之后才真正开始采样(收敛前的帧不记)。
 	bool bPerfSampling = false;
@@ -207,7 +207,7 @@ private:
 	// ride：依次搭乘飞机/火车各一段时间，记录帧时间，检查玩家一直在车上。
 	TArray<FString> RideCategories;
 	int32 RideIndex = 0;
-	// -ForeverTestRideHour=N：每次上车前先跳到N点(默认-1不跳)。默认流速下30秒采样要过5个游戏小时，不跳的话后一段会采到黄昏/夜里。
+	// -ForeverTestRideHour=N：每次上车前先跳到N点(默认-1不跳)。把带时间的性能场景连起来跑或调高流速时，不跳的话后一段会采到黄昏/夜里。
 	// RideSkippedIndex=已经为第几个类别跳过时间，RideSkipDone=跳完的时刻(等黑屏淡出再上车)。
 	int32 RideHour = -1, RideSkippedIndex = -1;
 	double RideSkipDone = 0.0;

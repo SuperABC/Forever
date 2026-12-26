@@ -126,7 +126,7 @@ Actor以任何方式结束（流式销毁、掉出世界被引擎销毁）都从
 （平时只在走远被销毁时才写回）。同时给每个市民记下"是否已实例化"（`Citizen::SetWasSpawned`）。正在走路的市民存即时状态：Actor在走的，把控制器`GetRemainingWaypoints`的剩余路径（首点=当前位置）临时交给Core行进模拟（`BeginWalk`，速度取Actor的`MaxWalkSpeed`，不乘无Actor的加速系数）；Core在推算的，`RebaseWalk`改写成从当前位置起的剩余路径。临时交给Core的那些存完`RestoreAfterSave`立刻`EndWalk`并还原，不影响正在进行的游戏；指令还没展开成路径的少数情况退回按"已经走到了"记。
 
 读档后`GenerateCitizens`对每个市民`RestartWalk(now)`对齐行进时钟，并把`WasSpawned`的市民放进`pendingRestoreSpawns`。`TickComponent`在流式扫描之前先逐个强制生成它们（不看距离、不受数量上限，每帧`maxSpawnsPerFrame`个，在Core里行进的接着交给Actor走），队列清空才恢复正常流式扫描，所以读档后看到的人和存档前是同一批（可能更多，不会更少）。
-返回的`FWalkingSnapshot`保存临时改动前的状态，存完`RestoreAfterSave`立刻还原，不影响正在进行的游戏。
+写入调用方数组的`FWalkingSnapshot`保存临时改动前的状态；`SaveToFile`用作用域清理保证成功、提前返回或途中抛异常时都执行`RestoreAfterSave`还原，不影响正在进行的游戏。
 
 ### 其它
 

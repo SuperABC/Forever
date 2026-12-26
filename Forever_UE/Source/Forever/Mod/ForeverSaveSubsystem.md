@@ -29,7 +29,7 @@
   `SaveGame::BuildArchive`。`SaveToFile`先要求当前在世界里且`GetMap()`非空；保存前先等已派发的后台寻路算完（`FlushPendingPathfinding`，只等不取消，存完游戏接着玩），
   `trafficFramework->SyncDrivesToCore()`把行驶中的车(含Controller在开的)的剩余路径/目的房间/速度写成行驶快照并处理掉已入队的导航请求，再等一次寻路，
   `populaceFramework->SyncPositionsToCore()`把场景里市民Actor的位置写回Core并记下每个市民是否已实例化（正在走路的存即时状态：剩余路径、目的地、速度；已算完未落地的寻路结果先落地），
-  `assetFramework->SyncWorldAssetsToCore()`把有实体的物品(室内室外都算)的位置朝向写回Core。写段之后 `RestoreAfterSave(walking)` 还原临时交给Core的行进、`ClearDriveSnapshots()`清车辆行驶快照。
+  `assetFramework->SyncWorldAssetsToCore()`把有实体的物品(室内室外都算)的位置朝向写回Core。`SyncPositionsToCore`把快照追加到调用方持有的数组，`SaveToFile`用作用域清理保证成功、提前返回或`BuildArchive`等中途抛异常时都执行`RestoreAfterSave(walking)`还原临时交给Core的行进，并`ClearDriveSnapshots()`清车辆行驶快照。
 - **UE 段(JSON)**：`SAVE_SECTION_UE` v1，全部由玩家当前 Pawn/Controller 现场读出：操控的市民 `controlledCitizen`、载具 `controlledVehicle`（多节车厢另记第几节 `controlledVehicleCar`）、
   位置朝向 `pawnX/Y/Z/pawnYaw`、视角 `controlPitch/controlYaw`（开车时存世界朝向）、`weaponSlot`、`magazineAmmo`。之后写地图统计（`MapSaveCodec::GetLastReport`）和每个段的大小日志。
   压缩/写临时文件/改名的失败都在返回值或日志里给出原因；途中抛的异常用函数级 try 块变成一条错误提示。

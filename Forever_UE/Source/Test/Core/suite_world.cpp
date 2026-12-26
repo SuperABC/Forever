@@ -488,7 +488,7 @@ namespace {
 		const auto millisOfDay = [](const Time& t) {
 			return ((static_cast<long long>(t.GetHour()) * 60 + t.GetMinute()) * 60 + t.GetSecond()) * 1000 + t.GetMillisecond();
 		};
-		const double ratio = world.player->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		const double ratio = world.player->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0);
 		world.player->GetSettings().Set(GlobalSettings::kTimeFlowRatio, ValueType(1.0));
 		const long long before = millisOfDay(*world.player->GetTime());
 		// 倍率1时1现实秒=60000游戏毫秒；每帧1/144000秒=0.4167毫秒，2400帧合计正好1000毫秒。

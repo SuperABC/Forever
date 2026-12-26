@@ -16,11 +16,12 @@
   市民繁衍模拟算出来的年份，见下"开局时间=人口模拟结束年份"一节——`Init()`本身不处理
   这件事，只负责先把时钟建好。
 - `Tick(float delta)`：每帧按`delta * 60 * 1000 * timeFlowRatio`毫秒推进时钟(时钟只走整毫秒，不足1毫秒的零头记在`pendingMilliseconds`里累加到下一帧，所以时钟速度不随帧率变)，即
-  `timeFlowRatio == 1.0`时"1真实秒 = 1游戏分钟"。默认值`10.0`（1现实秒=10游戏分钟，一天
-  1440分钟需要144现实秒）。**不要把`timeFlowRatio`调得太高**：流速太快时`Populace::Tick`/
+  `timeFlowRatio == 1.0`时"1真实秒 = 1游戏分钟"。默认值`1.0`（1现实秒=1游戏分钟，一天
+  1440分钟需要1440现实秒）。**不要把`timeFlowRatio`调得太高**：流速太快时`Populace::Tick`/
   `Society::Tick`的`jobTimerSet`/`organizationTimerSet`会在同一时刻堆积大量到期节点，
   每帧固定上限(`kMaxJobTimersPerTick`=16)吐不完积压，表现为9点/12点这类"大量市民同一时刻
-  下班/上班"场景卡顿。
+  下班/上班"场景卡顿；交通域单帧跨过的游戏时间也会变长，线路车排队只处理一步不超过30游戏秒的
+  正常帧，单步超过30游戏秒时当帧不排队，火车/飞机会照时刻表穿过前车（见`Core/traffic/route.md`"排队"）。
 
   流速是全局设置字典(`GetSettings()`，见`settings.md`)里的`time_flow_ratio`键(`GlobalSettings::kTimeFlowRatio`)，没有单独的读写方法，
   代码里一律`GetSettings().GetDouble/Set`(不合法的值，比如<=0，`Set`返回原因、不改)。开局由主线脚本顶层`global_settings`写入(任意键，多个文件后者覆盖前者)，运行时可由

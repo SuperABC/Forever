@@ -1188,7 +1188,7 @@ void UForeverTestSubsystem::BeginLights()
 		BeginTimedSuites();
 		return;
 	}
-	PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0);
 	Time Target = *Actor->GetPlayer()->GetTime();
 	Target.SetTime(kLightsNightHour, 0, 0, 0);
 	if (!(*Actor->GetPlayer()->GetTime() < Target)) Target.AddDays(1);
@@ -1567,7 +1567,7 @@ void UForeverTestSubsystem::BeginStreaming()
 	AVehicleElement* Plane = StreamVehicle.Get();
 	Check(Plane != nullptr, TEXT("streaming: entered a parked plane"));
 	if (!Plane) { EndStreaming(); return; }
-	PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0);
 	bStreamFlowChanged = true;
 	SetTimeFlow(0.001);
 	Check(Plane->GetStreamFade()->GetHidden() == 0.f && !HasFadeMaterial(Plane->GetCarMesh()), TEXT("streaming: the vehicle the player drives is fully visible at once"));
@@ -2024,7 +2024,7 @@ void UForeverTestSubsystem::BeginAssets()
 	const FVector LampSize = UModAssetSubsystem::GetLocalBounds(World, Scene).GetSize();
 	Check(LampSize.Z > 300.f && LampSize.Z < 1500.f, TEXT("assets: the bounds of a blueprint cover its meshes"), LampSize.ToString());
 
-	PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0);
 	bAssetsFlowChanged = true;
 	SetTimeFlow(0.001); // 没人走动，门不会被别人推开
 
@@ -2259,7 +2259,7 @@ void UForeverTestSubsystem::BeginDetour()
 	}
 	Check(bFound, TEXT("detour: a straight ground lane is available"));
 	if (!bFound) { EndDetour(); return; }
-	PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0);
 	bDetourFlowChanged = true;
 	SetTimeFlow(0.001); // 时钟几乎停住：没人出门、没车上路
 	// 玩家站在车道终点后面一点，附近的地形和道路才有碰撞。

@@ -7,12 +7,14 @@
 #include "test_framework.h"
 #include "world_build.h"
 
+#include "common/save.h"
 #include "traffic/rail.h"
 #include "traffic/route.h"
 #include "traffic/station.h"
 #include "traffic/traffic.h"
 #include "traffic/vehicle.h"
 #include "map/building.h"
+#include "map/map.h"
 #include "map/room.h"
 
 #include <algorithm>
@@ -167,6 +169,55 @@ namespace {
 		}
 		return false;
 	}
+
+	// 线路车速度随交通存档回环：读档后按同一速度继续，而不是被当成新开局从0重新起步。
+	void CheckRailSpeedSaveRoundTrip(TestWorld& world) {
+		TestRun& run = TestRun::Get();
+		SaveWorld save;
+		save.map = world.map;
+		save.populace = world.populace;
+		save.society = world.society;
+		save.industry = world.industry;
+		save.traffic = world.traffic;
+		save.story = world.story;
+		save.player = world.player;
+		save.polit = world.polit;
+		const SaveArchive full = SaveGame::BuildArchive(save);
+		string error;
+		Map* map = MapSaveCodec::Load(full, error);
+		run.Check(map != nullptr, "rail world: the map loads for the traffic save round trip", error);
+		if (!map) return;
+		Traffic* restored = TrafficSaveCodec::Load(full, *map, error);
+		run.Check(restored != nullptr, "rail world: traffic loads back for the line speed check", error);
+		if (!restored) { delete map; return; }
+
+		bool sameSpeeds = true;
+		int compared = 0;
+		for (const auto& [routeName, route] : world.traffic->GetRoutes()) {
+			const auto restoredIt = restored->GetRoutes().find(routeName);
+			Route* restoredRoute = restoredIt != restored->GetRoutes().end() ? restoredIt->second : nullptr;
+			if (!route || !restoredRoute) continue;
+			for (const auto& [vehicleName, vehicle] : world.traffic->GetVehicles()) {
+				if (!vehicle || vehicle->GetRoute() != route) continue;
+				Vehicle* restoredVehicle = restored->FindVehicleByName(vehicleName);
+				compared++;
+				if (!restoredVehicle || route->GetLineSpeed(vehicle) != restoredRoute->GetLineSpeed(restoredVehicle)) sameSpeeds = false;
+			}
+		}
+		run.Check(compared > 0 && sameSpeeds, "rail world: line speeds are restored by the traffic save", to_string(compared) + " vehicles");
+
+		// 车辆资产所有者另外依赖人口/社会段，这里两边都不写所有者，只比较交通段自身的回环。
+		SaveArchive originalTraffic, restoredTraffic;
+		TrafficSaveCodec::Save(*world.traffic, *world.map, nullptr, nullptr, originalTraffic);
+		TrafficSaveCodec::Save(*restored, *map, nullptr, nullptr, restoredTraffic);
+		const SaveSection* originalData = originalTraffic.Find(SAVE_SECTION_TRAFFIC);
+		const SaveSection* restoredData = restoredTraffic.Find(SAVE_SECTION_TRAFFIC);
+		run.Check(originalData && restoredData && originalData->data == restoredData->data,
+			"rail world: the traffic section round trips byte-identically including line speeds");
+
+		delete restored;
+		delete map;
+	}
 }
 
 void RailWorldSuiteBody(TestWorld& world, const TestOptions& options) {
@@ -215,7 +266,12 @@ void RailWorldSuiteBody(TestWorld& world, const TestOptions& options) {
 		}
 	};
 	step(5);
-	// 存车线上停着车(没人开)时线路车照常跑，不被它们挡住：跑6游戏小时后都不晚点(开局从0起步的那点晚点停站时已经追回)。
+	float initialLineSpeed = 0.f;
+	for (Vehicle* line : lineVehicles) initialLineSpeed = max(initialLineSpeed, train->GetLineSpeed(line));
+	run.Metric("rail world: largest starting line speed", initialLineSpeed, "map units/game second");
+	run.Check(initialLineSpeed > 0.01f, "rail world: line vehicles start at their timetable speed instead of zero", to_string(initialLineSpeed));
+	CheckRailSpeedSaveRoundTrip(world);
+	// 存车线上停着车(没人开)时线路车照常跑，不被它们挡住：跑6游戏小时后都不晚点。
 	step(6 * 3600 / 2);
 	float parkedDelay = 0.f;
 	for (Vehicle* line : lineVehicles) parkedDelay = max(parkedDelay, train->GetDelaySeconds(line));
@@ -236,13 +292,13 @@ void RailWorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	const bool leftDepot = state->chain != home;
 	run.Check(leftDepot, "rail world: the drivable train left its depot track");
 
-	// 等线路车开过来排在它后面：模拟到它被送回车位(满2小时)，全程车身不重叠。
+	// 等线路车开过来排在它后面，正常帧排队到接近满2小时；全程车身不重叠。
 	bool overlap = false;
 	float worstDelay = 0.f;
 	bool dispatched = false;
 	vector<CarBox> parked, other;
 	int frames = 0;
-	for (; frames < 20 * 3600 / 2 && !dispatched; frames++) {
+	for (; frames < 20 * 3600 / 2 && !dispatched && state->blockingSeconds < kRailUnattendedLimit - 200.f; frames++) {
 		step(1);
 		CollectCars(driven, parked);
 		for (Vehicle* line : lineVehicles) {
@@ -257,9 +313,17 @@ void RailWorldSuiteBody(TestWorld& world, const TestOptions& options) {
 		}
 		for (const Route::RailDispatch& dispatch : train->ConsumeRailDispatches()) if (dispatch.vehicle == driven) dispatched = true;
 	}
+	run.Check(!overlap, "rail world: trains never overlap while a line train waits behind the parked one in normal frames");
+	run.Check(!dispatched && state->blockingSeconds >= kRailUnattendedLimit - 200.f,
+		"rail world: the parked train accumulated nearly two blocking hours before the skip", to_string(state->blockingSeconds));
+	// 跳时间不排队，线路车可以穿过停着的车；但挡住线路车的无人火车按跳过的游戏时间累计，满两小时仍送回车位。
+	elapsed += 3600.0;
+	train->Update(elapsed);
+	frames++;
+	for (const Route::RailDispatch& dispatch : train->ConsumeRailDispatches()) if (dispatch.vehicle == driven) dispatched = true;
 	run.Metric("rail world: frames until dispatched", frames);
-	run.Check(!overlap, "rail world: trains never overlap while a line train waits behind the parked one");
-	run.Check(dispatched && state->chain == home, "rail world: the unattended train blocking the line is sent back to its depot slot after 2 game hours");
+	run.Check(dispatched && state->chain == home,
+		"rail world: the unattended train blocking the line is sent back to its depot slot after two accumulated game hours including a time skip");
 
 	// 晚点：被挡过的线路车phaseAdjust<0；之后靠缩短停站追回。
 	worstDelay = train->GetDelaySeconds(lineVehicles.front());

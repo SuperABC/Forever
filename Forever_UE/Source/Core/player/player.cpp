@@ -62,7 +62,7 @@ void Player::Init() {
 void Player::Tick(float delta) {
 	day = time->GetDay();
 	// 时钟按整毫秒走，零头留到下一帧：直接截断的话时钟速度会随帧率变，每帧不足1毫秒时还会完全不走。
-	const double exactMs = static_cast<double>(delta) * 60.0 * 1000.0 * settings.GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) + pendingMilliseconds;
+	const double exactMs = static_cast<double>(delta) * 60.0 * 1000.0 * settings.GetDouble(GlobalSettings::kTimeFlowRatio, 1.0) + pendingMilliseconds;
 	const double wholeMs = std::floor(exactMs);
 	pendingMilliseconds = exactMs - wholeMs;
 	int deltaMs = static_cast<int>(wholeMs);

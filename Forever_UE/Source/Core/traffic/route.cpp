@@ -385,6 +385,17 @@ float Route::RunArcAtTime(const RouteRun& run, float t) {
 	return min(run.length, phase.s0 + phase.v0 * dt + 0.5f * phase.acc * dt * dt);
 }
 
+float Route::RunSpeedAtTime(const RouteRun& run, float t) {
+	if (run.phases.empty() || t <= 0.f || t >= run.travelTime) return 0.f;
+	size_t lo = 0, hi = run.phases.size() - 1;
+	while (lo < hi) {
+		size_t mid = (lo + hi + 1) / 2;
+		if (run.phases[mid].t0 <= t) lo = mid; else hi = mid - 1;
+	}
+	const RunPhase& phase = run.phases[lo];
+	return max(0.f, phase.v0 + phase.acc * (t - phase.t0));
+}
+
 float Route::RunTimeAtArc(const RouteRun& run, float s) {
 	if (run.phases.empty() || s <= 0.f) return 0.f;
 	if (s >= run.length) return run.travelTime;
@@ -514,7 +525,12 @@ bool Route::BuildRoadRun(Map* map, Station* from, int fromStop, Station* to, int
 		path->connections.push_back(new Connection(*linkA->stationNode, *linkB->stationNode));
 		path->owned = true;
 	} else {
-		vector<Connection*> found = map->FindVehiclePath(linkA->laneTo->GetId(), linkB->laneFrom->GetId());
+		const int fromId = linkA->laneTo->GetId();
+		const int toId = linkB->laneFrom->GetId();
+		vector<Connection*> found = map->FindVehiclePath(fromId, toId);
+		// FindVehiclePath把"起终点相同"和"不可达"都返回空表；前者可以直接接旁路，后者必须让整条线路丢弃，
+		// 否则只剩两端的连接会拼出一条跨越两站的瞬移线路。
+		if (fromId != toId && found.empty()) return false;
 		path->connections.push_back(linkA->outEdge);
 		for (Connection* seg : found) path->connections.push_back(seg);
 		path->connections.push_back(linkB->inEdge);
@@ -547,6 +563,7 @@ void Route::Assemble(Map* map) {
 	trackPathTo.clear();
 	trackPathIndex.clear();
 	occupancy.Clear();
+	railBlockers.clear();
 	if (!mod) return;
 
 	unordered_map<string, int> stationIndexByName;
@@ -831,7 +848,36 @@ void Route::Update(double elapsedSeconds) {
 		}
 	}
 	silentInitialStopState = false;
-	if (rail) UpdateRailBlocking(dt, blockers);
+	if (rail) {
+		if (queueing) {
+			UpdateRailBlocking(dt, blockers);
+			railBlockers.clear();
+			for (const void* blocker : blockers) {
+				for (Vehicle* railVehicle : railVehicles) {
+					if (blocker != railVehicle) continue;
+					const RailState* state = railVehicle ? railVehicle->GetRailState() : nullptr;
+					if (state && !state->driven && state->blockingSeconds > 0.f &&
+						find(railBlockers.begin(), railBlockers.end(), blocker) == railBlockers.end()) {
+						railBlockers.push_back(blocker);
+					}
+					break;
+				}
+			}
+		}
+		else if (step > kRailMaxStep) {
+			// 跳时间/超长步仍不排队，线路车照时刻表穿过；但上一帧已经在挡线的无人有轨载具继续累计挡线时间，
+			// 满两小时后把它送回车位，下一帧线路车就不会再被它挡。
+			UpdateRailBlocking(static_cast<float>(step), railBlockers);
+			railBlockers.erase(remove_if(railBlockers.begin(), railBlockers.end(), [this](const void* blocker) {
+				for (Vehicle* railVehicle : railVehicles) {
+					if (railVehicle != blocker) continue;
+					const RailState* state = railVehicle ? railVehicle->GetRailState() : nullptr;
+					return !state || state->driven || state->blockingSeconds <= 0.f;
+				}
+				return true;
+			}), railBlockers.end());
+		}
+	}
 }
 
 float Route::RailAcceleration() const {
@@ -883,7 +929,6 @@ void Route::AdvanceLineVehicle(Vehicle* vehicle, const RouteLine& line, double p
 	const float period = line.period;
 	if (period <= 0.f || line.runs.empty() || dt <= 0.f) return;
 	float& adjust = phaseAdjust[vehicle];
-	float& speed = lineSpeed[vehicle];
 
 	// 时刻表上的位置：第几段run、在行驶还是停站、run内时间/弧长、整条线路上的弧长。
 	struct LinePos { size_t run = 0; bool driving = false; float runTime = 0.f; float dwellElapsed = 0.f; float local = 0.f; };
@@ -924,6 +969,15 @@ void Route::AdvanceLineVehicle(Vehicle* vehicle, const RouteLine& line, double p
 		}
 	}
 	const LinePos full = locate(base + adjust);
+
+	// 新开局第一次正常排队时还没有上一帧速度：按时刻表在当前位置/时刻的瞬时速度起步，
+	// 不要从0重新加速；停站中则为0。读档的速度已在TrafficSaveCodec::Load恢复，不会被这里覆盖。
+	auto speedIt = lineSpeed.find(vehicle);
+	if (speedIt == lineSpeed.end()) {
+		const float initialSpeed = previous.driving ? RunSpeedAtTime(line.runs[previous.run], previous.runTime) : 0.f;
+		speedIt = lineSpeed.emplace(vehicle, initialSpeed).first;
+	}
+	float& speed = speedIt->second;
 
 	const vector<VehicleMod::TransitCar>& cars = vehicle->GetTransitCars();
 	const float spacing = vehicle->GetTransitCarSpacing();
@@ -1164,6 +1218,7 @@ void Route::AddRailVehicle(Vehicle* vehicle) {
 void Route::RemoveRailVehicle(Vehicle* vehicle) {
 	railVehicles.erase(remove(railVehicles.begin(), railVehicles.end(), vehicle), railVehicles.end());
 	occupancy.Release(vehicle);
+	railBlockers.erase(remove(railBlockers.begin(), railBlockers.end(), vehicle), railBlockers.end());
 	pendingRailDispatches.erase(remove_if(pendingRailDispatches.begin(), pendingRailDispatches.end(),
 		[vehicle](const RailDispatch& dispatch) { return dispatch.vehicle == vehicle; }), pendingRailDispatches.end());
 }
@@ -1193,6 +1248,7 @@ void Route::RemoveVehicle(Vehicle* vehicle) {
 	phaseAdjust.erase(vehicle);
 	lineSpeed.erase(vehicle);
 	occupancy.Release(vehicle);
+	railBlockers.erase(remove(railBlockers.begin(), railBlockers.end(), vehicle), railBlockers.end());
 	pendingStopEvents.erase(remove_if(pendingStopEvents.begin(), pendingStopEvents.end(),
 		[vehicle](const StopEvent& event) { return event.vehicle == vehicle; }), pendingStopEvents.end());
 }

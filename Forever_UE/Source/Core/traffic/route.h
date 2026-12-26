@@ -177,6 +177,11 @@ public:
 	std::vector<RailDispatch> ConsumeRailDispatches();
 	// 线路车排队晚了多少游戏秒(phaseAdjust为负的部分；准点为0)。
 	float GetDelaySeconds(const Vehicle* vehicle) const { return std::max(0.f, -GetPhaseAdjust(vehicle)); }
+	// 最近一次排队更新后的实际速度(地图单位/游戏秒)；还没参与过排队/不是线路车时为0。诊断与测试用。
+	float GetLineSpeed(const Vehicle* vehicle) const {
+		auto it = lineSpeed.find(vehicle);
+		return it == lineSpeed.end() ? 0.f : it->second;
+	}
 	// 车身总长(地图单位)：多节车厢=节数×transitCarSpacing，单节=sizeX。
 	static float VehicleBodyLength(const Vehicle* vehicle);
 	// 按车身链摆有轨载具(车头SetTransform、后面的车厢SetCarPose)。读档恢复车身链后也调一次。
@@ -215,6 +220,8 @@ private:
 	// run内按时间/弧长换算。
 	static float RunArcAtTime(const RouteRun& run, float t);
 	static float RunTimeAtArc(const RouteRun& run, float s);
+	// 时刻表在run内t时刻的瞬时速度(地图单位/游戏秒)。
+	static float RunSpeedAtTime(const RouteRun& run, float t);
 	void EvaluateRun(const RouteRun& run, float t, float& x, float& y, float& z, float& yaw, float& pitch) const;
 	// 沿整条线路(一圈，runs首尾相接)在弧长arc处的位置和切线方向；arc对一圈总长取模。多节车厢量每节两端的位置用。
 	struct LinePoint { float x = 0.f, y = 0.f, z = 0.f, yaw = 0.f, pitch = 0.f; };
@@ -255,7 +262,10 @@ private:
 	std::vector<int> trackPathFrom, trackPathTo; // 和trackPaths一一对应：路径两端的图节点
 	std::unordered_map<const TrackPath*, int> trackPathIndex;
 	std::vector<Vehicle*> railVehicles;
-	std::unordered_map<const Vehicle*, float> lineSpeed; // 线路车上一帧的实际速度(地图单位/游戏秒)，排队起停限加速度用；不存档
+	std::unordered_map<const Vehicle*, float> lineSpeed; // 线路车上一帧的实际速度(地图单位/游戏秒)，排队起停限加速度用；随存档
+	// 最近一次正常排队时挡住线路车的对象。长步/跳时间不重新排队(线路车可以穿过)，但这辆车仍在挡线，
+	// 用这份名单继续累计blockingSeconds；只用于UpdateRailBlocking的脱困计时，不参与移动。
+	std::vector<const void*> railBlockers;
 	std::vector<RailDispatch> pendingRailDispatches;
 	bool hasUpdated = false;
 	float RailAcceleration() const;

@@ -140,15 +140,25 @@ bool UForeverSaveSubsystem::SaveToFile(const FString& Path, FString& OutError) t
 	// 保存前把UE侧的状态同步回Core：等已派发的后台寻路算完(它们读map；只等不取消，存完游戏接着玩)，再把场景里市民Actor的位置
 	// 写回Citizen；正在走路的市民按"已经走到目的地"写进存档，存完立刻还原，不影响正在进行的游戏。
 	UForeverPopulaceFrameworkComponent::FlushPendingPathfinding();
+	// 下面两处同步会临时改Core状态。用作用域清理保证BuildArchive或任意后续步骤抛异常/提前返回时也还原，
+	// 不留下一段只存在于Core里的并行行走/行驶状态。
+	struct FSaveTemporaryState {
+		UForeverPopulaceFrameworkComponent* populace = nullptr;
+		UForeverTrafficFrameworkComponent* traffic = nullptr;
+		TArray<UForeverPopulaceFrameworkComponent::FWalkingSnapshot> walking;
+		~FSaveTemporaryState() {
+			if (populace) UForeverPopulaceFrameworkComponent::RestoreAfterSave(walking);
+			if (traffic) traffic->ClearDriveSnapshots();
+		}
+	} temporaryState;
+	UForeverTrafficFrameworkComponent* trafficFramework = framework->GetTrafficFramework();
+	UForeverPopulaceFrameworkComponent* populaceFramework = framework->GetPopulaceFramework();
+	temporaryState.populace = populaceFramework;
+	temporaryState.traffic = trafficFramework;
 	// 车辆的行驶状态先同步(会处理掉待发的到达，通勤到达可能触发市民再寻路，所以要在市民同步之前，并再等一次寻路)。
-	if (UForeverTrafficFrameworkComponent* trafficFramework = framework->GetTrafficFramework()) {
-		trafficFramework->SyncDrivesToCore();
-	}
+	if (trafficFramework) trafficFramework->SyncDrivesToCore();
 	UForeverPopulaceFrameworkComponent::FlushPendingPathfinding();
-	TArray<UForeverPopulaceFrameworkComponent::FWalkingSnapshot> walking;
-	if (UForeverPopulaceFrameworkComponent* populaceFramework = framework->GetPopulaceFramework()) {
-		walking = populaceFramework->SyncPositionsToCore();
-	}
+	if (populaceFramework) populaceFramework->SyncPositionsToCore(temporaryState.walking);
 
 	// 房间外的物品(被扔出去的投掷物等)：把Actor当前的位置朝向写回Player。
 	if (UForeverAssetFrameworkComponent* assetFramework = framework->GetAssetFramework()) {
@@ -156,8 +166,6 @@ bool UForeverSaveSubsystem::SaveToFile(const FString& Path, FString& OutError) t
 	}
 
 	SaveArchive archive = SaveGame::BuildArchive(MakeSaveWorld(framework));
-	UForeverPopulaceFrameworkComponent::RestoreAfterSave(walking);
-	if (UForeverTrafficFrameworkComponent* trafficFramework = framework->GetTrafficFramework()) trafficFramework->ClearDriveSnapshots();
 	archive.SetJson(SAVE_SECTION_UE, 1, BuildUeSection(framework->GetWorld()));
 	UE_LOG(LogTemp, Log, TEXT("ForeverSaveSubsystem: %s"), UTF8_TO_TCHAR(MapSaveCodec::GetLastReport().c_str()));
 	for (const SaveSection& section : archive.GetSections()) {

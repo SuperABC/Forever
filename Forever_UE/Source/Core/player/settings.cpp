@@ -32,7 +32,7 @@ namespace {
 	}
 
 	const KnownKey kKnownKeys[] = {
-		{ GlobalSettings::kTimeFlowRatio, ValueType(10.0), &PositiveNumber },
+		{ GlobalSettings::kTimeFlowRatio, ValueType(1.0), &PositiveNumber },
 		{ GlobalSettings::kLatitude, ValueType(30.0), &Latitude },
 	};
 

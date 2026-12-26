@@ -507,6 +507,7 @@ void UForeverTrafficFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 
 	SyncNavigationTarget();
 	UpdatePhysicsHandoff();
+	UpdateLineVehicleStuck(DeltaTime);
 	ProcessNavResults();
 	ProcessPendingNavigations();
 	UpdateRouteWatches(DeltaTime);
@@ -740,6 +741,12 @@ void UForeverTrafficFrameworkComponent::FireVehicleEvent(Vehicle* vehicle, bool 
 
 void UForeverTrafficFrameworkComponent::ApplyEnterVehicle(const FString& vehicleName, APlayerController* controller, bool bSilent) {
 	if (!controller) return;
+	APawn* currentPawn = controller->GetPawn();
+	if (!currentPawn) return;
+	if (Cast<AVehicleElement>(currentPawn)) {
+		UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::ApplyEnterVehicle: 玩家已在载具内，忽略进入 %s 的请求"), *vehicleName);
+		return;
+	}
 
 	const double enterStart = FPlatformTime::Seconds();
 	AVehicleElement* vehicleElement = FindOrSpawnVehicle(vehicleName);
@@ -749,8 +756,7 @@ void UForeverTrafficFrameworkComponent::ApplyEnterVehicle(const FString& vehicle
 		return;
 	}
 
-	APawn* currentPawn = controller->GetPawn();
-	if (!currentPawn || currentPawn == vehicleElement) return;
+	if (currentPawn == vehicleElement) return;
 
 	// 线路控制器在运动学段时车没有物理，先切回物理才能开。
 	if (Vehicle* driveVehicle = vehicleElement->GetVehicle()) {
@@ -852,13 +858,17 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnRouteVehicle(Vehicle* v
 
 void UForeverTrafficFrameworkComponent::ApplyBoardVehicle(const FString& vehicleName, APlayerController* controller, bool bSilent, int32 carIndex) {
 	if (!controller) return;
+	APawn* riderPawn = controller->GetPawn();
+	if (!riderPawn) return;
+	if (Cast<AVehicleElement>(riderPawn)) {
+		UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::ApplyBoardVehicle: 玩家已在载具内，忽略搭乘 %s 的请求"), *vehicleName);
+		return;
+	}
 
 	// 能切物理的线路车先切到物理（玩家就在车旁边），线路控制器继续按引用开；其余的在运动学状态下搭乘。
 	AVehicleElement* lineElement = IsSwitchableRouteVehicle(vehicleName) ? EnsureLinePhysicsElement(vehicleName) : FindRouteElement(vehicleName);
 	Vehicle* lineVehicle = lineElement ? lineElement->GetVehicle() : nullptr;
-	APawn* riderPawn = controller->GetPawn();
-	const AVehicleElement* alreadyIn = Cast<AVehicleElement>(riderPawn);
-	if (!lineVehicle || !lineVehicle->IsBoardable() || !riderPawn || (alreadyIn && alreadyIn->GetVehicle() == lineVehicle)) {
+	if (!lineVehicle || !lineVehicle->IsBoardable()) {
 		UE_LOG(LogTemp, Warning, TEXT("UForeverTrafficFrameworkComponent::ApplyBoardVehicle: 找不到可搭乘的线路车 %s"), *vehicleName);
 		return;
 	}
@@ -2112,6 +2122,43 @@ void UForeverTrafficFrameworkComponent::UpdatePhysicsHandoff() {
 	}
 }
 
+void UForeverTrafficFrameworkComponent::UpdateLineVehicleStuck(float DeltaTime) {
+	if (lineVehicleStates.Num() == 0 || stuckTimeoutSeconds <= 0.f || DeltaTime <= 0.f || GetWorld()->IsPaused()) return;
+	for (TPair<FString, FLineVehicleState>& pair : lineVehicleStates) {
+		FLineVehicleState& state = pair.Value;
+		AVehicleElement* element = state.element.Get();
+		AVehicleCommandController* controller = state.controller.Get();
+		if (!state.bRouteVehicle || state.bDetached || state.bNoPhysics || !state.vehicle || !element || !controller
+			|| !state.vehicle->IsPhysicsDriven() || element->IsPlayerControlled() || !IsDrivenByController(element)) {
+			state.stuckSinceReal = 0.0;
+			continue;
+		}
+		// 正常停站不是卡死。到站等待时清掉计时，出站后从新的位置重新算。
+		int32 legIndex = -1;
+		float legFraction = 0.f, dwellFraction = 0.f;
+		bool bDwelling = false;
+		if (!controller->QueryLoopProgress(legIndex, legFraction, bDwelling, dwellFraction) || bDwelling) {
+			state.stuckSinceReal = 0.0;
+			continue;
+		}
+
+		const double realNow = FPlatformTime::Seconds();
+		const FVector location = element->GetActorLocation();
+		const float timeout = controller->IsTrafficStopping() ?
+			stuckTimeoutSeconds * FMath::Max(1.f, trafficWaitStuckFactor) : stuckTimeoutSeconds;
+		if (state.stuckSinceReal == 0.0 || FVector::Dist(location, state.stuckAnchor) > stuckMoveThreshold) {
+			state.stuckAnchor = location;
+			state.stuckSinceReal = realNow;
+			continue;
+		}
+		if (realNow - state.stuckSinceReal < timeout) continue;
+
+		UE_LOG(LogTemp, Warning, TEXT("脱困：线路车 %s 超过%.0f秒没有前进，传送到下一站。"), *state.name, timeout);
+		state.stuckSinceReal = realNow; // 传送失败(例如刚好在停站)再等一个周期
+		if (TeleportLineVehicleToNextStop(state.name)) state.stuckSinceReal = 0.0;
+	}
+}
+
 bool UForeverTrafficFrameworkComponent::HandoffToPhysics(FLineVehicleState& state) {
 	Vehicle* vehicle = state.vehicle;
 	Route* route = vehicle ? vehicle->GetRoute() : nullptr;
@@ -2123,7 +2170,7 @@ bool UForeverTrafficFrameworkComponent::HandoffToPhysics(FLineVehicleState& stat
 	// 时刻表按游戏秒算；初速度和剩余停站时间要真实秒，按当前实际的时间倍率换算。
 	AForeverFrameworkActor* scheduleFramework = Cast<AForeverFrameworkActor>(GetOwner());
 	Player* schedulePlayer = scheduleFramework ? scheduleFramework->GetPlayer() : nullptr;
-	const double gameSecondsPerRealSecond = 60.0 * (schedulePlayer ? schedulePlayer->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) : 10.0);
+	const double gameSecondsPerRealSecond = 60.0 * (schedulePlayer ? schedulePlayer->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0) : 1.0);
 	const Route::ScheduleState schedule = route->QueryVehicleState(vehicle, gameSecondsPerRealSecond);
 	if (!schedule.valid) return false;
 	std::vector<int> ids = route->GetLineStopNodeIds(static_cast<size_t>(schedule.line));
@@ -2420,7 +2467,7 @@ void UForeverTrafficFrameworkComponent::RegisterSkipDrive(Vehicle* core, Room* d
 	if (!core || !destination) return;
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	Player* player = framework ? framework->GetPlayer() : nullptr;
-	const double gameSecondsPerRealSecond = 60.0 * (player ? player->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) : 10.0);
+	const double gameSecondsPerRealSecond = 60.0 * (player ? player->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0) : 1.0);
 	const double speedUU = FMath::Max(1.0, static_cast<double>(GetDefault<AVehicleCommandController>()->maxSpeed) * kUnspawnedDriveSpeedScale);
 	FSkipDrive& drive = skipDrives.FindOrAdd(UTF8_TO_TCHAR(core->GetName().c_str()));
 	drive.vehicle = core;

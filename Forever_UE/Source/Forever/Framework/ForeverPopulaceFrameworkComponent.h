@@ -175,6 +175,7 @@ public:
 	// 正在走路的市民存即时状态：Actor在走的，把剩余路径(首点=当前位置)临时交给Core行进模拟；Core在推算的，
 	// 改写成以当前位置为起点的剩余路径。存档读回后沿同一条路继续走。临时交给Core的那些存完必须调
 	// RestoreAfterSave还原，不影响正在进行的游戏。已经算完、还没落地的寻路结果先落地，一起算作"在走路"。
+	// 快照追加到调用方传入的 walking：调用返回后由调用方负责还原，异常中途退出时已追加的快照也可用于还原。
 	struct FWalkingSnapshot {
 		Citizen* citizen = nullptr;
 		Room* currentRoom = nullptr;
@@ -182,7 +183,7 @@ public:
 		bool bCoreWalk = false; // 存档用的Core行进是临时的，RestoreAfterSave要EndWalk
 		float x = 0.f, y = 0.f, z = 0.f;
 	};
-	TArray<FWalkingSnapshot> SyncPositionsToCore();
+	void SyncPositionsToCore(TArray<FWalkingSnapshot>& walking);
 	static void RestoreAfterSave(const TArray<FWalkingSnapshot>& walking);
 
 private:

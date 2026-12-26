@@ -10,7 +10,7 @@ using namespace std;
 
 namespace {
 	// 游戏分钟。均值1天、标准差6小时，下限2个游戏小时防止抽到负数或过密。
-	// 默认流速下现实144秒是游戏里一天，睡一觉起来天气常常就变了。
+	// 默认流速下现实1440秒(24分钟)是游戏里一天，睡一觉起来天气常常就变了。
 	constexpr float kIntervalMeanMinutes = 24.f * 60.f;
 	constexpr float kIntervalStddevMinutes = 6.f * 60.f;
 	constexpr float kIntervalMinMinutes = 2.f * 60.f;

@@ -409,11 +409,11 @@ void UForeverTestSubsystem::RunBootSuite()
 }
 
 // perform = 开局静息：玩家(开局被分到的市民)站在房间里，时钟几乎停住(流速0.001，10秒现实=0.6秒游戏)，
-// 不会有计时器触发、没人出门，只剩渲染和每帧固定开销。开局是07:00，不停时钟的话默认流速10秒就是100分钟，会跑进08:00的出门潮。
+// 不会有计时器触发、没人出门，只剩渲染和每帧固定开销。开局是07:00，不停时钟的话世界会继续走，会跑进08:00的出门潮。
 void UForeverTestSubsystem::BeginPerfSample()
 {
 	if (AForeverFrameworkActor* Actor = Framework.Get(); Actor && Actor->GetPlayer()) {
-		PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0);
 		SetTimeFlow(IdleFlow);
 		UWorld* World = Actor->GetWorld();
 		APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
@@ -661,7 +661,7 @@ void UForeverTestSubsystem::BeginNight()
 		BeginAfterIdle();
 		return;
 	}
-	PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		PerfSavedFlow = Actor->GetPlayer()->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0);
 	Time Target = *Actor->GetPlayer()->GetTime();
 	Target.SetTime(kNightHour, 0, 0, 0);
 	if (!(*Actor->GetPlayer()->GetTime() < Target)) Target.AddDays(1);

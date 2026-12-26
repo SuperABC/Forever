@@ -799,7 +799,7 @@ bool UForeverPopulaceFrameworkComponent::GetRoutePath(Citizen* citizen, TArray<F
 double UForeverPopulaceFrameworkComponent::GameSecondsPerRealSecond() const {
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(GetOwner());
 	Player* player = framework ? framework->GetPlayer() : nullptr;
-	return 60.0 * (player ? player->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) : 10.0);
+	return 60.0 * (player ? player->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0) : 1.0);
 }
 
 void UForeverPopulaceFrameworkComponent::RegisterSkipWalk(Citizen* citizen, Room* destination, Room* origin, const TArray<FVector>& waypoints,
@@ -1718,12 +1718,12 @@ void UForeverPopulaceFrameworkComponent::TickComponent(float DeltaTime, ELevelTi
 	CORE_GUARD_END
 }
 
-TArray<UForeverPopulaceFrameworkComponent::FWalkingSnapshot> UForeverPopulaceFrameworkComponent::SyncPositionsToCore() {
+void UForeverPopulaceFrameworkComponent::SyncPositionsToCore(TArray<FWalkingSnapshot>& walking) {
 	// 先把已经算完的寻路结果落地(和TickComponent里同一套)，这些市民也开始走路了。
 	DrainPathResults();
 
 	const double now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
-	TArray<FWalkingSnapshot> walking;
+	walking.Reset();
 	for (Citizen* citizen : allCitizens) {
 		if (!citizen) continue;
 		const TObjectPtr<ACitizenElement>* active = activeInstances.Find(citizen);
@@ -1784,7 +1784,6 @@ TArray<UForeverPopulaceFrameworkComponent::FWalkingSnapshot> UForeverPopulaceFra
 	}
 	// 尸体：布娃娃现在停在哪就存哪，读档后在同一处出现。
 	for (auto& [citizen, element] : corpseInstances) StoreCorpse(citizen, element);
-	return walking;
 }
 
 void UForeverPopulaceFrameworkComponent::RestoreAfterSave(const TArray<FWalkingSnapshot>& walking) {

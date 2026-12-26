@@ -1045,6 +1045,14 @@ void TrafficSaveCodec::Save(const Traffic& traffic, const Map& map, const Popula
 		sort(adjusts.begin(), adjusts.end());
 		w.U32(static_cast<uint32_t>(adjusts.size()));
 		for (const auto& [vehicleName, adjust] : adjusts) { w.Str(vehicleName); w.F32(adjust); }
+		// 线路车上一帧的实际速度(包括0)：读档后保持原来的速度/停稳状态，不能都当成"新开局"重新起步。
+		vector<pair<string, float>> speeds;
+		for (const auto& [vehicle, speed] : route->lineSpeed) {
+			if (vehicle) speeds.emplace_back(vehicle->GetName(), speed);
+		}
+		sort(speeds.begin(), speeds.end());
+		w.U32(static_cast<uint32_t>(speeds.size()));
+		for (const auto& [vehicleName, speed] : speeds) { w.Str(vehicleName); w.F32(speed); }
 	}
 	vector<const Vehicle*> railVehicles;
 	for (const string& name : vehicleNames) {
@@ -1340,6 +1348,12 @@ Traffic* TrafficSaveCodec::Load(const SaveArchive& archive, Map& map, string& er
 					const string vehicleName = r.Str();
 					const float adjust = r.F32();
 					if (Vehicle* vehicle = traffic->FindVehicleByName(vehicleName)) route->phaseAdjust[vehicle] = adjust;
+				}
+				const uint32_t speedCount = r.U32();
+				for (uint32_t i = 0; i < speedCount && !r.Failed(); i++) {
+					const string vehicleName = r.Str();
+					const float speed = r.F32();
+					if (Vehicle* vehicle = traffic->FindVehicleByName(vehicleName)) route->lineSpeed[vehicle] = speed;
 				}
 			}
 			const uint32_t railCount = r.U32();

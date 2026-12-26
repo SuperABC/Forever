@@ -1048,7 +1048,7 @@ namespace {
 		TestRun& run = TestRun::Get();
 		{
 			GlobalSettings settings;
-			run.Check(settings.GetDouble(GlobalSettings::kTimeFlowRatio, -1.0) == 10.0, "settings: time_flow_ratio defaults to 10");
+			run.Check(settings.GetDouble(GlobalSettings::kTimeFlowRatio, -1.0) == 1.0, "settings: time_flow_ratio defaults to 1");
 			const uint64_t before = settings.ChangeCount();
 			run.Check(settings.Set("coretest_int", ValueType(3)).empty() && settings.Set("coretest_text", ValueType(string("abc"))).empty() &&
 				settings.Set("coretest_flag", ValueType(true)).empty(), "settings: any key accepts int/string/bool");
@@ -1057,7 +1057,7 @@ namespace {
 			settings.Set("coretest_int", ValueType(3));
 			run.Check(settings.ChangeCount() == before + 3, "settings: writing the same value is not a change");
 			run.Check(!settings.Set(GlobalSettings::kTimeFlowRatio, ValueType(0)).empty() && !settings.Set(GlobalSettings::kTimeFlowRatio, ValueType(string("fast"))).empty() &&
-				settings.GetDouble(GlobalSettings::kTimeFlowRatio, -1.0) == 10.0, "settings: time_flow_ratio rejects zero and non-numbers and keeps the old value");
+				settings.GetDouble(GlobalSettings::kTimeFlowRatio, -1.0) == 1.0, "settings: time_flow_ratio rejects zero and non-numbers and keeps the old value");
 			run.Check(settings.Set(GlobalSettings::kTimeFlowRatio, ValueType(2)).empty() && holds_alternative<double>(*settings.Find(GlobalSettings::kTimeFlowRatio)) &&
 				settings.GetDouble(GlobalSettings::kTimeFlowRatio, -1.0) == 2.0, "settings: time_flow_ratio given as an int is stored as a double");
 			run.Check(!settings.Set("", ValueType(1)).empty() && settings.Find("missing") == nullptr && settings.GetInt("missing", 7) == 7, "settings: empty key rejected, missing key falls back");
@@ -1067,7 +1067,7 @@ namespace {
 				settings.GetDouble(GlobalSettings::kLatitude, 0.0) == -90.0, "settings: latitude accepts -90..90 (stored as a double) and rejects the rest");
 		}
 		Player& player = *world.player;
-		const double savedRatio = player.GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0);
+		const double savedRatio = player.GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0);
 		{
 			ScriptContext context;
 			GlobalSettingChange ratio("time_flow_ratio", "3 + 1");
@@ -1075,7 +1075,7 @@ namespace {
 			GlobalSettingChange bad("time_flow_ratio", "-1");
 			run.Check(player.ApplyChange(&ratio, context) && player.ApplyChange(&custom, context) && player.ApplyChange(&bad, context),
 				"global_setting change: handled by Player");
-			run.Check(player.GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) == 4.0 && player.GetSettings().GetString("coretest_mode", "") == "hard",
+			run.Check(player.GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0) == 4.0 && player.GetSettings().GetString("coretest_mode", "") == "hard",
 				"global_setting change: any key, expression value, invalid time_flow_ratio ignored");
 		}
 		{
@@ -1102,7 +1102,7 @@ namespace {
 			Player* player2 = loaded ? PlayerSaveCodec::Load(archive, *loaded, error) : nullptr;
 			run.Check(player2 != nullptr, "settings: player section loads back", error);
 			if (player2) {
-				run.Check(player2->GetSettings().GetAll() == player.GetSettings().GetAll() && player2->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 10.0) == 4.0,
+				run.Check(player2->GetSettings().GetAll() == player.GetSettings().GetAll() && player2->GetSettings().GetDouble(GlobalSettings::kTimeFlowRatio, 1.0) == 4.0,
 					"settings: every global setting survives the round trip with its type");
 				SaveArchive again;
 				PlayerSaveCodec::Save(*player2, *loaded, again);

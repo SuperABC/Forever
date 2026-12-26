@@ -287,6 +287,9 @@ private:
 		TWeakObjectPtr<AVehicleElement> element; // 线路车一直是这一个 Actor（运动学/物理切换不换）
 
 		TWeakObjectPtr<AVehicleCommandController> controller; // 这辆车的蓝图指定的线路控制器
+		// 物理段卡滞计时的上一锚点和起点(现实时间)。与carEntries里的脱困计时分开存，结构体只服务线路车。
+		FVector stuckAnchor = FVector::ZeroVector;
+		double stuckSinceReal = 0.0;
 	};
 	TMap<FString, FLineVehicleState> lineVehicleStates;
 	// WarmVehicleClasses加载出来的停车位车辆蓝图类，另存UPROPERTY防止GC回收(回收了第一次生成又要重新加载)。
@@ -295,6 +298,8 @@ private:
 	TMap<int32, Station*> stationByNodeId; // 辅助导航节点 id -> 车站，FireStopEvent 用
 
 	void UpdatePhysicsHandoff();
+	// 物理线路车(公交等)的脱困：在开却长时间没前进同样按stuckTimeoutSeconds计时，超时调用线路车传送下一站。
+	void UpdateLineVehicleStuck(float DeltaTime);
 	// 生成线路车的 Actor（运动学，按时刻表走）：有载具蓝图用蓝图，没有就用 AVehicleElement 本身 + SetupMeshOnly。
 	AVehicleElement* SpawnRouteVehicle(Vehicle* vehicle);
 	// 脱困：线路车卡住时，把Core时刻表进度推到当前这一腿的终点(下一站)并收回物理Actor，之后按时刻表位置重新切物理。
