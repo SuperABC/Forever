@@ -1,0 +1,14 @@
+{
+	// 新手教学的武器中继脚本：config_tutorial.json里"weapon_pistol --script tut_weapon"追加挂到武器上。
+	// weapon_fire只发给武器自己的脚本，这里转成global_message(只发给主线)："fire:<武器类型>"(比如fire:weapon_pistol、fire:weapon_camera)。
+	// 原武器脚本(weapon_pistol.script的特效和伤害)照常执行。
+	"milestones": [
+		{
+			"milestone": "tut_relay_fire",
+			"triggers": [ { "type": "weapon_fire" } ],
+			"visible": false, "drop": "false", "description": "", "goal": "",
+			"changes": [ { "type": "global_message", "message": "\"fire:\" + $$local.weapon", "category": "main" } ],
+			"dialogs": [], "subsequences": []
+		}
+	]
+}

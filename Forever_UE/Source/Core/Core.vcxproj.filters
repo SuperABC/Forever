@@ -1,0 +1,480 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="common">
+      <UniqueIdentifier>{A6D7336B-0B9E-498B-8574-F756D7D1DCDE}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="map">
+      <UniqueIdentifier>{A36765A3-6D3F-4906-9AA7-B34053844B31}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="populace">
+      <UniqueIdentifier>{6227C096-B9FB-496F-9975-3631378B09BC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="society">
+      <UniqueIdentifier>{2A338AD9-53B5-4533-9984-006B06D54789}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="story">
+      <UniqueIdentifier>{AC5187C4-FADA-452A-9CF6-B7DC9ADEC273}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="industry">
+      <UniqueIdentifier>{410E5A17-5BC5-4183-B1B7-171DD257AA36}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="traffic">
+      <UniqueIdentifier>{0523EDD7-4945-4D8F-8630-8E18E625D1EF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="player">
+      <UniqueIdentifier>{F8FD286C-7D43-48EF-AA32-7EE34C3BBC00}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="polit">
+      <UniqueIdentifier>{9af7b9d0-0862-49b8-bf86-c9b2129ca582}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="common\class.cpp">
+      <Filter>common</Filter>
+    </ClCompile>
+    <ClCompile Include="common\config.cpp">
+      <Filter>common</Filter>
+    </ClCompile>
+    <ClCompile Include="common\save.cpp">
+      <Filter>common</Filter>
+    </ClCompile>
+    <ClCompile Include="common\loader.cpp">
+      <Filter>common</Filter>
+    </ClCompile>
+    <ClCompile Include="common\implement.cpp">
+      <Filter>common</Filter>
+    </ClCompile>
+    <ClCompile Include="common\step.cpp">
+      <Filter>common</Filter>
+    </ClCompile>
+    <ClCompile Include="common\registry.cpp">
+      <Filter>common</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\household.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\kinship.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\demography.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="society\economy.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\ledger.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\treasury.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\market.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\immigration.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\investor.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\emigration.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="polit\policy.cpp">
+      <Filter>polit</Filter>
+    </ClCompile>
+    <ClCompile Include="society\settlement.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\society.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\industry.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\product.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\manufacture.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\traffic.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\station.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\route.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\rail.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\junction.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="player\player.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\weapon.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\weather.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\wind.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\music.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\sms.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\navigation.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\settings.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\app.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\phone.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="map\terrain.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\vegetation.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\lamp.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\map.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\roadnet.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\pier.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\zone.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\green.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\surface.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\door.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\cabin.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\front.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\citizen.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\name.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\populace.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\experience.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\scheduler.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\school.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="story\dialog_history.cpp">
+      <Filter>story</Filter>
+    </ClCompile>
+    <ClCompile Include="story\milestone.cpp">
+      <Filter>story</Filter>
+    </ClCompile>
+    <ClCompile Include="story\script.cpp">
+      <Filter>story</Filter>
+    </ClCompile>
+    <ClCompile Include="story\story.cpp">
+      <Filter>story</Filter>
+    </ClCompile>
+    <ClCompile Include="story\runtime.cpp">
+      <Filter>story</Filter>
+    </ClCompile>
+    <ClCompile Include="polit\party.cpp">
+      <Filter>polit</Filter>
+    </ClCompile>
+    <ClCompile Include="polit\power.cpp">
+      <Filter>polit</Filter>
+    </ClCompile>
+    <ClCompile Include="polit\polit.cpp">
+      <Filter>polit</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="common\class.h">
+      <Filter>common</Filter>
+    </ClInclude>
+    <ClInclude Include="common\config.h">
+      <Filter>common</Filter>
+    </ClInclude>
+    <ClInclude Include="common\save.h">
+      <Filter>common</Filter>
+    </ClInclude>
+    <ClInclude Include="common\loader.h">
+      <Filter>common</Filter>
+    </ClInclude>
+    <ClInclude Include="common\implement.h">
+      <Filter>common</Filter>
+    </ClInclude>
+    <ClInclude Include="common\step.h">
+      <Filter>common</Filter>
+    </ClInclude>
+    <ClInclude Include="common\registry.h">
+      <Filter>common</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\household.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\kinship.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\demography.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="society\economy.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\ledger.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\treasury.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\market.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\immigration.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\investor.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\emigration.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="polit\policy.h">
+      <Filter>polit</Filter>
+    </ClInclude>
+    <ClInclude Include="society\settlement.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\society.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\industry.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\product.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\manufacture.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\traffic.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\station.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\route.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\rail.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\junction.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="player\player.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\weapon.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\weather.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\wind.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\music.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\sms.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\navigation.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\settings.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\app.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\phone.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="map\terrain.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\vegetation.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\lamp.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\map.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\roadnet.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\pier.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\zone.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\green.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\surface.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\door.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\cabin.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\front.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\citizen.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\name.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\populace.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\experience.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\scheduler.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\school.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="story\dialog_history.h">
+      <Filter>story</Filter>
+    </ClInclude>
+    <ClInclude Include="story\milestone.h">
+      <Filter>story</Filter>
+    </ClInclude>
+    <ClInclude Include="story\script.h">
+      <Filter>story</Filter>
+    </ClInclude>
+    <ClInclude Include="story\story.h">
+      <Filter>story</Filter>
+    </ClInclude>
+    <ClInclude Include="story\runtime.h">
+      <Filter>story</Filter>
+    </ClInclude>
+    <ClInclude Include="polit\party.h">
+      <Filter>polit</Filter>
+    </ClInclude>
+    <ClInclude Include="polit\power.h">
+      <Filter>polit</Filter>
+    </ClInclude>
+    <ClInclude Include="polit\polit.h">
+      <Filter>polit</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

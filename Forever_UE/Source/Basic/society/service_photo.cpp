@@ -1,0 +1,60 @@
+#include "service_photo.h"
+
+#include "service_common.h"
+
+#include <algorithm>
+
+using namespace std;
+
+// 每天需求：不满0岁0份；按本人财富(分)走S形饱和曲线(见service_common.h，2026-12-12取代原来2000元/1万元三档跳变)。
+#define SVC_MIN_AGE 0
+#define SVC_DAILY_LOW (1.f / 180)     // 没钱时的需求(原穷人值)
+#define SVC_DAILY_HIGH (1.f / 30)    // 上限，钱再多也只会接近它(原富人值)
+#define SVC_WEALTH_MID 1000000  // 1万元时需求正好在两者中间
+#define SVC_EXPONENT 2          // S形陡峭程度
+// 多少天没享受到这项服务百分数掉到0(需求上限=这么多天的每天需求)。
+#define SVC_EMPTY_DAYS 180.f
+// 预算=整户财富(全体成员余额+存款+国债)摊到多少天。
+#define SVC_BUDGET_DAYS 30
+
+int PhotoService::count = 0;
+
+PhotoService::PhotoService() : id(count++) {
+}
+
+const char* PhotoService::GetName() {
+	name = "PhotoService" + to_string(id);
+	return name.data();
+}
+
+void PhotoService::SetProperty() {
+	statusName = "留影";
+	online = false;
+	personalFluctuation = 0.5f; // 每人每天的需求上下浮动50%
+	cityFluctuation = 0.2f;     // 全城每天的旺淡，上下20%
+}
+
+float PhotoService::DailyDemand(int64_t wealth, int age) const {
+	if (age < SVC_MIN_AGE) return 0.f;
+	return SaturatingDemand(wealth, SVC_DAILY_LOW, SVC_DAILY_HIGH, SVC_WEALTH_MID, SVC_EXPONENT);
+}
+
+int64_t PhotoService::Budget(int64_t wealth) const {
+	return wealth / SVC_BUDGET_DAYS;
+}
+
+// 线性：需求0=100%，需求达到SVC_EMPTY_DAYS天的量=0%。
+float PhotoService::DemandToPercent(float demand, float dailyDemand) const {
+	if (dailyDemand <= 0.f) return 100.f;
+	return clamp(100.f * (1.f - demand / EmptyDemandCap(SVC_EMPTY_DAYS, dailyDemand)), 0.f, 100.f);
+}
+
+float PhotoService::PercentToDemand(float percent, float dailyDemand) const {
+	if (dailyDemand <= 0.f) return 0.f;
+	return (1.f - clamp(percent, 0.f, 100.f) / 100.f) * EmptyDemandCap(SVC_EMPTY_DAYS, dailyDemand);
+}
+
+// 按有效需求上限扣，保证充分休息一天正好增加dailyDemand(见DecayDemandPercent)；不需要的人(每天需求0)不扣。
+float PhotoService::DecayPercent(float percent, double seconds, float dailyDemand) const {
+	return DecayDemandPercent(percent, seconds, dailyDemand, SVC_EMPTY_DAYS);
+}

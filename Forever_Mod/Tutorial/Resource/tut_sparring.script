@@ -1,0 +1,34 @@
+{
+	// 练枪陪练(周强/吴明)自己的脚本(scheduler_tutorial_sparring的milestoneNames)。不带schedule_empty/citizen_common：
+	// 没有测试选项、挨打不逃跑。被打倒4现实秒后在停车场($$tut_parking，主线记录的练枪地点)站起来，不说话。
+	"milestones": [
+		{
+			"milestone": "sparring_decease",
+			"triggers": [ { "type": "citizen_decease", "name": "$$self.name" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "create_timer", "name": "\"sparring_revive\"", "time": "\"00:00:04\"", "mode": "\"real\"" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "sparring_revive",
+			"triggers": [ { "type": "time_up", "name": "\"sparring_revive\"" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "npc_revive", "name": "$$self.name" },
+				// 复活后没有位置，放回练枪的停车场。
+				{ "type": "npc_teleport", "name": "$$self.name", "destination": "$$tut_parking" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}

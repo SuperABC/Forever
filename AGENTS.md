@@ -1,0 +1,45 @@
+# Forever 项目记忆
+
+只记长期有效、会影响多处设计的项目级结论；具体做法看对应代码和文档。
+
+- **模块边界**：Dependence/Core 是无 UE 的纯 C++ 静态库；Basic 是只依赖 Dependence 的运行时 mod DLL，Forever 只链前两者。Core/Forever 不认识具体 mod，共性能力先抽象进 Dependence。
+- **Dependence 版本**：改动 Dependence 的代码或头文件，同次把 `FOREVER_DEPENDENCE_VERSION` 加 1，并重编受影响的 Core、测试/工具目标以及 Basic、`Forever_Mod` 下全部外部 mod；宿主先比版本，再调其他导出，不留下依赖旧 ABI 的二进制。
+- **蓝图接口版本**：删改 `Source/Forever` 的蓝图可见类、函数名/参数、属性名/类型或结构体/枚举时，同次把 `FOREVER_BLUEPRINT_VERSION` 加 1，重打带蓝图的 mod pak 并重导 SDK；纯新增可免。
+- **内容归属**：主工程 `Content/Asset` 只有 `Core`/`Basic` 两根，Basic 可依赖 Core，Core 和主程序不得依赖 Basic；`Resource/Story` 同理。外部 mod 的 UE 内容放自己的插件挂载目录。
+- **规则归 Core**：正常步进只有 `WorldStep::Step`，跳时间排空到期项复用同一套 `TickPopulace`/`TickSociety`；脚本执行只有 `ScriptRuntime`。UE 和 CoreTest 共用，领域规则留在 Core，UE 只通过 `WorldStepHooks`/`ScriptHost` 注入表现，不在 UE 或测试里复制推进、计时器、脚本逻辑。
+- **跨 DLL 分配器**：宿主用 FMemory，mod 用 CRT，Dependence 在每个 DLL 各有一份。跨边界的分配/释放落到不同分配器会堆损坏；普通 exe 的 CoreTest/ModTest 与 mod 共用堆，测试通过证明不了这里安全。
+- **跨 DLL 的接口**：需在另一侧执行的回填优先走虚函数或所属侧的无捕获函数指针；只读、由创建侧管理生命周期的回调也可用，但不得把其中的堆内存交给另一侧释放。数据只传只读引用或拷贝；对象由分配方的 deleter 销毁，任何一侧都不得用自己的 Dependence 副本改对方持有的 STL 容器。Factory 的公开方法（含析构）保持 virtual。
+- **mod id 与启用**：id 是非空、无空白/控制字符的任意字符串，`<concept>_<name>` 只是弱约定；所有 mod 的 id 跨 concept 全局唯一，由全量 ModTest 查重。Factory 只认“已注册且在 config 对应 `<concept>_mods` 中启用”的 id。
+- **实例名**：每个具体 mod 实例的 `GetName()` 在进程内必须全局唯一（`Empty.dll` 的占位模板除外）；命名计数器随存档保存、读档恢复，避免重建后新建实例撞名。
+- **Mod 基类契约**：`<Concept>Mod` 是给外部 mod 作者的公开契约，不擅改继承关系、已有虚函数签名或结构布局；新能力优先加到类末尾的非虚辅助/数据，会改 vtable 或布局的改动先确认。
+- **Mod 依赖**：`GetModDependencies`（存在依赖）缺了就不能正常存在，菜单锁定，开局/读档校验其存在性，是否成环由 ModTest 检查；`GetModConsumptions`（消费依赖）缺了只是不生成或少来源，只提示不校验。按“没有它这个 mod 会怎样”分类，字段引用方向不等于依赖方向。
+- **Mod 参数**：只在 `Factory::SetModArgs` 后由 `Create` 把字符串传给注册 creator 时传入，统一用 `ModArgs` 解析，`--seed` 由 Core 先剥掉；不再另做按 dll 根共享的导出参数，也不在创建后调 `ApplyArgs`。
+- **缺 mod**：Factory 一律返回空，调用方按对象是否必需决定创建失败或跳过，不能兜底到某个具体 mod。可无 mod 的只有明确设计的几类：内置 `EstateAsset`/`VehicleAsset`、工坊内部 `Storage`、`scriptModName` 为空的无钩子 `Script`；非空 `ScriptMod` 拿不到仍抛 `DataException`。固定物品已是普通 `AssetMod` 的 `Fixture`，不再是无 mod 例外。
+- **权重上限**：mod 自定义的抽签权重一律在 [0,1]；ModTest 越界判失败，运行时 Core 对越界、负数和 NaN 夹紧并告警，不许用大权重抬高出现率。
+- **资产路径**：自由摆放统一用 `assetPath`+`animPath`，可放静态/骨骼网格和普通 Actor；门、灯、载具等指定了父类的类路径必须继承该父类，只要求普通 Actor 的特效类等除外；重复铺和拉伸只收静态网格，线路车车身字段例外地也可用骨骼网格。加载走 `UModAssetSubsystem`，摆放走 `ModProp`，建筑外的骨骼网格/Actor 走 `UForeverPropFrameworkComponent`；填错只告警并跳过或占位。
+- **Mod DLL 生命周期**：mod 只在开局到一局结束时留在进程：开局 `Registry::RefreshMods()` 加载注册，各域和 Script 缓存销毁后 EndPlay 调 `Registry::UnloadMods()`。菜单中无常驻 mod DLL，可随意增删替换，下局重新加载。
+- **卸载后的指针**：DLL 卸载后，其代码、vtable、静态数据、返回的字符串引用和函数指针都失效。跨关卡 Subsystem、static、菜单 Widget、跨关 UObject 只能存拷贝值；mod 返回的字符串当场拷贝。`UModAssetSubsystem` 加载的 `FModAsset` 也只属于当前世界，不得存进 GameInstance 或 static。
+- **显式收尾**：经 Factory 创建、由 UE 对象持有的东西必须在 EndPlay 卸载前显式销毁，不能等晚于 EndPlay 的 Actor/Widget 析构（如 `UPuzzleWidget::AbortPuzzle()`、`UPhoneWidget::Shutdown()`）；读 Core/调 mod 的后台任务（寻路、地形网格等）也要先等完。EndPlay 后的裸 Core 指针全部悬空。
+- **菜单与 Factory**：菜单只用 Config，不碰 Registry/Factory；确需 Factory（如读档前核对 mod）先 `RefreshMods()`，最终不进游戏就 `UnloadMods()`；游戏中绝不能卸载。
+- **卸载兜底**：`UnloadMods` 发现仍有 mod 实例会保留该 DLL 并打 `still alive ... (leak)` 警告，这是漏销毁的 bug，且它看不到散落的函数/字符串指针。挂载后的 mod UE 内容不卸载，替换 pak 要退出进程。正常卸载重载会重置 mod 的 static；mod 不得留下卸载后还会执行的线程、系统或库回调。
+- **异常分类**：只有 `DataException`（外部数据错）、`ModException`（mod 交给 Core 的东西自相矛盾）、`InternalException`（Core/Dependence 不变量坏了）三类，按修法归类。用 `THROW_EXCEPTION`，不用异常做流程控制（用 `TryParse*`），析构函数和标准库反复调用的比较器里不抛。
+- **异常上下文**：宿主调 mod 用 `MOD_CALL`/`MOD_ID_CALL`；有名字的工作放 `ErrorScope`。scope 只存指针，传入字符串要活得更久，且必须放在接异常处里面，异常穿过它才会被记录。
+- **接异常**：一律 `catch (const X&)` 或 `catch (...)`；接住后先用 `DescribeCurrentException()` 得到本侧分配的 `ErrorReport`，之后不碰也不保存异常对象。业务代码不留空 catch；`ExceptionBase` 不要加按值返回 `std::string` 的虚函数。
+- **异常处理层级**：单条脚本指令、触发条件、一段对话、一次启动小游戏等可整体跳过项用 `GuardData`，只接数据错误，告警后继续；有明确失败返回值的一次加载用 `GuardCall` 接住所有异常，并保证失败时整份丢弃。引擎直接调进来、可能进 Core 的函数自己用 `CoreGuard`/`CORE_GUARD_*`，接住后整局结束回菜单显示原因（命令行会话改为报错并非零退出）；可嵌套，只有最外层接，`Super::` 放在 guard 外，EndPlay/NativeDestruct 等收尾用 `RunAlways`。
+- **不做兼容**：开发阶段不新增旧存档、设置、配置或资源名的迁移、别名、双读、回退，不为旧数据保留字段或拿兼容方案问用户；存档不主动升版本。例外只有拦截旧二进制的 Dependence/Blueprint 版本和下文 MapEditor 的 source 升级；现存旧 Fixture 标记被识别后丢弃只是收尾特例，不是可仿照的迁移方案；mod 私有状态版本由 mod 自管。
+- **导出格式**：游戏只读当前 output，无旧格式回退；改导出格式要重生成 `Resource/Mod/Basic` 和 MapEditor samples 的全部相关文件，不测旧格式。MapEditor 可把 source v2 升级到 v3 仅属编辑器迁移。
+- **同种子验收**：产品验收只承诺两条：同配置、同种子初始化出的世界一致；无 UE 只跑 Core 时经济、政治长期结果一致。范围外现象不算产品不变量，不要主动为它统一实现、额外排序或加 TODO；但现有测试对随机作用域、逐日摘要、政治/人口日志还有更严格的回归检查，不能据此免检，测试失败仍要处理。
+- **随机**：Core 随机必须包在 `CORE_RANDOM_SCOPE`/域流内，mod 用自己的实例流；顶层 `seed` 管 Core，mod 条目的 `--seed` 管该 mod。未包作用域的抽取会计数，开局和测试要求为 0；决定结果的遍历也不要用指针地址当键。每个 mod DLL 入口还要用 `FOREVER_MOD_BIND_HOST` 绑定宿主的随机 host 和日志输出。
+- **不用 UE 寻路，但 UE 运行时异步**：导航图和寻路算法在 Core，不用 UE 的 NavigationSystem、NavMesh 或寻路组件；有 UE 时 `ScriptHost::RequestWalk` 交给 `UForeverPopulaceFrameworkComponent` 在线程池异步算路并驱动 Actor，Core 内的同步 `RequestWalk`/`AdvanceWalks` 只是无 UE 测试的回退，只覆盖普通步行，不含通勤/任务开车、逃跑等宿主逻辑。`ACitizenController`/`AVehicleCommandController` 虽继承 `AAIController`，只作指令宿主按 Core 路径点驱动；导航由 `NullNavSysConfig`（ini + `OnPreWorldInitialization`）关闭，新组件用 `SetCanEverAffectNavigation(false)`。
+- **碰撞通道**：`Pawn` 预设忽略 `ECC_Visibility`，意图命中角色的射线或重叠检测用 `ECC_Pawn`；找墙、贴地和视线遮挡仍用 Visibility，角色本来就不挡它。
+- **市民 Tick**：`ACitizenElement` 默认关 Tick，只有玩家 `PossessedBy` 时重开、`UnPossessed` 时关回；稳定状态下判断玩家操控用 `IsPlayerControlled()`，不能看有无 Controller（NPC 也常驻 `ACitizenController`），但占有/释放回调要按传入的新 Controller 和尚未清空的旧 Controller 判断。给 `AForeverCharacter` 子类加依赖原生 Tick 的功能，要同时检查子类的占有和自关条件。
+- **开局顺序**：打包版 `AForeverFrameworkActor::BeginPlay` 早于 `AForeverPlayerController::BeginPlay`，Controller 的 Widget 等初始化放幂等的 `InitializeOnce()`，由 Framework 先调用。世界分阶段逐帧生成（每阶段占两帧，还等建筑外壳和地形碰撞），`BeginPlay` 返回时并未完成；建筑外壳等 `IsWorldGenerated()`，按 Tick 流式读取域的组件及常规游玩 UI 要等 `IsInitialGenerationDone()`，生成流程和开局剧情本身是设计内例外。
+- **输入上下文**：随当前 Pawn 变化的 Enhanced Input Mapping Context 在 Pawn 的 `PossessedBy`/`UnPossessed` 增删；手机、背包、地图等全局热键由 `UForeverKeyBindingSubsystem` 的动态 Context 在 Controller 的 `InitializeOnce` 常驻添加，不要混放。
+- **蓝图迁移**：把具体蓝图的图表逻辑迁进 C++ 前，必须先拿到用户 dump 的图表、变量和事件绑定，不能凭名字猜；dump 文件保留，发现遗漏时回去核对。
+- **脚本写变量**：只能写 `self.user.xxx` 和全局变量，`self.name`、`address`、`task` 等程序维护字段只读，写别的会告警忽略；所有写变量的 Change 统一过 `FindWritableVariable`。蓝图 `SetLocalXxx` 只写 `$$local` 且不能叫 `name`（被 `actor_event` 事件名占用）；C++ `Script::SetValue` 不受限。
+- **Change 分派**：封闭词表，按 `ChangeKind` 用 `switch`/`ChangeCast`，不用 `dynamic_cast`、visitor 或分发表；枚举数值不稳定，持久化只用类型名。新增普通 Change 要加 `FOREVER_CHANGE_LIST`、写类及 `ParseJson`，并在 `Change::ParseJson` 和 `ScriptRuntime::ApplyChangeUnguarded`（或对应域的 `ApplyChange`）加 case；只有 `for_range`/`request_get`/`request_post` 仍在 `Script::BuildChanges` 特判，需要 UE 表现再加 host 分支。
+- **测试原则**：CoreTest/ModTest/UE 的断言只测通用行为或契约，不针对某个成品 mod 的专有数值；假 mod、夹具和基础设施白名单可特定，一次性验证脚本用完删除，不留进 `Source/Test`。
+- **行为不变的重构**：测试全绿还不够，要用相同 config、档位和种子比较前后的每月经济报表、逐日摘要及政治完整报告（含 notes，不只 metrics）；只比通过数或 `polit.*` 指标发现不了内容回归。
+- **性能口径**：默认按 Epic 验收，其他画质单列；测量要独占环境、同城市同分辨率同一时刻对照，不能并行读盘或跑其他 CPU/GPU 工作，也不能用开局空闲值当持续负载基线。
+- **手机操作**：新增 puzzle/app 必须只用鼠标或触摸就能完成键盘能做的全部操作（手机无键盘）；已有 `puzzle_chase` 是必须键盘的既定例外。
+- **接口最小化**：给蓝图或 mod 的新接口只加这次真正用到的函数，优先更朴素做法；以后可能有用的能力留给讨论或已知限制（内部辅助函数不限）。

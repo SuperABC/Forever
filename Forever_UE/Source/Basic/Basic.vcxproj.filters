@@ -1,0 +1,1363 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="map">
+      <UniqueIdentifier>{91F363EA-EB0E-475D-AE75-4D6A88161505}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="populace">
+      <UniqueIdentifier>{CA923EFC-DDFA-43C4-9787-FFDB5589ACA5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="society">
+      <UniqueIdentifier>{9420CB25-EE81-45FD-9D5A-C73361DF077E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="story">
+      <UniqueIdentifier>{AE1E463F-39FD-4A6C-B6F9-182B6F4DA6AD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="industry">
+      <UniqueIdentifier>{E7E3F184-3FF2-4915-BDB2-6097FCAB07D5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="traffic">
+      <UniqueIdentifier>{31FB5B01-01E6-4EEA-84C8-98CF3003C1D2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="player">
+      <UniqueIdentifier>{6C60759F-9BA0-4865-ACA2-0416D122AA87}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="polit">
+      <UniqueIdentifier>{3c470af8-1f72-4c7d-8bf8-c1d4eb81c7f5}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="basic.cpp" />
+    <ClCompile Include="map\building_airport.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_port.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_commerce_high.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_commerce_low.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_commerce_middle.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_burger_factory.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_farm.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_ranch.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_storage_solid.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_office_high.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_office_low.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_office_middle.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\green_park.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_residence_high.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_residence_low.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_residence_middle.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_train_station.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_airport.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_port.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_farm.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_ranch.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_burger_factory.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_storage.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_office.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_residence.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_restaurant.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_shop.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_stall.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_train_station.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\roadnet_checkboard.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\roadnet_jing.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_airport.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_farm.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_burger_factory.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_office.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_parking.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_ranch.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_flat.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_restaurant.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_shop.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_stall.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_market.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_train_station.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_warehouse.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_storage_solid.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\terrain_mountain.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\terrain_ocean.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\terrain_beach.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\terrain_file.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\roadnet_file.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\terrain_river.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\zone_residence.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\name_chinese.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="populace\scheduler_basic.cpp">
+      <Filter>populace</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_farm_worker.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_ranch_worker.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_burger_worker.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_restaurant_waiter.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_shop_saler.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_stall_keeper.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_video_maker.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_warehouse_keeper.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_common.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_common.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_farm.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_ranch.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_burger_factory.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_storage.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_restaurant.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_stall.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_shop.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_video_company.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_food.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_video.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_market.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_barber.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_style.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\building_yard.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_furnish.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_terrace.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_roof.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_port.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_port_hall.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_airport_office.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_baggage.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_arrival.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_checkin.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_security.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_ticket_hall.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_station_lobby.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_beauty.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_photo.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_phone.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_massage.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_bookstore.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_clothing_cheap.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_clothing_luxury.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_barber.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_beauty.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_photo.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_phone.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_massage.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_bookstore.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_clothing_cheap.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_clothing_luxury.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_market.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_market_saler.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_barber.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_beauty.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_photo.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_phone.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_massage.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_bookstore.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_clothing_cheap.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\organization_clothing_luxury.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_barber.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_beautician.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_photographer.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_phone_repairer.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_masseur.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_bookseller.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_clothing_cheap_saler.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\job_clothing_luxury_saler.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_haircut.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_beauty.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_photo.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_phone.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_massage.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_book.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="society\service_clothing.cpp">
+      <Filter>society</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\product_book.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\product_clothes_cheap.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\product_clothes_luxury.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_bookstore.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_clothing_cheap.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_clothing_luxury.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_book.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_bed_fixture.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_clothes_cheap.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_clothes_luxury.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="story\script_basic.cpp">
+      <Filter>story</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\manufacture_farm.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\manufacture_burger.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\manufacture_ranch.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\product_beef.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\product_burger.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\product_wheat.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_restaurant.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_stall.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_shop.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="industry\storage_solid.cpp">
+      <Filter>industry</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\route_air.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\route_bus.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\route_common.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\route_train.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\station_air.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\station_bus.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\station_common.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\station_train.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_bus.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_plane.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_boat.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_speedboat.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_sedan.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_supercar.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_fastback.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_offroad.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_bug.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_train.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_truck_box.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_truck_flatbed.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_truck_dump.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_truck_tanker.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\vehicle_truck_reefer.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+    <ClCompile Include="player\app_bounce.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\app_music.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\app_notes.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_ammo_pistol.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_ammo_rifle.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_ammo_shotgun.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_ammo_sniper.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_beef.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_burger.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_camera.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_container.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_grenade.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_pistol.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_rifle.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_shotgun.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_smoke_grenade.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_sniper.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\asset_wheat.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_anykey.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_burger.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_chase.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_coins.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_dance.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_dodge.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_miner.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_poker.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_rhythm.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_tetris.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_tower.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_tubes.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\weapon_camera.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\weapon_pistol.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\weapon_rifle.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\weapon_shotgun.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="player\weapon_sniper.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="polit\party_common.cpp">
+      <Filter>polit</Filter>
+    </ClCompile>
+    <ClCompile Include="polit\party_republican.cpp">
+      <Filter>polit</Filter>
+    </ClCompile>
+    <ClCompile Include="polit\party_democratic.cpp">
+      <Filter>polit</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_meeting.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_balcony.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\room_villa.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="map\component_meeting.cpp">
+      <Filter>map</Filter>
+    </ClCompile>
+    <ClCompile Include="player\puzzle_common.cpp">
+      <Filter>player</Filter>
+    </ClCompile>
+    <ClCompile Include="traffic\bus_stop_name.cpp">
+      <Filter>traffic</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="map\building_airport.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_port.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_commerce_high.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_commerce_low.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_commerce_middle.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_burger_factory.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_farm.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_ranch.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_storage_solid.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_office_high.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_office_low.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_office_middle.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\green_park.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_residence_high.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_residence_low.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_residence_middle.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_train_station.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_airport.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_port.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_farm.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_ranch.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_burger_factory.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_storage.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_office.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_residence.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_restaurant.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_shop.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_stall.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_train_station.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\roadnet_checkboard.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\roadnet_jing.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_airport.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_farm.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_burger_factory.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_office.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_parking.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_ranch.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_furniture_catalog.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_flat.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_restaurant.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_shop.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_stall.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_market.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_train_station.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_warehouse.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_storage_solid.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\terrain_mountain.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\terrain_ocean.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\terrain_beach.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\terrain_file.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\roadnet_file.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\terrain_river.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\zone_residence.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\name_chinese.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="populace\scheduler_basic.h">
+      <Filter>populace</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_farm_worker.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_ranch_worker.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_burger_worker.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_restaurant_waiter.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_shop_saler.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_stall_keeper.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_video_maker.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_warehouse_keeper.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_common.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_common.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_farm.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_ranch.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_burger_factory.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_storage.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_restaurant.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_stall.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_shop.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_video_company.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_food.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_video.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_market.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_barber.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_style.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\door_style.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\window_style.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\plant_style.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_yard.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_yard_paths.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_furnish.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_terrace.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_roof.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_port.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_port_hall.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_airport_office.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_baggage.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_arrival.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_checkin.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_security.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_ticket_hall.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_station_lobby.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_beauty.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_photo.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_phone.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_massage.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_bookstore.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_clothing_cheap.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_clothing_luxury.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_barber.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_beauty.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_photo.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_phone.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_massage.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_bookstore.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_clothing_cheap.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_clothing_luxury.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_market.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_market_saler.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_barber.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_beauty.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_photo.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_phone.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_massage.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_bookstore.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_clothing_cheap.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\organization_clothing_luxury.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_barber.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_beautician.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_photographer.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_phone_repairer.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_masseur.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_bookseller.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_clothing_cheap_saler.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\job_clothing_luxury_saler.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_haircut.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_beauty.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_photo.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_phone.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_massage.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_book.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="society\service_clothing.h">
+      <Filter>society</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\product_book.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\product_clothes_cheap.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\product_clothes_luxury.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_bookstore.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_clothing_cheap.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_clothing_luxury.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_book.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_bed_fixture.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_clothes_cheap.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_clothes_luxury.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="story\script_basic.h">
+      <Filter>story</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\manufacture_farm.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\manufacture_burger.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\manufacture_ranch.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\product_beef.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\product_burger.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\product_wheat.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_restaurant.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_stall.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_shop.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="industry\storage_solid.h">
+      <Filter>industry</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\route_air.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\route_bus.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\route_common.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\route_train.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\bus_stop_name.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\station_air.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\station_bus.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\station_common.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\station_train.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_bus.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_plane.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_boat.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_speedboat.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_sedan.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_supercar.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_fastback.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_offroad.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_bug.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_train.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_truck_box.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_truck_flatbed.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_truck_dump.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_truck_tanker.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="traffic\vehicle_truck_reefer.h">
+      <Filter>traffic</Filter>
+    </ClInclude>
+    <ClInclude Include="player\app_bounce.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\app_music.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\app_notes.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_ammo_pistol.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_ammo_rifle.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_ammo_shotgun.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_ammo_sniper.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_beef.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_burger.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_camera.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_container.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_grenade.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_pistol.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_rifle.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_shotgun.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_smoke_grenade.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_sniper.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\asset_wheat.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_anykey.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_burger.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_chase.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_coins.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_common.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_dance.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_dodge.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_miner.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_poker.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_rhythm.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_tetris.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_tower.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\puzzle_tubes.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\weapon_camera.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\weapon_pistol.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\weapon_rifle.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\weapon_shotgun.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="player\weapon_sniper.h">
+      <Filter>player</Filter>
+    </ClInclude>
+    <ClInclude Include="polit\party_common.h">
+      <Filter>polit</Filter>
+    </ClInclude>
+    <ClInclude Include="polit\party_republican.h">
+      <Filter>polit</Filter>
+    </ClInclude>
+    <ClInclude Include="polit\party_democratic.h">
+      <Filter>polit</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_meeting.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_balcony.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\room_villa.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_residence_low_furnish.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\building_residence_low_rooms.h">
+      <Filter>map</Filter>
+    </ClInclude>
+    <ClInclude Include="map\component_meeting.h">
+      <Filter>map</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+# component_shop.h / component_shop.cpp
+
+## 职责
+
+`ShopComponent`(`component_shop`)：`room_shop`自带的组件；低密度商业的路边摊和超市不用它。
+
+无字段、无逻辑的trivial占位，只有`GetId()`/`GetType()`/`GetName()`和命名计数器。
+
+## 关键设计
+
+- 每个类只有`GetId()`/`GetType()`/`GetName()`和命名计数器(`count`/`id`)。`GetName()`按`<类名><id>`现拼，保证全进程唯一(见`AGENTS.md` §5)。
+- `GetInstanceCounter()`/`SetInstanceCounter()`供存档保存/恢复`count`，见`Source/Dependence/common/mod.md`。
+- `.cpp`里只有计数器定义、构造函数和`GetName()`，没有其它逻辑；保留它是为了满足"每个`.h`配一份`.cpp`"的约定(header self-contained检查)。
+
+## 依赖关系
+
+- 依赖：`Source/Dependence/map/component_mod.h`(`ComponentMod`基类)。
+- 被谁依赖：`Source/Basic/basic.cpp`(`RegisterModComponents`注册全部 component)；`building_*.cpp`里`Layout()`以字符串形式引用各`GetId()`(Basic层文件间不互相`#include`)。

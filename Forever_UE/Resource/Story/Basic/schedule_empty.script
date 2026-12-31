@@ -1,0 +1,95 @@
+{
+    "milestones": [
+        {
+            "milestone": "test_add_option",
+            "triggers": [ { "type": "game_start" } ],
+            "visible": false,
+            "drop": "true",
+            "description": "",
+            "goal": "",
+            "changes": [
+                { "type": "add_option", "category": "citizen", "name": "$$self.name", "option": "测试" },
+                { "type": "add_option", "category": "citizen", "name": "$$self.name", "option": "显示路线" }
+            ],
+            "dialogs": [],
+            "subsequences": []
+        },
+        {
+            "milestone": "test_option_clicked",
+            "triggers": [ { "type": "option_dialog", "name": "$$self.name", "option": "测试" } ],
+            "visible": false,
+            "drop": "false",
+            "description": "",
+            "goal": "",
+            "changes": [],
+            "dialogs": [
+                {
+                    "list": [
+                        { "speaker": "$$self.name", "content": "你确定要测试吗？" },
+                        [
+                            {
+                                "condition": "",
+                                "option": "确定",
+                                "dialogs": [ { "list": [ { "speaker": "$$self.name", "content": "成功" } ] } ],
+                                "changes": []
+                            },
+                            {
+                                "condition": "",
+                                "option": "取消",
+                                "dialogs": [ { "list": [ { "speaker": "$$self.name", "content": "已取消" } ] } ],
+                                "changes": []
+                            }
+                        ]
+                    ]
+                }
+            ],
+            "subsequences": []
+        },
+        {
+            "milestone": "show_route",
+            "triggers": [ { "type": "option_dialog", "name": "$$self.name", "option": "显示路线" } ],
+            "visible": false,
+            "drop": "false",
+            "description": "",
+            "goal": "",
+            "changes": [
+                { "type": "show_route", "name": "$$self.name" }
+            ],
+            "dialogs": [],
+            "subsequences": []
+        },
+        {
+            "milestone": "self_decease",
+            "triggers": [ { "type": "citizen_decease", "name": "$$self.name" } ],
+            "visible": false,
+            "drop": "false",
+            "description": "",
+            "goal": "",
+            "changes": [
+                { "type": "create_timer", "name": "revive", "time": "00:00:04", "mode": "real" }
+            ],
+            "dialogs": [
+                {
+                    "list": [
+                        { "speaker": "$$self.name", "content": "\"我\" + $$self.name + \"不会放过你的！\"", "background": 4 }
+                    ]
+                }
+            ],
+            "subsequences": []
+        },
+        {
+            "milestone": "self_revive",
+            "triggers": [ { "type": "time_up", "name": "revive" } ],
+            "visible": false,
+            "drop": "false",
+            "description": "",
+            "goal": "",
+            "changes": [
+                { "type": "npc_revive", "name": "$$self.name" },
+                { "type": "npc_teleport", "name": "$$self.name", "destination": "home" }
+            ],
+            "dialogs": [],
+            "subsequences": []
+        }
+    ]
+}

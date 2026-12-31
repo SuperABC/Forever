@@ -1,0 +1,44 @@
+{
+	// 书：背包里"使用"时(use_asset事件)让使用者book大类的需求减1份("阅读"随之上升，到100%为止)；
+	//   数量扣减/用完销毁由UE层在事件处理完之后做(AssetMod::usable)。
+	// 在地上时玩家走近弹"捡起"：pick_asset把自己捡进身上。照asset_burger.script。
+	"milestones": [
+		{
+			"milestone": "ready",
+			"triggers": [ { "type": "game_start" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "add_option", "category": "asset", "name": "$$self.name", "option": "捡起" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "pick",
+			"triggers": [ { "type": "option_dialog", "name": "$$self.name", "option": "捡起" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [ { "type": "pick_asset" } ],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "use",
+			"triggers": [ { "type": "use_asset" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "satisfy_service", "target": "$$local.user", "category": "\"book\"", "count": "1" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forever 地图编辑器</title>
+<style>
+:root { --bg:#191b1f; --panel:#23272d; --panel2:#2a2f36; --line:#3a4049; --text:#d8dce2; --dim:#8b93a0; --accent:#4c9ffe; --warn:#e8a33c; --bad:#e5534b; --ok:#4cff9e; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:13px/1.45 "Segoe UI","Microsoft YaHei",sans-serif; overflow:hidden; }
+body { display:flex; flex-direction:column; }
+button, select, input { font:inherit; color:var(--text); background:#30353d; border:1px solid var(--line); border-radius:4px; padding:3px 8px; }
+button { cursor:pointer; white-space:nowrap; } button:hover { border-color:var(--accent); }
+button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+button:disabled, input:disabled, select:disabled { opacity:.4; cursor:default; }
+input[type=number] { width:74px; } input[type=text] { flex:1; min-width:60px; } input[type=checkbox] { margin:0; } input[type=color] { padding:0 2px; height:24px; width:48px; }
+select { max-width:100%; }
+
+/* 顶栏：文件 | 撤销 | 视图 | 显示 | 警告 */
+#top { flex:none; display:flex; flex-wrap:wrap; gap:6px 4px; align-items:center; padding:6px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+#top .group { display:inline-flex; gap:4px; align-items:center; }
+#top .glabel { color:var(--dim); font-size:12px; margin:0 2px 0 4px; }
+#top .sep { width:1px; align-self:stretch; background:var(--line); margin:0 6px; }
+#top .warncount { color:var(--dim); cursor:pointer; padding:2px 6px; border-radius:4px; } #top .warncount.has { color:var(--warn); } #top .warncount:hover { background:var(--panel2); }
+#top .mapsize { margin-left:auto; color:var(--dim); }
+/* 模式标签 */
+#tabs { flex:none; display:flex; gap:2px; padding:0 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+#tabs button { border:none; border-bottom:3px solid transparent; border-radius:0; background:none; padding:7px 18px; font-size:14px; color:var(--dim); }
+#tabs button:hover { color:var(--text); } #tabs button.on { color:#fff; border-bottom-color:var(--accent); background:var(--panel2); }
+
+#main { flex:1; display:flex; min-height:0; }
+#left, #right { flex:none; background:var(--panel); display:flex; flex-direction:column; min-height:0; }
+#left { width:260px; } #right { width:300px; }
+#leftBody, #rightBody { flex:1; overflow:auto; padding:8px 10px 14px; min-height:0; }
+.resizer { width:5px; flex:none; cursor:col-resize; background:var(--line); } .resizer:hover, .resizer.on { background:var(--accent); }
+#center { flex:1; position:relative; min-width:0; overflow:hidden; background:#15171a; }
+#center canvas { position:absolute; left:0; top:0; width:100%; height:100%; display:block; }
+#cScene { transform-origin:0 0; }
+#c3dWrap { position:absolute; inset:0; display:none; }
+.msg { position:absolute; left:50%; top:10px; transform:translateX(-50%); background:#000c; padding:6px 12px; border-radius:6px; pointer-events:none; display:none; z-index:3; max-width:80%; }
+#status { flex:none; display:flex; gap:16px; height:24px; padding:3px 10px; background:var(--panel); border-top:1px solid var(--line); color:var(--dim); white-space:nowrap; overflow:hidden; font-size:12px; }
+#status .right { margin-left:auto; }
+
+/* 面板里的通用样式 */
+h4 { margin:12px 0 5px; color:var(--dim); font-weight:600; font-size:12px; letter-spacing:.04em; display:flex; align-items:center; gap:6px; }
+h4:first-child { margin-top:2px; }
+.row { display:flex; align-items:center; gap:6px; margin:4px 0; } .row > label:first-child { width:64px; color:var(--dim); flex:none; } .row > * { min-width:0; } .row > span { overflow:hidden; text-overflow:ellipsis; }
+.tabs { display:flex; gap:4px; flex-wrap:wrap; margin:4px 0; } .tabs button { flex:1; }
+.checks { display:flex; flex-wrap:wrap; gap:4px 12px; margin:4px 0; }
+.checks.col { flex-direction:column; flex-wrap:nowrap; gap:3px; }
+.checkrow { display:flex; align-items:baseline; gap:8px; } .checkrow label.check { flex:none; min-width:6.5em; } .checkrow .hint { margin:0; flex:1; min-width:0; }
+.row label.check { min-width:3.2em; }
+label.check { display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap; } label.check.off { opacity:.45; cursor:default; }
+.chips { display:flex; flex-wrap:wrap; gap:4px; } .chip { display:inline-flex; align-items:center; gap:4px; padding:2px 7px; border:1px solid var(--line); border-radius:10px; cursor:pointer; } .chip.on { border-color:var(--accent); }
+.swatch { width:10px; height:10px; border-radius:50%; display:inline-block; flex:none; }
+.hint { color:var(--dim); margin:4px 0; font-size:12px; }
+.warn { color:var(--warn); margin:3px 0; } .bad { color:var(--bad); }
+details.tips { margin:0 0 8px; border:1px solid var(--line); border-radius:6px; padding:4px 8px; background:var(--panel2); color:var(--dim); font-size:12px; }
+details.tips summary { cursor:pointer; color:var(--text); } details.tips div { margin:4px 0; }
+/* 列表(线路/站点等) */
+.item { display:flex; align-items:center; gap:6px; padding:4px 6px; border-radius:4px; cursor:pointer; border:1px solid transparent; }
+.item:hover { background:var(--panel2); } .item.on { border-color:var(--accent); background:#2b3a50; }
+.item .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .item .dim { color:var(--dim); font-size:12px; flex:none; }
+.sub { margin:2px 0 6px 10px; padding-left:8px; border-left:2px solid var(--line); }
+.item input[type=text] { padding:1px 5px; }
+/* 警告区：固定在右栏底部，可折叠 */
+#warnBox { flex:none; border-top:1px solid var(--line); background:var(--panel2); display:flex; flex-direction:column; max-height:38%; }
+#warnHead { display:flex; gap:8px; align-items:center; padding:6px 10px; cursor:pointer; user-select:none; } #warnHead .hint { margin:0; }
+#warnList { overflow:auto; padding:0 10px 8px; }
+#warnList .warn { padding:3px 6px; border-radius:4px; } #warnList .warn.link { cursor:pointer; } #warnList .warn.link:hover { background:#3a3320; }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div id="tabs"></div>
+<div id="main">
+	<div id="left"><div id="leftBody"></div></div>
+	<div id="leftResizer" class="resizer" title="拖动调整左侧栏宽度，双击恢复默认"></div>
+	<div id="center">
+		<canvas id="cBase"></canvas>
+		<canvas id="cScene"></canvas>
+		<canvas id="cOver"></canvas>
+		<div id="c3dWrap"><canvas id="c3d"></canvas></div>
+		<div class="msg" id="msg"></div>
+	</div>
+	<div id="rightResizer" class="resizer" title="拖动调整右侧栏宽度，双击恢复默认"></div>
+	<div id="right">
+		<div id="rightBody"></div>
+		<div id="warnBox"><div id="warnHead"></div><div id="warnList"></div></div>
+	</div>
+</div>
+<div id="status"><span id="statusText"></span><span class="right">右键/中键拖动平移 · 滚轮缩放 · 1~6 切换模式 · Ctrl+Z 撤销 · Ctrl+S 保存</span></div>
+<input type="file" id="fileInput" style="display:none">
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/clipper.js"></script>
+<!-- core：纯逻辑(Node 里用 core/index.js 按同样顺序加载) -->
+<script src="core/model.js"></script>
+<script src="core/terrain.js"></script>
+<script src="core/io.js"></script>
+<script src="core/roadnet.js"></script>
+<script src="core/lanes.js"></script>
+<script src="core/lots.js"></script>
+<script src="core/greens.js"></script>
+<script src="core/transit.js"></script>
+<script src="core/busline.js"></script>
+<script src="core/fill.js"></script>
+<script src="core/snap.js"></script>
+<!-- ui -->
+<script src="ui/app.js"></script>
+<script src="ui/raster.js"></script>
+<script src="ui/view2d.js"></script>
+<script src="ui/view3d.js"></script>
+<script src="ui/panels.js"></script>
+<script src="ui/tools/select.js"></script>
+<script src="ui/tools/terrain.js"></script>
+<script src="ui/tools/net.js"></script>
+<script src="ui/tools/road.js"></script>
+<script src="ui/tools/lot.js"></script>
+<script src="ui/tools/green.js"></script>
+<script src="ui/tools/transit.js"></script>
+<script>UI.start();</script>
+</body>
+</html>

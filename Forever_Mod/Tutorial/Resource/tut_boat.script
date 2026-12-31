@@ -1,0 +1,28 @@
+{
+	// 新手教学的载具中继脚本(boat)：config_tutorial.json里"vehicle_boat --script tut_boat"追加挂到载具上，原载具脚本照常执行。
+	// enter_vehicle/leave_vehicle/enter_stop只发给载具自己的脚本，这里转成global_message(只发给主线)：
+	//   "enter:boat:<drive|ride>"、"leave:boat:<drive|ride>"、"stop:boat"。五种载具各一个文件，只有类别名不同(主线按类别区分)。
+	"milestones": [
+		{
+			"milestone": "tut_relay_enter",
+			"triggers": [ { "type": "enter_vehicle" } ],
+			"visible": false, "drop": "false", "description": "", "goal": "",
+			"changes": [ { "type": "global_message", "message": "\"enter:boat:\" + $$local.mode", "category": "main" } ],
+			"dialogs": [], "subsequences": []
+		},
+		{
+			"milestone": "tut_relay_leave",
+			"triggers": [ { "type": "leave_vehicle" } ],
+			"visible": false, "drop": "false", "description": "", "goal": "",
+			"changes": [ { "type": "global_message", "message": "\"leave:boat:\" + $$local.mode", "category": "main" } ],
+			"dialogs": [], "subsequences": []
+		},
+		{
+			"milestone": "tut_relay_stop",
+			"triggers": [ { "type": "enter_stop" } ],
+			"visible": false, "drop": "false", "description": "", "goal": "",
+			"changes": [ { "type": "global_message", "message": "\"stop:boat\"", "category": "main" } ],
+			"dialogs": [], "subsequences": []
+		}
+	]
+}

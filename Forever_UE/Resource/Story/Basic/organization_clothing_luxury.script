@@ -1,0 +1,16 @@
+{
+	// LuxuryClothingOrganization的Script：目前没有内容，只为让组织有Script(有脚本的组织才算服务卖家，见Core/society/economy.cpp RunServices)。
+	"milestones": [
+		{
+			"milestone": "game_start",
+			"triggers": [ { "type": "game_start" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}

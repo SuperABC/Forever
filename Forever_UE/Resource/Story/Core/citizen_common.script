@@ -1,0 +1,118 @@
+{
+	// 所有市民共用的基础事件响应：每个Scheduler在自己的milestoneNames里加上"citizen_common"就行，自己独立的逻辑照常写在自己的脚本里。
+	// 本文件的里程碑名一律以common_开头，避免和别的脚本文件里的里程碑重名(同名后者会覆盖前者)。
+	//
+	// 受伤 -> 逃跑 -> 恢复：
+	//   - citizen_injured：让这个市民逃离攻击者$$local.attacker(沿行人导航线4倍速，直到跑出实例化距离阈值或攻击者没了)；
+	//     没有攻击者(空串)不逃。已经在逃跑途中再受伤，citizen_flee只是换逃离的目标，不会再发flee_start。
+	//   - flee_start：真的开始逃跑时，把"要回到的房间"$$local.destination(正在走路=目的房间，没在走=当前所在房间)记到$$self.user.flee_dest。
+	//     逃跑被拒绝(没实例化/被玩家占有/在车里等)不会发flee_start，所以不用回滚。
+	//   - flee_end：reason是far/lost就导航回$$self.user.flee_dest，interrupted(被别的导航/任务/瞬移/死亡/玩家接管打断)不导航，
+	//     无论如何都清掉记录。
+	//   - citizen_decease：清掉记录。
+	//
+	// 党代会(Core/polit，只发给该党的党员)：
+	//   - meeting_start：有会议室($$local.address非空)就把党派记到$$self.user.meeting_party并导航过去；地址为空是线上召开(这个党没有会议室)，
+//     什么都不做——不导航、不记录，党首由Core照常选(全体在城党员都算到场)。
+	//   - meeting_end：散会，$$self.user.meeting_party非空(即之前真的去开会了)就导航回家$$local.home，然后清掉记录。
+	//
+	// 开局分配私家车：game_start时成年(self.age>=18，self.age是Core写的周岁)市民有50%概率($$system.random % 2 == 0)grant_vehicle一辆car，
+	// 在家所在的建筑里找空闲car车位，按市民顺序先到先得，车位停满为止；未成年人不分。运行时新建的市民(迁入/出生)补发game_start时同样判断。
+	"milestones": [
+		{
+			"milestone": "common_grant_car",
+			"triggers": [ { "type": "game_start" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "grant_vehicle", "category": "\"car\"", "condition": "$$self.age >= 18 && $$system.random % 2 == 0" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "common_injured",
+			"triggers": [ { "type": "citizen_injured", "name": "$$self.name" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "citizen_flee", "name": "$$self.name", "from": "$$local.attacker", "condition": "$$local.attacker != \"\"" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "common_flee_start",
+			"triggers": [ { "type": "flee_start", "name": "$$self.name" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "set_value", "variable": "self.user.flee_dest", "value": "$$local.destination" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "common_flee_end",
+			"triggers": [ { "type": "flee_end", "name": "$$self.name" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "npc_navigate", "name": "$$self.name", "destination": "$$self.user.flee_dest", "condition": "$$local.reason != \"interrupted\" && $$self.user.flee_dest != \"\"" },
+				{ "type": "set_value", "variable": "self.user.flee_dest", "value": "\"\"" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "common_decease",
+			"triggers": [ { "type": "citizen_decease", "name": "$$self.name" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "set_value", "variable": "self.user.flee_dest", "value": "\"\"" },
+				{ "type": "set_value", "variable": "self.user.meeting_party", "value": "\"\"" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "common_meeting_start",
+			"triggers": [ { "type": "meeting_start" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "set_value", "variable": "self.user.meeting_party", "value": "$$local.party", "condition": "$$local.address != \"\"" },
+				{ "type": "npc_navigate", "name": "$$self.name", "destination": "$$local.address", "condition": "$$local.address != \"\"" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		},
+		{
+			"milestone": "common_meeting_end",
+			"triggers": [ { "type": "meeting_end" } ],
+			"visible": false,
+			"drop": "false",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{ "type": "npc_navigate", "name": "$$self.name", "destination": "$$local.home", "condition": "$$self.user.meeting_party != \"\" && $$local.home != \"\"" },
+				{ "type": "set_value", "variable": "self.user.meeting_party", "value": "\"\"" }
+			],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}

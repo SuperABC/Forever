@@ -1,0 +1,12 @@
+{
+	"default": { "voice": "zh-CN-XiaoyiNeural", "rate": "+0%" },
+	"speakers": {
+		"林夏": { "voice": "zh-CN-XiaoxiaoNeural", "style": "friendly", "rate": "+5%", "dummy_pitch": 260 },
+		"陈安": { "voice": "zh-CN-YunxiNeural", "dummy_pitch": 150 },
+		"周强": { "voice": "zh-CN-YunjianNeural", "dummy_pitch": 130 },
+		"吴明": { "voice": "zh-CN-YunyangNeural", "dummy_pitch": 140 }
+	},
+	"aliases": {
+		"tut_guide": { "$$self.name": "林夏" }
+	}
+}

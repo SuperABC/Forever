@@ -1,0 +1,119 @@
+# ---- Unreal Engine generated/cache folders (any project, any depth) ----
+**/Binaries/
+**/Intermediate/
+**/DerivedDataCache/
+**/Saved/
+**/Build/
+!**/Build/**/PakBlacklist*.txt
+!**/Build/**/*.ico
+
+# Compiled Object files
+*.slo
+*.lo
+*.o
+*.obj
+
+# Precompiled Headers
+*.gch
+*.pch
+
+# Compiled Dynamic libraries
+*.so
+*.dylib
+*.dll
+
+# Compiled Static libraries
+*.lai
+*.la
+*.a
+*.lib
+
+# Executables
+*.exe
+*.out
+*.app
+*.ipa
+
+# 打包产物：mod 迷你工程 pak.bat 打出来的 .pak(本地重新跑 pak.bat 生成，不进 git)
+*.pak
+
+# Precompiled/derived assets
+**/SourceArt/**/*.png
+**/SourceArt/**/*.tga
+*_BuiltData.uasset
+
+# ---- IDE / build-tool generated project files ----
+**/.vs/
+.vscode/
+.idea/
+*.xcodeproj
+*.xcworkspace
+# UE 生成的工程文件(手写的 sln 都进 git)
+Forever_UE/Forever.sln
+*.suo
+*.user
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+
+# ---- MSVC/MSBuild intermediate output (e.g. standalone VS projects under Source/) ----
+**/x64/
+**/x86/
+*.tlog
+*.lib.recipe
+*.idb
+*.ilk
+*.pdb
+*.lastbuildstate
+
+# ---- OS junk ----
+.DS_Store
+Thumbs.db
+
+# ---- Claude Code runtime state ----
+.claude/scheduled_tasks.lock
+
+# ---- Blueprint text dumps (local scratch input for migration work, not repo content) ----
+.dump/
+
+# ---- Personal/local content (not repo content) ----
+Forever_Mod/Yuanshen/
+
+# 市民头像生成物(由 Forever_UE/Tools/Internal/AvatarGen 重新生成)
+Forever_UE/Resource/Avatars/
+Forever_UE/Tools/Internal/AvatarGen/node_modules/
+Forever_UE/Tools/Internal/AvatarGen/sample.png
+
+# 通用对战模型的训练工具(Forever_Mod/Wxdj/Train)：代码和模型(models/*/*.pt，走Git LFS)进仓库，编译产物、历史快照、训练输出、评测结果不进
+Forever_Mod/Wxdj/Train/env/wxenv.dll
+Forever_Mod/Wxdj/Train/env/wxenv.exp
+Forever_Mod/Wxdj/Train/env/wxenv.lib
+Forever_Mod/Wxdj/Train/env/libwxenv.so
+Forever_Mod/Wxdj/Train/env/build_*/
+Forever_Mod/Wxdj/Train/models/**/snaps/
+Forever_Mod/Wxdj/Train/runs/
+Forever_Mod/Wxdj/Train/results/
+Forever_Mod/Wxdj/Train/**/__pycache__/
+
+# EconSim模拟报告(运行产物,不进git)
+Forever_UE/Tools/EconSim/reports/
+
+# ---- 杂项日志 ----
+fullbuild.log
+bash.exe.stackdump
+*.stackdump
+
+# ---- 生成资产用的本地工作文件(Tools/Internal 下，脚本能重新生成，不进 git) ----
+# bpy_env：装了 bpy 的 Python 虚拟环境(Furniture/Props 建模用，建法见 Tools/Internal/Furniture/README.md)
+Forever_UE/Tools/Internal/bpy_env/
+# 程序生成的贴图：Furniture/textures.py+prints.py、Building/surfaces.py、NightSky/make_night_sky.py 的默认输出目录
+Forever_UE/Tools/Internal/Furniture/Texture/
+Forever_UE/Tools/Internal/Building/Texture/
+Forever_UE/Tools/Internal/NightSky/Texture/
+Forever_UE/Tools/Internal/Props/Out/
+Forever_UE/Tools/Internal/Furniture/preview_data.html
+__pycache__/
+
+# 五行斗诀参考用的小说原文：有版权，只留在本机
+Forever_Mod/Wxdj/Reference/

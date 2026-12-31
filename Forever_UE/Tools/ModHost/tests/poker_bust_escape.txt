@@ -1,0 +1,27 @@
+# poker_bust_escape: run with --param "players=4 seed=7".
+# 全下到有人输光，停在摊牌画面后按Esc必须正常结束，结果里的 completed=1。
+wait 300
+shot poker_0_start
+key c
+wait 900
+key c
+wait 900
+wait 3000
+shot poker_1_midhand
+key a
+wait 900
+key a
+wait 900
+key a
+wait 900
+key a
+wait 900
+shot poker_2_allin
+key a
+wait 900
+key a
+wait 900
+shot poker_3_showdown
+key escape
+frame 2
+expect_finished

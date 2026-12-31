@@ -1,0 +1,24 @@
+{
+	// 有货车的组织共用(工厂、仓储公司)：在组织mod的milestoneNames里加上"organization_trucks"就行。
+	// 本文件的里程碑名一律以trucks_开头，避免和组织自己脚本里的里程碑重名。
+	//
+	// 开局分配货车：game_start时grant_vehicle 3~6辆truck，在组织的组合(Component)所在的建筑里找空闲truck车位，没有空位的那几次就不分。
+	"milestones": [
+		{
+			"milestone": "trucks_grant",
+			"triggers": [ { "type": "game_start" } ],
+			"visible": false,
+			"drop": "true",
+			"description": "",
+			"goal": "",
+			"changes": [
+				{
+					"type": "for_range", "var": "i", "from": "1", "to": "3 + $$system.random % 4",
+					"do": [ { "type": "grant_vehicle", "category": "\"truck\"" } ]
+				}
+			],
+			"dialogs": [],
+			"subsequences": []
+		}
+	]
+}

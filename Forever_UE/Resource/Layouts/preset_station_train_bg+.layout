@@ -1,0 +1,178 @@
+{
+	"stairs": [{
+		"rect": [0.3, 0, 0.2, 0, 0.4, 0, 0.4, 0],
+		"direction": 3,
+	},
+	{
+		"rect": [0.6, 0, 0.2, 0, 0.7, 0, 0.4, 0],
+		"direction": 3,
+	},
+	{
+		"rect": [0.1, 0, 0.8, 0, 0.3, 0, 0.9, 0],
+		"direction": 1,
+		"walls": [0, 2, 3],
+		"wallTags": {"0":{"west":"outside_base","east":"inside_stair","north":"outside_base","south":"outside_base","up":"outside_base","down":"outside_base"},"2":{"west":"outside_base","east":"outside_base","north":"outside_base","south":"inside_stair","up":"outside_base","down":"outside_base"},"3":{"west":"outside_base","east":"outside_base","north":"inside_stair","south":"outside_base","up":"outside_base","down":"outside_base"}},
+	},
+	{
+		"rect": [0.7, 0, 0.8, 0, 0.9, 0, 0.9, 0],
+		"direction": 0,
+		"walls": [1, 2, 3],
+		"wallTags": {"1":{"west":"inside_stair","east":"outside_base","north":"outside_base","south":"outside_base","up":"outside_base","down":"outside_base"},"2":{"west":"outside_base","east":"outside_base","north":"outside_base","south":"inside_stair","up":"outside_base","down":"outside_base"},"3":{"west":"outside_base","east":"outside_base","north":"inside_stair","south":"outside_base","up":"outside_base","down":"outside_base"}},
+	}],
+	"elevators": [{
+		"rect": [0.4, 0, 0.8, 0, 0.5, 0, 0.9, 0],
+		"direction": 0,
+		"walls": [1, 2, 3],
+		"wallTags": {"1":{"west":"inside_elevator","east":"inside_elevator","north":"inside_elevator","south":"inside_elevator","up":"inside_elevator","down":"inside_elevator"},"2":{"west":"outside_base","east":"outside_base","north":"outside_base","south":"inside_elevator","up":"outside_base","down":"outside_base"},"3":{"west":"outside_base","east":"outside_base","north":"inside_elevator","south":"outside_base","up":"outside_base","down":"outside_base"}},
+	},
+	{
+		"rect": [0.5, 0, 0.8, 0, 0.6, 0, 0.9, 0],
+		"direction": 1,
+		"walls": [0, 2, 3],
+		"wallTags": {"0":{"west":"inside_elevator","east":"inside_elevator","north":"inside_elevator","south":"inside_elevator","up":"inside_elevator","down":"inside_elevator"},"2":{"west":"outside_base","east":"outside_base","north":"outside_base","south":"inside_elevator","up":"outside_base","down":"outside_base"},"3":{"west":"outside_base","east":"outside_base","north":"inside_elevator","south":"outside_base","up":"outside_base","down":"outside_base"}},
+	}],
+	"ceilings": [
+		{"rect": [0.3, 0, 0.4, 0, 0.4, 0, 0.9, 0], "tag": "ceiling_garage"},
+		{"rect": [0.6, 0, 0.4, 0, 0.7, 0, 0.9, 0], "tag": "ceiling_garage"},
+	],
+	"grounds": [
+		{"rect": [0.3, 0, 0.2, 0, 0.4, 0, 0.4, 0], "tag": "floor_stair"},
+		{"rect": [0.3, 0, 0.4, 0, 0.4, 0, 0.9, 0], "tag": "floor_garage"},
+		{"rect": [0.6, 0, 0.2, 0, 0.7, 0, 0.4, 0], "tag": "floor_stair"},
+		{"rect": [0.6, 0, 0.4, 0, 0.7, 0, 0.9, 0], "tag": "floor_garage"},
+		{"rect": [0.7, 0, 0.8, 0, 0.9, 0, 0.9, 0], "tag": "floor_stair"},
+		{"rect": [0.1, 0, 0.8, 0, 0.3, 0, 0.9, 0], "tag": "floor_stair"},
+		{"rect": [0.4, 0, 0.8, 0, 0.6, 0, 0.9, 0], "tag": "floor_elevator"},
+	],
+	"hatches": [
+		[0.3, 0, 0.2, 0, 0.4, 0, 0.4, 0],
+		[0.6, 0, 0.2, 0, 0.7, 0, 0.4, 0],
+		[0.7, 0, 0.8, 0, 0.9, 0, 0.9, 0],
+		[0.1, 0, 0.8, 0, 0.3, 0, 0.9, 0],
+		[0.4, 0, 0.8, 0, 0.6, 0, 0.9, 0],
+	],
+	"corridors": [{
+		"rect": [0.3, 0, 0.2, 0, 0.4, 0, 0.9, 0],
+		"walls": [0, 1, 2, 3],
+		"wallTags": {"0":{"west":"outside_base","east":"inside_garage","north":"outside_base","south":"outside_base","up":"outside_base","down":"outside_base"},"1":{"west":"inside_garage","east":"outside_base","north":"outside_base","south":"outside_base","up":"outside_base","down":"outside_base"},"2":{"west":"outside_base","east":"outside_base","north":"outside_base","south":"inside_garage","up":"outside_base","down":"outside_base"},"3":{"west":"outside_base","east":"outside_base","north":"inside_garage","south":"outside_base","up":"outside_base","down":"outside_base"}},
+		"doors": [
+			{
+				"direction": 0,
+				"positions": [
+					[0.866667, 0, 0, 0, 1, 0, 1, 0],
+				],
+			},
+			{
+				"direction": 1,
+				"positions": [
+					[0.866667, 0, 0, 0, 1, 0, 1, 0],
+				],
+			},
+		],
+	},
+	{
+		"rect": [0.6, 0, 0.2, 0, 0.7, 0, 0.9, 0],
+		"walls": [0, 1, 2, 3],
+		"wallTags": {"0":{"west":"outside_base","east":"inside_garage","north":"outside_base","south":"outside_base","up":"outside_base","down":"outside_base"},"1":{"west":"inside_garage","east":"outside_base","north":"outside_base","south":"outside_base","up":"outside_base","down":"outside_base"},"2":{"west":"outside_base","east":"outside_base","north":"outside_base","south":"inside_garage","up":"outside_base","down":"outside_base"},"3":{"west":"outside_base","east":"outside_base","north":"inside_garage","south":"outside_base","up":"outside_base","down":"outside_base"}},
+		"doors": [
+			{
+				"direction": 0,
+				"positions": [
+					[0.866667, 0, 0, 0, 1, 0, 1, 0],
+				],
+			},
+			{
+				"direction": 1,
+				"positions": [
+					[0.866667, 0, 0, 0, 1, 0, 1, 0],
+				],
+			},
+		],
+	},
+	{
+		"rect": [0.1, 0, 0.8, 0, 0.3, 0, 0.9, 0],
+	},
+	{
+		"rect": [0.7, 0, 0.8, 0, 0.9, 0, 0.9, 0],
+	}],
+	"pedestrianNavigation": {
+		"nodes": [
+			{
+				"position": [0.35, 0, 0.4, 0],
+			},
+			{
+				"position": [0.65, 0, 0.4, 0],
+			},
+			{
+				"position": [0.65, 0, 0.85, 0],
+			},
+			{
+				"position": [0.35, 0, 0.85, 0],
+			},
+		],
+		"lines": [],
+		"connections": [
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "upstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "upstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 2,
+				},
+				"end": {
+					"type": "upstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 3,
+				},
+				"end": {
+					"type": "upstair",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "node",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "node",
+					"idx": 2,
+				},
+			},
+		],
+	},
+	"vehicleNavigation": {
+		"nodes": [],
+		"lines": [],
+		"connections": [],
+	}
+}

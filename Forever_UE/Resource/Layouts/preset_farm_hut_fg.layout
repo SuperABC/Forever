@@ -1,0 +1,79 @@
+{
+	"ceilings": [
+		{"rect": [0, 0, 0, 0, 1, 0, 1, 0], "tag": "ceiling_room", "tags": {"up":"roof"}},
+	],
+	"grounds": [
+		{"rect": [0, 0, 0, 0, 1, 0, 1, 0], "tag": "floor_room"},
+	],
+	"singles": [{
+		"rect": [0, 0, 0, 0, 1, 0, 1, 0],
+		"direction": 2,
+		"wallTags": {"0":{"west":"outside_hut","east":"inside_room","north":"outside_hut","south":"outside_hut","up":"outside_hut","down":"outside_hut"},"1":{"west":"inside_room","east":"outside_hut","north":"outside_hut","south":"outside_hut","up":"outside_hut","down":"outside_hut"},"2":{"west":"outside_hut","east":"outside_hut","north":"outside_hut","south":"inside_room","up":"outside_hut","down":"outside_hut"},"3":{"west":"outside_hut","east":"outside_hut","north":"inside_room","south":"outside_hut","up":"outside_hut","down":"outside_hut"}},
+		"doors": [
+			{
+				"direction": 2,
+				"tag": "home",
+				"positions": [
+					[0.5, -0.1, 1, -0.3, 0.5, 0.1, 1, 0],
+				],
+			},
+		],
+		"windows": [
+			{
+				"direction": 0,
+				"tag": "factory",
+				"positions": [
+					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
+				],
+			},
+			{
+				"direction": 1,
+				"tag": "factory",
+				"positions": [
+					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
+				],
+			},
+			{
+				"direction": 3,
+				"tag": "factory",
+				"positions": [
+					[0.2, 0, 0, 0.1, 0.8, 0, 1, -0.1],
+				],
+			},
+		],
+	}],
+	"pedestrianNavigation": {
+		"nodes": [
+			{
+				"position": [0.5, 0, 0, 0],
+			},
+		],
+		"lines": [],
+		"connections": [
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "outside",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "single",
+					"idx": 0,
+				},
+			},
+		],
+	},
+	"vehicleNavigation": {
+		"nodes": [],
+		"lines": [],
+		"connections": [],
+	}
+}

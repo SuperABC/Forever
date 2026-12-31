@@ -1,0 +1,297 @@
+{
+	"ceilings": [
+		{"rect": [0, 0, 0, 0, 0.8, 0, 0.5, 0], "tag": "ceiling_lobby", "tags": {"up":"roof"}},
+		{"rect": [0.8, 0, 0, 0, 1, -0.8, 0.3, 0], "tag": "ceiling_market", "tags": {"up":"roof"}},
+		{"rect": [0.8, 0, 0.3, 0, 1, 0, 0.5, 0], "tag": "ceiling_lobby", "tags": {"up":"roof"}},
+		{"rect": [1, -0.8, 0, 0, 1, 0, 0.3, 0], "tag": "ceiling_warehouse", "tags": {"up":"roof"}},
+	],
+	"grounds": [
+		{"rect": [0, 0, 0, 0, 0.8, 0, 0.5, 0], "tag": "floor_lobby"},
+		{"rect": [0.8, 0, 0, 0, 1, -0.8, 0.3, 0], "tag": "floor_market"},
+		{"rect": [0.8, 0, 0.3, 0, 1, 0, 0.5, 0], "tag": "floor_lobby"},
+		{"rect": [1, -0.8, 0, 0, 1, 0, 0.3, 0], "tag": "floor_warehouse"},
+		{"rect": [0.2, -0.2, 0.5, 0, 0.2, 0.2, 1, 0], "tag": "pier"},
+		{"rect": [0.4, -0.2, 0.5, 0, 0.4, 0.2, 1, 0], "tag": "pier"},
+		{"rect": [0.6, -0.2, 0.5, 0, 0.6, 0.2, 1, 0], "tag": "pier"},
+		{"rect": [0.8, -0.2, 0.5, 0, 0.8, 0.2, 1, 0], "tag": "pier"},
+	],
+	"singles": [{
+		"rect": [0, 0, 0.3, 0, 1, 0, 0.5, 0],
+		"direction": 2,
+		"wallTags": {"0":{"west":"outside_port","east":"inside_lobby","north":"outside_port","south":"outside_port","up":"outside_port","down":"outside_port"},"1":{"west":"inside_lobby","east":"outside_port","north":"outside_port","south":"outside_port","up":"outside_port","down":"outside_port"},"2":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"},"3":{"west":"outside_port","east":"outside_port","north":"inside_lobby","south":"outside_port","up":"outside_port","down":"outside_port"}},
+		"doors": [
+			{
+				"direction": 2,
+				"positions": [
+					[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
+				],
+			},
+			{
+				"direction": 3,
+				"tag": "entrance",
+				"positions": [
+					[0.2, -0.2, 1, -0.4, 0.2, 0.2, 1, 0],
+					[0.4, -0.2, 1, -0.4, 0.4, 0.2, 1, 0],
+					[0.6, -0.2, 1, -0.4, 0.6, 0.2, 1, 0],
+					[0.8, -0.2, 1, -0.4, 0.8, 0.2, 1, 0],
+				],
+			},
+		],
+		"windows": [
+			{
+				"direction": 0,
+				"tag": "station",
+				"positions": [
+					[0.3, 0, 0, 0.1, 0.7, 0, 1, -0.1],
+				],
+			},
+			{
+				"direction": 1,
+				"tag": "station",
+				"positions": [
+					[0.3, 0, 0, 0.1, 0.7, 0, 1, -0.1],
+				],
+			},
+		],
+	},
+	{
+		"rect": [0, 0, 0, 0, 0.2, 0, 0.3, 0],
+		"direction": 1,
+		"wallTags": {"0":{"west":"outside_port","east":"inside_lobby","north":"outside_port","south":"outside_port","up":"outside_port","down":"outside_port"},"1":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"},"2":{"west":"outside_port","east":"outside_port","north":"outside_port","south":"inside_lobby","up":"outside_port","down":"outside_port"},"3":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"}},
+		"doors": [
+			{
+				"direction": 2,
+				"tag": "exit",
+				"positions": [
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
+				],
+			},
+			{
+				"direction": 1,
+				"positions": [
+					[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
+				],
+			},
+		],
+	},
+	{
+		"rect": [0.8, 0, 0, 0, 1, -0.8, 0.3, 0],
+		"direction": 0,
+		"wallTags": {"0":{"west":"inside_market","east":"inside_market","north":"inside_market","south":"inside_market","up":"inside_market","down":"inside_market"},"1":{"west":"inside_market","east":"inside_market","north":"inside_market","south":"inside_market","up":"inside_market","down":"inside_market"},"2":{"west":"outside_port","east":"outside_port","north":"outside_port","south":"inside_market","up":"outside_port","down":"outside_port"},"3":{"west":"inside_market","east":"inside_market","north":"inside_market","south":"inside_market","up":"inside_market","down":"inside_market"}},
+		"doors": [
+			{
+				"direction": 2,
+				"tag": "exit",
+				"positions": [
+					[0.5, -0.15, 1, -0.4, 0.5, 0.15, 1, 0],
+				],
+			},
+			{
+				"direction": 0,
+				"positions": [
+					[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
+				],
+			},
+			{
+				"direction": 1,
+				"positions": [
+					[0.5, -0.2, 0, 0.2, 0.5, 0.2, 1, 0],
+				],
+			},
+		],
+	},
+	{
+		"rect": [0.2, 0, 0, 0, 0.8, 0, 0.3, 0],
+		"direction": 2,
+		"wallTags": {"0":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"},"1":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"},"2":{"west":"outside_port","east":"outside_port","north":"outside_port","south":"inside_lobby","up":"outside_port","down":"outside_port"},"3":{"west":"inside_lobby","east":"inside_lobby","north":"inside_lobby","south":"inside_lobby","up":"inside_lobby","down":"inside_lobby"}},
+		"doors": [
+			{
+				"direction": 3,
+				"positions": [
+					[0.25, 0, 0, 0.1, 0.75, 0, 1, 0],
+				],
+			},
+			{
+				"direction": 2,
+				"positions": [
+					[0.2, 0, 0, 0.1, 0.8, 0, 1, 0],
+				],
+			},
+			{
+				"direction": 0,
+				"positions": [
+					[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
+				],
+			},
+			{
+				"direction": 1,
+				"positions": [
+					[0.35, 0, 0, 0.1, 0.65, 0, 1, 0],
+				],
+			},
+		],
+	},
+	{
+		"rect": [1, -0.8, 0, 0, 1, 0, 0.3, 0],
+		"direction": 0,
+		"wallTags": {"0":{"west":"inside_warehouse","east":"inside_warehouse","north":"inside_warehouse","south":"inside_warehouse","up":"inside_warehouse","down":"inside_warehouse"},"1":{"west":"inside_warehouse","east":"outside_port","north":"outside_port","south":"outside_port","up":"outside_port","down":"outside_port"},"2":{"west":"outside_port","east":"outside_port","north":"outside_port","south":"inside_warehouse","up":"outside_port","down":"outside_port"},"3":{"west":"inside_warehouse","east":"inside_warehouse","north":"inside_warehouse","south":"inside_warehouse","up":"inside_warehouse","down":"inside_warehouse"}},
+		"doors": [
+			{
+				"direction": 0,
+				"positions": [
+					[0.5, -0.2, 0, 0.2, 0.5, 0.2, 1, 0],
+				],
+			},
+		],
+	}],
+	"parkings": [{
+		"rect": [0.1, 0, 0.5, 0, 0.2, 0, 1, 0],
+		"direction": 3,
+	},
+	{
+		"rect": [0.2, 0, 0.5, 0, 0.3, 0, 1, 0],
+		"direction": 3,
+	},
+	{
+		"rect": [0.3, 0, 0.5, 0, 0.4, 0, 1, 0],
+		"direction": 3,
+	},
+	{
+		"rect": [0.4, 0, 0.5, 0, 0.5, 0, 1, 0],
+		"direction": 3,
+	},
+	{
+		"rect": [0.5, 0, 0.5, 0, 0.6, 0, 1, 0],
+		"direction": 3,
+	},
+	{
+		"rect": [0.6, 0, 0.5, 0, 0.7, 0, 1, 0],
+		"direction": 3,
+	},
+	{
+		"rect": [0.7, 0, 0.5, 0, 0.8, 0, 1, 0],
+		"direction": 3,
+	},
+	{
+		"rect": [0.8, 0, 0.5, 0, 0.9, 0, 1, 0],
+		"direction": 3,
+	}],
+	"pedestrianNavigation": {
+		"nodes": [
+			{
+				"position": [0.5, 0, 0, 0],
+			},
+			{
+				"position": [0.1, 0, 0, 0],
+			},
+			{
+				"position": [0.9, -0.4, 0, 0],
+			},
+		],
+		"lines": [],
+		"connections": [
+			{
+				"begin": {
+					"type": "outside",
+				},
+				"end": {
+					"type": "node",
+					"idx": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "single",
+					"idx": 1,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 2,
+				},
+				"end": {
+					"type": "single",
+					"idx": 2,
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 2,
+				},
+				"end": {
+					"type": "outside",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 1,
+				},
+				"end": {
+					"type": "outside",
+				},
+			},
+			{
+				"begin": {
+					"type": "node",
+					"idx": 0,
+				},
+				"end": {
+					"type": "single",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "single",
+					"idx": 3,
+				},
+				"end": {
+					"type": "single",
+					"idx": 0,
+				},
+			},
+			{
+				"begin": {
+					"type": "single",
+					"idx": 1,
+				},
+				"end": {
+					"type": "single",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "single",
+					"idx": 2,
+				},
+				"end": {
+					"type": "single",
+					"idx": 3,
+				},
+			},
+			{
+				"begin": {
+					"type": "single",
+					"idx": 2,
+				},
+				"end": {
+					"type": "single",
+					"idx": 4,
+				},
+			},
+		],
+	},
+	"vehicleNavigation": {
+		"nodes": [],
+		"lines": [],
+		"connections": [],
+	}
+}
