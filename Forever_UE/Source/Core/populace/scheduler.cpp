@@ -14,7 +14,6 @@ Scheduler::Scheduler(SchedulerFactory* factory, ScriptFactory* scriptFactory, co
 	factory(factory), citizen(citizen) {
 	mod = factory->CreateScheduler(id);
 	// scriptModName/milestoneNames由mod的SetProperty()填好，见scheduler_mod.h。
-	if (mod) MOD_CALL(mod, mod->SetProperty());
 	script = mod ? MakeScript(scriptFactory, mod->scriptModName, mod->milestoneNames) : nullptr;
 	if (script) {
 		script->SetOwner(ScriptOwnerKind::Citizen, citizen);

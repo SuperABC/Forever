@@ -4,6 +4,8 @@
 
 #include "common/error.h"
 
+#include "common/mod_factory.h"
+
 #include "common/random.h"
 
 
@@ -11,39 +13,16 @@ using namespace std;
 
 void StationFactory::RegisterStation(const string& id, CreateFunc creator, DestroyFunc deleter,
 	RoadAssignFunc assign) {
+	if (!ModFactorySupport::BeginRegister(registries, id, "StationFactory")) return;
 	registries[id] = { creator, deleter, assign };
 }
 
 StationMod* StationFactory::CreateStation(const string& id) {
-	auto it = registries.find(id);
-	if (it == registries.end())
-		return nullptr;
-
-	if (!IsEnabled(id)) return nullptr;
-
-	auto argsIt = configuredArgs.find(id);
-	StationMod* instance = MOD_ID_CALL(it->first, it->second.creator(argsIt->second));
-	if (instance) {
-		liveInstances[instance] = id;
-		RandomRegistry::BindInstance(instance, id);
-	}
-	return instance;
+	return ModFactorySupport::CreateInstance(registries, liveInstances, configuredArgs, id);
 }
 
 void StationFactory::DestroyStation(StationMod* instance) {
-	if (!instance)
-		return;
-
-	auto liveIt = liveInstances.find(instance);
-	if (liveIt == liveInstances.end())
-		return;
-
-	auto regIt = registries.find(liveIt->second);
-	if (regIt != registries.end())
-		regIt->second.deleter(instance);
-
-	RandomRegistry::UnbindInstance(instance);
-	liveInstances.erase(liveIt);
+	ModFactorySupport::DestroyInstance(registries, liveInstances, instance, "StationFactory");
 }
 
 bool StationFactory::CheckRegistered(const string& id) const {
@@ -66,9 +45,12 @@ void StationFactory::SetModArgs(const unordered_map<string, string>& argsById) {
 }
 
 int StationFactory::UnregisterExcept(const unordered_set<string>& keepIds) {
+	// 仍有存活实例的id必须保留原deleter，不能因为调用方漏传就丢掉。
+	auto keep = keepIds;
+	for (const auto& [instance, id] : liveInstances) keep.insert(id);
 	int removed = 0;
 	for (auto it = registries.begin(); it != registries.end();) {
-		if (keepIds.count(it->first)) {
+		if (keep.count(it->first)) {
 			++it;
 			continue;
 		}
@@ -76,7 +58,7 @@ int StationFactory::UnregisterExcept(const unordered_set<string>& keepIds) {
 		removed++;
 	}
 	for (auto it = manualAssigns.begin(); it != manualAssigns.end();) {
-		if (keepIds.count(it->first)) ++it;
+		if (keep.count(it->first)) ++it;
 		else it = manualAssigns.erase(it);
 	}
 	return removed;
@@ -89,12 +71,16 @@ bool StationFactory::IsEnabled(const string& id) const {
 void StationFactory::AssignRoads(const string& id, const vector<Road*>& roads,
 	RoadStationEmitFunc emit, void* context) const {
 	auto it = registries.find(id);
-	if (it != registries.end() && IsEnabled(id)) {
+	if (it != registries.end() && it->second.assign && IsEnabled(id)) {
 		MOD_ID_CALL(it->first, it->second.assign(roads, emit, context));
 	}
 }
 
 void StationFactory::RegisterManualAssign(const string& id, ManualAssignFunc assign) {
+	if (manualAssigns.find(id) != manualAssigns.end()) {
+		debugf(DebugLevel::Warning, "StationFactory::RegisterManualAssign: id '%s' already registered, ignored.\n", id.c_str());
+		return;
+	}
 	manualAssigns[id] = assign;
 }
 
@@ -106,7 +92,7 @@ bool StationFactory::HasManualAssign(const string& id) const {
 void StationFactory::AssignManualRoads(const string& id, const vector<Road*>& roads, const TransitData& data,
 	RoadStationEmitFunc emit, void* context) const {
 	if (!HasManualAssign(id)) return;
-	manualAssigns.at(id)(roads, data, emit, context);
+	MOD_ID_CALL(id, manualAssigns.at(id)(roads, data, emit, context));
 }
 
 vector<pair<string, StationMod*>> StationFactory::GetLiveInstances() const {

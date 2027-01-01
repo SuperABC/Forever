@@ -36,8 +36,9 @@
 - **scope要放在接异常的地方里面**：异常得穿过它才会被记下来。写成`GuardCall([&] { ErrorScope s(...); 干活(); }, report)`；
   把scope放在`GuardCall`外面的话，异常在到它之前就被接住了，报告里没有这一层。
 - **只存指针不拷贝**：`detail`必须活得比scope久。传临时`std::string`的重载是`= delete`的，写错了编译不过。
-- **调mod用`MOD_CALL(mod, mod->Layout(...))`**：等价于在这一次调用外面套一个mod scope，返回值原样传出来。Core里调mod虚函数
-  的地方都是这么写的。工厂里调mod登记的函数指针（创建实例、`Assign`这类静态函数）用`MOD_ID_CALL(id, ...)`。
+- **调mod用`MOD_CALL(mod, mod->Layout(...))`**：在这一次调用外面自动套该mod实例的随机流和mod ErrorScope，返回值原样传出来。
+  Core里调mod虚函数的地方都是这么写的。工厂里调mod登记的函数指针（创建实例、`Assign`这类静态函数）用`MOD_ID_CALL(id, ...)`，
+  自动套该id的随机流和ErrorScope。
 - **过期的轨迹**：异常被一个不取报告的`catch`接住时，轨迹会留在线程里。下一个`ErrorScope`在正常路径上构造时发现轨迹非空，
   就当作过期的清掉。所以**接住异常后要先调`DescribeCurrentException()`，再做别的**。确定不需要报告时调`ClearErrorTrace()`。
 - **轨迹是每个模块各自一份的线程局部变量**（Dependence是静态库，链接进谁就是谁的）。`ErrorScope`和

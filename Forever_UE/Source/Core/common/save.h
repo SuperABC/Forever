@@ -264,8 +264,8 @@ namespace SaveRefs {
 		JsonStateWriter writer;
 		int version = 0;
 		if (mod) {
-			mod->SaveState(writer);
-			version = mod->GetStateVersion();
+			MOD_CALL(mod, mod->SaveState(writer));
+			version = MOD_CALL(mod, mod->GetStateVersion());
 		}
 		w.I32(version);
 		w.Str(writer.Finish().WriteCompact());
@@ -281,7 +281,7 @@ namespace SaveRefs {
 		JsonReader reader;
 		if (!reader.Parse(text, root, false)) return false;
 		JsonStateReader stateReader(root, version);
-		mod->LoadState(stateReader);
+		MOD_CALL(mod, mod->LoadState(stateReader));
 		return true;
 	}
 

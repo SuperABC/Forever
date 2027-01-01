@@ -617,6 +617,9 @@ void SaveGame::ResetInstanceCounters() {
 			ops.setCounter(id, 0); // 没注册/创建失败的id、没有计数器的mod都是空操作
 		}
 	}
+	// 上面为了读/写实例计数器会临时创建并销毁每个mod；创建时进入的mod随机流不应留成“已创建的空流”，
+	// 否则每局开始都会凭空多出一批没抽过数的流。重装同一份config的种子表会Reset随机注册表，清掉这些临时流。
+	Registry::Get().ReloadModArgs();
 }
 
 void SaveGame::RestoreInstanceCounters(const SaveManifest& manifest) {

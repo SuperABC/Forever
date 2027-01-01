@@ -4,54 +4,24 @@
 
 #include "common/error.h"
 
+#include "common/mod_factory.h"
+
 #include "common/random.h"
 
 
 using namespace std;
 
 void ScriptFactory::RegisterScript(const string& id, CreateFunc creator, DestroyFunc deleter) {
-	// 重复注册同一id拒绝覆盖：已存活实例要用原来的deleter释放，被覆盖后会换成另一个mod的deleter
-	if (registries.find(id) != registries.end()) {
-		debugf(DebugLevel::Warning, "ScriptFactory::RegisterScript: id '%s' already registered, ignored.\n", id.c_str());
-		return;
-	}
+	if (!ModFactorySupport::BeginRegister(registries, id, "ScriptFactory")) return;
 	registries[id] = { creator, deleter };
 }
 
 ScriptMod* ScriptFactory::CreateScript(const string& id) {
-	auto it = registries.find(id);
-	if (it == registries.end())
-		return nullptr;
-
-	if (!IsEnabled(id)) return nullptr;
-
-	auto argsIt = configuredArgs.find(id);
-	ScriptMod* instance = MOD_ID_CALL(it->first, it->second.creator(argsIt->second));
-	if (instance) {
-		liveInstances[instance] = id;
-		RandomRegistry::BindInstance(instance, id);
-	}
-	return instance;
+	return ModFactorySupport::CreateInstance(registries, liveInstances, configuredArgs, id);
 }
 
 void ScriptFactory::DestroyScript(ScriptMod* instance) {
-	if (!instance)
-		return;
-
-	auto liveIt = liveInstances.find(instance);
-	if (liveIt == liveInstances.end())
-		return;
-
-	auto regIt = registries.find(liveIt->second);
-	if (regIt == registries.end()) {
-		// 找不到deleter时Factory不能直接delete(实例由Mod DLL new出)，保留liveInstances记录不丢指针
-		debugf(DebugLevel::Warning, "ScriptFactory::DestroyScript: no deleter for id '%s', instance kept alive.\n", liveIt->second.c_str());
-		return;
-	}
-	regIt->second.deleter(instance);
-
-	RandomRegistry::UnbindInstance(instance);
-	liveInstances.erase(liveIt);
+	ModFactorySupport::DestroyInstance(registries, liveInstances, instance, "ScriptFactory");
 }
 
 bool ScriptFactory::CheckRegistered(const string& id) const {
@@ -74,9 +44,12 @@ void ScriptFactory::SetModArgs(const unordered_map<string, string>& argsById) {
 }
 
 int ScriptFactory::UnregisterExcept(const unordered_set<string>& keepIds) {
+	// 仍有存活实例的id必须保留原deleter，不能因为调用方漏传就丢掉。
+	auto keep = keepIds;
+	for (const auto& [instance, id] : liveInstances) keep.insert(id);
 	int removed = 0;
 	for (auto it = registries.begin(); it != registries.end();) {
-		if (keepIds.count(it->first)) {
+		if (keep.count(it->first)) {
 			++it;
 			continue;
 		}

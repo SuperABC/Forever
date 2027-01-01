@@ -199,7 +199,7 @@
 
 ## Bug
 
-- [ ] **公交车实例化的位置有问题**：会看到好几辆公交车从天上掉下来，生成时的初始位置/高度疑似不对，尚未定位。
+- [ ] **公交车实例化的位置有问题**：会看到好几辆公交车从天上掉下来，生成时的初始位置/高度疑似不对，尚未定位。此外，运动学公交推进好像没检查前方的物理公交，导致实例化距离边界处前一个公交刚实例化出来，后面运动学公交就跟它重合，之后又在重合的状态实例化出来。
 - [ ] **玩家开走通勤中的私家车**：组织任务的车被玩家开走有 `OnTaskVehicleTaken` 处理，市民开车通勤没有对应处理，`ApplyEnterVehicle` 只清了车的导航指令（`ForeverTrafficFrameworkComponent.cpp` 的 `ApplyEnterVehicle`、`ForeverPopulaceFrameworkComponent.md`"开车通勤"）。要改成：①主人已在车里(`CommutePhase::Driving`)：现在通勤行程不结束、也没有导航完成回调，主人永久卡在"在途无位置"、从地图消失。改成在载具的下车点(`VehicleMod` 的 `exitOffset`)把他放下来、结束行程，再给 scheduler 发一个"被抢车" event，由 scheduler 脚本决定他步行去公司、抢车还是别的行为。②主人还在走向车(`CommutePhase::WalkToCar`)：现在行程不取消，玩家下车把车丢在别处后，主人到原停车房"上车"，车会从玩家丢下的位置自己开去目的地(相当于瞬移进远处的车)。改成取消这次开车、直接改成走路去目的地，再给 scheduler 发一个"丢车" event。
 - [ ] **开着车被打死，那辆车的输入被永久关掉，也没走下车流程**：死亡时 `DisableInput`，全工程没有 `EnableInput`；复活时没发下车事件、没处理车位。现在触发机会少，做了市民反击和载具伤害后会常见（`Forever/Framework/ForeverDeathFrameworkComponent.cpp:61、:140`）。
 - [ ] **两党的福利目标值没跟着调高的默认值改，共和党变成削减福利**：默认养老金/失业/未成年补助现在是 10000/8000/5000，共和党目标 8000/8000/3000；穷人和富人的效用都偏向民主党，和文档写的相反。目标值改成"默认值的倍数"（`Basic/polit/party_republican.cpp:16`、`party_democratic.cpp:16`、`Core/polit/policy.h:11`）。
@@ -230,7 +230,6 @@
 
 ### Dependence
 
-- [ ] ★ **24 个工厂在安全细节上不一致**：重复注册只有 ScriptFactory 拒绝并告警，其余 23 个静默覆盖(已存活实例会被后注册的 dll 的 deleter 释放)；static 转发有的没套随机流(`StationFactory::AssignRoads`、SchedulerFactory、OrganizationFactory)、有的不判空；"创建后初始化"有四种做法(多数由 Core 调 `SetProperty`，Party/Service 由工厂调且没包异常和随机流)。把 Script 那套抄进模板，转发统一包随机流、异常和判空。相关：Core 调 mod 回调套不套随机流也不一致(`Scheduler::DailyPlan/ExecNode/SelectService`、`Job::ExecNode`、月结和服务的几个回调、存档的 `SaveState/LoadState` 都没套，mod 在里面抽随机数会退回 `random_device`)（`Dependence/*/_factory.cpp`、`Core/populace/scheduler.cpp:58-83`、`Core/society/economy.cpp:85、:263、:488`、`Core/common/save.h:257`）。
 - [ ] **跨 DLL 的坑还开着的口子**：工厂上按值返回容器的 virtual 方法(`GetRegisteredIds/GetCategory/GetTagCandidates` 等)mod 一调就是跨堆，文档没说不能调；`Lot` 交给 mod 的 `Assign` 时是可变指针，公开非虚的 `RequestPlacement/SplitWithPath/AddAddress` 等 mod 一调就用自己的堆去长 Core 的容器(文档记过两次真实事故)；`Canvas::Init/Resize` 公开非虚。给 mod 的应是只读或只含安全方法的窄接口（`Dependence/map/geometry.h:605-662`、各 `*_factory.h`、`Dependence/player/canvas.h:82`）。
 - [ ] **JSON 库**：写出把 64 位整数截成 32 位、小数只留 6 位、NaN 写成非法 token(第一个用 `StateWriter` 存私有状态的 mod 就会丢数据)；键的比较不是严格弱序(纯数字键按数值比，`"1"` 和 `"01"` 是同一个键)；非 const 的 `operator[]` 用在类型不对的值上是空指针解引用(数据文件字段类型写错就崩，接不住)；递归没有深度上限；带 BOM 的文件直接报语法错（`Dependence/common/json.cpp:1736-1742、:1275-1333`、`json.h:41-54`）。
 - [ ] **表达式"一切都是表达式"加裸词当字符串，文本字段很脆**：`"mode": "next"` 和 `"\"real\""` 两种写法并存；裸文本里一出现 `! - + * / % ( ) < > =`、空格、纯数字含义就变(`成功!` 求值成 false，`2024-05-01 08:00:00` 被当成减法，`100%` 报错)，紧跟变量的中文标点并进变量名。台词和选项应改成模板语义(只替换 `$$变量`)，或载入时对"裸词里夹了运算符"警告（`Dependence/story/expression.cpp:551-636、:861-903`）。

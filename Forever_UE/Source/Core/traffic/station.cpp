@@ -14,7 +14,6 @@ Station::Station(StationFactory* factory, const string& modId, const string& nam
 	mod = factory->CreateStation(modId);
 	if (!mod || !building) return;
 
-	MOD_CALL(mod, mod->SetProperty());
 	int direction = building->GetDirection();
 	MOD_CALL(mod, mod->Layout(direction, building->GetSizeX(), building->GetSizeY()));
 
@@ -74,7 +73,6 @@ Station::Station(StationFactory* factory, const string& modId, const string& nam
 	mod = factory->CreateStation(modId);
 	if (!mod) return;
 
-	MOD_CALL(mod, mod->SetProperty());
 
 	// 没有building，不走mod->Layout()那套相对建筑占地矩形的换算——世界坐标/朝向都是调用方
 	// (Traffic::InitRoadsideStations)已经按道路几何算好的，直接用；贴路站点只有一个停靠位，没有进出站口和站内连线。

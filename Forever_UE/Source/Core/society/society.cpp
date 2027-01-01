@@ -75,8 +75,6 @@ Society::~Society() {
 }
 
 void Society::InitServices() {
-	// mod的构造函数/SetProperty里如果抽随机数，走一个专用的域流，不影响其它域。
-	CORE_RANDOM_SCOPE("core.service");
 	for (const string& id : serviceFactory.GetRegisteredIds()) {
 		ServiceMod* mod = serviceFactory.CreateService(id);
 		if (!mod) {

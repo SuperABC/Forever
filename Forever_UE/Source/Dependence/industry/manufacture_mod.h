@@ -20,6 +20,8 @@ public:
 
 	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
+	// 创建后由工厂调用一次的初始化钩子；需要填公开字段的mod重写它，不在构造函数里赋值。
+	virtual void SetProperty() {}
 	// 子类在这里填targets(不在构造函数里)。
 	virtual void SetTargets() = 0;
 

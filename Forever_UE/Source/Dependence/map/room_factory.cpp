@@ -4,12 +4,15 @@
 
 #include "common/error.h"
 
+#include "common/mod_factory.h"
+
 #include "common/random.h"
 
 
 using namespace std;
 
 void RoomFactory::RegisterRoom(const string& id, CreateFunc creator, DestroyFunc deleter, TagsFunc tags, ComponentFunc component) {
+	if (!ModFactorySupport::BeginRegister(registries, id, "RoomFactory")) return;
 	registries[id] = { creator, deleter, tags, component };
 }
 
@@ -40,35 +43,11 @@ vector<pair<string, float>> RoomFactory::GetTagCandidates(const string& tag) con
 }
 
 RoomMod* RoomFactory::CreateRoom(const string& id) {
-	auto it = registries.find(id);
-	if (it == registries.end())
-		return nullptr;
-
-	if (!IsEnabled(id)) return nullptr;
-
-	auto argsIt = configuredArgs.find(id);
-	RoomMod* instance = MOD_ID_CALL(it->first, it->second.creator(argsIt->second));
-	if (instance) {
-		liveInstances[instance] = id;
-		RandomRegistry::BindInstance(instance, id);
-	}
-	return instance;
+	return ModFactorySupport::CreateInstance(registries, liveInstances, configuredArgs, id);
 }
 
 void RoomFactory::DestroyRoom(RoomMod* instance) {
-	if (!instance)
-		return;
-
-	auto liveIt = liveInstances.find(instance);
-	if (liveIt == liveInstances.end())
-		return;
-
-	auto regIt = registries.find(liveIt->second);
-	if (regIt != registries.end())
-		regIt->second.deleter(instance);
-
-	RandomRegistry::UnbindInstance(instance);
-	liveInstances.erase(liveIt);
+	ModFactorySupport::DestroyInstance(registries, liveInstances, instance, "RoomFactory");
 }
 
 bool RoomFactory::CheckRegistered(const string& id) const {
@@ -91,9 +70,12 @@ void RoomFactory::SetModArgs(const unordered_map<string, string>& argsById) {
 }
 
 int RoomFactory::UnregisterExcept(const unordered_set<string>& keepIds) {
+	// 仍有存活实例的id必须保留原deleter，不能因为调用方漏传就丢掉。
+	auto keep = keepIds;
+	for (const auto& [instance, id] : liveInstances) keep.insert(id);
 	int removed = 0;
 	for (auto it = registries.begin(); it != registries.end();) {
-		if (keepIds.count(it->first)) {
+		if (keep.count(it->first)) {
 			++it;
 			continue;
 		}

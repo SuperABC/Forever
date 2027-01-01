@@ -20,6 +20,8 @@ public:
 
 	// 单元测试：print输出关键信息，返回是否通过。没有深度测试的mod用FOREVER_MOD_GENERIC_UNIT_TEST(见common/mod.h)。
 	virtual bool UnitTest(TestPrintFn print) = 0;
+	// 创建后由工厂调用一次的初始化钩子；需要填公开字段的mod重写它，不在构造函数里赋值。
+	virtual void SetProperty() {}
 	// 从完整姓名截取"姓"(新生儿继承父亲的姓用);失败(如空字符串)时不调用setResult。
 	virtual void GetSurname(const std::string& fullName,
 		const std::function<void(const std::string&)>& setResult) const = 0;

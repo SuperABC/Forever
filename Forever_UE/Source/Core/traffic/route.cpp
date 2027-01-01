@@ -97,7 +97,6 @@ void TrackPath::Evaluate(float arcLength, float& outX, float& outY, float& outZ,
 Route::Route(RouteFactory* factory, const string& modId, const string& name) :
 	factory(factory), name(name) {
 	mod = factory->CreateRoute(modId);
-	if (mod) MOD_CALL(mod, mod->SetProperty());
 }
 
 Route::~Route() {

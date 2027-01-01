@@ -13,7 +13,6 @@ Product::Product(ProductFactory* factory, const string& id) :
 	}
 
 	type = mod->GetType();
-	MOD_CALL(mod, mod->SetProperty());
 	categories = mod->categories;
 	batchSize = mod->batchSize;
 	ingredients = mod->ingredients;

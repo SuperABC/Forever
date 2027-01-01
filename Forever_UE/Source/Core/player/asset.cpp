@@ -19,7 +19,6 @@ vector<Asset::RegisteredMesh> Asset::CollectRegisteredMeshes(AssetFactory& facto
 	for (const string& id : factory.GetRegisteredIds()) {
 		AssetMod* mod = factory.CreateAsset(id);
 		if (!mod) continue; // 没启用
-		MOD_CALL(mod, mod->SetProperty());
 		result.push_back({ id, mod->assetPath, mod->animPath, mod->meshScale });
 		factory.DestroyAsset(mod);
 	}
@@ -32,7 +31,6 @@ Asset::Asset(AssetFactory* factory, const string& id) :
 	if (!mod) return;
 
 	try {
-		MOD_CALL(mod, mod->SetProperty());
 		name = mod->GetName(); // mod保证全局唯一，拷贝一份：GetName()返回的是mod内部缓冲
 		type = mod->GetType();
 		mobility = mod->mobility;

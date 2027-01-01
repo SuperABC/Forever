@@ -3,6 +3,7 @@
 #include <exception>
 #include <string>
 #include <vector>
+#include "common/random.h"
 
 // 项目统一的异常体系，设计和使用规则见error.md、AGENTS.md"异常"一节。
 //
@@ -113,14 +114,25 @@ private:
 // 宿主调mod的代码时用：
 //     MOD_CALL(mod, mod->Layout(direction, *this, roads));
 //     int count = MOD_CALL(mod, mod->Loop(canvas, ms, request));
-// 等价于在这一次调用外面套一个ErrorScope(kErrorScopeMod, mod->GetType())，调用的返回值原样传出来。
+// 等价于在这一次调用外面套该mod实例的RandomScope和ErrorScope，调用的返回值原样传出来。
 // mod可以是任何带GetType()(返回const char*)的指针表达式；mod为空时不能用(和直接调用一样会崩)。
 #define MOD_CALL(mod, ...) \
-	([&]() -> decltype(auto) { ErrorScope modCallScope(kErrorScopeMod, (mod)->GetType()); return (__VA_ARGS__); })()
+	([&]() -> decltype(auto) { \
+		auto* modCallInstance = (mod); \
+		RandomScope modCallRandomScope(RandomRegistry::GetInstanceStream(modCallInstance)); \
+		ErrorScope modCallScope(kErrorScopeMod, modCallInstance->GetType()); \
+		return (__VA_ARGS__); \
+	})()
 
-// 同MOD_CALL，但手里没有mod实例、只有mod id时用(工厂里调mod登记的函数指针)：id是活得够久的const std::string&。
+// 同MOD_CALL，但手里没有mod实例、只有mod id时用(工厂里调mod登记的函数指针)：取该id的mod随机流。
+// id是活得够久的const std::string&。
 #define MOD_ID_CALL(id, ...) \
-	([&]() -> decltype(auto) { ErrorScope modCallScope(kErrorScopeMod, (id)); return (__VA_ARGS__); })()
+	([&]() -> decltype(auto) { \
+		const std::string& modCallId = (id); \
+		RandomScope modCallRandomScope(RandomRegistry::GetModStream(modCallId)); \
+		ErrorScope modCallScope(kErrorScopeMod, modCallId); \
+		return (__VA_ARGS__); \
+	})()
 
 // 一次异常的完整描述，全是本模块自己分配的字符串，可以随便拷贝、保存、跨线程传。
 struct ErrorReport {

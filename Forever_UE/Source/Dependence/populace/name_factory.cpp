@@ -4,45 +4,24 @@
 
 #include "common/error.h"
 
+#include "common/mod_factory.h"
+
 #include "common/random.h"
 
 
 using namespace std;
 
 void NameFactory::RegisterName(const string& id, CreateFunc creator, DestroyFunc deleter) {
+	if (!ModFactorySupport::BeginRegister(registries, id, "NameFactory")) return;
 	registries[id] = { creator, deleter };
 }
 
 NameMod* NameFactory::CreateName(const string& id) {
-	auto it = registries.find(id);
-	if (it == registries.end())
-		return nullptr;
-
-	if (!IsEnabled(id)) return nullptr;
-
-	auto argsIt = configuredArgs.find(id);
-	NameMod* instance = MOD_ID_CALL(it->first, it->second.creator(argsIt->second));
-	if (instance) {
-		liveInstances[instance] = id;
-		RandomRegistry::BindInstance(instance, id);
-	}
-	return instance;
+	return ModFactorySupport::CreateInstance(registries, liveInstances, configuredArgs, id);
 }
 
 void NameFactory::DestroyName(NameMod* instance) {
-	if (!instance)
-		return;
-
-	auto liveIt = liveInstances.find(instance);
-	if (liveIt == liveInstances.end())
-		return;
-
-	auto regIt = registries.find(liveIt->second);
-	if (regIt != registries.end())
-		regIt->second.deleter(instance);
-
-	RandomRegistry::UnbindInstance(instance);
-	liveInstances.erase(liveIt);
+	ModFactorySupport::DestroyInstance(registries, liveInstances, instance, "NameFactory");
 }
 
 bool NameFactory::CheckRegistered(const string& id) const {
@@ -65,9 +44,12 @@ void NameFactory::SetModArgs(const unordered_map<string, string>& argsById) {
 }
 
 int NameFactory::UnregisterExcept(const unordered_set<string>& keepIds) {
+	// 仍有存活实例的id必须保留原deleter，不能因为调用方漏传就丢掉。
+	auto keep = keepIds;
+	for (const auto& [instance, id] : liveInstances) keep.insert(id);
 	int removed = 0;
 	for (auto it = registries.begin(); it != registries.end();) {
-		if (keepIds.count(it->first)) {
+		if (keep.count(it->first)) {
 			++it;
 			continue;
 		}

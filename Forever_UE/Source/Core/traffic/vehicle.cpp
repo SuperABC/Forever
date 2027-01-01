@@ -18,7 +18,6 @@ Vehicle::Vehicle(VehicleFactory* factory, ScriptFactory* scriptFactory, const st
 	// 不会被任何按种类的逻辑挑中(注册时VehicleFactory已经打过警告，ModTest也会判失败)。
 	category = factory->GetCategory(id);
 	mod = factory->CreateVehicle(id);
-	if (mod) MOD_CALL(mod, mod->SetProperty());
 
 	// scriptModName/milestoneNames由mod自己的SetProperty()决定(见vehicle_mod.h"Script配置"一节)，
 	// 都空则没有脚本(script为空)，见MakeScript。

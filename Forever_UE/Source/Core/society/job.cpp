@@ -17,7 +17,6 @@ Job::Job(JobFactory* factory, ScriptFactory* scriptFactory, const string& id, Ro
 	Economy::MarkIndustryInputsChanged(); // 新的开放岗位(到岗率的分母)
 	mod = factory->CreateJob(id);
 	// scriptModName/milestoneNames由mod的SetProperty()填好，都空则没有脚本，见MakeScript。
-	if (mod) MOD_CALL(mod, mod->SetProperty());
 	script = mod ? MakeScript(scriptFactory, mod->scriptModName, mod->milestoneNames) : nullptr;
 	if (script) {
 		script->SetOwner(ScriptOwnerKind::Job, this); // 所属组织由Organization挂上岗位时补(SetOwnerParent)

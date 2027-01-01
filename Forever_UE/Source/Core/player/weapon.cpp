@@ -25,7 +25,6 @@ Weapon::Weapon(WeaponFactory* factory, const string& id) :
 	mod = factory->CreateWeapon(id);
 	if (!mod) return;
 
-	MOD_CALL(mod, mod->SetProperty());
 	type = mod->GetType();
 	assetPath = mod->assetPath;
 	animPath = mod->animPath;

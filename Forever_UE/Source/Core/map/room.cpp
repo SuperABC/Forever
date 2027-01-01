@@ -33,7 +33,6 @@ Room::Room(RoomFactory* factory, RoomMod* mod, Building* parentBuilding, Compone
 	}
 
 	try {
-		MOD_CALL(mod, mod->SetProperty());
 		type = mod->GetType();
 		name = mod->GetName();
 		properties.isResidence = mod->isResidence;

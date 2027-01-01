@@ -12,7 +12,6 @@ Storage::Storage(StorageFactory* factory, const string& id, const string& name) 
 	valid = (mod != nullptr);
 	if (!mod) return;
 
-	MOD_CALL(mod, mod->SetProperty());
 	categories = mod->categories;
 	capacity = mod->capacity;
 	canTake = mod->canTake;
