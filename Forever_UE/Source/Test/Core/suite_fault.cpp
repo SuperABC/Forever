@@ -398,6 +398,28 @@ namespace {
 		run.Check(!Config::GetDllPaths().empty() && Config::GetLastReadError().empty(), "the real config reads back fine afterwards", Config::GetLastReadError());
 	}
 
+	// 主线是Core必需配置：UI先拦截；CoreTest和直接进关卡不经过UI时，Story::Init自己抛数据错误，不进入无池状态。
+	void CheckStoryRequiresMainStory() {
+		TestRun& run = TestRun::Get();
+		const string saved = Config::GetMainStoryScriptModName();
+		ErrorReport report;
+		Config::SetMainStoryScriptModName("");
+		{
+			Story story;
+			const bool finished = GuardCall([&] { story.Init(); }, report);
+			run.Check(!finished && report.kind == ErrorKind::Data && Contains(report.message, "main_story"),
+				"Story::Init rejects a config without main_story as a data error", report.ToLine());
+		}
+		Config::SetMainStoryScriptModName("__missing_main_story_mod__");
+		{
+			Story story;
+			const bool finished = GuardCall([&] { story.Init(); }, report);
+			run.Check(!finished && report.kind == ErrorKind::Data && Contains(report.message, "not registered or not enabled"),
+				"Story::Init rejects an unavailable main_story ScriptMod as a data error", report.ToLine());
+		}
+		Config::SetMainStoryScriptModName(saved);
+	}
+
 	// seed只接受0到2^64-1的整数：负数、超范围的数都不接受(当作没配置)，不会悄悄变成别的值。
 	void CheckSeedRange(const TestOptions& options) {
 		TestRun& run = TestRun::Get();
@@ -920,6 +942,7 @@ void RunFaultSuite(const TestOptions& options) {
 	CheckJsonErrorLifetime();
 	CheckLightweightScriptDependencies(options);
 	CheckBadConfig(options);
+	CheckStoryRequiresMainStory();
 	CheckSeedRange(options);
 	CheckResourceOrder(options);
 	CheckEventLocalValue();
@@ -928,8 +951,8 @@ void RunFaultSuite(const TestOptions& options) {
 	CheckConstructionTeardown(options);
 	// 后半要mod和世界：一个种子、小地图就够了。子进程用一份派生的config：把script_mods里的script_empty去掉
 	// (世界还能生成出来就说明Core不依赖这个占位脚本mod)，再启用占位的应用/线路/站点mod。不管当前config.json
-	// 的主线是什么都这样派生(菜单"读取配置"会把别的故事的config写进config.json)：主线本身就是script_empty时，
-	// 子进程的config不要主线(main_story/story_scripts清空，Story::Init只打一条警告跳过)，这部分检查本来就和主线无关。
+	// 的主线是什么都这样派生(菜单"读取配置"会把别的故事的config写进config.json)：主线是script_empty时改用
+	// 剩下仍启用的第一个script mod(测试config里是script_sample)，并清空story_scripts——主线仍是必选的。
 	TestOptions copy = options;
 	copy.seeds = { options.EffectiveSeeds().front() };
 	{
@@ -939,16 +962,22 @@ void RunFaultSuite(const TestOptions& options) {
 		const bool parsed = in && reader.Parse(in, root);
 		TestRun::Get().Check(parsed, "the config parses for the no-placeholder-script child", reader.GetErrorMessages());
 		if (parsed) {
-			if (root["main_story"].AsString() == "script_empty") {
-				root["main_story"] = JsonValue(string());
-				root["story_scripts"] = JsonValue(DATA_ARRAY);
-			}
 			JsonValue kept(DATA_ARRAY);
+			string replacementMain;
 			for (const auto& entry : root["script_mods"]) {
 				const string raw = entry.AsString();
-				if (raw.substr(0, raw.find(' ')) != "script_empty") kept.append(JsonValue(raw));
+				const string id = raw.substr(0, raw.find(' '));
+				if (id == "script_empty") continue;
+				kept.append(JsonValue(raw));
+				if (replacementMain.empty()) replacementMain = id;
 			}
 			root["script_mods"] = kept;
+			if (root["main_story"].AsString() == "script_empty") {
+				root["main_story"] = JsonValue(replacementMain);
+				root["story_scripts"] = JsonValue(DATA_ARRAY);
+			}
+			TestRun::Get().Check(!replacementMain.empty(),
+				"the no-placeholder-script child has another enabled script mod to use as main story");
 			// 再把占位的应用/线路/站点/服务mod启用上：它们不起作用要靠自己，不靠Core认名字(CheckPlaceholderMods)。
 			for (const char* key : { "app_mods", "route_mods", "station_mods", "service_mods" }) {
 				JsonValue list(DATA_ARRAY);

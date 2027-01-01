@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "map/geometry.h"
 
 class Map;
 
@@ -9,7 +10,7 @@ class Map;
 // 水面网格(顶点)、水下后处理(相机所在格的4个角经MPC传给材质)和这里的QuerySurface用的是同一份场，三处结果一致。详见WaterWave.md。
 // 函数都带FOREVER_API：测试模块(Source/Test/UE)也要调。
 namespace ForeverWater {
-	constexpr float kMapUnitCm = 1000.f; // 地图1单位=10米=1000厘米，和地形/水面mesh生成时的worldScale一致
+	constexpr float kMapUnitCm = MapGeometry::kMapUnitCm; // 地图1单位=10米=1000厘米，和Core/UE其他位置共用
 
 	// 由地图算出水面场(UForeverWaterFrameworkComponent::GenerateWater调，游戏线程，一局一次)；ClearField在一局结束时调。
 	// 没建场(或者传进来的不是建场用的那张地图)时QuerySurface会现建一次。

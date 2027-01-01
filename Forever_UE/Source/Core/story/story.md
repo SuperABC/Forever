@@ -7,7 +7,7 @@
 ## 持有的脚本与初始化
 
 - `Story()` 在初始化列表把 `ScriptFactory& scriptFactory` 绑定到 `Registry::Get().GetScriptFactory()`。mod 的发现/注册由 `Registry` 管理：Registry/Factory 是进程单例，mod DLL 在开局加载、一局结束卸载（见 `common/registry.md`），`Story` 不自己加载 mod。
-- `Init()` 从 `Config::GetMainStoryScriptModName()` 读 `main_story`。该字段为空、或它指向的 ScriptMod 没有注册时写 Warning 并跳过初始化（三个指针保持 nullptr）。否则创建 `systemScript`、`globalScript`、`mainScript`，三者都用同一个主线 ScriptMod，然后对 `Config::GetMainStoryScriptPaths()`（`story_scripts` 列表，按顺序）里的每个文件调 `mainScript->ReadMilestones`，把所有文件的里程碑合并进这一个主线 Script。没有配置列表就是没有主线里程碑，不兜底到固定名字的脚本；`main_story` 只决定 ScriptMod，不决定读哪些文件。没有 ScriptMod 的脚本规则见 `script.md`“实例、所有者与脚本缓存”。
+- `Init()` 从 `Config::GetMainStoryScriptModName()` 读 `main_story`。该字段为空、或它指向的 ScriptMod 没有注册/启用时抛 `DataException`，不创建任何池，也不允许无主线运行；菜单开局校验会先拦截这种情况，这里是无 UE 测试和直接进关卡的 Core 兜底。主线有效时创建 `systemScript`、`globalScript`、`mainScript`，三者都用同一个主线 ScriptMod，然后对 `Config::GetMainStoryScriptPaths()`（`story_scripts` 列表，按顺序）里的每个文件调 `mainScript->ReadMilestones`，把所有文件的里程碑合并进这一个主线 Script。没有配置列表就是没有主线里程碑，不兜底到固定名字的脚本；`main_story` 只决定 ScriptMod，不决定读哪些文件。没有 ScriptMod 的脚本规则见 `script.md`“实例、所有者与脚本缓存”。
 - `systemScript`：`system.` 前缀路由的目标，脚本只读、只由 C++ 写；不加载里程碑，只是 `Container` 变量池。只对它打开 `Script::SetRandomSource(true)`：读 `$$system.random` 每次都从 `core.story` 随机流取一个新的非负整数 `[0, 2^30)`（CoreTest 同种子可复现；UE 里事件顺序有扰动，不保证每次一致）。表达式没有取整/补零函数，脚本用 `%` 取范围；要两处用同一个随机值就先 `set_value` 存进 `self.` 变量。
 - `globalScript`：没有前缀的变量（`$$x`、`set_value` 的变量名等）路由到这里，脚本可读可写。
 - `DialogHistory dialogHistory`：一局的对话历史，UE 层排队对话时写入，随 `world.scripts` 存档，见 `dialog_history.md`。`GetDialogHistory()` 暴露读写引用。

@@ -50,21 +50,8 @@ namespace {
 
 	constexpr float kPi = 3.14159265358979323846f;
 
-	// 墙面信息：horizBase/horizSpan/alongY/acrossFixed公式必须和Forever/Element/BuildingElement.cpp
-	// ::BuildWallsForElement的FFaceInfo表完全一致，否则门扇和渲染层挖的门洞对不齐(见door.md)。
-	// normalYaw是墙外法线朝向(弧度，building旋转=0时的局部朝向，BuildDoors再叠加GetRotation())：
-	// EAST=0，SOUTH=π/2，WEST=π，NORTH=-π/2，与LocalToWorld的cos/sin旋转约定一致。
-	struct DoorFaceInfo { bool alongY; float horizBase; float horizSpan; float acrossFixed; float normalYaw; };
-
-	array<DoorFaceInfo, 4> ComputeDoorFaces(float centerX, float centerY, float sizeX, float sizeY) {
-		float halfX = sizeX * 0.5f, halfY = sizeY * 0.5f;
-		array<DoorFaceInfo, 4> faces{};
-		faces[FACE_WEST] = { true, centerY - halfY, sizeY, centerX - halfX, kPi };
-		faces[FACE_EAST] = { true, centerY - halfY, sizeY, centerX + halfX, 0.f };
-		faces[FACE_NORTH] = { false, centerX - halfX, sizeX, centerY - halfY, -kPi * 0.5f };
-		faces[FACE_SOUTH] = { false, centerX - halfX, sizeX, centerY + halfY, kPi * 0.5f };
-		return faces;
-	}
+	// Core放门/窗和UE切墙共用MapGeometry::MakeWallFaces/DecodeWallOpening，别在这里或UE另算一套。
+	using DoorFaceInfo = MapGeometry::WallFace;
 
 	// 把WallHole+DoorTags里的每个门洞resolve+CreateDoor。centerX/Y/sizeX/Y是元素(corridor或room)
 	// 在楼体局部坐标系里的中心和尺寸，floorHeight/floorBaseZ是所在层的高度和底部Z(地图单位)。
@@ -73,7 +60,7 @@ namespace {
 		float sizeX, float sizeY, float floorHeight, float floorBaseZ, int level,
 		DOOR_KIND_TYPE kind, Zone* zone, Building* building, Room* room, vector<Door*>& out,
 		const unordered_map<string, DoorSpec>* fallbackSpecs = nullptr) {
-		array<DoorFaceInfo, 4> faces = ComputeDoorFaces(centerX, centerY, sizeX, sizeY);
+		array<DoorFaceInfo, 4> faces = MapGeometry::MakeWallFaces(centerX, centerY, sizeX, sizeY);
 
 		for (const auto& [dir, positions] : holes) {
 			if (dir < 0 || dir >= 4) continue;
@@ -87,11 +74,8 @@ namespace {
 				if (!spec && fallbackSpecs) spec = ResolveDoorSpec(*fallbackSpecs, tag); // 房间mod没登记这个标签：用建筑mod的
 				if (!spec) continue;
 
-				const RectParams& p = positions[i];
-				float x1 = p[0] * face.horizSpan + p[1];
-				float x2 = p[4] * face.horizSpan + p[5];
-				float y1 = p[2] * floorHeight + p[3];
-				float y2 = p[6] * floorHeight + p[7];
+				const MapGeometry::WallOpening opening = MapGeometry::DecodeWallOpening(positions[i], face, floorHeight);
+				float x1 = opening.x1, x2 = opening.x2, y1 = opening.y1, y2 = opening.y2;
 
 				float alongWallCenter = face.horizBase + (x1 + x2) * 0.5f;
 				float localX = face.alongY ? face.acrossFixed : alongWallCenter;
@@ -450,12 +434,7 @@ int BuildingLayoutLibrary::InverseDirection(int direction, int face) {
 }
 
 float BuildingLayoutLibrary::FaceYawDegrees(int face) {
-	switch (face) {
-	case FACE_WEST: return 270.f;
-	case FACE_EAST: return 90.f;
-	case FACE_SOUTH: return 180.f;
-	default: return 0.f;
-	}
+	return MapGeometry::FaceYawDegrees(face);
 }
 
 PointParams BuildingLayoutLibrary::InversePoint(const PointParams& point, int face) {
@@ -1342,6 +1321,7 @@ void Building::AssignRoom(int level, int slot, const string& roomType, Component
 	for (int dir = 0; dir < 4; dir++) room->SetWallStyle(dir, single.GetWallStyle(dir));
 	room->SetNumber(level, floors[idx].AssignNumber());
 	room->SetOpenAir(ComputeOpenAir(*room));
+	FitRoomOpenings(*room);
 	room->LayoutFurniture();
 	ApplyRoomSurfaces(*room);
 	component->AddRoom(room.get());
@@ -1415,6 +1395,7 @@ void Building::ArrangeRow(int level, int slot, const string& roomType, float acr
 		room->SetNumber(level, floors[idx].AssignNumber());
 		if (tagSpec) room->SetTag(tagSpec->tag);
 		room->SetOpenAir(ComputeOpenAir(*room));
+		FitRoomOpenings(*room);
 		room->LayoutFurniture();
 		ApplyRoomSurfaces(*room);
 		owner->AddRoom(room.get());
@@ -1489,12 +1470,12 @@ string Building::PickTaggedRoom(const string& tag, const string& fallbackRoom, c
 namespace {
 	// 一面墙上的开口沿墙的范围(从这面墙的起点量，地图单位)裁到[0, 墙长]；specOf给出某个标签的门规格(nullptr=不改尺寸)，
 	// 规格的fixedWidth>0改洞宽，fixedHeight>0把开到地面的洞改成从地板起这么高。
-	// 墙长和BuildDoorsForElement/ComputeDoorFaces一致：西/东墙沿Y(元素的sizeY)，北/南墙沿X(sizeX)。
+	// 墙长用和放门窗/UE切墙同一个MapGeometry::WallSpan。
 	// floorHeight：所在楼层层高，洞口从天花板往下量的那一端算出来是负的(洞顶高过天花板，比如4米的门洞在3.5米的地下室)就裁到天花板。
 	void FitHoles(WallHole& holes, const DoorTags& tags, float sizeX, float sizeY, float floorHeight, const std::function<const DoorSpec*(const string&)>& specOf) {
 		for (auto& [dir, list] : holes) {
 			if (dir < 0 || dir >= 4) continue;
-			const float span = (dir == FACE_WEST || dir == FACE_EAST) ? sizeY : sizeX;
+			const float span = MapGeometry::WallSpan(dir, sizeX, sizeY);
 			if (span <= 0.f) continue;
 			auto tagIt = tags.find(dir);
 			for (size_t i = 0; i < list.size(); i++) {
@@ -1551,13 +1532,24 @@ void Building::FitOpenings() {
 		}
 	}
 	for (Room* room : rooms) {
-		WallHole doors = room->GetDoors(), windows = room->GetWindows();
-		const float height = heightOf(room->GetLayer());
-		FitHoles(doors, room->GetDoorTags(), room->GetSizeX(), room->GetSizeY(), height, fixedOf(&room->GetMod()->doorSpecs, &mod->doorSpecs));
-		FitHoles(windows, room->GetWindowTags(), room->GetSizeX(), room->GetSizeY(), height, none);
-		room->SetDoors(std::move(doors), room->GetDoorTags());
-		room->SetWindows(std::move(windows), room->GetWindowTags());
+		FitRoomOpenings(*room);
 	}
+}
+
+void Building::FitRoomOpenings(Room& room) {
+	const int index = basements + room.GetLayer();
+	const float height = (index >= 0 && index < static_cast<int>(floorHeights.size())) ? floorHeights[index] : 0.f;
+	const auto fixedOf = [this, &room](const string& tag) -> const DoorSpec* {
+		const DoorSpec* spec = ResolveDoorSpec(room.GetMod()->doorSpecs, tag);
+		if (!spec) spec = ResolveDoorSpec(mod->doorSpecs, tag);
+		return spec;
+	};
+	const std::function<const DoorSpec*(const string&)> none;
+	WallHole doors = room.GetDoors(), windows = room.GetWindows();
+	FitHoles(doors, room.GetDoorTags(), room.GetSizeX(), room.GetSizeY(), height, fixedOf);
+	FitHoles(windows, room.GetWindowTags(), room.GetSizeX(), room.GetSizeY(), height, none);
+	room.SetDoors(std::move(doors), room.GetDoorTags());
+	room.SetWindows(std::move(windows), room.GetWindowTags());
 }
 
 void Building::BuildWindows() {
@@ -1565,13 +1557,13 @@ void Building::BuildWindows() {
 	windowRooms.clear();
 	windowBroken.clear();
 	if (mod->windowSpecs.empty()) return;
-	constexpr float kWallInset = 0.0025f; // 墙体中心比元素边线往里偏2.5厘米(见BuildingElement.cpp的墙体偏移)
+	constexpr float kWallInset = MapGeometry::kWallInset; // 墙体中心比元素边线往里偏，和UE摆墙共用墙厚推导
 	auto build = [&](const WallHole& holes, const DoorTags& tags, float centerX, float centerY, float sizeX, float sizeY, int level, int roomIndex) {
 		int idx = basements + level;
 		if (idx < 0 || idx >= static_cast<int>(floorHeights.size())) return;
 		float floorHeight = floorHeights[idx];
 		float floorBaseZ = GetFloorWorldZ(level);
-		array<DoorFaceInfo, 4> faces = ComputeDoorFaces(centerX, centerY, sizeX, sizeY);
+		array<DoorFaceInfo, 4> faces = MapGeometry::MakeWallFaces(centerX, centerY, sizeX, sizeY);
 		for (const auto& [dir, positions] : holes) {
 			if (dir < 0 || dir >= 4) continue;
 			const DoorFaceInfo& face = faces[dir];
@@ -1582,9 +1574,8 @@ void Building::BuildWindows() {
 				if (specIt == mod->windowSpecs.end() || specIt->second.mesh.empty()) continue;
 				const WindowSpec& spec = specIt->second;
 				if (spec.width <= 0.f || spec.height <= 0.f) continue;
-				const RectParams& p = positions[i];
-				float x1 = p[0] * face.horizSpan + p[1], x2 = p[4] * face.horizSpan + p[5];
-				float y1 = p[2] * floorHeight + p[3], y2 = p[6] * floorHeight + p[7];
+				const MapGeometry::WallOpening opening = MapGeometry::DecodeWallOpening(positions[i], face, floorHeight);
+				float x1 = opening.x1, x2 = opening.x2, y1 = opening.y1, y2 = opening.y2;
 				float width = fabsf(x2 - x1), height = fabsf(y2 - y1);
 				if (width <= 0.001f || height <= 0.001f) continue;
 				// 可拼接的模数沿墙均分；否则一块撑满。

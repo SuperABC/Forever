@@ -1,4 +1,5 @@
 #include "Framework/ForeverZoneFrameworkComponent.h"
+#include "Framework/CoreGuard.h"
 
 #include "Element/ModProp.h"
 #include "Framework/ForeverPropFrameworkComponent.h"
@@ -23,7 +24,7 @@
 #include "map/geometry.h"
 #include "story/event.h"
 
-#define ZONE_WORLD_SCALE 1000.f
+#define ZONE_WORLD_SCALE MapGeometry::kMapUnitCm
 // 和ForeverRoadnetFrameworkComponent.cpp的ROADNET_HEIGHT_EPSILON同一类问题：Zone没有真实
 // 高度数据，围墙实例统一贴地摆在这个高度，避开和地形网格共面z-fighting。
 #define ZONE_HEIGHT_EPSILON 10.f
@@ -284,32 +285,14 @@ void UForeverZoneFrameworkComponent::BuildWallSegment(const ZoneWallSpec& wall, 
 
 	float halfX = zone.GetSizeX() * 0.5f;
 	float halfY = zone.GetSizeY() * 0.5f;
-	bool alongY = (wall.direction == FACE_WEST || wall.direction == FACE_EAST);
-
-	// 参考边在局部坐标(原点在zone矩形中心)下的位置：WEST在x=-halfX，EAST在x=halfX，
-	// NORTH在y=-halfY，SOUTH在y=halfY。
-	float edgeX = (wall.direction == FACE_WEST) ? -halfX : (wall.direction == FACE_EAST ? halfX : 0.f);
-	float edgeY = (wall.direction == FACE_NORTH) ? -halfY : (wall.direction == FACE_SOUTH ? halfY : 0.f);
-
-	// 进深方向的单位法线："内"指向zone中心：WEST边的内是+X，EAST边的内是-X，NORTH边的内是
-	// +Y，SOUTH边的内是-Y；depthInward=false时取反(往外量)。
-	float inwardX = 0.f, inwardY = 0.f;
-	if (wall.direction == FACE_WEST) inwardX = 1.f;
-	else if (wall.direction == FACE_EAST) inwardX = -1.f;
-	else if (wall.direction == FACE_NORTH) inwardY = 1.f;
-	else inwardY = -1.f;
-	float depthDirX = wall.depthInward ? inwardX : -inwardX;
-	float depthDirY = wall.depthInward ? inwardY : -inwardY;
-
-	// 必须偏移整个wall.depth(不是depth*0.5f)：沿边方向的marginStart/marginEnd收缩量也是完整的depth，
-	// 只偏移一半的话相邻两条墙的中心线端点对不上，墙角会露出缺口。
-	float centerAcrossX = edgeX + depthDirX * wall.depth;
-	float centerAcrossY = edgeY + depthDirY * wall.depth;
-
-	// 沿边方向(alongY为true时是Y轴，否则是X轴)按marginStart/marginEnd收缩，得到这段围墙的
-	// 起止局部坐标(地图单位)。
-	float lenStart = alongY ? (-halfY + wall.marginStart) : (-halfX + wall.marginStart);
-	float lenEnd = alongY ? (halfY - wall.marginEnd) : (halfX - wall.marginEnd);
+	// 和Core Zone::BuildDoors共用“边起点+进深方向+沿边范围”的框架，避免墙中心和园区大门中心漂移。
+	const MapGeometry::ZoneEdge edge = MapGeometry::MakeZoneEdge(wall.direction, halfX, halfY,
+		wall.marginStart, wall.marginEnd, wall.depth, wall.depthInward);
+	const bool alongY = edge.alongY;
+	const float centerAcrossX = edge.acrossX;
+	const float centerAcrossY = edge.acrossY;
+	const float lenStart = edge.lengthStart;
+	const float lenEnd = edge.lengthEnd;
 	if (lenEnd <= lenStart) return;
 	float rangeLenMapUnits = lenEnd - lenStart;
 
@@ -330,11 +313,8 @@ void UForeverZoneFrameworkComponent::BuildWallSegment(const ZoneWallSpec& wall, 
 	float rangeLenWorld = rangeLenMapUnits * ZONE_WORLD_SCALE;
 	float unitWorld = wall.unit * ZONE_WORLD_SCALE;
 
-	// 分段数量算法照抄ForeverRoadnetFrameworkComponent::BuildRoadInstances的tileRange："scaled
-	// unit落在[0.75,1.5]*unit区间内"这条约束，取最接近rangeLen/unit的合法整数。
-	int nLow = FMath::CeilToInt(rangeLenWorld / (1.5f * unitWorld));
-	int nHigh = FMath::FloorToInt(rangeLenWorld / (0.75f * unitWorld));
-	int n = (nLow <= nHigh && nLow > 0) ? FMath::Clamp(FMath::RoundToInt(rangeLenWorld / unitWorld), nLow, nHigh) : 0;
+	// 和路面/内部道路/轨道/Core车道共用同一节数规则；无合法节数时这段围墙不生成。
+	int n = MapGeometry::FitTileCount(rangeLenWorld, unitWorld);
 	if (n <= 0) return; // 长度连一节合法unit都铺不出来，这段围墙不生成。
 
 	float actualSegLen = rangeLenWorld / n;
@@ -362,10 +342,9 @@ void UForeverZoneFrameworkComponent::BuildInternalRoad(const ZoneInternalRoadSpe
 	const float dx = road.x2 - road.x1, dy = road.y2 - road.y1;
 	const float length = FMath::Sqrt(dx * dx + dy * dy);
 	if (length <= 1e-4f) return;
-	// 分块：每块长度夹在[0.75,1.5]×meshUnit之内(同BuildWallSegment)，横向按路宽缩放。
-	int nLow = FMath::CeilToInt(length / (1.5f * road.meshUnit));
-	int nHigh = FMath::FloorToInt(length / (0.75f * road.meshUnit));
-	int n = (nLow <= nHigh && nLow > 0) ? FMath::Clamp(FMath::RoundToInt(length / road.meshUnit), nLow, nHigh) : FMath::Max(1, FMath::RoundToInt(length / road.meshUnit));
+	// 分块：每块长度夹在[0.75,1.5]×meshUnit之内(同BuildWallSegment)；短段这里保留至少一节的旧行为。
+	int n = MapGeometry::FitTileCount(length, road.meshUnit);
+	if (n <= 0) n = FMath::Max(1, FMath::RoundToInt(length / road.meshUnit));
 	const float scaleAlong = (length / n) / road.meshUnit;
 	const float scaleAcross = road.width > 0.f ? road.width / road.meshWidth : 1.f;
 	// 局部坐标(原点在园区中心)转世界，同BuildWallSegment/Map::ZoneLocalToWorld。
@@ -450,6 +429,7 @@ AForeverFrameworkActor* UForeverZoneFrameworkComponent::GetFrameworkActor() {
 
 void UForeverZoneFrameworkComponent::OnZoneOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
+	CORE_BOUNDARY_GUARD_BEGIN("UForeverZoneFrameworkComponent::OnZoneOverlapBegin")
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn || OtherActor != pawn) return;
 	const std::string* name = zoneBoxNames.Find(OverlappedComponent);
@@ -457,10 +437,12 @@ void UForeverZoneFrameworkComponent::OnZoneOverlapBegin(UPrimitiveComponent* Ove
 	if (!name || !storyFramework) return;
 	EnterZoneEvent event(*name);
 	storyFramework->BroadcastPlayerLocation(event, "zone", *name, /*entering=*/true, FindZoneScript(GetFrameworkActor(), *name));
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UForeverZoneFrameworkComponent::OnZoneOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
+	CORE_BOUNDARY_GUARD_BEGIN("UForeverZoneFrameworkComponent::OnZoneOverlapEnd")
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn || OtherActor != pawn) return;
 	const std::string* name = zoneBoxNames.Find(OverlappedComponent);
@@ -468,4 +450,5 @@ void UForeverZoneFrameworkComponent::OnZoneOverlapEnd(UPrimitiveComponent* Overl
 	if (!name || !storyFramework) return;
 	LeaveZoneEvent event(*name);
 	storyFramework->BroadcastPlayerLocation(event, "zone", *name, /*entering=*/false, FindZoneScript(GetFrameworkActor(), *name));
+	CORE_BOUNDARY_GUARD_END
 }

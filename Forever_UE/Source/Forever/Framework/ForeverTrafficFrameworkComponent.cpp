@@ -1,4 +1,5 @@
 #include "Framework/ForeverTrafficFrameworkComponent.h"
+#include "map/geometry.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -50,7 +51,7 @@
 using namespace std;
 
 // 和BuildingElement.cpp同名常量/同一个公式：每个需要room-local→世界坐标换算的.cpp各自维护一份，不抽公共函数。
-#define TRAFFIC_WORLD_SCALE 1000.f
+#define TRAFFIC_WORLD_SCALE MapGeometry::kMapUnitCm
 
 // 车辆流式生成/销毁判断距离时Z方向的权重，和市民(POPULACE_VERTICAL_DISTANCE_WEIGHT)同一个值。
 #define TRAFFIC_VERTICAL_DISTANCE_WEIGHT 5.f
@@ -564,8 +565,9 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnCar(FCarEntry& entry, b
 	const bool bUseSettled = entry.bSettled && !bDrivingNow;
 	const FRotator spawnRotation = bUseSettled ? entry.settledRotation
 		: (entry.bKeepRotation && !bDrivingNow ? entry.rotation : FRotator(spawnPitch, entry.yaw, 0.f));
-	AVehicleElement* vehicleElement = GetWorld()->SpawnActor<AVehicleElement>(
-		vehicleClass, entry.location, spawnRotation, spawnParams);
+	AVehicleElement* vehicleElement = CoreGuard::RunEngineCall([&]() {
+		return GetWorld()->SpawnActor<AVehicleElement>(vehicleClass, entry.location, spawnRotation, spawnParams);
+	});
 	if (!vehicleElement) return nullptr;
 
 	vehicleElement->Init(entry.vehicle, nullptr); // 这时候还没人上车，previousPawn先留空
@@ -876,7 +878,7 @@ void UForeverTrafficFrameworkComponent::ApplyEnterVehicle(const FString& vehicle
 	currentPawn->SetActorEnableCollision(false);
 	vehicleElement->SetPreviousPawn(currentPawn);
 	const double possessStart = FPlatformTime::Seconds();
-	controller->Possess(vehicleElement);
+	CoreGuard::RunEngineCall([&]() { controller->Possess(vehicleElement); });
 	const double possessEnd = FPlatformTime::Seconds();
 	if (!bSilent) FireVehicleEvent(vehicleElement->GetVehicle(), true, "drive");
 	const double enterEnd = FPlatformTime::Seconds();
@@ -915,8 +917,10 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnRouteVehicle(Vehicle* v
 
 	float x, y, z, yaw;
 	vehicle->GetTransform(x, y, z, yaw);
-	AVehicleElement* element = GetWorld()->SpawnActor<AVehicleElement>(vehicleClass,
-		FVector(x, y, z) * TRAFFIC_WORLD_SCALE, FRotator(vehicle->GetPitch(), yaw, 0.f), params);
+	AVehicleElement* element = CoreGuard::RunEngineCall([&]() {
+		return GetWorld()->SpawnActor<AVehicleElement>(vehicleClass,
+			FVector(x, y, z) * TRAFFIC_WORLD_SCALE, FRotator(vehicle->GetPitch(), yaw, 0.f), params);
+	});
 	if (!element) return nullptr;
 	element->Init(vehicle, nullptr);
 	element->SetKinematicMode(true);
@@ -928,7 +932,9 @@ AVehicleElement* UForeverTrafficFrameworkComponent::SpawnRouteVehicle(Vehicle* v
 		const int32 carCount = static_cast<int32>(vehicle->GetTransitCars().size());
 		for (int32 index = 1; index <= carCount; index++) {
 			params.CustomPreSpawnInitalization = [vehicle, index](AActor* actor) { CastChecked<AVehicleElement>(actor)->SetupMeshOnly(vehicle, index); };
-			AVehicleElement* car = GetWorld()->SpawnActor<AVehicleElement>(AVehicleElement::StaticClass(), element->GetActorLocation(), element->GetActorRotation(), params);
+			AVehicleElement* car = CoreGuard::RunEngineCall([&]() {
+				return GetWorld()->SpawnActor<AVehicleElement>(AVehicleElement::StaticClass(), element->GetActorLocation(), element->GetActorRotation(), params);
+			});
 			if (!car) break;
 			car->Init(vehicle, nullptr);
 			car->SetKinematicMode(true);
@@ -968,7 +974,7 @@ void UForeverTrafficFrameworkComponent::ApplyBoardVehicle(const FString& vehicle
 	riderPawn->SetActorEnableCollision(false);
 	lineElement->SetPreviousPawn(riderPawn);
 	lineElement->SetRideMode(true);
-	controller->Possess(lineElement);
+	CoreGuard::RunEngineCall([&]() { controller->Possess(lineElement); });
 	if (!bSilent) FireVehicleEvent(lineVehicle, true, "ride");
 }
 
@@ -1065,7 +1071,7 @@ void UForeverTrafficFrameworkComponent::ExitVehicle(APlayerController* controlle
 	//    判不通过，事件被丢掉；人站在box里不再有新的Begin/End，选项一直不出现。
 	previousPawn->SetActorHiddenInGame(false);
 	previousPawn->SetActorEnableCollision(true);
-	controller->Possess(previousPawn);
+	CoreGuard::RunEngineCall([&]() { controller->Possess(previousPawn); });
 	// 只取车身的Yaw站直——侧翻/颠簸之后Pitch/Roll可能是任意角度，人下车应该始终站直，不应该
 	// 继承车身的翻滚姿态，照抄原ToggleVehicle DISMOUNT分支的说明。
 	previousPawn->SetActorLocationAndRotation(candidateLocation, FRotator(0.f, dismountYaw, 0.f));
@@ -1750,11 +1756,10 @@ void UForeverTrafficFrameworkComponent::BuildTracks(Traffic* traffic) {
 				UInstancedStaticMeshComponent* ism = GetOrCreateTrackISM(segment.mesh);
 				if (!ism) continue;
 
-				// 同BuildRoadInstances：n夹在[0.75,1.5]*unit之内(ROAD_TILE_SCALE_MIN/MAX)，每块按实际弦长(加弯道补缝)拉伸。
+				// 和路面/围墙/内部道路/Core车道共用FitTileCount；短段这里保留至少一节的旧行为，每块按实际弦长(加弯道补缝)拉伸。
 				float segLen = conn->CalcDistance();
-				int nLow = FMath::CeilToInt(segLen / (1.5f * unit));
-				int nHigh = FMath::FloorToInt(segLen / (0.75f * unit));
-				int n = (nLow <= nHigh && nLow > 0) ? FMath::Clamp(FMath::RoundToInt(segLen / unit), nLow, nHigh) : FMath::Max(1, FMath::RoundToInt(segLen / unit));
+				int n = MapGeometry::FitTileCount(segLen, unit);
+				if (n <= 0) n = FMath::Max(1, FMath::RoundToInt(segLen / unit));
 
 				// 分块点；meshOffset(双线轨道偏到两轨中间)按每个分块点的水平切线往右手侧挪，块长按挪过之后的点重算，弯道内外侧不留缝。
 				TArray<FVector> points;
@@ -1975,7 +1980,9 @@ const FParkedVehicleLook* UForeverTrafficFrameworkComponent::GetProxyLook(UClass
 	// 没预热过的类：现场生成一辆临时车记下外观(同WarmVehicleClasses，放在很高处、同帧销毁)。
 	FActorSpawnParameters spawnParams;
 	spawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AVehicleElement* temp = GetWorld()->SpawnActor<AVehicleElement>(vehicleClass, nearLocation + FVector(0.f, 0.f, 500000.f), FRotator::ZeroRotator, spawnParams);
+	AVehicleElement* temp = CoreGuard::RunEngineCall([&]() {
+		return GetWorld()->SpawnActor<AVehicleElement>(vehicleClass, nearLocation + FVector(0.f, 0.f, 500000.f), FRotator::ZeroRotator, spawnParams);
+	});
 	if (!temp) return nullptr;
 	FParkedVehicleLook& look = proxyLooks.Add(vehicleClass);
 	AParkedVehicleProxy::CaptureLook(temp, look);
@@ -2011,7 +2018,9 @@ AParkedVehicleProxy* UForeverTrafficFrameworkComponent::SpawnParkedProxy(FCarEnt
 	}
 	FActorSpawnParameters spawnParams;
 	spawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AParkedVehicleProxy* proxy = GetWorld()->SpawnActor<AParkedVehicleProxy>(AParkedVehicleProxy::StaticClass(), location, rotation, spawnParams);
+		AParkedVehicleProxy* proxy = CoreGuard::RunEngineCall([&]() {
+			return GetWorld()->SpawnActor<AParkedVehicleProxy>(AParkedVehicleProxy::StaticClass(), location, rotation, spawnParams);
+		});
 	if (!proxy) return nullptr;
 	proxy->Setup(*look, entry.name);
 	if (bFadeIn) proxy->GetStreamFade()->Appear();
@@ -2084,7 +2093,9 @@ void UForeverTrafficFrameworkComponent::WarmVehicleClasses() {
 		// 放在车位上方很高处，生成后同一帧销毁(不会Tick)，不会和真车重叠或产生任何游戏效果；没调Init，车辆Actor的vehicle指针为空。
 		FActorSpawnParameters spawnParams;
 		spawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		if (AVehicleElement* temp = world->SpawnActor<AVehicleElement>(vehicleClass, entry.location + FVector(0.f, 0.f, 500000.f), FRotator::ZeroRotator, spawnParams)) {
+		if (AVehicleElement* temp = CoreGuard::RunEngineCall([&]() {
+			return world->SpawnActor<AVehicleElement>(vehicleClass, entry.location + FVector(0.f, 0.f, 500000.f), FRotator::ZeroRotator, spawnParams);
+		})) {
 			AParkedVehicleProxy::CaptureLook(temp, proxyLooks.FindOrAdd(vehicleClass)); // 停车替身的外观
 			if (fadeMaterials) fadeMaterials->PrecacheOn(temp->GetCarMesh());
 			fadeMaterials = nullptr; // 渐变模板和车型无关，做一次就行
@@ -2134,7 +2145,7 @@ AVehicleCommandController* UForeverTrafficFrameworkComponent::SpawnDriver(UClass
 	if (!controller) return nullptr;
 
 	controller->Setup(mapRef, this);
-	controller->Possess(element);
+	CoreGuard::RunEngineCall([&]() { controller->Possess(element); });
 	return controller;
 }
 

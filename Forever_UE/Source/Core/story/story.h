@@ -35,7 +35,7 @@ public:
 
 	~Story();
 
-	// 从config.json的main_story取ScriptMod，读取story_scripts里的全部主线脚本，见story.md。
+	// 从config.json的main_story取ScriptMod，读取story_scripts里的全部主线脚本；缺主线或主线的ScriptMod不可用时抛DataException，见story.md。
 	void Init();
 
 	// 构造GameStartEvent广播给主线Script，用回调同步交付actions(ScriptContext.local指向栈上的事件，

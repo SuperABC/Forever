@@ -442,9 +442,9 @@ SaveArchive SaveGame::BuildArchive(const SaveWorld& world) {
 	return archive;
 }
 
-void SaveGame::RestoreRandom(const SaveArchive& archive) {
+bool SaveGame::RestoreRandom(const SaveArchive& archive, string& error) {
 	const SaveSection* section = archive.Find(SAVE_SECTION_RANDOM);
-	if (!section) return;
+	if (!section) return true;
 	ByteReader r(section->data);
 	vector<RandomRegistry::Entry> entries;
 	const uint32_t count = r.U32();
@@ -455,7 +455,12 @@ void SaveGame::RestoreRandom(const SaveArchive& archive) {
 		for (int k = 0; k < 4; k++) entry.state[k] = r.U64();
 		if (!r.Failed()) entries.push_back(entry);
 	}
+	if (r.Failed() || !r.AtEnd()) {
+		error = "world.random section is malformed";
+		return false;
+	}
 	RandomRegistry::Restore(entries);
+	return true;
 }
 
 vector<string> SaveGame::ValidateArchiveStructure(const SaveArchive& archive, SaveManifest& outManifest) {

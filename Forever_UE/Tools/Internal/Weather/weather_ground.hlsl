@@ -16,6 +16,7 @@
 //              都按世界坐标回绕：R=压得多深(0~1，随时间淡掉) G=压的高度/2048 厘米的小数部分
 //   TrailInfo  x=第 0 级覆盖的边长(厘米，PERIOD 的整数分之一) y=边上的像素数(各级一样) z=有几级(0=没有) w=窗口边上不用的宽度(厘米)
 //   TrailCenter0..3 xy=各级窗口的中心 - OcclusionCenter.xy。离中心 (边长/2 - TrailInfo.w) 以内的内容有效
+//   Period     世界锚点周期(厘米)，C++ UForeverWeatherFrameworkComponent 写 MPC_Weather.WeatherAnchorPeriod
 //   Field/Ripple/SnowDetail  make_weather_textures.py 生成的三张数据贴图
 //   Rain Wetness Puddle SnowCover Time  MPC_Weather 里的天气状态(Rain=现在下得多大，另外三个是地面积累下来的状态)
 //   Debug      调试显示(组件属性 debugView)：1 时颜色贴花直接画 红=露天程度 绿=坡度挂不挂得住雪 蓝=是不是被认作地形
@@ -94,7 +95,7 @@ struct FWeatherGroundFn
 };
 FWeatherGroundFn Fn;
 
-const float PERIOD = 51200.0;   // 世界锚点周期(厘米)。所有平铺尺寸都是它的整数分之一，C++里同名常量
+const float PERIOD = Period;    // 世界锚点周期(厘米)。所有平铺尺寸都是它的整数分之一，唯一数值源在C++
 const float GRAD = 16.0;        // T_WeatherField 梯度通道的缩放(make_weather_textures.py 的 FIELD_GRAD_SCALE)
 const float OCC_BLUR_RADIUS = 100.0; // 顶视遮挡图可见性mask的柔化半径(厘米，1米)
 const float OCC_HEIGHT_TOLERANCE = 100.0; // 高度差在这个范围(厘米，1米)内一律不算遮挡

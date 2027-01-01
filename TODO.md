@@ -227,10 +227,6 @@
 
 ### 跨层
 
-- [ ] ★ **没有 `main_story` 就没有系统变量池和全局变量池，而默认配置的主线 mod 来自 Sample**：主线为空或那个 ScriptMod 没启用时 `Story::Init` 整个跳过，`$$system.random` 恒为 0(全城岗位同一分钟出门)、`$$system.time.*` 读不到、写全局变量静默失败、`story_scripts` 也不读；默认 `config.json` 的主线是 `script_sample`，Basic 的 `script_basic` 没人用。两个变量池应无条件创建，主线允许没有 ScriptMod(开局把哪个市民交给玩家现在纯脚本已经能写)（`Core/story/story.cpp:32-49`、`Resource/Config/config.json:96`）。
-- [ ] **读档某一段失败时只重建那一域，得到拼接出来的世界**：每个域各自"失败就打一条 Error 再新建一个"，地图成功人口失败时新人口对着旧地图入住、脚本按下标恢复到另一批市民身上。任一段失败应整份丢掉回菜单（`ForeverFrameworkActor.cpp:1854-2223`）。
-- [ ] **CoreGuard 只有最外层接异常，嵌套时异常穿过中间的引擎栈帧**：Possess→PossessedBy、SpawnActor→蓝图 BeginPlay→`ApplyChange`、蓝图入口。被引擎回调进来的入口应自己接住；另外背包、搬运、商店、对话历史、地图、水花和天气组件的 Tick、园区重叠回调这些会调 Core 的入口都没包（`Framework/CoreGuard.h:46-96`、`ForeverStoryFrameworkComponent.cpp:1175、:1420`、`UI/InventoryWidget.cpp`、`ShopWidget.cpp:53`）。
-- [ ] **Core 和 UE 各算一份的几何规则和常数**：路面/车道分节规则"每节 [0.75,1.5]×unit"抄了 5 份(Core 一份、UE 四份，不一致时车道节点和路面节对不上)；墙洞位置、墙体内缩、园区围墙分段、法线朝向表各两份；墙厚、板厚、地图比例 1000 散在多个宏里；C++ 和材质生成脚本之间靠注释同步的常数(天空拍摄方向、锚点周期、波纹注入上限)。几何规则放进 Dependence 或由 Core 导出结果，UE 只读（`Core/map/map.cpp:2454`、`Core/map/building.cpp:50-64、:1515`、`Core/map/zone.cpp:201-275`、`Forever/Framework/ForeverRoadnetFrameworkComponent.cpp:22、:455`、`Forever/Element/BuildingElement.cpp:44-68`）。
 - [ ] **电梯状态在 Core、推进在 UE 的建筑 Actor 里**：没有 Actor 的楼、CoreTest、跳时间时电梯永远在运行中；速度是 UE 框架组件的默认值，建筑 mod 给不了；`fromZ/elapsed/Advance` 没有读者却进存档。积分挪进 Core（`Forever/Element/BuildingElement.cpp:1570`、`Core/map/cabin.h:42`）。
 - [ ] **成年年龄 18 在七八处各写一份**，其中一处是可调政策，政策一调各处就对不上（`Core/polit/policy.h:25`、`populace/household.cpp:41`、`society/society.cpp:32`、`populace/demography.h:18`、`traffic/traffic.cpp:33`、`map/map.cpp:1964`、脚本）。
 

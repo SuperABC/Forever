@@ -184,9 +184,9 @@ public:
 	// 必须在上一局的mod实例全部销毁之后、这一局创建任何mod实例之前调用；读档不调(读档走RestoreInstanceCounters)。
 	static void ResetInstanceCounters();
 
-	// 把存档里的随机流状态覆盖到RandomRegistry(存档没有这一段=什么都不做)。必须在读档重建完世界之后调用——
+	// 把存档里的随机流状态覆盖到RandomRegistry(存档没有这一段=成功且什么都不做；有但截断/有多余字节=失败)。必须在读档重建完世界之后调用——
 	// 重建过程中构造Citizen等会抽随机，最后覆盖才能让流停在存档时的位置。
-	static void RestoreRandom(const SaveArchive& archive);
+	static bool RestoreRandom(const SaveArchive& archive, std::string& error);
 };
 
 

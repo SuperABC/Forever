@@ -79,7 +79,7 @@ CoreTest的断言既解析这些行也读`Polit`状态，二者互相印证。
 ## 存档(PolitSaveCodec)
 
 政治域的存档读写：`PolitSaveCodec::Save/Load`，段名`world.polit`(`SAVE_SECTION_POLIT`)，版本见`GetSaveSectionVersions`。
-不升版本、不写迁移(旧档缺这一段读不回，按项目约定接受)；读档失败时`ForeverFrameworkActor`退回重新生成。
+不升版本、不写迁移(旧档缺这一段读不回，按项目约定接受)；读档失败时整次读档失败并回菜单，不会退回重新生成政治域。
 
 ### 段内容(二进制，按顺序)
 `lastMonthKey`；政策值(按目录：id+值)；党派列表，每党：mod id、mod state、`meetingAddress`、`terms`、`ruling`、党首(市民下标)、

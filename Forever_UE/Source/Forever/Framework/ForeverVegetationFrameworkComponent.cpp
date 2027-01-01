@@ -1,4 +1,5 @@
 #include "Framework/ForeverVegetationFrameworkComponent.h"
+#include "map/geometry.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -15,7 +16,7 @@
 
 #include "map/map.h"
 
-#define VEGETATION_WORLD_SCALE 1000.f
+#define VEGETATION_WORLD_SCALE MapGeometry::kMapUnitCm
 #define VEGETATION_WIND_COLLECTION_PATH "/Game/Asset/Core/Vegetation/Material/MPC_Wind.MPC_Wind"
 
 using namespace std;

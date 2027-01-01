@@ -48,7 +48,7 @@ public:
 
 	// 最多几级：水面材质给每一级留了一张贴图。
 	static constexpr int32 kMaxLevels = 4;
-	// 一个扰动一帧最多把水面推高多少厘米；注入用的材质里同一个数(build_water_assets.py的RIPPLE_STAMP_MAX)。
+	// 一个扰动一帧最多把水面推高多少厘米；这是唯一来源，EnsureTargets写进注入材质的MaxHeight参数。
 	static constexpr float kStampMax = 8.f;
 
 	// 最细一级覆盖的边长(cm)；默认16/32/64/128米四级，每级tilePixelCount(1024)像素：一个像素1.6/3.1/6.3/12.5厘米。
@@ -164,7 +164,7 @@ private:
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> stepMaterials;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInterface> stampMaterial;
+	TObjectPtr<UMaterialInstanceDynamic> stampMaterial;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> whiteTexture;

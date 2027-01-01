@@ -1,4 +1,5 @@
 #include "Controller/VehicleCommandController.h"
+#include "map/geometry.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -16,8 +17,7 @@
 #include "CollisionQueryParams.h"
 
 namespace {
-	// 地图单位 -> UE单位，同ForeverTrafficFrameworkComponent.cpp的TRAFFIC_WORLD_SCALE。
-	constexpr float kVehicleControllerWorldScale = 1000.f;
+	constexpr float kVehicleControllerWorldScale = MapGeometry::kMapUnitCm;
 	constexpr float kDefaultMaxSteerDegrees = 40.f;
 	// 停车时的速度门限：高于它用刹车踩停，低于它松刹车拉手刹（Chaos的"倒车当刹车"在低速踩刹车会挂倒挡）。
 	constexpr float kHandbrakeSpeed = 80.f;

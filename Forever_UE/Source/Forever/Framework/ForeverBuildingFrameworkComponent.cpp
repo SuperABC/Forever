@@ -1,4 +1,5 @@
 #include "Framework/ForeverBuildingFrameworkComponent.h"
+#include "map/geometry.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -409,7 +410,7 @@ void UForeverBuildingFrameworkComponent::FlushShellInstances() {
 		if (!ism) { pool.pending.Empty(); pool.pendingCustomData.Empty(); return; }
 		applyMaterials(ism);
 		// 整组件距离剔除(引擎在渲染时判断，不重建代理)：视点离该单元包围球超过这个距离就不画，含阴影；碰撞不受影响。
-		if (shellCullDistance > 0.f) ism->SetCullDistance(shellCullDistance * 1000.f);
+		if (shellCullDistance > 0.f) ism->SetCullDistance(shellCullDistance * MapGeometry::kMapUnitCm);
 		ism->RegisterComponent();
 		owner->AddInstanceComponent(ism);
 		ism->AddInstances(pool.pending, /*bShouldReturnIndices=*/false, /*bWorldSpace=*/true);
@@ -533,7 +534,7 @@ void UForeverBuildingFrameworkComponent::BuildShellCollision(UStaticMesh* boxMes
 void UForeverBuildingFrameworkComponent::UpdateShellShadows() {
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn) return;
-	const FVector location = pawn->GetActorLocation() / 1000.f; // UE单位->地图单位
+	const FVector location = pawn->GetActorLocation() / MapGeometry::kMapUnitCm; // UE单位->地图单位
 	const FVector2D player(location.X, location.Y);
 	// 玩家到单元矩形的水平距离不超过shellShadowDistance就投射阴影。
 	const float radius = shellShadowDistance;

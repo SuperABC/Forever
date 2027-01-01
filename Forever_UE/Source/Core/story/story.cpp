@@ -4,6 +4,7 @@
 
 #include "story/event.h"
 #include "story/change.h"
+#include "common/error.h"
 #include "common/utility.h"
 #include "common/handle.h"
 #include "common/json.h"
@@ -32,9 +33,11 @@ Story::~Story() {
 void Story::Init() {
 	// ScriptModName从config.json的"main_story"字段读，不由Core硬编码。
 	string scriptModName = Config::GetMainStoryScriptModName();
-	if (scriptModName.empty() || !scriptFactory.CheckRegistered(scriptModName)) {
-		debugf(DebugLevel::Warning, "main_story script mod not configured or not registered, Story::Init skipped.\n");
-		return;
+	if (scriptModName.empty()) {
+		THROW_EXCEPTION(DataException, "No main story script mod configured (main_story is empty).\n");
+	}
+	if (!scriptFactory.CheckRegistered(scriptModName)) {
+		THROW_EXCEPTION(DataException, "main_story script mod \"" + scriptModName + "\" is not registered or not enabled.\n");
 	}
 
 	systemScript = new Script(&scriptFactory, scriptModName);

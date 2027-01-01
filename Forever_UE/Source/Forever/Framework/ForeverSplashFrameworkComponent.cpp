@@ -1,4 +1,5 @@
 #include "Framework/ForeverSplashFrameworkComponent.h"
+#include "Framework/CoreGuard.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -110,6 +111,7 @@ bool UForeverSplashFrameworkComponent::QueryWater(const FVector& at, float& outS
 
 void UForeverSplashFrameworkComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	CORE_BOUNDARY_GUARD_BEGIN("UForeverSplashFrameworkComponent::TickComponent")
 	// 无画面运行(自动化测试)什么都不做。
 	if (!FApp::CanEverRender() || DeltaTime <= 1.0e-4f) return;
 	UWorld* world = GetWorld();
@@ -142,6 +144,7 @@ void UForeverSplashFrameworkComponent::TickComponent(float DeltaTime, ELevelTick
 		for (auto it = hulls.CreateIterator(); it; ++it) if (!it.Key().IsValid()) it.RemoveCurrent();
 		for (auto it = items.CreateIterator(); it; ++it) if (!it.Key().IsValid()) it.RemoveCurrent();
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UForeverSplashFrameworkComponent::GatherPeople(float deltaTime, const FVector& cameraLocation, float reach) {

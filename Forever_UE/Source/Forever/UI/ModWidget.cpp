@@ -1,5 +1,6 @@
 #include "UI/ModWidget.h"
 
+#include "Framework/CoreGuard.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Player/ForeverPlayerController.h"
@@ -30,29 +31,45 @@ AActor* UModWidget::GetOwnerActor() const
 
 bool UModWidget::ApplyChange(const FString& change)
 {
-	UForeverStoryFrameworkComponent* story = FindStory(this);
-	return story && story->ApplyChangeAs(ownerActor.Get(), ownerScriptKey, change);
+	bool result = false;
+	CoreGuard::RunBoundary(TEXT("UModWidget::ApplyChange"), [&]() {
+		UForeverStoryFrameworkComponent* story = FindStory(this);
+		result = story && story->ApplyChangeAs(ownerActor.Get(), ownerScriptKey, change);
+	});
+	return result;
 }
 
 double UModWidget::EvaluateNumber(const FString& expression) const
 {
-	UForeverStoryFrameworkComponent* story = FindStory(this);
-	ValueType value;
-	return story && story->EvaluateAs(ownerActor.Get(), ownerScriptKey, expression, value) ? ToDouble(value) : 0.0;
+	double result = 0.0;
+	CoreGuard::RunBoundary(TEXT("UModWidget::EvaluateNumber"), [&]() {
+		UForeverStoryFrameworkComponent* story = FindStory(this);
+		ValueType value;
+		result = story && story->EvaluateAs(ownerActor.Get(), ownerScriptKey, expression, value) ? ToDouble(value) : 0.0;
+	});
+	return result;
 }
 
 FString UModWidget::EvaluateString(const FString& expression) const
 {
-	UForeverStoryFrameworkComponent* story = FindStory(this);
-	ValueType value;
-	return story && story->EvaluateAs(ownerActor.Get(), ownerScriptKey, expression, value) ? FString(UTF8_TO_TCHAR(ToString(value).c_str())) : FString();
+	FString result;
+	CoreGuard::RunBoundary(TEXT("UModWidget::EvaluateString"), [&]() {
+		UForeverStoryFrameworkComponent* story = FindStory(this);
+		ValueType value;
+		result = story && story->EvaluateAs(ownerActor.Get(), ownerScriptKey, expression, value) ? FString(UTF8_TO_TCHAR(ToString(value).c_str())) : FString();
+	});
+	return result;
 }
 
 bool UModWidget::EvaluateBool(const FString& expression) const
 {
-	UForeverStoryFrameworkComponent* story = FindStory(this);
-	ValueType value;
-	return story && story->EvaluateAs(ownerActor.Get(), ownerScriptKey, expression, value) && ToBool(value);
+	bool result = false;
+	CoreGuard::RunBoundary(TEXT("UModWidget::EvaluateBool"), [&]() {
+		UForeverStoryFrameworkComponent* story = FindStory(this);
+		ValueType value;
+		result = story && story->EvaluateAs(ownerActor.Get(), ownerScriptKey, expression, value) && ToBool(value);
+	});
+	return result;
 }
 
 void UModWidget::CloseSelf()

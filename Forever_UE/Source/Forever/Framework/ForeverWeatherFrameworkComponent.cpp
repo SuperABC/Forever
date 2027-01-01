@@ -1,4 +1,5 @@
 #include "Framework/ForeverWeatherFrameworkComponent.h"
+#include "Framework/CoreGuard.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -66,7 +67,7 @@
 
 namespace ForeverWeatherDetail {
 	// 名字都带Weather前缀：合并编译(unity)时别的文件也能看到这个命名空间里的东西。
-	constexpr double kWeatherAnchorPeriod = 51200.0; // 世界锚点周期(cm)，和weather_ground.hlsl里的PERIOD一致
+	constexpr double kWeatherAnchorPeriod = 51200.0; // 世界锚点周期(cm)唯一来源，WriteParameters写进MPC_Weather.WeatherAnchorPeriod
 	constexpr double kWeatherOffsetWrap = 16.0;      // 下落位移(以盒子边长为单位)的回绕周期，和粒子材质里的8档速度配套
 	constexpr float kWeatherTimeWrap = 3600.f;       // 天气动画时间的回绕周期(秒)，材质里的节奏乘它都是整数
 	constexpr int32 kWeatherWaterCells = 128;        // 水位图每边的地形格数
@@ -605,6 +606,7 @@ void UForeverWeatherFrameworkComponent::UpdateClouds(float coverage, float densi
 
 void UForeverWeatherFrameworkComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	CORE_BOUNDARY_GUARD_BEGIN("UForeverWeatherFrameworkComponent::TickComponent")
 	if (!bGenerated) return;
 	UWorld* world = GetWorld();
 	APlayerCameraManager* camera = world ? UGameplayStatics::GetPlayerCameraManager(world, 0) : nullptr;
@@ -642,6 +644,7 @@ void UForeverWeatherFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 			component->SetVisibility(true);
 		}
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UForeverWeatherFrameworkComponent::UpdateOcclusion(float deltaTime, const FVector& cameraLocation) {
@@ -758,6 +761,7 @@ void UForeverWeatherFrameworkComponent::UpdateGround(const FVector& cameraLocati
 	ok &= instance->SetScalarParameterValue(TEXT("SnowCover"), snowCover);
 	ok &= instance->SetScalarParameterValue(TEXT("WeatherTime"), weatherTime);
 	ok &= instance->SetScalarParameterValue(TEXT("WeatherDebug"), debugView);
+	ok &= instance->SetScalarParameterValue(TEXT("WeatherAnchorPeriod"), (float)kWeatherAnchorPeriod);
 	ok &= instance->SetVectorParameterValue(TEXT("WeatherWind"), FLinearColor((float)wind.X, (float)wind.Y, 0.f, 0.f));
 	ok &= instance->SetVectorParameterValue(TEXT("OcclusionCenter"), FLinearColor((float)occlusionCenter.X, (float)occlusionCenter.Y, (float)occlusionCenter.Z, 0.f));
 	ok &= instance->SetVectorParameterValue(TEXT("OcclusionInfo"), FLinearColor(occlusionSize, occlusionTarget ? (float)occlusionTarget->SizeX : 1.f, bOcclusionValid ? 1.f : 0.f, 0.f));

@@ -1,4 +1,5 @@
 #include "Element/AssetElement.h"
+#include "Framework/CoreGuard.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/BoxComponent.h"
@@ -220,19 +221,23 @@ void AAssetElement::SetOptionsAllowed(bool bAllowed) {
 
 void AAssetElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
+	CORE_BOUNDARY_GUARD_BEGIN("AAssetElement::OnOverlapBegin")
 	// 只有玩家当前控制的AForeverCharacter(人物)走近才弹选项，开车经过不算。
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn || OtherActor != pawn || !Cast<AForeverCharacter>(OtherActor)) return;
 	bPlayerInBox = true;
 	if (bOptionsAllowed) ShowOptions();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void AAssetElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
+	CORE_BOUNDARY_GUARD_BEGIN("AAssetElement::OnOverlapEnd")
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn || OtherActor != pawn || !Cast<AForeverCharacter>(OtherActor)) return;
 	bPlayerInBox = false;
 	HideOptions();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void AAssetElement::BeginPlay() {

@@ -1,4 +1,5 @@
 #include "Player/ForeverPlacementComponent.h"
+#include "map/geometry.h"
 
 #include "Element/AssetElement.h"
 #include "Element/ModProp.h"
@@ -401,6 +402,7 @@ void UForeverPlacementComponent::NotifyLoseAsset(Asset* Asset) const
 
 void UForeverPlacementComponent::ConfirmPlacement()
 {
+	CORE_BOUNDARY_GUARD_BEGIN("UForeverPlacementComponent::ConfirmPlacement")
 	AForeverCharacter* Character = GetCharacter();
 	Player* PlayerState = GetPlayer();
 	Asset* Asset = PlacementAsset;
@@ -415,9 +417,9 @@ void UForeverPlacementComponent::ConfirmPlacement()
 	const FVector ModelLocation = PreviewModelLocation;
 	const FRotator Rotation = PreviewRotation;
 	AssetGround Ground;
-	Ground.x = ModelLocation.X / 1000.f;
-	Ground.y = ModelLocation.Y / 1000.f;
-	Ground.z = ModelLocation.Z / 1000.f;
+	Ground.x = ModelLocation.X / MapGeometry::kMapUnitCm;
+	Ground.y = ModelLocation.Y / MapGeometry::kMapUnitCm;
+	Ground.z = ModelLocation.Z / MapGeometry::kMapUnitCm;
 	Ground.pitch = Rotation.Pitch;
 	Ground.yaw = Rotation.Yaw;
 	Ground.roll = Rotation.Roll;
@@ -448,20 +450,25 @@ void UForeverPlacementComponent::ConfirmPlacement()
 	}
 	NotifyLoseAsset(Asset);
 	CancelPlacement();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UForeverPlacementComponent::RotatePlacement()
 {
+	CORE_BOUNDARY_GUARD_BEGIN("UForeverPlacementComponent::RotatePlacement")
 	if (!bPlacing) return;
 	ManualQuarterTurns = (ManualQuarterTurns + 1) % 4;
 	UpdatePlacementPreview();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UForeverPlacementComponent::ToggleWallAlignment()
 {
+	CORE_BOUNDARY_GUARD_BEGIN("UForeverPlacementComponent::ToggleWallAlignment")
 	if (!bPlacing) return;
 	bAlignToWall = !bAlignToWall;
 	UpdatePlacementPreview();
+	CORE_BOUNDARY_GUARD_END
 }
 
 AAssetElement* UForeverPlacementComponent::FindPickupTarget(FHitResult& OutHit) const
@@ -557,6 +564,7 @@ void UForeverPlacementComponent::UpdatePickupHighlight()
 
 void UForeverPlacementComponent::PickupPressed()
 {
+	CORE_BOUNDARY_GUARD_BEGIN("UForeverPlacementComponent::PickupPressed")
 	if (bPlacing || bPickupHeld) return;
 	AForeverCharacter* Character = GetCharacter();
 	Player* PlayerState = GetPlayer();
@@ -567,6 +575,7 @@ void UForeverPlacementComponent::PickupPressed()
 	Character->SetObjectAimCameraActive(true);
 	HudText.Reset();
 	UpdatePickupHighlight();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UForeverPlacementComponent::EndPickupAim()
@@ -619,11 +628,13 @@ bool UForeverPlacementComponent::TryTakeCurrentTarget()
 
 void UForeverPlacementComponent::PickupReleased()
 {
+	CORE_BOUNDARY_GUARD_BEGIN("UForeverPlacementComponent::PickupReleased")
 	if (!bPickupHeld) return;
 	// 先把临时换上的材质还原再结算；成功拾取会当场销毁原来的场景物体。
 	ClearPickupHighlight();
 	TryTakeCurrentTarget();
 	EndPickupAim();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UForeverPlacementComponent::CancelAll()
@@ -640,7 +651,7 @@ void UForeverPlacementComponent::CancelAll()
 void UForeverPlacementComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	CoreGuard::Run(TEXT("UForeverPlacementComponent::TickComponent"), [this]() {
+	CoreGuard::RunBoundary(TEXT("UForeverPlacementComponent::TickComponent"), [this]() {
 		if (!bPlacing && !bPickupHeld) {
 			HudText.Reset();
 			return;

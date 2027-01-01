@@ -140,26 +140,20 @@ RoomLayoutInfo Room::BuildLayoutInfo() const {
 
 	int face = EffectiveFace(direction);
 	float halfX = GetSizeX() * 0.5f, halfY = GetSizeY() * 0.5f;
-	// 建筑局部墙(按FACE)上沿墙量的s(地图单位，0=沿墙最小端)转相对房间中心的偏移；公式同building.cpp的ComputeDoorFaces。
-	auto wallPoint = [&](int wallFace, float s, float& ox, float& oy) {
-		switch (wallFace) {
-		case FACE_WEST:  ox = -halfX; oy = -halfY + s; break;
-		case FACE_EAST:  ox = halfX;  oy = -halfY + s; break;
-		case FACE_NORTH: ox = -halfX + s; oy = -halfY; break;
-		default:         ox = -halfX + s; oy = halfY;  break; // FACE_SOUTH
-		}
-	};
+	const auto wallFaces = MapGeometry::MakeWallFaces(0.f, 0.f, GetSizeX(), GetSizeY());
 	auto convert = [&](const WallHole& holes, const DoorTags* tags, vector<RoomOpening>& out) {
 		for (const auto& [wallFace, positions] : holes) {
 			if (wallFace < 0 || wallFace >= 4) continue;
-			float span = (wallFace == FACE_WEST || wallFace == FACE_EAST) ? GetSizeY() : GetSizeX();
+			const MapGeometry::WallFace& geometryFace = wallFaces[wallFace];
 			auto tagIt = tags ? tags->find(wallFace) : DoorTags::const_iterator();
 			for (size_t i = 0; i < positions.size(); i++) {
-				const RectParams& p = positions[i];
-				float s1 = p[0] * span + p[1], s2 = p[4] * span + p[5];
+				const MapGeometry::WallOpening opening2D = MapGeometry::DecodeWallOpening(positions[i], geometryFace, floorHeight);
+				float s1 = opening2D.x1, s2 = opening2D.x2;
 				float ox1, oy1, ox2, oy2, u1, v1, u2, v2;
-				wallPoint(wallFace, s1, ox1, oy1);
-				wallPoint(wallFace, s2, ox2, oy2);
+				ox1 = geometryFace.alongY ? geometryFace.acrossFixed : geometryFace.horizBase + s1;
+				oy1 = geometryFace.alongY ? geometryFace.horizBase + s1 : geometryFace.acrossFixed;
+				ox2 = geometryFace.alongY ? geometryFace.acrossFixed : geometryFace.horizBase + s2;
+				oy2 = geometryFace.alongY ? geometryFace.horizBase + s2 : geometryFace.acrossFixed;
 				BuildingOffsetToLocal(face, halfX, halfY, ox1, oy1, u1, v1);
 				BuildingOffsetToLocal(face, halfX, halfY, ox2, oy2, u2, v2);
 
@@ -174,7 +168,7 @@ RoomLayoutInfo Room::BuildLayoutInfo() const {
 				}
 				opening.a0 *= kMetersPerUnit; opening.a1 *= kMetersPerUnit;
 				// y1/y2是"从天花板往下量"的距离(和BuildDoorsForElement一致)。
-				float y1 = p[2] * floorHeight + p[3], y2 = p[6] * floorHeight + p[7];
+				float y1 = opening2D.y1, y2 = opening2D.y2;
 				opening.z0 = (floorHeight - max(y1, y2)) * kMetersPerUnit;
 				opening.z1 = (floorHeight - min(y1, y2)) * kMetersPerUnit;
 				if (tags && tagIt != tags->end() && i < tagIt->second.size()) opening.tag = tagIt->second[i];

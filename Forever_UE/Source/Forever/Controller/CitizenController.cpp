@@ -1,4 +1,5 @@
 #include "Controller/CitizenController.h"
+#include "map/geometry.h"
 #include "Element/ParkedVehicleProxy.h"
 #include "Components/BoxComponent.h"
 
@@ -23,8 +24,7 @@ namespace {
 	constexpr float kWaypointArrivalThresholdUU = 80.f;
 	// 停车场放宽到达距离时，脚底和终点的高差不能超过它(小于地下车库层高350)。
 	constexpr float kParkingArrivalMaxDz = 150.f;
-	// 地图单位 -> UE单位，同ForeverPopulaceFrameworkComponent.cpp的POPULACE_WORLD_SCALE。
-	constexpr float kCitizenWorldScale = 1000.f;
+	constexpr float kCitizenWorldScale = MapGeometry::kMapUnitCm;
 
 	// ---- 绕车(见.md"绕开停着的车") ----
 	constexpr float kDetourStillDistance = 10.f;  // 两次扫描之间车挪动小于它才算停着

@@ -193,6 +193,7 @@ AForeverCharacter::AForeverCharacter()
 void AForeverCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
+	CORE_BOUNDARY_GUARD_BEGIN("AForeverCharacter::PossessedBy")
 	SetPlayerControlledMode(Cast<APlayerController>(NewController) != nullptr);
 
 	// 第一/第三人称跟玩家控制器上记的选择走(上下车、换人都一样)。
@@ -235,10 +236,12 @@ void AForeverCharacter::PossessedBy(AController* NewController)
 			player->SetCurrentRoom(room);
 		}
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void AForeverCharacter::UnPossessed()
 {
+	CORE_BOUNDARY_GUARD_BEGIN("AForeverCharacter::UnPossessed")
 	if (placementComponent) placementComponent->CancelAll();
 	SetPlayerControlledMode(false);
 	// 换人/上车时肩膀上的枪跟着玩家走，旧身体上不留模型。
@@ -270,6 +273,7 @@ void AForeverCharacter::UnPossessed()
 	if (bSwimState) ExitSwimming();
 	// 旧身体回到第三人称(网格对旧主人不可见等设置不能留着)；玩家控制器上的选择不变。
 	SetFirstPersonView(false);
+	CORE_BOUNDARY_GUARD_END
 
 	Super::UnPossessed();
 }
@@ -405,7 +409,7 @@ void AForeverCharacter::SetAvatarTexture(UTexture2D* texture)
 void AForeverCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	CORE_GUARD_BEGIN("AForeverCharacter::Tick")
+	CORE_BOUNDARY_GUARD_BEGIN("AForeverCharacter::Tick")
 
 	// 死了：只演死亡镜头(真实时间，世界正被慢放/停住)，游泳/瞄准等都不再处理。
 	if (bDeathPresentation) {
@@ -445,7 +449,7 @@ void AForeverCharacter::Tick(float DeltaTime)
 	fovRatio = FMath::FInterpTo(fovRatio, targetFovRatio, DeltaTime, aimTransitionSpeed);
 	followCamera->SetFieldOfView(defaultFollowFov * fovRatio);
 	firstPersonCamera->SetFieldOfView(defaultFirstPersonFov * fovRatio);
-	CORE_GUARD_END
+	CORE_BOUNDARY_GUARD_END
 }
 
 void AForeverCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)

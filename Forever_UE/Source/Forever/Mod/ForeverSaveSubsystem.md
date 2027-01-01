@@ -22,6 +22,7 @@
 - **切换后的失败回菜单并恢复读档前的配置**：快照放在 `FForeverPendingLoad::previousConfig`，`restoreConfigOnFailure` 在改配置前置真。
   在读档成功走完（`AForeverFrameworkActor::BeginNearDetail`）之前如果校验失败或抛异常，`EndPlay` 会 `RestoreConfig(snapshot, false)`：恢复内存里的 mod 集合/剧情脚本，
   但不重新加载旧 DLL，菜单里仍没有 mod DLL。此时旧世界已经卸载，读档失败不能再回到原游戏，只能回菜单显示原因。成功走到 `BeginNearDetail` 时清掉 `restoreConfigOnFailure`。
+  进入各域恢复阶段后，任一段 `Load` 失败、缺段或解析失败也抛异常走这里；不会退回重建那一域。
   菜单和游戏内加载都走这一条先卸后装的路。
 - **做成 GameInstance 子系统**：读档要跨一次 `OpenLevel`，`pendingLoad` 必须活过关卡切换；新世界 `AForeverFrameworkActor::BeginPlay` 的 `ApplyPendingLoad` 第一次调
   `FetchActiveLoad` 时 `ConsumePendingLoad()` 把它取走（之后该局的 `FetchActiveLoad` 返回同一份）。

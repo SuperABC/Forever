@@ -38,13 +38,16 @@ bool UForeverRippleFrameworkComponent::EnsureTargets() {
 	// 无画面运行(-nullrhi，自动化测试)不建。
 	if (!FApp::CanEverRender()) return false;
 	UMaterialInterface* stepMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT(RIPPLE_STEP_MATERIAL_PATH));
-	stampMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT(RIPPLE_STAMP_MATERIAL_PATH));
+	UMaterialInterface* stampBase = LoadObject<UMaterialInterface>(nullptr, TEXT(RIPPLE_STAMP_MATERIAL_PATH));
 	whiteTexture = LoadObject<UTexture2D>(nullptr, TEXT(RIPPLE_WHITE_TEXTURE_PATH));
 	waterCollection = LoadObject<UMaterialParameterCollection>(nullptr, TEXT(RIPPLE_COLLECTION_PATH));
-	if (!stepMaterial || !stampMaterial || !whiteTexture || !waterCollection) {
+	if (!stepMaterial || !stampBase || !whiteTexture || !waterCollection) {
 		UE_LOG(LogTemp, Warning, TEXT("UForeverRippleFrameworkComponent: ripple materials under /Game/Asset/Core/Terrain/Water are missing (run Tools/Internal/WaterMaterial/build_water_assets.py), water gets no interactive ripples."));
 		return false;
 	}
+	stampMaterial = UMaterialInstanceDynamic::Create(stampBase, this);
+	if (!stampMaterial) return false;
+	stampMaterial->SetScalarParameterValue(TEXT("MaxHeight"), kStampMax);
 	tilePixels = FMath::Clamp(tilePixelCount, 128, 2048);
 	for (int32 index = 0; index < 2; index++) {
 		// 寻址用"夹住"：各级的回绕在材质里自己按格子算。

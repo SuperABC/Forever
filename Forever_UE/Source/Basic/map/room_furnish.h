@@ -4,6 +4,7 @@
 // 住宅不用它(room_flat.cpp、building_residence_low_furnish.h各有自己的户型算法)。
 
 #include "map/room_mod.h"
+#include "map/geometry.h"
 
 #include <string>
 #include <vector>
@@ -13,7 +14,7 @@ namespace furnish {
 	inline constexpr float kScale = 1.5f;
 	// 天花板底面离地板面的高度 = 层高H - kCeilingGap：家具z从地板面量(地板板厚0.19米)，天花板顶板底面又在层高-0.19米。
 	// 吸顶的东西摆在 H-kCeilingGap-件高；挂件顶部不许超过这里，否则会埋进顶板。
-	inline constexpr float kCeilingGap = 0.38f;
+	inline constexpr float kCeilingGap = 2.f * (MapGeometry::kSlabThickness * MapGeometry::kMapUnitCm / 100.f - MapGeometry::kSlabWorldShiftCm / 100.f);
 
 	// "门朝向坐标系"里的四面墙：主门在Near墙(y=0)，Far是对面墙(y=D)，Left是x=0，Right是x=W。
 	enum class Wall { Near, Far, Left, Right };

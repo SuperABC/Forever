@@ -104,7 +104,7 @@ public:
 	static void GetNewMapSize(int& width, int& height);
 
 	// 以下Ensure*Generated都幂等(已存在直接返回),只保证自己那一个域,不会调别的域/步骤,
-	// 依赖顺序由BuildGenerationStages保证。读档时按存档恢复,失败退回重新生成。
+	// 依赖顺序由BuildGenerationStages保证。读档时按存档整份恢复，任一段失败就抛异常让整次读档失败。
 	// 人口:假定map已生成。
 	void EnsurePopulaceGenerated();
 
@@ -125,7 +125,7 @@ public:
 	void EnsureTrafficGenerated();
 
 	// 剧情:Story::Init后交给storyFramework,读档时恢复脚本状态。新游戏在"加载场景外壳"之后才调("加载并执行主线剧情")。
-	// 不在这里广播game_start——新游戏(和读档恢复失败)只置bGameStartPending,由StartOpeningStory广播,见.md"分阶段生成"。
+	// 不在这里广播game_start——新游戏只置bGameStartPending,由StartOpeningStory广播,见.md"分阶段生成"。
 	void EnsureStoryGenerated();
 	// 广播game_start(开局剧情),只在bGameStartPending时做。
 	void StartOpeningStory();

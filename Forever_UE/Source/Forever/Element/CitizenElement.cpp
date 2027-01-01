@@ -1,4 +1,5 @@
 #include "Element/CitizenElement.h"
+#include "map/geometry.h"
 #include "Element/StreamFadeComponent.h"
 
 #include "Framework/CoreGuard.h"
@@ -38,12 +39,12 @@
 #include "common/utility.h"
 
 // 地图单位 -> UE单位，和BuildingElement.cpp的BUILDING_WORLD_SCALE同值(各文件各自维护一份)。
-#define CITIZEN_WORLD_SCALE 1000.f
+#define CITIZEN_WORLD_SCALE MapGeometry::kMapUnitCm
 // 楼层Z起算的"地坪"偏移(UE单位)，和BUILDING_HEIGHT_EPSILON同一个值/同一个理由。
 #define CITIZEN_HEIGHT_EPSILON 10.f
 // 地板slab厚度(UE单位)，对应BuildingElement.cpp里kSlabThickness(0.02地图单位)。Ground slab中心在楼层底部+半个厚度，
 // 站人的表面(slab顶面)比floorBaseZ换算出的楼层底部高一个完整厚度，落脚点必须按顶面算，否则会陷进地板。
-#define CITIZEN_GROUND_SLAB_THICKNESS 20.f
+#define CITIZEN_GROUND_SLAB_THICKNESS (MapGeometry::kSlabThickness * MapGeometry::kMapUnitCm)
 // 街上生成时找路面顶的竖直射线：从路网高度往上/往下各查多少(cm)，路面mesh厚20cm，顶面在路网高度之上。
 #define CITIZEN_SPAWN_TRACE_UP 60.f
 #define CITIZEN_SPAWN_TRACE_DOWN 20.f
@@ -85,7 +86,9 @@ ACitizenElement::ACitizenElement() {
 
 void ACitizenElement::PossessedBy(AController* NewController) {
 	Super::PossessedBy(NewController); // AForeverCharacter::PossessedBy：增删Input Mapping Context
+	if (CoreGuard::IsSessionFailed()) return;
 
+	CORE_BOUNDARY_GUARD_BEGIN("ACitizenElement::PossessedBy")
 	// 自己的AIController占有：保持MOVE_None和关Tick，Controller开始执行指令时才切换（见CitizenController）。
 	if (!Cast<APlayerController>(NewController)) return;
 
@@ -97,6 +100,7 @@ void ACitizenElement::PossessedBy(AController* NewController) {
 
 	// 被占有期间禁掉自己的proximityBox：自己就是玩家时box和自己的capsule必然常驻重叠，会不停产生自己的Overlap事件。
 	if (proximityBox) proximityBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ACitizenElement::UnPossessed() {
@@ -104,14 +108,19 @@ void ACitizenElement::UnPossessed() {
 	// 自己的AIController被玩家顶掉 → 只是换手，PossessedBy(玩家)马上会把状态设好。
 	const bool bPlayerLetGo = Cast<APlayerController>(GetController()) != nullptr;
 
+	CORE_BOUNDARY_GUARD_BEGIN("ACitizenElement::UnPossessed")
 	GetCharacterMovement()->SetMovementMode(MOVE_None);
 	if (proximityBox) SetProximityResponse(proximityBox); // 恢复成只对Pawn重叠
 	bProximityActive = true; // Trigger预设是开着的；离玩家远的话下一次人口组件检查会关掉
 	SetActorTickEnabled(false); // 玩家放手后恢复"静止citizen默认不跑Tick"的省性能状态
+	CORE_BOUNDARY_GUARD_END
 
 	Super::UnPossessed(); // AForeverCharacter::UnPossessed：增删Input Mapping Context
 
+	if (CoreGuard::IsSessionFailed()) return;
+	CORE_BOUNDARY_GUARD_BEGIN("ACitizenElement::UnPossessed")
 	if (bPlayerLetGo) RepossessAIController();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ACitizenElement::RepossessAIController() {
@@ -126,11 +135,13 @@ void ACitizenElement::RepossessAIController() {
 }
 
 void ACitizenElement::EnsureAIController() {
+	CORE_BOUNDARY_GUARD_BEGIN("ACitizenElement::EnsureAIController")
 	if (!aiController || GetController()) return;
-	aiController->Possess(this);
+	CoreGuard::RunEngineCall([&]() { aiController->Possess(this); });
 	// 引擎在Possess末尾会Restart，把移动模式改回默认的走路。上车时人藏在原地、碰撞关着，没有地面接着，会一直往下掉，
 	// 几分钟后掉出世界下限被引擎销毁，玩家就下不了车了：这种情况停住不动(下车时玩家重新占有会切回走路)。
 	if (!GetActorEnableCollision()) GetCharacterMovement()->SetMovementMode(MOVE_None);
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ACitizenElement::WalkTo(const TArray<FVector>& waypoints, Room* destination) {
@@ -254,8 +265,10 @@ void ACitizenElement::Init(Citizen* inCitizen, UForeverPopulaceFrameworkComponen
 	if (UWorld* world = GetWorld(); world && !aiController) {
 		FActorSpawnParameters params;
 		params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		aiController = world->SpawnActor<ACitizenController>(ACitizenController::StaticClass(), GetActorLocation(), FRotator::ZeroRotator, params);
-		if (aiController) aiController->Possess(this);
+		aiController = CoreGuard::RunEngineCall([&]() {
+			return world->SpawnActor<ACitizenController>(ACitizenController::StaticClass(), GetActorLocation(), FRotator::ZeroRotator, params);
+		});
+		if (aiController) CoreGuard::RunEngineCall([&]() { aiController->Possess(this); });
 	}
 }
 
@@ -467,6 +480,7 @@ void ACitizenElement::SetProximityResponse(UPrimitiveComponent* box) {
 
 void ACitizenElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
+	CORE_BOUNDARY_GUARD_BEGIN("ACitizenElement::OnOverlapBegin")
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	// 必须排除OtherActor==this(自己被占有时box与自己的capsule天然重叠)，并要求OtherActor是AForeverCharacter(人物)：
 	// 否则开车靠近市民也会弹选项。
@@ -475,6 +489,7 @@ void ACitizenElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, A
 	// 把这个市民当前的对话选项(cachedOptions快照)推给MeetOption UI——不解引用citizen，
 	// 见citizenNameOnly/cachedOptions字段声明处的安全原则说明。
 	ShowOptions();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ACitizenElement::SetProximityActive(bool bActive) {
@@ -505,6 +520,7 @@ void ACitizenElement::ShowOptions() {
 
 void ACitizenElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
+	CORE_BOUNDARY_GUARD_BEGIN("ACitizenElement::OnOverlapEnd")
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	// 同OnOverlapBegin的过滤。
 	if (!pawn || OtherActor != pawn || OtherActor == this || !Cast<AForeverCharacter>(OtherActor)) return;
@@ -514,6 +530,7 @@ void ACitizenElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AAc
 			meetOption->RemoveName(citizenNameOnly);
 		}
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ACitizenElement::RefreshOptions() {

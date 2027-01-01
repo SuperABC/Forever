@@ -1,4 +1,5 @@
 #include "Framework/ForeverStoryFrameworkComponent.h"
+#include "map/geometry.h"
 #include "Element/ModProp.h"
 #include "Mod/ModAssetSubsystem.h"
 
@@ -968,7 +969,7 @@ void UForeverStoryFrameworkComponent::ApplyControlChange(const ChangeControlChan
 		else {
 			oldCitizen->SetCurrentRoom(nullptr);
 			oldCitizen->SetCurrentGreen(nullptr, -1);
-			oldCitizen->SetPosition(oldLocation.X / 1000.f, oldLocation.Y / 1000.f, oldFeetZ / 1000.f);
+		oldCitizen->SetPosition(oldLocation.X / MapGeometry::kMapUnitCm, oldLocation.Y / MapGeometry::kMapUnitCm, oldFeetZ / MapGeometry::kMapUnitCm);
 		}
 	}
 	if (rider && framework->GetPopulaceFramework()) framework->GetPopulaceFramework()->WalkHomeFromHere(rider); // 没换成(还是他)就不走
@@ -984,7 +985,7 @@ ACitizenElement* UForeverStoryFrameworkComponent::PossessCitizenByName(const FSt
 	if (!target) return nullptr;
 
 	if (APlayerController* playerController = UGameplayStatics::GetPlayerController(GetWorld(), 0)) {
-		playerController->Possess(target);
+		CoreGuard::RunEngineCall([&]() { playerController->Possess(target); });
 	}
 	// 切换控制权时建筑近处LOD可能还没建完(如游戏刚开始)，玩家会先掉到没有细节的地面上：
 	// 请求冻结世界直到LOD切换队列清空，见UForeverBuildingFrameworkComponent::RequestFreezeUntilLodSettled。
@@ -1231,8 +1232,10 @@ void UForeverStoryFrameworkComponent::ApplySpawnActor(const SpawnActorChange* ch
 	}
 	if (!instigator) instigator = UGameplayStatics::GetPlayerPawn(world, 0);
 	// 延迟生成：BeginPlay之前先登记所属脚本、写好初速度，Actor的BeginPlay里就能调ApplyChange/SendScriptEvent。
-	AActor* actor = world->SpawnActorDeferred<AActor>(actorClass, transform, nullptr, instigator,
-		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	AActor* actor = CoreGuard::RunEngineCall([&]() {
+		return world->SpawnActorDeferred<AActor>(actorClass, transform, nullptr, instigator,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	});
 	if (!actor) return;
 	ModProp::SetupActor(actor, asset);
 	RegisterActorOwner(actor, context);
@@ -1242,7 +1245,7 @@ void UForeverStoryFrameworkComponent::ApplySpawnActor(const SpawnActorChange* ch
 			movement->MaxSpeed = FMath::Max(movement->MaxSpeed, speed);
 		}
 	}
-	actor->FinishSpawning(transform);
+	CoreGuard::RunEngineCall([&]() { actor->FinishSpawning(transform); });
 	if (lifetime > 0.f) actor->SetLifeSpan(lifetime);
 	CORE_GUARD_END
 }

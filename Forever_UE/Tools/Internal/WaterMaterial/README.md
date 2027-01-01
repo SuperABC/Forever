@@ -10,7 +10,7 @@
 | `MI_WaterSurface` | 水面网格实际用的实例=插件的 `Water_Material_CustomMesh` 复制一份，父级改成 `M_WaterSurface` |
 | `PP_Underwater` | 水下后处理：视线起点在水面下的像素，按水中路径做吸收和雾 |
 | `M_WaterRippleStep` | 交互波纹的模拟：读上一张状态图集，把波动方程推进一步(`UForeverRippleFrameworkComponent` 每帧往另一张图集上画) |
-| `M_WaterRippleStamp` | 交互波纹的注入：把一个扰动(砸一下、在水里挪动)加进状态图集，加法混合，参数走顶点色 |
+| `M_WaterRippleStamp` | 交互波纹的注入：把一个扰动(砸一下、在水里挪动)加进状态图集，加法混合，强度编码走顶点色；`MaxHeight` 标量由 C++ `UForeverRippleFrameworkComponent::kStampMax` 创建实例时写入 |
 
 ## 运行（编辑器必须关闭）
 ```

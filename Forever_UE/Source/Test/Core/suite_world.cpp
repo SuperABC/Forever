@@ -1091,8 +1091,30 @@ void CheckRoadsides(TestWorld& world) {
 	run.Check(blockedEntrances == 0, "no tree or lamp on the sidewalk within 5m of a pedestrian entrance (buildings and zone gates)", to_string(blockedEntrances) + " of " + to_string(entrances));
 }
 
+void CheckSharedGeometry() {
+	TestRun& run = TestRun::Get();
+	run.Check(MapGeometry::FitTileCount(0.75f, 1.f) == 1 &&
+		MapGeometry::FitTileCount(1.f, 1.f) == 1 &&
+		MapGeometry::FitTileCount(1.5f, 1.f) == 2 &&
+		MapGeometry::FitTileCount(3.f, 1.f) == 3 &&
+		MapGeometry::FitTileCount(0.749f, 1.f) == 0 &&
+		MapGeometry::FitTileCount(0.f, 1.f) == 0 && MapGeometry::FitTileCount(3.f, 0.f) == 0,
+		"shared geometry: tile count uses the [0.75,1.5] rule and returns 0 for short/invalid ranges");
+	const auto faces = MapGeometry::MakeWallFaces(10.f, 20.f, 4.f, 6.f);
+	run.Check(faces[FACE_WEST].alongY && faces[FACE_WEST].horizSpan == 6.f &&
+		faces[FACE_SOUTH].normalYaw == MapGeometry::FaceNormalYaw(FACE_SOUTH) &&
+		MapGeometry::FaceYawDegrees(FACE_WEST) == 270.f &&
+		MapGeometry::FaceYawDegrees(FACE_NORTH) == 0.f,
+		"shared geometry: wall frames and directional yaw tables agree");
+	const MapGeometry::WallOpening opening = MapGeometry::DecodeWallOpening({ 0.f, -0.5f, 0.f, 0.25f, 0.f, 0.5f, 0.f, 0.75f },
+		faces[FACE_WEST], 2.f);
+	run.Check(opening.x1 == -0.5f && opening.x2 == 0.5f && opening.y1 == 0.25f && opening.y2 == 0.75f,
+		"shared geometry: opening ratios decode on the shared wall frame");
+}
+
 void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	(void)options;
+	CheckSharedGeometry();
 	CheckUniqueNames(world);
 	RecordMemory("world: before checks");
 	CheckBuildings(world);

@@ -523,6 +523,8 @@ public:
 	// 门窗洞口落到墙上(BuildDoors开头调)：洞口裁到所在那面墙的长度以内；门的DoorSpec::fixedWidth>0时先按它改宽度。
 	// 改完的洞口写回走廊/房间(写成绝对偏移)，挖墙、放门、放窗、存档都用改过的，见building.md"门窗洞口"。
 	void FitOpenings();
+	// 按当前层高把单个房间的门窗洞口裁到最终值；房间布局和家具要读最终洞口，不能等BuildDoors时才裁。
+	void FitRoomOpenings(Room& room);
 	const std::vector<Door*>& GetDoorEntities() const;
 
 	// 按GetElevators()逐条创建一对轿厢(ElevatorCabin)+门口(ElevatorFront)并互相关联，分别登记进

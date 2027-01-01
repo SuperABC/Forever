@@ -30,12 +30,16 @@ Core里大量用裸`new`/`delete`，异常从中间抛出时世界停在半更�
 
 ### 入口
 
-- `CoreGuard::Run(where, lambda)`：跑一段会调Core的代码。
-- `CORE_GUARD_BEGIN("Class::Func")` … `CORE_GUARD_END`：把一个返回`void`的函数体整个包起来，不用改成lambda，里面的`return`
-  照常用。
-- `CoreGuard::RunAlways` / `CORE_GUARD_ALWAYS_BEGIN`：这一局已经失败也照样跑。收尾函数用（`EndPlay`、`NativeDestruct`）。
-- **可以嵌套，只有最外层接异常**（线程局部的深度计数）。里层如果接了，外层会带着半更新的世界把剩下的代码跑完；现在里层
-  发现自己不是最外层就原样往外抛，异常一直展开到最靠近引擎的那一层。
+- `CoreGuard::Run` / `CORE_GUARD_BEGIN("Class::Func")`…`CORE_GUARD_END`：项目内部会调Core的代码。可以嵌套，里层遇到异常
+  原样往外抛，交给最近的边界 guard 或最外层，避免外层带着半更新状态继续跑。`CORE_GUARD_END`就是它的结束宏；也用于把
+  返回`void`或直接在保护段里`return`的函数整体包起来。
+- `CoreGuard::RunBoundary` / `CORE_BOUNDARY_GUARD_BEGIN`…`CORE_BOUNDARY_GUARD_END`：**引擎、蓝图或别的模块直接调回项目的
+  入口**用。最顶层被回调时直接接住；在`RunEngineCall`包着的引擎调用里被同步回调时，即使`GuardDepth>1`也在这里接住，
+  不让异常穿过引擎帧。若是项目代码自己嵌套调用（不在引擎调用里），仍原样上抛，不提前吞错。
+- `CoreGuard::RunEngineCall`：包住可能同步回调项目的引擎API（`Possess`、会触发蓝图`BeginPlay`的`SpawnActor`等）。它用线程
+  局部的`EngineCallDepth`标记“当前在引擎调用里”。回调边界接住原异常并返回引擎后，如果这一局已失败，引擎调用回到项目栈
+  时抛`FSessionAbort`；它是只在项目栈里传递的中止信号，外层guard收到后直接停手，不重复记日志。
+- `CoreGuard::RunAlways`：这一局已经失败也照样跑。收尾函数用（`EndPlay`、`NativeDestruct`）。
 - 父类调用（`Super::Tick`、`Super::BeginPlay`……）放在保护**外面**：引擎要求它们必须被调到。
 
 ### 现在包了哪些地方
@@ -54,12 +58,21 @@ Core里大量用裸`new`/`delete`，异常从中间抛出时世界停在半更�
 - 线程池里的行人寻路任务（`UForeverPopulaceFrameworkComponent`里的`CoreGuard::Run("pathfinding task", ...)`）。
 - 菜单里的几个操作不走"这一局结束"，而是用函数级try块把异常变成一条错误提示：`UForeverSaveSubsystem::SaveToFile`/
   `RequestLoad`、`UForeverConfigBridgeSubsystem::StartGame`（`ValidateAndStartGame`和`StartGameWithCommandLineConfig`都调它）/`SaveConfigWithDialog`/`LoadConfigWithDialog`。
+- 引擎回调入口改用边界guard：`AForeverCharacter`/`ACitizenElement`/`AVehicleElement`的`PossessedBy`/`UnPossessed`，
+  `AForeverPlayerController`的`OnPossess`/`Tick`，`UInventoryWidget`/`UShopWidget`/`UDialogHistoryWidget`/`UMapWidget`的
+  操作入口，`UForeverPlacementComponent`的摆放/拾取入口，`UForeverSplashFrameworkComponent`/`UForeverWeatherFrameworkComponent`
+  的`TickComponent`，以及`ForeverZoneFrameworkComponent`、`BuildingElement`、`AssetElement`、`CitizenElement`、`DoorElement`、
+  `VehicleElement`的重叠回调。`UForeverChangeLibrary`和`UModWidget`的蓝图入口也由`RunBoundary`保护。
+- 会同步回调项目的引擎调用由`CoreGuard::RunEngineCall`包住：现有的`Possess`调用、`ModProp::SpawnActor`和脚本
+  `spawn_actor`的`SpawnActorDeferred`/`FinishSpawning`。外层guard收到`FSessionAbort`后立即退出，不继续执行半更新逻辑。
 
-### 没有逐个包的地方
+### 新写入口时
 
-不是所有会碰Core的入口都包了：例如`UForeverWeatherFrameworkComponent::TickComponent`、水花组件的`TickComponent`、园区/建筑的重叠回调和一部分输入回调没有包
-（组件里由`AForeverFrameworkActor::Tick`调用的函数靠外层那个guard兜住，不需要各自再包）。**新写一个引擎直接调用的函数、里面又调了可能抛异常的Core接口（脚本、表达式、layout、
-mod）时，要自己加上`CORE_GUARD_BEGIN`/`CORE_GUARD_END`（或在函数上用`CoreGuard::Run`）。**
+**新写一个引擎或蓝图直接调用的函数、里面又调了可能抛异常的Core接口（脚本、表达式、layout、mod）时，要自己加
+`CORE_BOUNDARY_GUARD_BEGIN`/`CORE_BOUNDARY_GUARD_END`（或在函数里用`CoreGuard::RunBoundary`）。** 如果它在项目代码里又被
+另一条项目调用链直接调用，边界宏在非引擎嵌套时仍会原样上抛。项目代码若调用可能同步回调项目的引擎API，要包
+`CoreGuard::RunEngineCall`；否则回调边界只能保证不穿引擎帧，不能保证外层当前调用立即停手。`UForeverRippleFrameworkComponent`
+只碰渲染和材质，不依赖Core，不需要为了这条规则加守卫。
 
 ### 接不住的
 

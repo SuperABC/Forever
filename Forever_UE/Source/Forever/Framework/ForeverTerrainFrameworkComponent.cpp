@@ -64,9 +64,9 @@ void UForeverTerrainFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn) return;
-	const FVector pawnMap = pawn->GetActorLocation() / 1000.f;
+	const FVector pawnMap = pawn->GetActorLocation() / MapGeometry::kMapUnitCm;
 	FVector cameraMap = pawnMap;
-	if (const APlayerCameraManager* camera = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0)) cameraMap = camera->GetCameraLocation() / 1000.f;
+	if (const APlayerCameraManager* camera = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0)) cameraMap = camera->GetCameraLocation() / MapGeometry::kMapUnitCm;
 
 	TSharedPtr<FForeverTerrainBuildBatch> batch = MakeShared<FForeverTerrainBuildBatch>();
 	if (!PlanBuild(pawnMap, cameraMap, *batch)) {
@@ -74,7 +74,7 @@ void UForeverTerrainFrameworkComponent::TickComponent(float DeltaTime, ELevelTic
 		return;
 	}
 	// 开局第一批、一帧里跳了很远(传送/跳时间/读档)：同步算，免得新位置下面暂时没有细网格。其余交给后台线程。
-	const bool bSync = !bLodBuilt || FVector::Dist2D(pawnMap, lastPawnMap) * 1000.f > lodSyncJumpDistance;
+	const bool bSync = !bLodBuilt || FVector::Dist2D(pawnMap, lastPawnMap) * MapGeometry::kMapUnitCm > lodSyncJumpDistance;
 	lastPawnMap = pawnMap;
 	if (bSync) {
 		RunBuild(*batch);
@@ -122,7 +122,7 @@ bool UForeverTerrainFrameworkComponent::PlanBuild(const FVector& pawnMap, const 
 
 	// 最细画到第几级：相机离地越高，越细的级越不画(最多到lodMaxFinestLevel)。往下降时带迟滞。
 	const int maxFinest = FMath::Clamp(lodMaxFinestLevel, 0, numLevels - 1);
-	const float heightAbove = (cameraMap.Z - SampleHeight(cameraMap.X, cameraMap.Y)) * 1000.f;
+	const float heightAbove = (cameraMap.Z - SampleHeight(cameraMap.X, cameraMap.Y)) * MapGeometry::kMapUnitCm;
 	int finest = bLodBuilt ? FMath::Min(committedFinest, maxFinest) : 0;
 	while (finest < maxFinest && heightAbove > lodSkipBaseHeight * FMath::Pow(2.f, (float)finest)) finest++;
 	while (finest > 0 && heightAbove < lodSkipBaseHeight * FMath::Pow(2.f, (float)(finest - 1)) * (1.f - lodSkipHysteresis)) finest--;
@@ -285,7 +285,7 @@ FVector UForeverTerrainFrameworkComponent::GetMapCenterWorldLocation() const {
 	if (!map) return FVector::ZeroVector;
 
 	auto size = map->GetSize();
-	const float worldScale = 1000.f;
+		const float worldScale = MapGeometry::kMapUnitCm;
 	float centerX = size.first / 2.f;
 	float centerY = size.second / 2.f;
 	float height = SampleHeight(centerX, centerY);
@@ -360,7 +360,7 @@ namespace {
 	// 渲染(ComputeLevel)和碰撞(BuildCollisionChunk)共用，所以碰撞上的洞和画出来的洞完全一样。
 	void ClipTriangleByHatches(const std::vector<TerrainHatch>& hatches, const int32 tri[3], TArray<FVector>& vertices, TArray<int32>& triangles)
 	{
-		constexpr float worldScale = 1000.f;
+		constexpr float worldScale = MapGeometry::kMapUnitCm;
 		TArray<FClipPoint> start;
 		FVector2D boundsMin(FLT_MAX, FLT_MAX), boundsMax(-FLT_MAX, -FLT_MAX);
 		for (int k = 0; k < 3; k++) {
@@ -446,7 +446,7 @@ void UForeverTerrainFrameworkComponent::ComputeLevel(const FForeverTerrainBuildB
 	const float cellSize = size / (float)TERRAIN_LOD_GRID_SUBDIV;
 	const float startX = pos.first * (size / 2.f) - size / 2.f;
 	const float startY = pos.second * (size / 2.f) - size / 2.f;
-	const float worldScale = 1000.f;
+		const float worldScale = MapGeometry::kMapUnitCm;
 
 	// 材质不读网格UV,全部用世界坐标(AbsoluteWorldPosition/1000=地图element坐标)采样,
 	// 所以CreateMeshSection不传UV,见.md"地形材质"一节。
@@ -649,7 +649,7 @@ namespace {
 
 void UForeverTerrainFrameworkComponent::BuildCollisionChunk(int32 ex0, int32 ey0, int32 ex1, int32 ey1,
 	TArray<FVector>& outVertices, TArray<int32>& outTriangles) const {
-	constexpr float worldScale = 1000.f;
+	constexpr float worldScale = MapGeometry::kMapUnitCm;
 	// 细的格子按L0的段数(每element 16段，正好落在细化高度网格上)建，和L0显示网格的顶点一一对应。
 	constexpr int32 sub = TERRAIN_LOD_GRID_SUBDIV / 4;
 	const auto [mapWidth, mapHeight] = map->GetSize();
@@ -809,7 +809,7 @@ void UForeverTerrainFrameworkComponent::BuildTunnelWalls() {
 	AActor* owner = GetOwner();
 	if (!owner) return;
 
-	const float worldScale = 1000.f;
+	const float worldScale = MapGeometry::kMapUnitCm;
 	TArray<FVector> vertices;
 	TArray<int32> triangles;
 	TArray<FVector> normals;

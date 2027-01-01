@@ -2,6 +2,7 @@
 #include "Player/ForeverPlayerController.h"
 
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/CoreGuard.h"
 
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/Button.h"
@@ -48,6 +49,7 @@ FReply UShopWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent
 }
 
 void UShopWidget::OpenShop(Organization* inOrganization) {
+	CORE_BOUNDARY_GUARD_BEGIN("UShopWidget::OpenShop")
 	const bool bAlreadyOpen = IsOpen();
 	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
 	FForeverUIOpenPolicy policy;
@@ -86,6 +88,7 @@ void UShopWidget::OpenShop(Organization* inOrganization) {
 		ui->PushPanel(this, EForeverUIInputMode::UIOnly, FForeverTimeReason::Shop, nullptr, 20);
 		ui->BindPanelKeys(this, NAME_None, NAME_None, NAME_None, true, [this]() { CloseShop(); });
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UShopWidget::CloseShop() {
@@ -101,6 +104,7 @@ void UShopWidget::HandleCloseClicked() {
 }
 
 bool UShopWidget::Refresh() {
+	CORE_BOUNDARY_GUARD_BEGIN("UShopWidget::Refresh")
 	AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()));
 	Society* society = framework ? framework->GetSociety() : nullptr;
@@ -146,9 +150,12 @@ bool UShopWidget::Refresh() {
 	setText(TotalPriceText, FString::Printf(TEXT("总价：%.2f元 / 余额：%.2f元"), totalPrice / 100.0, balance / 100.0), !affordable);
 
 	return totalCount > 0 && plan.feasible && affordable;
+	CORE_BOUNDARY_GUARD_END
+	return false;
 }
 
 void UShopWidget::HandleBuyClicked() {
+	CORE_BOUNDARY_GUARD_BEGIN("UShopWidget::HandleBuyClicked")
 	// 数量/放得下/付得起任一不满足就什么都不做(对应的数字已经标红)。
 	if (!Refresh()) return;
 
@@ -170,4 +177,5 @@ void UShopWidget::HandleBuyClicked() {
 	if (Economy::PlayerPurchaseCart(*society, *industry, *player, organization, buyer, cart) == Economy::PurchaseResult::Success) {
 		CloseShop();
 	}
+	CORE_BOUNDARY_GUARD_END
 }

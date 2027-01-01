@@ -620,9 +620,26 @@ namespace {
 		const int perturbed = countMoved();
 		run.Check(!before.empty() && perturbed == static_cast<int>(before.size()), "every stream in the snapshot was advanced before restoring",
 			to_string(perturbed) + "/" + to_string(before.size()));
-		SaveGame::RestoreRandom(archive);
+		string error;
+		run.Check(SaveGame::RestoreRandom(archive, error), "RestoreRandom accepts a complete random section", error);
 		const int mismatched = countMoved();
 		run.Check(mismatched == 0, "RestoreRandom puts every saved stream back at its saved position", to_string(mismatched) + " streams");
+
+		SaveArchive truncated = archive;
+		if (const SaveSection* section = truncated.Find(SAVE_SECTION_RANDOM)) {
+			SaveSection shorter = *section;
+			shorter.data.resize(shorter.data.size() - 1);
+			truncated.SetSection(move(shorter));
+		}
+		run.Check(!SaveGame::RestoreRandom(truncated, error), "RestoreRandom rejects a truncated random section", error);
+		SaveArchive extra = archive;
+		if (const SaveSection* section = extra.Find(SAVE_SECTION_RANDOM)) {
+			SaveSection longer = *section;
+			longer.data.push_back(0);
+			extra.SetSection(move(longer));
+		}
+		error.clear();
+		run.Check(!SaveGame::RestoreRandom(extra, error), "RestoreRandom rejects a random section with trailing bytes", error);
 	}
 }
 
@@ -2057,7 +2074,7 @@ namespace {
 	}
 
 	// 读档中途失败(段被截断)时，各域已经建出来的对象都要释放；写到别处的(地图上的房主/住户/在场的人、
-	// 车位、房间里的物品，市民身上的岗位)要撤回，否则退回重新生成时留着悬空指针。
+	// 车位、房间里的物品，市民身上的岗位)要撤回，否则整次读档失败收尾时会留着悬空指针。
 	void CheckDomainLoadFailureCleanup(TestWorld& world) {
 		TestRun& run = TestRun::Get();
 		const SaveArchive full = SaveGame::BuildArchive(ToSaveWorld(world));

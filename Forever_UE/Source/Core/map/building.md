@@ -177,7 +177,7 @@
 - 洞口高度裁到层高以内(2026-12-18)：从天花板往下量的那一端算出来是负的(洞顶高过天花板，比如模板里4米高的门洞在3.5米的地下室)就裁到天花板。
 - 门的`DoorSpec::fixedHeight`>0(比如住宅入户门 3 米)：开到地面的门洞改成从地板起这么高，上面补墙(门洞的高是从天花板往下量的，改的是没贴地的那一端)。
 - 改过的洞口写回走廊/房间(写成绝对偏移：比例0+偏移)，之后挖墙(Forever层`BuildWallsForElement`)、放门、放窗、存档都用改过的；原样就在墙内的不动。
-- 房间家具是在`AssignRoom`里摆的，用的还是改之前的洞口：只会让家具多避让一点，不会挡门。
+- `AssignRoom`/`ArrangeRow`在创建房间、调`LayoutFurniture`之前先调`FitRoomOpenings`，所以房间mod和家具读到的是最终洞口；`BuildDoors`开头的`FitOpenings`仍会对走廊和房间再跑一遍(幂等)。墙框架和门窗矩形解码共用`MapGeometry::MakeWallFaces`/`DecodeWallOpening`，别在UE再算一套。
 
 ### 建筑窗(2026-12-17)
 

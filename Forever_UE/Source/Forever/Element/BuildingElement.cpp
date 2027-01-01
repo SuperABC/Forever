@@ -41,16 +41,16 @@
 
 #include <algorithm>
 
-#define BUILDING_WORLD_SCALE 1000.f
+#define BUILDING_WORLD_SCALE MapGeometry::kMapUnitCm
 // Building没有真实高度数据，楼层cube统一从这个高度起算(相当于室外地坪grade)；它同时是地上1楼地板和地下1楼天花板共用的Z。
 // 必须小于地形mesh自己的z-fighting偏移(HEIGHT_EPSILON 0.002地图单位 x BUILDING_WORLD_SCALE = 2.f)：否则地下室天花板会从地面里冒出来一截；
 // 又必须大于0，与地形之间留1个世界单位间隙，避免共面z-fighting。这不是彻底修复：目前仍不采样building位置的真实地形高度，
 // 只对"可建造的lot地形高度恒为0"成立，将来lot允许在非0高度地形上时需改成按位置采样SampleHeight()(见BuildingElement.md待办)。
 #define BUILDING_HEIGHT_EPSILON 1.f
 // 墙体厚度(地图单位)，照抄老工程BuildingBase.cpp::ConstructQuad里写死的0.01f。
-#define BUILDING_WALL_THICKNESS 0.01f
+#define BUILDING_WALL_THICKNESS MapGeometry::kWallThickness
 // 天花板slab整体上移、地板slab整体下移的世界单位(cm)，避免slab顶/底面和墙顶/墙底共面z-fighting，见BuildFloorSection。
-#define BUILDING_SLAB_Z_SHIFT 1.f
+#define BUILDING_SLAB_Z_SHIFT MapGeometry::kSlabWorldShiftCm
 // UE标准立方体静态网格(/Game/Asset/Core/Common/Mesh/Cube.Cube)的原生边长(cm)——AddCubeInstance/
 // SpawnMesh用这个值把它缩放到目标尺寸，缩放系数=目标尺寸/这个原生边长。
 #define BUILDING_CUBE_MESH_SIZE 100.f
@@ -65,7 +65,7 @@
 #define ROOM_FLOOR_MARGIN_CM 1.f
 
 // 地板/天花板slab的厚度(地图单位，照抄老工程Ceiling/Ground的0.02f)。铺slab、坡道的摆放高度、家具落在地板面上都要用。
-static constexpr float kSlabThickness = 0.02f;
+static constexpr float kSlabThickness = MapGeometry::kSlabThickness;
 
 using namespace std;
 
@@ -167,25 +167,14 @@ namespace {
 	// 一个开口(门/窗)在这一侧墙上的位置——x1/x2沿墙方向(局部坐标，相对这面墙起点horizBase的
 	// 偏移量，不是绝对局部坐标)，y1/y2是离楼板的高度(世界单位)。门/窗对墙体开洞分段来说完全
 	// 一样(都只是缺口)，这次不再摆窗户网格，不需要区分门/窗类型。
-	struct FBuildingWallOpening {
-		float x1 = 0.f, x2 = 0.f, y1 = 0.f, y2 = 0.f;
-	};
-
 	// Stair/Ramp网格朝向 = building世界旋转 + 自己的局部direction(0-3，NORTH=0°/EAST=90°/SOUTH=180°/WEST=270°，已在模板解析时按face预旋转)。
 	// WEST/EAST要交换sizeX/sizeY：旋转90°/270°后局部X/Y与世界X/Y互换，缩放必须按局部轴给，否则楼梯长宽比错。
 	void ComputeDirectionalMeshTransform(int direction, float sizeX, float sizeY, float buildingRotation,
 		float& outSizeX, float& outSizeY, float& outRotation) {
-		float localAngleDeg = 0.f;
-		bool swapXY = false;
-		switch (direction) {
-		case FACE_WEST:  localAngleDeg = 270.f; swapXY = true; break;
-		case FACE_EAST:  localAngleDeg = 90.f;  swapXY = true; break;
-		case FACE_SOUTH: localAngleDeg = 180.f; break;
-		case FACE_NORTH: default: localAngleDeg = 0.f; break;
-		}
+		const bool swapXY = direction == FACE_WEST || direction == FACE_EAST;
 		outSizeX = swapXY ? sizeY : sizeX;
 		outSizeY = swapXY ? sizeX : sizeY;
-		outRotation = buildingRotation + FMath::DegreesToRadians(localAngleDeg);
+		outRotation = buildingRotation + FMath::DegreesToRadians(MapGeometry::FaceYawDegrees(direction));
 	}
 
 	// 电梯轿厢单步推进：状态(z, v)，v带符号(向上为正)，目标可随时改。每个子步：
@@ -359,6 +348,7 @@ namespace {
 
 void ABuildingElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
+	CORE_BOUNDARY_GUARD_BEGIN("ABuildingElement::OnOverlapBegin")
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn || OtherActor != pawn) return;
 	if (UForeverStoryFrameworkComponent* storyFramework = FindBuildingStoryFramework(GetWorld())) {
@@ -366,10 +356,12 @@ void ABuildingElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, 
 		storyFramework->BroadcastPlayerLocation(event, "building", buildingNameOnly, /*entering=*/true,
 			FindBuildingScript(GetWorld(), buildingNameOnly));
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ABuildingElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
+	CORE_BOUNDARY_GUARD_BEGIN("ABuildingElement::OnOverlapEnd")
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn || OtherActor != pawn) return;
 	if (UForeverStoryFrameworkComponent* storyFramework = FindBuildingStoryFramework(GetWorld())) {
@@ -377,6 +369,7 @@ void ABuildingElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AA
 		storyFramework->BroadcastPlayerLocation(event, "building", buildingNameOnly, /*entering=*/false,
 			FindBuildingScript(GetWorld(), buildingNameOnly));
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ABuildingElement::BuildRoomCollisionBoxes(int32 onlyLevel) {
@@ -454,6 +447,7 @@ void ABuildingElement::DetachAssetsOutside(Room* room, const UBoxComponent* box)
 
 void ABuildingElement::OnRoomOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
+	CORE_BOUNDARY_GUARD_BEGIN("ABuildingElement::OnRoomOverlapBegin")
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn || OtherActor != pawn) return;
 	Room** roomPtr = roomBoxLabels.Find(OverlappedComponent);
@@ -472,10 +466,12 @@ void ABuildingElement::OnRoomOverlapBegin(UPrimitiveComponent* OverlappedCompone
 			storyFramework->BroadcastPlayerLocation(event, "room", room->GetName(), /*entering=*/true, room->GetScript());
 		}
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ABuildingElement::OnRoomOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
+	CORE_BOUNDARY_GUARD_BEGIN("ABuildingElement::OnRoomOverlapEnd")
 	// 物品被推/踢出了房间：所有权从Room::assets转给Player::worldAssets(直接放在场景里，不属于任何房间)。
 	if (AAssetElement* element = Cast<AAssetElement>(OtherActor)) {
 		// 只认物品本体(根网格)；它自己的选项触发盒也会和房间盒重叠。物品流式销毁时UE也补发EndOverlap，不算。
@@ -512,6 +508,7 @@ void ABuildingElement::OnRoomOverlapEnd(UPrimitiveComponent* OverlappedComponent
 			storyFramework->BroadcastPlayerLocation(event, "room", room->GetName(), /*entering=*/false, room->GetScript());
 		}
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ABuildingElement::AddCubeInstance(float centerX, float centerY, float centerZ,
@@ -601,29 +598,24 @@ void ABuildingElement::BuildWallsForElement(float floorBaseZ, float floorHeight,
 	float floorBottomWorldZ = BUILDING_HEIGHT_EPSILON + floorBaseZ * BUILDING_WORLD_SCALE;
 	float floorTopWorldZ = BUILDING_HEIGHT_EPSILON + (floorBaseZ + floorHeight) * BUILDING_WORLD_SCALE;
 
-	float halfX = elemSizeX * 0.5f, halfY = elemSizeY * 0.5f;
-	struct FFaceInfo { bool enabled; int32 dir; float horizBase; float horizSpan; bool alongY; float acrossFixed; };
-	FFaceInfo faces[4] = {
-		{ wallWest,  FACE_WEST,  elemCenterY - halfY, elemSizeY, true,  elemCenterX - halfX },
-		{ wallEast,  FACE_EAST,  elemCenterY - halfY, elemSizeY, true,  elemCenterX + halfX },
-		{ wallNorth, FACE_NORTH, elemCenterX - halfX, elemSizeX, false, elemCenterY - halfY },
-		{ wallSouth, FACE_SOUTH, elemCenterX - halfX, elemSizeX, false, elemCenterY + halfY },
+	const auto wallFaces = MapGeometry::MakeWallFaces(elemCenterX, elemCenterY, elemSizeX, elemSizeY);
+	struct FFaceInfo { bool enabled; int32 dir; };
+	const FFaceInfo faces[4] = {
+		{ wallWest, FACE_WEST }, { wallEast, FACE_EAST }, { wallNorth, FACE_NORTH }, { wallSouth, FACE_SOUTH },
 	};
 
-	for (const FFaceInfo& face : faces) {
-		if (!face.enabled || face.horizSpan <= 0.f) continue;
+	for (const FFaceInfo& entry : faces) {
+		if (!entry.enabled) continue;
+		const int32 dir = entry.dir;
+		const MapGeometry::WallFace& face = wallFaces[dir];
+		if (face.horizSpan <= 0.f) continue;
 
-		vector<FBuildingWallOpening> openings;
+		vector<MapGeometry::WallOpening> openings;
 		auto collect = [&](const unordered_map<int, vector<array<float, 8>>>& holes) {
-			auto it = holes.find(face.dir);
+			auto it = holes.find(dir);
 			if (it == holes.end()) return;
 			for (const array<float, 8>& p : it->second) {
-				FBuildingWallOpening opening;
-				opening.x1 = p[0] * face.horizSpan + p[1];
-				opening.x2 = p[4] * face.horizSpan + p[5];
-				opening.y1 = p[2] * floorHeight + p[3];
-				opening.y2 = p[6] * floorHeight + p[7];
-				openings.push_back(opening);
+				openings.push_back(MapGeometry::DecodeWallOpening(p, face, floorHeight));
 			}
 			};
 		collect(doors);
@@ -633,7 +625,7 @@ void ABuildingElement::BuildWallsForElement(float floorBaseZ, float floorHeight,
 		// 生成一段墙体cube，zBot/zTop是世界坐标——照抄老工程BuildingBase.cpp::ConstructQuad
 		// 的makePos/makeSize思路，只是这次每段都是独立组件，不是往同一个PMC里追加顶点。
 		// 六个面各自的材质，整面墙共用同一份：门窗洞口切出的每一段(过梁、窗台)都继承它。
-		const FBoxMaterialKey wallKey = ResolveBox(styles ? &styles[face.dir] : nullptr, wallMaterial);
+		const FBoxMaterialKey wallKey = ResolveBox(styles ? &styles[dir] : nullptr, wallMaterial);
 
 		auto spawnWallBox = [&](float segStart, float segEnd, float zBot, float zTop) {
 			if (segEnd <= segStart || zTop <= zBot) return;
@@ -641,7 +633,7 @@ void ABuildingElement::BuildWallsForElement(float floorBaseZ, float floorHeight,
 			float segLen = segEnd - segStart;
 			// 西/北边的墙往+方向、东/南边的墙往-方向，即朝元素内部偏移。
 			// 偏移量=1/4墙厚：相邻元素共用的边上两堵墙中心错开半个墙厚、部分重叠但不共面，材质不同时不会z-fighting。
-			float inward = (face.dir == FACE_WEST || face.dir == FACE_NORTH ? 1.f : -1.f) * BUILDING_WALL_THICKNESS * 0.25f;
+			float inward = (dir == FACE_WEST || dir == FACE_NORTH ? 1.f : -1.f) * MapGeometry::kWallInset;
 			float across = face.acrossFixed + inward;
 			float localX = face.alongY ? across : segCenter;
 			float localY = face.alongY ? segCenter : across;
@@ -660,10 +652,10 @@ void ABuildingElement::BuildWallsForElement(float floorBaseZ, float floorHeight,
 		}
 
 		sort(openings.begin(), openings.end(),
-			[](const FBuildingWallOpening& a, const FBuildingWallOpening& b) { return a.x1 < b.x1; });
+			[](const MapGeometry::WallOpening& a, const MapGeometry::WallOpening& b) { return a.x1 < b.x1; });
 
 		float prevX = 0.f;
-		for (const FBuildingWallOpening& opening : openings) {
+		for (const MapGeometry::WallOpening& opening : openings) {
 			float segW = opening.x1 - prevX;
 			if (segW > 0.f) {
 				spawnWallBox(face.horizBase + prevX, face.horizBase + opening.x1, floorBottomWorldZ, floorTopWorldZ);
@@ -1075,26 +1067,34 @@ void ABuildingElement::SyncElevatorOptionsForPlayer() {
 // 只有玩家Pawn的事件、或者选项正弹着时(可能是操控切换前留下的)才重新判定，市民/车辆进出不做多余的事。
 void ABuildingElement::OnCabinOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
+	CORE_BOUNDARY_GUARD_BEGIN("ABuildingElement::OnCabinOverlapBegin")
 	FElevatorCabin* cabin = FindElevatorCabinByTrigger(OverlappedComponent);
 	if (cabin && (cabin->bShown || IsPlayerPawn(OtherActor))) SyncElevatorCabin(*cabin);
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ABuildingElement::OnCabinOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
+	CORE_BOUNDARY_GUARD_BEGIN("ABuildingElement::OnCabinOverlapEnd")
 	FElevatorCabin* cabin = FindElevatorCabinByTrigger(OverlappedComponent);
 	if (cabin && (cabin->bShown || IsPlayerPawn(OtherActor))) SyncElevatorCabin(*cabin);
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ABuildingElement::OnFrontOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
+	CORE_BOUNDARY_GUARD_BEGIN("ABuildingElement::OnFrontOverlapBegin")
 	FElevatorFront* front = FindElevatorFrontByTrigger(OverlappedComponent);
 	if (front && (front->bShown || IsPlayerPawn(OtherActor))) SyncElevatorFront(*front);
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ABuildingElement::OnFrontOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
+	CORE_BOUNDARY_GUARD_BEGIN("ABuildingElement::OnFrontOverlapEnd")
 	FElevatorFront* front = FindElevatorFrontByTrigger(OverlappedComponent);
 	if (front && (front->bShown || IsPlayerPawn(OtherActor))) SyncElevatorFront(*front);
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ABuildingElement::RefreshElevatorCabinOptions(const ElevatorCabin* coreCabin) {

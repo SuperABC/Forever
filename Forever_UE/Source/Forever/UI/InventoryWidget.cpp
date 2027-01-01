@@ -17,6 +17,7 @@
 #include "Framework/Application/SlateApplication.h"
 
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/CoreGuard.h"
 #include "Framework/ForeverAssetFrameworkComponent.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Framework/ForeverUISubsystem.h"
@@ -186,8 +187,10 @@ void UInventoryWidget::NativeConstruct() {
 }
 
 void UInventoryWidget::TogglePanel() {
+	CORE_BOUNDARY_GUARD_BEGIN("UInventoryWidget::TogglePanel")
 	if (GetVisibility() == ESlateVisibility::Visible) ClosePanel();
 	else InitPanel();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UInventoryWidget::InitPanel() {
@@ -218,10 +221,12 @@ void UInventoryWidget::ClosePanel() {
 }
 
 void UInventoryWidget::ClickSlot(EInvZone zone) {
+	CORE_BOUNDARY_GUARD_BEGIN("UInventoryWidget::ClickSlot")
 	currentSlot = zone;
 	bodyContainerStack.Empty();
 	ClearSelect();
 	RefreshBody();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UInventoryWidget::ClearSelect() {
@@ -431,6 +436,7 @@ void UInventoryWidget::RefreshNearby() {
 void UInventoryWidget::HandleClose() { ClosePanel(); }
 
 void UInventoryWidget::HandlePlace() {
+	CORE_BOUNDARY_GUARD_BEGIN("UInventoryWidget::HandlePlace")
 	Player* player = GetPlayer();
 	if (!player) return;
 	Asset* target = GetUseTarget();
@@ -442,9 +448,11 @@ void UInventoryWidget::HandlePlace() {
 	// 先关掉面板，再让对象瞄准状态接管输入；否则物件组件下一帧会认为面板还开着并把预览取消。
 	ClosePanel();
 	character->GetPlacementComponent()->BeginPlacement(target);
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UInventoryWidget::HandleUse() {
+	CORE_BOUNDARY_GUARD_BEGIN("UInventoryWidget::HandleUse")
 	Player* player = GetPlayer();
 	if (!player) return;
 
@@ -499,9 +507,11 @@ void UInventoryWidget::HandleUse() {
 	ClearSelect();
 	RefreshAll();
 	if (bUsed) ClosePanel(); // 使用之后自动关闭背包
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UInventoryWidget::EnterRow(UAssetButtonWidget* row) {
+	CORE_BOUNDARY_GUARD_BEGIN("UInventoryWidget::EnterRow")
 	if (!row) return;
 	Asset* asset = ResolveRowAsset(row);
 	if (!asset || !asset->IsContainer()) return;
@@ -513,9 +523,11 @@ void UInventoryWidget::EnterRow(UAssetButtonWidget* row) {
 	case EInvZone::Nearby: nearbyContainerStack.Add(row->GetAssetName()); RefreshNearby(); break;
 	default: break;
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UInventoryWidget::ExitRow(UAssetButtonWidget* row) {
+	CORE_BOUNDARY_GUARD_BEGIN("UInventoryWidget::ExitRow")
 	if (!row || !row->IsBackRow()) return;
 
 	ClearSelect();
@@ -525,6 +537,7 @@ void UInventoryWidget::ExitRow(UAssetButtonWidget* row) {
 	case EInvZone::Nearby: if (nearbyContainerStack.Num() > 0) nearbyContainerStack.Pop(); RefreshNearby(); break;
 	default: break;
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 FReply UInventoryWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) {
@@ -700,6 +713,7 @@ void UInventoryWidget::DestroyGhost() {
 }
 
 void UInventoryWidget::PerformDrop(const FInvSource& source, bool bAll, const FVector2D& screenPosition) {
+	CORE_BOUNDARY_GUARD_BEGIN("UInventoryWidget::PerformDrop")
 	FInvDest dest;
 	if (!ResolveDropTarget(screenPosition, dest)) return; // 落在空白处：什么都不做
 
@@ -716,6 +730,7 @@ void UInventoryWidget::PerformDrop(const FInvSource& source, bool bAll, const FV
 	} else if (!error.IsEmpty()) {
 		ShowMessage(error);
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 bool UInventoryWidget::ResolveDropTarget(const FVector2D& screenPosition, FInvDest& outDest) const {

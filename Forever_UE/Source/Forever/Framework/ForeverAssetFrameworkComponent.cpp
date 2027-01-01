@@ -43,7 +43,7 @@
 #endif
 #include "CollisionQueryParams.h"
 
-#define ASSET_WORLD_SCALE 1000.f
+#define ASSET_WORLD_SCALE MapGeometry::kMapUnitCm
 // 布局给的高度从层底起算，地板面比层底高20cm(ABuildingElement::GetFurnitureBaseZ)：固定物品抬这么多(cm)，和房间家具站在同一个面上。
 #define ASSET_FIXTURE_HEIGHT_EPSILON 20.f
 // 布局摆的可移动物品(restOnBottom)：底面再比地板面高2cm，靠重力落地，不嵌进地板。

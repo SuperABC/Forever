@@ -1,4 +1,5 @@
 #include "ForeverPlayerController.h"
+#include "Framework/CoreGuard.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -45,6 +46,7 @@ AForeverPlayerController::AForeverPlayerController() {
 
 void AForeverPlayerController::OnPossess(APawn* inPawn) {
 	Super::OnPossess(inPawn);
+	CORE_BOUNDARY_GUARD_BEGIN("AForeverPlayerController::OnPossess")
 	// 切换操控（上下车、换人）后导航线要按新Pawn重新规划；没有活动导航时RefreshGuide什么都不做。
 	if (AForeverFrameworkActor* framework = Cast<AForeverFrameworkActor>(
 		UGameplayStatics::GetActorOfClass(GetWorld(), AForeverFrameworkActor::StaticClass()))) {
@@ -55,6 +57,7 @@ void AForeverPlayerController::OnPossess(APawn* inPawn) {
 	// 门和带脚本的物品也一样：它们只在OverlapBegin/End里查当时玩家Pawn，换人/上下车后要按新Pawn重新判定一遍。
 	for (TActorIterator<ADoorElement> it(GetWorld()); it; ++it) it->SyncOptionsForPlayer();
 	for (TActorIterator<AAssetElement> it(GetWorld()); it; ++it) it->SyncOptionsForPlayer();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void AForeverPlayerController::TestNavigate() {
@@ -85,12 +88,14 @@ void AForeverPlayerController::TestNavigate() {
 
 void AForeverPlayerController::Tick(float DeltaSeconds) {
 	Super::Tick(DeltaSeconds);
+	CORE_BOUNDARY_GUARD_BEGIN("AForeverPlayerController::Tick")
 	// 用不受时间缩放影响的真实帧时长：暂停/跳时间冻结世界时，后台App(音乐)照常跑。
 	if (phoneWidget) phoneWidget->TickHidden(FApp::GetDeltaTime());
 	// 所有者Actor已经销毁的mod界面跟着关掉。
 	if (modWidgets.Num() > 0) {
 		RemoveModWidgets([](const UModWidget* widget) { return widget->HadOwner() && !widget->GetOwnerActor(); });
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void AForeverPlayerController::BeginPlay() {

@@ -2,6 +2,7 @@
 #include "Player/ForeverPlayerController.h"
 
 #include "Framework/ForeverFrameworkActor.h"
+#include "Framework/CoreGuard.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 #include "Input/ForeverKeyBindingSubsystem.h"
 
@@ -65,11 +66,14 @@ FString UDialogHistoryWidget::SourceKindLabel(const std::string& kind) {
 }
 
 void UDialogHistoryWidget::TogglePanel() {
+	CORE_BOUNDARY_GUARD_BEGIN("UDialogHistoryWidget::TogglePanel")
 	if (IsOpen()) ClosePanel();
 	else OpenPanel();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UDialogHistoryWidget::OpenPanel() {
+	CORE_BOUNDARY_GUARD_BEGIN("UDialogHistoryWidget::OpenPanel")
 	if (IsOpen()) return;
 	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
 	if (ui && !ui->CanOpen(this)) return;
@@ -85,6 +89,7 @@ void UDialogHistoryWidget::OpenPanel() {
 	RefreshBackground();
 	if (ForegroundList) ForegroundList->ScrollToBottom();
 	if (BackgroundList) BackgroundList->ScrollToBottom();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UDialogHistoryWidget::ClosePanel() {
@@ -99,11 +104,15 @@ void UDialogHistoryWidget::HandleCloseClicked() {
 }
 
 void UDialogHistoryWidget::HandleForegroundSearchChanged(const FText& text) {
+	CORE_BOUNDARY_GUARD_BEGIN("UDialogHistoryWidget::HandleForegroundSearchChanged")
 	RefreshForeground();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UDialogHistoryWidget::HandleBackgroundSearchChanged(const FText& text) {
+	CORE_BOUNDARY_GUARD_BEGIN("UDialogHistoryWidget::HandleBackgroundSearchChanged")
 	RefreshBackground();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UDialogHistoryWidget::EnsureItems(TArray<TObjectPtr<UDialogHistoryItem>>& items, int32 count) {

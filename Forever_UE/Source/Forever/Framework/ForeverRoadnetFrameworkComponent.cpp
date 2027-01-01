@@ -14,13 +14,13 @@
 
 #include <unordered_set>
 
-#define ROAD_WORLD_SCALE 1000.f
+#define ROAD_WORLD_SCALE MapGeometry::kMapUnitCm
 // 道路单元(每节tiling实例)头尾的高度偏移(地图单位)：头抬高、尾压低各这么多，见BuildRoadInstances。
 #define ROAD_TILE_TILT 1e-5f
 // 每节路面单元沿路方向拉伸后的长度范围(相对unit)：[MIN,MAX]*unit。范围太窄会让某些长度(如unit=5m时6~8m)一节也放不下而退化成灰矩形，
 // 改这里要同步Core的Map::LaneSplitKnots(同一套分段数规则)。
-#define ROAD_TILE_SCALE_MIN 0.75f
-#define ROAD_TILE_SCALE_MAX 1.5f
+#define ROAD_TILE_SCALE_MIN MapGeometry::kTileScaleMin
+#define ROAD_TILE_SCALE_MAX MapGeometry::kTileScaleMax
 // 开口cube/路口mesh等的高度偏移，避免和地形网格共面z-fighting
 // (和ForeverTerrainFrameworkComponent.cpp的HEIGHT_EPSILON同类问题)；相对10m一格的尺度可忽略。
 #define ROADNET_HEIGHT_EPSILON 10.f
@@ -452,9 +452,7 @@ void UForeverRoadnetFrameworkComponent::BuildRoadInstances(Road* road, float tri
 		float rangeLen = totalLen * (rangeEnd - rangeStart);
 		if (rangeLen <= 0.f) return;
 
-		int nLow = FMath::CeilToInt(rangeLen / (ROAD_TILE_SCALE_MAX * unit));
-		int nHigh = FMath::FloorToInt(rangeLen / (ROAD_TILE_SCALE_MIN * unit));
-		int n = (nLow <= nHigh && nLow > 0) ? FMath::Clamp(FMath::RoundToInt(rangeLen / unit), nLow, nHigh) : 0;
+		const int n = MapGeometry::FitTileCount(rangeLen, unit);
 		if (n <= 0) {
 			// 这一段(比如两个开口之间、或端点和第一个开口之间剩下的那一小截)连一节
 			// default_x_x_x实例都铺不出来(短于0.75*unit)——不留空隙，退化成贴RoadPlain材质的
@@ -755,4 +753,3 @@ void UForeverRoadnetFrameworkComponent::BuildJunctionMeshes() {
 	commit(junctionMesh, ground);
 	commit(junctionElevatedMesh, elevated);
 }
-

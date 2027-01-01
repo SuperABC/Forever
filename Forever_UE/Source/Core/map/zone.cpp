@@ -13,19 +13,8 @@
 using namespace std;
 
 namespace {
-	constexpr float kPi = 3.14159265358979323846f;
 	// ZoneGateSpec没有高度字段，园区大门约3m*2m。单位是地图单位(1地图单位=10米)，0.25=2.5米，别写成2.5
 	constexpr float kZoneGateHeight = 0.25f;
-
-	// 和Building::BuildDoors()的normalYaw表同一套约定(EAST=0/SOUTH=π/2/WEST=π/NORTH=-π/2)，各自独立一份
-	float FaceNormalYaw(int direction) {
-		switch (direction) {
-		case FACE_EAST: return 0.f;
-		case FACE_SOUTH: return kPi * 0.5f;
-		case FACE_WEST: return kPi;
-		default: return -kPi * 0.5f; // FACE_NORTH
-		}
-	}
 }
 
 Zone::Zone(ZoneFactory* factory, ZoneMod* mod) :
@@ -234,28 +223,16 @@ void Zone::BuildDoors(Map& map) {
 	for (const ZoneGateSpec& gate : gates) {
 		if (gate.door.blueprintPath.empty()) continue;
 
-		bool alongY = (gate.direction == FACE_WEST || gate.direction == FACE_EAST);
-		float edgeX = (gate.direction == FACE_WEST) ? -halfX : (gate.direction == FACE_EAST ? halfX : 0.f);
-		float edgeY = (gate.direction == FACE_NORTH) ? -halfY : (gate.direction == FACE_SOUTH ? halfY : 0.f);
-
-		float inwardX = 0.f, inwardY = 0.f;
-		if (gate.direction == FACE_WEST) inwardX = 1.f;
-		else if (gate.direction == FACE_EAST) inwardX = -1.f;
-		else if (gate.direction == FACE_NORTH) inwardY = 1.f;
-		else inwardY = -1.f;
-		float depthDirX = gate.depthInward ? inwardX : -inwardX;
-		float depthDirY = gate.depthInward ? inwardY : -inwardY;
-
-		float centerAcrossX = edgeX + depthDirX * gate.depth;
-		float centerAcrossY = edgeY + depthDirY * gate.depth;
-
-		float lenStart = alongY ? (-halfY + gate.marginStart) : (-halfX + gate.marginStart);
-		float lenEnd = alongY ? (halfY - gate.marginEnd) : (halfX - gate.marginEnd);
+		const MapGeometry::ZoneEdge edge = MapGeometry::MakeZoneEdge(gate.direction, halfX, halfY,
+			gate.marginStart, gate.marginEnd, gate.depth, gate.depthInward);
+		const bool alongY = edge.alongY;
+		const float lenStart = edge.lengthStart;
+		const float lenEnd = edge.lengthEnd;
 		if (lenEnd <= lenStart) continue;
 
 		float alongCenter = (lenStart + lenEnd) * 0.5f;
-		float lx = alongY ? centerAcrossX : alongCenter;
-		float ly = alongY ? alongCenter : centerAcrossY;
+		float lx = alongY ? edge.acrossX : alongCenter;
+		float ly = alongY ? alongCenter : edge.acrossY;
 		pair<float, float> worldPos = localToWorld(lx, ly);
 
 		bool isVehicleGate = false;
@@ -277,7 +254,7 @@ void Zone::BuildDoors(Map& map) {
 
 		Door* door = map.CreateDoor(DOOR_KIND_ZONE, this, nullptr, nullptr, string(), gate.door,
 			worldPos.first, worldPos.second, GetGroundZ(), lenEnd - lenStart, kZoneGateHeight,
-			FaceNormalYaw(gate.direction) + rot, 0, isVehicleGate);
+			MapGeometry::FaceNormalYaw(gate.direction) + rot, 0, isVehicleGate);
 		if (door) doorEntities.push_back(door);
 	}
 }

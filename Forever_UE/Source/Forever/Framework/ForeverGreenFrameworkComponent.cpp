@@ -1,4 +1,5 @@
 #include "Framework/ForeverGreenFrameworkComponent.h"
+#include "map/geometry.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -12,7 +13,7 @@
 #include "map/green.h"
 
 // 地图单位(10m) -> UE单位(cm)，和Zone/Building一致。
-#define GREEN_WORLD_SCALE 1000.f
+#define GREEN_WORLD_SCALE MapGeometry::kMapUnitCm
 // 绿化区地面比可建设地面高这么多(cm)：比建筑楼体空隙地面、园区地面、人行道(20cm)低一点点。编辑器填充时贴着路的边往路里伸了0.5m，
 // 压在人行道下面，差0.05cm免得和人行道顶面打架(z-fighting；差0.01cm远处还会闪)。
 #define GREEN_GROUND_HEIGHT 19.95f

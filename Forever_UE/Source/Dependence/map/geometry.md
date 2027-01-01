@@ -1,5 +1,10 @@
 # geometry.h / geometry.cpp
 
+文件末的`MapGeometry`命名空间是各层共用的纯几何规则与单位常量：`FitTileCount`（路面/围墙/内部道路/轨道/车道分节）、
+`MakeWallFaces`/`DecodeWallOpening`（建筑放门窗与UE切墙的同一套墙框架和解码）、`FaceNormalYaw`/`FaceYawDegrees`、
+`MakeZoneEdge`（园区大门与围墙的边段/进深定位），以及地图单位、墙厚、墙内缩、板厚、板世界Z偏移。只放与UE类型无关的
+`inline constexpr`/inline函数；各层只保留渲染和业务逻辑，不再复制公式字面量。改动这里属于Dependence改动，要升版本并重编所有mod。
+
 纯数学，无windows/UE类型依赖。
 
 ## 职责

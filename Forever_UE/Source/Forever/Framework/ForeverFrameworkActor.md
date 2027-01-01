@@ -66,7 +66,7 @@ Controller的，game_start里的小游戏/对话要用Widget)；`ApplyPendingLoa
 - 每个生成阶段占两帧：第一帧只让`GetLoadProgress`的"当前阶段名"被控件读到并画出来，第二帧才执行(阶段会同步卡住主线程)；`LoadMap`结束后先空等`generationStartDelayFrames`(2)帧让黑屏渲染。
   每个阶段执行时登记一个`ErrorScope(kErrorScopeStep, 阶段名)`，自己不接异常：异常由`Tick`外面那层`CORE_GUARD`接住，这一局结束、回菜单并显示原因，见`CoreGuard.md`。
 - `GetLoadProgress(done, total, label)`：`total = 阶段数 + 2`("加载场景外壳"、"加载近处细节"，后者要等`buildingFramework`为空或`IsLodSettled()`)；要广播`game_start`时再+1("加载并执行主线剧情")。
-  加了“预热市民”后，新游戏是26+3=29格，读档脚本恢复成功是27+2=29格、脚本恢复失败是27+3=30格。`BeginPlay`之前total=0。进度满格才渐隐(`UI/FadeWidget`)。
+加了“预热市民”后，新游戏是26+3=29格，读档是27+2=29格。`BeginPlay`之前total=0。进度满格才渐隐(`UI/FadeWidget`)。
 - 生成完成前其它组件不干活：建筑(`IsWorldGenerated`之前不建外壳；近处LOD等`IsInitialGenerationDone`)；市民/物品/门/地形LOD/水面/路口信号等仍等`IsInitialGenerationDone`(game_start之后)。
 - 地图大小：config.json顶层`map_size`(数字或`[宽,高]`)优先，不写或不是2的整数次幂时用默认`kDefaultMapWidth/Height`=1024；`GetDefaultSpawnLocation()`也按它算地图中心(给GameMode用，此时地形还没生成)。
   地图长宽必须是2的整数次幂(LOD网格最粗一级跨度要正好等于边长)。`GetNewMapSize`给资源界面的下拉框用。
@@ -79,14 +79,13 @@ Controller的，game_start里的小游戏/对话要用Widget)；`ApplyPendingLoa
 ## 读档
 
 `FetchActiveLoad()`第一次调用时从`UForeverSaveSubsystem::ConsumePendingLoad()`取走读档请求，之后一直返回同一份(没有读档返回`nullptr`)；`BeginPlay`的`ApplyPendingLoad`就是第一次调用。
-各域在自己的生成步骤里按存档恢复，失败时打错误并退回重新生成：
+各域在自己的生成步骤里按存档恢复。任一段读失败、解析失败或 `Load` 返回空都抛 `DataException`，由 `CoreGuard` 结束这次读档、回菜单显示原因并恢复读档前的配置；不再退回去重新生成该域，所以不会得到一半来自存档、一半新生成的世界。已经恢复出来的域随 EndPlay 一起销毁，本次读档不能继续也不能回到原局。
 
-- 地图：`MapSaveCodec::Load`，成功后`SaveGame::RestoreInstanceCounters`恢复各mod类命名计数器(必须在其余域恢复/重新生成之前，新建的mod实例才不和恢复出来的名字撞)；失败时还有屏幕提示。
-- 人口(`bPopulaceRestored`)；社会段按市民下标引用市民，**只有人口也是按存档恢复的才读**；人口恢复而社会重新生成时不再跑`GenerateEmploymentHistory`。`pendingJobExperienceOrganizations`在社会步骤后清空。
-- 政治：只读人口恢复成功的存档，恢复党派/党员/党首/会议室/政策值；失败退回新开局`Polit::Init`。玩家/产业/交通各自按存档恢复，失败退回新建。
-- 剧情：`Story::Init`后`ScriptSaveCodec::Load`恢复全部Script状态；成功时不广播`game_start`(`bScriptsRestored`，game_start做过的事在存档里已是结果)，并`Script::SetStartQueueEnabled(true)`；
-  失败则`bGameStartPending=true`，在后面"加载并执行主线剧情"一格补广播。
-- 玩家操控：在"恢复载具与玩家"阶段由`RestoreControlledPawn`按存档UE段恢复(先占有市民再上车；位置朝向/视角/肩膀武器/弹匣余量；线路公交位置以Core的Route为准不覆盖)。
+- 地图：`MapSaveCodec::Load`，成功后`SaveGame::RestoreInstanceCounters`恢复各mod类命名计数器(必须在其余域恢复之前，重建的mod实例才不和恢复出来的名字撞)。
+- 人口(`bPopulaceRestored`)、社会段(按市民下标引用人口，必须人口先恢复)、政治(党派/党员/党首/会议室/政策值)、玩家、产业、交通都只按存档恢复，拿不到对象就中断整次读档，不再新建该域；`pendingJobExperienceOrganizations`在社会步骤后清空。
+- 剧情：`Story::Init`后`ScriptSaveCodec::Load`恢复全部Script状态；成功时不广播`game_start`(`bScriptsRestored`，game_start做过的事在存档里已是结果)，并`Script::SetStartQueueEnabled(true)`；恢复失败直接中止读档，不再补广播`game_start`。
+- 玩家操控：在"恢复载具与玩家"阶段由`RestoreControlledPawn`按存档UE段恢复(先占有市民再上车；位置朝向/视角/肩膀武器/弹匣余量；线路公交位置以Core的Route为准不覆盖)；缺UE段或JSON解析失败也按整次读档失败处理。
+- 随机流：最后一个生成阶段读取存档里的`world.random`并覆盖随机流状态；该段存在但截断或有多余字节时整次读档失败。
 
 ## Tick
 

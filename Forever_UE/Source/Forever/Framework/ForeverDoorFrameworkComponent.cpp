@@ -1,4 +1,5 @@
 #include "Framework/ForeverDoorFrameworkComponent.h"
+#include "map/geometry.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -12,7 +13,7 @@
 #include "map/door.h"
 #include "map/map.h"
 
-#define DOOR_WORLD_SCALE 1000.f
+#define DOOR_WORLD_SCALE MapGeometry::kMapUnitCm
 
 UForeverDoorFrameworkComponent::UForeverDoorFrameworkComponent() {
 	PrimaryComponentTick.bCanEverTick = true;

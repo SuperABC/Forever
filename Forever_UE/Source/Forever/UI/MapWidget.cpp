@@ -279,7 +279,7 @@ AForeverFrameworkActor* UMapWidget::GetFramework() const {
 
 void UMapWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime) {
 	Super::NativeTick(MyGeometry, DeltaTime);
-	CORE_GUARD_BEGIN("UMapWidget::NativeTick")
+	CORE_BOUNDARY_GUARD_BEGIN("UMapWidget::NativeTick")
 
 	if (GetVisibility() != ESlateVisibility::Visible) return;
 	FitDisplayImage();
@@ -304,11 +304,11 @@ void UMapWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime) {
 		RedrawMap(MyGeometry.GetLocalSize());
 		BlitCanvasToImage();
 	}
-	CORE_GUARD_END
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UMapWidget::WarmUp() {
-	CORE_GUARD_BEGIN("UMapWidget::WarmUp")
+	CORE_BOUNDARY_GUARD_BEGIN("UMapWidget::WarmUp")
 	EnsureResources();
 	if (!bTerrainCached || !GEngine || !GEngine->GameViewport) return;
 	// 地图控件铺满屏幕：像素尺寸=游戏视口，本地尺寸=像素/DPI缩放。尺寸和真正打开时不一样也没关系，打开时照样按实际尺寸重画。
@@ -323,7 +323,7 @@ void UMapWidget::WarmUp() {
 	RedrawMap(pixels / dpi);
 	BlitCanvasToImage();
 	UE_LOG(LogTemp, Log, TEXT("UMapWidget::WarmUp: drew %dx%d in %.0f ms"), drawnKey.width, drawnKey.height, (FPlatformTime::Seconds() - startSeconds) * 1000.0);
-	CORE_GUARD_END
+	CORE_BOUNDARY_GUARD_END
 }
 
 FReply UMapWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) {
@@ -339,6 +339,7 @@ void UMapWidget::ToggleMap() {
 }
 
 void UMapWidget::OpenMap() {
+	CORE_BOUNDARY_GUARD_BEGIN("UMapWidget::OpenMap")
 	if (GetVisibility() == ESlateVisibility::Visible) return;
 	UForeverUISubsystem* ui = UForeverUISubsystem::Get(this);
 	FForeverUIOpenPolicy policy;
@@ -355,6 +356,7 @@ void UMapWidget::OpenMap() {
 		ui->PushPanel(this, EForeverUIInputMode::UIOnly, FForeverTimeReason::Map);
 		ui->BindPanelKeys(this, FName(TEXT("ToggleMap")), NAME_None, NAME_None, true, [this]() { CloseMap(); });
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UMapWidget::CloseMap() {
@@ -373,13 +375,13 @@ void UMapWidget::HandleCloseButtonClicked() {
 }
 
 void UMapWidget::HandleClearTargetClicked() {
-	CORE_GUARD_BEGIN("UMapWidget::HandleClearTargetClicked")
+	CORE_BOUNDARY_GUARD_BEGIN("UMapWidget::HandleClearTargetClicked")
 	AForeverFrameworkActor* framework = GetFramework();
 	Player* player = framework ? framework->GetPlayer() : nullptr;
 	if (!player) return;
 	player->ClearNavigationTarget();
 	if (UForeverTrafficFrameworkComponent* traffic = framework->GetTrafficFramework()) traffic->SyncNavigationTarget();
-	CORE_GUARD_END
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UMapWidget::HandleHomeClicked() {
@@ -401,14 +403,14 @@ std::string UMapWidget::FindFavoriteAddress(bool home) const {
 }
 
 void UMapWidget::UpdateFavoriteButtons() {
-	CORE_GUARD_BEGIN("UMapWidget::UpdateFavoriteButtons")
+	CORE_BOUNDARY_GUARD_BEGIN("UMapWidget::UpdateFavoriteButtons")
 	if (HomeButton) HomeButton->SetIsEnabled(!FindFavoriteAddress(true).empty());
 	if (WorkplaceButton) WorkplaceButton->SetIsEnabled(!FindFavoriteAddress(false).empty());
-	CORE_GUARD_END
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UMapWidget::NavigateToFavorite(bool home) {
-	CORE_GUARD_BEGIN("UMapWidget::NavigateToFavorite")
+	CORE_BOUNDARY_GUARD_BEGIN("UMapWidget::NavigateToFavorite")
 	AForeverFrameworkActor* framework = GetFramework();
 	Player* player = framework ? framework->GetPlayer() : nullptr;
 	const std::string address = FindFavoriteAddress(home);
@@ -416,7 +418,7 @@ void UMapWidget::NavigateToFavorite(bool home) {
 	// 和点建筑一样：替换当前导航，交通组件立刻重新规划，路线下一帧画出来。
 	player->SetNavigationTarget(address);
 	if (UForeverTrafficFrameworkComponent* traffic = framework->GetTrafficFramework()) traffic->SyncNavigationTarget();
-	CORE_GUARD_END
+	CORE_BOUNDARY_GUARD_END
 }
 
 void UMapWidget::EnsureResources() {
@@ -565,8 +567,8 @@ void UMapWidget::RedrawMap(const FVector2D& viewSize) {
 		if (path.Num() >= 2) {
 			scratch.resize(static_cast<size_t>(path.Num()) * 2);
 			for (int32 i = 0; i < path.Num(); i++) {
-				scratch[i * 2] = f.X(path[i].X / 1000.f);
-				scratch[i * 2 + 1] = f.Y(path[i].Y / 1000.f);
+		scratch[i * 2] = f.X(path[i].X / MapGeometry::kMapUnitCm);
+		scratch[i * 2 + 1] = f.Y(path[i].Y / MapGeometry::kMapUnitCm);
 			}
 			const float routeWidth = FMath::Max(3.f, 0.35f * f.scale);
 			SetBrush(canvas, Darken(kRoute, 0.55f));
@@ -625,6 +627,7 @@ FVector2D UMapWidget::ComputeCoverSize(const FVector2D& viewportSize) const {
 int32 UMapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements,
 	int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const {
 	int32 layer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
+	CoreGuard::RunBoundary(TEXT("UMapWidget::NativePaint"), [&]() {
 	if (GetVisibility() == ESlateVisibility::Collapsed || !bEverDrawn) return layer;
 	AForeverFrameworkActor* framework = GetFramework();
 	const Traffic* traffic = framework ? framework->GetTraffic() : nullptr;
@@ -652,6 +655,8 @@ int32 UMapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedG
 		FSlateDrawElement::MakeText(OutDrawElements, layer, AllottedGeometry.ToPaintGeometry(FSlateLayoutTransform(FVector2f(pos))),
 			FText::FromString(UTF8_TO_TCHAR(station->GetCustomName().c_str())), font, ESlateDrawEffect::None, FLinearColor::White);
 	}
+	return layer;
+	});
 	return layer;
 }
 
@@ -744,7 +749,7 @@ FReply UMapWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FP
 }
 
 FReply UMapWidget::NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) {
-	CORE_GUARD_BEGIN("UMapWidget::NativeOnMouseButtonUp")
+	CORE_BOUNDARY_GUARD_BEGIN("UMapWidget::NativeOnMouseButtonUp")
 	if (InMouseEvent.GetEffectingButton() != EKeys::LeftMouseButton) return FReply::Handled();
 	const bool bClick = bPressed && !bDragging;
 	bPressed = bDragging = false;
@@ -759,12 +764,12 @@ FReply UMapWidget::NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPoi
 		player->SetNavigationTarget(building->GetAddress());
 		if (UForeverTrafficFrameworkComponent* traffic = framework->GetTrafficFramework()) traffic->SyncNavigationTarget();
 	}
-	CORE_GUARD_END
+	CORE_BOUNDARY_GUARD_END
 	return FReply::Handled().ReleaseMouseCapture();
 }
 
 FReply UMapWidget::NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) {
-	CORE_GUARD_BEGIN("UMapWidget::NativeOnMouseMove")
+	CORE_BOUNDARY_GUARD_BEGIN("UMapWidget::NativeOnMouseMove")
 	const FVector2D currentScreenPos = InMouseEvent.GetScreenSpacePosition();
 	// 在窗口外松开时松键事件可能收不到：鼠标回来后按钮已经抬起，就当作取消，不能继续平移。
 	if ((bPressed || bDragging) && !InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton)) {
@@ -786,7 +791,7 @@ FReply UMapWidget::NativeOnMouseMove(const FGeometry& InGeometry, const FPointer
 	}
 	// 悬停：鼠标下的建筑变了就重画高亮(NativeTick按hoveredBuilding判断)。
 	hoveredBuilding = FindBuildingAt(LocalToWorld(InGeometry.AbsoluteToLocal(currentScreenPos)));
-	CORE_GUARD_END
+	CORE_BOUNDARY_GUARD_END
 	return FReply::Handled();
 }
 
@@ -820,7 +825,7 @@ void UMapWidget::UpdatePlayerMarker() {
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!pawn) return;
 
-	const FVector location = pawn->GetActorLocation() / 1000.f; // UE单位->地图单位(1地图格=1000UE单位)
+	const FVector location = pawn->GetActorLocation() / MapGeometry::kMapUnitCm; // UE单位->地图单位
 	const FVector2D markerPos = WorldToLocal(location.X, location.Y);
 
 	if (UCanvasPanelSlot* slot = Cast<UCanvasPanelSlot>(PlayerMarker->Slot)) {

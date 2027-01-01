@@ -24,7 +24,7 @@
 | `world.random` | 所有随机流的 key/seed/state | 本文“随机流状态” |
 | `ue`（JSON） | 操控的市民/车辆、位置朝向、视角、激活的武器、弹匣余量 | `Source/Forever/Mod/ForeverSaveSubsystem.md` |
 
-**必需段**：除 `world.random` 外，`GetSaveSectionVersions()` 里的每个段都必须存在。`ValidateArchiveStructure` 发现缺任何必需段就拒绝；各域 `Load` 遇到缺段也返回失败，没有“缺段就重新生成/跳过”的兼容路径。
+**必需段**：除 `world.random` 外，`GetSaveSectionVersions()` 里的每个段都必须存在。`ValidateArchiveStructure` 发现缺任何必需段就拒绝；各域 `Load` 遇到缺段也返回失败，UE 读到任一必需段失败就中止整次读档并回菜单，不会缺段就重新生成那一域或跳过。
 
 ## 为什么存结果、不存种子
 
@@ -72,10 +72,10 @@
 
 ## 读档失败的回收
 
-某个域的 `Load` 中途失败（段截断、mod 不可用、异常）时返回 nullptr，UE 侧退回重新生成这个域，所以失败的 `Load` 必须把现场还原：
+某个域的 `Load` 中途失败（段截断、mod 不可用、异常）时返回 nullptr 或抛异常；UE 把整次读档判为失败，回菜单显示原因并恢复读档前的配置。失败仍必须把现场还原，因为随后 EndPlay 要安全销毁所有已恢复的域，不能留下半份对象或指到已删对象的引用：
 
 - **自己建的对象全部释放**：各域用 `unique_ptr` 持有新建的域对象，成功才 `release`。地图另有 `MapSaveCodec::DiscardUnowned`，补删读进来但还没挂到持有者上的园区/建筑/门/道路/导航边（见 `Core/map/map.h`）。
-- **写到别的域上的东西撤回**（否则留着指向已删对象的指针，退回重新生成时还会接着加）：
+- **写到别的域上的东西撤回**（否则留着指向已删对象的指针，读档失败收尾时会重复删或悬空）：
   - 人口：地图上的园区/建筑/房间房主、户、在场的人，改回读之前的值；
   - 社会：市民身上的岗位（`Citizen::SetJob`）；
   - 交通：车辆占/预定的车位（`ParkingSlot::parkedVehicle`/`reservedBy`）；
@@ -108,7 +108,7 @@ CoreTest 的 save 套件用 `CheckDomainLoadFailureCleanup` 逐段截断读档�
 
 `BuildArchive` 在最后追加 `world.random` 段（`SAVE_SECTION_RANDOM`）：每条流写 `key`（`"mod:<id>"`/`"domain:<name>"`）、`seed`、`state[4]`（`RandomRegistry::Snapshot()`）。放在最后是因为前面各 codec 的 `Save` 不抽随机，这里记录的就是存档那一刻的状态。
 
-这一段在结构校验中是**可选**的：没有该段时不报错，读档也不调用 `RestoreRandom`，保留 `ReloadModArgs` 时按 config 播下的种子。存在时，`SaveGame::RestoreRandom` 必须在读档所有重建阶段之后（UE 的最后一个阶段）调用，覆盖各流状态——重建过程中构造 Citizen 等会抽随机，先恢复会被这些抽取消耗掉，最后覆盖才能让随机序列停在存档那一刻。manifest 里 mod 的 `args` 保留 `--seed N`，读档重新登记同样的 mod 种子。
+这一段在结构校验中是**可选**的：没有该段时不报错，读档也不调用 `RestoreRandom`，保留 `ReloadModArgs` 时按 config 播下的种子。存在时，`SaveGame::RestoreRandom` 必须在读档所有重建阶段之后（UE 的最后一个阶段）调用，覆盖各流状态——重建过程中构造 Citizen 等会抽随机，先恢复会被这些抽取消耗掉，最后覆盖才能让随机序列停在存档那一刻。该段存在但截断或有多余字节时 `RestoreRandom` 返回失败，整次读档失败。manifest 里 mod 的 `args` 保留 `--seed N`，读档重新登记同样的 mod 种子。
 
 ## 依赖关系
 

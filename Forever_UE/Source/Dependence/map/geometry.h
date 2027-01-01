@@ -9,6 +9,7 @@
 #include <functional>
 #include <array>
 #include <string>
+#include <cmath>
 
 // 由长宽计算默认面积时的换算系数
 #define ACREAGE_SCALE_FACTOR 100.f
@@ -497,6 +498,113 @@ using WallHole = std::unordered_map<int, std::vector<RectParams>>;
 // 每个门洞的layout标签,下标与WallHole一一对应(同一次AddDoor追加的position/tag配对)。
 // 无标签=空字符串,ResolveDoorSpec据此判定"只是个洞",见Core/map/door.h。
 using DoorTags = std::unordered_map<int, std::vector<std::string>>;
+
+// Core、Forever(UE)和Basic都用的纯几何规则/常量。这里不出现UE类型，也不做资源加载。
+namespace MapGeometry {
+	inline constexpr float kMapUnitCm = 1000.f;
+	inline constexpr float kTileScaleMin = 0.75f;
+	inline constexpr float kTileScaleMax = 1.5f;
+	// BuildingElement摆墙体和Core放窗共用：墙厚(地图单位)、墙中心内缩量、slab厚(地图单位)。
+	inline constexpr float kWallThickness = 0.01f;
+	inline constexpr float kWallInset = kWallThickness * 0.25f;
+	inline constexpr float kSlabThickness = 0.02f;
+	inline constexpr float kSlabWorldShiftCm = 1.f;
+	inline constexpr float kPi = 3.14159265358979323846f;
+
+	// 按[0.75,1.5]×unit约束求最接近length/unit的合法节数；无解返回0，短段怎么退由调用方决定。
+	inline int FitTileCount(float length, float unit) {
+		if (!(length > 0.f) || !(unit > 0.f)) return 0;
+		const int nLow = static_cast<int>(ceilf(length / (kTileScaleMax * unit)));
+		const int nHigh = static_cast<int>(floorf(length / (kTileScaleMin * unit)));
+		if (nLow <= nHigh && nLow > 0) {
+			const int ideal = static_cast<int>(floorf(length / unit + 0.5f));
+			return ideal < nLow ? nLow : (ideal > nHigh ? nHigh : ideal);
+		}
+		return 0;
+	}
+
+	inline float FaceNormalYaw(int face) {
+		switch (face) {
+		case FACE_EAST: return 0.f;
+		case FACE_SOUTH: return kPi * 0.5f;
+		case FACE_WEST: return kPi;
+		default: return -kPi * 0.5f; // FACE_NORTH
+		}
+	}
+
+	inline float FaceYawDegrees(int face) {
+		switch (face) {
+		case FACE_WEST: return 270.f;
+		case FACE_EAST: return 90.f;
+		case FACE_SOUTH: return 180.f;
+		default: return 0.f; // FACE_NORTH
+		}
+	}
+
+	// 元素在楼体局部坐标里的矩形，按FACE_DIRECTION展开成放门/窗/切墙要用的四面框架。
+	struct WallFace {
+		bool alongY;
+		float horizBase;
+		float horizSpan;
+		float acrossFixed;
+		float normalYaw;
+	};
+
+	inline std::array<WallFace, 4> MakeWallFaces(float centerX, float centerY, float sizeX, float sizeY) {
+		const float halfX = sizeX * 0.5f, halfY = sizeY * 0.5f;
+		std::array<WallFace, 4> faces{};
+		faces[FACE_WEST] = { true, centerY - halfY, sizeY, centerX - halfX, FaceNormalYaw(FACE_WEST) };
+		faces[FACE_EAST] = { true, centerY - halfY, sizeY, centerX + halfX, FaceNormalYaw(FACE_EAST) };
+		faces[FACE_NORTH] = { false, centerX - halfX, sizeX, centerY - halfY, FaceNormalYaw(FACE_NORTH) };
+		faces[FACE_SOUTH] = { false, centerX - halfX, sizeX, centerY + halfY, FaceNormalYaw(FACE_SOUTH) };
+		return faces;
+	}
+
+	struct WallOpening {
+		float x1 = 0.f, x2 = 0.f, y1 = 0.f, y2 = 0.f;
+	};
+
+	inline WallOpening DecodeWallOpening(const RectParams& p, const WallFace& face, float floorHeight) {
+		WallOpening opening;
+		opening.x1 = p[0] * face.horizSpan + p[1];
+		opening.x2 = p[4] * face.horizSpan + p[5];
+		opening.y1 = p[2] * floorHeight + p[3];
+		opening.y2 = p[6] * floorHeight + p[7];
+		return opening;
+	}
+
+	inline float WallSpan(int direction, float sizeX, float sizeY) {
+		return (direction == FACE_WEST || direction == FACE_EAST) ? sizeY : sizeX;
+	}
+
+	// 园区四条边的局部坐标框架(原点在园区中心)：沿边范围[lengthStart,lengthEnd]、跨边中心(acrossX,acrossY)。
+	struct ZoneEdge {
+		bool alongY = false;
+		float edgeX = 0.f, edgeY = 0.f;
+		float inwardX = 0.f, inwardY = 0.f;
+		float acrossX = 0.f, acrossY = 0.f;
+		float lengthStart = 0.f, lengthEnd = 0.f;
+	};
+
+	inline ZoneEdge MakeZoneEdge(int direction, float halfX, float halfY, float marginStart, float marginEnd,
+		float depth, bool depthInward) {
+		ZoneEdge e;
+		e.alongY = direction == FACE_WEST || direction == FACE_EAST;
+		e.edgeX = direction == FACE_WEST ? -halfX : (direction == FACE_EAST ? halfX : 0.f);
+		e.edgeY = direction == FACE_NORTH ? -halfY : (direction == FACE_SOUTH ? halfY : 0.f);
+		if (direction == FACE_WEST) e.inwardX = 1.f;
+		else if (direction == FACE_EAST) e.inwardX = -1.f;
+		else if (direction == FACE_NORTH) e.inwardY = 1.f;
+		else e.inwardY = -1.f;
+		const float dirX = depthInward ? e.inwardX : -e.inwardX;
+		const float dirY = depthInward ? e.inwardY : -e.inwardY;
+		e.acrossX = e.edgeX + dirX * depth;
+		e.acrossY = e.edgeY + dirY * depth;
+		e.lengthStart = e.alongY ? -halfY + marginStart : -halfX + marginStart;
+		e.lengthEnd = e.alongY ? halfY - marginEnd : halfX - marginEnd;
+		return e;
+	}
+}
 
 // Building楼层导航模板里的一个固定锚点(和Stair/Row这类槽位无关，模板作者自己在画布上点出来
 // 的点，比如走廊拐角)。

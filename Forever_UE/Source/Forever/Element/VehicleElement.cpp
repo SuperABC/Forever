@@ -1,4 +1,5 @@
 #include "Element/VehicleElement.h"
+#include "map/geometry.h"
 #include "EngineUtils.h"
 #include "Settings/ForeverGameUserSettings.h"
 
@@ -518,6 +519,7 @@ void AVehicleElement::BuildProximityBox()
 void AVehicleElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
+	CORE_BOUNDARY_GUARD_BEGIN("AVehicleElement::OnOverlapBegin")
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	// 必须要求OtherActor是AForeverCharacter(人物)：否则开着车靠近另一辆停着的车也会弹"上车"选项。
 	if (!pawn || OtherActor != pawn || OtherActor == this || !Cast<AForeverCharacter>(OtherActor)) return;
@@ -532,11 +534,13 @@ void AVehicleElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, A
 			}
 		}
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void AVehicleElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
 {
+	CORE_BOUNDARY_GUARD_BEGIN("AVehicleElement::OnOverlapEnd")
 	APawn* pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	// 和OnOverlapBegin同一条过滤，见那边的注释。
 	if (!pawn || OtherActor != pawn || OtherActor == this || !Cast<AForeverCharacter>(OtherActor)) return;
@@ -546,6 +550,7 @@ void AVehicleElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AAc
 			meetOption->RemoveName(vehicleNameOnly, this);
 		}
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void AVehicleElement::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -873,6 +878,7 @@ void AVehicleElement::HideOptions()
 void AVehicleElement::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
+	CORE_BOUNDARY_GUARD_BEGIN("AVehicleElement::PossessedBy")
 	SetPlayerCameraActive(Cast<APlayerController>(NewController) != nullptr);
 	bExitKeyHeld = false; // 上一次下车时的松开事件不一定送到了这辆车
 
@@ -904,6 +910,7 @@ void AVehicleElement::PossessedBy(AController* NewController)
 			}
 		}
 	}
+	CORE_BOUNDARY_GUARD_END
 }
 
 void AVehicleElement::PawnClientRestart()
@@ -928,6 +935,7 @@ void AVehicleElement::PawnClientRestart()
 
 void AVehicleElement::UnPossessed()
 {
+	CORE_BOUNDARY_GUARD_BEGIN("AVehicleElement::UnPossessed")
 	// 下车/换手：相机换回第三视角(不换算控制器旋转，下车时交通组件会给人摆朝向)。玩家控制器上记的选择不变。
 	if (bFirstPersonView) {
 		bFirstPersonView = false;
@@ -969,6 +977,7 @@ void AVehicleElement::UnPossessed()
 			foreverController->HideModWidgetsOwnedBy(this);
 		}
 	}
+	CORE_BOUNDARY_GUARD_END
 
 	Super::UnPossessed();
 }
@@ -1226,7 +1235,7 @@ void AVehicleElement::TickActor(float DeltaTime, ELevelTick TickType, FActorTick
 void AVehicleElement::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	CORE_GUARD_BEGIN("AVehicleElement::Tick")
+	CORE_BOUNDARY_GUARD_BEGIN("AVehicleElement::Tick")
 
 	ApplyWaterForces(); // 放在!vehicle判断前：关卡里直接摆的车(没有Core Vehicle)也受水
 
@@ -1269,7 +1278,7 @@ void AVehicleElement::Tick(float DeltaTime)
 			if (carIndex > static_cast<int32>(poses.size())) return; // 时刻表还没推进过
 			pose = poses[carIndex - 1];
 		}
-		SetActorLocationAndRotation(FVector(pose.x, pose.y, pose.z) * 1000.f, FRotator(pose.pitch, pose.yaw, 0.f),
+				SetActorLocationAndRotation(FVector(pose.x, pose.y, pose.z) * MapGeometry::kMapUnitCm, FRotator(pose.pitch, pose.yaw, 0.f),
 			false, nullptr, ETeleportType::TeleportPhysics);
 		// 玩家在开的有轨载具：左上角显示速度、道岔选择、前方占用(同飞机/船的HUD做法，key 212)。
 		if (carIndex == 0 && bPlayerRiding && !bRideMode && GEngine) {
@@ -1297,7 +1306,7 @@ void AVehicleElement::Tick(float DeltaTime)
 	// 切回时刻表时Route::Update会直接覆盖。
 	const float scale = vehicle->GetRoute() ? 0.001f : 1.f;
 	vehicle->SetTransform(location.X * scale, location.Y * scale, location.Z * scale, GetActorRotation().Yaw);
-	CORE_GUARD_END
+	CORE_BOUNDARY_GUARD_END
 }
 
 bool AVehicleElement::IsPlayerCharacterNear() const

@@ -1,4 +1,5 @@
 #include "Element/ModProp.h"
+#include "Framework/CoreGuard.h"
 
 #include "Animation/AnimSequenceBase.h"
 #include "Animation/SkeletalMeshActor.h"
@@ -112,10 +113,12 @@ AActor* ModProp::SpawnActor(UWorld* world, const FModAsset& asset, const FTransf
 	FActorSpawnParameters deferred = params;
 	deferred.bDeferConstruction = true;
 	deferred.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AActor* actor = world->SpawnActor<AActor>(actorClass, transform, deferred);
+	AActor* actor = CoreGuard::RunEngineCall([&]() {
+		return world->SpawnActor<AActor>(actorClass, transform, deferred);
+	});
 	if (!actor) return nullptr;
 	SetupActor(actor, asset);
-	actor->FinishSpawning(transform);
+	CoreGuard::RunEngineCall([&]() { actor->FinishSpawning(transform); });
 	return actor;
 }
 

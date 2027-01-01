@@ -6,6 +6,7 @@
 - **Dependence 版本**：改动 Dependence 的代码或头文件，同次把 `FOREVER_DEPENDENCE_VERSION` 加 1，并重编受影响的 Core、测试/工具目标以及 Basic、`Forever_Mod` 下全部外部 mod；宿主先比版本，再调其他导出，不留下依赖旧 ABI 的二进制。
 - **蓝图接口版本**：删改 `Source/Forever` 的蓝图可见类、函数名/参数、属性名/类型或结构体/枚举时，同次把 `FOREVER_BLUEPRINT_VERSION` 加 1，重打带蓝图的 mod pak 并重导 SDK；纯新增可免。
 - **内容归属**：主工程 `Content/Asset` 只有 `Core`/`Basic` 两根，Basic 可依赖 Core，Core 和主程序不得依赖 Basic；`Resource/Story` 同理。外部 mod 的 UE 内容放自己的插件挂载目录。
+- **主线必选**：每局必须有已启用的 `main_story` ScriptMod；菜单开局先拦截，Core 的 `Story::Init` 也会在为空或未注册时抛 `DataException`，不存在无主线运行模式。默认配置使用 Sample 的 `script_sample`。
 - **规则归 Core**：正常步进只有 `WorldStep::Step`，跳时间排空到期项复用同一套 `TickPopulace`/`TickSociety`；脚本执行只有 `ScriptRuntime`。UE 和 CoreTest 共用，领域规则留在 Core，UE 只通过 `WorldStepHooks`/`ScriptHost` 注入表现，不在 UE 或测试里复制推进、计时器、脚本逻辑。
 - **跨 DLL 分配器**：宿主用 FMemory，mod 用 CRT，Dependence 在每个 DLL 各有一份。跨边界的分配/释放落到不同分配器会堆损坏；普通 exe 的 CoreTest/ModTest 与 mod 共用堆，测试通过证明不了这里安全。
 - **跨 DLL 的接口**：需在另一侧执行的回填优先走虚函数或所属侧的无捕获函数指针；只读、由创建侧管理生命周期的回调也可用，但不得把其中的堆内存交给另一侧释放。数据只传只读引用或拷贝；对象由分配方的 deleter 销毁，任何一侧都不得用自己的 Dependence 副本改对方持有的 STL 容器。Factory 的公开方法（含析构）保持 virtual。
@@ -17,6 +18,7 @@
 - **缺 mod**：Factory 一律返回空，调用方按对象是否必需决定创建失败或跳过，不能兜底到某个具体 mod。可无 mod 的只有明确设计的几类：内置 `EstateAsset`/`VehicleAsset`、工坊内部 `Storage`、`scriptModName` 为空的无钩子 `Script`；非空 `ScriptMod` 拿不到仍抛 `DataException`。固定物品已是普通 `AssetMod` 的 `Fixture`，不再是无 mod 例外。
 - **权重上限**：mod 自定义的抽签权重一律在 [0,1]；ModTest 越界判失败，运行时 Core 对越界、负数和 NaN 夹紧并告警，不许用大权重抬高出现率。
 - **资产路径**：自由摆放统一用 `assetPath`+`animPath`，可放静态/骨骼网格和普通 Actor；门、灯、载具等指定了父类的类路径必须继承该父类，只要求普通 Actor 的特效类等除外；重复铺和拉伸只收静态网格，线路车车身字段例外地也可用骨骼网格。加载走 `UModAssetSubsystem`，摆放走 `ModProp`，建筑外的骨骼网格/Actor 走 `UForeverPropFrameworkComponent`；填错只告警并跳过或占位。
+- **几何与单位单一来源**：分节数、墙面/门窗解码、朝向、园区边段定位、地图单位、墙厚/墙内缩、板厚等纯规则和常量放 `Dependence/map/geometry.h` 的 `MapGeometry`，Core、Forever、Basic 共用，UE 不另写一套；房间家具必须在 `FitRoomOpenings` 后读最终洞口。渲染宿主才能决定的数由 C++ 写材质参数：波纹注入上限 `kStampMax`→`M_WaterRippleStamp.MaxHeight`，天气锚点周期 `kWeatherAnchorPeriod`→`MPC_Weather.WeatherAnchorPeriod`；天空拍摄方向是多材质共用的坐标约定，不是数值参数。改 Dependence 头同次升 `FOREVER_DEPENDENCE_VERSION` 并重编全部 mod。
 - **Mod DLL 生命周期**：mod 只在开局到一局结束时留在进程：开局 `Registry::RefreshMods()` 加载注册，各域和 Script 缓存销毁后 EndPlay 调 `Registry::UnloadMods()`。菜单中无常驻 mod DLL，可随意增删替换，下局重新加载。
 - **卸载后的指针**：DLL 卸载后，其代码、vtable、静态数据、返回的字符串引用和函数指针都失效。跨关卡 Subsystem、static、菜单 Widget、跨关 UObject 只能存拷贝值；mod 返回的字符串当场拷贝。`UModAssetSubsystem` 加载的 `FModAsset` 也只属于当前世界，不得存进 GameInstance 或 static。
 - **显式收尾**：经 Factory 创建、由 UE 对象持有的东西必须在 EndPlay 卸载前显式销毁，不能等晚于 EndPlay 的 Actor/Widget 析构（如 `UPuzzleWidget::AbortPuzzle()`、`UPhoneWidget::Shutdown()`）；读 Core/调 mod 的后台任务（寻路、地形网格等）也要先等完。EndPlay 后的裸 Core 指针全部悬空。
@@ -25,8 +27,9 @@
 - **异常分类**：只有 `DataException`（外部数据错）、`ModException`（mod 交给 Core 的东西自相矛盾）、`InternalException`（Core/Dependence 不变量坏了）三类，按修法归类。用 `THROW_EXCEPTION`，不用异常做流程控制（用 `TryParse*`），析构函数和标准库反复调用的比较器里不抛。
 - **异常上下文**：宿主调 mod 用 `MOD_CALL`/`MOD_ID_CALL`；有名字的工作放 `ErrorScope`。scope 只存指针，传入字符串要活得更久，且必须放在接异常处里面，异常穿过它才会被记录。
 - **接异常**：一律 `catch (const X&)` 或 `catch (...)`；接住后先用 `DescribeCurrentException()` 得到本侧分配的 `ErrorReport`，之后不碰也不保存异常对象。业务代码不留空 catch；`ExceptionBase` 不要加按值返回 `std::string` 的虚函数。
-- **异常处理层级**：单条脚本指令、触发条件、一段对话、一次启动小游戏等可整体跳过项用 `GuardData`，只接数据错误，告警后继续；有明确失败返回值的一次加载用 `GuardCall` 接住所有异常，并保证失败时整份丢弃。引擎直接调进来、可能进 Core 的函数自己用 `CoreGuard`/`CORE_GUARD_*`，接住后整局结束回菜单显示原因（命令行会话改为报错并非零退出）；可嵌套，只有最外层接，`Super::` 放在 guard 外，EndPlay/NativeDestruct 等收尾用 `RunAlways`。
+- **异常处理层级**：单条脚本指令、触发条件、一段对话、一次启动小游戏等可整体跳过项用 `GuardData`，只接数据错误，告警后继续；有明确失败返回值的一次加载用 `GuardCall` 接住所有异常，并保证失败时整份丢弃。引擎/蓝图直接调进来的入口用 `CoreGuard::RunBoundary`/`CORE_BOUNDARY_GUARD_*`，最顶层或在引擎调用中同步重入时自己接住；项目内部用 `Run`/`CORE_GUARD_*`，嵌套时上抛。可能同步回调项目的引擎调用（`Possess`、`SpawnActor` 等）用 `RunEngineCall` 包住：回调边界接住原异常并返回引擎，引擎返回项目后用内部 `FSessionAbort` 中止外层，不重复报错。接住后整局结束回菜单显示原因（命令行会话改为报错并非零退出）；`Super::` 放 guard 外，EndPlay/NativeDestruct 等收尾用 `RunAlways`。
 - **不做兼容**：开发阶段不新增旧存档、设置、配置或资源名的迁移、别名、双读、回退，不为旧数据保留字段或拿兼容方案问用户；存档不主动升版本。例外只有拦截旧二进制的 Dependence/Blueprint 版本和下文 MapEditor 的 source 升级；现存旧 Fixture 标记被识别后丢弃只是收尾特例，不是可仿照的迁移方案；mod 私有状态版本由 mod 自管。
+- **读档全有或全无**：任何存档段缺段、截断、解析失败或 `Load` 返回空都让整次读档失败（`DataException` 由 `CoreGuard` 接住，回菜单显示原因并恢复读档前配置），不能退回重新生成那一域拼出一个世界；已恢复的域随 EndPlay 销毁。
 - **导出格式**：游戏只读当前 output，无旧格式回退；改导出格式要重生成 `Resource/Mod/Basic` 和 MapEditor samples 的全部相关文件，不测旧格式。MapEditor 可把 source v2 升级到 v3 仅属编辑器迁移。
 - **同种子验收**：产品验收只承诺两条：同配置、同种子初始化出的世界一致；无 UE 只跑 Core 时经济、政治长期结果一致。范围外现象不算产品不变量，不要主动为它统一实现、额外排序或加 TODO；但现有测试对随机作用域、逐日摘要、政治/人口日志还有更严格的回归检查，不能据此免检，测试失败仍要处理。
 - **随机**：Core 随机必须包在 `CORE_RANDOM_SCOPE`/域流内，mod 用自己的实例流；顶层 `seed` 管 Core，mod 条目的 `--seed` 管该 mod。未包作用域的抽取会计数，开局和测试要求为 0；决定结果的遍历也不要用指针地址当键。每个 mod DLL 入口还要用 `FOREVER_MOD_BIND_HOST` 绑定宿主的随机 host 和日志输出。

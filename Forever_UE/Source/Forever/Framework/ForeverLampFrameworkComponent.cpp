@@ -1,4 +1,5 @@
 #include "Framework/ForeverLampFrameworkComponent.h"
+#include "map/geometry.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -14,7 +15,7 @@
 #include "common/utility.h"
 #include "map/map.h"
 
-#define LAMP_WORLD_SCALE 1000.f
+#define LAMP_WORLD_SCALE MapGeometry::kMapUnitCm
 
 using namespace std;
 

@@ -2479,12 +2479,10 @@ vector<float> Map::LaneSplitKnots(Road* road, float tA, float tB) {
 	float unit = road->GetUnit(), total = road->CalcDistance();
 	if (unit <= 0.f || total <= 0.f) return out;
 
-	// 和Forever BuildRoadInstances::tileRange同一套分段数规则(缩放后的单节长度落在[0.75,1.5]*unit，取最接近rangeLen/unit的整数)，
-	// 在[tA,tB]上按t等分(t本身是弧长参数)，网格点就是路面单元的接缝。开口会把路面切成几段各自重新分节，这里不跟(静态没法知道)，只是大致对齐。
+	// 和UE路面/园区围墙/内部道路/轨道共用MapGeometry::FitTileCount；在[tA,tB]上按t等分(t本身是弧长参数)，
+	// 网格点就是路面单元的接缝。开口会把路面切成几段各自重新分节，这里不跟(静态没法知道)，只是大致对齐。
 	float rangeLen = total * (tB - tA);
-	int nLow = static_cast<int>(ceilf(rangeLen / (1.5f * unit)));
-	int nHigh = static_cast<int>(floorf(rangeLen / (0.75f * unit)));
-	int n = (nLow <= nHigh && nLow > 0) ? max(nLow, min(nHigh, static_cast<int>(roundf(rangeLen / unit)))) : 0;
+	int n = MapGeometry::FitTileCount(rangeLen, unit);
 	if (n <= 1) return out;
 
 	auto heading = [&](float t) {

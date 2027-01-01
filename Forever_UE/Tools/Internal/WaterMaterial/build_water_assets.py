@@ -274,7 +274,7 @@ def build_mpc():
 # ---------------------------------------------------------------------------------------------
 RIPPLE_LEVELS = 4
 RIPPLE_PIXELS = 1024     # 一级边上的像素数；图集是它的两倍
-RIPPLE_STAMP_MAX = 8.0   # 一个扰动一帧最多把水面推高多少厘米(顶点色里按开方编码)，C++ 里同名常量 kStampMax
+# 波纹注入顶点的量程 MaxHeight 由 C++ UForeverRippleFrameworkComponent::kStampMax 在建材质实例时写入，这里不再抄数值。
 
 # 输入：UV=图集坐标 Prev=上一张图集 Common=(1/一级的像素数, 扩散系数, 窗口边上的阻尼)
 #       Step0..3=各级的(波速²×时间步/像素大小², 速度留多少, 高度留多少, 这一级在不在算)
@@ -312,7 +312,7 @@ return float3(clamp(h * keep, -40.0, 40.0), clamp(v * keep, -3000.0, 3000.0), 0.
 """
 
 # 输入：UV=扰动的局部坐标 + 2×(这一级在图集里的格子)：小数部分 u 沿物体的前进方向(0 是后、1 是前)、v 是横向
-#       Color=顶点色：r=轮廓的软边占半径的比例 g=移动的强度 b=不用 a=砸水的强度   TilePixels=一级的像素数  MaxHeight=RIPPLE_STAMP_MAX
+#       Color=顶点色：r=轮廓的软边占半径的比例 g=移动的强度 b=不用 a=砸水的强度   TilePixels=一级的像素数  MaxHeight=C++ kStampMax
 # 轮廓是个椭圆(四边形的长宽比决定)。移动：软边那一圈前面推高、后面拉低(物体往前挪一帧，水面跟着挪的那一点差)；
 # 砸水：软边那一圈整个推高。强度按开方编码(小的扰动也有足够的精度)，解出来的单位是厘米。
 # 画到自己那一级的格子外面的部分不要：扰动跨过格子边时 C++ 会在另一头再画一份，这一份伸进别的级的格子里的部分得丢掉。
@@ -393,8 +393,7 @@ def build_ripple():
     connect(color, "A", color4, "B")
     tile_pixels = add_expr(stamp, unreal.MaterialExpressionConstant, -900, 300)
     set_prop(tile_pixels, "r", float(RIPPLE_PIXELS))
-    max_height = add_expr(stamp, unreal.MaterialExpressionConstant, -900, 380)
-    set_prop(max_height, "r", RIPPLE_STAMP_MAX)
+    max_height = scalar_param(stamp, "MaxHeight", 1.0, -900, 380)
     stamp_node = make_custom(stamp, "RippleStamp", RIPPLE_STAMP_CODE, ["UV", "Color", "TilePixels", "MaxHeight"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 0)
     connect(stamp_uv, "", stamp_node, "UV")
     connect(color4, "", stamp_node, "Color")

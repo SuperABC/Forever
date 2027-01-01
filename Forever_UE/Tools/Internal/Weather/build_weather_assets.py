@@ -131,6 +131,7 @@ MPC_SCALARS = [
     "SnowCover",    # 积雪程度(0~1)
     "WeatherTime",  # 天气动画的时间(秒，随游戏暂停而停，每 3600 秒回绕)
     "WeatherDebug", # 调试显示(组件属性 debugView)：1=地面贴花直接画露天程度/坡度/是不是地形
+    "WeatherAnchorPeriod", # 世界锚点周期(厘米)，C++ kWeatherAnchorPeriod 写，地面 HLSL 的 PERIOD 读它
 ]
 MPC_VECTORS = [
     "WeatherWind",      # xy=雨雪被风带着走的水平速度(厘米/秒)
@@ -296,6 +297,7 @@ def build_ground(kind, mpc, tex):
         ("Trail1", g.texture_param("TrailMap1", tex["T_WeatherField"], LINEAR)),
         ("Trail2", g.texture_param("TrailMap2", tex["T_WeatherField"], LINEAR)),
         ("Trail3", g.texture_param("TrailMap3", tex["T_WeatherField"], LINEAR)),
+        ("Period", g.collection(mpc, "WeatherAnchorPeriod")),
         ("TrailInfo", g.collection(mpc, "TrailInfo")),
         ("TrailCenter0", g.collection(mpc, "TrailCenter0")),
         ("TrailCenter1", g.collection(mpc, "TrailCenter1")),

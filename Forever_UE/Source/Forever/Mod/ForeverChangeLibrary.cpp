@@ -1,5 +1,6 @@
 #include "Mod/ForeverChangeLibrary.h"
 
+#include "Framework/CoreGuard.h"
 #include "Framework/ForeverFrameworkActor.h"
 #include "Framework/ForeverStoryFrameworkComponent.h"
 
@@ -20,32 +21,48 @@ namespace {
 
 bool UForeverChangeLibrary::ApplyChange(AActor* caller, const FString& change)
 {
-	UForeverStoryFrameworkComponent* story = FindStory(caller);
-	return story && story->ApplyActorChange(caller, change);
+	bool result = false;
+	CoreGuard::RunBoundary(TEXT("UForeverChangeLibrary::ApplyChange"), [&]() {
+		UForeverStoryFrameworkComponent* story = FindStory(caller);
+		result = story && story->ApplyActorChange(caller, change);
+	});
+	return result;
 }
 
 bool UForeverChangeLibrary::SendScriptEvent(AActor* caller, const FString& name)
 {
-	UForeverStoryFrameworkComponent* story = FindStory(caller);
-	return story && story->SendActorEvent(caller, name);
+	bool result = false;
+	CoreGuard::RunBoundary(TEXT("UForeverChangeLibrary::SendScriptEvent"), [&]() {
+		UForeverStoryFrameworkComponent* story = FindStory(caller);
+		result = story && story->SendActorEvent(caller, name);
+	});
+	return result;
 }
 
 void UForeverChangeLibrary::SetLocalString(AActor* caller, const FString& name, const FString& value)
 {
-	if (UForeverStoryFrameworkComponent* story = FindStory(caller)) story->SetActorLocal(caller, name, value);
+	CoreGuard::RunBoundary(TEXT("UForeverChangeLibrary::SetLocalString"), [&]() {
+		if (UForeverStoryFrameworkComponent* story = FindStory(caller)) story->SetActorLocal(caller, name, value);
+	});
 }
 
 void UForeverChangeLibrary::SetLocalNumber(AActor* caller, const FString& name, float value)
 {
-	if (UForeverStoryFrameworkComponent* story = FindStory(caller)) story->SetActorLocal(caller, name, static_cast<double>(value));
+	CoreGuard::RunBoundary(TEXT("UForeverChangeLibrary::SetLocalNumber"), [&]() {
+		if (UForeverStoryFrameworkComponent* story = FindStory(caller)) story->SetActorLocal(caller, name, static_cast<double>(value));
+	});
 }
 
 void UForeverChangeLibrary::SetLocalVector(AActor* caller, const FString& name, FVector value)
 {
-	if (UForeverStoryFrameworkComponent* story = FindStory(caller)) story->SetActorLocal(caller, name, value);
+	CoreGuard::RunBoundary(TEXT("UForeverChangeLibrary::SetLocalVector"), [&]() {
+		if (UForeverStoryFrameworkComponent* story = FindStory(caller)) story->SetActorLocal(caller, name, value);
+	});
 }
 
 void UForeverChangeLibrary::ClearLocals(AActor* caller)
 {
-	if (UForeverStoryFrameworkComponent* story = FindStory(caller)) story->ClearActorLocals(caller);
+	CoreGuard::RunBoundary(TEXT("UForeverChangeLibrary::ClearLocals"), [&]() {
+		if (UForeverStoryFrameworkComponent* story = FindStory(caller)) story->ClearActorLocals(caller);
+	});
 }

@@ -57,6 +57,11 @@ int& CoreGuard::GuardDepth() {
 	return depth;
 }
 
+int& CoreGuard::EngineCallDepth() {
+	thread_local int depth = 0;
+	return depth;
+}
+
 bool CoreGuard::IsSessionFailed() {
 	return sessionFailed.load(std::memory_order_acquire);
 }

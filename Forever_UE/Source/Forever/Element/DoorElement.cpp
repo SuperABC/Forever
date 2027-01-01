@@ -1,4 +1,5 @@
 #include "Element/DoorElement.h"
+#include "map/geometry.h"
 
 #include "Framework/CoreGuard.h"
 
@@ -20,12 +21,12 @@
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 
-#define DOOR_WORLD_SCALE 1000.f // 地图单位->UE单位，和Building/ZoneWorldScale同一个数值
+#define DOOR_WORLD_SCALE MapGeometry::kMapUnitCm
 #define DOOR_DEFAULT_OPEN_SECONDS 0.5f
 #define DOOR_CLOSE_DELAY_SECONDS 1.f // 触发盒空了之后延迟这么久才真正关门
 // 挡板厚度(UE单位，即厘米)：和墙一样厚(BuildingElement.cpp::BUILDING_WALL_THICKNESS=0.01地图单位=10UE单位)，
 // 关着的门把整个门洞堵死。骨骼网格自己的厚度来自资产(按门宽等比)，和这个无关。
-#define DOOR_BLOCKER_THICKNESS 10.f
+#define DOOR_BLOCKER_THICKNESS (MapGeometry::kWallThickness * MapGeometry::kMapUnitCm)
 #define DOOR_BLOCKER_OPEN_THRESHOLD 0.5f // 开合度到这个值以上挡板放行
 #define DOOR_PASSER_CHECK_INTERVAL 0.5f // 门开着时核对passers的间隔(秒)：EndOverlap漏掉(Pawn被流式销毁等)时靠它自己关上
 
@@ -257,6 +258,7 @@ void ADoorElement::ResolvePasserIdentity(AActor* actor, Citizen*& outCitizen, bo
 
 void ADoorElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) {
+	CORE_BOUNDARY_GUARD_BEGIN("ADoorElement::OnOverlapBegin")
 	// 门只响应Pawn(玩家/市民/载具)：Trigger预设会和WorldStatic/WorldDynamic/PhysicsBody等一切重叠，
 	// 建筑碰撞盒、电梯轿厢、被扔出的物品等非Pawn进盒子既不该开门，也可能很久不离开让门常开。
 	if (!door || !OtherActor || OtherActor == this || !OtherActor->IsA<APawn>()) return;
@@ -277,10 +279,12 @@ void ADoorElement::OnOverlapBegin(UPrimitiveComponent* OverlappedComponent, AAct
 	// 两件独立的事，见door.md。
 	APawn* playerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (OtherActor == playerPawn) SyncOptionsForPlayer();
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ADoorElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex) {
+	CORE_BOUNDARY_GUARD_BEGIN("ADoorElement::OnOverlapEnd")
 	if (!OtherActor || !OtherActor->IsA<APawn>()) return;
 
 	// 一个Pawn有多个碰撞部件(胶囊体、网格...)，每个部件各自Begin/End；这里只在最后一个部件离开
@@ -290,6 +294,7 @@ void ADoorElement::OnOverlapEnd(UPrimitiveComponent* OverlappedComponent, AActor
 	passers.Remove(OtherActor);
 	UpdateOpenState();
 	RemoveMeetOptions(OtherActor);
+	CORE_BOUNDARY_GUARD_END
 }
 
 void ADoorElement::RemoveMeetOptions(AActor* actor) {

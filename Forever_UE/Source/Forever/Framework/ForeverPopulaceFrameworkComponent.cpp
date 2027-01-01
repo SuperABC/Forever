@@ -41,7 +41,7 @@ std::atomic<int32> UForeverPopulaceFrameworkComponent::pendingPathfindingTasks{ 
 std::atomic<bool> UForeverPopulaceFrameworkComponent::bCancelPathfinding{ false };
 
 // 和CitizenElement.cpp的CITIZEN_WORLD_SCALE同一个值，各文件各自维护一份，不抽公共头(约定见BuildingElement.cpp顶部注释)。
-#define POPULACE_WORLD_SCALE 1000.f
+#define POPULACE_WORLD_SCALE MapGeometry::kMapUnitCm
 #define POPULACE_HEIGHT_EPSILON 10.f
 
 // 流式生成/销毁判断距离时Z方向的权重：不同楼层的人一般互相看不到，Z差放大5倍再算距离，

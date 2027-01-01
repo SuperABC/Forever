@@ -1,4 +1,5 @@
 #include "Framework/ForeverFrameworkActor.h"
+#include "map/geometry.h"
 #include "Framework/CoreGuard.h"
 
 #include "map/map.h"
@@ -93,6 +94,10 @@
 #include "Mod/ForeverModSubsystem.h"
 #include "Mod/ModAssetSubsystem.h"
 #include "Components/SceneComponent.h"
+
+namespace {
+	[[noreturn]] void FailLoadSection(const FForeverPendingLoad& load, const TCHAR* section, const std::string& error);
+}
 
 AForeverFrameworkActor::AForeverFrameworkActor()
 {
@@ -257,7 +262,7 @@ void AForeverFrameworkActor::BeginPlay()
 
 	// 读档：各个域在各自的生成步骤里按存档恢复（所有存档段都是必须的）。mod集合已由ApplyPendingLoad设好。
 	if (FForeverPendingLoad* load = FetchActiveLoad()) {
-		UE_LOG(LogTemp, Warning, TEXT("AForeverFrameworkActor: loading %s - the world is restored from the save (sections missing from older saves are regenerated)."),
+		UE_LOG(LogTemp, Warning, TEXT("AForeverFrameworkActor: loading %s - the world must be restored from the save."),
 			*load->path);
 	}
 
@@ -359,7 +364,10 @@ void AForeverFrameworkActor::BuildGenerationStages()
 		if (trafficFramework) trafficFramework->GetJunctionTraffic();
 
 		// 读档：世界重建完之后再用存档里的流状态覆盖，随机序列才从存档那一刻接着走。
-		if (FForeverPendingLoad* load = FetchActiveLoad()) SaveGame::RestoreRandom(load->archive);
+		if (FForeverPendingLoad* load = FetchActiveLoad()) {
+			std::string error;
+			if (!SaveGame::RestoreRandom(load->archive, error)) FailLoadSection(*load, TEXT("随机流"), error);
+		}
 		// 本局实际用到的种子(没指定的是随机出来的)：想复现就把它写进config的--seed/顶层seed。
 		for (const RandomRegistry::Entry& entry : RandomRegistry::Snapshot()) {
 			UE_LOG(LogTemp, Log, TEXT("Random: %s seed=%llu"), UTF8_TO_TCHAR(entry.key.c_str()), entry.seed);
@@ -413,7 +421,7 @@ void AForeverFrameworkActor::RunGenerationStep()
 		bStageLabelShown = false;
 		{
 			ErrorScope stageScope(kErrorScopeStep, "加载并执行主线剧情");
-			EnsureStoryGenerated(); // 读档恢复失败时Story已经在"恢复存档"里建好，这里直接返回
+			EnsureStoryGenerated(); // 新游戏在这里建Story；读档已在"恢复存档"阶段成功恢复，不会走到这里
 			StartOpeningStory();
 		}
 		BeginNearDetail();
@@ -1216,8 +1224,7 @@ void AForeverFrameworkActor::ApplySpawnNpc(const SpawnNpcChange* change, const S
 }
 
 std::string AForeverFrameworkActor::DescribeLocation(const FVector& worldLocation) const {
-	// 地图单位=1000个UE单位，和各Framework组件的WORLD_SCALE同一个值。
-	constexpr float kWorldScale = 1000.f;
+	constexpr float kWorldScale = MapGeometry::kMapUnitCm;
 
 	// 房间/建筑/园区：用它们已经建好的触发盒反查——小球重叠查询，Trigger档案对所有通道都是Overlap。
 	Room* room = nullptr;
@@ -1877,6 +1884,14 @@ namespace {
 		width = configWidth;
 		height = configHeight;
 	}
+
+	// 读档要么整份按存档恢复，要么整次失败：任一段读不出来都不能退回去重新生成该域，否则会拼出一个和存档不一致的世界。
+	[[noreturn]] void FailLoadSection(const FForeverPendingLoad& load, const TCHAR* section, const std::string& error) {
+		FString message = FString::Printf(TEXT("无法加载存档：恢复%s失败"), section);
+		if (!error.empty()) message += FString::Printf(TEXT("：%s"), UTF8_TO_TCHAR(error.c_str()));
+		UE_LOG(LogTemp, Error, TEXT("AForeverFrameworkActor: %s (file %s)"), *message, *load.path);
+		THROW_EXCEPTION(DataException, TCHAR_TO_UTF8(*message));
+	}
 }
 
 void AForeverFrameworkActor::GetNewMapSize(int& width, int& height)
@@ -1931,7 +1946,7 @@ void AForeverFrameworkActor::BuildMapTerrain()
 	if (map) return;
 
 	// 读档：按存档恢复地图(不跑任何生成)，再把各mod类的命名计数器恢复成存档值——必须在其余域
-	// 重新生成之前恢复，它们新建的mod实例才会从存档时的编号接着往下编，不和恢复出来的名字撞。
+	// 恢复之前恢复，它们重建的mod实例才会从存档时的编号接着往下编，不和恢复出来的名字撞。
 	if (FForeverPendingLoad* load = FetchActiveLoad()) {
 		std::string error;
 		map = MapSaveCodec::Load(load->archive, error);
@@ -1941,12 +1956,7 @@ void AForeverFrameworkActor::BuildMapTerrain()
 			SaveGame::RestoreInstanceCounters(load->manifest);
 		}
 		else {
-			UE_LOG(LogTemp, Error, TEXT("AForeverFrameworkActor: failed to restore the map from %s (%s); generating a new world instead."),
-				*load->path, UTF8_TO_TCHAR(error.c_str()));
-			if (GEngine) {
-				GEngine->AddOnScreenDebugMessage(-1, 15.f, FColor::Red,
-					FString::Printf(TEXT("读档失败，已重新生成世界：%s"), UTF8_TO_TCHAR(error.c_str())));
-			}
+			FailLoadSection(*load, TEXT("地图"), error);
 		}
 	}
 
@@ -1995,7 +2005,7 @@ void AForeverFrameworkActor::ClearPlantsUnderRoads()
 		const FModAsset asset = UModAssetSubsystem::Load(this, assetPath, animPath, TEXT("树"));
 		if (!asset.IsValid()) return 0.f;
 		const FBox bounds = UModAssetSubsystem::GetLocalBounds(this, asset);
-		return bounds.IsValid ? static_cast<float>(bounds.Max.Z) / 1000.f : 0.f;
+	return bounds.IsValid ? static_cast<float>(bounds.Max.Z) / MapGeometry::kMapUnitCm : 0.f;
 	});
 }
 
@@ -2075,9 +2085,7 @@ void AForeverFrameworkActor::EnsurePopulaceGenerated()
 			UE_LOG(LogTemp, Log, TEXT("AForeverFrameworkActor: populace restored from the save (%d citizens)."),
 				static_cast<int32>(populace->GetCitizens().size()));
 		}
-		else if (!error.empty()) {
-			UE_LOG(LogTemp, Error, TEXT("AForeverFrameworkActor: failed to restore populace (%s); generating it instead."), UTF8_TO_TCHAR(error.c_str()));
-		}
+		else FailLoadSection(*load, TEXT("人口"), error);
 	}
 
 	if (!populace) {
@@ -2102,20 +2110,15 @@ void AForeverFrameworkActor::EnsureSocietyGenerated()
 
 	// 读档：社会段按人口段的市民下标引用市民，只有人口也是按存档恢复的才能读。
 	if (FForeverPendingLoad* load = FetchActiveLoad()) {
-		if (bPopulaceRestored) {
-			std::string error;
-			society = SocietySaveCodec::Load(load->archive, *map, *populace, pendingJobExperienceOrganizations, error);
-			if (society) {
-				UE_LOG(LogTemp, Log, TEXT("AForeverFrameworkActor: society restored from the save (%d organizations)."),
-					static_cast<int32>(society->GetOrganizations().size()));
-			}
-			else if (!error.empty()) {
-				UE_LOG(LogTemp, Error, TEXT("AForeverFrameworkActor: failed to restore society (%s); generating it instead."), UTF8_TO_TCHAR(error.c_str()));
-			}
-		}
+		if (!bPopulaceRestored) FailLoadSection(*load, TEXT("社会"), "人口段未恢复");
+		std::string error;
+		society = SocietySaveCodec::Load(load->archive, *map, *populace, pendingJobExperienceOrganizations, error);
 		pendingJobExperienceOrganizations.clear();
+		if (!society) FailLoadSection(*load, TEXT("社会"), error);
+		UE_LOG(LogTemp, Log, TEXT("AForeverFrameworkActor: society restored from the save (%d organizations)."),
+			static_cast<int32>(society->GetOrganizations().size()));
+		return;
 	}
-	if (society) return;
 
 		// 按Component加权分配Organization，再把成年市民匹配到空缺Job，见society.md。
 	society = new Society();
@@ -2143,18 +2146,15 @@ void AForeverFrameworkActor::EnsurePolitGenerated()
 		UE_LOG(LogPolit, Log, TEXT("%s"), UTF8_TO_TCHAR(line.c_str()));
 	});
 
-	// 读档：按polit段恢复党派/党员/党首/会议室/政策值(会议室不再重选)，失败退回重新生成。
+	// 读档：按polit段恢复党派/党员/党首/会议室/政策值(会议室不再重选)。
 	if (FForeverPendingLoad* load = FetchActiveLoad()) {
-		if (bPopulaceRestored) {
-			std::string error;
-			polit = PolitSaveCodec::Load(load->archive, *map, *populace, *society, error);
-			if (polit) {
-				UE_LOG(LogTemp, Log, TEXT("AForeverFrameworkActor: polit restored from the save (%d parties)."),
-					static_cast<int32>(polit->GetParties().size()));
-				return;
-			}
-			if (!error.empty()) UE_LOG(LogTemp, Error, TEXT("AForeverFrameworkActor: failed to restore polit (%s); generating it instead."), UTF8_TO_TCHAR(error.c_str()));
-		}
+		if (!bPopulaceRestored || !society) FailLoadSection(*load, TEXT("政治"), "人口或社会段未恢复");
+		std::string error;
+		polit = PolitSaveCodec::Load(load->archive, *map, *populace, *society, error);
+		if (!polit) FailLoadSection(*load, TEXT("政治"), error);
+		UE_LOG(LogTemp, Log, TEXT("AForeverFrameworkActor: polit restored from the save (%d parties)."),
+			static_cast<int32>(polit->GetParties().size()));
+		return;
 	}
 
 	// 新开局：党派的成员/会议室在这里一次性确定(Init不会在读档时再调)。
@@ -2202,9 +2202,7 @@ void AForeverFrameworkActor::EnsurePlayerGenerated()
 			UE_LOG(LogTemp, Log, TEXT("AForeverFrameworkActor: player restored from the save."));
 			return;
 		}
-		if (!error.empty()) {
-			UE_LOG(LogTemp, Error, TEXT("AForeverFrameworkActor: failed to restore player (%s); generating it instead."), UTF8_TO_TCHAR(error.c_str()));
-		}
+		FailLoadSection(*load, TEXT("玩家"), error);
 	}
 
 	player = new Player();
@@ -2236,9 +2234,7 @@ void AForeverFrameworkActor::EnsureIndustryGenerated()
 			UE_LOG(LogTemp, Log, TEXT("AForeverFrameworkActor: industry restored from the save."));
 			return;
 		}
-		if (!error.empty()) {
-			UE_LOG(LogTemp, Error, TEXT("AForeverFrameworkActor: failed to restore industry (%s); generating it instead."), UTF8_TO_TCHAR(error.c_str()));
-		}
+		FailLoadSection(*load, TEXT("产业"), error);
 	}
 
 	// 新开局：Industry按地图上的Room生成Storage/Manufacture(Room::StorageType()/ManufactureTypes())，
@@ -2265,9 +2261,7 @@ void AForeverFrameworkActor::EnsureTrafficGenerated()
 				static_cast<int32>(traffic->GetRoutes().size()));
 			return;
 		}
-		if (!error.empty()) {
-			UE_LOG(LogTemp, Error, TEXT("AForeverFrameworkActor: failed to restore traffic (%s); generating it instead."), UTF8_TO_TCHAR(error.c_str()));
-		}
+		FailLoadSection(*load, TEXT("交通"), error);
 	}
 
 	traffic = new Traffic();
@@ -2297,12 +2291,10 @@ void AForeverFrameworkActor::EnsureStoryGenerated()
 			Script::SetStartQueueEnabled(true);
 			return;
 		}
-		if (!error.empty()) {
-			UE_LOG(LogTemp, Error, TEXT("AForeverFrameworkActor: failed to restore script states (%s); broadcasting game_start instead."), UTF8_TO_TCHAR(error.c_str()));
-		}
+		FailLoadSection(*load, TEXT("脚本状态"), error);
 	}
 
-	// 新游戏/读档恢复失败：game_start由"加载并执行主线剧情"一格里的StartOpeningStory广播。
+	// 新游戏：game_start由"加载并执行主线剧情"一格里的StartOpeningStory广播。
 	bGameStartPending = true;
 }
 
@@ -2322,17 +2314,11 @@ void AForeverFrameworkActor::StartOpeningStory()
 void AForeverFrameworkActor::RestoreControlledPawn(const FForeverPendingLoad& load)
 {
 	const SaveSection* section = load.archive.Find(SAVE_SECTION_UE);
-	if (!section) {
-		UE_LOG(LogTemp, Error, TEXT("AForeverFrameworkActor: the save has no ue section."));
-		return;
-	}
+	if (!section) FailLoadSection(load, TEXT("玩家操控（UE）"), "缺少该段");
 	JsonValue root;
 	JsonReader reader;
 	std::string text(section->data.begin(), section->data.end());
-	if (!reader.Parse(text, root, false)) {
-		UE_LOG(LogTemp, Warning, TEXT("AForeverFrameworkActor: the save's ue section is corrupted, player control not restored."));
-		return;
-	}
+	if (!reader.Parse(text, root, false)) FailLoadSection(load, TEXT("玩家操控（UE）"), "JSON 解析失败");
 	if (populaceFramework && !root["walkInstantiateProbability"].IsNull()) {
 		populaceFramework->RestoreWalkInstantiateProbability(static_cast<float>(root["walkInstantiateProbability"].AsDouble()));
 	}
@@ -2357,7 +2343,7 @@ void AForeverFrameworkActor::RestoreControlledPawn(const FForeverPendingLoad& lo
 			if (hasPose && vehicleName.IsEmpty()) {
 				citizen->SetActorLocationAndRotation(pawnLocation, pawnRotation, false, nullptr, ETeleportType::TeleportPhysics);
 			}
-			playerController->Possess(citizen);
+			CoreGuard::RunEngineCall([&]() { playerController->Possess(citizen); });
 			// PossessedBy会默认激活左肩、换满弹匣，这里改回存档时的武器和弹匣余量。
 			if (!root["weaponSlot"].IsNull()) {
 				citizen->RestoreWeaponState(root["weaponSlot"].AsInt(), root["magazineAmmo"].IsNull() ? -1 : root["magazineAmmo"].AsInt());

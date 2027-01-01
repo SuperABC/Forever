@@ -1,4 +1,5 @@
 #include "Framework/ForeverTrafficLightFrameworkComponent.h"
+#include "map/geometry.h"
 
 #include "Framework/CoreGuard.h"
 #include "Framework/ForeverFrameworkActor.h"
@@ -17,7 +18,7 @@
 #include <cmath>
 
 namespace {
-	constexpr float kTrafficLightWorldScale = 1000.f; // 地图单位 -> UE厘米，和路网组件的ROAD_WORLD_SCALE一样
+	constexpr float kTrafficLightWorldScale = MapGeometry::kMapUnitCm;
 	constexpr float kTrafficLightHeightEpsilon = 10.f; // 和路网组件的ROADNET_HEIGHT_EPSILON一样：路面抬高的那一点
 	// 没有人行道的一侧：灯杆从路缘角点(整条路横断面的最外缘)往外放到路外的距离(地图单位)。
 	constexpr float kCurbOutset = 0.04f;
