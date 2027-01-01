@@ -10,7 +10,7 @@
 - 当前所在楼层；
 - 行程状态。
 
-状态全部在 Core，UE 层只按它摆放轿厢、推进行程，所以 LOD 重建、远景、存档都不会丢状态。
+状态和行程积分全部在 Core，UE 层只按 `currentZ` 摆放轿厢；所以没有 Actor 的楼、CoreTest 和跳时间都能正常到站，LOD 重建、远景、存档也不会丢状态。
 
 ## 关键设计
 
@@ -34,9 +34,10 @@
   - 楼层范围和已建电梯重叠的，后一条在 `Building::BuildElevators` 里跳过并警告，门口也不建。
 - **行程**：
   - `Launch(level)`：记下目标楼层。运行中再次 Launch 就是改目标，当前高度和速度（`velocity`，不存档）都保留：同向速度不变，反向先逐渐减速再反向加速；已经停在这一层时什么都不做。
-  - UE 推进行程：`ABuildingElement::UpdateCabins` 每帧对 `IsMoving()` 的轿厢调 `Advance` 累加时间，用 `BuildingElement.cpp` 的 `StepCabin` 按(高度,速度)状态积分（加速度=巡航速度/加速时间）算出当前高度并写回 `SetCurrentZ`，到站时调 `Arrive` 更新 `currentLevel`。`StepCabin` 按约1/60秒的子步积分：朝目标加速到不超过巡航速度，剩余距离不够刹车时提前减速；速度方向与目标相反时先减速过零再反向加速。速度只在 `StepCabin` 里累积，运行中改目标时速度连续、位置不跳。
-  - 这一步不管 LOD 都会执行，所以远景下电梯照样会到站。
-  - 巡航速度和加速时长用 `UForeverBuildingFrameworkComponent` 的 `cabinCruiseSpeed`/`cabinEaseSeconds`（`accel = cruiseSpeed / max(easeSeconds, 0.01)`）。
+  - `ElevatorCabin::Advance(deltaSeconds)` 在 Core 里按(高度,速度)状态积分（加速度=巡航速度/加速时间）算出当前高度和速度，到站时调 `Arrive`。短步按约1/60秒的子步积分：朝目标加速到不超过巡航速度，剩余距离不够刹车时提前减速；速度方向与目标相反时先减速过零再反向加速。运行中改目标时速度连续、位置不跳。跳时间可能一步传数小时，给保守的必已到站上界后直接落地，不逐子步空转。
+  - 每步高度变化后实时更新 `currentLevel`：取 `Building::GetLevelAtZ(currentZ)`（楼面基准高度不高于当前高度的最高层）并夹到 `[minLevel,maxLevel]`。所以上升刚过第五层楼面时就是第五层，不再等 `Arrive` 才从出发层改成目标层；下降也随高度连续更新。
+  - `WorldStep::Step` 开头调 `Map::AdvanceElevators(deltaSeconds)`，和任何 UE Actor/LOD 无关。UE 正常帧传 `DeltaTime`；跳时间传这一步的 `stepSeconds`，所以跳时间期间同样会到站；旧测试不传时默认0。`ABuildingElement::UpdateCabins` 只把权威 `currentZ` 同步到轿厢网格和触发盒。
+  - 每台电梯自己的 `ElevatorSpec::cabinCruiseSpeed`（地图单位/秒，默认0.6=6m/s）和 `cabinEaseSeconds`（默认1.5秒）通过构造函数进入 Core；建筑 mod 在 `AssignElevator` 时可指定。`UForeverBuildingFrameworkComponent` 上的同名旧 `UPROPERTY` 仅为旧蓝图默认值保留序列化布局，Core和UE都不再读取。
 - **持有关系**：轿厢归 `Building::elevatorCabins`，门口归 `Building::elevatorFronts`，两个列表下标一一对应，Building 析构时都释放。`Map::elevatorCabinsByName` 只是索引。
 - **创建入口**：`Building::BuildElevators(Map&)` 逐条调用 `Map::CreateElevatorCabin` 和 `Map::CreateElevatorFront`。新开局时由 `Map::InitBuildings` 在 `BuildDoors` 之后调用；读档时由 `MapSaveCodec` 直接按存档重建。
 
@@ -56,7 +57,8 @@
 
 ## 存档
 
-- `world.map.structures` 里每栋楼的电梯都会写：轿厢的交互名、所在楼层、当前高度、行程状态和交互选项，后面跟同一台电梯门口的交互名和选项。交互选项只在存档带脚本状态段时恢复，和门一样。
+- `world.map.structures` 里每栋楼的电梯都会写：轿厢的交互名、**实时所在层**和交互选项，后面跟同一台电梯门口的交互名和选项。`currentZ`、`moving`、`targetLevel`、`velocity` 都只是运行态，不存档；`fromZ`/`elapsed` 已删除。交互选项只在存档带脚本状态段时恢复，和门一样。
+- 读档时按存档的 `currentLevel` 用 `Building::GetFloorWorldZ` 重建高度，并停在该层：`moving=false`、`targetLevel=currentLevel`、`velocity=0`。上升刚过第五层存档，读档后就是第五层静止；不恢复旧目标或速度。
 - spec 里轿厢和门口两组脚本字段都存，读档时按 spec 重建两份 Script。
 - 轿厢 Script 的状态由 `story/script` 存，键是 `elevator_cabin:<交互名>`。
 
@@ -66,6 +68,6 @@
 - 被谁依赖：
   - `map/building`（持有）、`map/map`（创建/索引/ApplyChange、存档）；
   - `story/script`；
-  - `Forever/Element/BuildingElement`（摆放、推进行程、触发盒）；
+  - `Forever/Element/BuildingElement`（只读 `currentZ` 摆放、同步触发盒，不再推进行程）；
   - `Forever/Framework/ForeverFrameworkActor`（`RefreshInteractOptions`）；
   - `Forever/Framework/ForeverStoryFrameworkComponent`（广播和选项点击）。

@@ -110,8 +110,6 @@ public:
 	float GetFurnitureCollisionExitDistance() const { return furnitureCollisionExitDistance; }
 	// 近处LOD距离里高度差的权重(和市民/载具流式一样放大5倍)，见ABuildingElement::GetLodDistance。
 	static constexpr float kLodHeightWeight = 5.f;
-	float GetCabinCruiseSpeed() const { return cabinCruiseSpeed; }
-	float GetCabinEaseSeconds() const { return cabinEaseSeconds; }
 
 	// 全地图共享的每帧LOD操作预算：Element执行任何LOD操作前先来申请，失败就下一帧再试。
 	// 按时间算(2026-12-19，原来固定每帧1条，不看那条有多贵)：这一帧第一条一定给，之后从第一条开始算起没超过lodOpBudgetMs就继续给，
@@ -330,12 +328,9 @@ private:
 	void PrewarmMeshes();
 	bool bMeshesPrewarmed = false;
 
-	// 电梯轿厢匀速巡航速度(UE单位/秒，默认600≈6m/s)。缓入/缓出速度曲线是cruiseSpeed*smoothstep(u)，
-	// 加速度正比于cruiseSpeed/cabinEaseSeconds。
+	// 已弃用：电梯速度/缓动现在由ElevatorSpec按梯配置，这两个字段仅保留旧蓝图默认值的序列化布局，Core和UE都不再读取。
 	UPROPERTY(EditDefaultsOnly, Category = "Building")
 	float cabinCruiseSpeed = 600.f;
-
-	// 电梯轿厢两端缓入/缓出各自的时长(秒)，超过半程时间会被夹到半程(没有匀速段，不会算出负时间)。
 	UPROPERTY(EditDefaultsOnly, Category = "Building")
 	float cabinEaseSeconds = 1.5f;
 };

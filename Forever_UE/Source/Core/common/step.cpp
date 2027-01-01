@@ -83,7 +83,7 @@ void WorldStep::TickSociety(const WorldDomains& domains, bool crossedDay, Reques
 }
 
 DailyReport WorldStep::Step(const WorldDomains& domains, bool crossedDay, const WorldStepHooks& hooks, bool* economyRan,
-	DemographyReport* demographyOut) {
+	DemographyReport* demographyOut, double deltaSeconds) {
 	DailyReport report;
 	if (economyRan) *economyRan = false;
 	if (!domains.player) return report;
@@ -101,6 +101,7 @@ DailyReport WorldStep::Step(const WorldDomains& domains, bool crossedDay, const 
 	if (domains.map) {
 		ErrorScope stepScope(kErrorScopeStep, "tick.map");
 		ProfileScope profileScope(Slot(hooks, &WorldStepProfile::map));
+		domains.map->AdvanceElevators(deltaSeconds);
 		domains.map->Tick(now, crossedDay, &request);
 	}
 

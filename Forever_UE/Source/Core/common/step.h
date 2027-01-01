@@ -62,8 +62,9 @@ public:
 	// 玩家时钟(domains.player)必须已经推进到本步的时间。crossedDay=本步是否跨过0点。
 	// 返回当天的经济日报；没跑经济链(没跨天或缺域)时返回的日报是默认值，economyRan为false。
 	// demographyOut非空时拿到当天的人口推进报告(测试用；没跨天时是空的)。
+	// deltaSeconds是本步经过的时长，供Core里的电梯积分；默认0保留给只验证日结逻辑的旧测试。
 	static DailyReport Step(const WorldDomains& domains, bool crossedDay, const WorldStepHooks& hooks, bool* economyRan = nullptr,
-		DemographyReport* demographyOut = nullptr);
+		DemographyReport* demographyOut = nullptr, double deltaSeconds = 0.0);
 
 	// 单独Tick人口/社会域，跳时间排空到期计时器时反复调用。
 	static void TickPopulace(const WorldDomains& domains, bool crossedDay, RequestImplement& request, const WorldStepHooks& hooks);

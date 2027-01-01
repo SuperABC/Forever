@@ -177,50 +177,6 @@ namespace {
 		outRotation = buildingRotation + FMath::DegreesToRadians(MapGeometry::FaceYawDegrees(direction));
 	}
 
-	// 电梯轿厢单步推进：状态(z, v)，v带符号(向上为正)，目标可随时改。每个子步：
-	// 1) 速度背离目标：以加速度a减速，过零后自然反向加速；
-	// 2) 速度朝向目标且剩余距离不够以a刹停：按v²/(2*剩余)精确减速刚好停在目标(所需减速度超过1.5a说明来不及，就按a刹车冲过再折返)；
-	// 3) 否则以a加速到不超过cruiseSpeed。速度只在这里累积，所以中途改目标速度始终连续。返回是否已到站(z=targetZ、v=0)。
-	bool StepCabin(float& z, float& v, float targetZ, float cruiseSpeed, float accel, float deltaSeconds) {
-		constexpr float kArriveDistance = 0.5f;
-		int32 steps = FMath::Max(1, FMath::CeilToInt(deltaSeconds * 60.f));
-		float h = deltaSeconds / steps;
-		for (int32 i = 0; i < steps; i++) {
-			float rem = targetZ - z;
-			float d = rem >= 0.f ? 1.f : -1.f;
-			float remAbs = FMath::Abs(rem);
-			if (remAbs <= kArriveDistance && FMath::Abs(v) <= accel * h * 3.f) {
-				z = targetZ;
-				v = 0.f;
-				return true;
-			}
-
-			float toward = v * d;
-			if (toward < 0.f) {
-				v += d * accel * h;
-			}
-			else if (remAbs <= toward * toward / (2.f * accel)) {
-				float need = toward * toward / (2.f * FMath::Max(remAbs, KINDA_SMALL_NUMBER));
-				float decel = need <= accel * 1.5f ? need : accel;
-				float newToward = toward - decel * h;
-				v = d * FMath::Max(newToward, 0.f);
-			}
-			else {
-				v = d * FMath::Min(toward + accel * h, cruiseSpeed);
-			}
-
-			float prevRem = rem;
-			z += v * h;
-			// 一步里正好穿过目标且速度已经很小：直接吸附到站，避免在目标两侧抖。
-			if ((targetZ - z) * prevRem <= 0.f && FMath::Abs(v) <= accel * h * 3.f) {
-				z = targetZ;
-				v = 0.f;
-				return true;
-			}
-		}
-		return false;
-	}
-
 	// 电梯门口触发盒的深度(地图单位)：从井道开口平面往外2米。
 	constexpr float kElevatorFrontDepth = 0.2f;
 	// 电梯门口触发盒的宽(相对开口宽)比例，居中缩。
@@ -1576,24 +1532,8 @@ void ABuildingElement::Tick(float DeltaTime) {
 }
 
 void ABuildingElement::UpdateCabins(float deltaSeconds) {
-	// Core的ElevatorCabin记录当前高度/速度/目标楼层，这里每帧用StepCabin积分并写回，到站时把currentLevel
-	// 更新成目标楼层。高度在Core里是地图单位，这里换算成UE单位积分再换回去。
-	for (ElevatorCabin* cabin : building->GetElevatorCabins()) {
-		if (!cabin || !cabin->IsMoving()) continue;
-		cabin->Advance(deltaSeconds);
-		float targetZ = building->GetFloorWorldZ(cabin->GetTargetLevel());
-		float cruise = framework->GetCabinCruiseSpeed();
-		float accel = cruise / FMath::Max(framework->GetCabinEaseSeconds(), 0.01f);
-		float worldZ = cabin->GetCurrentZ() * BUILDING_WORLD_SCALE;
-		float worldV = cabin->GetVelocity() * BUILDING_WORLD_SCALE;
-		bool arrived = cruise <= 0.f || StepCabin(worldZ, worldV, targetZ * BUILDING_WORLD_SCALE, cruise, accel, deltaSeconds);
-		if (arrived) cabin->Arrive(targetZ);
-		else {
-			cabin->SetCurrentZ(worldZ / BUILDING_WORLD_SCALE);
-			cabin->SetVelocity(worldV / BUILDING_WORLD_SCALE);
-		}
-	}
-
+	// 行程已经在Core的WorldStep里推进完；这里只把权威的currentZ同步到轿厢网格和跟随的触发盒。
+	(void)deltaSeconds;
 	if (currentLod != ELod::Near) return;
 	for (FElevatorCabin& cabin : cabins) {
 		if (!cabin.cabin || !cabin.comp) continue;

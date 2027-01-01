@@ -255,7 +255,7 @@ protected:
 
 	// 一帧里推进各Core域一次(Tick和跳时间共用)：走Core的WorldStep::Step，顺序见Core/common/step.md。
 	// 时钟(player)和天气已经由调用方推进好。
-	void StepWorld(bool crossedDay);
+	void StepWorld(bool crossedDay, double deltaSeconds = 0.0);
 	void TickPopulaceDomain(bool crossedDay, RequestImplement& requestImplement);
 	void TickSocietyDomain(bool crossedDay, RequestImplement& requestImplement);
 	// 把UE层特有的部分(应用Change、离城/迁入的Actor处理、公交停站事件)交给Core共用的WorldStep。

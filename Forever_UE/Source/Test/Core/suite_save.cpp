@@ -262,16 +262,47 @@ namespace {
 			if (!entry.second->GetElevatorFronts().empty()) { touched = entry.second->GetElevatorFronts()[0]; break; }
 		}
 		if (!touched) { run.Note("no elevators in this seed's world, elevator round trip not exercised"); return; }
+		// 让一台电梯升到两层之间再存档：存档只带所在层；读档应落在该层楼面并静止，不恢复速度或目标。
+		ElevatorCabin* movingCabin = nullptr;
+		int originalLevel = 0, midLevel = 0;
+		float originalZ = 0.f;
+		for (const auto& entry : world.map->GetBuildings()) {
+			for (ElevatorCabin* cabin : entry.second->GetElevatorCabins()) {
+				if (cabin && cabin->GetMaxLevel() - cabin->GetMinLevel() >= 2) {
+					movingCabin = cabin;
+					break;
+				}
+			}
+			if (movingCabin) break;
+		}
+		if (movingCabin) {
+			originalLevel = movingCabin->GetCurrentLevel();
+			originalZ = movingCabin->GetCurrentZ();
+			movingCabin->Launch(movingCabin->GetMinLevel());
+			for (int i = 0; i < 100000 && movingCabin->IsMoving(); i++) movingCabin->Advance(1.0 / 60.0);
+			movingCabin->Launch(movingCabin->GetMaxLevel());
+			for (int i = 0; i < 100000 && movingCabin->IsMoving(); i++) {
+				movingCabin->Advance(1.0 / 60.0);
+				midLevel = movingCabin->GetCurrentLevel();
+				if (movingCabin->GetMaxLevel() - movingCabin->GetMinLevel() >= 2 && midLevel > movingCabin->GetMinLevel() && midLevel < movingCabin->GetMaxLevel()) break;
+			}
+		}
 		const string marker = "coretest_front_option";
 		touched->AddOption(marker);
 		SaveArchive archive;
 		MapSaveCodec::Save(*world.map, archive);
 		touched->RemoveOption(marker);
+		if (movingCabin) {
+			movingCabin->Launch(originalLevel);
+			movingCabin->Advance(3600.0);
+			movingCabin->Arrive(originalZ);
+		}
 		string error;
 		Map* loaded = MapSaveCodec::Load(archive, error);
 		run.Check(loaded != nullptr, "map loads back for the elevator check", error);
 		if (!loaded) return;
 		size_t elevators = 0, mismatched = 0;
+		size_t movingChecked = 0, movingMismatched = 0;
 		for (const auto& entry : world.map->GetBuildings()) {
 			auto other = loaded->GetBuildings().find(entry.first);
 			if (other == loaded->GetBuildings().end()) continue;
@@ -289,11 +320,26 @@ namespace {
 					cb[k]->GetFront() == fb[k] && fb[k]->GetCabin() == cb[k] &&
 					loaded->FindElevatorCabinByName(cb[k]->GetInteractName()) == cb[k] &&
 					loaded->FindElevatorFrontByName(fb[k]->GetInteractName()) == fb[k];
+				if (ca[k] == movingCabin) {
+					movingChecked++;
+					const float floorZ = other->second->GetFloorWorldZ(midLevel);
+					const bool stationaryAtFloor = cb[k]->GetCurrentLevel() == midLevel && !cb[k]->IsMoving() &&
+						cb[k]->GetTargetLevel() == midLevel && cb[k]->GetVelocity() == 0.f &&
+						fabsf(cb[k]->GetCurrentZ() - floorZ) < 1e-4f;
+					if (!stationaryAtFloor) movingMismatched++;
+				}
 				if (!same) mismatched++;
 			}
 		}
 		run.Metric("elevators saved", static_cast<double>(elevators), "");
 		run.Check(mismatched == 0, "elevator cabins and fronts (names, options, pairing) survive the save round trip", to_string(mismatched) + " differ");
+		if (movingCabin) {
+			run.Check(movingChecked == 1 && movingMismatched == 0 && midLevel > movingCabin->GetMinLevel() && midLevel < movingCabin->GetMaxLevel(),
+				"mid-trip save keeps only the real-time floor: load is stationary on that floor, not the old target/height");
+		}
+		else {
+			run.Note("no elevator spanning three or more floors, mid-trip save check not exercised");
+		}
 		delete loaded;
 	}
 

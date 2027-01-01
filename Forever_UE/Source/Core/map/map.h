@@ -531,6 +531,8 @@ public:
 
 	// Map域没有每帧逻辑，只推进行人路线缓存用的游戏时钟并每小时清理超时条目，见map.md"行人路线缓存"。
 	void Tick(const Time& currentTime, bool crossedDay, RequestHandle* request);
+	// Core每步推进全部建筑的电梯行程(和UE Actor无关；跳时间传这一步跳过的游戏时长)，见cabin.md。
+	void AdvanceElevators(double deltaSeconds);
 
 	// 处理门/电梯/资产选项/record_object相关的Change，返回是否认识该类型，详见map.md"ApplyChange"
 	bool ApplyChange(const Change* change, const ScriptContext& context);

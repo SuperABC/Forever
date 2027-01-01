@@ -227,7 +227,6 @@
 
 ### 跨层
 
-- [ ] **电梯状态在 Core、推进在 UE 的建筑 Actor 里**：没有 Actor 的楼、CoreTest、跳时间时电梯永远在运行中；速度是 UE 框架组件的默认值，建筑 mod 给不了；`fromZ/elapsed/Advance` 没有读者却进存档。积分挪进 Core（`Forever/Element/BuildingElement.cpp:1570`、`Core/map/cabin.h:42`）。
 - [ ] **成年年龄 18 在七八处各写一份**，其中一处是可调政策，政策一调各处就对不上（`Core/polit/policy.h:25`、`populace/household.cpp:41`、`society/society.cpp:32`、`populace/demography.h:18`、`traffic/traffic.cpp:33`、`map/map.cpp:1964`、脚本）。
 
 ### Dependence

@@ -87,10 +87,11 @@ void BuildingMod::AssignAsset(int level, int slot, const BuildingAssetSpec& spec
 
 void BuildingMod::AssignElevator(int shaftIndex, int minFloor, int maxFloor, string cabinMeshPath,
 	string cabinScriptModName, vector<string> cabinMilestoneNames,
-	string frontScriptModName, vector<string> frontMilestoneNames) {
+	string frontScriptModName, vector<string> frontMilestoneNames,
+	float cabinCruiseSpeed, float cabinEaseSeconds) {
 	elevators.push_back(ElevatorSpec{ shaftIndex, minFloor, maxFloor, std::move(cabinMeshPath),
 		std::move(cabinScriptModName), std::move(cabinMilestoneNames),
-		std::move(frontScriptModName), std::move(frontMilestoneNames) });
+		std::move(frontScriptModName), std::move(frontMilestoneNames), cabinCruiseSpeed, cabinEaseSeconds });
 }
 
 void BuildingMod::AddTreeSingle(const PointParams& position, float scale, const string& assetPath, const string& animPath) {

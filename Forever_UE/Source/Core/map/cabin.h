@@ -8,7 +8,7 @@
 
 class ScriptFactory;
 
-// 一台电梯的轿厢，状态全在Core、UE层只负责摆放和推进行程。和门口(ElevatorFront，front.h)是对称的两个实体，
+// 一台电梯的轿厢，状态和行程积分全在Core、UE层只负责摆放。和门口(ElevatorFront，front.h)是对称的两个实体，
 // 各挂一份Script、各管一张选项表。楼层用人类直觉层号(0=1楼，负数=地下)，详见cabin.md
 class ElevatorCabin {
 	// 存档：MapSaveCodec直接读写私有字段(map.md)。
@@ -21,6 +21,7 @@ public:
 	// @initialZ: 初始楼层(currentLevel)的楼层基准高度
 	ElevatorCabin(Building* building, int specIndex, const std::string& interactName, int shaftIndex,
 		int minLevel, int maxLevel, int initialLevel, float initialZ,
+		float inCruiseSpeed, float inEaseSeconds,
 		const std::string& scriptModName, const std::vector<std::string>& milestoneNames, ScriptFactory* scriptFactory);
 	~ElevatorCabin(); // delete script
 
@@ -35,26 +36,24 @@ public:
 	ElevatorFront* GetFront() const { return front; }
 	void SetFront(ElevatorFront* front);
 
-	// 停着时所在的楼层；运行中是出发前所在的楼层(到站时才更新成targetLevel)。
+	// 当前所在层：停着时就是停靠层；运行中随高度经过各层楼面实时更新(取楼面基准高度不高于currentZ的最高层，夹到本电梯范围)。
 	int GetCurrentLevel() const { return currentLevel; }
 	bool IsMoving() const { return moving; }
 	int GetTargetLevel() const { return targetLevel; }
-	float GetFromZ() const { return fromZ; }
-	float GetElapsed() const { return elapsed; }
-	// 轿厢当前高度——停着时是currentLevel的楼层基准高度，运行中由UE层每帧写回(SetCurrentZ)。
+	// 轿厢当前高度(地图单位)：停着时是currentLevel的楼层基准高度，运行中是Core积分出的连续位置；UE只读来摆表现。
 	float GetCurrentZ() const { return currentZ; }
 
 	// 让电梯前往level(夹到[min,max])。运行中再次Launch=改目标，当前高度和速度都保留(同向继续、反向先减速再反转)；已经停在这一层
 	// 时什么都不做。
 	void Launch(int level);
 
-	// UE层推进行程用：累加本次行程时间、写回当前高度、到站。
-	void Advance(float deltaSeconds) { elapsed += deltaSeconds; }
-	void SetCurrentZ(float z) { currentZ = z; }
-	// 当前竖直速度(地图单位/秒，向上为正)，运行中由UE层每帧写回；中途改目标(Launch)时保留，保证速度连续。
-	// 不存档：读档后从静止重新起步。
+	// Core推进行程：按speed/ease积分当前高度与速度，随高度实时更新currentLevel，到站收尾。
+	// 正常帧传帧时长，跳时间传这一步跳过的游戏时长；不依赖任何UE Actor。
+	void Advance(double deltaSeconds);
+	// 当前竖直速度(地图单位/秒，向上为正)，运行中由Core积分；中途改目标时保留，保证速度连续。不存档。
 	float GetVelocity() const { return velocity; }
-	void SetVelocity(float v) { velocity = v; }
+	float GetCruiseSpeed() const { return cruiseSpeed; }
+	float GetEaseSeconds() const { return easeSeconds; }
 	void Arrive(float targetZ);
 
 	Script* GetScript() const { return script; }
@@ -74,10 +73,12 @@ private:
 	int currentLevel = 0;
 	float currentZ = 0.f;
 	bool moving = false;
-	float fromZ = 0.f;
 	int targetLevel = 0;
-	float elapsed = 0.f;
 	float velocity = 0.f;
+	float cruiseSpeed = 0.6f;
+	float easeSeconds = 1.5f;
+
+	void UpdateLevelFromPosition();
 
 	Script* script = nullptr;
 	std::vector<std::string> options;

@@ -957,6 +957,7 @@ namespace {
 		TestRun& run = TestRun::Get();
 		size_t elevators = 0, badPairs = 0, badLevels = 0;
 		ElevatorCabin* sample = nullptr;
+		ElevatorCabin* motionSample = nullptr;
 		for (const auto& [name, building] : world.map->GetBuildings()) {
 			const vector<ElevatorCabin*>& cabins = building->GetElevatorCabins();
 			const vector<ElevatorFront*>& fronts = building->GetElevatorFronts();
@@ -974,6 +975,7 @@ namespace {
 					badPairs++;
 				}
 				if (!sample && cabin && cabin->GetMaxLevel() > cabin->GetMinLevel()) sample = cabin;
+				if (!motionSample && cabin && cabin->GetMaxLevel() - cabin->GetMinLevel() >= 2) motionSample = cabin;
 			}
 			if (!cabins.empty()) {
 				const int lowest = -building->GetBasementCount();
@@ -1011,6 +1013,48 @@ namespace {
 		run.Check(sample->GetTargetLevel() == clamp(-1, sample->GetMinLevel(), sample->GetMaxLevel()),
 			"launch_elevator without floor still parses the command text (B1 = level -1, clamped)");
 		restore();
+
+		if (motionSample) {
+			Building* building = motionSample->GetBuilding();
+			const int low = motionSample->GetMinLevel(), high = motionSample->GetMaxLevel();
+			const int savedLevel = motionSample->GetCurrentLevel();
+			const float savedZ = motionSample->GetCurrentZ();
+			motionSample->Launch(low);
+			for (int i = 0; i < 100000 && motionSample->IsMoving(); i++) motionSample->Advance(1.0 / 60.0);
+			run.Check(!motionSample->IsMoving() && motionSample->GetCurrentLevel() == low,
+				"Core elevator advances and arrives without a UE Actor");
+			motionSample->Launch(high);
+			bool passedIntermediate = false, levelMatchesZ = false;
+			for (int i = 0; i < 100000 && motionSample->IsMoving(); i++) {
+				motionSample->Advance(1.0 / 60.0);
+				const int level = motionSample->GetCurrentLevel();
+				if (motionSample->IsMoving() && level > low && level < high) {
+					passedIntermediate = true;
+					levelMatchesZ = clamp(building->GetLevelAtZ(motionSample->GetCurrentZ()), low, high) == level;
+					break;
+				}
+			}
+			run.Check(passedIntermediate && levelMatchesZ,
+				"Core elevator updates its current floor as soon as the car passes an intermediate floor");
+			motionSample->Advance(3600.0);
+			run.Check(!motionSample->IsMoving() && motionSample->GetCurrentLevel() == high &&
+				fabsf(motionSample->GetCurrentZ() - building->GetFloorWorldZ(high)) < 1e-4f && motionSample->GetVelocity() == 0.f,
+				"a long Core time step settles the elevator at its target instead of looping per 1/60 second");
+			motionSample->Launch(low);
+			motionSample->Advance(1.0 / 60.0);
+			run.Check(motionSample->IsMoving() && motionSample->GetCurrentLevel() < high &&
+				motionSample->GetCurrentLevel() == clamp(building->GetLevelAtZ(motionSample->GetCurrentZ()), low, high),
+				"descending elevator also tracks the floor it is in");
+			motionSample->Advance(3600.0);
+			run.Check(!motionSample->IsMoving() && motionSample->GetCurrentLevel() == low,
+				"descending Core elevator arrives at its target");
+			motionSample->Launch(savedLevel);
+			motionSample->Advance(3600.0);
+			motionSample->Arrive(savedZ);
+		}
+		else {
+			run.Note("no elevator spanning three or more floors, Core motion checks not exercised");
+		}
 	}
 }
 

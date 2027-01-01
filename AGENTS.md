@@ -19,6 +19,7 @@
 - **权重上限**：mod 自定义的抽签权重一律在 [0,1]；ModTest 越界判失败，运行时 Core 对越界、负数和 NaN 夹紧并告警，不许用大权重抬高出现率。
 - **资产路径**：自由摆放统一用 `assetPath`+`animPath`，可放静态/骨骼网格和普通 Actor；门、灯、载具等指定了父类的类路径必须继承该父类，只要求普通 Actor 的特效类等除外；重复铺和拉伸只收静态网格，线路车车身字段例外地也可用骨骼网格。加载走 `UModAssetSubsystem`，摆放走 `ModProp`，建筑外的骨骼网格/Actor 走 `UForeverPropFrameworkComponent`；填错只告警并跳过或占位。
 - **几何与单位单一来源**：分节数、墙面/门窗解码、朝向、园区边段定位、地图单位、墙厚/墙内缩、板厚等纯规则和常量放 `Dependence/map/geometry.h` 的 `MapGeometry`，Core、Forever、Basic 共用，UE 不另写一套；房间家具必须在 `FitRoomOpenings` 后读最终洞口。渲染宿主才能决定的数由 C++ 写材质参数：波纹注入上限 `kStampMax`→`M_WaterRippleStamp.MaxHeight`，天气锚点周期 `kWeatherAnchorPeriod`→`MPC_Weather.WeatherAnchorPeriod`；天空拍摄方向是多材质共用的坐标约定，不是数值参数。改 Dependence 头同次升 `FOREVER_DEPENDENCE_VERSION` 并重编全部 mod。
+- **电梯归 Core**：`ElevatorCabin` 自己积分行程并由 `WorldStep::Step(deltaSeconds)`→`Map::AdvanceElevators` 推进（正常帧传 `DeltaTime`，跳时间传 `stepSeconds`），UE 的 `ABuildingElement` 只按 `currentZ` 摆表现。`currentLevel` 是随高度实时更新的所在层，不是出发层/目标层；速度、缓动在 `ElevatorSpec` 每梯配置。存档只存 `currentLevel`（和名字/选项等资料），不存高度/速度/目标/是否在动；读档落在该层楼面并静止。
 - **Mod DLL 生命周期**：mod 只在开局到一局结束时留在进程：开局 `Registry::RefreshMods()` 加载注册，各域和 Script 缓存销毁后 EndPlay 调 `Registry::UnloadMods()`。菜单中无常驻 mod DLL，可随意增删替换，下局重新加载。
 - **卸载后的指针**：DLL 卸载后，其代码、vtable、静态数据、返回的字符串引用和函数指针都失效。跨关卡 Subsystem、static、菜单 Widget、跨关 UObject 只能存拷贝值；mod 返回的字符串当场拷贝。`UModAssetSubsystem` 加载的 `FModAsset` 也只属于当前世界，不得存进 GameInstance 或 static。
 - **显式收尾**：经 Factory 创建、由 UE 对象持有的东西必须在 EndPlay 卸载前显式销毁，不能等晚于 EndPlay 的 Actor/Widget 析构（如 `UPuzzleWidget::AbortPuzzle()`、`UPhoneWidget::Shutdown()`）；读 Core/调 mod 的后台任务（寻路、地形网格等）也要先等完。EndPlay 后的裸 Core 指针全部悬空。
@@ -42,6 +43,7 @@
 - **脚本写变量**：只能写 `self.user.xxx` 和全局变量，`self.name`、`address`、`task` 等程序维护字段只读，写别的会告警忽略；所有写变量的 Change 统一过 `FindWritableVariable`。蓝图 `SetLocalXxx` 只写 `$$local` 且不能叫 `name`（被 `actor_event` 事件名占用）；C++ `Script::SetValue` 不受限。
 - **Change 分派**：封闭词表，按 `ChangeKind` 用 `switch`/`ChangeCast`，不用 `dynamic_cast`、visitor 或分发表；枚举数值不稳定，持久化只用类型名。新增普通 Change 要加 `FOREVER_CHANGE_LIST`、写类及 `ParseJson`，并在 `Change::ParseJson` 和 `ScriptRuntime::ApplyChangeUnguarded`（或对应域的 `ApplyChange`）加 case；只有 `for_range`/`request_get`/`request_post` 仍在 `Script::BuildChanges` 特判，需要 UE 表现再加 host 分支。
 - **测试原则**：CoreTest/ModTest/UE 的断言只测通用行为或契约，不针对某个成品 mod 的专有数值；假 mod、夹具和基础设施白名单可特定，一次性验证脚本用完删除，不留进 `Source/Test`。
+- **提交**：只有用户明确说“提交”/“commit”时才允许创建 commit；未明确要求就只改文件并汇报。提交信息由助手按实际改动写清楚，作者和提交者只写用户（沿用 Git 配置的姓名和邮箱），不添加共同作者等尾注；用户没明确要求就不 push。
 - **行为不变的重构**：测试全绿还不够，要用相同 config、档位和种子比较前后的每月经济报表、逐日摘要及政治完整报告（含 notes，不只 metrics）；只比通过数或 `polit.*` 指标发现不了内容回归。
 - **性能口径**：默认按 Epic 验收，其他画质单列；测量要独占环境、同城市同分辨率同一时刻对照，不能并行读盘或跑其他 CPU/GPU 工作，也不能用开局空闲值当持续负载基线。
 - **手机操作**：新增 puzzle/app 必须只用鼠标或触摸就能完成键盘能做的全部操作（手机无键盘）；已有 `puzzle_chase` 是必须键盘的既定例外。

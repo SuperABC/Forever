@@ -183,8 +183,8 @@ Core在清醒度掉到0时自己构造一条`hour=16`的发给UE(`Core/common/st
 - `remove_timer`(name)。
 - `launch_elevator`(building, elevator, command, floor)：`elevator`是电梯轿厢或门口的交互名(`$$self.name`，门口名按它关联的轿厢发车)，
   `building`只用于日志。`floor`可选，是层号表达式(0=1楼，负数=地下)，给了就直接按它发车；没给才把`command`解析成层号
-  （`ParseElevatorCommand`，如"前往3层"/"前往B1层"）。两者至少给一个。`Map::ApplyChange`调`ElevatorCabin::Launch`，实际移动由UE层
-  `ABuildingElement::Tick`推进。
+  （`ParseElevatorCommand`，如"前往3层"/"前往B1层"）。两者至少给一个。`Map::ApplyChange`调`ElevatorCabin::Launch`，之后由Core的
+  `WorldStep::Step`→`Map::AdvanceElevators`推进，不依赖UE楼的Tick；每台梯的速度/缓动参数见`ElevatorSpec`。
 
 ## 其它
 

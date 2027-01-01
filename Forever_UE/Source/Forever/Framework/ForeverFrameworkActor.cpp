@@ -1465,7 +1465,7 @@ void AForeverFrameworkActor::Tick(float DeltaTime)
 	bool crossedDay = (bIsFirstTick && !FetchActiveLoad()) || player->CrossDay();
 	bIsFirstTick = false;
 
-	StepWorld(crossedDay);
+	StepWorld(crossedDay, DeltaTime);
 	// 这一帧新建的脚本(迁入/出生的市民、扩招的岗位、新分配的载具……)补发game_start。
 	if (storyFramework) storyFramework->StartPendingScripts();
 
@@ -1621,7 +1621,7 @@ void AForeverFrameworkActor::TickSocietyDomain(bool crossedDay, RequestImplement
 	WorldStep::TickSociety(MakeWorldDomains(), crossedDay, requestImplement, MakeStepHooks());
 }
 
-void AForeverFrameworkActor::StepWorld(bool crossedDay)
+void AForeverFrameworkActor::StepWorld(bool crossedDay, double deltaSeconds)
 {
 	// 各Core域按固定顺序推进一步(Player已经推进了全局时钟)：和自动化测试共用同一份实现，见Core/common/step.md。
 	bool economyRan = false;
@@ -1633,7 +1633,7 @@ void AForeverFrameworkActor::StepWorld(bool crossedDay)
 		if (onImmigrated) onImmigrated(immigrant);
 	};
 	DemographyReport demography;
-	const DailyReport economyReport = WorldStep::Step(MakeWorldDomains(), crossedDay, hooks, &economyRan, &demography);
+	const DailyReport economyReport = WorldStep::Step(MakeWorldDomains(), crossedDay, hooks, &economyRan, &demography, deltaSeconds);
 	if (!economyRan) return;
 	// 人口变化的每日汇总(逐人明细在MakeStepHooks的回调里)。
 	UE_LOG(LogTemp, Log, TEXT("人口（日汇总）：出生 %d，自然死亡 %d，结婚 %d 对，搬家 %d 人次，迁入 %d，离城 %d"),
@@ -1727,7 +1727,7 @@ void AForeverFrameworkActor::RunTimeSkipBudget()
 		}
 
 		double phaseBegin = FPlatformTime::Seconds();
-		StepWorld(crossedDay);
+		StepWorld(crossedDay, stepSeconds);
 		// 这一步新建的脚本补发game_start(跳时间期间也要，否则新岗位的上下班计时器要等跳完才建)。
 		if (storyFramework) storyFramework->StartPendingScripts();
 		double phaseEnd = FPlatformTime::Seconds();

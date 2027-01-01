@@ -59,6 +59,9 @@ struct ElevatorSpec {
 	// 门口的Script：frontMilestoneNames非空才创建,见Core/map/front.md。
 	std::string frontScriptModName;
 	std::vector<std::string> frontMilestoneNames;
+	// 电梯运动参数：巡航速度(地图单位/秒，0.6=6米/秒)和两端缓入/缓出各自的时间(秒)。
+	float cabinCruiseSpeed = 0.6f;
+	float cabinEaseSeconds = 1.5f;
 };
 
 // 把layout里第parkingIndex个停车位矩形沿垂直朝向方向按spacing(地图单位)切成若干车位,
@@ -186,7 +189,8 @@ public:
 	// cabin*/front*分别是轿厢/门口自己的Script，milestoneNames留空就不建那一份Script。
 	void AssignElevator(int shaftIndex, int minFloor, int maxFloor, std::string cabinMeshPath = "",
 		std::string cabinScriptModName = "", std::vector<std::string> cabinMilestoneNames = {},
-		std::string frontScriptModName = "", std::vector<std::string> frontMilestoneNames = {});
+		std::string frontScriptModName = "", std::vector<std::string> frontMilestoneNames = {},
+		float cabinCruiseSpeed = 0.6f, float cabinEaseSeconds = 1.5f);
 
 	// 子类还必须实现一组static方法(基类不声明),通过RegisterBuilding注册,见building_mod.md。
 

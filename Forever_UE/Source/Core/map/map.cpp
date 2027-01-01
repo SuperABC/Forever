@@ -4621,11 +4621,22 @@ ElevatorCabin* Map::CreateElevatorCabin(Building* building, int specIndex, int n
 	string interactName = building->GetName() + " 电梯" + to_string(number) + "轿厢";
 	int initialLevel = std::clamp(0, spec.minFloor, spec.maxFloor);
 	auto owned = make_unique<ElevatorCabin>(building, specIndex, interactName, spec.shaftIndex, spec.minFloor, spec.maxFloor,
-		initialLevel, building->GetFloorWorldZ(initialLevel), spec.cabinScriptModName, spec.cabinMilestoneNames, &scriptFactory);
+		initialLevel, building->GetFloorWorldZ(initialLevel), spec.cabinCruiseSpeed, spec.cabinEaseSeconds,
+		spec.cabinScriptModName, spec.cabinMilestoneNames, &scriptFactory);
 	ElevatorCabin* cabin = owned.get();
 	elevatorCabinsByName[interactName] = cabin;
 	owned.release();
 	return cabin;
+}
+
+void Map::AdvanceElevators(double deltaSeconds) {
+	if (!(deltaSeconds > 0.0)) return;
+	for (const auto& [name, building] : buildings) {
+		if (!building) continue;
+		for (ElevatorCabin* cabin : building->GetElevatorCabins()) {
+			if (cabin) cabin->Advance(deltaSeconds);
+		}
+	}
 }
 
 ElevatorFront* Map::CreateElevatorFront(Building* building, int specIndex, int number, const ElevatorSpec& spec) {
@@ -4861,8 +4872,8 @@ bool Map::ApplyChange(const Change* change, const ScriptContext& context) {
 	case ChangeKind::LaunchElevator: {
 		auto* launch = static_cast<const LaunchElevatorChange*>(change);
 		// elevator是轿厢或门口的交互名(脚本里的$$self.name)，门口按它关联的轿厢发车；building只用于日志。
-		// floor非空时直接按它的层号发车，否则command解析成层号，见ParseElevatorCommand。真正的移动由UE层
-		// ABuildingElement::Tick按ElevatorCabin的行程状态推进。
+		// floor非空时直接按它的层号发车，否则command解析成层号，见ParseElevatorCommand。Launch只记目标，
+		// 行程由WorldStep::Step→Map::AdvanceElevators在Core里推进。
 		string elevator = ToString(EvaluateExpression(launch->GetElevator(), context));
 		ElevatorCabin* cabin = FindElevatorCabinByName(elevator);
 		if (!cabin) {
@@ -6296,7 +6307,8 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 		}
 		w.U8(building->stated ? 1 : 0);
 
-		// 电梯：轿厢的所在楼层和行程状态、交互选项，再跟同一台电梯门口的交互名和选项(两个列表下标一一对应)。
+		// 电梯：轿厢的当前所在层和交互选项，再跟同一台电梯门口的交互名和选项(两个列表下标一一对应)。
+		// 只存档离散所在层，不存高度、目标、速度或是否在动；读档后停在存档时的楼层。
 		// Script的状态由script_save存(键elevator_cabin:<交互名>/elevator_front:<交互名>)。
 		w.U32(static_cast<uint32_t>(building->elevatorCabins.size()));
 		for (size_t k = 0; k < building->elevatorCabins.size(); k++) {
@@ -6305,11 +6317,6 @@ void MapSaveCodec::WriteStructures(const Map& map, const SaveTables& t, ByteWrit
 			w.I32(cabin->specIndex);
 			w.Str(cabin->interactName);
 			w.I32(cabin->currentLevel);
-			w.F32(cabin->currentZ);
-			w.U8(cabin->moving ? 1 : 0);
-			w.F32(cabin->fromZ);
-			w.I32(cabin->targetLevel);
-			w.F32(cabin->elapsed);
 			WriteStrings(cabin->options, w);
 			w.Str(front->interactName);
 			WriteStrings(front->options, w);
@@ -6646,27 +6653,21 @@ bool MapSaveCodec::ReadStructures(Map& map, LoadTables& t, ByteReader& r, string
 			int specIndex = r.I32();
 			string interactName = r.Str();
 			int currentLevel = r.I32();
-			float currentZ = r.F32();
-			bool moving = r.U8() != 0;
-			float fromZ = r.F32();
-			int targetLevel = r.I32();
-			float elapsed = r.F32();
 			vector<string> options = ReadStrings(r);
 			string frontName = r.Str();
 			vector<string> frontOptions = ReadStrings(r);
 			if (specIndex < 0 || specIndex >= static_cast<int>(building->elevators.size())) continue;
 			// 构造函数会按spec创建轿厢/门口的Script(和新开局一样，脚本状态由script_save恢复)。
 			const ElevatorSpec& spec = building->elevators[specIndex];
+			currentLevel = clamp(currentLevel, spec.minFloor, spec.maxFloor);
+			const float currentZ = building->GetFloorWorldZ(currentLevel);
 			ElevatorCabin* cabin = new ElevatorCabin(building, specIndex, interactName, spec.shaftIndex, spec.minFloor, spec.maxFloor,
-				currentLevel, currentZ, spec.cabinScriptModName, spec.cabinMilestoneNames, &map.scriptFactory);
+				currentLevel, currentZ, spec.cabinCruiseSpeed, spec.cabinEaseSeconds,
+				spec.cabinScriptModName, spec.cabinMilestoneNames, &map.scriptFactory);
 			ElevatorFront* front = new ElevatorFront(building, specIndex, frontName, spec.minFloor, spec.maxFloor,
 				spec.frontScriptModName, spec.frontMilestoneNames, &map.scriptFactory);
 			cabin->SetFront(front);
 			front->SetCabin(cabin);
-			cabin->moving = moving;
-			cabin->fromZ = fromZ;
-			cabin->targetLevel = targetLevel;
-			cabin->elapsed = elapsed;
 			// options同门：读档跳过game_start广播，选项按存档恢复。
 			cabin->options = options;
 			front->options = frontOptions;
