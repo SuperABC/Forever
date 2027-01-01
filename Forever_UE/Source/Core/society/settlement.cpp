@@ -35,7 +35,7 @@ void Settlement::InitFunds(Society& society, const vector<Citizen*>& citizens, c
 	for (Citizen* citizen : citizens) {
 		if (!citizen) continue;
 		// 未成年人没有花钱的地方(吃饭、服务、房租都由户里的成年人付)，开局不分钱；成年搬出时由家里的成年人给一笔，见populace/demography.md。
-		if (citizen->GetAge(now) < society.GetPolicy().adultAge) continue;
+	if (citizen->GetAge(now) < kAdultAge) continue;
 		float funds = max(0.f, GetRandomNormal(kCitizenFundsMean, kCitizenFundsStddev));
 		ledger.Transfer(Holder::Outside(), Holder::Of(citizen), static_cast<int64_t>(llround(funds)), Flow::INJECTION);
 	}

@@ -10,7 +10,7 @@
 - 不参与模拟的市民（`Citizen::IsInSimulation()` 为假，`spawn_npc` 没写 `simulation`）不会自然死亡、不怀孕、不进配对名单、满 18 岁不自动搬出，只由脚本安排。
 - `controlled` 是玩家所扮演的市民（`WorldStepHooks::protectedCitizen`，开车/坐公交时也算）：他不会自然死亡、不配对、不搬家；他怀孕/生孩子照常。
 - 外层是 `CORE_RANDOM_SCOPE("core.populace")`，按 `Populace::GetCitizens()` 下标顺序遍历，同一种子结果逐字节可复现（CoreTest `demography` 套件比对事件日志）。当天新出生的孩子不参与后面的步骤。
-- `DemographyConfig` 里是概率和天数（默认值就是游戏用的数，先写死在代码里，不进 Config）；测试把某一项拉到 1、其余置 0 来确定性地覆盖每个分支。
+- `DemographyConfig` 里是概率和天数（默认值就是游戏用的数，先写死在代码里，不进 Config）；测试把某一项拉到 1、其余置 0 来确定性地覆盖每个分支。成年年龄不在配置里，和所有Core成年判断一样统一读 `populace/citizen.h` 的 `kAdultAge`。
 
 ## 每天的顺序
 

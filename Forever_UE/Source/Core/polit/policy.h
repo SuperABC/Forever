@@ -6,7 +6,7 @@
 
 
 // 政府财政参数：补助额（分/天）和各税种税率（百分比）。政策值是状态：由政治域(Polit)持有，党派选举后调整，随polit段存档
-// (见polit.md)；没有启用任何党派时就一直是下面的默认值。年龄分界、金融参数目前不可调。
+// (见polit.md)；没有启用任何党派时就一直是下面的默认值。退休年龄、金融参数目前不可调；成年年龄是固定规则，见populace/citizen.h。
 struct GovernmentPolicy {
 	int64_t pension = 10000;          // 养老金 100元/天(2026-12-12从50元调高)
 	int64_t unemploymentBenefit = 8000; // 失业补助 80元/天(2026-12-12从50元调高)
@@ -22,7 +22,6 @@ struct GovernmentPolicy {
 	double immigrationTargetRatio = 1.5;
 
 	int retirementAge = 60;           // 年满此年龄领养老金；18岁到此年龄之间没有工作的领失业补助
-	int adultAge = 18;                // 低于此年龄是未成年，领未成年补助
 
 	// 金融参数，见treasury.md/market.md/investor.md。利率单位是基点(1bp=0.01%)，年化。
 	int depositRateBp = 300;          // 存款年利率3%，每月结息

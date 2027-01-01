@@ -306,7 +306,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 	for (size_t i = 0; i < count; i++) {
 		Citizen* citizen = citizens[i];
 		if (!citizen || !citizen->IsActive() || !citizen->IsInSimulation() || citizen == controlled) continue;
-		if (citizen->HasLivingSpouse() || citizen->GetAge(now) < config.adultAge) continue;
+		if (citizen->HasLivingSpouse() || citizen->GetAge(now) < kAdultAge) continue;
 		singles.push_back(citizen);
 	}
 	unordered_set<const Citizen*> pairedToday;
@@ -317,7 +317,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 		vector<Citizen*> minors;
 		if (from) {
 			for (Citizen* child : mover->GetChildren()) {
-				if (child && child->IsActive() && child->GetRoom() == from && child->GetAge(now) < config.adultAge &&
+		if (child && child->IsActive() && child->GetRoom() == from && child->GetAge(now) < kAdultAge &&
 					child != controlled) minors.push_back(child);
 			}
 		}
@@ -368,7 +368,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 	for (size_t i = 0; i < count; i++) {
 		Citizen* citizen = citizens[i];
 		if (!citizen || !citizen->IsActive() || !citizen->IsInSimulation() || citizen == controlled) continue;
-		const bool turnsAdult = citizen->GetAge(now) == config.adultAge && IsBirthday(citizen, now);
+		const bool turnsAdult = citizen->GetAge(now) == kAdultAge && IsBirthday(citizen, now);
 		if (!turnsAdult && !citizen->IsPendingMoveOut()) continue;
 		// 已经结婚(和配偶住)、或者本来就一个人住：不用搬。
 		if (citizen->HasLivingSpouse() || !LivesWithOthers(citizen)) {
@@ -381,7 +381,7 @@ DemographyReport Demography::Daily(Populace& populace, Map& map, Society& societ
 			continue;
 		}
 		Room* from = citizen->GetRoom();
-		GiveMoveOutFunds(society, citizen, now, config.adultAge); // 搬走前，户还是原来那户
+		GiveMoveOutFunds(society, citizen, now, kAdultAge); // 搬走前，户还是原来那户
 		map.MoveCitizen(citizen, vacant);
 		citizen->SetPendingMoveOut(false);
 		report.moves.push_back({ citizen, from, vacant, DemographyReport::MoveReason::MoveOut });

@@ -1159,6 +1159,10 @@ void CheckSharedGeometry() {
 void WorldSuiteBody(TestWorld& world, const TestOptions& options) {
 	(void)options;
 	CheckSharedGeometry();
+	const ValueType* adultAgeValue = world.story && world.story->GetSystemScript()
+		? world.story->GetSystemScript()->FindValue("adult_age") : nullptr;
+	TestRun::Get().Check(adultAgeValue && ToInt(*adultAgeValue) == kAdultAge,
+		"the fixed Core adult age is exposed to scripts as system.adult_age");
 	CheckUniqueNames(world);
 	RecordMemory("world: before checks");
 	CheckBuildings(world);

@@ -1,7 +1,7 @@
 # policy.h / policy.cpp
 
 ## 职责
-政府财政参数`GovernmentPolicy`(补助日额、各税率、移民目标比例、年龄分界、金融参数)和可调政策目录`PolicyCatalog`。
+政府财政参数`GovernmentPolicy`(补助日额、各税率、移民目标比例、退休年龄、金融参数)和可调政策目录`PolicyCatalog`。
 政策归政治域所有；`Society`通过`BindPolicy`引用`Polit`持有的那一份，
 所有`society.GetPolicy()`调用点不用改。
 
@@ -12,8 +12,7 @@
   移民目标比例`immigrationTargetRatio`=1.5。
 - 税率是`double`(党派每次调整±10%会产生小数)：`TaxOf(amount, percent)`、`Tariff(cost)`向下取整到分，
   默认整数税率下结果与旧整数算法完全一致。
-- 年龄分界：未满18岁领未成年补助(发给所在户的成年人均摊，户里没有成年人时发给本人)，18~60岁无工作领失业补助，满60岁领养老金。
-  年龄分界与金融参数(存款利率、国债、自留现金、决策间隔，见`treasury.md`/`investor.md`)目前**不可调**。
+- 成年年龄固定为18岁：Core里的唯一数值是`populace/citizen.h`的`kAdultAge`，不放进`GovernmentPolicy`/政策目录，不随存档或党派变化。未满18岁领未成年补助(发给所在户的成年人均摊，户里没有成年人时发给本人)，18~60岁无工作领失业补助，满60岁领养老金；脚本只能读只读系统变量`system.adult_age`。退休年龄与金融参数(存款利率、国债、自留现金、决策间隔，见`treasury.md`/`investor.md`)目前**不可调**。
 - 关税只对进口征收，出口无关税。税收一律在交易发生时即时缴纳，见`economy.md`。
 
 ## 可调政策目录`PolicyCatalog`

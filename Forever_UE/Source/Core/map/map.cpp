@@ -1992,7 +1992,6 @@ void Map::BuildEstateAssets() {
 
 void Map::Checkin(const Populace& populace) {
 	CORE_RANDOM_SCOPE("core.map");
-	constexpr int kAdultAge = 18;
 	constexpr int kProbabilityScale = 100;
 	constexpr int kZoneOwnershipChance = 2; // zone整体归一个随机成年人私有的百分比概率
 	constexpr int kBuildingOwnershipChance = 5; // building整体归一个随机成年人私有的百分比概率

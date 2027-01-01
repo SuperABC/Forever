@@ -1,4 +1,5 @@
 #include "story/story.h"
+#include "populace/citizen.h"
 
 #include <algorithm>
 
@@ -43,6 +44,7 @@ void Story::Init() {
 	systemScript = new Script(&scriptFactory, scriptModName);
 	systemScript->SetRandomSource(true); // $$system.random，见Script::SetRandomSource
 	systemScript->SetStableKey("story.system");
+	systemScript->SetValue("adult_age", ValueType(kAdultAge)); // 脚本只读的固定成年年龄，和Core C++判断同源
 	globalScript = new Script(&scriptFactory, scriptModName);
 	globalScript->SetStableKey("story.global");
 

@@ -1,4 +1,4 @@
-﻿#include "suites.h"
+#include "suites.h"
 
 #include "child_world.h"
 #include "process_util.h"
@@ -620,7 +620,7 @@ void PolitSuiteBody(TestWorld& world, const TestOptions& options) {
 			if (static_cast<int>(party->members.size()) > party->GetMod()->memberCount) sized = false;
 			for (const Citizen* member : party->members) {
 				if (!seen.insert(member).second) disjoint = false;
-				if (member->GetAge(now) < world.polit->GetPolicy().adultAge || !member->IsActive()) adults = false;
+		if (member->GetAge(now) < kAdultAge || !member->IsActive()) adults = false;
 			}
 			if (party->meetingRoom) {
 				if (!rooms.insert(party->meetingRoom).second) roomsDistinct = false;

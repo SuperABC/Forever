@@ -199,7 +199,7 @@ void Reporter::PrintCity() {
 	for (Citizen* citizen : populace.GetCitizens()) {
 		if (!citizen->IsActive()) { dead++; continue; }
 		int age = citizen->GetAge(year);
-		if (age < 18) minors++;
+		if (age < kAdultAge) minors++;
 		else if (age >= 60) elderly++;
 		else adults++;
 		if (citizen->GetJob()) employed++;
@@ -323,7 +323,7 @@ void Reporter::PrintCitizens(const Snapshot& begin, const Snapshot& end) {
 	const Ledger& ledger = society.GetLedger();
 	const Treasury& treasury = society.GetTreasury();
 	const int year = populace.GetCurrentYear();
-	const int adultAge = society.GetPolicy().adultAge;
+	const int adultAge = kAdultAge;
 	vector<int64_t> balances;
 	for (Citizen* citizen : populace.GetCitizens()) {
 		if (!citizen->IsActive() || citizen->GetAge(year) < adultAge) continue;
@@ -522,7 +522,7 @@ void Reporter::PrintRunSummary(const string& title, const ServiceTotals& totals)
 		for (const Citizen* citizen : populace.GetCitizens()) {
 			if (!citizen->IsActive() || !citizen->IsInSimulation() || citizen->GetJob()) continue;
 			int age = citizen->GetAge(year);
-			if (age >= society.GetPolicy().adultAge && age < society.GetPolicy().retirementAge) unemployed++;
+		if (age >= kAdultAge && age < society.GetPolicy().retirementAge) unemployed++;
 		}
 		Out("  就业: 开放岗位 %d 个(在岗 %d, 空缺 %d), 成年无工作 %d 人 | 本期再就业 %d 人, 月结扩招 %d 岗/裁掉 %d 岗(其中在岗 %d 人), 倒闭裁员 %d 人, 重启重开 %d 岗\n",
 			positions, filled, positions - filled, unemployed, totals.hired, totals.positionsOpened, totals.positionsClosed,
@@ -544,7 +544,7 @@ void Reporter::PrintFinance(const string& title, const string& label, const Fina
 		else {
 			active++;
 			if (citizen->GetJob()) employed++;
-			if (citizen->GetAge(populace.GetCurrentYear()) >= society.GetPolicy().adultAge) adultsActive++;
+		if (citizen->GetAge(populace.GetCurrentYear()) >= kAdultAge) adultsActive++;
 		}
 	}
 	int initial = populace.GetInitialPopulation();
@@ -657,7 +657,7 @@ void Reporter::RecordSummaryRow(const string& label) {
 	row.citizens = ledger.CitizensTotal() + treasury.TotalDeposits() + treasury.TotalBonds();
 	row.organizations = ledger.OrganizationsTotal();
 	for (Citizen* citizen : populace.GetCitizens()) {
-		if (!citizen->IsActive() || citizen->GetAge(populace.GetCurrentYear()) < society.GetPolicy().adultAge) continue; // 贫富只算成年人
+		if (!citizen->IsActive() || citizen->GetAge(populace.GetCurrentYear()) < kAdultAge) continue; // 贫富只算成年人
 		int64_t balance = ledger.Balance(Holder::Of(citizen)) + society.GetTreasury().DepositOf(citizen) + society.GetTreasury().BondsOf(citizen);
 		if (balance < kPoorLine) row.poor++;
 		else if (balance >= kRichLine) row.rich++;

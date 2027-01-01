@@ -15,7 +15,6 @@ struct DemographyConfig {
 	double pregnancyChancePerDay = 0.0004;
 	int pregnancyDays = 280;
 	int birthSpacingDays = 365;          // 距上次生育至少这么多天才会再怀孕
-	int adultAge = 18;
 	double datingScale = 1.0 / 365.0;    // 每天配对概率 = DatingHazardForAge(年龄) × 它(年概率摊到每天)
 	int pairingAttempts = 10;
 };

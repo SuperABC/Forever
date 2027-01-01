@@ -172,7 +172,7 @@ namespace {
 		// 没有配偶也没有子女：现金归政府，存款和国债政府不用再还，股票回到公司的库存股，公司不付钱。
 		vector<Citizen*> heirless;
 		for (Citizen* citizen : world.populace->GetCitizens()) {
-			if (citizen->IsActive() && !citizen->HasLivingSpouse() && livingChildren(citizen).empty() && citizen->GetAge(now) >= 18 && heirless.size() < 2) heirless.push_back(citizen);
+		if (citizen->IsActive() && !citizen->HasLivingSpouse() && livingChildren(citizen).empty() && citizen->GetAge(now) >= kAdultAge && heirless.size() < 2) heirless.push_back(citizen);
 		}
 		if (heirless.size() == 2) {
 			endow(heirless[0]);
@@ -384,7 +384,7 @@ namespace {
 			Room* home = alone->GetRoom();
 			Citizen* stranger = nullptr;
 			for (Citizen* citizen : world.populace->GetCitizens()) {
-				if (!citizen->IsActive() || citizen == alone || !citizen->GetRoom() || citizen->GetRoom() == home || citizen->GetAge(now) < 18) continue;
+		if (!citizen->IsActive() || citizen == alone || !citizen->GetRoom() || citizen->GetRoom() == home || citizen->GetAge(now) < kAdultAge) continue;
 				if (citizen->GetSpouse() == alone || alone->GetSpouse() == citizen || IsCloseRelative(alone, citizen)) continue;
 				stranger = citizen;
 				break;
@@ -417,7 +417,7 @@ namespace {
 			if (citizen->IsActive() && citizen->IsInSimulation() && citizen->HasLivingSpouse() && citizen->GetSpouse()->GetSpouse() == citizen) { widowed = citizen; break; }
 		}
 		for (Citizen* citizen : world.populace->GetCitizens()) {
-			if (widowed && citizen->IsActive() && citizen != widowed && citizen != widowed->GetSpouse() && !citizen->GetSpouse() && citizen->GetAge(now) >= 18) { suitor = citizen; break; }
+		if (widowed && citizen->IsActive() && citizen != widowed && citizen != widowed->GetSpouse() && !citizen->GetSpouse() && citizen->GetAge(now) >= kAdultAge) { suitor = citizen; break; }
 		}
 		if (widowed && suitor) {
 			Citizen* spouse = widowed->GetSpouse();
@@ -511,7 +511,7 @@ namespace {
 		size_t singlesBefore = 0;
 		vector<Citizen*> outsiders; // 临时设成不参与模拟的单身市民(剧情角色)，不该被配对
 		for (Citizen* citizen : world.populace->GetCitizens()) {
-			if (citizen->IsActive() && !citizen->HasLivingSpouse() && citizen->GetAge(now) >= 18) {
+		if (citizen->IsActive() && !citizen->HasLivingSpouse() && citizen->GetAge(now) >= kAdultAge) {
 				singlesBefore++;
 				if (!protectedSingle) protectedSingle = citizen;
 				else if (singlesBefore % 4 == 0 && outsiders.size() < 20) outsiders.push_back(citizen);
@@ -534,7 +534,7 @@ namespace {
 		size_t bad = 0, apart = 0;
 		string firstBad;
 		for (const auto& [a, b] : report.marriages) {
-			const bool ok = a->GetGender() != b->GetGender() && a->GetAge(now) >= 18 && b->GetAge(now) >= 18 &&
+		const bool ok = a->GetGender() != b->GetGender() && a->GetAge(now) >= kAdultAge && b->GetAge(now) >= kAdultAge &&
 				a->GetSpouse() == b && b->GetSpouse() == a && !HasKinType(a, b, RELATIVE_PARENT) && !HasKinType(a, b, RELATIVE_CHILD) &&
 				!HasKinType(a, b, RELATIVE_SIBLING) && a != protectedSingle && b != protectedSingle;
 			if (!ok) { bad++; if (firstBad.empty()) firstBad = a->GetName() + " & " + b->GetName(); }
@@ -558,14 +558,14 @@ namespace {
 		for (Citizen* citizen : world.populace->GetCitizens()) {
 			if (!citizen->IsActive() || citizen->HasLivingSpouse() || !citizen->GetRoom()) continue;
 			if (Residents(citizen->GetRoom()).size() < 2) continue;
-			const Time birthday18(citizen->GetBirthYear() + 18, citizen->GetBirthMonth(), citizen->GetBirthDay(), 0, 1);
-			if (citizen->GetAge(birthday18) == 18 && citizen->GetAge(*world.player->GetTime()) < 18) { teen = citizen; break; }
+			const Time birthday18(citizen->GetBirthYear() + kAdultAge, citizen->GetBirthMonth(), citizen->GetBirthDay(), 0, 1);
+			if (citizen->GetAge(birthday18) == kAdultAge && citizen->GetAge(*world.player->GetTime()) < kAdultAge) { teen = citizen; break; }
 		}
 		if (!teen) {
 			run.Note("no minor living with family, move-out not exercised");
 			return;
 		}
-		const Time birthday18(teen->GetBirthYear() + 18, teen->GetBirthMonth(), teen->GetBirthDay(), 0, 1);
+		const Time birthday18(teen->GetBirthYear() + kAdultAge, teen->GetBirthMonth(), teen->GetBirthDay(), 0, 1);
 		Room* home = teen->GetRoom();
 		vector<Citizen*> family = Residents(home);
 		const bool vacancy = world.map->PickVacantResidence() != nullptr;

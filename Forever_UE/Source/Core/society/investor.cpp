@@ -61,7 +61,7 @@ Investor::Summary Investor::Daily(Society& society, const vector<Citizen*>& citi
 	for (size_t index = 0; index < citizens.size(); index++) {
 		Citizen* citizen = citizens[index];
 		if (static_cast<int64_t>(index) % interval != dayIndex % interval) continue;
-		if (!CanInvest(citizen, now, policy.adultAge)) continue;
+		if (!CanInvest(citizen, now, kAdultAge)) continue;
 		summary.deciders++;
 
 		int64_t cash = ledger.Balance(Holder::Of(citizen));
@@ -149,7 +149,7 @@ int64_t Investor::SubscribeBonds(Society& society, const vector<Citizen*>& citiz
 	size_t start = static_cast<size_t>(GetRandom(static_cast<int>(citizens.size())));
 	for (size_t offset = 0; offset < citizens.size() && raised < needed; offset++) {
 		Citizen* citizen = citizens[(start + offset) % citizens.size()];
-		if (!CanInvest(citizen, now, policy.adultAge)) continue;
+		if (!CanInvest(citizen, now, kAdultAge)) continue;
 		int64_t surplus = society.SpendableOf(citizen) - policy.reserve;
 		if (surplus <= 0) continue;
 		int64_t willing = static_cast<int64_t>(static_cast<double>(surplus) * (1.0 - Risk(citizen)) * 0.5);

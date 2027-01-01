@@ -227,7 +227,6 @@
 
 ### 跨层
 
-- [ ] **成年年龄 18 在七八处各写一份**，其中一处是可调政策，政策一调各处就对不上（`Core/polit/policy.h:25`、`populace/household.cpp:41`、`society/society.cpp:32`、`populace/demography.h:18`、`traffic/traffic.cpp:33`、`map/map.cpp:1964`、脚本）。
 
 ### Dependence
 

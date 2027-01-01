@@ -760,7 +760,7 @@ void Economy::PaySubsidies(Society& society, const vector<Citizen*>& citizens, c
 	for (Citizen* citizen : citizens) {
 		if (!citizen || !citizen->IsActive() || !citizen->IsInSimulation()) continue;
 		int age = citizen->GetAge(now);
-		if (age < policy.adultAge) {
+		if (age < kAdultAge) {
 			// 未成年补助发给户里的成年人(均摊)，因为吃饭房租都是成年人付；户里没有成年人时才发给孩子自己。
 			int64_t allowance = policy.Allowance(policy.minorAllowance);
 			vector<Citizen*> guardians;
@@ -969,7 +969,7 @@ void Economy::UpdateBankruptcies(Society& society, const vector<Citizen*>& citiz
 	// 全部找到才重启。出资时活期不够的部分先从存款取。
 	vector<Citizen*> adults;
 	for (Citizen* citizen : citizens) {
-		if (citizen && citizen->IsActive() && citizen->IsInSimulation() && citizen->GetAge(now) >= society.GetPolicy().adultAge) {
+		if (citizen && citizen->IsActive() && citizen->IsInSimulation() && citizen->GetAge(now) >= kAdultAge) {
 			adults.push_back(citizen);
 		}
 	}

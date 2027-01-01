@@ -12,6 +12,10 @@
 
 enum GENDER_TYPE : int { GENDER_FEMALE, GENDER_MALE };
 
+// 全市统一的成年年龄(周岁)。这是固定规则，不是政府政策，也不随存档或党派改变。
+// 运行时判断、开局生成和脚本读取的 system.adult_age 都从这里取值。
+inline constexpr int kAdultAge = 18;
+
 enum PERSONALITY_TYPE : int {
 	PERSONALITY_APPEARANCE, // 颜值
 	PERSONALITY_FITNESS, // 身材

@@ -29,7 +29,6 @@
 using namespace std;
 
 namespace {
-	constexpr int kMinAdultAge = 18;
 
 	// 同事关系Relation随机初始化——familiarity/trust中等，competing比同学/亲属更高一些，
 	// 体现职场竞争，数值量级参考，实现后可再调。
@@ -280,7 +279,7 @@ void Society::AssignShareholders(const vector<Citizen*>& citizens, const Time& n
 	CORE_RANDOM_SCOPE("core.society");
 	vector<Citizen*> adults;
 	for (Citizen* citizen : citizens) {
-		if (citizen && citizen->IsInSimulation() && citizen->GetAge(now) >= kMinAdultAge) adults.push_back(citizen);
+		if (citizen && citizen->IsInSimulation() && citizen->GetAge(now) >= kAdultAge) adults.push_back(citizen);
 	}
 
 	for (Organization* organization : organizations) {
@@ -400,7 +399,7 @@ int Society::MatchUnemployed(const vector<Citizen*>& citizens, const Time& now) 
 	for (Citizen* citizen : citizens) {
 		if (!citizen || !citizen->IsActive() || !citizen->IsInSimulation() || citizen->GetJob()) continue;
 		int age = citizen->GetAge(now);
-		if (age >= kMinAdultAge && age < GetPolicy().retirementAge) adults.push_back(citizen);
+		if (age >= kAdultAge && age < GetPolicy().retirementAge) adults.push_back(citizen);
 	}
 
 	// Fisher-Yates洗牌，用项目统一的GetRandom(n)（不引入std::shuffle额外的<random>引擎）。
@@ -468,7 +467,7 @@ bool Society::RecruitCitizen(Citizen* citizen, const Time& now) {
 	CORE_RANDOM_SCOPE("core.society");
 	if (!citizen || citizen->GetJob()) return false;
 	int age = citizen->GetAge(now);
-	if (age < kMinAdultAge || age >= GetPolicy().retirementAge) return false;
+	if (age < kAdultAge || age >= GetPolicy().retirementAge) return false;
 
 	vector<Job*> vacancies;
 	for (Organization* organization : organizations) {
@@ -559,14 +558,14 @@ void Society::GenerateEmploymentHistory(const vector<Citizen*>& citizens, int cu
 	// 空闲成年人池：没有当前工作、年满18岁的citizen，随着链条往回推逐步摘取。
 	vector<Citizen*> idlePool;
 	for (Citizen* citizen : citizens) {
-		if (citizen && !citizen->GetJob() && citizen->GetAge(currentYear) >= kMinAdultAge) {
+		if (citizen && !citizen->GetJob() && citizen->GetAge(currentYear) >= kAdultAge) {
 			idlePool.push_back(citizen);
 		}
 	}
 
 	auto EarliestHire = [](Citizen* citizen) {
 		int graduation = citizen->GetLastGraduationYear();
-		int adultYear = citizen->GetBirthYear() + kMinAdultAge;
+		int adultYear = citizen->GetBirthYear() + kAdultAge;
 		return graduation >= 0 ? max(adultYear, graduation) : adultYear;
 	};
 
@@ -611,7 +610,7 @@ void Society::GenerateEmploymentHistory(const vector<Citizen*>& citizens, int cu
 			int candidateIdx = -1;
 			for (int attempt = 0; attempt < 10 && !idlePool.empty(); attempt++) {
 				int idx = GetRandom(static_cast<int>(idlePool.size()));
-				if (idlePool[idx]->GetAge(hireYear - 1) >= kMinAdultAge) { candidateIdx = idx; break; }
+				if (idlePool[idx]->GetAge(hireYear - 1) >= kAdultAge) { candidateIdx = idx; break; }
 			}
 
 			if (candidateIdx >= 0) {

@@ -308,7 +308,7 @@ Organization类型已经在用同一套CDF算法，见`society.md`），详见`s
   开局广播game_start之前框架(`AForeverFrameworkActor::StartOpeningStory`、CoreTest测试世界)按开局时刻再调一次。
 - `WriteScriptAge(citizen)`：新建市民当场写一次(`AssignSchedulers`、`SpawnCitizen`，迁入/出生/spawn_npc都走后者)；Tick过就按最近一次Tick的时刻，
   否则按`currentYear - 出生年`(只有开局之前，开局广播前会刷新)。
-- 用处：`citizen_common.script`开局只给`$$self.age >= 18`的市民分车(再按50%概率)。成年线写在脚本里，不读政策的`adultAge`(脚本读不到政策)。
+- 用处：`citizen_common.script`开局只给`$$self.age >= $$system.adult_age`的市民分车(再按50%概率)。成年年龄的唯一数值在Core `populace/citizen.h`的`kAdultAge`；`Story::Init`把同一个值写进只读系统变量`system.adult_age`，脚本和C++判断不各写一份18。
 
 ## `ApplyChange`/`FindCitizenByName`
 

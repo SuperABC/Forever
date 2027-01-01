@@ -60,7 +60,7 @@ struct Human {
 };
 
 constexpr int kDatingMinAge = 14;
-constexpr int kMarriageMinAge = 18;
+constexpr int kMarriageMinAge = kAdultAge; // 历史婚姻的硬下限跟统一定义一致；运行时婚配判断直接用kAdultAge
 
 // 亲属关系的RandomizeKinshipRelation、DatingHazardForAge、IsCloseRelative在populace/kinship.cpp(运行时人口推进也用)。
 void RandomizeRomanticRelation(Citizen* citizen, const string& otherName) {
