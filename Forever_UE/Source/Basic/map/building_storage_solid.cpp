@@ -93,7 +93,7 @@ void StorageSolidBuilding::Layout(int& direction, const Quad& quad,
 	AssignParking(0, 0, 0, kTruckSpacing, { "truck" });
 }
 
-void StorageSolidBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void StorageSolidBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 不用显式占位。
 }
 

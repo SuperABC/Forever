@@ -1208,9 +1208,9 @@ float Lot::GetFreeAcreage() {
 	return sum;
 }
 
-vector<Lot*> Lot::PeekFreeLots() const {
+vector<const Lot*> Lot::PeekFreeLots() const {
 	if (!freeLotsInitialized) return {};
-	return freeLots;
+	return vector<const Lot*>(freeLots.begin(), freeLots.end());
 }
 
 bool Lot::RequestPlacement(int direction, float marginStart, float marginEnd, float depth,
@@ -1387,19 +1387,19 @@ bool Lot::RequestPlacement(int direction, float marginStart, float marginEnd, fl
 }
 
 bool Lot::FindAdaptivePlacement(int direction, float minFrontage, float minDepth,
-	Lot*& outLot, float& outMarginStart, float& outMarginEnd, float& outDepth) const {
+	const Lot*& outLot, float& outMarginStart, float& outMarginEnd, float& outDepth) const {
 	bool depthAlongX = (direction == FACE_WEST || direction == FACE_EAST);
 
 	// 纯查询:只用PeekFreeLots()。未初始化时拿this自己当唯一候选(不触发lazy-init分配)。
 	// 命中的子块不要求贴着this最外层的原始边,贴着内部小路同样有效。
-	vector<Lot*> candidates = PeekFreeLots();
+	vector<const Lot*> candidates = PeekFreeLots();
 	if (candidates.empty()) {
-		candidates.push_back(const_cast<Lot*>(this));
+		candidates.push_back(this);
 	}
 
-	Lot* best = nullptr;
+	const Lot* best = nullptr;
 	float bestArea = -1.f;
-	for (Lot* candidate : candidates) {
+	for (const Lot* candidate : candidates) {
 		if (!candidate || !candidate->GetBoundaryRoad(direction)) continue;
 
 		float frontageSize = depthAlongX ? candidate->GetSizeY() : candidate->GetSizeX();

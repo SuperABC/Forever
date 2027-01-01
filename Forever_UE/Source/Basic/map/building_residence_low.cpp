@@ -178,7 +178,7 @@ void ResidenceLowBuilding::Layout(int& direction, const Quad& quad,
 	yard::Decorate(*this, quad, face, string("preset_villa_") + villa.key + "_f1", yard::Style::Garden, 0.8f);
 }
 
-void ResidenceLowBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void ResidenceLowBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 不用显式占位。
 }
 

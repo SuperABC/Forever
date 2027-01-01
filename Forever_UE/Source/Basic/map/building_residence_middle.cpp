@@ -204,7 +204,7 @@ void ResidenceMiddleBuilding::LayoutNshape(int direction, const Quad& quad) {
 	building_style::ApplyParts(*this, { building_style::Stair::Residence, building_style::LineStair::None, building_style::Stair::Industrial, building_style::Ramp::Concrete, building_style::Cabin::Residence });
 }
 
-void ResidenceMiddleBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void ResidenceMiddleBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 不用显式占位。
 }
 

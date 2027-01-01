@@ -30,8 +30,9 @@ bool ZoneFactory::CheckRegistered(const string& id) const {
 	return IsEnabled(id);
 }
 
-vector<string> ZoneFactory::GetRegisteredIds() const {
-	vector<string> ids;
+const vector<string>& ZoneFactory::GetRegisteredIds() const {
+	vector<string>& ids = registeredIdsCache;
+	ids.clear();
 	for (const auto& [id, entry] : registries) {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		ids.push_back(id);
@@ -65,7 +66,7 @@ bool ZoneFactory::IsEnabled(const string& id) const {
 	return registries.find(id) != registries.end() && configuredArgs.find(id) != configuredArgs.end();
 }
 
-void ZoneFactory::Assign(const string& id, const vector<Lot*>& lots,
+void ZoneFactory::Assign(const string& id, const vector<const Lot*>& lots,
 	PlacementEmitFunc emit, void* context) const {
 	auto it = registries.find(id);
 	if (it != registries.end() && IsEnabled(id) && it->second.assign) {
@@ -76,8 +77,9 @@ void ZoneFactory::Assign(const string& id, const vector<Lot*>& lots,
 	}
 }
 
-vector<pair<string, ZoneMod*>> ZoneFactory::GetLiveInstances() const {
-	vector<pair<string, ZoneMod*>> result;
+const vector<pair<string, ZoneMod*>>& ZoneFactory::GetLiveInstances() const {
+	auto& result = liveInstancesCache;
+	result.clear();
 	result.reserve(liveInstances.size());
 	for (auto& [instance, id] : liveInstances) result.emplace_back(id, instance);
 	return result;

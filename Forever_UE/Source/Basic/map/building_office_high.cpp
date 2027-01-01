@@ -85,7 +85,7 @@ const char* OfficeHighBuilding::GetName() {
 	return name.data();
 }
 
-void OfficeHighBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void OfficeHighBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 不用显式占位。
 }
 

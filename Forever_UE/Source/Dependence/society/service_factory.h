@@ -27,7 +27,7 @@ public:
 	virtual ServiceMod* CreateService(const std::string& id);
 
 	// 注册时拷下来的大类，id未注册/未启用返回空串。
-	virtual std::string GetCategory(const std::string& id) const;
+	virtual const std::string& GetCategory(const std::string& id) const;
 	// 转发调用注册时提供的static权重函数，不需要实例。id未注册/未启用返回0.f。返回mod的原值，夹紧在Core(ClampModWeight)。
 	virtual float GetPower(const std::string& id) const;
 
@@ -37,10 +37,10 @@ public:
 
 	virtual bool CheckRegistered(const std::string& id) const;
 	// 已启用的id，按字典序排序(Core按这个顺序建实例、按权重分配市民，必须稳定)。
-	virtual std::vector<std::string> GetRegisteredIds() const;
+	virtual const std::vector<std::string>& GetRegisteredIds() const;
 
 	// 当前存活的实例和它们的注册id——存档收集各mod的命名计数器/状态版本用。
-	virtual std::vector<std::pair<std::string, ServiceMod*>> GetLiveInstances() const;
+	virtual const std::vector<std::pair<std::string, ServiceMod*>>& GetLiveInstances() const;
 
 	// 设置这个concept从config.json"service_mods"数组解析出的(id, 参数字符串)表,
 	// 必须在调用方触发mod的RegisterModServices导出函数之前调用,否则CreateService
@@ -65,4 +65,7 @@ private:
 	std::unordered_map<std::string, Entry> registries;
 	std::unordered_map<ServiceMod*, std::string> liveInstances;
 	std::unordered_map<std::string, std::string> configuredArgs;
+	mutable std::vector<std::string> registeredIdsCache;
+	mutable std::vector<std::pair<std::string, ServiceMod*>> liveInstancesCache;
+	mutable std::string categoryCache;
 };

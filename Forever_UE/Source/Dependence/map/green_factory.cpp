@@ -29,8 +29,9 @@ bool GreenFactory::CheckRegistered(const string& id) const {
 	return IsEnabled(id);
 }
 
-vector<string> GreenFactory::GetRegisteredIds() const {
-	vector<string> ids;
+const vector<string>& GreenFactory::GetRegisteredIds() const {
+	vector<string>& ids = registeredIdsCache;
+	ids.clear();
 	for (const auto& [id, entry] : registries) {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		ids.push_back(id);
@@ -78,8 +79,9 @@ float GreenFactory::GetPowerLinked(const string& id) const {
 	return MOD_ID_CALL(it->first, it->second.powerLinked());
 }
 
-vector<pair<string, GreenMod*>> GreenFactory::GetLiveInstances() const {
-	vector<pair<string, GreenMod*>> result;
+const vector<pair<string, GreenMod*>>& GreenFactory::GetLiveInstances() const {
+	auto& result = liveInstancesCache;
+	result.clear();
 	result.reserve(liveInstances.size());
 	for (auto& [instance, id] : liveInstances) result.emplace_back(id, instance);
 	return result;

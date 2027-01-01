@@ -154,7 +154,7 @@ void CommerceMiddleBuilding::Layout(int& direction, const Quad& quad,
 	yard::Decorate(*this, quad, direction, PickTemplate(plan, 0).name, yard::Style::Plaza);
 }
 
-void CommerceMiddleBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void CommerceMiddleBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 不用显式占位。
 }
 

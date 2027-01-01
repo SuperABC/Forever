@@ -10,6 +10,7 @@
 - **规则归 Core**：正常步进只有 `WorldStep::Step`，跳时间排空到期项复用同一套 `TickPopulace`/`TickSociety`；脚本执行只有 `ScriptRuntime`。UE 和 CoreTest 共用，领域规则留在 Core，UE 只通过 `WorldStepHooks`/`ScriptHost` 注入表现，不在 UE 或测试里复制推进、计时器、脚本逻辑。
 - **跨 DLL 分配器**：宿主用 FMemory，mod 用 CRT，Dependence 在每个 DLL 各有一份。跨边界的分配/释放落到不同分配器会堆损坏；普通 exe 的 CoreTest/ModTest 与 mod 共用堆，测试通过证明不了这里安全。
 - **跨 DLL 的接口**：需在另一侧执行的回填优先走虚函数或所属侧的无捕获函数指针；只读、由创建侧管理生命周期的回调也可用，但不得把其中的堆内存交给另一侧释放。数据只传只读引用或拷贝；对象由分配方的 deleter 销毁，任何一侧都不得用自己的 Dependence 副本改对方持有的 STL 容器。Factory 的公开方法（含析构）保持 virtual。
+- **mod 调用边界**：工厂的按值返回容器查询改为成员缓存的 `const&`；`Assign`/`FindAdaptivePlacement` 只给 mod `const Lot*`（请求里的指针也是 const），Core 在真正裁剪时再取回可写指针；`Canvas::Init/Resize/ResetRuntime` 是 private，只能由 CanvasInit/CanvasResize/CanvasResetRuntime 这些 friend 宿主入口调用。不要把可分配、可改宿主容器的接口重新暴露给 mod。
 - **mod id 与启用**：id 是非空、无空白/控制字符的任意字符串，`<concept>_<name>` 只是弱约定；所有 mod 的 id 跨 concept 全局唯一，由全量 ModTest 查重。Factory 只认“已注册且在 config 对应 `<concept>_mods` 中启用”的 id。
 - **实例名**：每个具体 mod 实例的 `GetName()` 在进程内必须全局唯一（`Empty.dll` 的占位模板除外）；命名计数器随存档保存、读档恢复，避免重建后新建实例撞名。
 - **Mod 基类契约**：`<Concept>Mod` 是给外部 mod 作者的公开契约，不擅改继承关系、已有虚函数签名或结构布局；新能力优先加到类末尾的非虚辅助/数据，会改 vtable 或布局的改动先确认。

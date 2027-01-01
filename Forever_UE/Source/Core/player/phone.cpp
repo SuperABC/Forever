@@ -31,7 +31,7 @@ void Phone::Init(int inWidth, int inHeight) {
 	height = inHeight;
 	RecomputeLayout(width, height);
 	BuildAppList();
-	hiddenCanvas.Init(width, height);
+	CanvasInit(hiddenCanvas, width, height);
 	hiddenCanvas.SetDrawEnabled(false);
 }
 
@@ -40,7 +40,7 @@ void Phone::Resize(int inWidth, int inHeight) {
 	width = inWidth;
 	height = inHeight;
 	RecomputeLayout(width, height);
-	hiddenCanvas.Resize(width, height);
+	CanvasResize(hiddenCanvas, width, height);
 }
 
 void Phone::TickBackgroundApps(int ms, RequestHandle* request, const string& skipType) {

@@ -17,7 +17,7 @@ public:
 	using RandomAcreageFunc = float(*)();
 	using AcreageBoundFunc = float(*)();
 	using PowerFunc = float(*)(AREA_TYPE);
-	using AssignFunc = void(*)(const std::vector<Lot*>&, PlacementEmitFunc, void*);
+	using AssignFunc = void(*)(const std::vector<const Lot*>&, PlacementEmitFunc, void*);
 
 	BuildingFactory() = default;
 	virtual ~BuildingFactory() = default;
@@ -33,10 +33,10 @@ public:
 	virtual void DestroyBuilding(BuildingMod* instance);
 
 	virtual bool CheckRegistered(const std::string& id) const;
-	virtual std::vector<std::string> GetRegisteredIds() const;
+	virtual const std::vector<std::string>& GetRegisteredIds() const;
 
 	// 当前存活的实例和它们的注册id——存档收集各mod的命名计数器/状态版本用。
-	virtual std::vector<std::pair<std::string, BuildingMod*>> GetLiveInstances() const;
+	virtual const std::vector<std::pair<std::string, BuildingMod*>>& GetLiveInstances() const;
 
 	// 设置这个concept从config.json"building_mods"数组解析出的(id, 参数字符串)表,
 	// 必须在调用方触发mod的RegisterModBuildings导出函数之前调用,否则CreateBuilding
@@ -53,7 +53,7 @@ public:
 	virtual float GetAcreageMin(const std::string& id) const;
 	virtual float GetAcreageMax(const std::string& id) const;
 	virtual float GetPower(const std::string& id, AREA_TYPE area) const;
-	virtual void Assign(const std::string& id, const std::vector<Lot*>& lots,
+	virtual void Assign(const std::string& id, const std::vector<const Lot*>& lots,
 		PlacementEmitFunc emit, void* context) const;
 
 private:
@@ -73,4 +73,6 @@ private:
 	std::unordered_map<std::string, Entry> registries;
 	std::unordered_map<BuildingMod*, std::string> liveInstances;
 	std::unordered_map<std::string, std::string> configuredArgs;
+	mutable std::vector<std::string> registeredIdsCache;
+	mutable std::vector<std::pair<std::string, BuildingMod*>> liveInstancesCache;
 };

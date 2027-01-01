@@ -22,13 +22,14 @@ void VehicleFactory::RegisterVehicle(const string& id, CreateFunc creator, Destr
 	}
 }
 
-string VehicleFactory::GetCategory(const string& id) const {
-	if (!IsEnabled(id)) return string();
-	return registries.find(id)->second.category;
+const string& VehicleFactory::GetCategory(const string& id) const {
+	categoryCache = IsEnabled(id) ? registries.find(id)->second.category : string();
+	return categoryCache;
 }
 
-vector<string> VehicleFactory::GetIdsByCategory(const string& category) const {
-	vector<string> ids;
+const vector<string>& VehicleFactory::GetIdsByCategory(const string& category) const {
+	vector<string>& ids = idsByCategoryCache;
+	ids.clear();
 	for (const auto& [id, entry] : registries) {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		if (entry.category == category) ids.push_back(id);
@@ -51,8 +52,9 @@ bool VehicleFactory::CheckRegistered(const string& id) const {
 	return IsEnabled(id);
 }
 
-vector<string> VehicleFactory::GetRegisteredIds() const {
-	vector<string> ids;
+const vector<string>& VehicleFactory::GetRegisteredIds() const {
+	vector<string>& ids = registeredIdsCache;
+	ids.clear();
 	for (const auto& [id, entry] : registries) {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		ids.push_back(id);
@@ -86,8 +88,9 @@ bool VehicleFactory::IsEnabled(const string& id) const {
 	return registries.find(id) != registries.end() && configuredArgs.find(id) != configuredArgs.end();
 }
 
-vector<pair<string, VehicleMod*>> VehicleFactory::GetLiveInstances() const {
-	vector<pair<string, VehicleMod*>> result;
+const vector<pair<string, VehicleMod*>>& VehicleFactory::GetLiveInstances() const {
+	auto& result = liveInstancesCache;
+	result.clear();
 	result.reserve(liveInstances.size());
 	for (auto& [instance, id] : liveInstances) result.emplace_back(id, instance);
 	return result;

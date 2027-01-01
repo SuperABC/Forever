@@ -31,10 +31,10 @@ public:
 	virtual void DestroyStation(StationMod* instance);
 
 	virtual bool CheckRegistered(const std::string& id) const;
-	virtual std::vector<std::string> GetRegisteredIds() const;
+	virtual const std::vector<std::string>& GetRegisteredIds() const;
 
 	// 当前存活的实例和它们的注册id——存档收集各mod的命名计数器/状态版本用。
-	virtual std::vector<std::pair<std::string, StationMod*>> GetLiveInstances() const;
+	virtual const std::vector<std::pair<std::string, StationMod*>>& GetLiveInstances() const;
 
 	// 设置这个concept从config.json"station_mods"数组解析出的(id, 参数字符串)表,
 	// 必须在调用方触发mod的RegisterModStations导出函数之前调用,否则CreateStation
@@ -71,4 +71,6 @@ private:
 	std::unordered_map<StationMod*, std::string> liveInstances;
 	std::unordered_map<std::string, std::string> configuredArgs;
 	std::unordered_map<std::string, ManualAssignFunc> manualAssigns;
+	mutable std::vector<std::string> registeredIdsCache;
+	mutable std::vector<std::pair<std::string, StationMod*>> liveInstancesCache;
 };

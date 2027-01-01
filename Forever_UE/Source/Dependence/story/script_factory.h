@@ -28,10 +28,10 @@ public:
 	virtual void DestroyScript(ScriptMod* instance);
 
 	virtual bool CheckRegistered(const std::string& id) const;
-	virtual std::vector<std::string> GetRegisteredIds() const;
+	virtual const std::vector<std::string>& GetRegisteredIds() const;
 
 	// 当前存活的实例和它们的注册id，存档用
-	virtual std::vector<std::pair<std::string, ScriptMod*>> GetLiveInstances() const;
+	virtual const std::vector<std::pair<std::string, ScriptMod*>>& GetLiveInstances() const;
 
 	// 设置从config.json解析出的(id, 参数字符串)表，必须在mod的RegisterModScripts被触发之前调用
 	virtual void SetModArgs(const std::unordered_map<std::string, std::string>& argsById);
@@ -52,4 +52,6 @@ private:
 	std::unordered_map<std::string, Entry> registries;
 	std::unordered_map<ScriptMod*, std::string> liveInstances;
 	std::unordered_map<std::string, std::string> configuredArgs;
+	mutable std::vector<std::string> registeredIdsCache;
+	mutable std::vector<std::pair<std::string, ScriptMod*>> liveInstancesCache;
 };

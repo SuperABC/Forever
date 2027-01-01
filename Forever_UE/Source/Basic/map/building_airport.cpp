@@ -122,7 +122,7 @@ void AirportBuilding::Layout(int& direction, const Quad& quad,
 	building_style::ApplyParts(*this, { building_style::Stair::Residence, building_style::LineStair::Public, building_style::Stair::Industrial, building_style::Ramp::Concrete, building_style::Cabin::Public });
 }
 
-void AirportBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void AirportBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 已放机场的中心点，低密度商业区之间要互相离开kMinAirportDistance才再放一座。
 	vector<pair<float, float>> airports;
 
@@ -130,13 +130,13 @@ void AirportBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, v
 	// (处理顺序由BuildingFactory::GetRegisteredIds()决定，这里不关心)。占地(沿路x纵深)优先12x8，放不下退回7x4。
 	constexpr float kFrontages[] = { 12.f, 7.f };
 	constexpr float kDepths[] = { 8.f, 4.f };
-	for (Lot* lot : lots) {
+	for (const Lot* lot : lots) {
 		if (!lot || lot->GetArea() != AREA_TEST) continue;
 
 		bool placed = false;
 		for (int size = 0; size < 2 && !placed; size++)
 		for (int dir = FACE_WEST; dir <= FACE_SOUTH && !placed; dir++) {
-			Lot* targetLot;
+			const Lot* targetLot;
 			float marginStart, marginEnd, depth;
 			if (!lot->FindAdaptivePlacement(dir, kFrontages[size], kDepths[size], targetLot, marginStart, marginEnd, depth)) continue;
 
@@ -166,7 +166,7 @@ void AirportBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, v
 	constexpr float kFullDepthMax = 20.f;   // 进深不超过它占满，超过只占kBigDepth
 	constexpr float kBigDepth = 15.f;
 	constexpr float kMinAirportDistance = 800.f;
-	for (Lot* lot : lots) {
+	for (const Lot* lot : lots) {
 		if (!lot || lot->GetArea() != AREA_COMMERCE_LOW) continue;
 
 		bool alongX = lot->GetSizeX() >= lot->GetSizeY();

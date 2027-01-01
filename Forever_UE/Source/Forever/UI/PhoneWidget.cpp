@@ -70,7 +70,7 @@ void UPhoneWidget::OpenPhone() {
 	if (ui && !ui->CanOpen(this)) return;
 	if (!phone) {
 		FIntPoint size = ComputeCanvasSize();
-		canvas.Init(size.X, size.Y);
+		CanvasInit(canvas, size.X, size.Y);
 		phone = new Phone();
 		phone->Init(size.X, size.Y);
 	}
@@ -106,7 +106,7 @@ void UPhoneWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime) {
 	// 才重新分配缓冲区；phone->Resize同步重算布局(网格/工具栏等按比例的位置)，不重置状态。
 	FIntPoint size = ComputeCanvasSize();
 	if (size.X != canvas.GetWidth() || size.Y != canvas.GetHeight()) {
-		canvas.Resize(size.X, size.Y);
+		CanvasResize(canvas, size.X, size.Y);
 		phone->Resize(size.X, size.Y);
 	}
 

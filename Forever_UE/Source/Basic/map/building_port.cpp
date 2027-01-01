@@ -69,7 +69,7 @@ void PortBuilding::Layout(int& direction, const Quad& quad,
 	}
 }
 
-void PortBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void PortBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 港口只靠路网预设落地(Map::PlacePresets)，不参与自动选址。
 }
 

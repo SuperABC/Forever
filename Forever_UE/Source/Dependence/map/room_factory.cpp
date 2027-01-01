@@ -16,12 +16,14 @@ void RoomFactory::RegisterRoom(const string& id, CreateFunc creator, DestroyFunc
 	registries[id] = { creator, deleter, tags, component };
 }
 
-string RoomFactory::GetComponent(const string& id) const {
-	if (!IsEnabled(id)) return "";
+const string& RoomFactory::GetComponent(const string& id) const {
+	componentCache.clear();
+	if (!IsEnabled(id)) return componentCache;
 	const Entry& entry = registries.find(id)->second;
-	if (!entry.component) return "";
+	if (!entry.component) return componentCache;
 	const char* component = MOD_ID_CALL(id, entry.component());
-	return component ? string(component) : string();
+	if (component) componentCache = component;
+	return componentCache;
 }
 
 const unordered_map<string, float>& RoomFactory::GetTags(const string& id) const {
@@ -31,8 +33,9 @@ const unordered_map<string, float>& RoomFactory::GetTags(const string& id) const
 	return MOD_ID_CALL(it->first, it->second.tags());
 }
 
-vector<pair<string, float>> RoomFactory::GetTagCandidates(const string& tag) const {
-	vector<pair<string, float>> candidates;
+const vector<pair<string, float>>& RoomFactory::GetTagCandidates(const string& tag) const {
+	vector<pair<string, float>>& candidates = tagCandidatesCache;
+	candidates.clear();
 	for (const string& id : GetRegisteredIds()) {
 		// 只读mod的static表，字符串/数值在这一侧拷贝(跨DLL分配器)。
 		const unordered_map<string, float>& tags = GetTags(id);
@@ -54,8 +57,9 @@ bool RoomFactory::CheckRegistered(const string& id) const {
 	return IsEnabled(id);
 }
 
-vector<string> RoomFactory::GetRegisteredIds() const {
-	vector<string> ids;
+const vector<string>& RoomFactory::GetRegisteredIds() const {
+	vector<string>& ids = registeredIdsCache;
+	ids.clear();
 	for (const auto& [id, entry] : registries) {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		ids.push_back(id);
@@ -89,8 +93,9 @@ bool RoomFactory::IsEnabled(const string& id) const {
 	return registries.find(id) != registries.end() && configuredArgs.find(id) != configuredArgs.end();
 }
 
-vector<pair<string, RoomMod*>> RoomFactory::GetLiveInstances() const {
-	vector<pair<string, RoomMod*>> result;
+const vector<pair<string, RoomMod*>>& RoomFactory::GetLiveInstances() const {
+	auto& result = liveInstancesCache;
+	result.clear();
 	result.reserve(liveInstances.size());
 	for (auto& [instance, id] : liveInstances) result.emplace_back(id, instance);
 	return result;

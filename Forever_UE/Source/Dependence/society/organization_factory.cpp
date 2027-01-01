@@ -29,8 +29,9 @@ bool OrganizationFactory::CheckRegistered(const string& id) const {
 	return IsEnabled(id);
 }
 
-vector<string> OrganizationFactory::GetRegisteredIds() const {
-	vector<string> ids;
+const vector<string>& OrganizationFactory::GetRegisteredIds() const {
+	vector<string>& ids = registeredIdsCache;
+	ids.clear();
 	for (const auto& [id, entry] : registries) {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		ids.push_back(id);
@@ -77,8 +78,9 @@ const unordered_map<string, pair<int, int>>& OrganizationFactory::GetRequirement
 	return MOD_ID_CALL(it->first, it->second.requirements());
 }
 
-vector<pair<string, OrganizationMod*>> OrganizationFactory::GetLiveInstances() const {
-	vector<pair<string, OrganizationMod*>> result;
+const vector<pair<string, OrganizationMod*>>& OrganizationFactory::GetLiveInstances() const {
+	auto& result = liveInstancesCache;
+	result.clear();
 	result.reserve(liveInstances.size());
 	for (auto& [instance, id] : liveInstances) result.emplace_back(id, instance);
 	return result;

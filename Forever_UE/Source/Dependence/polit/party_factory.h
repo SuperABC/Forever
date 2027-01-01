@@ -27,10 +27,10 @@ public:
 
 	virtual bool CheckRegistered(const std::string& id) const;
 	// 已启用的id，按字典序排序(党派创建顺序要确定，成员抽样才可复现)。
-	virtual std::vector<std::string> GetRegisteredIds() const;
+	virtual const std::vector<std::string>& GetRegisteredIds() const;
 
 	// 当前存活的实例和它们的注册id——存档收集各mod的命名计数器/状态版本用。
-	virtual std::vector<std::pair<std::string, PartyMod*>> GetLiveInstances() const;
+	virtual const std::vector<std::pair<std::string, PartyMod*>>& GetLiveInstances() const;
 
 	// 设置这个concept从config.json"party_mods"数组解析出的(id, 参数字符串)表,
 	// 必须在调用方触发mod的RegisterModParties导出函数之前调用,否则CreateParty
@@ -53,4 +53,6 @@ private:
 	std::unordered_map<std::string, Entry> registries;
 	std::unordered_map<PartyMod*, std::string> liveInstances;
 	std::unordered_map<std::string, std::string> configuredArgs;
+	mutable std::vector<std::string> registeredIdsCache;
+	mutable std::vector<std::pair<std::string, PartyMod*>> liveInstancesCache;
 };

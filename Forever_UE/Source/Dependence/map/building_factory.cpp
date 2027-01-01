@@ -31,8 +31,9 @@ bool BuildingFactory::CheckRegistered(const string& id) const {
 	return IsEnabled(id);
 }
 
-vector<string> BuildingFactory::GetRegisteredIds() const {
-	vector<string> ids;
+const vector<string>& BuildingFactory::GetRegisteredIds() const {
+	vector<string>& ids = registeredIdsCache;
+	ids.clear();
 	for (const auto& [id, entry] : registries) {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		ids.push_back(id);
@@ -94,7 +95,7 @@ float BuildingFactory::GetPower(const string& id, AREA_TYPE area) const {
 	return MOD_ID_CALL(it->first, it->second.power(area));
 }
 
-void BuildingFactory::Assign(const string& id, const vector<Lot*>& lots,
+void BuildingFactory::Assign(const string& id, const vector<const Lot*>& lots,
 	PlacementEmitFunc emit, void* context) const {
 	auto it = registries.find(id);
 	if (it != registries.end() && IsEnabled(id) && it->second.assign) {
@@ -105,8 +106,9 @@ void BuildingFactory::Assign(const string& id, const vector<Lot*>& lots,
 	}
 }
 
-vector<pair<string, BuildingMod*>> BuildingFactory::GetLiveInstances() const {
-	vector<pair<string, BuildingMod*>> result;
+const vector<pair<string, BuildingMod*>>& BuildingFactory::GetLiveInstances() const {
+	auto& result = liveInstancesCache;
+	result.clear();
 	result.reserve(liveInstances.size());
 	for (auto& [instance, id] : liveInstances) result.emplace_back(id, instance);
 	return result;

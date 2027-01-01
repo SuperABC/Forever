@@ -79,13 +79,13 @@ void FerrisBuilding::Layout(int& direction, const Quad& quad,
 	AddDecoration(spec);
 }
 
-void FerrisBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void FerrisBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 全城只放一座：按lots的顺序，第一块放得下的高密度商业地块。贴着有路的一边取一个角，规则见building_ferris.md"放在哪块地"。
-	for (Lot* lot : lots) {
+	for (const Lot* lot : lots) {
 		if (!lot || lot->GetArea() != AREA_COMMERCE_HIGH) continue;
 
 		for (int dir = FACE_WEST; dir <= FACE_SOUTH; dir++) {
-			Lot* targetLot;
+			const Lot* targetLot;
 			float marginStart, marginEnd, depth;
 			if (!lot->FindAdaptivePlacement(dir, FERRIS_MIN_FRONTAGE, FERRIS_MIN_DEPTH, targetLot, marginStart, marginEnd, depth)) continue;
 

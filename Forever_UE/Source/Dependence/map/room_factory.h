@@ -28,21 +28,21 @@ public:
 	virtual RoomMod* CreateRoom(const std::string& id);
 
 	// 房间自带的component id，未注册/未启用/没声明返回空串。
-	virtual std::string GetComponent(const std::string& id) const;
+	virtual const std::string& GetComponent(const std::string& id) const;
 	// 房间声明的tag->权重(mod的static表，只读)，未注册/未启用/没声明返回空表。
 	virtual const std::unordered_map<std::string, float>& GetTags(const std::string& id) const;
 	// 已启用、带这个tag且权重>0的房间(id, 权重)，按id排序(调用方按这个顺序加权随机，必须稳定)。
-	virtual std::vector<std::pair<std::string, float>> GetTagCandidates(const std::string& tag) const;
+	virtual const std::vector<std::pair<std::string, float>>& GetTagCandidates(const std::string& tag) const;
 
 	// 必须走注册时mod提供的deleter释放,不能Factory直接delete——跨DLL new/delete安全,
 	// 通过liveInstances反查实例对应的注册id、再取出对应deleter调用。
 	virtual void DestroyRoom(RoomMod* instance);
 
 	virtual bool CheckRegistered(const std::string& id) const;
-	virtual std::vector<std::string> GetRegisteredIds() const;
+	virtual const std::vector<std::string>& GetRegisteredIds() const;
 
 	// 当前存活的实例和它们的注册id——存档收集各mod的命名计数器/状态版本用。
-	virtual std::vector<std::pair<std::string, RoomMod*>> GetLiveInstances() const;
+	virtual const std::vector<std::pair<std::string, RoomMod*>>& GetLiveInstances() const;
 
 	// 设置这个concept从config.json"room_mods"数组解析出的(id, 参数字符串)表,
 	// 必须在调用方触发mod的RegisterModRooms导出函数之前调用,否则CreateRoom
@@ -67,4 +67,8 @@ private:
 	std::unordered_map<std::string, Entry> registries;
 	std::unordered_map<RoomMod*, std::string> liveInstances;
 	std::unordered_map<std::string, std::string> configuredArgs;
+	mutable std::vector<std::string> registeredIdsCache;
+	mutable std::vector<std::pair<std::string, RoomMod*>> liveInstancesCache;
+	mutable std::string componentCache;
+	mutable std::vector<std::pair<std::string, float>> tagCandidatesCache;
 };

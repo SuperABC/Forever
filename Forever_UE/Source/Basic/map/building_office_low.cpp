@@ -34,7 +34,7 @@ const char* OfficeLowBuilding::GetName() {
 	return name.data();
 }
 
-void OfficeLowBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void OfficeLowBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 不用显式占位。
 }
 

@@ -249,18 +249,18 @@ void ResidenceHighBuilding::LayoutArray(int direction, const Quad& quad) {
 	layers++;
 }
 
-void ResidenceHighBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void ResidenceHighBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 在井字中心lot(AREA_TEST)的某个角上占一块12x8(沿路x纵深，地图单位)，保证开局就有住宅、有市民可控制。
 	// 同TrainStationBuilding::Assign的自适应思路：依次尝试4个方向，先找到可用空间的方向就用；
 	// 看到的是先处理的建筑(火车站/机场)留下的最新freeLots状态。
 	constexpr float kFrontage = 12.f;
 	constexpr float kDepth = 8.f;
 
-	for (Lot* lot : lots) {
+	for (const Lot* lot : lots) {
 		if (!lot || lot->GetArea() != AREA_TEST) continue;
 
 		for (int dir = FACE_WEST; dir <= FACE_SOUTH; dir++) {
-			Lot* targetLot;
+			const Lot* targetLot;
 			float marginStart, marginEnd, depth;
 			if (!lot->FindAdaptivePlacement(dir, kFrontage, kDepth, targetLot, marginStart, marginEnd, depth)) continue;
 

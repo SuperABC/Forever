@@ -567,7 +567,7 @@ namespace {
 		for (const Case& item : cases) {
 			const string label = string(" (") + item.param + ")";
 			Canvas canvas;
-			canvas.Init(64, 64);
+			CanvasInit(canvas, 64, 64);
 			ErrorReport report;
 			bool created = false;
 			const bool finished = GuardCall([&] {
@@ -585,7 +585,7 @@ namespace {
 		// 正常路径没被弄坏：不给参数就不出错。
 		ErrorReport report;
 		Canvas canvas;
-		canvas.Init(64, 64);
+		CanvasInit(canvas, 64, 64);
 		const bool fine = GuardCall([&] {
 			Puzzle puzzle(&factory, id);
 			puzzle.Init(&canvas, nullptr);

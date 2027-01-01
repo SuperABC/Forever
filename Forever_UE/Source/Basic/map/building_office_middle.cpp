@@ -45,7 +45,7 @@ const char* OfficeMiddleBuilding::GetName() {
 	return name.data();
 }
 
-void OfficeMiddleBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void OfficeMiddleBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 不用显式占位。
 }
 

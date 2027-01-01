@@ -341,7 +341,7 @@ RequestStatus StubRequest::Dispatch(bool isPost, const char* type, const JsonVal
 }
 
 ModHost::ModHost() {
-	canvas.Init(480, 640);
+	CanvasInit(canvas, 480, 640);
 }
 
 ModHost::~ModHost() {
@@ -431,7 +431,7 @@ void ModHost::Stop() {
 
 void ModHost::StartPuzzle(const string& id, const string& param, int width, int height) {
 	Stop();
-	canvas.Resize(width, height);
+	CanvasResize(canvas, width, height);
 	puzzle = new Puzzle(&Registry::Get().GetPuzzleFactory(), id);
 	puzzle->SetParam(param);
 	puzzle->Init(&canvas, &request);
@@ -439,14 +439,14 @@ void ModHost::StartPuzzle(const string& id, const string& param, int width, int 
 
 void ModHost::StartPhone(int width, int height) {
 	Stop();
-	canvas.Resize(width, height);
+	CanvasResize(canvas, width, height);
 	phone = new Phone();
 	phone->Init(width, height);
 }
 
 void ModHost::Resize(int width, int height) {
 	if (width <= 0 || height <= 0) return;
-	canvas.Resize(width, height);
+	CanvasResize(canvas, width, height);
 	if (phone) phone->Resize(width, height);
 }
 

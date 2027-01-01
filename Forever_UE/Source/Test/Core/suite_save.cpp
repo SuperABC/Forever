@@ -976,7 +976,7 @@ namespace {
 	void CheckCanvasPrimitives() {
 		TestRun& run = TestRun::Get();
 		Canvas canvas;
-		canvas.Init(64, 64);
+		CanvasInit(canvas, 64, 64);
 		canvas.ClearScreen();
 		canvas.SetColor(255, 255, 255);
 		canvas.SetAlpha(1.f);
@@ -1024,15 +1024,15 @@ namespace {
 		TestRun& run = TestRun::Get();
 		Canvas canvas;
 		CanvasResizeCounter counter;
-		canvas.Init(64, 64);
+		CanvasInit(canvas, 64, 64);
 		canvas.SetResizeFunc(&CountCanvasResize, &counter);
-		canvas.Resize(80, 64);
+		CanvasResize(canvas, 80, 64);
 		run.Check(counter.calls == 1, "canvas calls the registered resize handler before a session reset");
 		canvas.PushKey(123);
 		canvas.PushMouseButton(MOUSE_LEFT, true);
 		canvas.PushMouseWheel(7);
-		canvas.Init(64, 64); // 新小游戏开始：旧回调和输入不能带过来
-		canvas.Resize(80, 64);
+		CanvasInit(canvas, 64, 64); // 新小游戏开始：旧回调和输入不能带过来
+		CanvasResize(canvas, 80, 64);
 		const MouseState mouse = canvas.GetMouseState();
 		run.Check(counter.calls == 1, "canvas Init drops the old owner's resize handler");
 		run.Check(!canvas.HasPendingKey() && !canvas.HasPendingMouseEvent() && canvas.ConsumeMouseWheel() == 0,

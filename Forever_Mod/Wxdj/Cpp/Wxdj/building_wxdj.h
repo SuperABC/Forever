@@ -50,13 +50,13 @@ public:
 	}
 
 	// 同YuanshenBuilding::Assign：在中心lot里按剩余自由空间自适应选一块贴路的6x6。
-	static void Assign(const std::vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+	static void Assign(const std::vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 		constexpr float kSize = 6.f;
-		for (Lot* lot : lots) {
+		for (const Lot* lot : lots) {
 			if (!lot || lot->GetArea() != AREA_TEST) continue;
 
 			for (int dir = FACE_WEST; dir <= FACE_SOUTH; dir++) {
-				Lot* targetLot;
+				const Lot* targetLot;
 				float marginStart, marginEnd, depth;
 				if (!lot->FindAdaptivePlacement(dir, kSize, kSize, targetLot, marginStart, marginEnd, depth)) continue;
 

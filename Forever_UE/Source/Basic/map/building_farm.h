@@ -18,7 +18,7 @@ public:
 		const std::unordered_map<int, Road*>& boundaryRoads) override;
 	virtual void LayoutTrees(const Quad& quad, const std::unordered_map<int, Road*>& boundaryRoads) override;
 
-	static void Assign(const std::vector<Lot*>& lots, PlacementEmitFunc emit, void* context);
+	static void Assign(const std::vector<const Lot*>& lots, PlacementEmitFunc emit, void* context);
 	static float RandomAcreage();
 	static float GetAcreageMin();
 	static float GetAcreageMax();

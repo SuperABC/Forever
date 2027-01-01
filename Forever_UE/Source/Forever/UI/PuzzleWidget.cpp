@@ -57,7 +57,7 @@ void UPuzzleWidget::NativeConstruct() {
 
 void UPuzzleWidget::AbortPuzzle() {
 	CORE_GUARD_BEGIN("UPuzzleWidget::AbortPuzzle")
-	canvas.ResetRuntime();
+	CanvasResetRuntime(canvas);
 	if (UForeverUISubsystem* ui = UForeverUISubsystem::Get(this)) ui->RemovePanel(this);
 	if (!puzzle) return;
 	delete puzzle;
@@ -99,7 +99,7 @@ bool UPuzzleWidget::StartPuzzle(const FString& puzzleId, const FString& param) {
 	}
 
 	if (puzzle) {
-		canvas.ResetRuntime();
+		CanvasResetRuntime(canvas);
 		delete puzzle;
 		puzzle = nullptr;
 	}
@@ -108,7 +108,7 @@ bool UPuzzleWidget::StartPuzzle(const FString& puzzleId, const FString& param) {
 	// 压扁变形——GetViewportSize查的是真实像素分辨率(不受UMG的DPI缩放影响，跟UMG自己那种
 	// "Slate单位"的GetViewportSize不是一回事)。
 	FIntPoint canvasSize = GetViewportSize(kFallbackCanvasWidth, kFallbackCanvasHeight);
-	canvas.Init(canvasSize.X, canvasSize.Y);
+	CanvasInit(canvas, canvasSize.X, canvasSize.Y);
 	puzzle = created;
 	puzzle->SetParam(string(TCHAR_TO_UTF8(*param))); // 必须在Init之前，让Init里就能用上
 	RequestImplement request = MakeRequest(GetWorld());
@@ -131,7 +131,7 @@ void UPuzzleWidget::EndPuzzle(const JsonValue& result) {
 		UE_LOG(LogTemp, Warning, TEXT("Puzzle result root is not an object, result fields ignored."));
 	}
 
-	canvas.ResetRuntime();
+	CanvasResetRuntime(canvas);
 	delete puzzle;
 	puzzle = nullptr;
 
@@ -155,7 +155,7 @@ void UPuzzleWidget::NativeTick(const FGeometry& MyGeometry, float DeltaTime) {
 	// 内部会在尺寸真的变了的情况下才重新分配缓冲区并调用PuzzleMod注册的ResizeFunc(如果有)，
 	// 让它有机会重新计算依赖画布尺寸的内部布局(比如TetrisPuzzle的格子大小/棋盘偏移)。
 	FIntPoint viewportSize = GetViewportSize(canvas.GetWidth(), canvas.GetHeight());
-	canvas.Resize(viewportSize.X, viewportSize.Y);
+	CanvasResize(canvas, viewportSize.X, viewportSize.Y);
 
 	RequestImplement request = MakeRequest(GetWorld());
 	JsonValue* result = puzzle->Loop(&canvas, FMath::RoundToInt(DeltaTime * 1000.f), &request);

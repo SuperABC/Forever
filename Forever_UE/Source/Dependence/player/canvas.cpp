@@ -258,6 +258,10 @@ void Canvas::Resize(int inWidth, int inHeight) {
 	if (resizeFunc) resizeFunc(resizeUserData, width, height);
 }
 
+void CanvasInit(Canvas& canvas, int width, int height) { canvas.Init(width, height); }
+void CanvasResetRuntime(Canvas& canvas) { canvas.ResetRuntime(); }
+void CanvasResize(Canvas& canvas, int width, int height) { canvas.Resize(width, height); }
+
 void Canvas::SetResizeFunc(ResizeFunc func, void* userData) {
 	resizeFunc = func;
 	resizeUserData = userData;

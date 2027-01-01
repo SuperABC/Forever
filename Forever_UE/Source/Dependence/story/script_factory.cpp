@@ -28,8 +28,9 @@ bool ScriptFactory::CheckRegistered(const string& id) const {
 	return IsEnabled(id);
 }
 
-vector<string> ScriptFactory::GetRegisteredIds() const {
-	vector<string> ids;
+const vector<string>& ScriptFactory::GetRegisteredIds() const {
+	vector<string>& ids = registeredIdsCache;
+	ids.clear();
 	for (const auto& [id, entry] : registries) {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		ids.push_back(id);
@@ -63,8 +64,9 @@ bool ScriptFactory::IsEnabled(const string& id) const {
 	return registries.find(id) != registries.end() && configuredArgs.find(id) != configuredArgs.end();
 }
 
-vector<pair<string, ScriptMod*>> ScriptFactory::GetLiveInstances() const {
-	vector<pair<string, ScriptMod*>> result;
+const vector<pair<string, ScriptMod*>>& ScriptFactory::GetLiveInstances() const {
+	auto& result = liveInstancesCache;
+	result.clear();
 	result.reserve(liveInstances.size());
 	for (auto& [instance, id] : liveInstances) result.emplace_back(id, instance);
 	return result;

@@ -230,7 +230,6 @@
 
 ### Dependence
 
-- [ ] **跨 DLL 的坑还开着的口子**：工厂上按值返回容器的 virtual 方法(`GetRegisteredIds/GetCategory/GetTagCandidates` 等)mod 一调就是跨堆，文档没说不能调；`Lot` 交给 mod 的 `Assign` 时是可变指针，公开非虚的 `RequestPlacement/SplitWithPath/AddAddress` 等 mod 一调就用自己的堆去长 Core 的容器(文档记过两次真实事故)；`Canvas::Init/Resize` 公开非虚。给 mod 的应是只读或只含安全方法的窄接口（`Dependence/map/geometry.h:605-662`、各 `*_factory.h`、`Dependence/player/canvas.h:82`）。
 - [ ] **JSON 库**：写出把 64 位整数截成 32 位、小数只留 6 位、NaN 写成非法 token(第一个用 `StateWriter` 存私有状态的 mod 就会丢数据)；键的比较不是严格弱序(纯数字键按数值比，`"1"` 和 `"01"` 是同一个键)；非 const 的 `operator[]` 用在类型不对的值上是空指针解引用(数据文件字段类型写错就崩，接不住)；递归没有深度上限；带 BOM 的文件直接报语法错（`Dependence/common/json.cpp:1736-1742、:1275-1333`、`json.h:41-54`）。
 - [ ] **表达式"一切都是表达式"加裸词当字符串，文本字段很脆**：`"mode": "next"` 和 `"\"real\""` 两种写法并存；裸文本里一出现 `! - + * / % ( ) < > =`、空格、纯数字含义就变(`成功!` 求值成 false，`2024-05-01 08:00:00` 被当成减法，`100%` 报错)，紧跟变量的中文标点并进变量名。台词和选项应改成模板语义(只替换 `$$变量`)，或载入时对"裸词里夹了运算符"警告（`Dependence/story/expression.cpp:551-636、:861-903`）。
 - [ ] **接口上没人读或不一致的东西**：`VehicleMod::drivable/capacity`、`ServiceMod::online`、`WeaponMod::gripSocketName`、`OpenShopChange::saler`、里程碑的 `visible`、`Section::ownerScript` 没有读者；同一个 mod 类里厘米、米、地图单位混用，园区原点在中心而建筑在西北角；`Lot::SetPosition` 三点版和四点版两套约定；`FillRemainder` 在 mod 给出非正面积时死循环；`Time::AddMonths` 不修正日(1 月 31 日加一个月是 2 月 31 日)（`Dependence/traffic/vehicle_mod.h:41`、`Dependence/map/geometry.cpp:765-918、:1439`、`Dependence/common/utility.cpp:342`）。

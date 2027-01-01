@@ -465,7 +465,7 @@ void UMapWidget::RedrawMap(const FVector2D& viewSize) {
 	if (!map || !bTerrainCached) return;
 
 	const int width = drawnKey.width, height = drawnKey.height;
-	if (canvas.GetWidth() != width || canvas.GetHeight() != height) canvas.Init(width, height);
+	if (canvas.GetWidth() != width || canvas.GetHeight() != height) CanvasInit(canvas, width, height);
 
 	// 地图单位->画布像素：先到控件本地坐标(WorldToLocal是线性的)，再乘DPI缩放。
 	const float dpi = viewSize.X > 0.f ? width / viewSize.X : 1.f;

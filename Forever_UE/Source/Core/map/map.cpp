@@ -455,12 +455,13 @@ void Map::InitZones() {
 	PathLaneSpec pathSpec;
 	PlacePresets(); // 路网预设先于所有mod的Assign占位，之后Assign看到的是扣掉预设后的空闲区
 	for (auto& id : zoneFactory.GetRegisteredIds()) {
-		vector<Lot*> lots = SortLotsByFreeAcreage(GetLots());
+		vector<Lot*> sortedLots = SortLotsByFreeAcreage(GetLots());
+		vector<const Lot*> lots(sortedLots.begin(), sortedLots.end());
 		vector<LotPlacementRequest> requests;
 		zoneFactory.Assign(id, lots, &EmitPlacementRequest, &requests);
 
 		for (auto& request : requests) {
-			Lot* lot = request.lot;
+			Lot* lot = const_cast<Lot*>(request.lot);
 			if (!lot) continue;
 			Quad placedQuad;
 			unordered_map<int, Road*> boundaryRoads;
@@ -724,11 +725,13 @@ void Map::InitBuildings() {
 
 	// 显式占位：static Assign一次扫完全部lot拿到占位请求，RequestPlacement成功才CreateBuilding(问的过程不需要实例)。
 	for (auto& id : buildingFactory.GetRegisteredIds()) {
+		const vector<Lot*>& allLots = GetLots();
+		vector<const Lot*> lots(allLots.begin(), allLots.end());
 		vector<LotPlacementRequest> requests;
-		buildingFactory.Assign(id, GetLots(), &EmitPlacementRequest, &requests);
+		buildingFactory.Assign(id, lots, &EmitPlacementRequest, &requests);
 
 		for (auto& request : requests) {
-			Lot* lot = request.lot;
+			Lot* lot = const_cast<Lot*>(request.lot);
 			if (!lot) continue;
 			Quad placedQuad;
 			unordered_map<int, Road*> boundaryRoads;
@@ -741,8 +744,9 @@ void Map::InitBuildings() {
 			}
 			if (!success) continue;
 
-			if (request.adaptiveParent) PromoteAdaptiveRemainder(request.adaptiveParent, lot);
-			CreateBuildingAt(id, lot, request.adaptiveParent, placedQuad, boundaryRoads, request.direction);
+			Lot* adaptiveParent = const_cast<Lot*>(request.adaptiveParent);
+			if (adaptiveParent) PromoteAdaptiveRemainder(adaptiveParent, lot);
+			CreateBuildingAt(id, lot, adaptiveParent, placedQuad, boundaryRoads, request.direction);
 		}
 	}
 

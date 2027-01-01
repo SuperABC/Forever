@@ -80,7 +80,7 @@ public:
 	virtual const char* GetType() const override { return "zone_empty"; }
 	virtual const char* GetName() override { return lastName.c_str(); }
 
-	static void Assign(const std::vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {}
+	static void Assign(const std::vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {}
 	virtual void Layout(int direction, const Quad& quad,
 		const std::unordered_map<int, Road*>& boundaryRoads) override {}
 
@@ -168,7 +168,7 @@ public:
 	virtual const char* GetType() const override { return "building_empty"; }
 	virtual const char* GetName() override { return lastName.c_str(); }
 
-	static void Assign(const std::vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {}
+	static void Assign(const std::vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {}
 	static float RandomAcreage() { return 0.f; }
 	static float GetAcreageMin() { return 0.f; }
 	static float GetAcreageMax() { return 0.f; }

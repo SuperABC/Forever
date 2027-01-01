@@ -108,7 +108,7 @@ void ChurchBuilding::LayoutTrees(const Quad& quad, const std::unordered_map<int,
 	AddTreeSingle({ 1.f, -d, 1.f, -d }, 1.f, CHURCH_WILLOW_MESH_PATH);
 }
 
-void ChurchBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void ChurchBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 }
 
 float ChurchBuilding::RandomAcreage() {

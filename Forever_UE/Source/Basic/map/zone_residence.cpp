@@ -37,13 +37,13 @@ const char* ResidenceZone::GetName() {
 	return name.data();
 }
 
-void ResidenceZone::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void ResidenceZone::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 目标面积换算成近似正方形的边长；沿路宽度和进深是最小值，切完某一侧剩下的地不到3个单位时园区会被
 	// 拉伸到那条边(见geometry.md的RequestPlacement)，Layout()按实际quad尺寸排布。
 	constexpr float TARGET_ACREAGE = 20000.f;
 	const float side = sqrtf(TARGET_ACREAGE / ACREAGE_SCALE_FACTOR);
 
-	for (Lot* lot : lots) {
+	for (const Lot* lot : lots) {
 		if (!lot || lot->GetArea() != AREA_RESIDENCE_HIGH) continue;
 
 		// 每块高密度住宅区lot里随机放0/1/2个住宅园区。

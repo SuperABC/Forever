@@ -26,9 +26,9 @@ ServiceMod* ServiceFactory::CreateService(const string& id) {
 	return ModFactorySupport::CreateInstance(registries, liveInstances, configuredArgs, id);
 }
 
-string ServiceFactory::GetCategory(const string& id) const {
-	if (!IsEnabled(id)) return string();
-	return registries.find(id)->second.category;
+const string& ServiceFactory::GetCategory(const string& id) const {
+	categoryCache = IsEnabled(id) ? registries.find(id)->second.category : string();
+	return categoryCache;
 }
 
 float ServiceFactory::GetPower(const string& id) const {
@@ -46,8 +46,9 @@ bool ServiceFactory::CheckRegistered(const string& id) const {
 	return IsEnabled(id);
 }
 
-vector<string> ServiceFactory::GetRegisteredIds() const {
-	vector<string> ids;
+const vector<string>& ServiceFactory::GetRegisteredIds() const {
+	vector<string>& ids = registeredIdsCache;
+	ids.clear();
 	for (const auto& [id, entry] : registries) {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		ids.push_back(id);
@@ -80,8 +81,9 @@ bool ServiceFactory::IsEnabled(const string& id) const {
 	return registries.find(id) != registries.end() && configuredArgs.find(id) != configuredArgs.end();
 }
 
-vector<pair<string, ServiceMod*>> ServiceFactory::GetLiveInstances() const {
-	vector<pair<string, ServiceMod*>> result;
+const vector<pair<string, ServiceMod*>>& ServiceFactory::GetLiveInstances() const {
+	auto& result = liveInstancesCache;
+	result.clear();
 	result.reserve(liveInstances.size());
 	for (auto& [instance, id] : liveInstances) result.emplace_back(id, instance);
 	return result;

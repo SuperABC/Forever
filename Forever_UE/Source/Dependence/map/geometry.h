@@ -461,7 +461,7 @@ struct PathLaneSpec {
 // 沿路宽度和进深是最小值：某一侧切完剩下的空隙不到小路宽度+最小地块边长(1+3=4个单位)就不切，目标拉伸到那条边，
 // 实际占地可能更大；沿路宽度放不下请求宽度则拒绝，见geometry.md。
 struct LotPlacementRequest {
-	Lot* lot = nullptr;
+	const Lot* lot = nullptr;
 	int direction = FACE_WEST;
 	float marginStart = 0.f;
 	float marginEnd = 0.f;
@@ -469,7 +469,7 @@ struct LotPlacementRequest {
 
 	// 非空=lot是FindAdaptivePlacement在该顶层Lot的freeLots里命中的嵌套子块;
 	// RequestPlacement成功后由Core(Map::InitZones/InitBuildings)把残余搬回adaptiveParent,见geometry.md。
-	Lot* adaptiveParent = nullptr;
+	const Lot* adaptiveParent = nullptr;
 };
 
 // Assign()把每条LotPlacementRequest交回调用方的回调(体编译在调用方一侧,mod不持有任何容器,
@@ -733,7 +733,7 @@ public:
 	float GetFreeAcreage();
 
 	// GetFreeLots()的纯只读版本,供mod DLL在Assign()里调用:未初始化时返回空,否则按值拷贝。
-	std::vector<Lot*> PeekFreeLots() const;
+	std::vector<const Lot*> PeekFreeLots() const;
 
 	// 在freeLots中找贴着direction道路、放得下[marginStart,marginEnd]x[0,depth]的自由子块并精确裁剪。
 	// 该方向无边界Road返回false。新增小路记进this的pathRoadLinks;成功时*outPlaced为世界矩形,
@@ -747,7 +747,7 @@ public:
 	// outLot!=this时调用方须把LotPlacementRequest::adaptiveParent设成this。找不到返回false。
 	// 真正的裁剪/搬运必须在Core侧做,见geometry.md。
 	bool FindAdaptivePlacement(int direction, float minFrontage, float minDepth,
-		Lot*& outLot, float& outMarginStart, float& outMarginEnd, float& outDepth) const;
+		const Lot*& outLot, float& outMarginStart, float& outMarginEnd, float& outDepth) const;
 
 	// 对freeLots按候选权重CDF随机填充,递归二分定位(流程见geometry.md),剩余空间丢弃。新增小路记进pathRoadLinks。
 	struct FillResult {

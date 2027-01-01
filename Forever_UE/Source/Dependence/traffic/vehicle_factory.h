@@ -31,16 +31,16 @@ public:
 	virtual void DestroyVehicle(VehicleMod* instance);
 
 	virtual bool CheckRegistered(const std::string& id) const;
-	virtual std::vector<std::string> GetRegisteredIds() const;
+	virtual const std::vector<std::string>& GetRegisteredIds() const;
 
 	// 某个车型id的载具种类，id未启用返回空串。不需要创建VehicleMod实例。
-	virtual std::string GetCategory(const std::string& id) const;
+	virtual const std::string& GetCategory(const std::string& id) const;
 
 	// 所有已启用且种类==category的车型id——多个VehicleMod可以共用同一个种类名。
-	virtual std::vector<std::string> GetIdsByCategory(const std::string& category) const;
+	virtual const std::vector<std::string>& GetIdsByCategory(const std::string& category) const;
 
 	// 当前存活的实例和它们的注册id——存档收集各mod的命名计数器/状态版本用。
-	virtual std::vector<std::pair<std::string, VehicleMod*>> GetLiveInstances() const;
+	virtual const std::vector<std::pair<std::string, VehicleMod*>>& GetLiveInstances() const;
 
 	// 设置这个concept从config.json"vehicle_mods"数组解析出的(id, 参数字符串)表,
 	// 必须在调用方触发mod的RegisterModVehicles导出函数之前调用,否则CreateVehicle
@@ -64,4 +64,8 @@ private:
 	std::unordered_map<std::string, Entry> registries;
 	std::unordered_map<VehicleMod*, std::string> liveInstances;
 	std::unordered_map<std::string, std::string> configuredArgs;
+	mutable std::vector<std::string> registeredIdsCache;
+	mutable std::vector<std::pair<std::string, VehicleMod*>> liveInstancesCache;
+	mutable std::string categoryCache;
+	mutable std::vector<std::string> idsByCategoryCache;
 };

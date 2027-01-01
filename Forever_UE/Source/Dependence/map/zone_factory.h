@@ -14,7 +14,7 @@ class ZoneFactory {
 public:
 	using CreateFunc = ZoneMod*(*)(const std::string&);
 	using DestroyFunc = void(*)(ZoneMod*);
-	using AssignFunc = void(*)(const std::vector<Lot*>&, PlacementEmitFunc, void*);
+	using AssignFunc = void(*)(const std::vector<const Lot*>&, PlacementEmitFunc, void*);
 
 	ZoneFactory() = default;
 	virtual ~ZoneFactory() = default;
@@ -29,10 +29,10 @@ public:
 	virtual void DestroyZone(ZoneMod* instance);
 
 	virtual bool CheckRegistered(const std::string& id) const;
-	virtual std::vector<std::string> GetRegisteredIds() const;
+	virtual const std::vector<std::string>& GetRegisteredIds() const;
 
 	// 当前存活的实例和它们的注册id——存档收集各mod的命名计数器/状态版本用。
-	virtual std::vector<std::pair<std::string, ZoneMod*>> GetLiveInstances() const;
+	virtual const std::vector<std::pair<std::string, ZoneMod*>>& GetLiveInstances() const;
 
 	// 设置这个concept从config.json"zone_mods"数组解析出的(id, 参数字符串)表,
 	// 必须在调用方触发mod的RegisterModZones导出函数之前调用,否则CreateZone
@@ -44,7 +44,7 @@ public:
 	virtual int UnregisterExcept(const std::unordered_set<std::string>& keepIds);
 
 	// 转发调用注册时提供的static Assign函数，不需要任何ZoneMod实例存在。id未注册时不调用emit。
-	virtual void Assign(const std::string& id, const std::vector<Lot*>& lots,
+	virtual void Assign(const std::string& id, const std::vector<const Lot*>& lots,
 		PlacementEmitFunc emit, void* context) const;
 
 private:
@@ -60,4 +60,6 @@ private:
 	std::unordered_map<std::string, Entry> registries;
 	std::unordered_map<ZoneMod*, std::string> liveInstances;
 	std::unordered_map<std::string, std::string> configuredArgs;
+	mutable std::vector<std::string> registeredIdsCache;
+	mutable std::vector<std::pair<std::string, ZoneMod*>> liveInstancesCache;
 };

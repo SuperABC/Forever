@@ -29,8 +29,9 @@ bool SchedulerFactory::CheckRegistered(const string& id) const {
 	return IsEnabled(id);
 }
 
-vector<string> SchedulerFactory::GetRegisteredIds() const {
-	vector<string> ids;
+const vector<string>& SchedulerFactory::GetRegisteredIds() const {
+	vector<string>& ids = registeredIdsCache;
+	ids.clear();
 	for (const auto& [id, entry] : registries) {
 		if (configuredArgs.find(id) == configuredArgs.end()) continue;
 		ids.push_back(id);
@@ -80,8 +81,9 @@ bool SchedulerFactory::AcceptCitizen(const string& id, int age, bool female) con
 	return IsEnabled(id) && it->second.accept ? MOD_ID_CALL(it->first, it->second.accept(age, female)) : true;
 }
 
-vector<pair<string, SchedulerMod*>> SchedulerFactory::GetLiveInstances() const {
-	vector<pair<string, SchedulerMod*>> result;
+const vector<pair<string, SchedulerMod*>>& SchedulerFactory::GetLiveInstances() const {
+	auto& result = liveInstancesCache;
+	result.clear();
 	result.reserve(liveInstances.size());
 	for (auto& [instance, id] : liveInstances) result.emplace_back(id, instance);
 	return result;

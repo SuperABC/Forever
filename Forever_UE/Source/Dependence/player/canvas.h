@@ -79,15 +79,6 @@ class Canvas {
 public:
 	Canvas();
 
-	// 开始一块新画布：先清空旧所有者的回调/输入状态，再分配像素缓冲区并填充黑色不透明背景；不会触发ResizeFunc。
-	void Init(int width, int height);
-	// 所有者结束或换局时调用：注销ResizeFunc，清空键盘/鼠标事件、按键状态和滚轮累计。Init也会调用。
-	void ResetRuntime();
-	// 宿主侦测到视口尺寸变化后调用:重新分配缓冲区(旧内容不保留)并调已注册的ResizeFunc;尺寸没变则跳过。
-
-	// 注册尺寸变化回调(PuzzleMod::Init里调用),同时只支持一个,重复调用覆盖,传nullptr取消。
-	void Resize(int width, int height);
-
 	// 注册尺寸变化回调，PuzzleMod::Init里调用。同一时刻只支持一个回调(和这个项目其它单播
 	// 回调场景一致)，重复调用会覆盖前一个；传nullptr取消注册。
 	void SetResizeFunc(ResizeFunc func, void* userData);
@@ -167,6 +158,18 @@ public:
 	int ConsumeMouseWheel();
 
 private:
+	// 生命周期只能由宿主做：mod 拿到的是 Canvas*，不能让 mod 的 CRT 扩容宿主的 std::vector。
+	friend void CanvasInit(Canvas& canvas, int width, int height);
+	friend void CanvasResetRuntime(Canvas& canvas);
+	friend void CanvasResize(Canvas& canvas, int width, int height);
+
+	// 开始一块新画布：先清空旧所有者的回调/输入状态，再分配像素缓冲区并填充黑色不透明背景；不会触发ResizeFunc。
+	void Init(int width, int height);
+	// 所有者结束或换局时调用：注销ResizeFunc，清空键盘/鼠标事件、按键状态和滚轮累计。Init也会调用。
+	void ResetRuntime();
+	// 宿主侦测到视口尺寸变化后调用:重新分配缓冲区(旧内容不保留)并调已注册的ResizeFunc;尺寸没变则跳过。
+	void Resize(int width, int height);
+
 	int width = 0, height = 0;
 	std::vector<uint8_t> buffer; // BGRA
 	bool drawEnabled = true;

@@ -96,7 +96,7 @@ void BurgerFactoryBuilding::Layout(int& direction, const Quad& quad,
 	AssignRoom(0, 0, kFactoryRoom, kComponent, kComponentId);
 }
 
-void BurgerFactoryBuilding::Assign(const vector<Lot*>& lots, PlacementEmitFunc emit, void* context) {
+void BurgerFactoryBuilding::Assign(const vector<const Lot*>& lots, PlacementEmitFunc emit, void* context) {
 	// 不用显式占位。
 }
 
